@@ -83,6 +83,10 @@ networks:
   - name: external
     role: consumer
     address: dhcp
+  - name: wan
+    role: consumer
+    address: dhcp
+    public: true
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 ";
@@ -234,7 +238,7 @@ fn a_network_this_machine_only_uses_is_not_served_even_at_a_fixed_address() {
         &build(
             "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
              vlan: 10\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-             address: 203.0.113.5/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+             address: 203.0.113.5/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
             &sandbox,
         ),
         CONFIGURATION,

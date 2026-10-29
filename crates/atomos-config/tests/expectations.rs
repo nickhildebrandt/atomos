@@ -318,6 +318,7 @@ const COHERENT: &str = indoc! {"
         pppoe:
           username: ISP-user
           password: vault:pppoe-isp
+        public: true
     ssh:
       reachable_from: [private]
       users:
@@ -329,15 +330,6 @@ const COHERENT: &str = indoc! {"
     vault:
       unlock: passphrase
 "};
-
-/// The coherent gateway, its way out marked: the network its default route
-/// is on, through which the world's resolvers are reached.
-fn reaching() -> String {
-    COHERENT.replace(
-        "    address: pppoe\n",
-        "    address: pppoe\n    public: true\n",
-    )
-}
 
 #[test]
 fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_and_no_more() {
@@ -353,7 +345,7 @@ fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_an
         .replace(
             "  - name: external\n    role: consumer\n    address: pppoe\n",
             "  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n  - name: external\n    \
-         role: consumer\n    address: pppoe\n    public: true\n",
+         role: consumer\n    address: pppoe\n",
         ),
     ));
     let ports = |network: &str| {
@@ -413,6 +405,10 @@ fn a_site_under_a_vault_a_tpm_opens_is_neither_answered_for_nor_reached() {
             role: provider
             vlan: 10
             address: 192.168.10.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -460,9 +456,10 @@ fn a_site_under_a_vault_a_tpm_opens_is_neither_answered_for_nor_reached() {
 
 #[test]
 fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
-    // A machine that serves a network and has no way out: its resolvers are
-    // written down, and nothing it does reaches them, as nothing reaches a
-    // time server (`time::reached`).
+    // A machine that serves a network and has no way out reaches a resolver
+    // on its own network, and the world only through it: one on the
+    // internet it could not reach is refused (Q-268), and one it reaches
+    // through its way out is the world's.
     let source = indoc! {"
         name: gw
         networks:
@@ -471,7 +468,7 @@ fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
             vlan: 10
             address: 192.168.10.1/24
         dns:
-          upstream: [9.9.9.9, 192.168.10.53]
+          upstream: [192.168.10.53, 192.168.10.54]
     "};
     let ids = |source: &str| -> Vec<String> {
         derive(&config(source))
@@ -482,46 +479,24 @@ fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
     };
     let asked = ids(source);
     for written in [
-        "dns:upstream/9.9.9.9",
         "dns:upstream/192.168.10.53",
+        "dns:reaches/192.168.10.53",
+        "dns:reaches/192.168.10.54",
         "dns:asks_nowhere_else",
+        // What it answers for the world, it answers through them.
+        "dns:answers_for_the_world",
     ] {
         assert!(asked.iter().any(|id| id == written), "{written}: {asked:?}");
     }
-    // The one on its own network it reaches; the world's it does not.
-    assert!(
-        asked.iter().any(|id| id == "dns:reaches/192.168.10.53"),
-        "{asked:?}"
-    );
-    assert!(
-        !asked.iter().any(|id| id == "dns:reaches/9.9.9.9"),
-        "{asked:?}"
-    );
-    // What it answers for the world, it answers through the one it reaches.
-    assert!(
-        asked.iter().any(|id| id == "dns:answers_for_the_world"),
-        "{asked:?}"
-    );
-    // And with neither, nothing of the world is asked.
-    let nowhere = ids(&source.replace("192.168.10.53", "149.112.112.112"));
-    for world in [
-        "dns:reaches/9.9.9.9",
-        "dns:reaches/149.112.112.112",
-        "dns:answers_for_the_world",
-        "dns:refuses_rebinding",
-        "dns:validates",
-        "dns:refuses_forgeries",
-    ] {
-        assert!(
-            !nowhere.iter().any(|id| id == world),
-            "{world}: {nowhere:?}"
-        );
-    }
+    // One on the internet, with no way to it, is no resolver of its.
+    assert!(parse("test.yaml", &source.replace("192.168.10.54", "9.9.9.9")).is_err());
     // Through the network it marks public, the world is reached.
-    let public = ids(&source.replace("192.168.10.53", "149.112.112.112").replace(
-        "networks:\n",
-        "networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n",
-    ));
+    let public = ids(&source
+        .replace("192.168.10.53, 192.168.10.54", "9.9.9.9, 149.112.112.112")
+        .replace(
+            "networks:\n",
+            "networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n",
+        ));
     for world in [
         "dns:reaches/9.9.9.9",
         "dns:answers_for_the_world",
@@ -537,7 +512,7 @@ fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_addre
     // private address; the machine's resolver must give nothing of it.
     // An answer, and not a resolver that reached nothing, whose empty answer
     // has no address in it either.
-    let gateway = derive(&config(&reaching()));
+    let gateway = derive(&config(COHERENT));
     let Check::CommandSucceeds { argv: asked } = check_of(&gateway, "dns:refuses_rebinding") else {
         panic!("a command that succeeds");
     };
@@ -664,7 +639,7 @@ fn with_chronyc(argv: &[String], said: Option<&str>) -> bool {
 fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
     // Q-151: every answer checked, and claimed so -- that one checked is
     // marked so, and the world's forged one refused.
-    let checked = derive(&config(&reaching()));
+    let checked = derive(&config(COHERENT));
     let validates = checked
         .iter()
         .find(|claim| claim.id == "dns:validates")
@@ -676,7 +651,7 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
             .any(|claim| claim.id == "dns:refuses_forgeries")
     );
     // Said in so many words: the claims point there.
-    let said = derive(&config(&reaching().replace(
+    let said = derive(&config(&COHERENT.replace(
         "  upstream: [9.9.9.9, 149.112.112.112]\n",
         "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: true\n",
     )));
@@ -692,7 +667,7 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
         ("dns.dnssec", true)
     );
     // Off: nothing is claimed of the signatures; the warning says the rest.
-    let unchecked = derive(&config(&reaching().replace(
+    let unchecked = derive(&config(&COHERENT.replace(
         "  upstream: [9.9.9.9, 149.112.112.112]\n",
         "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n",
     )));
@@ -765,19 +740,20 @@ fn a_machine_with_a_way_to_its_servers_follows_one() {
     // nobody's here.
     let served = derive(&config(
         "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+         address: 192.168.10.1/24\n",
     ));
     assert!(!served.iter().any(|claim| claim.id == "time:synchronised"));
     // Nor where it joins a network it does not mark public: no default
-    // route is on it, and the internet is nowhere.
-    let inward = derive(&config(COHERENT));
+    // route is on it, and the internet is nowhere -- nor its resolvers.
+    let inward = derive(&config(
+        &COHERENT
+            .replace("    public: true\n", "")
+            .replace("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n", ""),
+    ));
     assert!(!inward.iter().any(|claim| claim.id == "time:synchronised"));
     // The network it marks public is its way out; servers it names are on
     // any network it has.
-    let joined = derive(&config(&COHERENT.replace(
-        "    address: pppoe\n",
-        "    address: pppoe\n    public: true\n",
-    )));
+    let joined = derive(&config(COHERENT));
     let Check::CommandSucceeds { argv } = check_of(&joined, "time:synchronised") else {
         panic!("a script");
     };
@@ -807,20 +783,20 @@ fn a_machine_with_a_way_to_its_servers_follows_one() {
     let named = derive(&config(&format!(
         "{}time:\n  servers: [192.168.10.5]\n",
         "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
     )));
     let synchronised = named
         .iter()
         .find(|claim| claim.id == "time:synchronised")
         .expect("servers it names are on a network it has");
-    assert_eq!(synchronised.origin.line, Some(10));
+    assert_eq!(synchronised.origin.line, Some(14));
     // A name, though, is asked of the world's resolvers, which only the
     // network marked public reaches: on a machine with none, the clock it
     // names is claimed of nobody.
     let by_name = derive(&config(&format!(
         "{}time:\n  servers: [clock.example.net]\n",
         "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+         address: 192.168.10.1/24\n"
     )));
     assert!(!by_name.iter().any(|claim| claim.id == "time:synchronised"));
 
@@ -1322,6 +1298,10 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
             role: provider
             vlan: 30
             address: 192.168.10.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
         ssh:
           reachable_from: [private]
           users:
@@ -1369,6 +1349,7 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
+            public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -1414,6 +1395,10 @@ fn generating_a_key_claims_none_of_it_reached_the_image() {
             role: provider
             vlan: 30
             address: 192.168.10.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
         ssh:
           reachable_from: [private]
           users:
@@ -1582,6 +1567,7 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
           - name: wan
             role: consumer
             address: dhcp
+            public: true
           - name: external
             role: consumer
             address: pppoe
@@ -1849,6 +1835,7 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
+            public: true
         firewall:
           routes:
             - from: private
@@ -1892,6 +1879,7 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
+            public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -2169,6 +2157,7 @@ const NARROWED: &str = indoc! {"
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
+            public: true
         firewall:
           groups:
             - name: printers
@@ -2392,7 +2381,8 @@ fn routed(routes: &str) -> String {
     format!(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
          vlan: 80\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-         address: dhcp\nfirewall:\n  groups:\n    - name: printers\n      network: private\n      \
+         address: dhcp\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
+         firewall:\n  groups:\n    - name: printers\n      network: private\n      \
          clients:\n        - address: 192.168.10.50\n    - name: admins\n      network: private\n      \
          clients:\n        - address: 192.168.10.60\n  routes:\n{routes}\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
@@ -2602,6 +2592,7 @@ fn a_group_without_a_rate_or_a_mac_claims_neither() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
+            public: true
         firewall:
           groups:
             - name: printers
@@ -2647,6 +2638,7 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
+            public: true
         firewall:
           routes:
             - from: guest
@@ -2689,6 +2681,10 @@ fn dhcp_is_only_claimed_where_it_serves() {
             role: provider
             vlan: 110
             address: 192.168.10.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "}));
@@ -2724,6 +2720,7 @@ fn dhcp_is_only_claimed_where_it_serves() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
+            public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -2756,6 +2753,7 @@ fn a_client_may_carry_its_own_limit() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
+            public: true
         firewall:
           groups:
             - name: printers
@@ -2803,7 +2801,7 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
         "and the way left out is not"
     );
     assert_eq!(ingress.origin.field, "firewall.routes.download");
-    assert_eq!(ingress.origin.line, Some(23), "the line `download:` is on");
+    assert_eq!(ingress.origin.line, Some(27), "the line `download:` is on");
     let Check::CommandOutputContains { argv, needle } = &ingress.check else {
         panic!("{:?}", ingress.check);
     };
@@ -2823,7 +2821,7 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
         .find(|e| e.id == "firewall:rate/private->external/egress")
         .expect("the way out is claimed");
     assert_eq!(egress.origin.field, "firewall.routes.upload");
-    assert_eq!(egress.origin.line, Some(24), "the line `upload:` is on");
+    assert_eq!(egress.origin.line, Some(28), "the line `upload:` is on");
 }
 
 // --- hardening ---------------------------------------------------------
@@ -3006,6 +3004,10 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
             role: provider
             vlan: 130
             address: 192.168.10.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "}));
@@ -3222,7 +3224,7 @@ fn an_app_that_listens_is_told_where_and_its_process_is_asked() {
     let source = |extra: &str| {
         format!(
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: provider\n    \
-             vlan: 10\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+             vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
              apps:\n  - name: shop\n    description: The shop\n    command: [/usr/bin/shop]\n    \
              isolated: false\n    port: 8080\n    reachable_from: [lan]\n{extra}vault:\n  \
              unlock: passphrase\n"
@@ -3308,6 +3310,10 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
             role: provider
             vlan: 150
             address: 192.168.20.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
         apps:
           - name: metrics
             description: A thing
@@ -3336,7 +3342,7 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
     // A failure points at the line that named the network...
     assert_eq!(
         (reachable.origin.field.as_str(), reachable.origin.line),
-        ("apps.reachable_from", Some(18))
+        ("apps.reachable_from", Some(22))
     );
 
     let closed = expectations
@@ -3354,7 +3360,7 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
     // ...and, for a network nobody named, at the port being kept from it.
     assert_eq!(
         (closed.origin.field.as_str(), closed.origin.line),
-        ("apps.port", Some(16))
+        ("apps.port", Some(20))
     );
 }
 
@@ -3376,6 +3382,10 @@ const SITES: &str = indoc! {"
         role: provider
         vlan: 160
         address: 192.168.30.1/24
+      - name: uplink
+        role: consumer
+        address: dhcp
+        public: true
     apps:
       - name: wiki
         description: The wiki
@@ -3419,7 +3429,7 @@ fn a_site_is_claimed_on_443_from_its_networks_and_its_own_port_from_none() {
     );
     assert_eq!(
         (reachable.origin.field.as_str(), reachable.origin.line),
-        ("apps.reachable_from", Some(22))
+        ("apps.reachable_from", Some(26))
     );
     let closed = claimed("apps:closed/wiki/from/guests");
     assert_eq!(
@@ -3432,7 +3442,7 @@ fn a_site_is_claimed_on_443_from_its_networks_and_its_own_port_from_none() {
     );
     assert_eq!(
         (closed.origin.field.as_str(), closed.origin.line),
-        ("apps.port", Some(21))
+        ("apps.port", Some(25))
     );
     for network in ["private", "lab", "guests"] {
         assert_eq!(
@@ -3488,7 +3498,7 @@ fn every_site_is_claimed_served_through_caddy_which_is_confined() {
     }
     assert_eq!(
         (serves.origin.field.as_str(), serves.origin.line),
-        ("apps.port", Some(21))
+        ("apps.port", Some(25))
     );
     // Said in so many words, the claims point there.
     let said = derive(&config(
@@ -3500,7 +3510,7 @@ fn every_site_is_claimed_served_through_caddy_which_is_confined() {
         .expect("claimed");
     assert_eq!(
         (serves.origin.field.as_str(), serves.origin.line),
-        ("apps.proxied", Some(22))
+        ("apps.proxied", Some(26))
     );
     // The root asked of the certificate Caddy is given, sixty days ahead:
     // when the keyring's watch begins to say it ends.
@@ -3585,19 +3595,13 @@ fn what_the_exposure_block_names_is_claimed_from_the_public_network_and_nothing_
     // Q-132: the wiki on 443 from the internet; the books, kept from it, not
     // claimed closed on 443 there -- 443 answers for the wiki -- and a port
     // opened as it is, on that port.
-    let source = SITES
-        .replace(
-            "  - name: guests\n",
-            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
-             - name: guests\n",
-        )
-        .replace(
-            "dns:\n",
-            "  - name: postgres\n    description: The database\n    \
+    let source = SITES.replace(
+        "dns:\n",
+        "  - name: postgres\n    description: The database\n    \
              command: [/usr/bin/postgres]\n    isolated: false\n    port: 5432\n    \
              proxied: false\n    reachable_from: [private]\nexposure:\n  \
              apps: [wiki, postgres]\ndns:\n",
-        );
+    );
     assert!(source.contains("exposure:"), "{source}");
     let expectations = derive(&config(&source));
     let claimed = |id: &str| {
@@ -3649,16 +3653,10 @@ fn a_site_of_let_s_encrypt_s_is_claimed_certified_and_its_challenge_reached() {
     // Q-202: the wiki's certificate Let's Encrypt's; the machine asks that
     // it is an ACME server's for its name, and the prober that 80 answers
     // from the internet -- where the challenge comes from.
-    let source = SITES
-        .replace(
-            "  - name: guests\n",
-            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
-             - name: guests\n",
-        )
-        .replace(
-            "    port: 8080\n",
-            "    port: 8080\n    certificate: public\n",
-        );
+    let source = SITES.replace(
+        "    port: 8080\n",
+        "    port: 8080\n    certificate: public\n",
+    );
     let expectations = derive(&config(&source));
     let certified = expectations
         .iter()
@@ -3731,7 +3729,8 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
     let source = |also: &str| {
         format!(
             "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \
-             provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+             provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: \
+             consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
              149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    - name: \
              nick\n      keys: [generate]\n{also}"
         )
@@ -3853,18 +3852,10 @@ fn every_site_is_claimed_trusted_by_the_root_its_clients_have() {
     );
     assert_eq!(trusted.origin.field, "apps.port");
     // Of Let's Encrypt's, by the world's root, broken as `certified` is.
-    let public = derive(&config(
-        &SITES
-            .replace(
-                "  - name: guests\n",
-                "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
-         - name: guests\n",
-            )
-            .replace(
-                "    port: 8080\n",
-                "    port: 8080\n    certificate: public\n",
-            ),
-    ));
+    let public = derive(&config(&SITES.replace(
+        "    port: 8080\n",
+        "    port: 8080\n    certificate: public\n",
+    )));
     let trusted = public
         .iter()
         .find(|e| e.id == "sites:trusted/wiki/from/private")
@@ -3929,11 +3920,6 @@ fn every_site_is_audited_from_where_a_client_meets_it() {
     let public = derive(&config(
         &SITES
             .replace(
-                "  - name: guests\n",
-                "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
-                 - name: guests\n",
-            )
-            .replace(
                 "    port: 8080\n",
                 "    port: 8080\n    certificate: public\n",
             )
@@ -3964,16 +3950,10 @@ fn what_let_s_encrypt_gives_is_claimed_kept_on_the_pool_and_not_built_where_the_
     // Q-202: the subvolume mounted at Caddy's home, and nothing there that
     // runs -- on a virtual machine, whose pool the build makes; said to be
     // not built on an installation, whose pool the installer makes.
-    let public = SITES
-        .replace(
-            "  - name: guests\n",
-            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
-             - name: guests\n",
-        )
-        .replace(
-            "    port: 8080\n",
-            "    port: 8080\n    certificate: public\n",
-        );
+    let public = SITES.replace(
+        "    port: 8080\n",
+        "    port: 8080\n    certificate: public\n",
+    );
     let pooled = |on: &str| {
         public.replace(
             "vault:\n  unlock: passphrase\n",
@@ -4041,6 +4021,10 @@ fn no_port_is_claimed_open_and_closed_at_the_same_address() {
             role: provider
             vlan: 150
             address: 192.168.20.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "};
@@ -4080,8 +4064,6 @@ fn a_service_with_no_port_claims_nothing_about_reachability() {
             description: A thing
             command: [/usr/bin/thing]
             isolated: true
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
     "};
     let ids: BTreeSet<String> = derive(&config(source)).into_iter().map(|e| e.id).collect();
     assert!(
@@ -6169,7 +6151,7 @@ fn an_operators_process_is_found_by_the_name_the_kernel_keeps() {
 fn postgres_is_asked_of_its_socket_and_each_database_of_its_owner() {
     // Q-141, Q-257: what the server says over its socket, as its superuser.
     let declared = "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-                    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+                    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
                     postgres:\n  databases:\n    - name: wiki\n";
     let claims = derive(&config(declared));
     let claim = |id: &str| {
@@ -6312,6 +6294,10 @@ const BOXES: &str = indoc! {"
       - name: pods
         role: provider
         address: 10.88.0.1/24
+      - name: wan
+        role: consumer
+        address: dhcp
+        public: true
     dns:
       upstream: [9.9.9.9, 149.112.112.112]
     vault:
@@ -6445,6 +6431,10 @@ const JOTTERS: &str = indoc! {"
       - name: pods
         role: provider
         address: 10.88.0.1/24
+      - name: wan
+        role: consumer
+        address: dhcp
+        public: true
     dns:
       upstream: [9.9.9.9, 149.112.112.112]
     postgres:
@@ -6548,6 +6538,10 @@ fn a_container_s_forwarded_port_is_claimed_where_it_is_reached_and_closed_elsewh
           - name: pods
             role: provider
             address: 10.88.0.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         apps:
@@ -6682,7 +6676,7 @@ fn a_forwarded_port_is_not_claimed_closed_where_the_machine_answers_on_it() {
             .any(|e| e.id == format!("containers:closed/broker/from/{network}"))
     };
     let ssh = machine(
-        "",
+        "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n",
         &format!(
             "users:\n  - name: ada\nssh:\n  reachable_from: [lab]\n  users:\n    - name: \
              ada\n      keys:\n        - ssh-ed25519 \
@@ -6700,7 +6694,7 @@ fn a_forwarded_port_is_not_claimed_closed_where_the_machine_answers_on_it() {
         "the resolver answers on 53"
     );
     let sited = machine(
-        "",
+        "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n",
         &format!(
             "vault:\n  unlock: passphrase\napps:\n  - name: wiki\n    description: The wiki\n    \
              command: [/usr/bin/wiki]\n    isolated: false\n    port: 8080\n    reachable_from: \
@@ -6735,7 +6729,7 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
         "dns:everybody_may_read_where_to_ask",
     ];
     let both = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n  \
-                - name: lan\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n\
+                - name: lan\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
                 dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
     let serving = ids(both);
     for id in asks_itself {
@@ -6769,7 +6763,7 @@ fn a_network_handed_no_addresses_is_broken_by_ten_at_the_top_of_it() {
     let pool = |address: &str| -> String {
         let source = format!(
             "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-             address: {address}\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+             address: {address}\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         );
         let claim = derive(&config(&source))
             .into_iter()
@@ -6853,7 +6847,7 @@ fn a_limit_whose_name_nftables_would_refuse_keeps_its_beginning_and_a_digest() {
         .collect();
     let mut source = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
                       80\n    address: 192.168.10.1/24\n  - name: external\n    role: \
-                      consumer\n    address: dhcp\nfirewall:\n  groups:\n"
+                      consumer\n    address: dhcp\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\nfirewall:\n  groups:\n"
         .to_owned();
     for (index, group) in groups.iter().enumerate() {
         let _ = write!(

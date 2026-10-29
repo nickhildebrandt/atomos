@@ -184,7 +184,7 @@ fn a_service_below_port_1024_is_given_the_right_to_it_and_restarted_when_it_fail
             "gw.yaml",
             &format!(
                 "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-                 address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+                 address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
                  apps:\n  - name: app\n    description: x\n    command: [/usr/bin/app]\n    \
                  isolated: false\n    port: {port}\n    proxied: false\n    reachable_from: \
                  [lan]\n"

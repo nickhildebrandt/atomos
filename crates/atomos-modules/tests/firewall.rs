@@ -170,7 +170,7 @@ fn no_rule_names_an_address() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
-         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
     assert!(!baseline.contains("192.168"), "{baseline}");
@@ -1234,7 +1234,7 @@ fn a_route_to_a_network_that_is_not_public_translates_nothing() {
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 60\n    \
          address: 192.168.10.1/24\n  - name: guests\n    role: provider\n    vlan: 70\n    \
-         address: 192.168.20.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         address: 192.168.20.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: guests\n      to: private\n",
         &sandbox,
     ));
@@ -1272,7 +1272,7 @@ fn a_network_this_machine_serves_can_reach_what_it_serves() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 80\n    \
-         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n\
+         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
@@ -1295,7 +1295,7 @@ fn a_network_served_without_a_pool_is_not_offered_addresses() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 85\n    \
-         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
     assert!(!baseline.contains("dport 67"), "{baseline}");
@@ -1315,7 +1315,7 @@ fn every_opening_says_why_it_is_there() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 90\n    \
-         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n\
+         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
@@ -1356,7 +1356,7 @@ fn a_service_is_reachable_from_where_it_said_and_nowhere_else() {
 /// private and lab, `books` from private -- guests reach neither.
 const SITES: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
      role: provider\n    vlan: 100\n    address: 192.168.10.1/24\n  - name: lab\n    \
-     role: provider\n    vlan: 110\n    address: 192.168.20.1/24\n  - name: guests\n    \
+     role: provider\n    vlan: 110\n    address: 192.168.20.1/24\n  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  - name: guests\n    \
      role: provider\n    vlan: 120\n    address: 192.168.30.1/24\ndns:\n  upstream: [9.9.9.9, \
      149.112.112.112]\napps:\n  - name: wiki\n    description: The wiki\n    \
      command: [/usr/bin/wiki]\n    isolated: false\n    port: 8080\n    \
@@ -1465,19 +1465,13 @@ fn what_the_exposure_block_names_is_opened_on_the_public_network_and_nothing_els
     // Q-132: a site on 443 and 80, a port opened as it is on its own port,
     // each counted per client as everything is; and nothing else on the
     // public network.
-    let source = SITES
-        .replace(
-            "  - name: guests\n",
-            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
-             - name: guests\n",
-        )
-        .replace(
-            "vault:\n",
-            "  - name: postgres\n    description: The database\n    \
+    let source = SITES.replace(
+        "vault:\n",
+        "  - name: postgres\n    description: The database\n    \
              command: [/usr/bin/postgres]\n    isolated: false\n    port: 5432\n    \
              proxied: false\n    reachable_from: [private]\nexposure:\n  \
              apps: [wiki, postgres]\nvault:\n",
-        );
+    );
     assert!(source.contains("exposure:"), "{source}");
     let baseline = rules(&build(&source, &Recording::default()));
     for rule in [
@@ -1500,16 +1494,10 @@ fn what_the_exposure_block_names_is_opened_on_the_public_network_and_nothing_els
 fn the_challenge_of_a_certificate_every_browser_trusts_is_let_in_from_the_internet() {
     // Q-202, §11d: 80 on the public network, for Let's Encrypt to ask --
     // whether the internet reaches the site or not, and once.
-    let source = SITES
-        .replace(
-            "  - name: guests\n",
-            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
-             - name: guests\n",
-        )
-        .replace(
-            "    port: 8080\n",
-            "    port: 8080\n    certificate: public\n",
-        );
+    let source = SITES.replace(
+        "    port: 8080\n",
+        "    port: 8080\n    certificate: public\n",
+    );
     let baseline = rules(&build(&source, &Recording::default()));
     let challenge = "iifname \"uplink\" tcp dport 80 accept\t# the challenge of a certificate \
                      every browser trusts, which Let's Encrypt asks from the internet";
@@ -1588,8 +1576,7 @@ fn the_same_configuration_written_twice_opens_the_same_ports() {
         format!(
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
              role: provider\n    vlan: 110\n    address: 192.168.10.1/24\n  - name: lab\n    \
-             role: provider\n    vlan: 120\n    address: 192.168.20.1/24\ndns:\n  \
-             upstream: [9.9.9.9, 149.112.112.112]\napps:\n{services}vault:\n  \
+             role: provider\n    vlan: 120\n    address: 192.168.20.1/24\napps:\n{services}vault:\n  \
              unlock: passphrase\n"
         )
     };
@@ -1641,7 +1628,7 @@ fn every_service_this_machine_offers_has_a_ceiling() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 120\n    \
-         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
 
@@ -1664,7 +1651,7 @@ fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 130\n    \
-         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n\
+         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
@@ -1729,7 +1716,7 @@ fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
-         140\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+         140\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
          149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
          [private]\n  users:\n    - name: nick\n      keys:\n        - ssh-ed25519 \
          AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n",
@@ -1797,7 +1784,7 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
 #[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
 fn nftables_accepts_every_ruleset_this_module_writes() {
     let serving = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 150\n    \
-                   address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+                   address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
 
     for (what, source) in [
         (
@@ -1809,11 +1796,6 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         (
             "a site the internet reaches, and the challenge of one it does not",
             &SITES
-                .replace(
-                    "  - name: guests\n",
-                    "  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-                     public: true\n  - name: guests\n",
-                )
                 .replace("    port: 8080\n", "    port: 8080\n    certificate: public\n")
                 .replace("vault:\n", "exposure:\n  apps: [books]\nvault:\n"),
         ),

@@ -66,7 +66,7 @@ accident — which is how ports get left open.
 | `networks` | list | The project's networks this machine is on: `name`, `role` (`consumer` or `provider`), `address`, `pppoe`, `gateway`, `way_out`; and `port` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `public`, `subdomain`, `dhcp`, `clients`, `wlan` — the project says once ([networks](../modules/networks.md#parameters)) |
 | `bonds` | list | Sockets bundled into one port a network's `port` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `ports` |
 | `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
-| `dns` | map | `upstream`: where this machine asks about names it does not serve. Needed once it serves a network. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build ([dnsmasq](../modules/dnsmasq.md)) |
+| `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build ([dnsmasq](../modules/dnsmasq.md)) |
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
 | `web_apps` | list | **Planned, refused today.** `name`, `framework`, `source`, `domain`, `reachable_from` |
 | `apps` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, `databases` it uses of the machine's PostgreSQL, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161), with a certificate of the internal CA or, by `certificate: public`, of Let's Encrypt's |
@@ -375,6 +375,9 @@ by the identifier — and says why, which is required:
 networks:
   - name: visitors
     role: provider
+  - name: external
+    role: consumer
+    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 acknowledge:
@@ -899,6 +902,9 @@ networks:
     role: provider
   - name: pods
     role: provider
+  - name: external
+    role: consumer
+    address: dhcp
 containers:
   - name: whoami
     image: docker.io/traefik/whoami:v1.10
@@ -922,8 +928,6 @@ where its databases are as an app is:
 ```yaml
 # jotting.atomos.yaml
 target: vm
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
 networks:
   - name: pods
     role: provider
@@ -1395,10 +1399,13 @@ failure that takes every name with it, and the failure looks like the internet
 being broken rather than like a resolver being down. A list with one entry is
 refused, and so is the same address twice.
 
-A `provider` network with no `dns` block is refused too, because its clients
-are told to ask this machine and this machine would have nowhere to forward
-to. The other way round is also refused: resolvers on a machine that serves
-nothing are a field that does nothing (§11b).
+A `provider` network with no `dns` block is refused too, on a machine with a
+way out, because its clients are told to ask this machine and this machine
+would have nowhere to forward to. A machine with no way out has nobody to ask:
+it needs no block, answers its own names, and refuses every other at once
+(Q-268). A resolver it has no way to — on none of its networks, and with no
+way out — is refused. The other way round is also refused: resolvers on a
+machine that serves nothing are a field that does nothing (§11b).
 
 The machine asks **these and nothing else**. Without that, a resolver learned
 from the uplink's DHCP joins the list, and the machine ends up talking to a

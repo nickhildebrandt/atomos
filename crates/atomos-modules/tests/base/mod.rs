@@ -352,9 +352,9 @@ fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::Config> {
         )
     };
     let files = [
-        "networks:\n  - name: lan\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
-         149.112.112.112]\n"
-            .to_owned(),
+        // No way out: the router answers its own names and the project's
+        // (Q-268).
+        "networks:\n  - name: lan\n    role: provider\n".to_owned(),
         serving("192.168.10.5", "wiki"),
         serving("dhcp", "board"),
     ];

@@ -278,6 +278,9 @@ networks:
     role: provider
   - name: lab
     role: provider
+  - name: external
+    role: consumer
+    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 apps:

@@ -112,6 +112,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     // a more useful thing to be told first.
     a_machine_that_serves_dns_says_where_it_asks(path, config)?;
     nothing_asks_upstream_when_nothing_serves_dns(path, config)?;
+    every_resolver_is_reached(path, config)?;
     resolvers_are_two_different_machines(path, config)?;
     a_resolver_is_not_this_machine(path, config)?;
     Ok(())
@@ -120,12 +121,14 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
 // --- networks ----------------------------------------------------------
 
 /// A machine that serves a network answers for the names on it and has to ask
-/// somebody about everything else.
+/// somebody about everything else -- where it has a way out to ask through.
 ///
 /// That somebody is the operator's decision — their network, their contract —
 /// so it is a field rather than something this project picks. A served network
 /// with nothing behind it is a network whose clients are told to use a
-/// resolver that answers only for the names it already knows.
+/// resolver that answers only for the names it already knows. A machine with
+/// no way out has nobody to ask, and needs no block (Q-268): it answers its
+/// own names, and refuses every other at once.
 fn a_machine_that_serves_dns_says_where_it_asks(
     path: &str,
     config: &Config,
@@ -137,7 +140,7 @@ fn a_machine_that_serves_dns_says_where_it_asks(
     else {
         return Ok(());
     };
-    if config.dns.is_some() {
+    if config.dns.is_some() || !config.networks.iter().any(|n| n.marked_public().is_some()) {
         return Ok(());
     }
 
@@ -202,6 +205,42 @@ fn nothing_asks_upstream_when_nothing_serves_dns(
         related: Vec::new(),
         remedy: "a machine that only joins networks is told where to ask by whoever runs them. \
                  Give a network `role: provider`, or take the block out"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// Every resolver is one the machine has a way to (Q-268): through its way
+/// out, or on a network of its own. One nothing reaches is a resolver every
+/// query waits for, until it gives up -- and a machine with no way out
+/// answers its own names without one.
+fn every_resolver_is_reached(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
+        return Ok(());
+    };
+    let Some(unreached) = dns
+        .upstream
+        .iter()
+        .find(|resolver| !crate::schema::dns::reached(config, &resolver.value))
+    else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "nothing on this machine reaches the resolver {:?}: no network of its holds the \
+             address, and none is its way out",
+            unreached.value
+        ),
+        primary: Anchor {
+            location: location(unreached),
+            field: "dns.upstream".to_owned(),
+            note: "every query would wait for it".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: "name resolvers on one of its networks, or mark the network it goes out by \
+                 `public: true` -- or, where it has no way out, take the block out: it then \
+                 answers its own names and refuses every other at once"
             .to_owned(),
     }
     .at())

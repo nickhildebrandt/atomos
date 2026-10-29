@@ -12,8 +12,8 @@ networks:
 
 # A machine that serves a network says where it asks about names it does
 # not serve, though nothing here reaches them.
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
+# No `dns` block: the router has no way out, and so answers its own names
+# and the project's, and refuses every other at once (Q-268).
 
 packages:
   - busybox

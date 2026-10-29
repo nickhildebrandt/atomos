@@ -48,16 +48,13 @@ ignore-carrier=yes
 # nor connects with one, and a card with a radio in the machine is left down.
 unmanaged-devices=type:wifi
 == /etc/dnsmasq.d/00-upstream.conf  file, 0644, 0:0
-# Written by atomos: dns.upstream, which is the operator's decision.
+# Written by atomos: a machine with no way out asks nobody (Q-268).
 # Changes here are replaced on the next build; change the configuration instead.
 no-resolv
-server=9.9.9.9
-server=149.112.112.112
-strict-order
+# No way out, and so no resolver to ask (Q-268): a name this machine
+# does not serve is refused at once rather than waited for.
 cache-size=10000
 edns-packet-max=1232
-stop-dns-rebind
-rebind-localhost-ok
 == /etc/dnsmasq.d/01-the-machine-itself.conf  file, 0644, 0:0
 # Written by atomos: the machine's own name resolution (Q-053).
 # Changes here are replaced on the next build; change the configuration instead.

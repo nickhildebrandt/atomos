@@ -71,6 +71,28 @@ impl Dns {
     }
 }
 
+/// Whether this machine has a way to a resolver at `address`: through the
+/// network it marks public -- its way out, which carries its default route,
+/// whether its file says so or its project derived it (Q-272) -- or on a
+/// network of its own whose addresses hold the resolver's.
+#[must_use]
+pub fn reached(config: &super::Config, address: &str) -> bool {
+    use super::networks::{mask, parse_cidr, parse_octets};
+    let on = |network: &super::Network| {
+        let (Some((own, prefix)), Some(asked)) =
+            (parse_cidr(&network.address.value), parse_octets(address))
+        else {
+            return false;
+        };
+        let mask = mask(prefix);
+        u32::from_be_bytes(own) & mask == u32::from_be_bytes(asked) & mask
+    };
+    config
+        .networks
+        .iter()
+        .any(|network| network.marked_public().is_some() || on(network))
+}
+
 /// An address of a network of somebody's own: RFC 1918's three, the shared
 /// space carriers number their customers in (RFC 6598), and link-local.
 fn private(octets: [u8; 4]) -> bool {

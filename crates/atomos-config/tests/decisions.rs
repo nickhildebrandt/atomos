@@ -31,6 +31,10 @@ fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
             role: provider
             vlan: 130
             address: 192.168.10.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -53,13 +57,17 @@ fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
             role: provider
             vlan: 130
             address: 192.168.10.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
           dnssec: false
     "});
     let dnssec = about(&unchecked, "dnssec");
     assert_eq!(dnssec.decided, "answers passed on unchecked");
-    assert_eq!(dnssec.because, "`dns.dnssec` at line 9 says so");
+    assert_eq!(dnssec.because, "`dns.dnssec` at line 13 says so");
     // A machine that runs no resolver decides nothing about it.
     assert!(
         !decided("name: gw\n")

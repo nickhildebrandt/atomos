@@ -262,6 +262,9 @@ it is refused at its line:
 networks:
   - name: office
     role: provider
+  - name: external
+    role: consumer
+    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 ```

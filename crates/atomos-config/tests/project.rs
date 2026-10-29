@@ -440,8 +440,6 @@ networks:
   - name: dmz
     role: consumer
     address: 10.0.0.5
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
 ";
     let project = project::read("atomos.project.yaml", source).expect("the project reads");
     let entry = &project.machines[0];
@@ -1670,8 +1668,7 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
     let inside = refused(
         LINKED,
         &berlin,
-        "networks:\n  - name: lan-ham\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
-         149.112.112.112]\nvault:\n  unlock: passphrase\n",
+        "networks:\n  - name: lan-ham\n    role: provider\nvault:\n  unlock: passphrase\n",
     );
     assert!(
         inside.contains("an end of a link on no public network"),

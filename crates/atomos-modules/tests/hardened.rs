@@ -18,8 +18,6 @@ use atomos_modules::systemd::{Capability, Daemon, harden};
 const GATEWAY: &str = "\
 name: gw
 domain: office.example.com
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
 networks:
   - name: private
     role: provider

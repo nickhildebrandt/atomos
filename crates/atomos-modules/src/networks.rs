@@ -206,6 +206,23 @@ fn forwarding(block: &atomos_config::schema::Spanned<atomos_config::schema::Dns>
     .declared("dns", at(block))
 }
 
+/// The same step on a machine that serves networks and has no way out
+/// (Q-268): nobody to ask, so its own names answered and every other refused
+/// at once -- not asked of a resolver nothing reaches, which every query
+/// would wait for.
+fn alone() -> Step {
+    apt::installing(
+        Step::new(
+            ID,
+            "Configure DNS for this machine's own names alone (dnsmasq): it has no way out",
+        ),
+        dnsmasq::PACKAGES.iter().copied(),
+    )
+    .with("upstream", String::new())
+    .with("rebinding", "allowed")
+    .with("dnssec", "checked")
+}
+
 /// The module.
 #[derive(Debug)]
 pub struct Networks;
@@ -295,6 +312,8 @@ impl Module for Networks {
         // names it already knows.
         if let Some(block) = &config.dns {
             steps.push(forwarding(block));
+        } else if serves_a_network(config) {
+            steps.push(alone());
         }
 
         steps.extend(

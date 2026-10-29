@@ -581,6 +581,9 @@ networks:
   - name: guests
     role: provider
 
+  - name: external
+    role: consumer
+    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
@@ -604,6 +607,9 @@ networks:
   - name: private
     role: provider
 
+  - name: external
+    role: consumer
+    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
@@ -624,6 +630,9 @@ networks:
   - name: private
     role: provider
 
+  - name: external
+    role: consumer
+    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 

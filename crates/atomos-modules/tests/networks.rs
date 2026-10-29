@@ -258,7 +258,7 @@ fn every_served_network_is_a_step_of_its_own() {
     // Adding a second network does not redo the first.
     let config = parse(
         "gw.yaml",
-        "name: gw\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nnetworks:\n  \
+        "name: gw\nnetworks:\n  \
          - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: guest\n    \
          role: provider\n    vlan: 20\n    address: 192.168.20.1/24\n",
     )
@@ -278,7 +278,7 @@ fn every_served_network_is_a_step_of_its_own() {
             "Install NetworkManager to manage the interfaces",
             // Then where to ask: a served network whose resolver has nowhere to
             // forward to answers only for the names it knows.
-            "Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112",
+            "Configure DNS for this machine's own names alone (dnsmasq): it has no way out",
             "Configure DHCP and DNS for network private",
             "Configure DHCP and DNS for network guest"
         ]
@@ -495,6 +495,10 @@ networks:
     address: 192.168.10.1/24
     dhcp:
       range: 192.168.10.100-192.168.10.200
+  - name: wan
+    role: consumer
+    address: dhcp
+    public: true
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 firewall:

@@ -331,7 +331,7 @@ fn nothing_here_says_where_this_machine_is_on_a_network() {
     let hosts = text(
         &build(
             "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
-             address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+             address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         ),
         "/etc/hosts",
     );

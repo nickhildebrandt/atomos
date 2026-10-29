@@ -35,6 +35,7 @@ const VALIDATING: &str = "/etc/dnsmasq.d/02-validating.conf";
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = itself(config);
     let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
+        out.extend(alone(config));
         return out;
     };
     // The block as a whole has no line of its own; the list it holds does,
@@ -44,11 +45,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         dns.upstream.first().map(|first| first.defined.line()),
     );
 
-    // Asked of the world only where the machine has a way to it.
-    let world = dns
-        .upstream
-        .iter()
-        .any(|resolver| has_a_way_to(config, &resolver.value));
     for resolver in &dns.upstream {
         let address = &resolver.value;
         let origin = Origin::declared("dns.upstream", resolver.defined.line());
@@ -65,12 +61,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
 
         // The live half: the resolver was not merely written down, it is one
-        // this machine can use. Level four, from the network, because "can
-        // this machine reach that resolver" is a question about the machine's
-        // own network and not about the one the build ran on.
-        if !has_a_way_to(config, address) {
-            continue;
-        }
+        // this machine can use -- every one is one it has a way to, or the
+        // file was refused (Q-268). Level four, from the network, because
+        // "can this machine reach that resolver" is a question about the
+        // machine's own network and not about the one the build ran on.
         out.push(Expectation {
             breaker: dropped_on_the_way_out(&format!("ip daddr {address} udp dport 53")),
             id: format!("dns:reaches/{address}"),
@@ -106,10 +100,69 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
 
-    if world {
-        out.extend(of_the_world(dns, block));
-    }
+    out.extend(of_the_world(dns, block));
     out
+}
+
+/// What a machine that serves networks and has no way out answers (Q-268):
+/// its own name, and no other -- refused at once, which a client is told
+/// while it still waits, rather than after every resolver it could ask has
+/// timed out.
+fn alone(config: &Config) -> Vec<Expectation> {
+    let serves = config
+        .networks
+        .iter()
+        .any(|network| network.role.value == crate::schema::Role::Provider);
+    if !serves || config.networks.iter().any(|n| n.marked_public().is_some()) {
+        return Vec::new();
+    }
+    let name = config.hostname_or_default();
+    let restarted = |written: &str| Breaker::Commands {
+        breaks: format!(
+            "printf '{written}\\n' > {BROKEN_DNSMASQ} && systemctl reset-failed \
+             dnsmasq.service && systemctl restart dnsmasq.service"
+        ),
+        mends: format!(
+            "rm {BROKEN_DNSMASQ} && systemctl reset-failed dnsmasq.service && systemctl \
+             restart dnsmasq.service"
+        ),
+    };
+    // Every pattern a line of what dig said, which a failure prints none of.
+    let asked = |name: &str, said: &[&str]| Check::CommandSucceeds {
+        argv: vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            said.iter().fold(
+                "said=$(dig +time=1 +tries=1 \"$0\")".to_owned(),
+                |line, pattern| {
+                    format!("{line} && printf '%s\\n' \"$said\" | grep -qE '{pattern}'")
+                },
+            ),
+            name.to_owned(),
+        ],
+    };
+    vec![
+        Expectation {
+            // Nobody to answer it.
+            breaker: Breaker::Commands {
+                breaks: "systemctl stop dnsmasq.service".to_owned(),
+                mends: "systemctl start dnsmasq.service".to_owned(),
+            },
+            id: "dns:answers_its_own_name".to_owned(),
+            level: Level::Three,
+            origin: Origin::declared("name", config.name.defined.line()),
+            check: asked(name, &["status: NOERROR", "ANSWER: [1-9]"]),
+        },
+        Expectation {
+            // A resolver to ask after all, which nothing reaches: the query
+            // waits for it, and dig gives up before an answer.
+            breaker: restarted("server=192.0.2.53"),
+            id: "dns:refuses_the_world_at_once".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("dns"),
+            check: asked(REACHED, &["status: REFUSED"]),
+        },
+    ]
 }
 
 /// What the resolver does with the world, asked of it: a name nobody here
@@ -183,27 +236,6 @@ fn of_the_world(dns: &crate::schema::Dns, block: Origin) -> Vec<Expectation> {
 
     out.extend(checked(dns, block));
     out
-}
-
-/// Whether this machine has a way to the resolver at `address`: the network it marks public carries its default route, to the
-/// internet -- and the world's resolvers, which a name is asked of; a network
-/// it has an address of its own on holds that address's neighbours. A
-/// network it joins and does not mark public carries no default route.
-fn has_a_way_to(config: &Config, address: &str) -> bool {
-    use crate::schema::networks::{mask, parse_cidr, parse_octets};
-    let on = |network: &crate::schema::Network| {
-        let (Some((own, prefix)), Some(asked)) =
-            (parse_cidr(&network.address.value), parse_octets(address))
-        else {
-            return false;
-        };
-        let mask = mask(prefix);
-        u32::from_be_bytes(own) & mask == u32::from_be_bytes(asked) & mask
-    };
-    config
-        .networks
-        .iter()
-        .any(|network| network.marked_public().is_some() || on(network))
 }
 
 /// What the resolver checks, unless the configuration says otherwise in so

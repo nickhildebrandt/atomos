@@ -112,7 +112,7 @@ fn text(image: &Rootfs, path: &str) -> String {
 /// declaring keys for an account nothing lets in is itself a contradiction the
 /// check step refuses -- which is the same rule seen from the other side.
 const GRANTED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
-                       10\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+                       10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
                        149.112.112.112]\nusers:\n  - name: nick\n  - name: \
                        archivist\nssh:\n  reachable_from: [private]\n  users:\n    - name: \
                        nick\n      keys:\n        - ssh-ed25519 \
@@ -120,8 +120,7 @@ const GRANTED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provide
 
 /// The same machine, without the block -- and so without the keys either.
 const WITHOUT: &str = "name: gw\nnetworks:\n  - name: private\n    \
-                       role: provider\n    vlan: 20\n    address: 192.168.10.1/24\ndns:\n  \
-                       upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n";
+                       role: provider\n    vlan: 20\n    address: 192.168.10.1/24\nusers:\n  - name: nick\n";
 
 const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
 
@@ -385,7 +384,7 @@ fn the_port_is_open_where_the_block_said_and_nowhere_else() {
 
 /// A machine whose one account gets a key pair from the build.
 const GENERATED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
-     30\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+     30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
      149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
      [private]\n  users:\n    - name: nick\n      keys: [generate]\n";
 

@@ -154,7 +154,13 @@ impl Draft {
         if has(&self.top, "dns:") && !serves(&self.networks) {
             self.networks.push(LAN.to_owned());
         }
-        if serves(&self.networks) && !has(&self.top, "dns:") {
+        // A resolver to ask where there is a way out to ask through; a
+        // machine with none answers its own names alone (Q-268).
+        let out = self
+            .networks
+            .iter()
+            .any(|item| item.contains("public: true"));
+        if serves(&self.networks) && !has(&self.top, "dns:") && out {
             self.top
                 .push("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n".to_owned());
         }
@@ -796,6 +802,17 @@ const APART: &[Apart] = &[
         with: &[],
         says: "where Caddy answers on it for the sites",
     },
+    // A resolver on the internet, from a machine with no way to it (Q-268).
+    Apart {
+        pair: [("networks:uplink", "none"), ("dns", "upstream")],
+        with: &[],
+        says: "nothing on this machine reaches the resolver",
+    },
+    Apart {
+        pair: [("networks:uplink", "none"), ("dns", "unchecked")],
+        with: &[],
+        says: "nothing on this machine reaches the resolver",
+    },
     // Which follows from the first and the one before: a hypervisor is a
     // virtual machine's, which has one disk.
     Apart {
@@ -850,7 +867,20 @@ fn drafted(row: &[usize], name: &str) -> Variant {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{FACTORS, NOT_VARIED, apart_by_index, pairwise};
+    use super::{FACTORS, NOT_VARIED, apart_by_index, pairwise, rows};
+
+    #[test]
+    fn a_row_serves_networks_with_no_way_out_and_names_no_resolver() {
+        // Q-268's offline variant, which a row is whatever the factors become:
+        // the pair of an uplink of none and a served network is in one, and a
+        // resolver beside them is apart.
+        let offline = rows().into_iter().find(|variant| {
+            variant.source.contains("role: provider")
+                && !variant.source.contains("public: true")
+                && !variant.source.contains("dns:")
+        });
+        assert!(offline.is_some(), "no row is a machine with no way out");
+    }
 
     #[test]
     fn every_block_of_the_schema_is_varied_or_says_why_not() {

@@ -649,7 +649,7 @@ fn a_user_with_a_key_and_a_group_is_accepted() {
     // coherence tests. This one is a level-one fixture, so it is made whole.
     let source = with_preamble(&format!(
         "users:\n  - name: nick\n    groups: [sudo]\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      keys:\n        - {EXAMPLE_KEY}\n"
     ));
@@ -854,6 +854,10 @@ fn a_security_key_is_accepted() {
             role: provider
             vlan: 30
             address: 192.168.10.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
         ssh:
           reachable_from: [private]
           users:
@@ -1321,6 +1325,10 @@ fn granting_the_same_account_access_twice_is_rejected() {
             role: provider
             vlan: 10
             address: 192.168.10.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
         ssh:
           reachable_from: [private]
           users:
@@ -1829,7 +1837,7 @@ fn one_group(clients: &str) -> String {
     // say where it asks about the rest, which is coherence rather than what
     // these fixtures are about.
     with_preamble(&format!(
-        "networks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: 192.168.10.1/24\n\
+        "networks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  groups:\n    \
          - name: printers\n      network: lan\n      clients:\n{clients}"
     ))
@@ -1974,8 +1982,8 @@ fn rated_body(rate: &str) -> String {
 fn limited_body(limits: &str) -> String {
     format!(
         "networks:\n  - name: lan\n    role: provider\n    vlan: 50\n    \
-         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n\
-         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
+         public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: lan\n      to: wan\n      {limits}\n"
     )
 }
@@ -2301,8 +2309,9 @@ fn a_port_of_zero_is_not_a_port_anybody_can_be_told_to_reach() {
 /// A configuration with a served network, so that a `dns` block is in place.
 fn with_dns(upstream: &str) -> String {
     with_preamble(&format!(
-        "networks:\n  - name: lan\n    role: provider\n    vlan: 70\n    address: 192.168.10.1/24\n\
-         dns:\n  upstream: {upstream}\n"
+        "networks:\n  - name: lan\n    role: provider\n    vlan: 70\n    address: 192.168.10.1/24\n  \
+         - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  \
+         upstream: {upstream}\n"
     ))
 }
 
@@ -2479,6 +2488,10 @@ fn a_site_names_the_internal_ca_s_root_at_the_port_that_makes_it_one() {
           - name: pods
             role: provider
             address: 10.88.0.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
     "};
     let image = "docker.io/traefik/whoami@sha256:\
                  1699d99cb4b9acc17f74ca670b3d8d0b7ba27c948b3445f0593b58ebece92f04";
@@ -3988,8 +4001,9 @@ fn a_query_of_the_machine_s_postgresql_says_its_database() {
 }
 
 /// A network this machine runs, which a resolver is for.
-const SERVING: &str =
-    "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n";
+const SERVING: &str = "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+                       address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    \
+                       address: dhcp\n    public: true\n";
 
 #[test]
 fn a_resolver_on_a_network_of_somebody_s_own_is_not_the_internet() {

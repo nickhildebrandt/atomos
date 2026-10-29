@@ -40,8 +40,7 @@ impl Sandbox for Installing {
     }
 }
 
-const MACHINE: &str = "name: gw\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-     networks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
+const MACHINE: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
      address: 192.168.10.1/24\n";
 
 fn build(source: &str, sandbox: &Installing) -> Rootfs {
@@ -106,7 +105,8 @@ fn a_machine_that_dials_gets_pppd_and_what_it_opens_and_no_other_does() {
     };
     let dialling = format!(
         "{MACHINE}  - name: external\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
-         username: isp\n      password: vault:isp\n    public: true\nvault:\n  unlock: passphrase\n"
+         username: isp\n      password: vault:isp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
+         149.112.112.112]\nvault:\n  unlock: passphrase\n"
     );
     let sandbox = Installing::default();
     let image = build(&dialling, &sandbox);
@@ -237,7 +237,7 @@ fn a_written_address_stays_while_the_cable_is_out_and_an_asked_one_is_asked_agai
              - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n  \
              - name: away\n    role: consumer\n    address: 172.16.5.2/24\n    wlan:\n      \
              ssid: away\n      passphrase: vault:away\ndrivers: [wifi]\n\
-             vault:\n  unlock: passphrase\n"
+             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n"
         ),
         &Installing::default(),
     ));

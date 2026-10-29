@@ -17,13 +17,13 @@ use zeroize::Zeroizing;
 
 /// A configuration whose one account gets its key from the build.
 const GENERATED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
-     30\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+     30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
      149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
      [private]\n  users:\n    - name: nick\n      keys: [generate]\n";
 
 /// The same machine, with the key written in the file instead.
 const DECLARED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
-     30\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+     30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
      149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
      [private]\n  users:\n    - name: nick\n      keys:\n        - \"ssh-ed25519 \
      AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs nick@somewhere\"\n";

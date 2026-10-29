@@ -13,8 +13,8 @@ decided once, here, and not again by whatever serves a network next.
 
 | File | Written when | What it says |
 | --- | --- | --- |
-| `/etc/dnsmasq.d/00-upstream.conf` | A `dns` block exists | `no-resolv`, one `server=` line per upstream resolver in the order written, `strict-order` |
-| `/etc/dnsmasq.d/02-validating.conf` | A `dns` block exists | `dnssec` against the root's keys as Debian's dnsmasq ships them (`conf-file=/usr/share/dnsmasq-base/trust-anchors.conf`), `dnssec-check-unsigned` written out, `dnssec-timestamp=/run/dnsmasq/dnssec.timestamp`: every answer checked before it is passed on ([below](#cut-to-atomos)) |
+| `/etc/dnsmasq.d/00-upstream.conf` | A `dns` block exists, or the machine provides a network and has no way out | `no-resolv`, one `server=` line per upstream resolver in the order written, `strict-order`. With no way out, no `server=` line and a comment saying why: a name the machine does not serve is refused at once (Q-268) |
+| `/etc/dnsmasq.d/02-validating.conf` | As `00-upstream.conf` | `dnssec` against the root's keys as Debian's dnsmasq ships them (`conf-file=/usr/share/dnsmasq-base/trust-anchors.conf`), `dnssec-check-unsigned` written out, `dnssec-timestamp=/run/dnsmasq/dnssec.timestamp`: every answer checked before it is passed on ([below](#cut-to-atomos)) |
 | `/etc/dnsmasq.d/01-the-machine-itself.conf` | The machine provides at least one network | `interface=lo` and `no-dhcp-interface=lo`: the machine asks its own resolver, and nothing is offered an address on the loopback. `localise-queries`: a name with an address on several networks is answered with the one on the network that asked |
 | `/etc/dnsmasq.d/10-<network>.conf` | Once per `provider` network | `interface=<network>`; where a WireGuard access joins the network beside its wire, `interface=<network>-wg` and `no-dhcp-interface=<network>-wg` too, since its peers ask the same resolver and are handed no address ([`wireguard`](wireguard.md)); `bind-dynamic`, `domain-needed`, `bogus-priv`; `interface-name=<host>,<network>`, so this machine's name is its address on that network; the pool when the network has `dhcp`; a reservation per client whose hardware address was written down; the subdomain when it has one; and on a machine of a [project](../planning/projects.md), the project's other machines on the network ([below](#the-projects-other-machines)) |
 
@@ -268,6 +268,8 @@ level is the one the code assigns:
 | `dns:asks_nowhere_else` | L1 | `00-upstream.conf` says `no-resolv` |
 | `dns:the_machine_asks_itself` | L1 | `/etc/resolv.conf` says `nameserver 127.0.0.1` |
 | `dns:answers_on_the_loopback` | L1 | `01-the-machine-itself.conf` says `interface=lo` |
+| `dns:answers_its_own_name` | L3 | On a machine that serves a network and has no way out: `dig` through its resolver, given a second, says `status: NOERROR` with an answer for its own name (Q-268). Broken by stopping dnsmasq |
+| `dns:refuses_the_world_at_once` | L3 | The same machine: `a.root-servers.net`, a name it does not serve, is answered `status: REFUSED` within that second — not waited for. Broken by giving dnsmasq, for a moment, a resolver nothing reaches, which the question then waits for |
 | `dns:resolves_through_itself` | L3 | `dig localhost` through `/etc/resolv.conf` reports `status: NOERROR` — the status line, not the address, because `dig` prints the address in its own failure message |
 | `hardening:confined/dnsmasq.service` | L3 | `systemd-analyze security --threshold=30 dnsmasq.service` passes on the running machine |
 | `hardening:running/dnsmasq.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` — measured *and* running, which a measure of a unit nothing started would not say |
@@ -288,8 +290,10 @@ The claims that ask the world — `dns:reaches/…`, `dns:answers_for_the_world`
 only where the machine has a way to a resolver, as the clock's are: through the
 network it marks public, which carries its default route, or, for
 `dns:reaches/<address>`, on a network of its own whose addresses hold the
-resolver's. A machine that serves a network and has no way out names resolvers
-nothing reaches; what to do about that is [Q-268](../QUESTIONS.md).
+resolver's. A resolver it has no way to is refused (Q-268), and a machine that
+serves a network and has no way out names none: it answers its own names and
+refuses every other at once, which `dns:answers_its_own_name` and
+`dns:refuses_the_world_at_once` ask of it.
 
 **Where they stand today.** The QEMU acceptance test
 (`crates/atomos-cli/tests/qemu.rs`) boots
@@ -357,6 +361,9 @@ which reserves the address, or an address outside the range:
 networks:
   - name: private
     role: provider
+  - name: external
+    role: consumer
+    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 firewall:
@@ -367,15 +374,43 @@ firewall:
         - address: 192.168.10.150
 ```
 
-**A served network needs somewhere to forward to.** A `provider` network with
-no `dns` block is refused: its clients are told to ask this machine, and this
-machine would know only its own names.
+**A served network needs somewhere to forward to, where there is a way out.**
+A `provider` network with no `dns` block, on a machine with a way out, is
+refused: its clients are told to ask this machine, and this machine would know
+only its own names.
 
 ```yaml refused networks.role
 # gw01.atomos.yaml
 networks:
   - name: private
     role: provider
+  - name: external
+    role: consumer
+    address: dhcp
+```
+
+**A machine with no way out needs none** (Q-268). It has nobody to ask: it
+answers its own names — the machine, its services, the devices DHCP knows —
+and refuses every other at once, so that a client is told so rather than
+left waiting for a resolver nothing reaches.
+
+```yaml
+# gw01.atomos.yaml
+networks:
+  - name: private
+    role: provider
+```
+
+**A resolver nothing reaches is refused** (Q-268): one on no network of the
+machine's, from a machine with no way out. Every query would wait for it.
+
+```yaml refused dns.upstream
+# gw01.atomos.yaml
+networks:
+  - name: private
+    role: provider
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
 ```
 
 **And two different resolvers, never one.** One is a single point of failure
@@ -387,6 +422,9 @@ refused for the same reason, and so are `127.x`, `0.x` and multicast addresses.
 networks:
   - name: private
     role: provider
+  - name: external
+    role: consumer
+    address: dhcp
 dns:
   upstream: [9.9.9.9]
 ```
@@ -401,6 +439,9 @@ addresses, and the two resolvers it forwards to.
 networks:
   - name: admin
     role: provider
+  - name: external
+    role: consumer
+    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 ```

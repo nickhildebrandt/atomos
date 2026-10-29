@@ -25,7 +25,7 @@ use secrecy::ExposeSecret as _;
 /// Two networks of the machine's own: `wiki` reached from private, `books`
 /// from both, and a database whose port is opened as it is.
 const SITES: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
-     role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: lab\n    \
+     role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  - name: lab\n    \
      role: provider\n    vlan: 20\n    address: 192.168.20.1/24\ndns:\n  upstream: [9.9.9.9, \
      149.112.112.112]\napps:\n  - name: wiki\n    description: The wiki\n    \
      command: [/usr/bin/wiki]\n    isolated: false\n    port: 8080\n    \
@@ -99,15 +99,7 @@ fn a_site_kept_from_the_internet_lets_in_its_own_networks_and_the_machine_alone(
     // Q-132: 443 is open to the internet for the books, so the wiki lets in
     // the private network's clients by their range, and the machine's own
     // claims -- and every other client is cut off, the lab's included.
-    let built = built(
-        &SITES
-            .replace(
-                "  - name: lab\n",
-                "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
-                 - name: lab\n",
-            )
-            .replace("vault:\n", "exposure:\n  apps: [books]\nvault:\n"),
-    );
+    let built = built(&SITES.replace("vault:\n", "exposure:\n  apps: [books]\nvault:\n"));
     let caddyfile = text(&built.image, CADDYFILE);
     let wiki = block(&caddyfile, "wiki.office.example.com");
     assert!(
@@ -173,16 +165,10 @@ fn what_let_s_encrypt_gives_is_kept_on_the_first_pool_where_there_is_one() {
     // Q-202: the pool's subvolume mounted at Caddy's home, Caddy waiting for
     // it, writing there and told to keep its data there; without a pool, in
     // memory.
-    let public = SITES
-        .replace(
-            "  - name: lab\n",
-            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
-             - name: lab\n",
-        )
-        .replace(
-            "    port: 8080\n",
-            "    port: 8080\n    certificate: public\n",
-        );
+    let public = SITES.replace(
+        "    port: 8080\n",
+        "    port: 8080\n    certificate: public\n",
+    );
     let pooled = built(&public.replace(
         "vault:\n  unlock: passphrase\n",
         "vault:\n  unlock: hypervisor\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\nstorage:\n  \
@@ -514,11 +500,6 @@ fn caddy_keeps_each_site_to_the_clients_it_is_for() {
     // Caddy tells them apart by their addresses -- the machine's own asking
     // for either, as its claims do.
     let source = SITES
-        .replace(
-            "  - name: lab\n",
-            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
-             - name: lab\n",
-        )
         .replace("reachable_from: [private, lab]", "reachable_from: [lab]")
         .replace("vault:\n", "exposure:\n  apps: [books]\nvault:\n");
     let (directory, _) = prepared("clients", &source);
@@ -597,11 +578,6 @@ fn caddy_obtains_certificates_every_browser_trusts_by_acme() {
     // Q-202: the wiki the internet reaches, its challenge on 443 or 80; the
     // books it does not, their challenge on 80 alone, which is open for it.
     let source = SITES
-        .replace(
-            "  - name: lab\n",
-            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
-             - name: lab\n",
-        )
         .replace(
             "    port: 8080\n",
             "    port: 8080\n    certificate: public\n",

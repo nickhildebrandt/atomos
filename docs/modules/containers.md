@@ -315,6 +315,9 @@ networks:
     role: provider
   - name: pods
     role: provider
+  - name: external
+    role: consumer
+    address: dhcp
 
 containers:
   - name: whoami

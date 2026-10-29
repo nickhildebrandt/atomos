@@ -51,6 +51,10 @@ networks:
     role: provider
     vlan: 30
     address: 192.168.10.1/24
+  - name: wan
+    role: consumer
+    address: dhcp
+    public: true
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 users:
@@ -277,6 +281,10 @@ networks:
     role: provider
     vlan: 30
     address: 192.168.10.1/24
+  - name: wan
+    role: consumer
+    address: dhcp
+    public: true
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 users:

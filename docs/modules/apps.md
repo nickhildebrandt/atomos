@@ -392,6 +392,9 @@ root, which `atomos vault ca` makes:
 networks:
   - name: private
     role: provider
+  - name: external
+    role: consumer
+    address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 apps:

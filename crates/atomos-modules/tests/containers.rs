@@ -410,7 +410,8 @@ fn boxes(whoami: &str, wiki: &str) -> String {
     format!(
         "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
          provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: pods\n    role: \
-         provider\n    address: 10.88.0.1/24\ndns:\n  upstream: [9.9.9.9, \
+         provider\n    address: 10.88.0.1/24\n  - name: wan\n    role: consumer\n    \
+         address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
          149.112.112.112]\nvault:\n  unlock: passphrase\ncontainers:\n  - name: whoami\n    \
          image: {whoami}\n    network: pods\n    port: 80\n    reachable_from: [lan]\n  - \
          name: wikiweb\n    image: {wiki}\n    pod: wiki\npods:\n  - name: wiki\n    \
@@ -468,7 +469,7 @@ fn a_container_that_uses_a_database_has_an_account_at_the_id_it_runs_as() {
     let source = format!(
         "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
          address: 192.168.10.1/24\n  - name: pods\n    role: provider\n    address: \
-         10.88.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\npostgres:\n  \
+         10.88.0.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\npostgres:\n  \
          databases:\n    - name: notes\ncontainers:\n  - name: jotter\n    image: \
          {image}\n    network: pods\n    databases:\n      - name: notes\n"
     );
@@ -509,7 +510,7 @@ fn two_containers_of_one_pod_that_run_as_one_id_are_not_given_one_account() {
     let source = format!(
         "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
          address: 192.168.10.1/24\n  - name: pods\n    role: provider\n    address: \
-         10.88.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\npostgres:\n  \
+         10.88.0.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\npostgres:\n  \
          databases:\n    - name: notes\ncontainers:\n  - name: jotter\n    image: \
          {image}\n    pod: desk\n    databases:\n      - name: notes\n  - name: scribe\n    \
          image: {image}\n    pod: desk\n    databases:\n      - name: notes\npods:\n  - \

@@ -228,10 +228,19 @@ pub fn ask(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
     for resolver in &upstream.resolvers {
         let _ = writeln!(contents, "server={resolver}");
     }
+    if upstream.resolvers.is_empty() {
+        let _ = writeln!(
+            contents,
+            "# No way out, and so no resolver to ask (Q-268): a name this machine\n\
+             # does not serve is refused at once rather than waited for."
+        );
+    }
     // Asked in order rather than at random, so that "the first one" means
     // something and a slow second resolver is a fallback rather than half the
     // queries.
-    let _ = writeln!(contents, "strict-order");
+    if !upstream.resolvers.is_empty() {
+        let _ = writeln!(contents, "strict-order");
+    }
     // Cut to atomos (§12e, the module's page). A cache that holds what a
     // network asks in a day, not the 150 names that are Debian's default: a
     // name asked again is answered here, without a round trip to the world,
@@ -241,7 +250,9 @@ pub fn ask(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
     // DNS Flag Day 2020 settled: a fragment lost or filtered is an answer
     // that never arrives.
     let _ = writeln!(contents, "edns-packet-max=1232");
-    if upstream.refuse_rebinding {
+    if upstream.resolvers.is_empty() {
+        // Nothing answers from elsewhere, so nothing is to be refused.
+    } else if upstream.refuse_rebinding {
         // An answer from the internet that names an address of a private
         // network is how a page in a browser here is pointed at something
         // behind the firewall: refused. The loopback is allowed, which some
@@ -261,7 +272,11 @@ pub fn ask(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
         &SystemFile {
             path: format!("{DIRECTORY}/00-upstream.conf"),
             contents,
-            because: "dns.upstream, which is the operator's decision".to_owned(),
+            because: if upstream.resolvers.is_empty() {
+                "a machine with no way out asks nobody (Q-268)".to_owned()
+            } else {
+                "dns.upstream, which is the operator's decision".to_owned()
+            },
         },
     )?;
     systemfile::install(

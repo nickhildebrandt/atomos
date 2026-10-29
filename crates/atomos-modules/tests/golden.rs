@@ -77,8 +77,7 @@ fn caddy() {
     // port that is none.
     let sites = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
                  role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: lab\n    \
-                 role: provider\n    vlan: 20\n    address: 192.168.20.1/24\ndns:\n  \
-                 upstream: [9.9.9.9, 149.112.112.112]\napps:\n  - name: wiki\n    \
+                 role: provider\n    vlan: 20\n    address: 192.168.20.1/24\napps:\n  - name: wiki\n    \
                  description: The wiki\n    command: [/usr/bin/wiki]\n    isolated: false\n    \
                  port: 8080\n    reachable_from: [private]\n  - name: books\n    \
                  description: The books\n    command: [/usr/bin/books]\n    isolated: false\n    \
@@ -89,8 +88,12 @@ fn caddy() {
     built(sites).golden("caddy", "caddy/sites");
     // And on a machine with an uplink: the wiki the internet reaches, with a
     // certificate of Let's Encrypt's, the books with one too, their
-    // challenge on 80 alone.
+    // challenge on 80 alone -- and the resolvers it asks through it.
     let public = sites
+        .replace(
+            "apps:\n",
+            "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\napps:\n",
+        )
         .replace(
             "  - name: lab\n",
             "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \

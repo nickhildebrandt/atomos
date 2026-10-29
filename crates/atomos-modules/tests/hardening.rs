@@ -46,8 +46,7 @@ fn text(image: &Rootfs, path: &str) -> String {
 const CONSUMER: &str = "name: laptop\nnetworks:\n  - name: office\n    \
                         role: consumer\n    address: dhcp\n";
 const PROVIDER: &str = "name: gw\nnetworks:\n  - name: private\n    \
-                        role: provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  \
-                        upstream: [9.9.9.9, 149.112.112.112]\n";
+                        role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n";
 
 // --- what every image gets ---------------------------------------------
 

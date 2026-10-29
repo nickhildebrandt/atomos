@@ -37,6 +37,12 @@ containers and pods=a container on a port domain and sites=a site
 containers and pods=a container on a port domain and sites=a public site
   refused at containers.port: "echo" has 80 forwarded to it from "lan", where Caddy answers on it for the sites
   in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=default users and ssh=none apps=none containers and pods=a container on a port postgres=none kiosk=none drivers=none wireguard=none domain and sites=a public site firewall=closed system=default dyndns=none packages=none tests=none
+networks:uplink=none dns=upstream
+  refused at dns.upstream: nothing on this machine reaches the resolver "9.9.9.9": no network of its holds the address, and none is its way out
+  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=upstream users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
+networks:uplink=none dns=unchecked
+  refused at dns.upstream: nothing on this machine reaches the resolver "9.9.9.9": no network of its holds the address, and none is its way out
+  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=unchecked users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
 vault=hypervisor storage=two disks
   refused at storage.pools.disks: a pool on a virtual machine asks for more than one disk
   in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=hypervisor storage=two disks journal=default time=default dns=default users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
