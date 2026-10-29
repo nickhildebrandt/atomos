@@ -122,24 +122,36 @@ pub(crate) fn present() -> bool {
 
 /// Hand every command read from the port to `handle`, for as long as the
 /// machine runs; at once, where there is no port.
+///
+/// The port is opened once and kept open: closing the guest's end throws
+/// away what arrived in it meanwhile, and a harness that connects while it
+/// is closed again would lose its first line -- a breaking run waiting for
+/// an answer to a line nobody read.
 pub(crate) fn serve(mut handle: impl FnMut(Command)) {
     if !present() {
         return;
     }
-    loop {
-        // Read until the harness's end goes away, and again once it is back:
-        // a port with nobody on the other end reads as ended.
+    let port = loop {
         if let Ok(port) = std::fs::File::open(PORT) {
-            for line in std::io::BufReader::new(port).lines() {
-                let Ok(line) = line else {
-                    break;
-                };
-                if let Some(asked) = command(&line) {
-                    handle(asked);
-                }
-            }
+            break port;
         }
         std::thread::sleep(AGAIN);
+    };
+    let mut port = std::io::BufReader::new(port);
+    let mut line = String::new();
+    loop {
+        match port.read_line(&mut line) {
+            // A port with nobody on the other end reads as ended: read again
+            // once the harness's end is back, a line begun kept.
+            Ok(0) | Err(_) => std::thread::sleep(AGAIN),
+            Ok(_) if line.ends_with('\n') => {
+                if let Some(asked) = command(line.trim_end_matches('\n')) {
+                    handle(asked);
+                }
+                line.clear();
+            }
+            Ok(_) => {}
+        }
     }
 }
 
