@@ -575,6 +575,70 @@ const DESK: &str = "networks:\n  - name: lan\n    role: consumer\n    address: d
 const KIOSK: &str = "networks:\n  - name: lan\n    role: consumer\n";
 
 #[test]
+fn a_machine_asks_the_clock_of_the_machine_that_runs_its_network_first() {
+    // Q-243, Q-263: the router serves NTS on lan, under its name there, and
+    // every other machine on lan asks it first -- by that name, which the
+    // certificate is for.
+    let machines = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    for machine in &machines[1..] {
+        assert_eq!(
+            atomos_config::schema::time::routers(machine),
+            ["gw.lan.office.example.com"],
+            "{}",
+            machine.name.value
+        );
+        let claims = atomos_config::expectations::derive(machine);
+        let asked = claims
+            .iter()
+            .find(|claim| claim.id == "time:router/lan")
+            .expect("claimed");
+        assert!(asked.origin.in_project, "{asked:?}");
+        assert!(
+            matches!(&asked.check, atomos_config::expectations::Check::FileContains { needle, .. }
+                if needle == "\nserver gw.lan.office.example.com iburst nts prefer minpoll 4\n"),
+            "{asked:?}"
+        );
+        // And the clock is followed through it, on a network it is on.
+        assert!(
+            claims.iter().any(|claim| claim.id == "time:synchronised"),
+            "{}",
+            machine.name.value
+        );
+    }
+    // The router itself asks nobody of its own.
+    assert_eq!(
+        atomos_config::schema::time::routers(&machines[0]),
+        Vec::<&str>::new()
+    );
+    // And a router with no way out keeps no clock to serve: one that
+    // follows nothing is one no client selects.
+    // (and, with no way out, asks no resolver either: Q-268).
+    let inward = ROUTER
+        .replace(
+            "  - name: uplink\n    role: consumer\n    address: dhcp\n",
+            "",
+        )
+        .replace("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n", "");
+    let inward = office(&[
+        ("gw", &inward),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    assert_eq!(
+        atomos_config::schema::time::routers(&inward[2]),
+        Vec::<&str>::new()
+    );
+}
+
+#[test]
 fn the_machine_that_runs_a_network_is_told_of_the_others_on_it() {
     let machines = office(&[
         ("gw", ROUTER),
@@ -763,16 +827,21 @@ fn every_machine_of_a_project_trusts_its_root_where_a_site_is_of_the_internal_ca
         ("kiosk", KIOSK),
     ])
     .expect("the office assembles");
-    // Every one, the class among them, and the server itself.
+    // Every one, the class among them, and the server itself -- for the
+    // wiki, and for the router's clock, served over NTS from the same CA
+    // (Q-263).
     for machine in &machines {
         let trust = machine.trust.as_ref().expect("trusted");
         assert_eq!(
             trust.for_sites,
-            [("files".to_owned(), "wiki".to_owned())],
+            [
+                ("gw".to_owned(), "clock".to_owned()),
+                ("files".to_owned(), "wiki".to_owned())
+            ],
             "{}",
             machine.name.value
         );
-        assert_eq!(trust.entered.line, 17);
+        assert_eq!(trust.entered.line, 15);
     }
 
     // No root made: said, and nothing claimed of it.
@@ -784,7 +853,7 @@ fn every_machine_of_a_project_trusts_its_root_where_a_site_is_of_the_internal_ca
         .collect();
     assert_eq!(warned.len(), 1);
     assert!(
-        warned[0].contains("files's wiki is served") && !warned[0].contains("  "),
+        warned[0].contains("gw's clock, files's wiki are served") && !warned[0].contains("  "),
         "{}",
         warned[0]
     );
@@ -822,9 +891,15 @@ fn every_machine_of_a_project_trusts_its_root_where_a_site_is_of_the_internal_ca
         "{trusted:?}"
     );
 
-    // No site of the internal CA: nothing to trust.
+    // No site of the internal CA, and no machine that serves a network --
+    // which, with a domain, serves it NTS from the CA (Q-263): nothing to
+    // trust.
     let none = office(&[
-        ("gw", ROUTER),
+        (
+            "gw",
+            "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n  - name: \
+             uplink\n    role: consumer\n    address: dhcp\n",
+        ),
         (
             "files",
             &SERVER

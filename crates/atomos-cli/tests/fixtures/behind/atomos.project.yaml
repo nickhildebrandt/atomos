@@ -2,9 +2,12 @@
 # router's network, which the router routes out -- so that what the desk
 # asks of the world, its clock and its names, it asks through the router,
 # booted beside it in its test, with the prober standing as the world behind
-# the router (docs/planning/the-project-test-world.md).
+# the router (docs/planning/the-project-test-world.md). With a domain, the
+# router serves its network NTS from the instance's CA, and the desk asks it
+# first (Q-243, Q-263).
 
 name: behind
+domain: behind.example.com
 
 sites:
   - name: lab

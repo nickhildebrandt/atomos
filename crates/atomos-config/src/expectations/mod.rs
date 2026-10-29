@@ -43,7 +43,7 @@ mod ssh;
 mod storage;
 mod system;
 mod tests;
-mod time;
+pub(crate) mod time;
 mod trust;
 mod users;
 mod vault;

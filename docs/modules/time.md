@@ -77,10 +77,16 @@ Decided here and not offered:
 - **Nothing that has not proven who it is sets the clock**, whoever adds it:
   `authselectmode require` makes chrony refuse to select a source without NTS,
   one added by hand with `chronyc` included.
-- **The server a network names by DHCP is not asked**, for now: Q-190 wants it
-  first, over NTS, and what tells chrony at every change of network is asked
-  first ([Q-243](../QUESTIONS.md)). Debian's script, which would hand it on
-  for plain NTP, writes where nothing reads.
+- **The clock of the machine that runs its network is asked first** (Q-243):
+  on a machine of a project, each network another machine of the project
+  runs and serves NTS on gives it one more server, before the others —
+  `server <its name there> iburst nts prefer minpoll 4`, the name its
+  certificate is for, which its resolver answers, and asked from every
+  sixteen seconds on: a router booted beside it answers unsynchronised at
+  first. The servers every machine has stay
+  behind it, for a router that is down. What a DHCP option names is not
+  asked: no NetworkManager script hands it on (Q-243), and Debian's, which
+  would hand it on for plain NTP, writes where nothing reads.
 - **A clock far behind at boot is set by its first update** (Q-244): that
   one checks each server's certificate in full but its dates —
   `nocerttimecheck 1` — since a clock years behind finds every certificate
@@ -236,6 +242,8 @@ follows is asked of chrony on the machine:
 | `time:dates_after_the_first` | L1 | `chrony.conf` says `nocerttimecheck 1`: the first update checks each server's certificate in full but its dates, and every one after it whole (Q-244) |
 | `time:nts/<network>` | L4 | Where the machine serves NTS: asked from the network, as a client there asks, 4460/tcp serves a certificate for the machine's name there that the instance's root vouches for (`tls`, [the daemon](../boot/testd.md#as-the-prober)). Broken by the port dropped on its way in |
 | `time:nts_given` | L1 | `chrony.conf` names the certificate chrony serves NTS with, from its credential directory |
+| `time:router/<network>` | L1 | On a machine of a project, where the machine that runs the network serves NTS: `chrony.conf` asks its clock first, by its name there, `prefer` — from the project's entry of that machine. That the clock follows a source that proved who it is, `time:synchronised` asks |
+| `time:router_reached/<network>` | L3 | And chrony has reached that clock over NTS: `chronyc -c -N sources` lists it by its name, with a stratum above 0 and a reach register that is not empty -- a synchronised answer to one of its last eight requests, which only an authenticated answer counts for. Which takes the router's certificate, checked against the instance's root the machine trusts ([`trust`](trust.md)). Whether chrony selects it at a moment is chrony's to weigh. Broken by deleting the source |
 | `time:synchronised` | L4 | The clock follows a server that proved who it is: the source chrony selected, authenticated. On a machine with a way to its servers: for atomos's, on the internet, a network marked `public`, which its default route is on; for those `time.servers` names, an address on any network, and a name through a network marked `public` too, as a name is asked of the world's resolvers, which only that network reaches. Broken by taking every source offline; a failure says each source's state and reach |
 | `time:answers/<network>` | L3 | A time request sent to this machine's address on each `provider` network gets the clock's answer to it — asked by `atomos-testd` itself, the way a client asks ([`ntp-answers`](../boot/testd.md#the-file-it-reads)) |
 | `hardening:confined/chrony.service` | L3 | `systemd-analyze security --threshold=32 chrony.service` passes on the running machine |

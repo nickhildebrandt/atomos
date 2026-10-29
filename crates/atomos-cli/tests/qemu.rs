@@ -4468,7 +4468,14 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
     ] {
         std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
     }
-    let (said, passed) = atomos_test_told(&project, &at, &[], &[]);
+    // The router's clock is served over NTS from the instance's CA (Q-263).
+    let vault = project.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), vault],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(&["vault".as_ref(), "ca".as_ref(), vault], &[PASSPHRASE]);
+    let (said, passed) = atomos_test_told(&project, &at, &["--yes"], &[PASSPHRASE]);
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(said.matches("Test passed").count(), 2, "{said}");
     assert_eq!(
@@ -4476,6 +4483,14 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         2,
         "both clocks, the desk's through the router:\n{said}"
     );
+    // And the desk asks the router's own clock first, over NTS, by its name
+    // on the network -- a source chrony can use (Q-243).
+    for claim in ["time:router/lan", "time:router_reached/lan", "time:nts/lan"] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} did not hold:\n{said}"
+        );
+    }
     assert_eq!(
         said.matches("\u{2713} networks:public/lan [").count(),
         1,

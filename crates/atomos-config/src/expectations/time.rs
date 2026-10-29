@@ -98,6 +98,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .chain([authenticated(config), dated(config)])
         .chain(synchronised(config))
         .chain(over_nts(config))
+        .chain(asked_first(config))
         .chain(served)
         .collect()
 }
@@ -149,6 +150,72 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// The clock of each machine of its project that runs a network this one is
+/// on, where it serves NTS (Q-243): asked first, over NTS, by its name there
+/// -- from the project's entry of that machine. That the clock follows a
+/// source that proved who it is is `time:synchronised`'s.
+fn asked_first(config: &Config) -> Vec<Expectation> {
+    let mut out: Vec<Expectation> = Vec::new();
+    for network in &config.networks {
+        let Some(runs) = network.named_by.as_ref() else {
+            continue;
+        };
+        let Some(clock) = runs.clock.as_deref() else {
+            continue;
+        };
+        if out.iter().any(|claim| {
+            matches!(&claim.check, Check::FileContains { needle, .. } if needle.contains(clock))
+        }) {
+            continue;
+        }
+        let mut origin = Origin::declared("machines.name", runs.entered.line);
+        origin.in_project = true;
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("time:router/{}", network.name.value),
+            level: Level::One,
+            origin: origin.clone(),
+            check: Check::FileContains {
+                path: "/etc/chrony/chrony.conf".to_owned(),
+                needle: format!("\nserver {clock} iburst nts prefer minpoll 4\n"),
+            },
+        });
+        // And chrony has reached it over NTS: a synchronised clock that
+        // answered one of the last eight requests, which only an
+        // authenticated answer counts for -- whether chrony selects it at
+        // a moment is its own to weigh, and a router booted beside it is
+        // disturbed while it is tested.
+        out.push(Expectation {
+            // The source taken away, by the address its name comes to, and
+            // given back as chrony reads its file again.
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "chronyc delete \"$(getent ahostsv4 {} | head -n 1 | cut -d ' ' -f 1)\"",
+                    super::quoted(clock)
+                ),
+                mends: "systemctl restart chrony.service".to_owned(),
+            },
+            id: format!("time:router_reached/{}", network.name.value),
+            level: Level::Three,
+            origin,
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    // What chrony said of every source, where it is not
+                    // so: the state it gives the router is the answer.
+                    "said=$(chronyc -c -N sources; chronyc -c -N authdata) && printf '%s\\n' \
+                     \"$said\" | grep -qE \"^\\^,[^,]*,$0,[1-9][0-9]*,-?[0-9]+,[0-7]*[1-7][0-7]*,\" \
+                     || { printf '%s\\n' \"$said\"; exit 1; }"
+                        .to_owned(),
+                    clock.to_owned(),
+                ],
+            },
+        });
+    }
+    out
+}
+
 /// The time servers this machine keeps time from, where it has a way to
 /// them: for atomos's own, on the internet, the network it marks public; for
 /// those its configuration names, an address on any network it has, and a
@@ -161,7 +228,10 @@ pub(crate) fn reached(config: &Config) -> Option<Vec<&str>> {
         .networks
         .iter()
         .any(|network| network.marked_public().is_some());
-    let reached: Vec<&str> = match &config.time {
+    // The clock of the machine that runs a network it is on, on that
+    // network, whatever else it reaches (Q-243).
+    let routers = crate::schema::time::routers(config);
+    let others: Vec<&str> = match &config.time {
         None if public => crate::schema::time::SERVERS.to_vec(),
         None => Vec::new(),
         Some(time) => time
@@ -178,6 +248,7 @@ pub(crate) fn reached(config: &Config) -> Option<Vec<&str>> {
             })
             .collect(),
     };
+    let reached: Vec<&str> = routers.into_iter().chain(others).collect();
     (!reached.is_empty()).then_some(reached)
 }
 

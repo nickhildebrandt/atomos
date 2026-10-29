@@ -277,6 +277,42 @@ fn the_step_says_which_of_the_two_it_is() {
     }
 }
 
+// --- the clock of the machine that runs the network ---------------------
+
+#[test]
+fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
+    // Q-243: by its name on the network, which its certificate is for, and
+    // preferred; the servers every machine has behind it.
+    let asked = |config: atomos_config::Config| {
+        let built = base::built_assembled(config);
+        String::from_utf8(built.image.read(CONFIGURATION).expect("the file").to_vec())
+            .expect("text")
+    };
+    // The router of this project has no way out, and so no clock of its own
+    // to serve: nobody asks it first.
+    assert!(!asked(base::the_router_s_neighbour()).contains(" prefer"));
+    // One that keeps a clock, as the project tells its neighbours of it.
+    let mut told = base::the_router_s_neighbour();
+    told.networks[0]
+        .named_by
+        .as_mut()
+        .expect("told who runs lan")
+        .clock = Some("gw.lan.office.example.com".to_owned());
+    let named = asked(told);
+    let first = named
+        .lines()
+        .find(|line| line.starts_with("server "))
+        .expect("a server");
+    assert_eq!(
+        first, "server gw.lan.office.example.com iburst nts prefer minpoll 4",
+        "{named}"
+    );
+    assert!(
+        named.contains("\nserver ptbtime1.ptb.de iburst nts\n"),
+        "{named}"
+    );
+}
+
 // --- what is refused ---------------------------------------------------
 
 #[test]

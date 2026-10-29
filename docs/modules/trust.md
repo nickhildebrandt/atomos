@@ -20,6 +20,7 @@ a machine of a project does not choose to trust the project. What decides it:
 | What | Where | What it does here |
 | --- | --- | --- |
 | A site with a certificate of the internal CA | any single machine of the project: a service on a `port`, not `proxied: false`, not `certificate: public` ([caddy](caddy.md)) | Every machine of the project trusts the root, a class's devices among them |
+| A clock served over NTS | any single machine of the project that serves a network, where the instance has a domain: its certificate is the internal CA's (Q-263), and every machine on a network it runs asks it first (Q-243, [time](time.md)) | The same |
 | The root's certificate | `atomos.project.keys/ca-root.crt` beside the project file, or the directory `--keys` names — where `atomos vault ca` writes it ([the CLI](../cli.md)) | Read by `validate` and `build`; not there, the image trusts nothing of the instance's and [`instance-root-not-made`](../warnings/instance-root-not-made.md) says so |
 
 `validate` and `build` say it under `trust`: the instance's root, or nothing

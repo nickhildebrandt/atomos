@@ -78,6 +78,24 @@ pub fn served_names(config: &super::Config) -> Option<Vec<String>> {
     (!names.is_empty()).then_some(names)
 }
 
+/// The clocks of the machines of its project that run the networks this one
+/// is on and serve them NTS (Q-243, Q-263): the time servers it asks first,
+/// by their names there, each once.
+#[must_use]
+pub fn routers(config: &super::Config) -> Vec<&str> {
+    let mut out: Vec<&str> = Vec::new();
+    for clock in config
+        .networks
+        .iter()
+        .filter_map(|network| network.named_by.as_ref()?.clock.as_deref())
+    {
+        if !out.contains(&clock) {
+            out.push(clock);
+        }
+    }
+    out
+}
+
 /// The name this machine is asked for NTS under from `network`, one it runs:
 /// under the network's subdomain where it has one.
 #[must_use]

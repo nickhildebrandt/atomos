@@ -161,10 +161,14 @@ impl Module for Time {
         // The names it serves NTS under, where there is a CA to vouch for
         // them (Q-263).
         let nts = atomos_config::schema::time::served_names(config).unwrap_or_default();
+        // The clock of the machine that runs a network this one is on, asked
+        // first, where it serves NTS (Q-243).
+        let routers = atomos_config::schema::time::routers(config);
         Ok(vec![
             apt::installing(Step::new(ID, summary), [PACKAGE, AUTHORITIES])
                 .with("served", served.join(" "))
                 .with("servers", servers.join(" "))
+                .with("routers", routers.join(" "))
                 .with("nts", nts.join(",")),
         ])
     }
@@ -190,7 +194,8 @@ impl Module for Time {
         systemd::enable(build.image, UNIT, "multi-user.target")?;
         systemd::harden(build.image, &HARDENED)?;
 
-        let mut contents = sources(servers);
+        let routers = step.inputs.get("routers").map_or("", String::as_str);
+        let mut contents = sources(routers, servers);
         // A machine that serves nothing says so: "this machine answers
         // nothing about the time" is worth reading, and no line at all is a
         // question about whether anything was decided.
@@ -301,8 +306,20 @@ fn served_over_nts(image: &mut atomos_modulekit::Rootfs, names: &str) -> Result<
 }
 
 /// Where the clock comes from and how, and what chrony keeps of it.
-fn sources(servers: &str) -> String {
-    let mut out = if servers == SERVERS.join(" ") {
+fn sources(routers: &str, servers: &str) -> String {
+    let mut out = String::new();
+    for router in routers.split(' ').filter(|router| !router.is_empty()) {
+        let _ = writeln!(
+            out,
+            "# The clock of the machine that runs a network this one is on, asked first\n\
+             # over NTS (Q-243): its name there, which its resolver answers. One network\n\
+             # away, it is asked from every sixteen seconds on: a router booted beside\n\
+             # this machine answers unsynchronised at first, and is followed as soon as\n\
+             # it is not.\n\
+             server {router} iburst nts prefer minpoll 4"
+        );
+    }
+    out.push_str(&if servers == SERVERS.join(" ") {
         String::from(
             "# PTB keeps Germany's legal time and Netnod Sweden's: two servers of each, so that\n\
              # one that lies is outvoted, and an operator whose servers both lie finds no\n\
@@ -310,7 +327,7 @@ fn sources(servers: &str) -> String {
         )
     } else {
         String::from("# The servers time.servers names, each proving who it is with NTS.\n")
-    };
+    });
     for server in servers.split(' ').filter(|server| !server.is_empty()) {
         let _ = writeln!(out, "server {server} iburst nts");
     }

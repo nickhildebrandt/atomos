@@ -37,7 +37,8 @@ pub struct Neighbour {
 /// of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trust {
-    /// The sites it is trusted for, each with the machine that serves it.
+    /// The sites it is trusted for, each with the machine that serves it --
+    /// and `clock`, for a machine that serves NTS with a certificate of it.
     pub for_sites: Vec<(String, String)>,
     /// Where the first machine serving one is entered in the project file:
     /// what the trust is derived from.
@@ -78,6 +79,11 @@ pub struct NamedBy {
     /// asked for -- and answers it with that lease's address, on whichever
     /// of them.
     pub also: Vec<String>,
+    /// Its name on the network, where it serves the network NTS (Q-263) and
+    /// keeps its own clock from somewhere: the clock this machine asks first
+    /// (Q-243), by the name its certificate is for, which its resolver
+    /// answers.
+    pub clock: Option<String>,
 }
 
 impl Trust {
@@ -143,9 +149,14 @@ pub(super) fn introduce(
                 })
                 .collect();
             answered_once(project_path, machines, index, on)?;
-            // Each told in turn who answers its name there.
+            // Each told in turn who answers its name there -- and keeps its
+            // clock, where it serves NTS and has a clock of its own to serve:
+            // one that follows nothing is one no client selects.
             let address = &network.address.value;
             let resolver = address.split('/').next().unwrap_or(address);
+            let clock = crate::schema::time::served_names(provider)
+                .and(crate::expectations::time::reached(provider))
+                .and_then(|_| crate::schema::time::served_name(provider, network));
             for (other, ..) in &neighbours {
                 match named
                     .iter_mut()
@@ -159,6 +170,7 @@ pub(super) fn introduce(
                             resolver: resolver.to_owned(),
                             entered: at(&runs.name),
                             also: Vec::new(),
+                            clock: clock.clone(),
                         },
                     )),
                 }
@@ -377,6 +389,15 @@ fn trusted(machines: &mut [(&Entry, String, Config)]) {
                         served.name.value.clone(),
                     )
                 })
+                // And its clock, served over NTS with one (Q-263), which
+                // every machine on a network it runs asks first (Q-243).
+                .chain(crate::schema::time::served_names(machine).map(|_| {
+                    (
+                        at(&entry.name),
+                        machine.name.value.clone(),
+                        "clock".to_owned(),
+                    )
+                }))
                 .collect::<Vec<_>>()
         })
         .collect();
