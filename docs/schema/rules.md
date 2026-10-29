@@ -213,8 +213,8 @@ told apart by the installer.
 
 ```yaml
 acknowledge:
-  - warning: time-without-nts
-    because: the plant's clocks speak plain NTP and are on a network of their own
+  - warning: dns-without-dnssec
+    because: the plant's resolver signs nothing and is on a network of its own
 ```
 
 - **A warning has an identifier and a page** in [`docs/warnings`](../warnings/README.md).

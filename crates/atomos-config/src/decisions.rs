@@ -262,21 +262,10 @@ fn clock(config: &Config) -> Decision {
         .servers
         .first()
         .map_or(0, |server| server.defined.line());
-    match time.nts.as_ref().filter(|nts| !nts.value) {
-        Some(nts) => Decision {
-            about: "clock",
-            decided: format!("kept from {}, over plain NTP", servers.join(", ")),
-            because: format!(
-                "`time.servers` names them at line {line}, and `time.nts` at line {} says they \
-                 speak no NTS",
-                nts.defined.line()
-            ),
-        },
-        None => Decision {
-            about: "clock",
-            decided: format!("kept from {}, over NTS", servers.join(", ")),
-            because: format!("`time.servers` names them at line {line}"),
-        },
+    Decision {
+        about: "clock",
+        decided: format!("kept from {}, over NTS", servers.join(", ")),
+        because: format!("`time.servers` names them at line {line}"),
     }
 }
 

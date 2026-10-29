@@ -661,7 +661,7 @@ machine runs.
   `sth1` and `sth2.nts.netnod.se` — two of each operator, so that one server
   that lies is outvoted and an operator that lies finds no majority —
   `time.servers` in their place and `time.nts: false`
-  ([`time-without-nts`](../warnings/time-without-nts.md)); chrony told to
+  (`time-without-nts`, both withdrawn by Q-243); chrony told to
   select no source that has not proven who it is (`authselectmode require`),
   whoever adds one; Debian's pool and its plain-NTP DHCP servers gone with
   Debian's `chrony.conf`. Claimed on the machine and proven by chrony as

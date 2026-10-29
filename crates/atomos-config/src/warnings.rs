@@ -162,9 +162,6 @@ entries! {
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
     DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, true, true,
         "Names are passed on without their signatures checked";
-    /// `time.nts: false`: the clock kept over plain NTP (Q-150, Q-220).
-    TIME_WITHOUT_NTS = "time-without-nts", Security, true, true,
-        "The clock is kept over plain NTP, which anybody on the path can answer";
     /// The archive could not be asked, and the packages are as of its last
     /// answer (decision 0034).
     ARCHIVE_NOT_ASKED = "archive-not-asked", Security, false, false,

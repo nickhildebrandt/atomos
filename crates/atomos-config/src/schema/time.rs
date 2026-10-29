@@ -16,13 +16,11 @@
 //! ```
 //!
 //! `servers` takes their place -- a network whose clock is its own, or that
-//! does not reach the internet -- and they too are asked over NTS. A server
-//! that speaks only plain NTP is named with `nts: false` beside the list: the
-//! one way to have a clock anybody on the path can set (Q-220), and every
-//! build that has it warns ([`crate::warnings::TIME_WITHOUT_NTS`]). The
-//! servers' names are not checked for whether they speak NTS: what proves it
-//! is the handshake, on the machine, and a claim asks whether the clock
-//! follows one that did.
+//! does not reach the internet -- and they too are asked over NTS: atomos
+//! never keeps its own clock over plain NTP (Q-243), which anybody on the
+//! path could answer. The servers' names are not checked for whether they
+//! speak NTS: what proves it is the handshake, on the machine, and a claim
+//! asks whether the clock follows one that did.
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -48,19 +46,6 @@ pub struct Time {
     /// The servers to keep time from, in place of [`SERVERS`]: names or IPv4
     /// addresses.
     pub servers: Vec<Spanned<String>>,
-
-    /// `false`: they speak plain NTP, and the build warns. Absent means they
-    /// speak NTS, as every server this block may name should.
-    #[serde(default)]
-    pub nts: Option<Spanned<bool>>,
-}
-
-impl Time {
-    /// Whether the servers are asked over NTS.
-    #[must_use]
-    pub fn authenticated(&self) -> bool {
-        self.nts.as_ref().is_none_or(|nts| nts.value)
-    }
 }
 
 /// Check the block on its own terms.
@@ -167,7 +152,11 @@ mod tests {
                 "name: gw\ntime:\n  servers: [clock.example.net, Clock.Example.Net]\n",
                 "the same server named twice",
             ),
-            ("name: gw\ntime:\n  nts: false\n", "servers"),
+            // Plain NTP is no longer a choice (Q-243).
+            (
+                "name: gw\ntime:\n  servers: [clock.example.net]\n  nts: false\n",
+                "unknown field",
+            ),
         ] {
             let error = refused(source);
             assert!(error.contains(said), "{source}: {error}");
@@ -178,20 +167,13 @@ mod tests {
     }
 
     #[test]
-    fn names_and_addresses_are_servers_and_nts_is_what_they_speak_unless_said() {
+    fn names_and_addresses_are_servers() {
         let config = crate::parse(
             "t.yaml",
             "name: gw\ntime:\n  servers: [clock.example.net, 10.0.0.123]\n",
         )
         .expect("parses");
         let time = &config.time.expect("written").value;
-        assert!(time.authenticated());
         assert_eq!(time.servers.len(), 2);
-        let plain = crate::parse(
-            "t.yaml",
-            "name: gw\ntime:\n  servers: [10.0.0.123]\n  nts: false\n",
-        )
-        .expect("parses");
-        assert!(!plain.time.expect("written").value.authenticated());
     }
 }

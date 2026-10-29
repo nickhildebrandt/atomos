@@ -176,12 +176,6 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
             13,
         ),
         (
-            "time-without-nts",
-            "time:\n  servers: [time.example.net]\n  nts: false\n".to_owned(),
-            "time.nts",
-            4,
-        ),
-        (
             "root-over-ssh",
             format!(
                 "{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: \

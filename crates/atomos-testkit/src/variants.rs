@@ -365,13 +365,6 @@ const FACTORS: &[Factor] = &[
             ("servers", |d| {
                 d.top.push("time:\n  servers: [time.example.net]\n".into());
             }),
-            ("plain", |d| {
-                d.top
-                    .push("time:\n  servers: [time.example.net]\n  nts: false\n".into());
-                d.acknowledge.push(
-                    "  - warning: time-without-nts\n    because: the clock of a test\n".into(),
-                );
-            }),
         ],
     },
     Factor {

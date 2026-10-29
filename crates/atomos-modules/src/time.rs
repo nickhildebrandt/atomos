@@ -18,8 +18,8 @@
 //!
 //! - **The clock comes from servers that prove who they are** (Q-150): over
 //!   NTS (RFC 8915), from two servers each of PTB's and Netnod's, which keep
-//!   Germany's and Sweden's legal time, or from those `time.servers` names;
-//!   over plain NTP only where `time.nts: false` says so, which warns. And
+//!   Germany's and Sweden's legal time, or from those `time.servers` names --
+//!   never over plain NTP (Q-243). And
 //!   **nothing that has not proven who it is sets the clock**, whoever adds
 //!   it: `authselectmode require` makes chrony refuse to select such a source.
 //! - **The whole of `chrony.conf` is this module's.** Debian's names its pool
@@ -150,35 +150,29 @@ impl Module for Time {
                     .collect()
             },
         );
-        let nts = time.is_none_or(atomos_config::schema::time::Time::authenticated);
-        let how = if nts { "NTS" } else { "plain NTP" };
         let summary = if served.is_empty() {
-            format!("Configure time synchronisation over {how} (chrony)")
+            "Configure time synchronisation over NTS (chrony)".to_owned()
         } else {
             format!(
-                "Configure time synchronisation over {how} (chrony), serving {}",
+                "Configure time synchronisation over NTS (chrony), serving {}",
                 served.join(", ")
             )
         };
         Ok(vec![
             apt::installing(Step::new(ID, summary), [PACKAGE, AUTHORITIES])
                 .with("served", served.join(" "))
-                .with("servers", servers.join(" "))
-                .with("nts", if nts { "yes" } else { "no" }),
+                .with("servers", servers.join(" ")),
         ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let (Some(served), Some(servers), Some(nts)) = (
-            step.inputs.get("served"),
-            step.inputs.get("servers"),
-            step.inputs.get("nts"),
-        ) else {
+        let (Some(served), Some(servers)) = (step.inputs.get("served"), step.inputs.get("servers"))
+        else {
             return Err(Error::Unsupported {
                 module: ID,
-                problem: "a step without its served networks, its servers or how they are asked \
-                          -- not even no served network, which is what the planner produces for \
-                          a machine that serves nothing"
+                problem: "a step without its served networks or its servers -- not even no \
+                          served network, which is what the planner produces for a machine \
+                          that serves nothing"
                     .to_owned(),
             });
         };
@@ -192,7 +186,7 @@ impl Module for Time {
         systemd::enable(build.image, UNIT, "multi-user.target")?;
         systemd::harden(build.image, &HARDENED)?;
 
-        let mut contents = sources(servers, nts == "yes");
+        let mut contents = sources(servers);
         // A machine that serves nothing says so: "this machine answers
         // nothing about the time" is worth reading, and no line at all is a
         // question about whether anything was decided.
@@ -239,40 +233,27 @@ impl Module for Time {
 }
 
 /// Where the clock comes from and how, and what chrony keeps of it.
-fn sources(servers: &str, nts: bool) -> String {
+fn sources(servers: &str) -> String {
     let mut out = if servers == SERVERS.join(" ") {
         String::from(
             "# PTB keeps Germany's legal time and Netnod Sweden's: two servers of each, so that\n\
              # one that lies is outvoted, and an operator whose servers both lie finds no\n\
              # majority. Each proves who it is with NTS.\n",
         )
-    } else if nts {
-        String::from("# The servers time.servers names, each proving who it is with NTS.\n")
     } else {
-        String::from(
-            "# The servers time.servers names, over plain NTP, as time.nts says: anybody on\n\
-             # the path can answer for them, which every build warns of.\n",
-        )
+        String::from("# The servers time.servers names, each proving who it is with NTS.\n")
     };
     for server in servers.split(' ').filter(|server| !server.is_empty()) {
-        let _ = writeln!(
-            out,
-            "server {server} iburst{}",
-            if nts { " nts" } else { "" }
-        );
+        let _ = writeln!(out, "server {server} iburst nts");
     }
-    out.push_str(if nts {
+    out.push_str(
         "\n# Nothing that has not proven who it is sets the clock, whoever adds it.\n\
          authselectmode require\n\
          # The first update checks each server's certificate in full but its dates: a\n\
          # clock far behind at boot finds every certificate not valid yet, and would\n\
          # never be set. Every update after it is checked whole (Q-244).\n\
-         nocerttimecheck 1\n"
-    } else {
-        "\n# chrony's own rule: where a source proves who it is, one that does not is\n\
-         # followed only while it agrees with it.\n\
-         authselectmode mix\n"
-    });
+         nocerttimecheck 1\n",
+    );
     out.push_str(
         "\n# Kept from one start to the next: the cookies NTS agreed on, so that a restart\n\
          # asks for none again, and how fast this machine's clock runs.\n\

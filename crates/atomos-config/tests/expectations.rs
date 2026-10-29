@@ -721,13 +721,6 @@ fn the_clock_follows_only_what_proved_who_it_is() {
         "{breaks}"
     );
     assert!(mends.starts_with("rm /etc/chrony/conf.d/"), "{mends}");
-
-    // Plain NTP, said in so many words: nothing to claim of authentication.
-    let plain = derive(&config(
-        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n\
-         time:\n  servers: [10.0.0.123]\n  nts: false\n",
-    ));
-    assert!(!plain.iter().any(|claim| claim.id == "time:authenticated"));
 }
 
 #[test]
@@ -771,15 +764,6 @@ fn a_machine_with_a_way_to_its_servers_follows_one() {
     assert!(!with_chronyc(&argv, Some(&offline)));
     assert!(!with_chronyc(&argv, None));
 
-    let said = derive(&config(
-        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n\
-         time:\n  servers: [clock.example.net]\n  nts: true\n",
-    ));
-    let authenticated = said
-        .iter()
-        .find(|claim| claim.id == "time:authenticated")
-        .expect("NTS, said in so many words");
-    assert_eq!(authenticated.origin.field, "time.nts");
     let named = derive(&config(&format!(
         "{}time:\n  servers: [192.168.10.5]\n",
         "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
@@ -799,26 +783,6 @@ fn a_machine_with_a_way_to_its_servers_follows_one() {
          address: 192.168.10.1/24\n"
     )));
     assert!(!by_name.iter().any(|claim| claim.id == "time:synchronised"));
-
-    // Over plain NTP, following any of them is what is claimed.
-    let plain = derive(&config(
-        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n\
-         time:\n  servers: [10.0.0.123]\n  nts: false\n",
-    ));
-    let Check::CommandSucceeds { argv } = check_of(&plain, "time:synchronised") else {
-        panic!("a script");
-    };
-    let followed = plain
-        .iter()
-        .find(|claim| claim.id == "time:synchronised")
-        .expect("claimed");
-    assert_eq!(
-        (followed.origin.field.as_str(), followed.origin.line),
-        ("time.nts", Some(8)),
-        "how the servers prove who they are decides how it is asked"
-    );
-    assert!(with_chronyc(&argv, Some(&unproven)));
-    assert!(!with_chronyc(&argv, Some(&offline)));
 }
 
 #[test]

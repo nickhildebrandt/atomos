@@ -223,8 +223,8 @@ fn the_journal_says_where_it_is_kept_how_long_and_how_much() {
 #[test]
 fn the_clock_says_whose_servers_it_keeps_time_from_and_how_they_prove_it() {
     // Q-150: PTB's and Netnod's over NTS where nothing is written; the
-    // configuration's own where it names them, and plain NTP only where it
-    // says so.
+    // configuration's own where it names them -- over NTS too, as atomos
+    // never keeps its clock over plain NTP (Q-243).
     let said = about(&decided("name: gw\n"), "clock").clone();
     assert_eq!(
         said.decided,
@@ -240,18 +240,6 @@ fn the_clock_says_whose_servers_it_keeps_time_from_and_how_they_prove_it() {
     .clone();
     assert_eq!(said.decided, "kept from clock.example.net, over NTS");
     assert_eq!(said.because, "`time.servers` names them at line 3");
-
-    let said = about(
-        &decided("name: gw\ntime:\n  servers: [10.0.0.123]\n  nts: false\n"),
-        "clock",
-    )
-    .clone();
-    assert_eq!(said.decided, "kept from 10.0.0.123, over plain NTP");
-    assert!(
-        said.because
-            .ends_with("`time.nts` at line 4 says they speak no NTS"),
-        "{said:?}"
-    );
 }
 
 #[test]

@@ -1558,17 +1558,18 @@ knowingly, and every build that does says so (§6a).
 
 | Forbidden | Warned |
 | --- | --- |
-| SSH with password login, for any account | NTS or DNSSEC turned off by its field |
+| SSH with password login, for any account | DNSSEC turned off by its field |
 | Plaintext logins — telnet, FTP and the like — as services atomos writes | The operator's own HTTP software reachable without the proxy, on any network |
-| Plain NTP or unvalidated DNS without the explicit opt-out field | Another own service reachable from the internet |
+| Plain NTP for the machine's own clock (Q-243), and unvalidated DNS without the explicit opt-out field | Another own service reachable from the internet |
 | TLS below 1.3 wherever atomos writes the TLS | A site made public |
 | A kiosk running as root | No Secure Boot keys |
 | A service the configuration declares running as root | PostgreSQL or other persistent data without a pool |
 | An unsigned package, or a runtime whose signature or checksum does not match | Node without pnpm; a build step run on the host |
 | | A self-signed or internal certificate; a missing CAA record; no public DNS for ACME |
 
-What is insecure or unsupported and on neither list is forbidden. **NTS and
-DNSSEC are on by default**, and only their explicit field turns them off.
+What is insecure or unsupported and on neither list is forbidden. **NTS is
+always on** for the machine's own clock, and has no field (Q-243); **DNSSEC is
+on by default**, and only its explicit field turns it off.
 
 ### What is exposed is encrypted
 

@@ -47,7 +47,7 @@ anything but a warning.
 - **Caddy** asks Let's Encrypt for a site's certificate, at
   `https://acme-v02.api.letsencrypt.org/directory`.
 - **chrony** keeps the time from PTB's and Netnod's servers over NTS, or the
-  configuration's `time.servers`; plain NTP only where `time.nts: false` says so.
+  configuration's `time.servers`, over NTS as well: never plain NTP (Q-243).
 - **The kiosk's browser** loads the page the configuration names; its updates,
   Safe Browsing and every call home are switched off.
 - **NetworkManager**'s connectivity check is switched off.

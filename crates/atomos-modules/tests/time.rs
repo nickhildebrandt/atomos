@@ -94,11 +94,6 @@ dns:
 const LAPTOP: &str = "name: laptop\nnetworks:\n  - name: office\n    \
                       role: consumer\n    address: dhcp\n";
 
-/// A machine whose network keeps its own clock, over plain NTP.
-const PLAIN: &str = "name: lab\nnetworks:\n  - name: office\n    role: consumer\n    \
-                     address: dhcp\ntime:\n  servers: [10.0.0.123, clock.lab.example]\n  \
-                     nts: false\n";
-
 /// Where the time module writes what it decides: the whole of chrony's file.
 const CONFIGURATION: &str = "/etc/chrony/chrony.conf";
 
@@ -186,13 +181,15 @@ fn a_network_with_its_own_clock_names_it_and_plain_ntp_only_where_it_says_so() {
     assert!(!named.contains("ptb.de"), "in their place: {named}");
     assert!(named.contains("\nauthselectmode require\n"), "{named}");
 
-    let plain = text(&build(PLAIN, &Recording::default()), CONFIGURATION);
-    assert!(
-        plain.contains("\nserver 10.0.0.123 iburst\nserver clock.lab.example iburst\n"),
-        "{plain}"
-    );
-    assert!(plain.contains("anybody on\n# the path"), "{plain}");
-    assert!(plain.contains("\nauthselectmode mix\n"), "{plain}");
+    assert!(named.contains("\nnocerttimecheck 1\n"), "{named}");
+
+    // And never over plain NTP (Q-243): there is no way to say it.
+    let plain = parse(
+        "gw.yaml",
+        "name: lab\ntime:\n  servers: [10.0.0.123]\n  nts: false\n",
+    )
+    .expect_err("refused");
+    assert!(plain.to_string().contains("unknown field `nts`"), "{plain}");
 }
 
 // --- a machine that serves ---------------------------------------------
@@ -269,10 +266,6 @@ fn the_step_says_which_of_the_two_it_is() {
             "Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24, \
              10.20.16.0/20",
         ),
-        (
-            PLAIN,
-            "Configure time synchronisation over plain NTP (chrony)",
-        ),
     ] {
         let config = parse("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
@@ -303,17 +296,12 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     for step in [
         Step::new("time", "keep the clock"),
         Step::new("time", "keep the clock").with("served", ""),
-        Step::new("time", "keep the clock")
-            .with("served", "")
-            .with("servers", "ptbtime1.ptb.de"),
+        Step::new("time", "keep the clock").with("servers", "ptbtime1.ptb.de"),
     ] {
         let Err(error) = atomos_modules::time::Time.run(&step, &mut build) else {
             panic!("a step that does not even say \"no networks\" should be refused");
         };
-        assert!(
-            error.to_string().contains("not even no served network"),
-            "{error}"
-        );
+        assert!(error.to_string().contains("not even no"), "{error}");
     }
 }
 
@@ -370,8 +358,7 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
         ("none", LAPTOP, "cmdport 0"),
         ("none", LAPTOP, "server sth2.nts.netnod.se iburst nts"),
         ("none", LAPTOP, "authselectmode require"),
-        ("plain NTP", PLAIN, "server clock.lab.example iburst"),
-        ("plain NTP", PLAIN, "authselectmode mix"),
+        ("none", LAPTOP, "nocerttimecheck 1"),
     ] {
         let image = build(source, &Recording::default());
         let file = directory.join("chrony.conf");

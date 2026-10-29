@@ -95,8 +95,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     };
     [kept, closed]
         .into_iter()
-        .chain(authenticated(config))
-        .chain(dated(config))
+        .chain([authenticated(config), dated(config)])
         .chain(synchronised(config))
         .chain(served)
         .collect()
@@ -134,17 +133,14 @@ pub(crate) fn reached(config: &Config) -> Option<Vec<&str>> {
     (!reached.is_empty()).then_some(reached)
 }
 
-/// Where the clock comes from, and how its servers prove who they are:
-/// `time.nts` where it is written, which decides how the claims are asked;
-/// otherwise the servers the block names, or atomos's own.
+/// Where the clock comes from: the servers the block names, or atomos's own.
 fn source(config: &Config) -> Origin {
     let Some(time) = config.time.as_ref() else {
         return Origin::defaulted("time.servers");
     };
-    match (&time.value.nts, time.value.servers.first()) {
-        (Some(nts), _) => Origin::declared("time.nts", nts.defined.line()),
-        (None, Some(server)) => Origin::declared("time.servers", server.defined.line()),
-        (None, None) => Origin::declared("time.servers", time.defined.line()),
+    match time.value.servers.first() {
+        Some(server) => Origin::declared("time.servers", server.defined.line()),
+        None => Origin::declared("time.servers", time.defined.line()),
     }
 }
 
@@ -152,15 +148,8 @@ fn source(config: &Config) -> Origin {
 /// servers speak NTS: one chrony holds unauthenticated is one it may not
 /// select. Broken by a word read after the machine's own, which lets chrony
 /// select what it likes, and a server that proves nothing.
-fn authenticated(config: &Config) -> Option<Expectation> {
-    if config
-        .time
-        .as_ref()
-        .is_some_and(|time| !time.value.authenticated())
-    {
-        return None;
-    }
-    Some(Expectation {
+fn authenticated(config: &Config) -> Expectation {
+    Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
                 "printf 'authselectmode ignore\\nserver 192.0.2.1 iburst\\n' > {LAST_WORD} && \
@@ -185,22 +174,15 @@ fn authenticated(config: &Config) -> Option<Expectation> {
                 ),
             ],
         },
-    })
+    }
 }
 
 /// Over NTS, the first update -- and only the first -- checks a server's
 /// certificate in full but its dates (Q-244): a clock far behind at boot is
 /// set, and every update after it checks the dates again. Written, as chrony
 /// says nothing of it once it has read it.
-fn dated(config: &Config) -> Option<Expectation> {
-    if config
-        .time
-        .as_ref()
-        .is_some_and(|time| !time.value.authenticated())
-    {
-        return None;
-    }
-    Some(Expectation {
+fn dated(config: &Config) -> Expectation {
+    Expectation {
         breaker: Breaker::OfItsKind,
         id: "time:dates_after_the_first".to_owned(),
         level: Level::One,
@@ -209,7 +191,7 @@ fn dated(config: &Config) -> Option<Expectation> {
             path: "/etc/chrony/chrony.conf".to_owned(),
             needle: "\nnocerttimecheck 1\n".to_owned(),
         },
-    })
+    }
 }
 
 /// The clock follows a server, on a machine with a way to one (`reached`).
@@ -218,15 +200,7 @@ fn dated(config: &Config) -> Option<Expectation> {
 /// chrony nothing to follow.
 fn synchronised(config: &Config) -> Option<Expectation> {
     reached(config)?;
-    let followed = if config
-        .time
-        .as_ref()
-        .is_none_or(|time| time.value.authenticated())
-    {
-        "'^\\*,[^,]*,Y,'"
-    } else {
-        "'^\\*,'"
-    };
+    let followed = "'^\\*,[^,]*,Y,'";
     Some(Expectation {
         breaker: Breaker::Commands {
             breaks: "chronyc offline && chronyc reselect".to_owned(),
