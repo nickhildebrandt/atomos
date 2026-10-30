@@ -476,6 +476,66 @@ fn a_full_store_takes_nothing_that_is_not_one_of_its_entries() {
 }
 
 #[test]
+fn a_store_neither_reads_nor_writes_nor_tidies_through_a_link() {
+    // A store's folder may come from somebody's repository: a link in it --
+    // its staging folder, a folder of entries, an entry -- leads nothing of
+    // the store elsewhere, and takes nothing away there.
+    use std::os::unix::fs::symlink;
+    let workspace = Workspace::new("linked");
+    let elsewhere = workspace.0.join("elsewhere");
+    fs::create_dir_all(&elsewhere).expect("somebody's folder");
+    let old = elsewhere.join("old-letter");
+    fs::write(&old, "keep me").expect("a file of theirs");
+    let day_ago = std::time::SystemTime::now() - std::time::Duration::from_hours(48);
+    fs::File::options()
+        .write(true)
+        .open(&old)
+        .and_then(|file| file.set_modified(day_ago))
+        .expect("made old");
+
+    // Its staging folder a link: no store.
+    let staged = workspace.0.join("staged");
+    fs::create_dir_all(&staged).expect("a store's folder");
+    symlink(&elsewhere, staged.join("staging")).expect("a link");
+    let refused = Store::open(&staged).expect_err("no store through a link");
+    assert!(matches!(refused, Error::Unusable { .. }), "{refused}");
+
+    // A folder of entries a link: nothing written there, nothing read.
+    let store = workspace.store();
+    symlink(&elsewhere, workspace.0.join(&KEY[..2])).expect("a link");
+    assert!(store.put(KEY, b"through the link").is_err(), "not written");
+    assert_eq!(store.get(KEY).expect("asked"), None);
+    // An entry a link: a miss.
+    fs::create_dir_all(workspace.0.join(&OTHER[..2])).expect("a folder of entries");
+    symlink(&old, workspace.0.join(&OTHER[..2]).join(&OTHER[2..])).expect("a link");
+    assert_eq!(store.get(OTHER).expect("asked"), None);
+
+    // Its staging folder made a link once it is open: nothing written
+    // through it -- and tidying, as a store beside it under one ceiling
+    // writes, takes nothing there, however old.
+    let tidied = Workspace::new("tidied");
+    let ceiling = atomos_cache::Ceiling::new(10);
+    let beside = Store::within(tidied.0.join("beside"), &ceiling).expect("a store");
+    let turned = Store::within(tidied.0.join("turned"), &ceiling).expect("another");
+    fs::remove_dir(tidied.0.join("turned/staging")).expect("emptied");
+    symlink(&elsewhere, tidied.0.join("turned/staging")).expect("a link");
+    turned
+        .put(&"e".repeat(64), b"through it")
+        .expect_err("not written");
+    beside
+        .put(&"f".repeat(64), b"over the ceiling")
+        .expect("written, and tidied");
+    assert!(
+        old.exists(),
+        "a file of theirs, a day old, is not abandoned"
+    );
+    assert!(
+        elsewhere.read_dir().expect("there").count() == 1,
+        "nothing added there"
+    );
+}
+
+#[test]
 fn a_store_that_was_full_makes_room_rather_than_fitting_just_under() {
     // Trimmed to just under its ceiling, the next entry put it over again,
     // and every entry written into a full cache walked all of it: it is

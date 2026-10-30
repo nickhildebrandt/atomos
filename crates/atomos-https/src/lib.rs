@@ -316,54 +316,67 @@ pub(crate) mod tests {
         );
     }
 
-    /// A port nothing listens on yet.
-    pub(crate) fn free_port() -> u16 {
-        std::net::TcpListener::bind(("127.0.0.1", 0))
-            .and_then(|listener| listener.local_addr())
-            .map(|address| address.port())
-            .expect("a port")
+    /// `openssl s_server` with `server.crt`, answering a page, with `more`
+    /// said to it, on a port of its own choosing -- killed when it goes.
+    ///
+    /// The port is the one it says it listens on, once it does: one picked
+    /// beforehand and handed to it was taken in between, under a test run
+    /// that binds many, and the test asked somebody else's server.
+    pub(crate) struct Server {
+        child: Child,
+        pub(crate) port: u16,
     }
 
-    /// `openssl s_server` on `port` with `server.crt`, answering a page,
-    /// with `more` said to it -- killed when it goes.
-    pub(crate) struct Server(Child);
-
     impl Server {
-        pub(crate) fn start(at: &Path, port: u16, more: &[&str]) -> Self {
-            let child = Command::new("openssl")
+        pub(crate) fn start(at: &Path, more: &[&str]) -> Self {
+            use std::io::BufRead as _;
+            let mut child = Command::new("openssl")
                 .args([
                     "s_server",
                     "-accept",
-                    &format!("127.0.0.1:{port}"),
+                    "127.0.0.1:0",
                     "-cert",
                     "server.crt",
                     "-key",
                     "server.key",
                     "-www",
-                    "-quiet",
                 ])
                 .args(more)
                 .current_dir(at)
                 .stdin(Stdio::null())
-                .stdout(Stdio::null())
+                .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .spawn()
                 .expect("openssl s_server");
-            // Listening once a connection is taken.
-            for _ in 0..100 {
-                if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
-                    break;
+            let output = child.stdout.take().expect("its output");
+            let (said, heard) = std::sync::mpsc::channel();
+            // What it says after its port is read on, so that it never waits
+            // on a pipe nobody empties.
+            std::thread::spawn(move || {
+                for line in std::io::BufReader::new(output)
+                    .lines()
+                    .map_while(Result::ok)
+                {
+                    if let Some(address) = line.strip_prefix("ACCEPT ") {
+                        let _ = said.send(address.to_owned());
+                    }
                 }
-                std::thread::sleep(Duration::from_millis(50));
-            }
-            Self(child)
+            });
+            let address = heard
+                .recv_timeout(Duration::from_secs(30))
+                .expect("s_server says where it listens within thirty seconds");
+            let port = address
+                .rsplit_once(':')
+                .and_then(|(_, port)| port.parse().ok())
+                .expect("a port");
+            Self { child, port }
         }
     }
 
     impl Drop for Server {
         fn drop(&mut self) {
-            let _ = self.0.kill();
-            let _ = self.0.wait();
+            let _ = self.child.kill();
+            let _ = self.child.wait();
         }
     }
 
@@ -415,8 +428,8 @@ pub(crate) mod tests {
     fn a_server_whose_root_is_trusted_is_asked_and_any_other_refused() {
         let at = directory("trusted");
         certificates(&at, "registry.test");
-        let port = free_port();
-        let _server = Server::start(&at, port, &[]);
+        let server = Server::start(&at, &[]);
+        let port = server.port;
         assert_eq!(
             asked(Some(&at.join("root.crt")), "registry.test", port),
             Ok(200)
@@ -436,8 +449,8 @@ pub(crate) mod tests {
     fn a_server_that_speaks_nothing_newer_than_tls_1_1_is_refused() {
         let at = directory("old");
         certificates(&at, "registry.test");
-        let port = free_port();
-        let _server = Server::start(&at, port, &["-tls1_1", "-cipher", "DEFAULT@SECLEVEL=0"]);
+        let server = Server::start(&at, &["-tls1_1", "-cipher", "DEFAULT@SECLEVEL=0"]);
+        let port = server.port;
         let refused =
             asked(Some(&at.join("root.crt")), "registry.test", port).expect_err("refused");
         assert!(

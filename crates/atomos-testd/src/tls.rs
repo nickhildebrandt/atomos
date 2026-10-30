@@ -370,7 +370,7 @@ fn strict(head: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
+    use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
     use std::time::Duration;
@@ -414,38 +414,43 @@ mod tests {
     }
 
     /// `openssl s_server` on a port of its own with `server.crt`, answering
-    /// a page, with `more` said to it -- killed when it goes.
+    /// a page, with `more` said to it -- killed when it goes. The port is the
+    /// one it says it listens on, once it does: one picked beforehand was
+    /// taken in between, under a test run that binds many.
     struct Server(Child, u16);
 
     impl Server {
         fn start(at: &Path, more: &[&str]) -> Self {
-            let port = TcpListener::bind(("127.0.0.1", 0))
-                .and_then(|listener| listener.local_addr())
-                .map(|address| address.port())
-                .expect("a port");
-            let child = Command::new("openssl")
-                .args(["s_server", "-accept", &format!("127.0.0.1:{port}")])
-                .args([
-                    "-cert",
-                    "server.crt",
-                    "-key",
-                    "server.key",
-                    "-www",
-                    "-quiet",
-                ])
+            use std::io::BufRead as _;
+            let mut child = Command::new("openssl")
+                .args(["s_server", "-accept", "127.0.0.1:0"])
+                .args(["-cert", "server.crt", "-key", "server.key", "-www"])
                 .args(more)
                 .current_dir(at)
                 .stdin(Stdio::null())
-                .stdout(Stdio::null())
+                .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .spawn()
                 .expect("openssl s_server");
-            for _ in 0..100 {
-                if TcpStream::connect(("127.0.0.1", port)).is_ok() {
-                    break;
+            let output = child.stdout.take().expect("its output");
+            let (said, heard) = std::sync::mpsc::channel();
+            // Read on once its port is said, so that it never waits on a pipe
+            // nobody empties.
+            std::thread::spawn(move || {
+                for line in std::io::BufReader::new(output)
+                    .lines()
+                    .map_while(Result::ok)
+                {
+                    if let Some(address) = line.strip_prefix("ACCEPT ") {
+                        let _ = said.send(address.to_owned());
+                    }
                 }
-                std::thread::sleep(Duration::from_millis(50));
-            }
+            });
+            let port = heard
+                .recv_timeout(Duration::from_secs(30))
+                .ok()
+                .and_then(|address| address.rsplit_once(':')?.1.parse().ok())
+                .expect("s_server says where it listens within thirty seconds");
             Self(child, port)
         }
 

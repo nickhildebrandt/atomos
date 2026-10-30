@@ -235,7 +235,10 @@ full, throw away -- wherever it points.
 a folder of two hexadecimal characters, beginning with the store's own header.
 Trimming follows no link and counts nothing else, so a store opened on a
 folder that holds anything but a store -- a mistyped `--cache` -- takes
-nothing of it; of Debian's packages, only the `.deb` files in
+nothing of it. Nor does a store read, write or take away anything through a
+link inside it -- its staging folder, a folder of entries, an entry: a
+store's folder may have come with somebody's repository, and a link there
+is a miss, a write refused, or left where it is; of Debian's packages, only the `.deb` files in
 `packages/archives` themselves.
 
 "Used" means **read as well as written**, so the entry every build wants stays

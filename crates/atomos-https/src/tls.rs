@@ -169,7 +169,7 @@ mod tests {
     use openssl::ssl::SslVersion;
 
     use super::{Offer, handshake, headers};
-    use crate::tests::{Server, certificates, directory, free_port};
+    use crate::tests::{Server, certificates, directory};
 
     /// A connection to the loopback's `port`, given ten seconds a step.
     fn connected(port: u16) -> TcpStream {
@@ -184,8 +184,8 @@ mod tests {
     fn what_a_server_agrees_to_and_shows_is_met_and_its_chain_verified_where_roots_are_given() {
         let at = directory("met");
         certificates(&at, "site.test");
-        let port = free_port();
-        let _server = Server::start(&at, port, &[]);
+        let server = Server::start(&at, &[]);
+        let port = server.port;
         let root = at.join("root.crt");
         let mut met = handshake(
             connected(port),
@@ -230,12 +230,8 @@ mod tests {
     fn what_a_server_does_not_take_is_no_handshake() {
         let at = directory("refused");
         certificates(&at, "site.test");
-        let port = free_port();
-        let _server = Server::start(
-            &at,
-            port,
-            &["-tls1_3", "-ciphersuites", "TLS_AES_256_GCM_SHA384"],
-        );
+        let server = Server::start(&at, &["-tls1_3", "-ciphersuites", "TLS_AES_256_GCM_SHA384"]);
+        let port = server.port;
         let offered = |offer: &Offer<'_>| handshake(connected(port), "site.test", offer);
         let older = offered(&Offer {
             versions: (SslVersion::TLS1_2, SslVersion::TLS1_2),

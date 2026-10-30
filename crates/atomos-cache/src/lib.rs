@@ -230,6 +230,11 @@ impl Store {
             ceiling: ceiling.clone(),
         };
         std::fs::create_dir_all(store.staging()).map_err(|source| store.unusable(source))?;
+        if !a_folder(&store.staging()) {
+            return Err(store.unusable(std::io::Error::other(
+                "its staging folder is a link, and a store writes nothing through one",
+            )));
+        }
         ceiling.add(Place::Store(store.root.clone()));
         Ok(store)
     }
@@ -247,7 +252,12 @@ impl Store {
     /// [`Error::BadKey`] for a key that is not a name. Everything else
     /// is a miss.
     pub fn get(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
-        let (_, path) = self.entry(key)?;
+        let (directory, path) = self.entry(key)?;
+        // Read through no link: what is not the store's own is a miss.
+        let linked = std::fs::symlink_metadata(&path).is_ok_and(|found| !found.is_file());
+        if !a_folder(&directory) || linked {
+            return Ok(None);
+        }
         let Ok(file) = std::fs::File::open(&path) else {
             return Ok(None);
         };
@@ -305,6 +315,15 @@ impl Store {
         // one directory and a hundred thousand files in it is slow on every
         // filesystem in a different way.
         std::fs::create_dir_all(&directory).map_err(|source| self.unusable(source))?;
+        if let Some(linked) = [&directory, &self.staging()]
+            .into_iter()
+            .find(|folder| !a_folder(folder))
+        {
+            return Err(self.unusable(std::io::Error::other(format!(
+                "{} is a link, and a store writes nothing through one",
+                linked.display()
+            ))));
+        }
 
         let (temporary, mut file) = self.temporary().map_err(|source| self.unusable(source))?;
 
@@ -513,6 +532,11 @@ fn children(directory: &Path) -> impl Iterator<Item = (PathBuf, std::fs::Metadat
         .filter_map(|child| Some((child.path(), child.metadata().ok()?)))
 }
 
+/// Whether `path` is a folder itself, rather than a link to one or nothing.
+fn a_folder(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|found| found.is_dir())
+}
+
 /// When a file was last used: its time of change, which a read sets too.
 fn used(metadata: &std::fs::Metadata) -> std::time::SystemTime {
     metadata.modified().unwrap_or(std::time::UNIX_EPOCH)
@@ -525,6 +549,11 @@ fn used(metadata: &std::fs::Metadata) -> std::time::SystemTime {
 /// never an entry, never read, and without this never counted against the
 /// ceiling or removed.
 fn abandoned(staging: &Path) {
+    // A staging folder that has become a link since the store was opened
+    // is somebody else's folder, of which nothing goes.
+    if !a_folder(staging) {
+        return;
+    }
     let day_ago = std::time::SystemTime::now() - ABANDONED;
     // What cannot be looked at is left alone, as in `tidy`.
     for (path, metadata) in children(staging) {
