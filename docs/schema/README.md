@@ -620,8 +620,9 @@ warning where its `build` runs no pnpm
 ([`node-without-pnpm`](../warnings/node-without-pnpm.md)). `preset: rust` is
 an app cargo builds on the Rust project's toolchain, which atomos fetches and
 pins the same way (Q-212), with Debian's `build-essential` and `pkg-config`
-beside it in the environment alone; it names no `runtime`, and runs as the
-program its build leaves -- `artifact: target/release/<name>`, or `start`
+beside it in the environment alone -- the newest stable release, or the one
+its source's `rust-toolchain.toml` names; it names no `runtime`, and runs as
+the program its build leaves -- `artifact: target/release/<name>`, or `start`
 under a folder. A `command` written beside a preset wins.
 
 ### The one thing that can be chosen about the user

@@ -11,6 +11,9 @@
 //! runtime\tbun\t1.4.4\tsha256:bf8ccbfb2b0b80159e0f9a6d15c55317add8077534dbc6130a3edb52fccb395c
 //! ```
 //!
+//! A release an app names itself -- Rust's toolchain file -- is pinned under
+//! the runtime's name and that release, `rust@1.80.0`, beside the newest.
+//!
 //! A build that needs a pin the file does not hold asks for the newest and
 //! writes it; one it holds is used as it is, so two builds of the same
 //! inputs build on the same release. Written in one order, so that the same
@@ -71,10 +74,19 @@ impl Lock {
                         .to_owned(),
                 ));
             };
-            if !RUNTIMES.contains(runtime) {
+            // A release an app names, under the runtime's name and it.
+            let (name, named) = runtime
+                .split_once('@')
+                .map_or((*runtime, None), |(name, named)| (name, Some(named)));
+            if !RUNTIMES.contains(&name) {
                 return Err(malformed(format!(
-                    "{runtime:?} is no runtime atomos fetches: {}",
+                    "{name:?} is no runtime atomos fetches: {}",
                     RUNTIMES.join(", ")
+                )));
+            }
+            if let Some(named) = named.filter(|named| named != version) {
+                return Err(malformed(format!(
+                    "{runtime} is pinned to {version}, which is not the release it names, {named}"
                 )));
             }
             let digest = digest
@@ -154,6 +166,21 @@ mod tests {
     }
 
     #[test]
+    fn a_release_an_app_names_is_pinned_beside_the_newest() {
+        let pin = format!("sha256:{}", "b".repeat(64));
+        let text = format!("runtime\trust\t1.99.1\t{pin}\nruntime\trust@1.80.0\t1.80.0\t{pin}\n");
+        let lock = Lock::read(&text).expect("both read");
+        assert_eq!(
+            lock.runtime("rust@1.80.0").map(|pin| pin.version.as_str()),
+            Some("1.80.0")
+        );
+        assert_eq!(
+            lock.runtime("rust").map(|pin| pin.version.as_str()),
+            Some("1.99.1")
+        );
+    }
+
+    #[test]
     fn a_line_that_is_no_pin_is_refused_where_it_is() {
         let pin = format!("sha256:{}", "a".repeat(64));
         for (text, line, why) in [
@@ -174,6 +201,13 @@ mod tests {
                 2,
                 "pinned twice",
             ),
+            // A release an app names is the one its line pins.
+            (
+                format!("runtime\trust@1.80.0\t1.81.0\t{pin}\n"),
+                1,
+                "not the release it names, 1.80.0",
+            ),
+            (format!("runtime\tdeno@2.0\t2.0\t{pin}\n"), 1, "no runtime"),
         ] {
             let Malformed {
                 line: at,

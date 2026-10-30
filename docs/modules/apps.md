@@ -104,15 +104,19 @@ comes to the environment is Q-281.
 **A Rust app** (`preset: rust`, Q-212) is built the same way on the Rust
 project's newest stable toolchain -- `rustc`, `cargo` and its standard library,
 pinned in the lock file and held to the Rust project's key (decision 0043,
-Q-283) -- with Debian's `build-essential` and `pkg-config` installed by apt in
-its environment, where cargo links with them, and in no image. What its build
+Q-283) -- or on the release its source's `rust-toolchain.toml` (or old
+`rust-toolchain`) names, `channel = "1.80.0"`, pinned beside it as
+`rust@1.80.0`. `stable` there is the newest; a nightly, a beta or a release
+short of its patch is refused, saying the file; its components, targets and
+profile are a developer's, and no build reads them. It is built with
+Debian's `build-essential` and `pkg-config` installed by apt in its
+environment, where cargo links with them, and in no image. What its build
 leaves at `artifact` is placed as a web app's is, and the unit runs it: the
 artifact itself, or `start` under it where the artifact is a folder. Neither
 the toolchain nor the compiler is in the image, and a program compiled ahead
 keeps `MemoryDenyWriteExecute`. A file of an artifact that is a hard link --
 cargo leaves its program as one -- is the file it names. Not yet: the git
-source, `rust-toolchain.toml` honoured (Q-212), and keeping a build's whole
-output in its record.
+source, and keeping a build's whole output in its record.
 
 `proxied` and `reachable_from` are not in the unit at all: the firewall
 opens a port, Caddy serves a site, and the unit says nothing about either. So

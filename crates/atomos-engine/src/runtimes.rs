@@ -530,6 +530,35 @@ fn stable_now(text: &str, now: SystemTime) -> Result<(), String> {
     Ok(())
 }
 
+/// The release of Rust's toolchain an app's toolchain file names (Q-212):
+/// `rust-toolchain.toml`'s `[toolchain] channel`, or the one line of an old
+/// `rust-toolchain` -- a release, `1.80.0`, or none for `stable`, which is
+/// the newest. What else such a file says -- components, targets, a profile
+/// -- is a developer's, and no build's.
+///
+/// # Errors
+///
+/// A channel atomos does not fetch, in words: a nightly, a beta, a release
+/// short of its patch.
+pub fn named_toolchain(text: &str) -> Result<Option<String>, String> {
+    let channel = if text.contains("[toolchain]") {
+        manifest_field(text, "toolchain", "channel")
+            .ok_or_else(|| "its [toolchain] names no channel".to_owned())?
+    } else {
+        text.trim()
+    };
+    if channel == "stable" {
+        return Ok(None);
+    }
+    if version_like(channel) && channel.split('.').count() == 3 {
+        return Ok(Some(channel.to_owned()));
+    }
+    Err(format!(
+        "it names {channel:?}, and atomos builds on Rust's stable releases alone: `stable`, the \
+         newest, or one of them by its whole version, `1.80.0`"
+    ))
+}
+
 /// What a manifest says under `[section]` as `key = "value"`: its string
 /// values, read line by line, and nothing else of its TOML -- which is read
 /// only once its signature held.
@@ -785,8 +814,8 @@ fn sha256(bytes: &[u8]) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        BUN, NODE, RUST, keyring, manifest_field, newest, newest_lts, node_files, project,
-        stable_now, summed, tarball_files, version_like, wanted,
+        BUN, NODE, RUST, keyring, manifest_field, named_toolchain, newest, newest_lts, node_files,
+        project, stable_now, summed, tarball_files, version_like, wanted,
     };
 
     #[test]
@@ -873,6 +902,37 @@ mod tests {
         assert_eq!(
             wanted(&config).into_iter().collect::<Vec<_>>(),
             ["bun", "rust"]
+        );
+    }
+
+    #[test]
+    fn a_toolchain_file_names_a_stable_release_or_the_newest() {
+        let toml = |channel: &str| {
+            format!("[toolchain]\nchannel = \"{channel}\"\ncomponents = [\"clippy\"]\n")
+        };
+        assert_eq!(
+            named_toolchain(&toml("1.80.0")),
+            Ok(Some("1.80.0".to_owned()))
+        );
+        assert_eq!(named_toolchain(&toml("stable")), Ok(None));
+        // The old file: its one line.
+        assert_eq!(named_toolchain("1.75.0\n"), Ok(Some("1.75.0".to_owned())));
+        assert_eq!(named_toolchain("stable\n"), Ok(None));
+        for refused in [
+            toml("nightly"),
+            toml("beta"),
+            toml("1.80"),
+            toml("nightly-2026-01-01"),
+            "1.80.0-x86_64-unknown-linux-gnu".to_owned(),
+        ] {
+            assert!(
+                named_toolchain(&refused).is_err_and(|why| why.contains("stable releases alone")),
+                "{refused}"
+            );
+        }
+        assert!(
+            named_toolchain("[toolchain]\nprofile = \"minimal\"\n")
+                .is_err_and(|why| why.contains("no channel"))
         );
     }
 

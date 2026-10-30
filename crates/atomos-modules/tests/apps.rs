@@ -904,13 +904,16 @@ fn a_rust_app_is_built_in_an_environment_of_its_own_and_runs_as_its_program() {
     )
     .expect("it parses");
     let registry = atomos_modules::registry().expect("it registers");
-    let generated = Generated::of([]).pinning([(
-        "rust".to_owned(),
-        Pinned {
-            version: "1.99.1".to_owned(),
-            digest: "d".repeat(64),
-        },
-    )]);
+    // The newest, and the release its toolchain file names, which is its
+    // own (Q-212).
+    let pinned = |version: &str| Pinned {
+        version: version.to_owned(),
+        digest: "d".repeat(64),
+    };
+    let generated = Generated::of([]).pinning([
+        ("rust".to_owned(), pinned("1.99.1")),
+        ("rust:shop".to_owned(), pinned("1.80.0")),
+    ]);
     let aux =
         atomos_engine::plan::gather(&config, &registry, &sources, &generated).expect("gathered");
     let plan = atomos_engine::plan::derive(&config, &registry, &aux).expect("a plan");
@@ -922,6 +925,10 @@ fn a_rust_app_is_built_in_an_environment_of_its_own_and_runs_as_its_program() {
         .collect();
     let build = steps[0];
     assert_eq!(build.summary, "Build app: shop on rust");
+    assert_eq!(
+        build.inputs.get("version").map(String::as_str),
+        Some("1.80.0")
+    );
     // What it is built with is named, for the archive to say it has -- and
     // installed in its environment, so the step writes nothing of it.
     assert_eq!(build.installs, ["build-essential", "pkg-config"]);

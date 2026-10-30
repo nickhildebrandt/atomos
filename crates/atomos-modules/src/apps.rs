@@ -321,7 +321,12 @@ fn build_step(
     // What it is built with is installed in its environment, not the image:
     // named, so the archive says it has each before anything is built.
     step = step.installs(built_with(word).iter().copied());
-    match generated.pinned(word) {
+    // Its own release, where its toolchain file names one (Q-212); the one
+    // its toolchain is pinned to otherwise.
+    match generated
+        .pinned(&format!("{word}:{name}"))
+        .or_else(|| generated.pinned(word))
+    {
         Some(pin) => {
             step = step
                 .with("version", &pin.version)
