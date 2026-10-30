@@ -8,12 +8,14 @@
 //! key, and the keyring that names them. What is held here is that each verifies
 //! with the signers `gpgv` names, that anything a forger would change is caught,
 //! and that what `gpgv` ignores -- the spaces at the ends of lines -- is ignored
-//! here too. `oracle` holds the verdicts to `gpgv`'s and `sqv`'s themselves.
+//! here too. And trixie-updates' `Release` beside its detached `Release.gpg`,
+//! as Rust's manifests are signed (Q-212). `oracle` holds the verdicts to
+//! `gpgv`'s and `sqv`'s themselves.
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use atomos_engine::openpgp::{Error, Keyring, verify};
+use atomos_engine::openpgp::{Error, Keyring, verify, verify_detached};
 
 fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(
@@ -73,6 +75,66 @@ fn each_suite_verifies_with_the_signers_gpgv_names() {
             main.signers
         );
     }
+}
+
+/// A moment the detached fixture was current at: a day after it was signed.
+fn when_detached() -> SystemTime {
+    moment(1_793_404_800)
+}
+
+#[test]
+fn a_detached_signature_verifies_with_the_signers_gpgv_names_and_nothing_else() {
+    let keyring = debian();
+    let release = fixture("trixie-updates.Release");
+    let signature = fixture("trixie-updates.Release.gpg");
+    let mut signers =
+        verify_detached(&keyring, &release, &signature, when_detached()).expect("signed");
+    signers.sort();
+    assert_eq!(
+        signers,
+        [
+            "4CB50190207B4758A3F73A796ED0E7B82643E131",
+            "B8E5F13176D2A7A75220028078DBA3BC47EF2265"
+        ]
+    );
+    // A byte of the file changed: forged, as the trusted keys say it is
+    // theirs.
+    let mut changed = release.clone();
+    changed[10] ^= 1;
+    assert!(matches!(
+        verify_detached(&keyring, &changed, &signature, when_detached()),
+        Err(Error::Forged(_))
+    ));
+    // Another file, or none: no more signed than a changed one.
+    assert!(verify_detached(&keyring, b"", &signature, when_detached()).is_err());
+    // Without the keys, nothing holds.
+    assert!(matches!(
+        verify_detached(&Keyring::default(), &release, &signature, when_detached()),
+        Err(Error::Unsigned(_))
+    ));
+    // A clear-signed message's signature is over its text, not over a file:
+    // refused here, as a file's is in a clear-signed message.
+    let clear = fixture("trixie-updates.InRelease");
+    let text = String::from_utf8(clear).expect("text");
+    let its_signature = &text[text.find("-----BEGIN PGP SIGNATURE-----").expect("signed")..];
+    assert!(matches!(
+        verify_detached(&keyring, &release, its_signature.as_bytes(), then()),
+        Err(Error::Malformed(_))
+    ));
+    let mut swapped =
+        text[..text.find("-----BEGIN PGP SIGNATURE-----").expect("signed")].to_owned();
+    swapped.push_str(std::str::from_utf8(&signature).expect("armoured"));
+    assert!(matches!(
+        verify(&keyring, swapped.as_bytes(), when_detached()),
+        Err(Error::Malformed(_))
+    ));
+    // Something that is not a signature, or past what is read.
+    assert!(verify_detached(&keyring, &release, b"not armour", when_detached()).is_err());
+    let large = vec![b'x'; 17 << 20];
+    assert!(matches!(
+        verify_detached(&keyring, &large, &signature, when_detached()),
+        Err(Error::Malformed(_))
+    ));
 }
 
 #[test]
@@ -213,6 +275,35 @@ fn a_primary_whose_newest_self_signature_does_not_sign_signs_nothing() {
 }
 
 #[test]
+fn a_primary_anchored_by_its_fingerprint_signs_whatever_its_own_signatures_say() {
+    // Q-283: a key atomos pins by its fingerprint, as Rust's is, signs with
+    // its primary on that alone -- here one whose own newest signature says
+    // it does not sign -- and an anchor names a key the keyring holds.
+    let mut certifies = crafted("test-primary-certifies.pgp");
+    let primary = certifies.fingerprints().remove(0);
+    assert!(!certifies.anchor(&"0".repeat(40)), "no such key");
+    assert!(
+        verify(&certifies, &fixture("test-by-primary.txt"), made(HOUR / 4)).is_err(),
+        "not yet"
+    );
+    assert!(
+        certifies.anchor(&primary.to_ascii_lowercase()),
+        "held, in either case"
+    );
+    let verified = verify(&certifies, &fixture("test-by-primary.txt"), made(HOUR / 4))
+        .expect("signed by the anchored primary");
+    assert_eq!(verified.signers, [primary]);
+    // What it signs is still held to its signature.
+    let mut changed = fixture("test-by-primary.txt");
+    let at = changed.iter().position(|&b| b == b'O').expect("a letter");
+    changed[at] = b'X';
+    assert!(matches!(
+        verify(&certifies, &changed, made(HOUR / 4)),
+        Err(Error::Forged(_))
+    ));
+}
+
+#[test]
 fn a_signature_over_sha1_counts_for_nothing() {
     let Err(Error::Unsigned(why)) = verify(
         &crafted("test-signer.pgp"),
@@ -327,6 +418,36 @@ fn gpgv(message: &[u8]) -> bool {
     child.wait().expect("gpgv ends").success()
 }
 
+/// Whether `sqv` and `gpgv` say `signature` holds over `data`, detached.
+fn detached_verdicts(data: &[u8], signature: &[u8]) -> (bool, bool) {
+    let work = std::env::temp_dir().join(format!(
+        "atomos-detached-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).expect("a directory");
+    let (file, signed) = (work.join("Release"), work.join("Release.gpg"));
+    std::fs::write(&file, data).expect("written");
+    std::fs::write(&signed, signature).expect("written");
+    let keyring =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/openpgp/debian-archive-keyring.pgp");
+    let holds = |program: &str| {
+        std::process::Command::new(program)
+            .arg("--keyring")
+            .arg(&keyring)
+            .arg(&signed)
+            .arg(&file)
+            .output()
+            .unwrap_or_else(|error| panic!("{program} runs: {error}"))
+            .status
+            .success()
+    };
+    let verdicts = (holds("sqv"), holds("gpgv"));
+    let _ = std::fs::remove_dir_all(&work);
+    verdicts
+}
+
 /// One way a forger, a broken mirror or a careless editor changes a file.
 #[derive(Debug, Clone)]
 enum Edit {
@@ -432,6 +553,45 @@ proptest::proptest! {
                 text
             });
             proptest::prop_assert_eq!(verified.text, canonical, "{:?}", edits);
+        }
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig { cases: 300, ..proptest::prelude::ProptestConfig::default() })]
+
+    #[test]
+    #[ignore = "an oracle: needs sqv and gpgv, and the mechanism stage runs it"]
+    fn every_verdict_on_a_detached_signature_is_the_one_sqv_and_gpgv_give(
+        on_the_signature in proptest::bool::ANY,
+        edits in proptest::collection::vec(edit(), 1..3),
+    ) {
+        let (mut data, mut signature) = (
+            fixture("trixie-updates.Release"),
+            fixture("trixie-updates.Release.gpg"),
+        );
+        let edited = if on_the_signature { &mut signature } else { &mut data };
+        *edited = edits.iter().fold(edited.clone(), |file, edit| edit.apply(&file));
+        let ours = verify_detached(&debian(), &data, &signature, SystemTime::now());
+        let (theirs, gnupg) = detached_verdicts(&data, &signature);
+        // Never more lenient, as for a clear-signed message: what apt's
+        // verifier refuses, this refuses -- and where gpgv agrees with it,
+        // gpgv's refusal counts the same. A signature of a version neither
+        // reads, beside a good one, is left out here and by sqv, and gpgv
+        // refuses the file over it.
+        proptest::prop_assert!(ours.is_err() || theirs, "{:?}", edits);
+        proptest::prop_assert!(ours.is_err() || gnupg || theirs != gnupg, "{:?}", edits);
+        // Stricter only about the form the armour is in, and about a bad
+        // signature by a trusted key beside a good one, which gpgv refuses
+        // too and sqv lets the good one carry.
+        if theirs && ours.is_err() {
+            proptest::prop_assert!(
+                matches!(ours, Err(Error::Malformed(_)))
+                    || (matches!(ours, Err(Error::Forged(_))) && !gnupg),
+                "{:?} -> {:?}",
+                edits,
+                ours
+            );
         }
     }
 }

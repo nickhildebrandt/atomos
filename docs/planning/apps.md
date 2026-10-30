@@ -63,7 +63,9 @@ account (Q-232).
    in the source, a change of key stopping the build. The version and the
    digest pinned in the lock file. A web app's runtime is put into the image
    too, for the app to run on; a Rust app's toolchain stays in its
-   environment. *Built for Bun and Node* (decision 0043); Rust's waits.
+   environment. *Built for Bun and Node* (decision 0043), *and Rust's
+   toolchain fetched and checked* -- its key anchored by its fingerprint
+   (Q-283); building on it waits for its environment's packages.
 6. **Presets** (Q-166): `web` -- a runtime and the path the server starts
    from, served through Caddy; `rust` -- the binary the build makes, run as
    the app; and the general one, a command and a service as today. Each

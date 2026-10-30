@@ -134,9 +134,36 @@ pub(super) struct Certificate {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Keyring {
     pub(super) certificates: Vec<Certificate>,
+    /// The primary keys that sign on their fingerprint alone (Q-283).
+    anchored: Vec<[u8; 20]>,
 }
 
 impl Keyring {
+    /// Have the primary key of `fingerprint` -- forty hexadecimal digits --
+    /// sign on that fingerprint alone, whatever its self-signatures say
+    /// (Q-283): for a key atomos carries and pins by its fingerprint, whose
+    /// own signatures are over a digest that no longer counts. The key
+    /// material is what the fingerprint names, and no collision changes it.
+    /// Whether it was in the keyring to anchor.
+    pub fn anchor(&mut self, fingerprint: &str) -> bool {
+        let held = self
+            .certificates
+            .iter()
+            .map(|certificate| certificate.primary.fingerprint)
+            .find(|held| {
+                held.iter()
+                    .fold(String::new(), |mut out, byte| {
+                        let _ = write!(out, "{byte:02X}");
+                        out
+                    })
+                    .eq_ignore_ascii_case(fingerprint)
+            });
+        if let Some(held) = held {
+            self.anchored.push(held);
+        }
+        held.is_some()
+    }
+
     /// The fingerprint of each primary key it holds, in upper-case hex, as
     /// a key is named where it is published.
     #[must_use]
@@ -199,6 +226,12 @@ impl Keyring {
     pub(super) fn signers(&self, now: u32) -> Vec<&Key> {
         let mut out = Vec::new();
         for certificate in &self.certificates {
+            // A primary anchored by its fingerprint signs whatever its own
+            // signatures say: none of them is believed for it either way.
+            if self.anchored.contains(&certificate.primary.fingerprint) {
+                out.push(&certificate.primary);
+                continue;
+            }
             let Some(signs) = certificate.primary_holds(now) else {
                 continue;
             };

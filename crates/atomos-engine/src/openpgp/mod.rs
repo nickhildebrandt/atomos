@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Checking the signature Debian's archive puts on what it publishes (Q-083).
+//! Checking the signature Debian's archive puts on what it publishes (Q-083),
+//! and the detached one a runtime's project puts beside its release (Q-212).
 //!
 //! The archive says which packages it holds in `InRelease`, a clear-signed
 //! message, and a build may take that message's word only once a key the base
@@ -33,12 +34,123 @@
 
 mod armor;
 mod cleartext;
+mod detached;
 mod key;
 mod packet;
 mod signature;
 
 pub use cleartext::{Verified, verify};
+pub use detached::verify_detached;
 pub use key::Keyring;
+
+use signature::{Kind, Signature};
+
+/// The most signatures one message carries: Debian's carry three.
+const MOST_SIGNATURES: usize = 16;
+
+/// `now`, as OpenPGP counts time: seconds since 1970, in 32 bits.
+fn seconds(now: std::time::SystemTime) -> Result<u32, Error> {
+    now.duration_since(std::time::SystemTime::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| u32::try_from(since.as_secs()).ok())
+        .ok_or_else(|| Error::Malformed("a clock outside what OpenPGP can say".to_owned()))
+}
+
+/// The signatures in a decoded signature block: one to [`MOST_SIGNATURES`],
+/// each a signature packet, those of a version this does not read left out.
+fn signatures(block: &[u8]) -> Result<Vec<Signature>, Error> {
+    let signatures: Vec<Signature> = packet::packets(block)?
+        .into_iter()
+        .map(|packet| {
+            if packet.tag != 2 {
+                return Err(Error::Malformed(format!(
+                    "a packet of type {} where only signatures go",
+                    packet.tag
+                )));
+            }
+            Signature::read(packet.body)
+        })
+        .filter(|read| !matches!(read, Err(Error::Unsupported(_))))
+        .collect::<Result<_, _>>()?;
+    if signatures.is_empty() || signatures.len() > MOST_SIGNATURES {
+        return Err(Error::Malformed(format!(
+            "{} signatures, where one to {MOST_SIGNATURES} are read",
+            signatures.len()
+        )));
+    }
+    Ok(signatures)
+}
+
+/// The fingerprints of the keys in `keyring` whose signatures of `kind` --
+/// on `what`, for the message that says otherwise -- hold over `signed` at
+/// `now`: the clear-signed message's rule and the detached signature's.
+///
+/// A signature by a key the keyring does not hold, or no longer trusts --
+/// expired, revoked -- counts for nothing either way, which is how one key
+/// hands over to the next. A signature that names a key the keyring trusts
+/// and does **not** verify refuses the whole message: that is what a forgery
+/// looks like.
+fn judged(
+    keyring: &Keyring,
+    signatures: &[Signature],
+    (kind, what): (Kind, &str),
+    signed: &[u8],
+    now: u32,
+) -> Result<Vec<String>, Error> {
+    let signers = keyring.signers(now);
+    let mut good = Vec::new();
+    let mut why = Vec::new();
+    for signature in signatures {
+        if signature.kind != kind {
+            return Err(Error::Malformed(format!(
+                "a signature on {what} that is not over what it is"
+            )));
+        }
+        let Some(key) = signers.iter().find(|key| key.named_by(signature)) else {
+            why.push(format!(
+                "{}: not a key the image trusts to sign now",
+                issuer(signature)
+            ));
+            continue;
+        };
+        if signature.hash().is_none() {
+            why.push(format!("{}: a digest too weak to count", issuer(signature)));
+            continue;
+        }
+        if !signature.holds_at(now) || signature.created < key.created {
+            why.push(format!(
+                "{}: made at a time it cannot hold",
+                issuer(signature)
+            ));
+            continue;
+        }
+        if !signature.made_by(&key.public, &[signed]) {
+            return Err(Error::Forged(issuer(signature)));
+        }
+        good.push(hex(&key.fingerprint));
+    }
+    if good.is_empty() {
+        return Err(Error::Unsigned(why.join("; ")));
+    }
+    Ok(good)
+}
+
+/// Who a signature says made it, in hex.
+fn issuer(signature: &Signature) -> String {
+    match (signature.issuer_fingerprint, signature.issuer_id) {
+        (Some(fingerprint), _) => hex(&fingerprint),
+        (None, Some(id)) => hex(&id),
+        (None, None) => "a signature that does not say who made it".to_owned(),
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut out, byte| {
+        let _ = write!(out, "{byte:02X}");
+        out
+    })
+}
 
 /// The largest key file this reads: Debian's keyring is fifty-six kilobytes.
 const LARGEST_KEYRING: usize = 4 << 20;

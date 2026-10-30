@@ -22,6 +22,13 @@
 //!   `node-v<version>-linux-x64.tar.xz` held to the `SHASUMS256.txt.asc` one
 //!   of its releasers' keys signs; its `bin/` and `lib/` -- the program, npm
 //!   beside it -- and nothing else of it.
+//! - **Rust** (Q-212): its toolchain's newest stable release, as
+//!   `channel-rust-stable.toml` says, held to the detached signature the
+//!   Rust project's release key makes over its manifest -- anchored by its
+//!   fingerprint, its own signatures being SHA-1 (Q-283) -- and pinned as
+//!   that manifest's digest; `rustc`, `cargo` and the standard library for
+//!   this machine fetched from it, each held to the hash it names, their
+//!   `bin/` and `lib/` one tree.
 
 use std::io::Read as _;
 use std::time::SystemTime;
@@ -38,7 +45,7 @@ pub type Fetch<'a> = dyn Fn(&str, u64) -> Result<Vec<u8>, String> + 'a;
 pub use atomos_modulekit::material::Pinned;
 
 /// The runtimes atomos fetches, by the word a configuration writes.
-pub const FETCHED: [&str; 2] = ["bun", "node"];
+pub const FETCHED: [&str; 3] = ["bun", "node", "rust"];
 
 /// A runtime, fetched and verified: what its pin is, and its files.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,6 +89,9 @@ struct Project {
     /// files: a key file replaced by another that also verifies is no key
     /// change atomos would notice otherwise.
     fingerprints: &'static [&'static str],
+    /// Whether its keys sign on their fingerprints alone, their own
+    /// signatures being over a digest that no longer counts (Q-283).
+    anchored: bool,
 }
 
 /// Bun's: "Robobun <robobun@oven.sh>", Ed25519, as keys.openpgp.org serves
@@ -90,6 +100,7 @@ const BUN: Project = Project {
     runtime: "bun",
     keys: &[include_bytes!("../keys/bun.asc")],
     fingerprints: &["F3DCC08A8572C0749B3E18888EAB4D40A7B22B59"],
+    anchored: false,
 };
 
 /// Node's: the keys of its active releasers, as its release-keys repository
@@ -116,7 +127,30 @@ const NODE: Project = Project {
         "CC68F5A3106FF448322E48ED27F5E38D5B0A215F",
         "DD792F5973C6DE52C432CBDAC77ABFA00DDBF2B7",
     ],
+    anchored: false,
 };
+
+/// The Rust project's: its release key, "Rust Language (Tag and Release
+/// Signing Key)", RSA 4096 (decision 0043), which signs with its primary.
+const RUST: Project = Project {
+    runtime: "rust",
+    keys: &[include_bytes!("../keys/rust.asc")],
+    fingerprints: &["108F66205EAEB0AAA8DD5E1C85AB96E6FA1BE5FE"],
+    anchored: true,
+};
+
+/// Where Rust's releases are -- every component of a toolchain is fetched
+/// from there and nowhere else -- and this machine's target.
+const RUST_RELEASES: &str = "https://static.rust-lang.org/dist";
+const RUST_TARGET: &str = "x86_64-unknown-linux-gnu";
+
+/// The components of a toolchain atomos takes, and the folder each keeps
+/// its files under in its tarball.
+const RUST_COMPONENTS: [(&str, &str); 3] = [
+    ("rustc", "rustc"),
+    ("cargo", "cargo"),
+    ("rust-std", "rust-std-x86_64-unknown-linux-gnu"),
+];
 
 /// Where Bun's releases are, and what GitHub says the newest is.
 const BUN_RELEASES: &str = "https://github.com/oven-sh/bun/releases/download";
@@ -168,6 +202,7 @@ fn project(runtime: &str) -> Result<&'static Project, Error> {
     match runtime {
         "bun" => Ok(&BUN),
         "node" => Ok(&NODE),
+        "rust" => Ok(&RUST),
         _ => Err(Error::Refused {
             runtime: "atomos",
             why: format!("{runtime:?} is no runtime atomos fetches"),
@@ -184,6 +219,10 @@ fn project(runtime: &str) -> Result<&'static Project, Error> {
 /// [`Error`] where the project does not answer, or answers with no release.
 pub fn newest(runtime: &str, fetch: &Fetch<'_>) -> Result<String, Error> {
     let project = project(runtime)?;
+    if project.runtime == "rust" {
+        return rust_manifest(project, "stable", fetch, SystemTime::now())
+            .map(|manifest| manifest.version);
+    }
     let asked = if project.runtime == "bun" {
         BUN_NEWEST.to_owned()
     } else {
@@ -268,6 +307,12 @@ pub fn pin(
     if !version_like(version) {
         return Err(refused(format!("{version:?} is no version")));
     }
+    if project.runtime == "rust" {
+        return rust_manifest(project, version, fetch, now).map(|manifest| Pinned {
+            version: version.to_owned(),
+            digest: manifest.digest,
+        });
+    }
     let (at, archive) = release_files(project, version);
     let sums = fetch(&format!("{at}/SHASUMS256.txt.asc"), LARGEST_SUMS).map_err(|why| {
         Error::Fetching {
@@ -276,25 +321,13 @@ pub fn pin(
             why,
         }
     })?;
-    let mut keyring = Keyring::default();
-    for key in project.keys {
-        keyring
-            .read(key)
-            .map_err(|error| refused(format!("a key, as atomos carries it: {error}")))?;
-    }
-    let verified = openpgp::verify(&keyring, &sums, now)
+    let verified = openpgp::verify(&keyring(project)?, &sums, now)
         .map_err(|error| refused(format!("the checksums of {version}: {error}")))?;
-    if !verified.signers.iter().any(|signer| {
-        project
-            .fingerprints
-            .iter()
-            .any(|fingerprint| signer.eq_ignore_ascii_case(fingerprint))
-    }) {
-        return Err(refused(format!(
-            "the checksums of {version} are signed by {}, which is no key atomos carries for it",
-            verified.signers.join(", ")
-        )));
-    }
+    carried(
+        project,
+        &verified.signers,
+        &format!("the checksums of {version}"),
+    )?;
     let digest = summed(&verified.text, &archive).ok_or_else(|| {
         refused(format!(
             "the signed checksums of {version} name no {archive}"
@@ -327,6 +360,9 @@ pub fn release(
         runtime: project.runtime,
         why,
     };
+    if project.runtime == "rust" {
+        return rust_release(project, version, pinned, fetch, now);
+    }
     let signed = pin(runtime, version, fetch, now)?;
     let (at, archive) = release_files(project, version);
     if let Some(pinned) = pinned.filter(|pinned| !pinned.eq_ignore_ascii_case(&signed.digest)) {
@@ -358,6 +394,230 @@ pub fn release(
     Ok(Fetched { pin: signed, files })
 }
 
+/// The keys of `project`, as atomos carries them -- anchored by their
+/// fingerprints where the project's own signatures on them count for
+/// nothing (Q-283).
+fn keyring(project: &Project) -> Result<Keyring, Error> {
+    let refused = |why: String| Error::Refused {
+        runtime: project.runtime,
+        why,
+    };
+    let mut keyring = Keyring::default();
+    for key in project.keys {
+        keyring
+            .read(key)
+            .map_err(|error| refused(format!("a key, as atomos carries it: {error}")))?;
+    }
+    if project.anchored {
+        for fingerprint in project.fingerprints {
+            if !keyring.anchor(fingerprint) {
+                return Err(refused(format!(
+                    "the key {fingerprint}, as atomos carries it, is not in its file"
+                )));
+            }
+        }
+    }
+    Ok(keyring)
+}
+
+/// That one of `signers` -- of `what` -- is a key atomos carries for
+/// `project`, by its fingerprint.
+fn carried(project: &Project, signers: &[String], what: &str) -> Result<(), Error> {
+    if signers.iter().any(|signer| {
+        project
+            .fingerprints
+            .iter()
+            .any(|fingerprint| signer.eq_ignore_ascii_case(fingerprint))
+    }) {
+        return Ok(());
+    }
+    Err(Error::Refused {
+        runtime: project.runtime,
+        why: format!(
+            "{what} is signed by {}, which is no key atomos carries for it",
+            signers.join(", ")
+        ),
+    })
+}
+
+/// A Rust release's manifest, verified: the version it is of, its digest --
+/// what a pin holds -- and its text.
+struct RustManifest {
+    version: String,
+    digest: String,
+    text: String,
+}
+
+/// The manifest of Rust's `channel` -- `stable`, or a version -- fetched and
+/// held at `now` to the detached signature the Rust project's key makes.
+fn rust_manifest(
+    project: &Project,
+    channel: &str,
+    fetch: &Fetch<'_>,
+    now: SystemTime,
+) -> Result<RustManifest, Error> {
+    let refused = |why: String| Error::Refused {
+        runtime: project.runtime,
+        why,
+    };
+    let at = format!("{RUST_RELEASES}/channel-rust-{channel}.toml");
+    let fetched = |url: &str, limit: u64| {
+        fetch(url, limit).map_err(|why| Error::Fetching {
+            runtime: project.runtime,
+            what: format!("the manifest of {channel}"),
+            why,
+        })
+    };
+    let manifest = fetched(&at, LARGEST_ANSWER)?;
+    let signature = fetched(&format!("{at}.asc"), LARGEST_SUMS)?;
+    let signers = openpgp::verify_detached(&keyring(project)?, &manifest, &signature, now)
+        .map_err(|error| refused(format!("the manifest of {channel}: {error}")))?;
+    carried(project, &signers, &format!("the manifest of {channel}"))?;
+    let digest = sha256(&manifest).map_err(refused)?;
+    let text = String::from_utf8(manifest)
+        .map_err(|_| refused(format!("the manifest of {channel} is not UTF-8")))?;
+    // `1.99.1 (58cf8f9c3 2026-10-13)`: the version, before its commit.
+    let version = manifest_field(&text, "pkg.rust", "version")
+        .and_then(|said| said.split(' ').next())
+        .filter(|version| version_like(version))
+        .ok_or_else(|| refused(format!("the manifest of {channel} names no version")))?
+        .to_owned();
+    if channel != "stable" && version != channel {
+        return Err(refused(format!(
+            "the manifest of {channel} is the manifest of {version}"
+        )));
+    }
+    Ok(RustManifest {
+        version,
+        digest,
+        text,
+    })
+}
+
+/// What a manifest says under `[section]` as `key = "value"`: its string
+/// values, read line by line, and nothing else of its TOML -- which is read
+/// only once its signature held.
+fn manifest_field<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
+    let mut current = "";
+    for line in text.lines().map(str::trim) {
+        if let Some(header) = line.strip_prefix('[') {
+            // A table of an array, `[[...]]`, is no section asked for.
+            current = header
+                .strip_suffix(']')
+                .filter(|header| !header.starts_with('['))
+                .unwrap_or("");
+            continue;
+        }
+        if current != section {
+            continue;
+        }
+        let Some((name, value)) = line.split_once('=') else {
+            continue;
+        };
+        if name.trim() != key {
+            continue;
+        }
+        let value = value.trim();
+        return value
+            .strip_prefix('"')
+            .and_then(|value| value.strip_suffix('"'))
+            .filter(|value| !value.contains(['"', '\\']))
+            .or_else(|| (value == "true" || value == "false").then_some(value));
+    }
+    None
+}
+
+/// Rust's release `version`: its manifest verified and held to the pin,
+/// and the components of a toolchain fetched from where it says, each held
+/// to the hash it names -- their `bin/` and `lib/` one tree, `rustc` and
+/// `cargo` in `bin/`.
+fn rust_release(
+    project: &Project,
+    version: &str,
+    pinned: Option<&str>,
+    fetch: &Fetch<'_>,
+    now: SystemTime,
+) -> Result<Fetched, Error> {
+    let refused = |why: String| Error::Refused {
+        runtime: project.runtime,
+        why,
+    };
+    let manifest = rust_manifest(project, version, fetch, now)?;
+    if let Some(pinned) = pinned.filter(|pinned| !pinned.eq_ignore_ascii_case(&manifest.digest)) {
+        return Err(refused(format!(
+            "{version}'s manifest is signed as {}, and the lock file pins {pinned}: the \
+             release was replaced since it was pinned",
+            manifest.digest
+        )));
+    }
+    let mut left = LARGEST_UNPACKED;
+    let mut tree: std::collections::BTreeMap<String, Entry> = std::collections::BTreeMap::new();
+    for (component, folder) in RUST_COMPONENTS {
+        let section = format!("pkg.{component}.target.{RUST_TARGET}");
+        let said = |key: &str| manifest_field(&manifest.text, &section, key);
+        let (Some("true"), Some(url), Some(hash)) =
+            (said("available"), said("xz_url"), said("xz_hash"))
+        else {
+            return Err(refused(format!(
+                "the manifest of {version} has no {component} for {RUST_TARGET}"
+            )));
+        };
+        if !url.starts_with(&format!("{RUST_RELEASES}/")) || url.contains("..") {
+            return Err(refused(format!(
+                "the manifest of {version} has {component} at {url}, which is not where the \
+                 Rust project releases"
+            )));
+        }
+        let bytes = fetch(url, LARGEST_ARCHIVE).map_err(|why| Error::Fetching {
+            runtime: project.runtime,
+            what: format!("{component} {version}"),
+            why,
+        })?;
+        let digest = sha256(&bytes).map_err(refused)?;
+        if !digest.eq_ignore_ascii_case(hash) {
+            return Err(refused(format!(
+                "{component} {version} is {digest}, and its manifest names {hash}"
+            )));
+        }
+        let outer = format!("{component}-{version}-{RUST_TARGET}/");
+        let files = tarball_files(
+            &bytes,
+            (&outer, &format!("{folder}/")),
+            &["bin/", "lib/"],
+            &mut left,
+        )
+        .map_err(|why| refused(format!("{component} {version}: {why}")))?;
+        for (path, entry) in files {
+            match tree.get(&path) {
+                // Every component has a `lib/`: the folder once.
+                Some(held)
+                    if matches!(held.content, Content::Directory)
+                        && matches!(entry.content, Content::Directory) => {}
+                Some(_) => {
+                    return Err(refused(format!(
+                        "{path} is in two of {version}'s components"
+                    )));
+                }
+                None => {
+                    tree.insert(path, entry);
+                }
+            }
+        }
+    }
+    for program in ["bin/rustc", "bin/cargo"] {
+        if !tree.contains_key(program) {
+            return Err(refused(format!("{version} holds no {program}")));
+        }
+    }
+    Ok(Fetched {
+        pin: Pinned {
+            version: version.to_owned(),
+            digest: manifest.digest,
+        },
+        files: tree.into_iter().collect(),
+    })
+}
+
 /// Bun's files, out of its zip: the one program, as `bin/bun`.
 fn bun_files(archive: &[u8]) -> Result<Vec<(String, Entry)>, String> {
     let program = crate::zip::entries(archive)
@@ -373,45 +633,71 @@ fn bun_files(archive: &[u8]) -> Result<Vec<(String, Entry)>, String> {
 }
 
 /// Node's files, out of its tarball: what is under `bin/` and `lib/` below
-/// the folder the archive is of, files, folders and links -- each at most
-/// what [`LARGEST_UNPACKED`] leaves of all of them together.
+/// the folder the archive is of -- each at most what [`LARGEST_UNPACKED`]
+/// leaves of all of them together -- by path.
 fn node_files(archive: &[u8], version: &str) -> Result<Vec<(String, Entry)>, String> {
+    let top = format!("node-v{version}-linux-x64/");
+    let mut left = LARGEST_UNPACKED;
+    let mut out = tarball_files(archive, (&top, ""), &NODE_KEPT, &mut left)?;
+    if !out.iter().any(|(path, _)| path == "bin/node") {
+        return Err("it holds no bin/node".to_owned());
+    }
+    // By path, as the cache gives them back: a release is the same files
+    // fetched or kept.
+    out.sort_by(|(one, _), (other, _)| one.cmp(other));
+    Ok(out)
+}
+
+/// The files, folders and links of an xz tarball whose every name is under
+/// `outer`, by path below `outer` and `inner` -- what is not under `inner`
+/// left out, and of what is, only what `kept` begins -- each at most what
+/// `left` leaves, which it takes from.
+fn tarball_files(
+    archive: &[u8],
+    (outer, inner): (&str, &str),
+    kept: &[&str],
+    left: &mut u64,
+) -> Result<Vec<(String, Entry)>, String> {
     use atomos_oci::tar::Kind;
 
-    let top = format!("node-v{version}-linux-x64/");
-    let mut tar =
-        atomos_oci::tar::Reader::new(liblzma::read::XzDecoder::new(archive).take(LARGEST_UNPACKED));
+    let mut tar = atomos_oci::tar::Reader::new(liblzma::read::XzDecoder::new(archive).take(*left));
     let mut out = Vec::new();
-    let mut left = LARGEST_UNPACKED;
     while let Some(member) = tar
         .next_member()
         .map_err(|error| format!("it does not read: {error}"))?
     {
         let name = String::from_utf8(member.name.clone())
             .map_err(|_| "a name in it is not UTF-8".to_owned())?;
-        let Some(path) = name
-            .strip_prefix(&top)
+        // The folder itself, as a tar names it with or without its slash.
+        if name.trim_end_matches('/') == outer.trim_end_matches('/') {
+            continue;
+        }
+        let Some(below) = name.strip_prefix(outer) else {
+            return Err(format!("{name} is outside {outer}"));
+        };
+        let Some(path) = below
+            .strip_prefix(inner)
             .map(|path| path.trim_end_matches('/'))
         else {
-            return Err(format!("{name} is outside {top}"));
+            continue;
         };
-        if !NODE_KEPT
+        if !kept
             .iter()
             .any(|kept| path == kept.trim_end_matches('/') || path.starts_with(kept))
         {
             continue;
         }
         if path.split('/').any(|part| part == ".." || part.is_empty()) {
-            return Err(format!("{name} is no path below {top}"));
+            return Err(format!("{name} is no path below {outer}"));
         }
         let mode = member.mode & 0o777;
         let entry = match member.kind {
             Kind::Directory => Entry::directory(mode),
             Kind::Regular => {
                 let contents = tar
-                    .contents(left)
+                    .contents(*left)
                     .map_err(|error| format!("{name} does not read: {error}"))?;
-                left = left
+                *left = left
                     .checked_sub(contents.len() as u64)
                     .filter(|_| contents.len() as u64 == member.size)
                     .ok_or_else(|| {
@@ -431,12 +717,6 @@ fn node_files(archive: &[u8], version: &str) -> Result<Vec<(String, Entry)>, Str
         };
         out.push((path.to_owned(), entry));
     }
-    if !out.iter().any(|(path, _)| path == "bin/node") {
-        return Err("it holds no bin/node".to_owned());
-    }
-    // By path, as the cache gives them back: a release is the same files
-    // fetched or kept.
-    out.sort_by(|(one, _), (other, _)| one.cmp(other));
     Ok(out)
 }
 
@@ -468,11 +748,14 @@ fn sha256(bytes: &[u8]) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BUN, NODE, newest, newest_lts, node_files, project, summed, version_like};
+    use super::{
+        BUN, NODE, RUST, keyring, manifest_field, newest, newest_lts, node_files, project, summed,
+        tarball_files, version_like,
+    };
 
     #[test]
     fn the_keys_atomos_carries_are_the_ones_it_names() {
-        for project in [&BUN, &NODE] {
+        for project in [&BUN, &NODE, &RUST] {
             let mut keyring = crate::openpgp::Keyring::default();
             for key in project.keys {
                 keyring.read(key).expect("the key reads");
@@ -488,6 +771,107 @@ mod tests {
             assert_eq!(read, named, "{}", project.runtime);
         }
         assert!(project("deno").is_err());
+        // Rust's, which signs with its primary, anchored by its fingerprint
+        // (Q-283): a key file that holds another key is refused.
+        assert!(keyring(&RUST).is_ok());
+        let replaced = super::Project {
+            keys: BUN.keys,
+            ..RUST
+        };
+        assert!(keyring(&replaced).is_err_and(|why| why.to_string().contains("not in its file")));
+    }
+
+    #[test]
+    fn a_manifest_is_read_for_its_strings_under_the_section_asked() {
+        let manifest = "manifest-version = \"2\"\n\n[pkg.rust]\nversion = \"1.99.1 (58cf8f9c3 \
+                        2026-10-13)\"\n\n[pkg.rustc.target.x86_64-unknown-linux-gnu]\n\
+                        available = true\nxz_url = \"https://static.rust-lang.org/dist/r.tar.xz\"\n\
+                        [[pkg.rust.target.x86_64-unknown-linux-gnu.components]]\npkg = \"cargo\"\n\
+                        [pkg.cargo.target.x86_64-unknown-linux-gnu]\nxz_url = \"a\\\"b\"\n\
+                        weight = 3\n";
+        assert_eq!(
+            manifest_field(manifest, "pkg.rust", "version"),
+            Some("1.99.1 (58cf8f9c3 2026-10-13)")
+        );
+        let target = "pkg.rustc.target.x86_64-unknown-linux-gnu";
+        assert_eq!(manifest_field(manifest, target, "available"), Some("true"));
+        assert_eq!(
+            manifest_field(manifest, target, "xz_url"),
+            Some("https://static.rust-lang.org/dist/r.tar.xz")
+        );
+        // Not in a table of an array, not another section's, not a quote or
+        // an escape in a value, and not what is no string.
+        assert_eq!(manifest_field(manifest, "pkg.rust", "pkg"), None);
+        assert_eq!(manifest_field(manifest, target, "version"), None);
+        let cargo = "pkg.cargo.target.x86_64-unknown-linux-gnu";
+        assert_eq!(manifest_field(manifest, cargo, "xz_url"), None);
+        assert_eq!(manifest_field(manifest, cargo, "weight"), None);
+    }
+
+    #[test]
+    fn a_rust_component_is_its_bin_and_its_lib_below_its_folder() {
+        let tarball = |names: &[(&str, &[u8])]| {
+            let mut tar = tar::Builder::new(Vec::new());
+            for (name, contents) in names {
+                let mut header = tar::Header::new_gnu();
+                if name.ends_with('/') {
+                    header.set_entry_type(tar::EntryType::Directory);
+                    header.set_size(0);
+                    header.set_mode(0o755);
+                    tar.append_data(&mut header, name, &[][..])
+                        .expect("a folder");
+                } else {
+                    header.set_size(contents.len() as u64);
+                    header.set_mode(0o755);
+                    tar.append_data(&mut header, name, *contents)
+                        .expect("a file");
+                }
+            }
+            let tar = tar.into_inner().expect("written");
+            let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 1);
+            std::io::Write::write_all(&mut xz, &tar).expect("packed");
+            xz.finish().expect("packed")
+        };
+        let outer = "rustc-1.99.1-x86_64-unknown-linux-gnu/";
+        let archive = tarball(&[
+            // The folder, as the Rust project's tarballs name it: no slash.
+            ("rustc-1.99.1-x86_64-unknown-linux-gnu", b""),
+            ("rustc-1.99.1-x86_64-unknown-linux-gnu/components", b"rustc"),
+            (
+                "rustc-1.99.1-x86_64-unknown-linux-gnu/install.sh",
+                b"#!/bin/sh",
+            ),
+            ("rustc-1.99.1-x86_64-unknown-linux-gnu/rustc/", b""),
+            (
+                "rustc-1.99.1-x86_64-unknown-linux-gnu/rustc/bin/rustc",
+                b"\x7fELF",
+            ),
+            (
+                "rustc-1.99.1-x86_64-unknown-linux-gnu/rustc/lib/librustc_driver.so",
+                b"so",
+            ),
+            (
+                "rustc-1.99.1-x86_64-unknown-linux-gnu/rustc/share/man/rustc.1",
+                b"man",
+            ),
+        ]);
+        let mut left = 1 << 20;
+        let read =
+            tarball_files(&archive, (outer, "rustc/"), &["bin/", "lib/"], &mut left).expect("read");
+        let paths: Vec<&str> = read.iter().map(|(path, _)| path.as_str()).collect();
+        assert_eq!(paths, ["bin/rustc", "lib/librustc_driver.so"]);
+        assert_eq!(
+            left,
+            (1 << 20) - 6,
+            "what was unpacked is taken from what is left"
+        );
+        // Something outside the release's folder, and more than is left.
+        let outside = tarball(&[("elsewhere/rustc/bin/rustc", b"")]);
+        assert!(
+            tarball_files(&outside, (outer, "rustc/"), &["bin/"], &mut 1024)
+                .is_err_and(|why| why.contains("outside"))
+        );
+        assert!(tarball_files(&archive, (outer, "rustc/"), &["bin/", "lib/"], &mut 3).is_err());
     }
 
     #[test]

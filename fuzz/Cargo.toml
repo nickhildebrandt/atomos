@@ -77,6 +77,10 @@ name = "verify_signed"
 path = "targets/verify_signed.rs"
 
 [[bin]]
+name = "verify_detached"
+path = "targets/verify_detached.rs"
+
+[[bin]]
 name = "read_keyring"
 path = "targets/read_keyring.rs"
 

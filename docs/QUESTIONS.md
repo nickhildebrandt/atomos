@@ -801,3 +801,41 @@ owner and mode are atomos's rather than the app's, and naming the variable
 covers any framework without atomos keeping a list. It needs a test that
 boots a socket app behind Caddy, which the merge tier's hour has room for
 only once something else is paid for (followups, 2026-10-30).
+
+## Q-283 — Rust's release key is bound to itself by SHA-1 alone
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-30 |
+| **Area** | Q-168, Q-212, [decision 0043](decisions/0043-runtime-signing-keys.md), the OpenPGP check ([`openpgp`](../crates/atomos-engine/src/openpgp/mod.rs)) |
+| **Status** | open — built as recommended: Rust's toolchain is fetched and held to its key by its fingerprint |
+
+Q-212 has Rust's toolchain held to the Rust project's release key,
+`108F 6620 5EAE B0AA A8DD 5E1C 85AB 96E6 FA1B E5FE`. Its manifests are signed
+by that key's primary with SHA-512, which is sound. But the key's own
+self-signatures -- what binds its user ID and its flags to it, including
+that it may sign -- are SHA-1, from 2013, and nothing newer is published.
+atomos counts no signature over SHA-1, its own key's included, and neither
+does `sqv`, the verifier apt runs: as published, the key signs nothing, and
+no Rust manifest verifies. Rust's own installer, rustup, checks no
+signature at all by default.
+
+a. **A key atomos pins by its fingerprint signs with its primary on that
+   fingerprint alone**, whatever its self-signatures say: the fingerprint
+   names the key material itself, which no SHA-1 collision changes -- a
+   different key under the same fingerprint is a second preimage, which
+   nobody can make -- and the signature on the manifest is SHA-512. Its
+   self-signatures still say nothing atomos believes, so a revocation or an
+   expiry on them is not seen; a key change is the commit decision 0043
+   already asks for. Debian's keyring is not affected: no fingerprint of it
+   is pinned this way.
+b. **SHA-1 accepted on the self-signatures of a pinned key**: the same
+   effect, with a SHA-1 signature counted for something, which the check
+   says nowhere else.
+c. **No signature for Rust**: the manifest over HTTPS, its components held
+   to the hashes in it -- what rustup does. TLS says who served the file,
+   not who made it (decision 0043's own reason).
+d. **No Rust preset** until the Rust project re-signs its key.
+
+**My recommendation: a.** It rests on what the pinned fingerprint is for,
+counts no SHA-1 signature, and keeps Q-212's toolchain checked.

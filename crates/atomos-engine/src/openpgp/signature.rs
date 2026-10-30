@@ -15,6 +15,8 @@ use super::packet::{Reader, new_length};
 /// What a signature says it is over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kind {
+    /// Bytes as they are: what a detached signature is over.
+    Binary,
     /// A text, line endings made CRLF: what a clear-signed message is.
     Text,
     /// A user ID, certified by the key it belongs to.
@@ -36,6 +38,7 @@ pub(super) enum Kind {
 impl Kind {
     fn of(byte: u8) -> Self {
         match byte {
+            0x00 => Self::Binary,
             0x01 => Self::Text,
             0x10..=0x13 => Self::Certification,
             0x18 => Self::SubkeyBinding,

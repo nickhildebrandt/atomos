@@ -29,7 +29,7 @@ const HEADING: &str = "# Written by atomos: what this project's builds are pinne
                        # in git, as any lock file is; a line taken out is asked again.\n";
 
 /// The runtimes a lock file may pin.
-pub const RUNTIMES: [&str; 2] = crate::runtimes::FETCHED;
+pub const RUNTIMES: [&str; 3] = crate::runtimes::FETCHED;
 
 /// The pins of one project.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

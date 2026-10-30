@@ -2310,6 +2310,8 @@ stage_mechanism() {
         # The archive's signature, checked here and by the two verifiers that
         # check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
         "atomos-engine:sqv gpgv:every_verdict_is_the_one_sqv_and_gpgv_give"
+        # And a detached signature, as Rust's manifests carry one (Q-212).
+        "atomos-engine:sqv gpgv:every_verdict_on_a_detached_signature"
         # Debian's order of versions, which picks the rescue shell (Q-094).
         "atomos-engine:dpkg:dpkg_orders_versions_as_this_does"
         # The bill of materials, read by SPDX's own tools (Q-084).

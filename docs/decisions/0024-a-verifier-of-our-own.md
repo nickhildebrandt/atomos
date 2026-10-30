@@ -88,3 +88,15 @@ copy of the cryptography with exceptions that last until it moves to
 A few hundred lines of security-relevant parsing are ours, and held to more
 than the usual for it. The archive check of Q-079 can take its last step: an
 answer that has been checked.
+
+## Later
+
+**2026-10-30.** The verifier reads **detached signatures** too -- a signature
+over a file's bytes beside it, as Rust's release manifests carry one (Q-212)
+-- by the same rule as a clear-signed message, the one judging both: a
+trusted signer, a digest that counts, a time it holds, a forgery refusing the
+file. Its own oracle holds it to `sqv` and `gpgv` on Debian's `Release` and
+`Release.gpg`, and `verify_detached` fuzzes it. And a key atomos pins by its
+fingerprint may be **anchored** by it (Q-283): its primary signs on that
+alone, whatever its own signatures say -- for Rust's key, whose only ones are
+SHA-1. Debian's keyring is read as before.

@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A detached signature (RFC 9580, 5.2.1): the file as it is, and beside it
+//! a signature over its bytes, armoured -- what Rust's release manifests
+//! carry (Q-212), and Debian's `Release.gpg` beside its `Release`.
+//!
+//! The file is not changed or read here: its bytes are signed as they are,
+//! with no lines to canonicalise and nothing in it to take apart, so what a
+//! caller reads after a good verdict is exactly what was signed.
+
+use std::time::SystemTime;
+
+use super::key::Keyring;
+use super::signature::Kind;
+use super::{Error, LARGEST_MESSAGE};
+
+const SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----";
+
+/// Verify `signature`, armoured, over `data`, against the keys an image
+/// trusts, as of `now`: the fingerprints of the keys whose signatures hold.
+///
+/// The rule is the clear-signed message's: good when one of its signatures
+/// was made by a key in `keyring` that may sign at `now`, and holds; a
+/// signature by a key it does not hold counts for nothing; one that names a
+/// trusted key and does not verify refuses the file.
+///
+/// # Errors
+///
+/// [`Error::Malformed`] for a signature that is not one, or a file larger
+/// than this reads; [`Error::Forged`] for a bad signature by a trusted key;
+/// [`Error::Unsigned`] when no signature holds, with each and why.
+pub fn verify_detached(
+    keyring: &Keyring,
+    data: &[u8],
+    signature: &[u8],
+    now: SystemTime,
+) -> Result<Vec<String>, Error> {
+    if data.len() > LARGEST_MESSAGE || signature.len() > LARGEST_MESSAGE {
+        return Err(Error::Malformed(format!(
+            "a signed file or its signature past the {LARGEST_MESSAGE} bytes this reads"
+        )));
+    }
+    let now = super::seconds(now)?;
+    let block = armoured(signature)?;
+    let signatures = super::signatures(&block)?;
+    super::judged(keyring, &signatures, (Kind::Binary, "a file"), data, now)
+}
+
+/// The signature block of an armoured detached signature, decoded: the
+/// armour alone, with nothing before it or after it but blank lines.
+fn armoured(signature: &[u8]) -> Result<Vec<u8>, Error> {
+    let text = std::str::from_utf8(signature)
+        .map_err(|_| Error::Malformed("a signature that is not armoured text".to_owned()))?;
+    let lines: Vec<&str> = text
+        .split('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+        .collect();
+    let start = lines
+        .iter()
+        .position(|line| !line.trim().is_empty())
+        .filter(|at| lines[*at].trim_end() == SIGNATURE)
+        .ok_or_else(|| {
+            Error::Malformed("a file that does not start as an armoured signature".to_owned())
+        })?;
+    let (block, read) = super::armor::decoded(&lines[start + 1..], "SIGNATURE")?;
+    if lines[start + 1 + read..]
+        .iter()
+        .any(|line| !line.trim().is_empty())
+    {
+        return Err(Error::Malformed(
+            "a signature with more after it".to_owned(),
+        ));
+    }
+    Ok(block)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::armoured;
+
+    #[test]
+    fn a_signature_is_its_armour_alone() {
+        let armour = "-----BEGIN PGP SIGNATURE-----\n\nZm9v\n-----END PGP SIGNATURE-----\n";
+        assert_eq!(armoured(armour.as_bytes()).expect("armoured"), b"foo");
+        assert_eq!(
+            armoured(format!("\n\r\n{armour}\n\n").as_bytes()).expect("blank lines around it"),
+            b"foo"
+        );
+        for broken in [
+            format!("text\n{armour}"),
+            format!("{armour}text\n"),
+            armour.replace("SIGNATURE-----\n\n", "MESSAGE-----\n\n"),
+            String::new(),
+        ] {
+            assert!(armoured(broken.as_bytes()).is_err(), "{broken:?}");
+        }
+        assert!(armoured(&[0xff, 0xfe]).is_err(), "not text");
+    }
+}

@@ -9,15 +9,11 @@
 use std::time::SystemTime;
 
 use super::key::Keyring;
-use super::packet::packets;
-use super::signature::{Kind, Signature};
+use super::signature::Kind;
 use super::{Error, LARGEST_MESSAGE};
 
 const BEGIN: &str = "-----BEGIN PGP SIGNED MESSAGE-----";
 const SIGNATURE: &str = "-----BEGIN PGP SIGNATURE-----";
-
-/// The most signatures one message carries: Debian's carry three.
-const MOST_SIGNATURES: usize = 16;
 
 /// What a verified message said, and who said it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,11 +48,7 @@ pub fn verify(keyring: &Keyring, message: &[u8], now: SystemTime) -> Result<Veri
             message.len()
         )));
     }
-    let now = now
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .ok()
-        .and_then(|since| u32::try_from(since.as_secs()).ok())
-        .ok_or_else(|| Error::Malformed("a clock outside what OpenPGP can say".to_owned()))?;
+    let now = super::seconds(now)?;
     let text = std::str::from_utf8(message)
         .map_err(|_| Error::Malformed("a signed message that is not UTF-8".to_owned()))?;
     let Parts {
@@ -65,36 +57,10 @@ pub fn verify(keyring: &Keyring, message: &[u8], now: SystemTime) -> Result<Veri
         block,
     } = parts(text)?;
 
-    let signatures: Vec<Signature> = packets(&block)?
-        .into_iter()
-        .map(|packet| {
-            if packet.tag != 2 {
-                return Err(Error::Malformed(format!(
-                    "a packet of type {} where only signatures go",
-                    packet.tag
-                )));
-            }
-            Signature::read(packet.body)
-        })
-        .filter(|read| !matches!(read, Err(Error::Unsupported(_))))
-        .collect::<Result<_, _>>()?;
-    if signatures.is_empty() || signatures.len() > MOST_SIGNATURES {
-        return Err(Error::Malformed(format!(
-            "{} signatures, where one to {MOST_SIGNATURES} are read",
-            signatures.len()
-        )));
-    }
-
-    let canonical = signed.join("\r\n");
-    let signers = keyring.signers(now);
-    let mut good = Vec::new();
-    let mut why = Vec::new();
+    let signatures = super::signatures(&block)?;
+    // The digests the header names are the ones its signatures are made
+    // with: a header that says otherwise is a message that was changed.
     for signature in &signatures {
-        if signature.kind != Kind::Text {
-            return Err(Error::Malformed(
-                "a signature on a clear-signed message that is not over text".to_owned(),
-            ));
-        }
         if let Some(hash) = signature.hash()
             && !hashes.is_empty()
             && !hashes.contains(&hash.name())
@@ -105,32 +71,15 @@ pub fn verify(keyring: &Keyring, message: &[u8], now: SystemTime) -> Result<Veri
                 hashes.join(", ")
             )));
         }
-        let Some(key) = signers.iter().find(|key| key.named_by(signature)) else {
-            why.push(format!(
-                "{}: not a key the image trusts to sign now",
-                issuer(signature)
-            ));
-            continue;
-        };
-        if signature.hash().is_none() {
-            why.push(format!("{}: a digest too weak to count", issuer(signature)));
-            continue;
-        }
-        if !signature.holds_at(now) || signature.created < key.created {
-            why.push(format!(
-                "{}: made at a time it cannot hold",
-                issuer(signature)
-            ));
-            continue;
-        }
-        if !signature.made_by(&key.public, &[canonical.as_bytes()]) {
-            return Err(Error::Forged(issuer(signature)));
-        }
-        good.push(hex(&key.fingerprint));
     }
-    if good.is_empty() {
-        return Err(Error::Unsigned(why.join("; ")));
-    }
+    let canonical = signed.join("\r\n");
+    let good = super::judged(
+        keyring,
+        &signatures,
+        (Kind::Text, "a clear-signed message"),
+        canonical.as_bytes(),
+        now,
+    )?;
 
     let mut text = signed.join("\n");
     if !text.is_empty() {
@@ -231,23 +180,6 @@ fn parts(text: &str) -> Result<Parts<'_>, Error> {
         signed,
         hashes,
         block,
-    })
-}
-
-/// Who a signature says made it, in hex.
-fn issuer(signature: &Signature) -> String {
-    match (signature.issuer_fingerprint, signature.issuer_id) {
-        (Some(fingerprint), _) => hex(&fingerprint),
-        (None, Some(id)) => hex(&id),
-        (None, None) => "a signature that does not say who made it".to_owned(),
-    }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut out, byte| {
-        let _ = write!(out, "{byte:02X}");
-        out
     })
 }
 

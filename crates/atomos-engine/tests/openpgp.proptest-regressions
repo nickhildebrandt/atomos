@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc b9ba7cf3a1868edf183ec4f29919f0fcc4916c72ad08e33742954b01cb07461a # shrinks to on_the_signature = true, edits = [Replace(477032413194538465, 43)]

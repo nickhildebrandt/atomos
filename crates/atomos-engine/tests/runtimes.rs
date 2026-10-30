@@ -2,10 +2,11 @@
 
 //! The runtimes, fetched from their projects as a build fetches them
 //! (Q-168), and an app built on one as a build builds it (Q-252): Bun's and
-//! Node's newest release asked of their projects, their checksums held to the
-//! keys atomos carries, the archive to the checksum they sign, and the files
-//! in it read out -- the same release refused where a pin names another
-//! archive -- and a small app built by Bun, in the sandbox, in an
+//! Node's newest release, and Rust's newest stable toolchain, asked of their
+//! projects, their checksums or manifest held to the keys atomos carries, the
+//! archives to the checksums they sign, and the files in them read out -- the
+//! same release refused where a pin names another -- Rust's compiler run, and
+//! a small app built by Bun, in the sandbox, in an
 //! environment of the base image a build stands on, with no network. (One
 //! built by Node, whose program needs a Debian package beside the base image,
 //! is the modules' apt test's: a step installs that.)
@@ -96,7 +97,11 @@ mod network {
         for (runtime, pin) in runtimes::FETCHED.iter().zip(&pins) {
             // Fetched once, verified, and kept: the program is the project's.
             let files = building.runtime(runtime, pin).expect("fetched");
-            let program = format!("bin/{runtime}");
+            let program = if *runtime == "rust" {
+                "bin/rustc".to_owned()
+            } else {
+                format!("bin/{runtime}")
+            };
             let Some((
                 _,
                 Entry {
@@ -120,6 +125,7 @@ mod network {
         // Node's program needs a package of Debian's beside the base image,
         // which only a step installs: a build on it is the apt test's.
         bun_bundles(&building, &pins[0]);
+        rust_runs(&building, &pins[2]);
     }
 
     /// `runtime`'s newest release, pinned -- and the same release, pinned to
@@ -161,6 +167,29 @@ mod network {
             );
         };
         String::from_utf8_lossy(contents).into_owned()
+    }
+
+    /// Rust's toolchain, as a build is given it: its compiler and cargo say
+    /// what they are, in the environment, from its `bin/` and `lib/`. Building
+    /// anything needs a linker the base image does not have, which a step
+    /// installs.
+    fn rust_runs(building: &Building<'_>, pin: &Pinned) {
+        let made = building
+            .built(&Request {
+                runtime: ("rust", pin),
+                source: &[],
+                command: "mkdir out && rustc --version > out/said && cargo --version >> out/said",
+                test: None,
+                artifact: "out",
+                given: &[],
+            })
+            .expect("run");
+        let said = read(&made, "said");
+        assert!(
+            said.starts_with(&format!("rustc {} ", pin.version)),
+            "{said}"
+        );
+        assert!(said.contains("\ncargo "), "{said}");
     }
 
     /// A server of a few lines, bundled by Bun with nothing to fetch.
