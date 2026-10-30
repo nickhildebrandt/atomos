@@ -65,15 +65,14 @@ account (Q-232).
    too, for the app to run on; a Rust app's toolchain stays in its
    environment. *Built for Bun and Node* (decision 0043), *and Rust's
    toolchain fetched and checked* -- its key anchored by its fingerprint
-   (Q-283); building on it waits for its environment's packages.
+   (Q-283), and built on with `build-essential` in its environment alone.
 6. **Presets** (Q-166): `web` -- a runtime and the path the server starts
    from, served through Caddy; `rust` -- the binary the build makes, run as
    the app; and the general one, a command and a service as today. Each
    preset is the fields it sets, written out on the app's page, and a field
    an app writes beside it wins. The app's test command runs in its
    environment when a build is tested (`build --test`, `atomos test`), never
-   otherwise. *Built for `web`*, and the test; `rust` waits with its
-   toolchain.
+   otherwise. *Built for `web` and `rust`*, and the test.
 7. **Caches** (Q-213): the global one -- downloads by digest, the
    environments and the steps' results -- under a ceiling of 50 GB,
    `ATOMOS_CACHE_SIZE` or `--cache-size` raising or lowering it; per project,

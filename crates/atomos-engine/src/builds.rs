@@ -164,6 +164,9 @@ impl Builds for Building<'_> {
             }
             .map_err(placed)?;
         }
+        if let Some(prepare) = request.prepare {
+            prepare(&mut tree).map_err(|why| format!("the environment: {why}"))?;
+        }
         tree.put(SOURCE, Entry::directory(0o755)).map_err(placed)?;
         for (path, source) in request.source {
             let at = format!("{SOURCE}/{path}");
@@ -215,21 +218,41 @@ fn shell(command: &str) -> Vec<String> {
 }
 
 /// What the build left at `artifact`, under the source: a file by its own
-/// name, or everything under a folder by its path below it.
+/// name, or everything under a folder by its path below it. A hard link is
+/// the file it is another name of, wherever that is: cargo leaves its
+/// program as one, to a file under `deps/`.
 fn artifact(tree: &Rootfs, artifact: &str) -> Result<Vec<(String, Entry)>, String> {
     let at = format!("{}/{artifact}", SOURCE.trim_start_matches('/'));
     let Some(entry) = tree.entries().get(&at) else {
         return Err(format!("the build left no {artifact} under its source"));
     };
+    let linked = |entry: &Entry| -> Result<Entry, String> {
+        let Content::HardLink(target) = &entry.content else {
+            return Ok(entry.clone());
+        };
+        match tree.entries().get(target.trim_start_matches('/')) {
+            Some(
+                file @ Entry {
+                    content: Content::File(_),
+                    ..
+                },
+            ) => Ok(Entry {
+                mode: entry.mode,
+                ..file.clone()
+            }),
+            _ => Err(format!(
+                "{artifact} holds a link to {target}, which is no file"
+            )),
+        }
+    };
     if !matches!(entry.content, Content::Directory) {
         let name = artifact.rsplit('/').next().unwrap_or(artifact);
-        return Ok(vec![(name.to_owned(), entry.clone())]);
+        return Ok(vec![(name.to_owned(), linked(entry)?)]);
     }
     let prefix = format!("{at}/");
-    Ok(tree
-        .entries()
+    tree.entries()
         .range(prefix.clone()..)
         .take_while(|(path, _)| path.starts_with(&prefix))
-        .map(|(path, entry)| (path[prefix.len()..].to_owned(), entry.clone()))
-        .collect())
+        .map(|(path, entry)| Ok((path[prefix.len()..].to_owned(), linked(entry)?)))
+        .collect()
 }

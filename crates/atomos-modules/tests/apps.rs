@@ -839,3 +839,139 @@ fn a_web_app_s_own_test_is_run_only_where_the_build_is_tested() {
     );
     let _ = std::fs::remove_dir_all(&at);
 }
+
+/// A sandbox that runs nothing and keeps the words it was asked to run.
+#[derive(Default)]
+struct Asked(std::sync::Mutex<Vec<String>>);
+
+impl atomos_modulekit::Sandbox for Asked {
+    fn run(
+        &self,
+        _: &mut atomos_modulekit::Rootfs,
+        commands: &[Vec<String>],
+        _: &std::collections::BTreeMap<String, String>,
+    ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(commands.iter().flatten().cloned());
+        Ok(())
+    }
+}
+
+/// What a test hands the module for a Rust app's build: the environment
+/// prepared as the module asks, by the sandbox it was given, and a program.
+struct Compiled;
+
+impl atomos_modulekit::builds::Builds for Compiled {
+    fn runtime(
+        &self,
+        _: &str,
+        _: &atomos_modulekit::material::Pinned,
+    ) -> Result<Vec<(String, Entry)>, String> {
+        Err("no toolchain is placed in an image".to_owned())
+    }
+
+    fn built(
+        &self,
+        request: &atomos_modulekit::builds::Request<'_>,
+    ) -> Result<Vec<(String, Entry)>, String> {
+        let prepare = request.prepare.ok_or("an environment prepared")?;
+        prepare(&mut base::image())?;
+        Ok(vec![("shop".to_owned(), Entry::file("\x7fELF", 0o755))])
+    }
+}
+
+#[test]
+fn a_rust_app_is_built_in_an_environment_of_its_own_and_runs_as_its_program() {
+    use atomos_modulekit::material::{Generated, Pinned};
+
+    let at = shop_beside("rust");
+    let sources = atomos_modulekit::Sources::new(&at);
+    let config = atomos_config::parse(
+        "gw.yaml",
+        &SHOP
+            .replace("    runtime: bun\n", "")
+            .replace("preset: web", "preset: rust")
+            .replace(
+                "bun build index.ts --outdir dist",
+                "cargo build --release --offline",
+            )
+            .replace(
+                "    artifact: dist\n    start: index.js\n",
+                "    artifact: target/release/shop\n",
+            ),
+    )
+    .expect("it parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let generated = Generated::of([]).pinning([(
+        "rust".to_owned(),
+        Pinned {
+            version: "1.99.1".to_owned(),
+            digest: "d".repeat(64),
+        },
+    )]);
+    let aux =
+        atomos_engine::plan::gather(&config, &registry, &sources, &generated).expect("gathered");
+    let plan = atomos_engine::plan::derive(&config, &registry, &aux).expect("a plan");
+    let steps: Vec<&atomos_modulekit::Step> = plan
+        .steps
+        .iter()
+        .map(|planned| &planned.step)
+        .filter(|step| step.module == "apps")
+        .collect();
+    let build = steps[0];
+    assert_eq!(build.summary, "Build app: shop on rust");
+    // What it is built with is named, for the archive to say it has -- and
+    // installed in its environment, so the step writes nothing of it.
+    assert_eq!(build.installs, ["build-essential", "pkg-config"]);
+    let writes = format!("{:?}", build.writes);
+    assert!(
+        writes.contains("usr/lib/atomos/apps/shop") && !writes.contains("runtimes"),
+        "its artifact alone: {writes}"
+    );
+    let recording = Asked::default();
+    let mut image = base::image();
+    for step in &steps {
+        atomos_modulekit::Module::run(
+            &atomos_modules::apps::Apps,
+            step,
+            &mut atomos_modulekit::Build {
+                image: &mut image,
+                sources: &sources,
+                sandbox: &recording,
+                written: &atomos_modulekit::Written::default(),
+                images: &atomos_modulekit::images::NoImages,
+                builds: &Compiled,
+            },
+        )
+        .expect("it runs");
+    }
+    let asked = format!("{:?}", recording.0.lock().expect("kept"));
+    assert!(
+        asked.contains("build-essential") && asked.contains("pkg-config"),
+        "apt asked for what it is built with: {asked}"
+    );
+    assert!(image.exists("/usr/lib/atomos/apps/shop/shop"));
+    assert!(
+        !image.exists("/usr/lib/atomos/runtimes/rust"),
+        "no toolchain"
+    );
+    let unit = String::from_utf8(
+        image
+            .read("/etc/systemd/system/shop.service")
+            .expect("its unit")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(
+        unit.contains("ExecStart=/usr/lib/atomos/apps/shop/shop\n"),
+        "{unit}"
+    );
+    assert!(
+        unit.lines()
+            .any(|line| line == "MemoryDenyWriteExecute=yes"),
+        "nothing compiles while it runs: {unit}"
+    );
+    let _ = std::fs::remove_dir_all(&at);
+}

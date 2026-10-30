@@ -189,16 +189,20 @@ pub fn fetched(url: &str, limit: u64) -> Result<Vec<u8>, String> {
     atomos_oci::archive::fetch(url, limit).map_err(|error| error.to_string())
 }
 
-/// The runtimes the configuration's apps are built on, which the build is
-/// pinned to: each once, by name.
+/// The runtimes and toolchains the configuration's apps are built on, which
+/// the build is pinned to: each once, by name -- a web app's runtime, Rust's
+/// toolchain for a Rust app.
 #[must_use]
 pub fn wanted(config: &atomos_config::Config) -> std::collections::BTreeSet<&'static str> {
     config
         .apps
         .iter()
-        .filter(|app| app.preset.is_some())
-        .filter_map(|app| app.runtime.as_ref())
-        .map(|runtime| runtime.value.word())
+        .filter_map(|app| {
+            let preset = app.preset.as_ref()?;
+            preset
+                .value
+                .toolchain(app.runtime.as_ref().map(|runtime| runtime.value))
+        })
         .collect()
 }
 
@@ -782,7 +786,7 @@ fn sha256(bytes: &[u8]) -> Result<String, String> {
 mod tests {
     use super::{
         BUN, NODE, RUST, keyring, manifest_field, newest, newest_lts, node_files, project,
-        stable_now, summed, tarball_files, version_like,
+        stable_now, summed, tarball_files, version_like, wanted,
     };
 
     #[test]
@@ -838,6 +842,38 @@ mod tests {
         let cargo = "pkg.cargo.target.x86_64-unknown-linux-gnu";
         assert_eq!(manifest_field(manifest, cargo, "xz_url"), None);
         assert_eq!(manifest_field(manifest, cargo, "weight"), None);
+    }
+
+    #[test]
+    fn a_build_is_pinned_to_what_its_apps_are_built_on_each_once() {
+        let app = |name: &str, fields: &str, port: u16| {
+            format!(
+                "  - name: {name}\n    description: d\n{fields}    isolated: false\n    port: \
+                 {port}\n    reachable_from: [lan]\n"
+            )
+        };
+        let web = "    source: { path: shop }\n    preset: web\n    runtime: bun\n    build: b\n    \
+                   artifact: dist\n    start: index.js\n";
+        let rust = "    source: { path: tool }\n    preset: rust\n    build: cargo build\n    \
+                    artifact: target/release/tool\n";
+        let config = atomos_config::parse(
+            "gw.yaml",
+            &format!(
+                "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
+                 provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: \
+                 consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
+                 149.112.112.112]\napps:\n{}{}{}{}vault:\n  unlock: passphrase\n",
+                app("shop", web, 3000),
+                app("cart", &web.replace("path: shop", "path: cart"), 3001),
+                app("tool", rust, 3002),
+                app("plain", "    command: [/usr/bin/plain]\n", 3003),
+            ),
+        )
+        .expect("it parses");
+        assert_eq!(
+            wanted(&config).into_iter().collect::<Vec<_>>(),
+            ["bun", "rust"]
+        );
     }
 
     #[test]

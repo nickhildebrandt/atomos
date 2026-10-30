@@ -456,6 +456,7 @@ fn builds_an_app(work: &Path) {
         test: None,
         artifact,
         given: &given,
+        prepare: None,
     };
     let made = building
         .built(&request(
@@ -512,6 +513,8 @@ fn builds_an_app(work: &Path) {
         .expect_err("nothing left");
     assert!(missing.contains("left no dist"), "{missing}");
     tested_after_the_build(&building, &pin);
+    prepared_before_the_source(&building, &pin);
+    linked_into_the_artifact(&building, &pin);
     // And a runtime atomos does not fetch is none.
     assert!(building.runtime("deno", &pin).is_err());
 }
@@ -534,6 +537,7 @@ fn tested_after_the_build(
             test: Some(test),
             artifact: "dist",
             given: &given,
+            prepare: None,
         })
     };
     let passed =
@@ -553,6 +557,88 @@ fn tested_after_the_build(
     let failed = tested("echo two tests failed; exit 1").expect_err("failed");
     assert!(failed.starts_with("the test: "), "{failed}");
     assert!(failed.contains("two tests failed"), "{failed}");
+}
+
+/// What a module does to an environment before the source is in it (Q-212):
+/// there for the build -- here a compiler of a script's -- and a preparation
+/// that fails is the build's failure, saying it was the environment.
+fn prepared_before_the_source(
+    building: &atomos_engine::builds::Building<'_>,
+    pin: &atomos_modulekit::material::Pinned,
+) {
+    use atomos_modulekit::builds::{Builds as _, Request};
+
+    let (source, given) = (app_source(), libatomic());
+    let request = |prepare: atomos_modulekit::builds::Prepare<'_>| {
+        building.built(&Request {
+            runtime: ("bun", pin),
+            source: &source,
+            command: "mkdir out && cc > out/compiled",
+            test: None,
+            artifact: "out",
+            given: &given,
+            prepare: Some(prepare),
+        })
+    };
+    let compiler = |environment: &mut Rootfs| {
+        let cc = Entry::file("#!/bin/sh\necho compiled\n", 0o755);
+        let saw_the_source = environment.exists("/src");
+        environment
+            .put("/usr/bin/cc", cc)
+            .map_err(|error| error.to_string())?;
+        if saw_the_source {
+            Err("the source was there before it".to_owned())
+        } else {
+            Ok(())
+        }
+    };
+    let made = request(&compiler).expect("built with what was prepared");
+    let Content::File(said) = &made[0].1.content else {
+        panic!("a file");
+    };
+    assert_eq!(said, b"compiled\n");
+    let refused = |_: &mut Rootfs| Err("no such package".to_owned());
+    let failed = request(&refused).expect_err("not prepared");
+    assert_eq!(failed, "the environment: no such package");
+}
+
+/// An artifact that is another name for a file -- cargo leaves its program
+/// as a hard link to one under `deps/` -- is that file: by itself, or in a
+/// folder, wherever the file it names is.
+fn linked_into_the_artifact(
+    building: &atomos_engine::builds::Building<'_>,
+    pin: &atomos_modulekit::material::Pinned,
+) {
+    use atomos_modulekit::builds::{Builds as _, Request};
+
+    let (source, given) = (app_source(), libatomic());
+    let request = |artifact: &'static str| {
+        building.built(&Request {
+            runtime: ("bun", pin),
+            source: &source,
+            command: "mkdir -p deps out && echo program > deps/p && chmod 755 deps/p && ln deps/p \
+                      out/p",
+            test: None,
+            artifact,
+            given: &given,
+            prepare: None,
+        })
+    };
+    for artifact in ["out/p", "out"] {
+        let made = request(artifact).expect("built");
+        let (path, entry) = &made[0];
+        assert_eq!(path, "p", "{artifact}");
+        assert_eq!(
+            entry.content,
+            Content::File(b"program\n".to_vec()),
+            "{artifact}"
+        );
+        assert_eq!(
+            entry.mode & 0o111,
+            0o111,
+            "{artifact}: as executable as its file"
+        );
+    }
 }
 
 /// The source [`builds_an_app`] builds: a file, and a folder with one in it.

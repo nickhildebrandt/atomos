@@ -255,6 +255,22 @@ pub enum Preset {
     /// A web app: built on its runtime, and run by it from `start` -- always
     /// a site, behind Caddy.
     Web,
+    /// A Rust app: built by cargo on the Rust project's toolchain (Q-212),
+    /// and run as the program its build leaves -- the artifact, or `start`
+    /// under it.
+    Rust,
+}
+
+impl Preset {
+    /// What its build is pinned to, by the name the lock file knows: the
+    /// runtime a web app names, Rust's toolchain for a Rust app.
+    #[must_use]
+    pub fn toolchain(self, runtime: Option<Runtime>) -> Option<&'static str> {
+        match self {
+            Self::Web => runtime.map(Runtime::word),
+            Self::Rust => Some("rust"),
+        }
+    }
 }
 
 /// A runtime that compiles while it runs.
@@ -357,6 +373,17 @@ impl App {
                 runtime.value.program(),
                 format!("{}/{}", self.artifact_path(), start.value),
             ],
+            // The program the build left: under the artifact where it is a
+            // folder, or the artifact itself, by its own name.
+            (Some(Preset::Rust), _, Some(start)) => {
+                vec![format!("{}/{}", self.artifact_path(), start.value)]
+            }
+            (Some(Preset::Rust), _, None) => self
+                .artifact
+                .as_ref()
+                .and_then(|artifact| artifact.value.rsplit('/').next())
+                .map(|program| vec![format!("{}/{program}", self.artifact_path())])
+                .unwrap_or_default(),
             _ => Vec::new(),
         }
     }

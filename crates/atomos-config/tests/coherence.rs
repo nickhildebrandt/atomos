@@ -4488,6 +4488,48 @@ fn a_web_app_is_built_from_what_it_writes_and_needs_no_command() {
 }
 
 #[test]
+fn a_rust_app_is_built_from_what_it_writes_and_runs_on_nothing_but_itself() {
+    let rust = web_app("", "")
+        .replace("    preset: web\n    runtime: bun\n", "    preset: rust\n")
+        .replace(
+            "bun build index.ts --outdir dist",
+            "cargo build --release --locked --offline",
+        )
+        .replace(
+            "    artifact: dist\n    start: index.js\n",
+            "    artifact: target/release/shop\n",
+        );
+    assert!(rust.contains("preset: rust"), "{rust}");
+    accepts(&rust);
+    // Without a port too: a Rust program need be no site.
+    accepts(&rust.replace("    port: 3000\n    reachable_from: [private]\n", ""));
+    for (field, says) in [
+        ("source:", "`source`"),
+        ("build:", "`build`"),
+        ("artifact:", "`artifact`"),
+    ] {
+        let without = rust
+            .lines()
+            .filter(|line| !line.trim_start().starts_with(field))
+            .fold(String::new(), |mut kept, line| {
+                kept.push_str(line);
+                kept.push('\n');
+                kept
+            });
+        let c = expect_contradiction(&without);
+        assert_eq!(c.primary.field, "apps.preset", "{field}");
+        assert!(c.problem.contains(says), "{field}: {}", c.problem);
+    }
+    // No runtime runs it.
+    let c = expect_contradiction(&rust.replace(
+        "    preset: rust\n",
+        "    preset: rust\n    runtime: node\n",
+    ));
+    assert_eq!(c.primary.field, "apps.runtime");
+    assert!(c.remedy.contains("take `runtime` out"), "{}", c.remedy);
+}
+
+#[test]
 fn what_only_a_build_has_needs_a_preset_and_an_app_needs_something_to_run() {
     // What only a preset reads, without one: the first named.
     let c = expect_contradiction(&web_app("    command: [/usr/bin/shop]\n", "preset:"));

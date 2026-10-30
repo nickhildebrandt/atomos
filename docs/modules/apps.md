@@ -36,12 +36,12 @@ does not speak HTTP -- a database, a message broker -- says
 | `apps[].name` | string | — | yes | The unit's name and its journal identifier. 1 to 64 characters of `a-z`, `0-9` and `-`, starting with a letter. Each name once |
 | `apps[].description` | string | — | yes | One line, shown by `systemctl status`. Anything printable; a line break, another control character or a backslash at the end is refused |
 | `apps[].command` | a [program to run](../schema/rules.md#values) | the preset's | without a `preset` | A list: the program by its absolute path, then each argument, handed to the program as written. No shell reads it: a space, a quote or a `\|` in an argument is that character and nothing else. A preset sets it where it is not written; written beside one, it wins |
-| `apps[].preset` | `web` | none | no | An app atomos builds (Q-166, Q-253): `web`, built on its runtime and run by it from `start`, always a site. Needs `source`, `runtime`, `build`, `artifact`, `start` and `port` |
+| `apps[].preset` | `web` or `rust` | none | no | An app atomos builds (Q-166, Q-253): `web`, built on its runtime and run by it from `start`, always a site -- it needs `source`, `runtime`, `build`, `artifact`, `start` and `port`; `rust`, built by cargo on the Rust project's toolchain and run as the program it leaves (Q-212) -- it needs `source`, `build` and `artifact`, and names no `runtime` |
 | `apps[].source.path` | a folder beside the configuration | — | with a `preset` | Where it is built from: its working folder as it is (Q-211), `.` for the configuration's own; no `..`, nothing absolute. Its dot files -- `.git`, `.env` -- and the project's vault, keys and lock file are never handed to the build |
 | `apps[].build` | text | — | with a `preset` | What a shell runs in a copy of the source, in the build environment, in the sandbox (Q-252): `bun build index.ts --outdir dist --target bun`. No network yet (Q-280) |
 | `apps[].test` | text | — | with a `preset` | The app's own test (Q-253): what a shell runs in the build environment after `build`, on what it left -- `bun test` -- where the build is tested, `build --test` or `atomos test`, and never otherwise. Its failure is the build's, saying it was the test; what it writes is not the artifact's |
 | `apps[].artifact` | a path under the source | — | with a `preset` | What the build leaves that the image takes: a file or a folder, under `/usr/lib/atomos/apps/<name>/`. Nothing else of the build reaches the image |
-| `apps[].start` | a path under the artifact | — | with `preset: web` | The file the runtime starts |
+| `apps[].start` | a path under the artifact | — | with `preset: web`; may with `rust` | The file the runtime starts; for a Rust app whose artifact is a folder, the program under it -- where the artifact is the program, `target/release/<name>`, none |
 | `apps[].isolated` | boolean | **none** | yes | Whether it is cut off from the network and from anywhere to write. No default, on purpose: a service that reaches the network because nobody said otherwise is a service nobody decided about |
 | `apps[].port` | 1–65535 | none | with `reachable_from` | The TCP port it listens on, handed to it in `PORT` -- and a site, in `HOST`, the loopback to listen on (Q-208). A site's, which Caddy proxies to on the loopback and no network reaches; with `proxied: false`, the port the firewall opens. One listener's: another service's, 22 with SSH, 53 where the machine serves a network, and 443 and 80 where there are sites are refused |
 | `apps[].proxied` | boolean | `true` | no | `false`: the service does not speak HTTP, so it is no site and its port is opened as it is. Only beside a `port` |
@@ -99,8 +99,20 @@ the same way under `/usr/lib/atomos/runtimes/<runtime>/`, its program in
 with `MemoryDenyWriteExecute` lifted for the runtime's engine. An app on
 Node whose `build` runs no pnpm warns
 ([`node-without-pnpm`](../warnings/node-without-pnpm.md), Q-220); how pnpm
-comes to the environment is Q-281. Not yet: the
-git source, Rust, and keeping a build's whole output in its record.
+comes to the environment is Q-281.
+
+**A Rust app** (`preset: rust`, Q-212) is built the same way on the Rust
+project's newest stable toolchain -- `rustc`, `cargo` and its standard library,
+pinned in the lock file and held to the Rust project's key (decision 0043,
+Q-283) -- with Debian's `build-essential` and `pkg-config` installed by apt in
+its environment, where cargo links with them, and in no image. What its build
+leaves at `artifact` is placed as a web app's is, and the unit runs it: the
+artifact itself, or `start` under it where the artifact is a folder. Neither
+the toolchain nor the compiler is in the image, and a program compiled ahead
+keeps `MemoryDenyWriteExecute`. A file of an artifact that is a hard link --
+cargo leaves its program as one -- is the file it names. Not yet: the git
+source, `rust-toolchain.toml` honoured (Q-212), and keeping a build's whole
+output in its record.
 
 `proxied` and `reachable_from` are not in the unit at all: the firewall
 opens a port, Caddy serves a site, and the unit says nothing about either. So

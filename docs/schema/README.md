@@ -617,8 +617,12 @@ project's lock file, `atomos.project.lock`
 under `/usr/lib/atomos/runtimes/<runtime>/`, its program in `bin/`; Node
 with the one package of Debian's its program needs, `libatomic1`, and a
 warning where its `build` runs no pnpm
-([`node-without-pnpm`](../warnings/node-without-pnpm.md)). A `command`
-written beside a preset wins.
+([`node-without-pnpm`](../warnings/node-without-pnpm.md)). `preset: rust` is
+an app cargo builds on the Rust project's toolchain, which atomos fetches and
+pins the same way (Q-212), with Debian's `build-essential` and `pkg-config`
+beside it in the environment alone; it names no `runtime`, and runs as the
+program its build leaves -- `artifact: target/release/<name>`, or `start`
+under a folder. A `command` written beside a preset wins.
 
 ### The one thing that can be chosen about the user
 

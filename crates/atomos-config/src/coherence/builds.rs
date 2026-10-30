@@ -15,6 +15,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
         something_says_what_runs(path, app)?;
         only_a_preset_is_built(path, app)?;
         a_web_app_has_what_it_is_built_from(path, app)?;
+        a_rust_app_has_what_it_is_built_from(path, app)?;
     }
     Ok(())
 }
@@ -33,8 +34,8 @@ fn something_says_what_runs(path: &str, app: &App) -> Result<(), ConfigError> {
             note: "an app with no command and no preset".to_owned(),
         },
         related: Vec::new(),
-        remedy: "write `command`, the program and its arguments, or `preset: web` for an app \
-                 atomos builds and its runtime runs"
+        remedy: "write `command`, the program and its arguments; `preset: web` for an app \
+                 atomos builds and its runtime runs; or `preset: rust` for one cargo builds"
             .to_owned(),
     }
     .at())
@@ -69,11 +70,81 @@ fn only_a_preset_is_built(path: &str, app: &App) -> Result<(), ConfigError> {
         },
         related: Vec::new(),
         remedy: "write `preset: web` beside it -- a web app built on its runtime and run by it \
-                 -- or take what only a build has out: an app atomos does not build runs \
-                 `command` as it is in the image"
+                 -- or `preset: rust`, an app cargo builds; or take what only a build has out: \
+                 an app atomos does not build runs `command` as it is in the image"
             .to_owned(),
     }
     .at())
+}
+
+/// A Rust app is built from its source by its build command, on the Rust
+/// project's toolchain, and leaves the program it runs: no runtime runs it.
+fn a_rust_app_has_what_it_is_built_from(path: &str, app: &App) -> Result<(), ConfigError> {
+    let Some(preset) = app
+        .preset
+        .as_ref()
+        .filter(|preset| preset.value == Preset::Rust)
+    else {
+        return Ok(());
+    };
+    let missing = [
+        (
+            "source",
+            app.source.is_none(),
+            "where it is built from: `source: { path: . }`",
+        ),
+        (
+            "build",
+            app.build.is_none(),
+            "how cargo builds it: `cargo build --release --locked --offline`",
+        ),
+        (
+            "artifact",
+            app.artifact.is_none(),
+            "the program it leaves: `target/release/<name>`",
+        ),
+    ];
+    let contradiction = |problem: String, remedy: String| {
+        Contradiction {
+            path: path.to_owned(),
+            problem,
+            primary: Anchor {
+                location: location(preset),
+                field: "apps.preset".to_owned(),
+                note: "built by cargo and run as its program".to_owned(),
+            },
+            related: Vec::new(),
+            remedy,
+        }
+        .at()
+    };
+    if let Some((field, _, what)) = missing.into_iter().find(|(_, absent, _)| *absent) {
+        return Err(contradiction(
+            format!("the Rust app {:?} has no `{field}`", app.name.value),
+            format!("write `{field}`: {what}"),
+        ));
+    }
+    if let Some(runtime) = &app.runtime {
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "the Rust app {:?} names a runtime, {}, and runs on none",
+                app.name.value,
+                runtime.value.word()
+            ),
+            primary: Anchor {
+                location: location(runtime),
+                field: "apps.runtime".to_owned(),
+                note: "a compiled program runs on its own".to_owned(),
+            },
+            related: Vec::new(),
+            remedy: "take `runtime` out: cargo builds it on the Rust project's toolchain, \
+                     and the program it leaves is what runs"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
 }
 
 /// A web app is built from its source on a runtime atomos fetches -- Bun or

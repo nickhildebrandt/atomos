@@ -11,12 +11,19 @@
 //! as it is handed a container's image ([`crate::images`]). Nothing else of
 //! the environment reaches the image.
 
+use crate::Rootfs;
 use crate::material::Pinned;
 use crate::rootfs::Entry;
 use crate::sources::Source;
 
+/// What a module does to an environment before the source is copied into
+/// it: the packages a toolchain builds with, installed there -- and in no
+/// image -- by the one module that installs packages. Why it failed, in
+/// words.
+pub type Prepare<'a> = &'a dyn Fn(&mut Rootfs) -> Result<(), String>;
+
 /// What to build.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub struct Request<'a> {
     /// The runtime it is built on, by its name, and the release the build
     /// is pinned to.
@@ -36,6 +43,24 @@ pub struct Request<'a> {
     /// below the root: the files of the packages its program is installed
     /// with -- Node's `libatomic1` -- as the image's packages hold them.
     pub given: &'a [(String, Entry)],
+    /// What is done to the environment before the source is copied into it,
+    /// where anything is: [`Prepare`].
+    pub prepare: Option<Prepare<'a>>,
+}
+
+impl std::fmt::Debug for Request<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Request")
+            .field("runtime", &self.runtime)
+            .field("source", &self.source.len())
+            .field("command", &self.command)
+            .field("test", &self.test)
+            .field("artifact", &self.artifact)
+            .field("given", &self.given.len())
+            .field("prepared", &self.prepare.is_some())
+            .finish()
+    }
 }
 
 /// Where a module gets what a step builds.

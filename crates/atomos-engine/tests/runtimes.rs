@@ -182,6 +182,7 @@ mod network {
                 test: None,
                 artifact: "out",
                 given: &[],
+                prepare: None,
             })
             .expect("run");
         let said = read(&made, "said");
@@ -221,6 +222,7 @@ mod network {
                 test: None,
                 artifact: "dist",
                 given: &[],
+                prepare: None,
             })
             .expect("built by Bun");
         let bundle = read(&made, "index.js");

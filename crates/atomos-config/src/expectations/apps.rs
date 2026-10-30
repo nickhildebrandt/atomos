@@ -62,17 +62,32 @@ fn built(service: &App) -> Vec<Expectation> {
             },
         },
     ];
+    let starts = |origin: Origin, path: String| Expectation {
+        breaker: Breaker::OfItsKind,
+        id: format!("apps:starts/{name}"),
+        level: Level::One,
+        origin,
+        check: Check::PathIs {
+            path,
+            kind: PathKind::File,
+        },
+    };
     if let Some(start) = &service.start {
-        out.push(Expectation {
-            breaker: Breaker::OfItsKind,
-            id: format!("apps:starts/{name}"),
-            level: Level::One,
-            origin: Origin::declared("apps.start", start.defined.line()),
-            check: Check::PathIs {
-                path: format!("{at}/{}", start.value),
-                kind: PathKind::File,
-            },
-        });
+        out.push(starts(
+            Origin::declared("apps.start", start.defined.line()),
+            format!("{at}/{}", start.value),
+        ));
+    } else if service
+        .preset
+        .as_ref()
+        .is_some_and(|preset| preset.value == crate::schema::Preset::Rust)
+        && let Some(program) = service.argv().into_iter().next()
+    {
+        // A Rust app's program is its artifact itself, by its own name.
+        out.push(starts(
+            Origin::declared("apps.artifact", artifact.defined.line()),
+            program,
+        ));
     }
     if let Some(runtime) = &service.runtime {
         out.push(Expectation {

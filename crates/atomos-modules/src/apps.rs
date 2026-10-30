@@ -279,20 +279,28 @@ fn build_step(
     app: &atomos_config::schema::App,
     generated: &Generated,
 ) -> Result<Option<Step>, Error> {
-    let (Some(source), Some(runtime), Some(command), Some(artifact)) =
-        (&app.source, &app.runtime, &app.build, &app.artifact)
+    // What it is built on: a web app's runtime, Rust's toolchain.
+    let toolchain = app.preset.as_ref().and_then(|preset| {
+        preset
+            .value
+            .toolchain(app.runtime.as_ref().map(|runtime| runtime.value))
+    });
+    let (Some(source), Some(word), Some(command), Some(artifact)) =
+        (&app.source, toolchain, &app.build, &app.artifact)
     else {
         return Ok(None);
     };
     let name = &app.name.value;
-    let word = runtime.value.word();
     let mut step = Step::new(ID, format!("Build app: {name} on {word}"))
         .kept_with_its_project()
-        .writes(Place::under(app.artifact_path()))
-        .writes(Place::under(format!(
+        .writes(Place::under(app.artifact_path()));
+    if ships(word) {
+        step = step.writes(Place::under(format!(
             "{}/{word}",
             atomos_config::schema::RUNTIMES
-        )))
+        )));
+    }
+    let mut step = step
         .declared("apps.build", at(command))
         .with("name", name)
         .with("build", &command.value)
@@ -310,6 +318,9 @@ fn build_step(
     if !packages.is_empty() {
         step = crate::apt::installing(step, packages.iter().copied());
     }
+    // What it is built with is installed in its environment, not the image:
+    // named, so the archive says it has each before anything is built.
+    step = step.installs(built_with(word).iter().copied());
     match generated.pinned(word) {
         Some(pin) => {
             step = step
@@ -384,6 +395,35 @@ fn built(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         },
     )?;
     let given = packaged(build.image, &packages).map_err(failed)?;
+    // What the toolchain builds with, installed by apt in the environment
+    // the build runs in, and in no image.
+    let with: Vec<String> = built_with(runtime)
+        .iter()
+        .map(|package| (*package).to_owned())
+        .collect();
+    let (sources, sandbox, written, images, builds) = (
+        build.sources,
+        build.sandbox,
+        build.written,
+        build.images,
+        build.builds,
+    );
+    let prepare = |environment: &mut atomos_modulekit::Rootfs| {
+        crate::apt::install(
+            &mut Build {
+                image: environment,
+                sources,
+                sandbox,
+                written,
+                images,
+                builds,
+            },
+            &crate::apt::Request {
+                packages: with.clone(),
+            },
+        )
+        .map_err(|error| atomos_modulekit::said(&error))
+    };
     let left = build
         .builds
         .built(&atomos_modulekit::builds::Request {
@@ -393,22 +433,43 @@ fn built(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             test: step.inputs.get("test").map(String::as_str),
             artifact,
             given: &given,
+            prepare: (!with.is_empty())
+                .then_some(&prepare as atomos_modulekit::builds::Prepare<'_>),
         })
         .map_err(failed)?;
-    let files = build.builds.runtime(runtime, &pin).map_err(failed)?;
-    let image = &mut *build.image;
     placed_as_root(
-        image,
+        build.image,
         &format!("{}/{name}", atomos_config::schema::APPS),
         left,
     )
     .map_err(failed)?;
+    if !ships(runtime) {
+        return Ok(());
+    }
+    let files = build.builds.runtime(runtime, &pin).map_err(failed)?;
     placed_as_root(
-        image,
+        build.image,
         &format!("{}/{runtime}", atomos_config::schema::RUNTIMES),
         files,
     )
     .map_err(failed)
+}
+
+/// Whether what an app is built on is in the image as well: a runtime that
+/// runs it, and not Rust's toolchain, which leaves a program that runs on
+/// its own.
+fn ships(toolchain: &str) -> bool {
+    toolchain != "rust"
+}
+
+/// The Debian packages a toolchain builds with, in the environment and in no
+/// image: for Rust's, the C compiler and linker it links with, and
+/// `pkg-config`, which crates that link a library ask (Q-212).
+fn built_with(toolchain: &str) -> &'static [&'static str] {
+    match toolchain {
+        "rust" => &["build-essential", "pkg-config"],
+        _ => &[],
+    }
 }
 
 /// The Debian packages a runtime's program needs beside the base image:

@@ -2,7 +2,7 @@
 
 **Date:** 2026-10-29 · **Status:** accepted, being built — Bun's key, Node's
 releasers' keys and Rust's release key carried and held to their
-fingerprints, Rust's anchored by it (Q-283); Rust's preset follows ·
+fingerprints, Rust's anchored by it (Q-283) ·
 **Paragraphs:** §12, §13, §14 · Q-168, Q-206, Q-212, Q-283
 
 ## Context

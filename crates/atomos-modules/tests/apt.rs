@@ -452,6 +452,97 @@ fn built_on_node(
     ]
 }
 
+/// A Rust app built as its step builds it (Q-212): the Rust project's
+/// newest stable toolchain, held to its key, and what it links with --
+/// `build-essential` -- installed by apt in the environment the build runs
+/// in and in no image; cargo building a program of a few lines with nothing
+/// to fetch, and the program, alone, what the image has of it.
+#[cfg(feature = "network")]
+fn built_with_rust(
+    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    given: &dyn atomos_modulekit::Sandbox,
+    sandbox: &atomos_engine::sandbox::Sandbox,
+    work: &std::path::Path,
+) -> Vec<(String, bool)> {
+    use atomos_engine::runtimes;
+    use atomos_modulekit::{Build, Sources};
+
+    let fetch = runtimes::fetched;
+    let pin = match runtimes::newest("rust", &fetch)
+        .and_then(|version| runtimes::pin("rust", &version, &fetch, std::time::SystemTime::now()))
+    {
+        Ok(pin) => pin,
+        Err(error) => return vec![(format!("Rust's newest stable is pinned: {error}"), false)],
+    };
+    let source = work.join("rusty");
+    let written = std::fs::create_dir_all(source.join("hello/src"))
+        .and_then(|()| {
+            std::fs::write(
+                source.join("hello/Cargo.toml"),
+                "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+            )
+        })
+        .and_then(|()| {
+            std::fs::write(
+                source.join("hello/src/main.rs"),
+                "fn main() {\n    println!(\"hello from a build\");\n}\n",
+            )
+        });
+    if let Err(error) = written {
+        return vec![(format!("the app's source is written: {error}"), false)];
+    }
+    let mut image = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
+    let cache = atomos_engine::store::Cache::none();
+    let building = atomos_engine::builds::Building::new(&image, &cache, &fetch, sandbox);
+    let step = atomos_modulekit::Step::new("apps", "Build app: hello on rust")
+        .with("name", "hello")
+        .with("build", "cargo build --release --offline")
+        .with("artifact", "target/release/hello")
+        .with("runtime", "rust")
+        .with("source", "hello")
+        .with("version", &pin.version)
+        .with("digest", &pin.digest);
+    let built = atomos_modulekit::Module::run(
+        &atomos_modules::apps::Apps,
+        &step,
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new(&source),
+            sandbox: given,
+            written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
+            builds: &building,
+        },
+    );
+    if let Err(error) = built {
+        return vec![(
+            format!(
+                "a Rust app is built by cargo: {}",
+                atomos_modulekit::said(&error)
+            ),
+            false,
+        )];
+    }
+    let program = image.read("/usr/lib/atomos/apps/hello/hello");
+    vec![
+        (
+            "a Rust app is built by cargo, linked by what its environment was given".to_owned(),
+            program.is_some_and(|program| {
+                program.starts_with(b"\x7fELF")
+                    && program
+                        .windows(b"hello from a build".len())
+                        .any(|window| window == b"hello from a build")
+            }),
+        ),
+        (
+            "and the image has the program, and neither the toolchain nor the compiler".to_owned(),
+            !image.exists("/usr/lib/atomos/runtimes/rust")
+                && !image.exists("/usr/bin/gcc")
+                && !image.exists("/usr/bin/cc"),
+        ),
+    ]
+}
+
 #[cfg(feature = "network")]
 fn the_base_image() -> atomos_modulekit::Rootfs {
     atomos_engine::bootstrap::fetch(
@@ -748,6 +839,7 @@ fn run() -> ExitCode {
     let for_user_units = base_entries.clone();
     let for_cache = base_entries.clone();
     let for_node = base_entries.clone();
+    let for_rust = base_entries.clone();
     let again = match install_again(base_entries, &given) {
         Ok(tree) => tree,
         Err(error) => {
@@ -783,6 +875,9 @@ fn run() -> ExitCode {
         check(&claim, ok);
     }
     for (claim, ok) in built_on_node(for_node, &given, &sandbox, &work) {
+        check(&claim, ok);
+    }
+    for (claim, ok) in built_with_rust(for_rust, &given, &sandbox, &work) {
         check(&claim, ok);
     }
     // Last: every install above goes through it.

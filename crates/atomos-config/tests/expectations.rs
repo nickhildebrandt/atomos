@@ -3839,6 +3839,66 @@ fn every_site_is_claimed_trusted_by_the_root_its_clients_have() {
 }
 
 #[test]
+fn a_rust_app_claims_its_program_and_no_runtime() {
+    // Q-212: the program its build left is what the unit runs and what is
+    // claimed to be there, by the line of its artifact; no runtime is given.
+    let rust = |start: &str| {
+        derive(&config(&SITES.replacen(
+            "    command: [/usr/bin/wiki]\n",
+            &format!(
+                "    source: {{ path: wiki }}\n    preset: rust\n    build: cargo build \
+                 --release --offline\n    artifact: target/release/wiki\n{start}"
+            ),
+            1,
+        )))
+    };
+    let claims = rust("");
+    let starts = claims
+        .iter()
+        .find(|e| e.id == "apps:starts/wiki")
+        .expect("its program claimed");
+    assert_eq!(
+        starts.check,
+        Check::PathIs {
+            path: "/usr/lib/atomos/apps/wiki/wiki".to_owned(),
+            kind: PathKind::File,
+        }
+    );
+    assert_eq!(starts.origin.field, "apps.artifact");
+    assert!(
+        !claims
+            .iter()
+            .any(|e| e.id.starts_with("apps:runtime_given/"))
+    );
+    let shown = format!(
+        "{:?}",
+        claims
+            .iter()
+            .find(|e| e.id == "apps:command/wiki")
+            .expect("its command")
+            .check
+    );
+    assert!(
+        shown.contains("argv[]=/usr/lib/atomos/apps/wiki/wiki ;"),
+        "{shown}"
+    );
+    // A folder of an artifact, and the program under it it starts.
+    let folder = rust("    start: bin/wiki\n");
+    let shown = format!(
+        "{:?}",
+        folder
+            .iter()
+            .find(|e| e.id == "apps:starts/wiki")
+            .expect("claimed")
+            .check
+    );
+    assert!(
+        shown.contains("/usr/lib/atomos/apps/wiki/bin/wiki"),
+        "{shown}"
+    );
+}
+
+#[test]
 fn a_web_app_claims_what_its_build_left_and_the_runtime_it_runs_on() {
     // Q-253: the folder the build left, root's, the file it starts, and Bun
     // where its unit starts it from; its command the preset's, at its line.
