@@ -43,6 +43,10 @@ use crate::layer;
 /// How much a cache may keep where nothing says otherwise (Q-213).
 pub use atomos_cache::CEILING;
 
+/// How much a project's own cache may keep: twenty gibibytes (Q-213, the
+/// owner's twenty gigabytes, in the unit atomos writes every size in).
+pub const PROJECT_CEILING: u64 = 20 << 30;
+
 /// Where a build looks first and leaves its results.
 ///
 /// Two stores, in two directories, because they hold two kinds of thing and
@@ -58,6 +62,10 @@ pub struct Cache {
     steps: Option<Store>,
     /// What the registry served, by the digest it was served under.
     blobs: Option<Store>,
+    /// What the project's own steps produced -- its apps' builds -- beside
+    /// the project, under a ceiling of their own (Q-213): see
+    /// [`Cache::with_project`].
+    project: Option<Store>,
     /// The manifest digest of the base image this build stands on, once it is
     /// known — see [`Cache::on`].
     base: Option<String>,
@@ -114,6 +122,7 @@ impl Cache {
         Self {
             steps: None,
             blobs: None,
+            project: None,
             base: None,
             beyond: Beyond::Nothing,
             serves: false,
@@ -150,6 +159,7 @@ impl Cache {
         Ok(Self {
             steps: Some(Store::within(root.join("steps"), &ceiling)?),
             blobs: Some(Store::within(root.join("blobs"), &ceiling)?),
+            project: None,
             base: None,
             beyond: Beyond::Nothing,
             serves: true,
@@ -182,6 +192,41 @@ impl Cache {
             serves: false,
             ..Self::within(root, ceiling)?
         })
+    }
+
+    /// The same cache, keeping what the project's own steps produce -- the
+    /// steps that say they are kept with it ([`atomos_modulekit::Step`]'s
+    /// `kept_with_project`), its apps' builds -- in `.atomos/cache` under
+    /// `project`, the project's folder, at most [`PROJECT_CEILING`]: a
+    /// project's builds weigh on its own disk, and go with it (Q-213).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::at`], for the project's folder.
+    pub fn with_project(
+        self,
+        project: impl Into<std::path::PathBuf>,
+    ) -> Result<Self, atomos_cache::Error> {
+        let at = project.into().join(".atomos").join("cache");
+        let ceiling = atomos_cache::Ceiling::new(PROJECT_CEILING);
+        Ok(Self {
+            project: Some(Store::within(at, &ceiling)?),
+            ..self
+        })
+    }
+
+    /// The cache `step`'s result is restored from and kept in: the project's,
+    /// for a step kept with its project where this has one, and the build
+    /// machine's otherwise.
+    #[must_use]
+    pub fn of(&self, step: &atomos_modulekit::Step) -> Self {
+        match (&self.project, step.kept_with_project, &self.steps) {
+            (Some(project), true, Some(_)) => Self {
+                steps: Some(project.clone()),
+                ..self.clone()
+            },
+            _ => self.clone(),
+        }
     }
 
     /// The same cache, for steps built on one base image (Q-078).

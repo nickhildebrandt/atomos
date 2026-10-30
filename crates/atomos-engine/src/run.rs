@@ -693,9 +693,10 @@ pub fn watched(
 
         // Asked before the module is, because a step whose result is known is
         // a step whose module is never called at all.
-        let restored = match &stored {
-            Some(stored) if !installed_afresh => {
-                cache
+        let restored =
+            match &stored {
+                Some(stored) if !installed_afresh => cache
+                    .of(step)
                     .restore(stored, image)
                     .map_err(|stopped| Error::Restore {
                         position,
@@ -703,10 +704,9 @@ pub fn watched(
                         summary: step.summary.clone(),
                         declared: step.declared.clone().map(Box::new),
                         stopped,
-                    })?
-            }
-            _ => None,
-        };
+                    })?,
+                _ => None,
+            };
         if let Some(by_module) = restored {
             // Recorded as the step would have recorded it, so that whether a
             // second writer is refused does not depend on what was in the
@@ -738,7 +738,7 @@ pub fn watched(
         written.wrote(module, &by_module);
         let kept = stored.map_or_else(
             || Err(pulled.why_not_kept().to_owned()),
-            |stored| cache.keep(&stored, image, &changed, &by_module),
+            |stored| cache.of(step).keep(&stored, image, &changed, &by_module),
         );
         // Worked out whether anybody listens: each is a line of its own, and
         // the log reads them only when it is asked to.

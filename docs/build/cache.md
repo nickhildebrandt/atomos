@@ -217,10 +217,16 @@ high once and never looks at again. The owner decided it may be (Q-213),
 because the disk it is on is the build machine's operator's to know and the
 tool's is not; it stays a setting of the tool, never a field of a
 configuration, which describes a machine rather than where it is built.
-`--fresh` keeps what it makes under the same ceiling. The per-project cache
-Q-213 also decided, the
-apps' builds in `.atomos/` beside the configuration under twenty gigabytes, is
-not built yet: an app's build is a step's result, kept here.
+`--fresh` keeps what it makes under the same ceiling.
+
+**A project's apps' builds are kept with the project** (Q-213): in
+`.atomos/cache` beside its file, under twenty gibibytes of their own, what has
+gone longest unused going first, as here. An app's build is the project's own
+work -- its source, its command -- and weighs on the project's disk rather than
+the build machine's; `atomos init` has `.gitignore` leave `.atomos/` out, and a
+build reads no dot folder of a source. Every other step, the runtimes the
+builds run on among them, is kept here. The folder is made by the first build
+that builds an app, and by no other.
 
 "Used" means **read as well as written**, so the entry every build wants stays
 and the one nothing has asked for since goes. Tidying happens after a write and

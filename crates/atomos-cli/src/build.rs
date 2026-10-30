@@ -299,13 +299,7 @@ fn ready(
     // of it is to distrust what is stored, not to stop storing.
     let root = crate::cache_root(asked.cache)?;
     let (store, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
-        let ceiling = crate::cache_ceiling(asked.cache_size)?;
-        let store = if fresh {
-            Cache::fresh_within(root.clone(), ceiling)
-        } else {
-            Cache::within(root.clone(), ceiling)
-        }
-        .context("opening the cache")?;
+        let store = opened(&root, fresh, asked.cache_size, (config, place.home()))?;
         Ok::<_, anyhow::Error>((store, sandbox_for(&root, fresh)?))
     })?;
 
@@ -643,6 +637,31 @@ fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandb
     } else {
         sandbox.with_packages(root.join("packages"))
     })
+}
+
+/// The cache at `root`, fresh or not, keeping what `--cache-size` says or
+/// the tool's own -- and where an app of `config` is built, its builds kept
+/// with the project, beside `home` (Q-213).
+fn opened(
+    root: &Path,
+    fresh: bool,
+    size: Option<u64>,
+    (config, home): (&atomos_config::Config, &Path),
+) -> Result<Cache> {
+    let ceiling = crate::cache_ceiling(size)?;
+    let cache = if fresh {
+        Cache::fresh_within(root, ceiling)
+    } else {
+        Cache::within(root, ceiling)
+    }
+    .context("opening the cache")?;
+    if atomos_engine::runtimes::wanted(config).is_empty() {
+        return Ok(cache);
+    }
+    let project = home.parent().unwrap_or_else(|| Path::new("."));
+    cache
+        .with_project(project)
+        .with_context(|| format!("opening the project's cache in {}", project.display()))
 }
 
 /// A size as a person reads it, and as a script compares it.

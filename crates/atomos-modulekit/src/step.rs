@@ -110,6 +110,10 @@ pub struct Step {
     /// its key. Not part of the key: a reference is in the step's inputs, as
     /// everything that decides the result is.
     pub pulls: Vec<String>,
+    /// Whether its result is kept with the project rather than on the build
+    /// machine (Q-213): an app's build, which is the project's own work. Not
+    /// part of the key: where a result is kept does not decide what it is.
+    pub kept_with_project: bool,
 }
 
 impl Step {
@@ -127,7 +131,16 @@ impl Step {
             writes: None,
             installs: Vec::new(),
             pulls: Vec::new(),
+            kept_with_project: false,
         }
+    }
+
+    /// Keep its result with the project rather than on the build machine
+    /// (Q-213).
+    #[must_use]
+    pub fn kept_with_its_project(mut self) -> Self {
+        self.kept_with_project = true;
+        self
     }
 
     /// Say where the configuration asked for this step, if it was written

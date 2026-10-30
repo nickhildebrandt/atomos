@@ -287,6 +287,7 @@ fn build_step(
     let name = &app.name.value;
     let word = runtime.value.word();
     let mut step = Step::new(ID, format!("Build app: {name} on {word}"))
+        .kept_with_its_project()
         .writes(Place::under(app.artifact_path()))
         .writes(Place::under(format!(
             "{}/{word}",

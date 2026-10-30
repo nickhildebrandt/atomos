@@ -73,6 +73,9 @@ An app atomos builds is one step more, before its unit (Q-253): **Build app:
 `<name>` on `bun`** (or `node`) -- **Build and test app** where the build is
 tested and the app has a `test`, which runs next, in the same environment:
 another step, as a build that did not run its test is not one that did. Its
+result is kept with the project, in `.atomos/cache` beside it, rather than on
+the build machine ([the cache](../build/cache.md#it-does-not-grow-without-bound),
+Q-213). Its
 runtime's release is the one the project's lock file,
 `atomos.project.lock`, pins -- written by the first build that needs it, from
 the release its project calls newest, and fetched by atomos and checked

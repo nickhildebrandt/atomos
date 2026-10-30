@@ -114,6 +114,52 @@ fn a_build_with_no_cache_asks_nothing_and_keeps_nothing() {
 }
 
 #[test]
+fn a_project_s_own_step_is_kept_with_the_project_and_only_there() {
+    // Q-213: an app's build is the project's work, kept beside it in
+    // `.atomos/cache`; every other step on the build machine.
+    let workspace = Workspace::new("project");
+    let project = workspace.0.join("shop-project");
+    let cache = on_base(&workspace)
+        .with_project(&project)
+        .expect("the project's cache");
+    let own = atomos_modulekit::Step::new("apps", "Build app: shop on bun").kept_with_its_project();
+    let other = atomos_modulekit::Step::new("hostname", "Set hostname");
+    let (image, changed) = stepped();
+    cache
+        .of(&own)
+        .keep(&key(), &image, &changed, &changed)
+        .expect("kept");
+    let entries = |at: &std::path::Path| {
+        fs::read_dir(at)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|entry| entry.file_name() != "staging")
+            .count()
+    };
+    assert_eq!(
+        entries(&project.join(".atomos/cache")),
+        1,
+        "beside the project"
+    );
+    assert_eq!(
+        entries(&workspace.0.join("steps")),
+        0,
+        "not on the build machine"
+    );
+    assert!(restored(&cache.of(&own), &key(), &mut Rootfs::new()));
+    assert!(
+        !restored(&cache.of(&other), &key(), &mut Rootfs::new()),
+        "another step asks the build machine's"
+    );
+    // A build that keeps nothing keeps nothing with its project either.
+    let none = Cache::none()
+        .with_project(&project)
+        .expect("the project's cache");
+    assert!(!restored(&none.of(&own), &key(), &mut Rootfs::new()));
+}
+
+#[test]
 fn a_key_nobody_stored_is_a_miss() {
     let workspace = Workspace::new("miss");
     let cache = on_base(&workspace);

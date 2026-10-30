@@ -309,6 +309,9 @@ fn a_web_app_is_built_on_its_pinned_runtime_and_run_by_it_from_its_artifact() {
         steps[0].inputs.get("version").map(String::as_str),
         Some("1.4.4")
     );
+    // The build is the project's own work, kept with it (Q-213); its unit
+    // the build machine's.
+    assert!(steps[0].kept_with_project && !steps[1].kept_with_project);
     let mut image = base::image();
     for step in &steps {
         atomos_modulekit::Module::run(
