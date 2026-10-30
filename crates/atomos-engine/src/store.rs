@@ -496,32 +496,54 @@ impl Cache {
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
-    /// The program of a runtime whose archive had this hash, if a build kept
-    /// it (Q-168): verified against its project's key when it was fetched,
-    /// and held to the hash it is kept under now.
+    /// The files of a runtime whose archive had this hash, by path below its
+    /// root, if a build kept them (Q-168): verified against its project's
+    /// keys when it was fetched, and held to the hash they are kept under now.
     #[must_use]
-    pub fn runtime(&self, runtime: &str, sha256: &str) -> Option<Vec<u8>> {
+    pub fn runtime(
+        &self,
+        runtime: &str,
+        sha256: &str,
+    ) -> Option<Vec<(String, atomos_modulekit::rootfs::Entry)>> {
         if !self.serves {
             return None;
         }
         let under = runtime_key(runtime, sha256);
         let bytes = self.steps.as_ref()?.get(&under).ok()??;
-        opened(&under, &bytes).map(<[u8]>::to_vec)
+        let layer = opened(&under, &bytes)?;
+        let mut restored = Rootfs::new();
+        layer::apply(&mut restored, layer).ok()?;
+        Some(restored.into_entries().into_iter().collect())
     }
 
-    /// Keep a runtime's program taken out of its release, so that the next
+    /// Keep a runtime's files taken out of its release, so that the next
     /// build need not fetch and unpack the release again.
     ///
     /// # Errors
     ///
-    /// The message the cache gave. Never fatal, like every other write to it.
-    pub fn keep_runtime(&self, runtime: &str, sha256: &str, program: &[u8]) -> Result<(), String> {
+    /// The message the cache gave, or a path a tree cannot hold. Never
+    /// fatal, like every other write to it.
+    pub fn keep_runtime(
+        &self,
+        runtime: &str,
+        sha256: &str,
+        files: &[(String, atomos_modulekit::rootfs::Entry)],
+    ) -> Result<(), String> {
         let Some(store) = &self.steps else {
             return Ok(());
         };
+        let mut tree = Rootfs::new();
+        for (path, entry) in files {
+            tree.put(&format!("/{path}"), entry.clone())
+                .map_err(|error| error.to_string())?;
+        }
         let under = runtime_key(runtime, sha256);
+        let everything: BTreeSet<String> = tree.entries().keys().cloned().collect();
         store
-            .put(&under, &sealed(&under, program))
+            .put(
+                &under,
+                &sealed_layer(&under, &tree, &everything, &BTreeSet::new()),
+            )
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
@@ -872,8 +894,18 @@ mod tests {
         let digest = "c".repeat(64);
         let cache = Cache::at(&root).expect("a cache");
         assert_eq!(cache.runtime("bun", &digest), None);
-        cache.keep_runtime("bun", &digest, b"bun").expect("kept");
-        assert_eq!(cache.runtime("bun", &digest), Some(b"bun".to_vec()));
+        let files = vec![
+            (
+                "bin".to_owned(),
+                atomos_modulekit::rootfs::Entry::directory(0o755),
+            ),
+            (
+                "bin/bun".to_owned(),
+                atomos_modulekit::rootfs::Entry::file("bun", 0o755),
+            ),
+        ];
+        cache.keep_runtime("bun", &digest, &files).expect("kept");
+        assert_eq!(cache.runtime("bun", &digest), Some(files.clone()));
         assert_eq!(
             cache.runtime("node", &digest),
             None,
@@ -883,7 +915,7 @@ mod tests {
         // cache at all, nothing is kept and nothing is wrong.
         let fresh = Cache::fresh(&root).expect("a cache");
         assert_eq!(fresh.runtime("bun", &digest), None);
-        assert_eq!(Cache::none().keep_runtime("bun", &digest, b"bun"), Ok(()));
+        assert_eq!(Cache::none().keep_runtime("bun", &digest, &files), Ok(()));
         assert_eq!(Cache::none().runtime("bun", &digest), None);
         let _ = std::fs::remove_dir_all(&root);
     }

@@ -896,16 +896,31 @@ fn modified(profile: &str, changes: &str) -> Breaker {
 /// for only where it has not come up in twenty seconds: asked for at once, it
 /// raced the activation NetworkManager had begun -- two activations of one
 /// PPPoE session, the first torn down for the second, and both lost.
+///
+/// Broken only once NetworkManager holds no profile of that name: on a
+/// loaded machine one stayed -- the session's interface, still up, given a
+/// profile of its name by NetworkManager -- so the claim held while broken,
+/// and the mend loaded a second of the same name, which every claim asking
+/// for it by name then read twice. What is left after a minute is said. And
+/// mended once NetworkManager answers, which it once did not, with any
+/// profile of that name that is not this one taken away first.
 fn taken_away(profile: &str) -> Breaker {
     let file = quoted(&keyfile(profile));
     let name = quoted(profile);
     Breaker::Commands {
-        breaks: format!("mv {file} {SAVED_PROFILE} && nmcli connection reload"),
+        breaks: format!(
+            "cp -p {file} {SAVED_PROFILE} && nmcli connection delete {name} && n=0 && while \
+             nmcli -g connection.id connection show {name} >/dev/null 2>&1; do n=$((n + 1)); if \
+             [ $n -ge 60 ]; then nmcli -f NAME,UUID,TYPE,DEVICE connection show; exit 1; fi; \
+             sleep 1; done"
+        ),
         mends: format!(
-            "mv {SAVED_PROFILE} {file} && nmcli connection load {file} && n=0 && until nmcli -g \
-             GENERAL.STATE connection show {name} 2>/dev/null | grep -qx activated; do \
-             n=$((n + 1)); test $n -lt 90 || exit 1; if [ $n -eq 20 ]; then nmcli connection up \
-             {name} >/dev/null 2>&1 || true; fi; sleep 1; done"
+            "n=0 && until nmcli general status >/dev/null 2>&1; do n=$((n + 1)); test $n -lt 60 \
+             || exit 1; sleep 1; done && {{ nmcli connection delete {name} >/dev/null 2>&1 || \
+             true; }} && mv {SAVED_PROFILE} {file} && nmcli connection load {file} && n=0 && \
+             until nmcli -g GENERAL.STATE connection show {name} 2>/dev/null | grep -qx \
+             activated; do n=$((n + 1)); test $n -lt 90 || exit 1; if [ $n -eq 20 ]; then nmcli \
+             connection up {name} >/dev/null 2>&1 || true; fi; sleep 1; done"
         ),
     }
 }

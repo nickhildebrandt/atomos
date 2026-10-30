@@ -36,6 +36,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(pools_without_integrity(config));
     out.extend(on_the_internet(config));
     out.extend(root_over_ssh(config));
+    out.extend(node_without_pnpm(config));
     out.extend(not_kept(config));
     // A site's certificate is the internal CA's (Q-202): a device that has
     // not been told to trust its root warns its user at every visit.
@@ -252,6 +253,45 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
     )
 }
 
+/// A web app built on Node by a command that runs no pnpm (Q-220): npm and
+/// yarn run every dependency's install scripts as they come, and let the
+/// app reach packages it never named.
+fn node_without_pnpm(config: &Config) -> Vec<Warning> {
+    config
+        .apps
+        .iter()
+        .filter(|app| {
+            app.preset.is_some()
+                && app
+                    .runtime
+                    .as_ref()
+                    .is_some_and(|runtime| runtime.value == crate::schema::Runtime::Node)
+        })
+        .filter_map(|app| {
+            let build = app.build.as_ref()?;
+            let pnpm = build
+                .value
+                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+                .any(|word| word == "pnpm");
+            (!pnpm).then(|| {
+                Warning::new(
+                    &warnings::NODE_WITHOUT_PNPM,
+                    format!(
+                        "{:?} is built on Node by a command that runs no pnpm (apps.build, line \
+                         {}): npm and yarn run every dependency's install scripts as they \
+                         come, and let the app reach packages it never named -- pnpm runs \
+                         only the scripts the project allows, and keeps each package to its \
+                         own",
+                        app.name.value,
+                        build.defined.line()
+                    ),
+                )
+                .at("apps.build", crate::schema::at(build))
+            })
+        })
+        .collect()
+}
+
 /// What the internet reaches besides `WireGuard` (Q-132): the user's own,
 /// which the operator decided and this project cannot vouch for -- a site
 /// behind Caddy, or a port with nothing in front of it (Q-200).
@@ -434,6 +474,63 @@ mod tests {
         );
         assert_eq!(said[1].0, "service-on-the-internet");
         assert!(said[1].1.contains("on its own port, 8883"), "{}", said[1].1);
+    }
+
+    #[test]
+    fn a_web_app_built_on_node_without_pnpm_is_said() {
+        // Q-220: warned, never refused -- and only where atomos builds it.
+        let app = |runtime: &str, build: &str| {
+            crate::parse(
+                "gw.yaml",
+                &format!(
+                    "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    \
+                     role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: \
+                     wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  \
+                     upstream: [9.9.9.9, 149.112.112.112]\napps:\n  - name: shop\n    \
+                     description: The shop\n    source: {{ path: shop }}\n    preset: web\n    \
+                     runtime: {runtime}\n    build: {build}\n    artifact: dist\n    start: \
+                     index.js\n    isolated: false\n    port: 3000\n    reachable_from: [lan]\n\
+                     vault:\n  unlock: passphrase\n"
+                ),
+            )
+            .expect("parses")
+        };
+        let said = |config: &crate::Config| -> Vec<crate::warnings::Warning> {
+            super::derive(config)
+                .into_iter()
+                .filter(|warning| warning.id() == "node-without-pnpm")
+                .collect()
+        };
+        let npm = said(&app("node", "npm ci && npm run build"));
+        assert_eq!(npm.len(), 1, "{npm:?}");
+        assert!(
+            npm[0].text.starts_with(
+                "\"shop\" is built on Node by a command that runs no pnpm (apps.build, line 20)"
+            ),
+            "{}",
+            npm[0].text
+        );
+        assert_eq!(
+            npm[0].at.as_ref().map(|(field, _)| field.as_str()),
+            Some("apps.build")
+        );
+        for quiet in [
+            app("node", "pnpm install --frozen-lockfile && pnpm build"),
+            app("node", "corepack-free;pnpm run build"),
+            app("bun", "bun build index.ts --outdir dist"),
+        ] {
+            assert_eq!(said(&quiet), Vec::new());
+        }
+        // A word that only holds pnpm is not pnpm.
+        assert_eq!(said(&app("node", "npm run pnpm-like")).len(), 1);
+        // Read without the check step, which refuses it: no build, nothing
+        // built, nothing said.
+        let unbuilt: crate::Config = serde_saphyr::from_str(
+            "name: gw\napps:\n  - name: x\n    description: d\n    preset: web\n    \
+             runtime: node\n    isolated: true\n",
+        )
+        .expect("read");
+        assert_eq!(said(&unbuilt), Vec::new());
     }
 
     #[test]

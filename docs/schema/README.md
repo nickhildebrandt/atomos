@@ -608,11 +608,15 @@ the source, in an environment of the build's base image with the runtime in
 it, in the sandbox (Q-252) -- with no network yet, which Q-280 asks how it
 reaches. `artifact` is the file or folder the build leaves that the image takes,
 under `/usr/lib/atomos/apps/<name>/`, root's; `start` the file under it the
-runtime starts. `runtime: bun` is Bun, which atomos fetches from its project,
-checks against its project's key and pins in the project's lock file,
-`atomos.project.lock` ([decision 0043](../decisions/0043-runtime-signing-keys.md)),
-and places at `/usr/lib/atomos/runtimes/bun`. A `command` written beside a
-preset wins.
+runtime starts. `runtime: bun` is Bun and `runtime: node` Node, which atomos
+fetches from its project, checks against its project's keys and pins in the
+project's lock file, `atomos.project.lock`
+([decision 0043](../decisions/0043-runtime-signing-keys.md)), and places
+under `/usr/lib/atomos/runtimes/<runtime>/`, its program in `bin/`; Node
+with the one package of Debian's its program needs, `libatomic1`, and a
+warning where its `build` runs no pnpm
+([`node-without-pnpm`](../warnings/node-without-pnpm.md)). A `command`
+written beside a preset wins.
 
 ### The one thing that can be chosen about the user
 

@@ -29,17 +29,22 @@ pub struct Request<'a> {
     /// What the build leaves that is taken: a file or a folder, under the
     /// source.
     pub artifact: &'a str,
+    /// What of the image the runtime needs beside the base image, by path
+    /// below the root: the files of the packages its program is installed
+    /// with -- Node's `libatomic1` -- as the image's packages hold them.
+    pub given: &'a [(String, Entry)],
 }
 
 /// Where a module gets what a step builds.
 pub trait Builds: Sync {
-    /// The program of `runtime` as `pin` names its release: fetched and
-    /// verified now, or as the build kept it.
+    /// The files of `runtime` as `pin` names its release, by path below its
+    /// own root, its program under `bin/`: fetched and verified now, or as the
+    /// build kept them.
     ///
     /// # Errors
     ///
-    /// Why there is none, in words, for the step's failure.
-    fn runtime(&self, runtime: &str, pin: &Pinned) -> Result<Vec<u8>, String>;
+    /// Why there are none, in words, for the step's failure.
+    fn runtime(&self, runtime: &str, pin: &Pinned) -> Result<Vec<(String, Entry)>, String>;
 
     /// `request` built: its artifact, by path below it -- a file's own name
     /// where it is one file.
@@ -55,7 +60,7 @@ pub trait Builds: Sync {
 pub struct NoBuilds;
 
 impl Builds for NoBuilds {
-    fn runtime(&self, runtime: &str, _: &Pinned) -> Result<Vec<u8>, String> {
+    fn runtime(&self, runtime: &str, _: &Pinned) -> Result<Vec<(String, Entry)>, String> {
         Err(format!(
             "{runtime}: this build fetches no runtime -- no step said it is built on one"
         ))

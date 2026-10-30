@@ -7,7 +7,7 @@
 
 use super::Anchor;
 use crate::error::{ConfigError, Contradiction};
-use crate::schema::{App, Config, Preset, Runtime, at as location};
+use crate::schema::{App, Config, Preset, at as location};
 
 /// Every check about apps atomos builds.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
@@ -75,8 +75,8 @@ fn only_a_preset_is_built(path: &str, app: &App) -> Result<(), ConfigError> {
     .at())
 }
 
-/// A web app is built from its source on a runtime atomos fetches -- Bun so
-/// far -- by its build command, leaves an artifact with a file to start, and
+/// A web app is built from its source on a runtime atomos fetches -- Bun or
+/// Node -- by its build command, leaves an artifact with a file to start, and
 /// is a site, behind Caddy.
 fn a_web_app_has_what_it_is_built_from(path: &str, app: &App) -> Result<(), ConfigError> {
     let Some(preset) = app
@@ -135,7 +135,7 @@ fn a_web_app_has_what_it_is_built_from(path: &str, app: &App) -> Result<(), Conf
     if let Some(runtime) = app
         .runtime
         .as_ref()
-        .filter(|runtime| runtime.value != Runtime::Bun)
+        .filter(|runtime| !runtime.value.fetched())
     {
         return Err(Contradiction {
             path: path.to_owned(),
@@ -150,8 +150,8 @@ fn a_web_app_has_what_it_is_built_from(path: &str, app: &App) -> Result<(), Conf
                 note: "the runtime a web app is built and run on".to_owned(),
             },
             related: Vec::new(),
-            remedy: "write `runtime: bun`: Bun is the one atomos fetches so far -- Node follows \
-                     (Q-206)"
+            remedy: "write `runtime: bun` or `runtime: node`: the runtimes atomos fetches, \
+                     each held to its project's keys (Q-206)"
                 .to_owned(),
         }
         .at());

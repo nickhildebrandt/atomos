@@ -72,9 +72,9 @@ pub(crate) fn pinned(
         let pin = if let Some(pin) = lock.runtime(runtime) {
             pin.clone()
         } else {
-            let version = runtimes::newest_bun(&fetch)
+            let version = runtimes::newest(runtime, &fetch)
                 .with_context(|| format!("asking which release of {runtime} is the newest"))?;
-            let pin = runtimes::bun_pin(&version, &fetch, std::time::SystemTime::now())
+            let pin = runtimes::pin(runtime, &version, &fetch, std::time::SystemTime::now())
                 .with_context(|| format!("pinning {runtime} {version}"))?;
             lock.pin(runtime, pin.clone());
             written = true;

@@ -81,7 +81,7 @@ fn built(service: &App) -> Vec<Expectation> {
             level: Level::One,
             origin: Origin::declared("apps.runtime", runtime.defined.line()),
             check: Check::PathIs {
-                path: format!("{}/{}", crate::schema::RUNTIMES, runtime.value.word()),
+                path: runtime.value.program(),
                 kind: PathKind::File,
             },
         });

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The runtimes, fetched from their projects as a build fetches them
-//! (Q-168), and an app built on one as a build builds it (Q-252): Bun's
-//! newest release asked of GitHub, its checksums held to the key atomos
-//! carries, its archive to the checksum they sign, and the program in it read
-//! out -- the same release refused where a pin names another archive -- and
-//! a small app built by it, in the sandbox, in an environment of the base
-//! image a build stands on, with no network.
+//! (Q-168), and an app built on one as a build builds it (Q-252): Bun's and
+//! Node's newest release asked of their projects, their checksums held to the
+//! keys atomos carries, the archive to the checksum they sign, and the files
+//! in it read out -- the same release refused where a pin names another
+//! archive -- and a small app built by Bun, in the sandbox, in an
+//! environment of the base image a build stands on, with no network. (One
+//! built by Node, whose program needs a Debian package beside the base image,
+//! is the modules' apt test's: a step installs that.)
 //!
 //! Like the sandbox's own test, this binary is **both halves** -- run with
 //! the sentinel it is the inside of a sandbox -- so it has a `main` rather
@@ -15,7 +17,7 @@
 //! Behind the `network` feature, because the releases are the projects' and
 //! the base image is a registry's. An ordinary test run needs no network.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 /// What this binary answers to when it is the inside rather than the test.
@@ -49,7 +51,7 @@ fn tests() -> ExitCode {
     let at = std::env::temp_dir().join(format!("atomos-runtimes-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&at);
     std::fs::create_dir_all(&at).expect("a directory of the test's own");
-    let built = std::panic::catch_unwind(|| bun_is_fetched_held_to_its_key_and_builds_an_app(&at));
+    let built = std::panic::catch_unwind(|| network::fetched_held_to_their_keys_and_build(&at));
     let _ = std::fs::remove_dir_all(&at);
     if built.is_ok() {
         println!("test result: ok. 1 passed; 0 failed");
@@ -61,85 +63,138 @@ fn tests() -> ExitCode {
 }
 
 #[cfg(feature = "network")]
-fn bun_is_fetched_held_to_its_key_and_builds_an_app(at: &Path) {
+mod network {
+    use std::path::Path;
     use std::time::SystemTime;
 
     use atomos_engine::builds::Building;
-    use atomos_engine::runtimes;
+    use atomos_engine::runtimes::{self, Pinned};
     use atomos_modulekit::builds::{Builds as _, Request};
-    use atomos_modulekit::rootfs::Content;
+    use atomos_modulekit::rootfs::{Content, Entry};
     use atomos_modulekit::sources::Source;
 
-    let fetch = runtimes::fetched;
-    let version = runtimes::newest_bun(&fetch).expect("GitHub names the newest release");
-    let pin = runtimes::bun_pin(&version, &fetch, SystemTime::now()).expect("its checksums hold");
-    // Pinned to another archive: refused before it is fetched.
-    let replaced = runtimes::bun(&version, Some(&"0".repeat(64)), &fetch, SystemTime::now())
+    use super::SENTINEL;
+
+    pub(super) fn fetched_held_to_their_keys_and_build(at: &Path) {
+        let fetch = runtimes::fetched;
+        let pins: Vec<Pinned> = runtimes::FETCHED
+            .iter()
+            .map(|runtime| pinned(runtime, &fetch))
+            .collect();
+
+        // The base image a build stands on, and a sandbox beside the build's.
+        let cache = atomos_engine::store::Cache::at(at.join("cache")).expect("a cache");
+        let base = atomos_engine::bootstrap::fetch(atomos_engine::bootstrap::BASE_IMAGE, &cache)
+            .expect("the base image");
+        let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
+            at.join("sandboxes"),
+            std::env::current_exe().expect("this binary"),
+            SENTINEL,
+        )
+        .expect("a sandbox");
+        let building = Building::new(&base.rootfs, &cache, &fetch, &sandbox);
+        for (runtime, pin) in runtimes::FETCHED.iter().zip(&pins) {
+            // Fetched once, verified, and kept: the program is the project's.
+            let files = building.runtime(runtime, pin).expect("fetched");
+            let program = format!("bin/{runtime}");
+            let Some((
+                _,
+                Entry {
+                    content: Content::File(program),
+                    ..
+                },
+            )) = files.iter().find(|(path, _)| *path == program)
+            else {
+                panic!("no {program}");
+            };
+            assert!(program.starts_with(b"\x7fELF"), "a program");
+            // Compared, not printed: a release is a few hundred megabytes.
+            let kept = cache.runtime(runtime, &pin.digest);
+            assert!(
+                kept.as_ref() == Some(&files),
+                "{runtime}: kept {:?} files of {}",
+                kept.map(|kept| kept.len()),
+                files.len()
+            );
+        }
+        // Node's program needs a package of Debian's beside the base image,
+        // which only a step installs: a build on it is the apt test's.
+        bun_bundles(&building, &pins[0]);
+    }
+
+    /// `runtime`'s newest release, pinned -- and the same release, pinned to
+    /// another archive, refused before it is fetched.
+    fn pinned(runtime: &str, fetch: &runtimes::Fetch<'_>) -> Pinned {
+        let version = runtimes::newest(runtime, fetch).expect("its project names the newest");
+        let pin =
+            runtimes::pin(runtime, &version, fetch, SystemTime::now()).expect("its checksums hold");
+        let replaced = runtimes::release(
+            runtime,
+            &version,
+            Some(&"0".repeat(64)),
+            fetch,
+            SystemTime::now(),
+        )
         .expect_err("another archive");
-    assert!(
-        replaced
-            .to_string()
-            .contains("replaced since it was pinned"),
-        "{replaced}"
-    );
+        assert!(
+            replaced
+                .to_string()
+                .contains("replaced since it was pinned"),
+            "{replaced}"
+        );
+        pin
+    }
 
-    // The base image a build stands on, and a sandbox beside the build's.
-    let cache = atomos_engine::store::Cache::at(at.join("cache")).expect("a cache");
-    let base = atomos_engine::bootstrap::fetch(atomos_engine::bootstrap::BASE_IMAGE, &cache)
-        .expect("the base image");
-    let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
-        at.join("sandboxes"),
-        std::env::current_exe().expect("this binary"),
-        SENTINEL,
-    )
-    .expect("a sandbox");
-    let building = Building::new(&base.rootfs, &cache, &fetch, &sandbox);
-    // Fetched once, verified, and kept: the program is Bun's.
-    let program = building.runtime("bun", &pin).expect("fetched");
-    assert!(program.starts_with(b"\x7fELF"), "a program");
-    assert_eq!(cache.runtime("bun", &pin.digest), Some(program));
-
-    // A server of a few lines, bundled by Bun with nothing to fetch.
-    let source = [
-        (
-            "index.ts".to_owned(),
-            Source::File {
-                contents: b"import { greeting } from \"./greeting\";\n\
-                            Bun.serve({ port: Number(process.env.PORT), fetch: () => \
-                            new Response(greeting) });\n"
-                    .to_vec(),
-                mode: 0o644,
+    /// What a build left at `path`, as text.
+    fn read(made: &[(String, Entry)], path: &str) -> String {
+        let Some((
+            _,
+            Entry {
+                content: Content::File(contents),
+                ..
             },
-        ),
-        (
-            "greeting.ts".to_owned(),
-            Source::File {
-                contents: b"export const greeting = \"hello from the shop\";\n".to_vec(),
-                mode: 0o644,
-            },
-        ),
-    ];
-    let made = building
-        .built(&Request {
-            runtime: ("bun", &pin),
-            source: &source,
-            command: "bun build index.ts --outdir dist --target bun",
-            artifact: "dist",
-        })
-        .expect("built by Bun");
-    let (_, bundle) = made
-        .iter()
-        .find(|(path, _)| path == "index.js")
-        .unwrap_or_else(|| {
+        )) = made.iter().find(|(at, _)| at == path)
+        else {
             panic!(
-                "a bundle: {:?}",
+                "no {path}: {:?}",
                 made.iter().map(|(p, _)| p).collect::<Vec<_>>()
-            )
-        });
-    let Content::File(bundle) = &bundle.content else {
-        panic!("a file");
-    };
-    let bundle = String::from_utf8_lossy(bundle);
-    assert!(bundle.contains("hello from the shop"), "{bundle}");
-    assert!(bundle.contains("Bun.serve"), "{bundle}");
+            );
+        };
+        String::from_utf8_lossy(contents).into_owned()
+    }
+
+    /// A server of a few lines, bundled by Bun with nothing to fetch.
+    fn bun_bundles(building: &Building<'_>, pin: &Pinned) {
+        let source = [
+            (
+                "index.ts".to_owned(),
+                Source::File {
+                    contents: b"import { greeting } from \"./greeting\";\n\
+                                Bun.serve({ port: Number(process.env.PORT), fetch: () => \
+                                new Response(greeting) });\n"
+                        .to_vec(),
+                    mode: 0o644,
+                },
+            ),
+            (
+                "greeting.ts".to_owned(),
+                Source::File {
+                    contents: b"export const greeting = \"hello from the shop\";\n".to_vec(),
+                    mode: 0o644,
+                },
+            ),
+        ];
+        let made = building
+            .built(&Request {
+                runtime: ("bun", pin),
+                source: &source,
+                command: "bun build index.ts --outdir dist --target bun",
+                artifact: "dist",
+                given: &[],
+            })
+            .expect("built by Bun");
+        let bundle = read(&made, "index.js");
+        assert!(bundle.contains("hello from the shop"), "{bundle}");
+        assert!(bundle.contains("Bun.serve"), "{bundle}");
+    }
 }

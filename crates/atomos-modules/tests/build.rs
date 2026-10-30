@@ -444,12 +444,14 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
         .filter(|module| module.installs_packages())
         .map(|module| module.id())
         .collect();
-    for installs in ["apt", "packages", "kernel"] {
+    // And the one that builds apps, which installs what a runtime's program
+    // needs beside the base image: Node's libatomic1.
+    for installs in ["apt", "packages", "kernel", "apps"] {
         assert!(installing.contains(&installs), "{installs}: {installing:?}");
     }
     // Nor a module that names the package modules only to be ordered after
     // them -- `apt::ID` in its `after` list runs none of their code.
-    for writes_a_file in ["hostname", "timezone", "system-file", "files", "apps"] {
+    for writes_a_file in ["hostname", "timezone", "system-file", "files"] {
         assert!(
             !installing.contains(&writes_a_file),
             "{writes_a_file} only writes a file: {installing:?}"

@@ -257,9 +257,10 @@ pub enum Preset {
 pub enum Runtime {
     /// A Java virtual machine.
     Java,
-    /// Node, or anything else on V8.
+    /// Node, or anything else on V8 -- which atomos fetches for a web app,
+    /// as it does Bun.
     Node,
-    /// Bun, on `JavaScriptCore` -- which atomos fetches for a web app.
+    /// Bun, on `JavaScriptCore`.
     Bun,
     /// .NET.
     Dotnet,
@@ -275,6 +276,20 @@ impl Runtime {
             Self::Bun => "bun",
             Self::Dotnet => "dotnet",
         }
+    }
+
+    /// Whether atomos fetches it, for a web app to be built and run on
+    /// (Q-206): Bun and Node.
+    #[must_use]
+    pub fn fetched(self) -> bool {
+        matches!(self, Self::Bun | Self::Node)
+    }
+
+    /// Where a runtime atomos fetches is in the image: its folder, and its
+    /// program under it.
+    #[must_use]
+    pub fn program(self) -> String {
+        format!("{RUNTIMES}/{}/bin/{}", self.word(), self.word())
     }
 }
 
@@ -333,7 +348,7 @@ impl App {
             &self.start,
         ) {
             (Some(Preset::Web), Some(runtime), Some(start)) => vec![
-                format!("{RUNTIMES}/{}", runtime.value.word()),
+                runtime.value.program(),
                 format!("{}/{}", self.artifact_path(), start.value),
             ],
             _ => Vec::new(),

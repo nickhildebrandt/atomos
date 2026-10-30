@@ -179,7 +179,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-163 | Secure Boot keys made with OpenSSL; the crypto rule: the widespread standard, never home-made. Decided, not built — [decided](planning/decided.md#keys) |
 | Q-164 | Unsigned without keys, warned at every build; keys only by `atomos keys secure-boot`. Decided, not built — [decided](planning/decided.md#keys) |
 | Q-165 | Debian's `dbus` on every image. Decided, not built — [decided](planning/decided.md#the-system) |
-| Q-166 | No framework adapters; the web-app preset is a runtime and a target path, always behind Caddy. Decided, **built in part**: `preset: web` on Bun, always a site; Rust and Node not yet — [decided](planning/decided.md#apps), [`apps`](modules/apps.md) |
+| Q-166 | No framework adapters; the web-app preset is a runtime and a target path, always behind Caddy. Decided, **built in part**: `preset: web` on Bun or Node, always a site; Rust not yet — [decided](planning/decided.md#apps), [`apps`](modules/apps.md) |
 | Q-167 | An app is fetched and built in a build environment, its artifact's path given; built again only when its source changed. Decided, **built in part**: from a path beside the configuration, in an environment of the base image, its artifact placed root's, the source's contents in the step's key; a git source not yet — [decided](planning/decided.md#apps) |
 | Q-168 | Each runtime's signing key fixed in atomos, its releases pinned in the lock file. Decided, **built for Bun**: its key and fingerprint carried ([decision 0043](decisions/0043-runtime-signing-keys.md)), its release pinned in `atomos.project.lock` — [decided](planning/decided.md#apps) |
 | Q-169 | The test CA only in the test image's trust store; the report says so. Built for the world's servers -- its clock, its ACME server and the domain's provider, each trusted in the test's layer alone; the report saying so is not built — [decided](planning/decided.md#the-test-foundation) |
@@ -219,7 +219,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-203 | (P-26) Debian's OpenSSL, dynamically linked. Decided, not built — [decided](planning/decided.md#dependencies) |
 | Q-204 | (P-27) OpenSSL everywhere; rustls goes. Decided, not built — [decided](planning/decided.md#dependencies) |
 | Q-205 | (P-28) OpenSSL first; the rest written here; Nushell's completions dropped; liblzma. liblzma linked, Nushell's completions dropped, the tar reader and the terminal lines written; OpenSSL under way (Q-236, Q-237) and the logger (Q-238) — [decided](planning/decided.md#dependencies) |
-| Q-206 | (P-29) Node and Bun; Deno struck. Decided, **built for Bun**, its newest release; Node not yet — [decided](planning/decided.md#apps) |
+| Q-206 | (P-29) Node and Bun; Deno struck. Decided, **built**: Bun's newest release and Node's newest LTS, each held to its project's keys (decision 0043); Node with `libatomic1`, which its official build links — [decided](planning/decided.md#apps) |
 | Q-207 | (P-30) Void with Deno — [decided](planning/decided.md#apps) |
 | Q-208 | (P-31) A port on 127.0.0.1 by default; `listen: socket` where the app can. **Built for the port**: the app is handed `PORT`, and a site `HOST=127.0.0.1` (`apps:told`); the socket waits on Q-253 — [decided](planning/decided.md#apps), [the module](modules/apps.md) |
 | Q-209 | (P-32) Debian's git in the build environment; secrets only to clone; the commit recorded. Decided, not built — [decided](planning/decided.md#apps) |
@@ -726,3 +726,34 @@ it keeps the sandbox's namespace and the host's loopback apart, which a is
 not, and it is one Debian program used for one purpose -- the same shape as
 exception 4. c would be ours, but it reimplements a maintained tool for no
 gain the owner asked for.
+
+## Q-281 — How pnpm comes to a build on Node
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-29 |
+| **Area** | Q-220 ("Node without pnpm" warns), Q-168, [decision 0043](decisions/0043-runtime-signing-keys.md), Q-280 |
+| **Status** | open — a web app on Node is built, and warns [`node-without-pnpm`](warnings/node-without-pnpm.md) when its build runs no pnpm; until this is answered there is no pnpm in the environment to run |
+
+The owner's line (Q-220) has a Node app built without pnpm warn: pnpm runs no
+dependency's install script the project did not allow, and keeps each package
+to the dependencies it names. But pnpm is not in Node's release -- Node 25
+and later no longer carry corepack, which fetched it -- and atomos fetches
+only Node. So a build that writes `pnpm install` finds no `pnpm`, and the
+warning names a remedy nobody can take.
+
+a. **atomos fetches pnpm as it fetches Node**: the `pnpm` package from npm's
+   registry, its tarball held to the registry's ECDSA signature by a key
+   whose id atomos carries (a row of decision 0043, like Node's releasers'),
+   pinned in the lock file beside Node, and placed in the environment as
+   `/usr/local/bin/pnpm`. Never in the image: the app runs on Node alone.
+b. **Corepack, fetched with Node**: what older releases did. Node took it out
+   because it fetches from the network at the moment it runs, unverified by
+   anything atomos holds; a build would trust whatever the registry served.
+c. **The app carries pnpm in its source**: nothing for atomos to fetch, and
+   nothing it can vouch for -- a copy of somebody's, in the project.
+
+**My recommendation: a.** It is the same mechanism as the runtimes: a pin, a
+key atomos carries, a change that stops the build. Its use waits on Q-280
+all the same: `pnpm install` fetches the dependencies, and the build has no
+network until that is answered.

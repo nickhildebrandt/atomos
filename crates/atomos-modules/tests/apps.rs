@@ -231,9 +231,10 @@ const SHOP: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: l
      index.js\n    isolated: false\n    port: 3000\n    reachable_from: [lan]\nvault:\n  unlock: \
      passphrase\n";
 
-/// What the test hands the module for a build: Bun's program, and an
-/// artifact of a page and a tool -- once it has seen it was asked for the
-/// shop's source, without the project's secrets, on the pinned release.
+/// What the test hands the module for a build: Bun's release, its program
+/// under `bin/`, and an artifact of a page and a tool -- once it has seen it
+/// was asked for the shop's source, without the project's secrets, on the
+/// pinned release.
 struct Built;
 
 impl atomos_modulekit::builds::Builds for Built {
@@ -241,9 +242,9 @@ impl atomos_modulekit::builds::Builds for Built {
         &self,
         runtime: &str,
         pin: &atomos_modulekit::material::Pinned,
-    ) -> Result<Vec<u8>, String> {
+    ) -> Result<Vec<(String, atomos_modulekit::rootfs::Entry)>, String> {
         assert_eq!((runtime, pin.version.as_str()), ("bun", "1.4.4"));
-        Ok(b"\x7fELF bun".to_vec())
+        Ok(bun())
     }
 
     fn built(
@@ -259,7 +260,7 @@ impl atomos_modulekit::builds::Builds for Built {
         assert_eq!(
             paths,
             ["index.ts", "lib", "lib/a.ts"],
-            "no dot file, no vault"
+            "no dot file, no vault, no keys, no lock file"
         );
         assert_eq!(request.command, "bun build index.ts --outdir dist");
         assert_eq!(request.artifact, "dist");
@@ -331,6 +332,8 @@ fn a_web_app_is_built_on_its_pinned_runtime_and_run_by_it_from_its_artifact() {
         ("/usr/lib/atomos/apps/shop/bin", 0o755),
         ("/usr/lib/atomos/apps/shop/bin/tool", 0o755),
         ("/usr/lib/atomos/runtimes/bun", 0o755),
+        ("/usr/lib/atomos/runtimes/bun/bin", 0o755),
+        ("/usr/lib/atomos/runtimes/bun/bin/bun", 0o755),
     ] {
         let entry = image.entry(path).unwrap_or_else(|| panic!("{path}"));
         assert_eq!(
@@ -350,7 +353,7 @@ fn a_web_app_is_built_on_its_pinned_runtime_and_run_by_it_from_its_artifact() {
     .expect("text");
     assert!(
         unit.contains(
-            "ExecStart=/usr/lib/atomos/runtimes/bun /usr/lib/atomos/apps/shop/index.js\n"
+            "ExecStart=/usr/lib/atomos/runtimes/bun/bin/bun /usr/lib/atomos/apps/shop/index.js\n"
         ),
         "{unit}"
     );
@@ -363,8 +366,18 @@ fn a_web_app_is_built_on_its_pinned_runtime_and_run_by_it_from_its_artifact() {
     let _ = std::fs::remove_dir_all(&at);
 }
 
+/// Bun's release as the build hands it: its program under `bin/`.
+fn bun() -> Vec<(String, atomos_modulekit::rootfs::Entry)> {
+    use atomos_modulekit::rootfs::Entry;
+    vec![
+        ("bin".to_owned(), Entry::directory(0o700)),
+        ("bin/bun".to_owned(), Entry::file("\x7fELF bun", 0o700)),
+    ]
+}
+
 /// The shop's folder beside a configuration, in a directory of `case`'s own:
-/// its source, a dot file and the project's vault, which no build is handed.
+/// its source, a dot file, and the project's secrets and lock file -- at its
+/// top and deeper down -- which no build is handed.
 fn shop_beside(case: &str) -> std::path::PathBuf {
     let at = std::env::temp_dir().join(format!("atomos-apps-{case}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&at);
@@ -373,6 +386,10 @@ fn shop_beside(case: &str) -> std::path::PathBuf {
         ("shop/lib/a.ts", "export {}\n"),
         ("shop/.env", "SECRET=1\n"),
         ("shop/atomos.project.vault", "sealed\n"),
+        ("shop/lib/inner.atomos.vault", "sealed\n"),
+        ("shop/old.atomos.keys/key", "secret\n"),
+        ("shop/lib/Upper.Atomos.Vault", "sealed\n"),
+        ("shop/lib/atomos.project.lock", "runtime\n"),
     ] {
         let file = at.join(path);
         std::fs::create_dir_all(file.parent().expect("a folder")).expect("made");
@@ -413,8 +430,12 @@ fn a_web_app_is_planned_on_its_pin_and_without_one_only_where_nothing_was_made()
 struct Handing(Result<Vec<(String, atomos_modulekit::rootfs::Entry)>, String>);
 
 impl atomos_modulekit::builds::Builds for Handing {
-    fn runtime(&self, _: &str, _: &atomos_modulekit::material::Pinned) -> Result<Vec<u8>, String> {
-        Ok(b"bun".to_vec())
+    fn runtime(
+        &self,
+        _: &str,
+        _: &atomos_modulekit::material::Pinned,
+    ) -> Result<Vec<(String, atomos_modulekit::rootfs::Entry)>, String> {
+        Ok(bun())
     }
 
     fn built(
@@ -538,6 +559,187 @@ fn a_web_app_is_built_through_the_run_as_its_plan_says() {
     )
     .expect("it runs");
     assert!(image.exists("/usr/lib/atomos/apps/shop/index.js"));
-    assert!(image.exists("/usr/lib/atomos/runtimes/bun"));
+    assert!(image.exists("/usr/lib/atomos/runtimes/bun/bin/bun"));
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+/// A sandbox standing for apt installing `libatomic1`: the library, its
+/// link, a document of the package's, and dpkg's list of them.
+struct InstallingLibatomic;
+
+impl atomos_modulekit::Sandbox for InstallingLibatomic {
+    fn run(
+        &self,
+        tree: &mut atomos_modulekit::Rootfs,
+        commands: &[Vec<String>],
+        _: &std::collections::BTreeMap<String, String>,
+    ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+        if !commands.iter().flatten().any(|word| word == "libatomic1") {
+            return Ok(());
+        }
+        let lib = "/usr/lib/x86_64-linux-gnu";
+        tree.write(&format!("{lib}/libatomic.so.1.2.0"), b"library", 0o644)
+            .and_then(|()| tree.link(&format!("{lib}/libatomic.so.1"), "libatomic.so.1.2.0"))
+            .and_then(|()| tree.write("/usr/share/doc/libatomic1/copyright", b"GPL", 0o644))
+            .and_then(|()| {
+                tree.write(
+                    "/var/lib/dpkg/info/libatomic1:amd64.list",
+                    format!(
+                        "/.\n/usr\n{lib}\n{lib}/libatomic.so.1\n{lib}/libatomic.so.1.2.0\n\
+                         /usr/share/doc/libatomic1\n/usr/share/doc/libatomic1/copyright\n"
+                    )
+                    .as_bytes(),
+                    0o644,
+                )
+            })
+            .map_err(|error| atomos_modulekit::sandbox::Refusal(error.to_string()))
+    }
+}
+
+/// A sandbox whose apt refuses, as one does when the mirror has no such
+/// package.
+struct Refusing;
+
+impl atomos_modulekit::Sandbox for Refusing {
+    fn run(
+        &self,
+        _: &mut atomos_modulekit::Rootfs,
+        _: &[Vec<String>],
+        _: &std::collections::BTreeMap<String, String>,
+    ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+        Err(atomos_modulekit::sandbox::Refusal(
+            "E: Unable to locate package libatomic1".to_owned(),
+        ))
+    }
+}
+
+/// What a test hands the module for a build on Node, keeping what of the
+/// image it was given.
+#[derive(Default)]
+struct Given(std::sync::Mutex<Vec<String>>);
+
+impl atomos_modulekit::builds::Builds for Given {
+    fn runtime(
+        &self,
+        runtime: &str,
+        _: &atomos_modulekit::material::Pinned,
+    ) -> Result<Vec<(String, Entry)>, String> {
+        assert_eq!(runtime, "node");
+        Ok(vec![
+            ("bin".to_owned(), Entry::directory(0o755)),
+            ("bin/node".to_owned(), Entry::file("\x7fELF node", 0o755)),
+        ])
+    }
+
+    fn built(
+        &self,
+        request: &atomos_modulekit::builds::Request<'_>,
+    ) -> Result<Vec<(String, Entry)>, String> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(request.given.iter().map(|(path, _)| path.clone()));
+        Ok(vec![("index.js".to_owned(), Entry::file("x", 0o644))])
+    }
+}
+
+#[test]
+fn a_web_app_on_node_has_what_its_program_needs_installed_and_handed_to_its_build() {
+    use atomos_modulekit::material::{Generated, Pinned};
+
+    let at = shop_beside("node");
+    let sources = atomos_modulekit::Sources::new(&at);
+    let config = atomos_config::parse(
+        "gw.yaml",
+        &SHOP
+            .replace("runtime: bun", "runtime: node")
+            .replace("bun build index.ts --outdir dist", "npm run build"),
+    )
+    .expect("it parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let generated = Generated::of([]).pinning([(
+        "node".to_owned(),
+        Pinned {
+            version: "24.11.0".to_owned(),
+            digest: "c".repeat(64),
+        },
+    )]);
+    let aux =
+        atomos_engine::plan::gather(&config, &registry, &sources, &generated).expect("gathered");
+    let plan = atomos_engine::plan::derive(&config, &registry, &aux).expect("a plan");
+    let step = plan
+        .steps
+        .iter()
+        .map(|planned| &planned.step)
+        .find(|step| step.summary == "Build app: shop on node")
+        .expect("its build");
+    // What it installs is said, as every step that installs says it.
+    assert_eq!(step.installs, ["libatomic1"]);
+    let mut image = base::image();
+    let given = Given::default();
+    atomos_modulekit::Module::run(
+        &atomos_modules::apps::Apps,
+        step,
+        &mut atomos_modulekit::Build {
+            image: &mut image,
+            sources: &sources,
+            sandbox: &InstallingLibatomic,
+            written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
+            builds: &given,
+        },
+    )
+    .expect("it runs");
+    // The library and its link, as dpkg lists them -- not its folders, not
+    // what is not there.
+    assert_eq!(
+        *given.0.lock().expect("kept"),
+        [
+            "/usr/lib/x86_64-linux-gnu/libatomic.so.1",
+            "/usr/lib/x86_64-linux-gnu/libatomic.so.1.2.0",
+            "/usr/share/doc/libatomic1/copyright",
+        ]
+    );
+    assert!(image.exists("/usr/lib/atomos/runtimes/node/bin/node"));
+    // A package apt does not install is the step's failure, before any build.
+    let mut refused = base::image();
+    let failed = atomos_modulekit::Module::run(
+        &atomos_modules::apps::Apps,
+        step,
+        &mut atomos_modulekit::Build {
+            image: &mut refused,
+            sources: &sources,
+            sandbox: &Refusing,
+            written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
+            builds: &Given::default(),
+        },
+    )
+    .expect_err("apt refused");
+    assert!(
+        atomos_modulekit::said(&failed).contains("Unable to locate package libatomic1"),
+        "{failed}"
+    );
+    // A package apt left no list of is said, not guessed at.
+    let mut bare = base::image();
+    let unlisted = atomos_modulekit::Module::run(
+        &atomos_modules::apps::Apps,
+        step,
+        &mut atomos_modulekit::Build {
+            image: &mut bare,
+            sources: &sources,
+            sandbox: &base::Nothing,
+            written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
+            builds: &Given::default(),
+        },
+    )
+    .expect_err("no list");
+    assert!(
+        unlisted
+            .to_string()
+            .contains("libatomic1 is installed with no list of its files"),
+        "{unlisted}"
+    );
     let _ = std::fs::remove_dir_all(&at);
 }

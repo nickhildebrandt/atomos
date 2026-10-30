@@ -162,6 +162,9 @@ entries! {
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
     DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, true, true,
         "Names are passed on without their signatures checked";
+    /// A web app built on Node by a command that runs no pnpm (Q-220).
+    NODE_WITHOUT_PNPM = "node-without-pnpm", Security, true, false,
+        "A web app is built on Node without pnpm";
     /// The archive could not be asked, and the packages are as of its last
     /// answer (decision 0034).
     ARCHIVE_NOT_ASKED = "archive-not-asked", Security, false, false,

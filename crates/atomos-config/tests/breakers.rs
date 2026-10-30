@@ -295,10 +295,14 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
 
 /// What a profile's mend asks of a NetworkManager written here, and whether
 /// it held: one that brings the profile up as it is loaded, where
-/// `autoconnects`, and one that brings it up when asked, where `answers`.
+/// `autoconnects`, one that brings it up when asked, where `answers`, and
+/// one that is not running at all, where neither and `running` is not.
 /// `mv` and `sleep` stand in too, the one moving nothing, the other not
 /// waiting.
-fn mended_on(mends: &str, autoconnects: bool, answers: bool) -> (Vec<String>, bool) {
+fn mended_on(
+    mends: &str,
+    (autoconnects, answers, running): (bool, bool, bool),
+) -> (Vec<String>, bool) {
     use std::os::unix::fs::PermissionsExt as _;
     static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let at = std::env::temp_dir().join(format!(
@@ -312,13 +316,15 @@ fn mended_on(mends: &str, autoconnects: bool, answers: bool) -> (Vec<String>, bo
         (
             "nmcli",
             format!(
-                "echo \"$*\" >> '{at}/asked'\ncase \"$*\" in\n  'connection load '*) [ {auto} = \
-                 yes ] && touch '{at}/up' ;;\n  'connection up '*) [ {answers} = yes ] && touch \
+                "echo \"$*\" >> '{at}/asked'\ncase \"$*\" in\n  'general status') [ {running} = \
+                 yes ] || exit 8 ;;\n  'connection load '*) [ {auto} = yes ] && touch '{at}/up' \
+                 ;;\n  'connection up '*) [ {answers} = yes ] && touch \
                  '{at}/up' ;;\n  '-g GENERAL.STATE connection show '*) [ -f '{at}/up' ] && echo \
                  activated ;;\nesac\nexit 0\n",
                 at = at.display(),
                 auto = yes(autoconnects),
-                answers = yes(answers)
+                answers = yes(answers),
+                running = yes(running)
             ),
         ),
         ("mv", String::new()),
@@ -362,19 +368,110 @@ fn a_profile_put_back_comes_up_by_itself_and_is_asked_for_only_late() {
     else {
         panic!("a breaker of its own");
     };
-    // As the stand-in is handed them, the shell's quotes taken off.
+    // As the stand-in is handed them, the shell's quotes taken off: once
+    // NetworkManager answers, a profile of the name that is not this one
+    // taken away, then this one put back.
+    let first = ["general status", "connection delete external"].map(str::to_owned);
     let load = "connection load /etc/NetworkManager/system-connections/external.nmconnection";
+    let asked = |then: &[&str]| -> Vec<String> {
+        first
+            .iter()
+            .cloned()
+            .chain(then.iter().map(|call| (*call).to_owned()))
+            .collect()
+    };
     // Up by itself: loaded, and nothing asked for.
-    assert_eq!(mended_on(mends, true, true), (vec![load.to_owned()], true));
+    assert_eq!(mended_on(mends, (true, true, true)), (asked(&[load]), true));
     // Not by itself: asked for once, twenty seconds on.
     assert_eq!(
-        mended_on(mends, false, true),
-        (
-            vec![load.to_owned(), "connection up external".to_owned()],
-            true
-        )
+        mended_on(mends, (false, true, true)),
+        (asked(&[load, "connection up external"]), true)
     );
     // Never: the mend fails, saying the machine was not given it back.
-    let (asked, held) = mended_on(mends, false, false);
-    assert!(!held, "{asked:?}");
+    let (said, held) = mended_on(mends, (false, false, true));
+    assert!(!held, "{said:?}");
+    // NetworkManager not running: asked for a minute, nothing put back.
+    let (said, held) = mended_on(mends, (true, true, false));
+    assert!(!held, "{said:?}");
+    assert_eq!(said, vec!["general status".to_owned(); 60]);
+}
+
+/// What a profile's break asks of a NetworkManager written here, whether it
+/// held, and what it said: one that lets the profile go as it is deleted,
+/// or, where it `lingers`, keeps one of its name.
+fn broken_on(breaks: &str, lingers: bool) -> (Vec<String>, bool, String) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let at = std::env::temp_dir().join(format!("atomos-broken-{}-{lingers}", std::process::id()));
+    std::fs::create_dir_all(&at).expect("a directory");
+    for (program, body) in [
+        (
+            "nmcli",
+            format!(
+                "echo \"$*\" >> '{at}/asked'\ncase \"$*\" in\n  'connection delete '*) [ \
+                 {lingers} = true ] || touch '{at}/gone' ;;\n  '-g connection.id connection \
+                 show '*) [ -f '{at}/gone' ] && exit 10; echo external ;;\n  '-f '*) echo \
+                 'external  0-1  ppp  external' ;;\nesac\nexit 0\n",
+                at = at.display()
+            ),
+        ),
+        ("cp", String::new()),
+        ("sleep", String::new()),
+    ] {
+        let path = at.join(program);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}")).expect("a stand-in");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("runnable");
+    }
+    let ran = std::process::Command::new("sh")
+        .args(["-c", breaks])
+        .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
+        .output()
+        .expect("sh runs");
+    let asked = std::fs::read_to_string(at.join("asked"))
+        .unwrap_or_default()
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    let _ = std::fs::remove_dir_all(&at);
+    (
+        asked,
+        ran.status.success(),
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+    )
+}
+
+#[test]
+fn a_profile_is_taken_away_only_once_none_of_its_name_is_left() {
+    let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
+                  pppoe\n    public: true\n    pppoe:\n      username: ISP-user\n      password: \
+                  vault:isp\nvault:\n  unlock: passphrase\n";
+    let config = atomos_config::parse("gw.yaml", source).expect("it parses");
+    let Breaker::Commands { breaks, .. } = &derive(&config)
+        .into_iter()
+        .find(|claim| claim.id == "networks:configured/external")
+        .expect("the profile's claim")
+        .breaker
+    else {
+        panic!("a breaker of its own");
+    };
+    // Gone as it is deleted: broken, once asked whether it is.
+    let (asked, held, _) = broken_on(breaks, false);
+    assert!(held, "{asked:?}");
+    assert_eq!(
+        asked,
+        [
+            "connection delete external",
+            "-g connection.id connection show external"
+        ]
+    );
+    // One of its name left for a minute: not broken, and what is left said.
+    let (asked, held, said) = broken_on(breaks, true);
+    assert!(!held);
+    assert_eq!(
+        asked
+            .iter()
+            .filter(|call| call.starts_with("-g connection.id"))
+            .count(),
+        60
+    );
+    assert!(said.contains("external  0-1  ppp  external"), "{said}");
 }

@@ -3884,7 +3884,7 @@ fn a_web_app_claims_what_its_build_left_and_the_runtime_it_runs_on() {
         (
             "apps:runtime_given/wiki",
             Check::PathIs {
-                path: "/usr/lib/atomos/runtimes/bun".to_owned(),
+                path: "/usr/lib/atomos/runtimes/bun/bin/bun".to_owned(),
                 kind: PathKind::File,
             },
             "apps.runtime",
@@ -3898,7 +3898,9 @@ fn a_web_app_claims_what_its_build_left_and_the_runtime_it_runs_on() {
     assert_eq!(claimed("apps:command/wiki").origin.field, "apps.preset");
     let shown = format!("{:?}", claimed("apps:command/wiki").check);
     assert!(
-        shown.contains("argv[]=/usr/lib/atomos/runtimes/bun /usr/lib/atomos/apps/wiki/index.js ;"),
+        shown.contains(
+            "argv[]=/usr/lib/atomos/runtimes/bun/bin/bun /usr/lib/atomos/apps/wiki/index.js ;"
+        ),
         "{shown}"
     );
     // Read without the check step, an app that says nothing of what it runs

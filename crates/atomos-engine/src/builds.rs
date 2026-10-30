@@ -5,9 +5,10 @@
 //!
 //! **An environment** is a tree made from the build's own base image -- the
 //! Debian every image of this build starts as, and nothing a step did to it
-//! -- with the runtime the app is built on at `/usr/local/bin`, fetched and
-//! verified against its project's key (Q-168) or as the cache kept it, and
-//! the source copied to `/src`. The build command runs there through a
+//! -- with the runtime the app is built on under `/usr/local`, fetched and
+//! verified against its project's key (Q-168) or as the cache kept it, what
+//! of the image its program needs beside the base image -- the files of the
+//! packages it is installed with -- and the source copied to `/src`. The build command runs there through a
 //! shell (Q-252), in a sandbox of its own beside the build's -- a sandbox
 //! knows which tree it last ran on -- with no network until Q-280 says how
 //! it reaches one. **Only the artifact leaves**: the file or the folder the
@@ -26,8 +27,9 @@ use atomos_modulekit::{Rootfs, Sandbox};
 use crate::runtimes;
 use crate::store::Cache;
 
-/// Where an environment has its runtime, and its copy of the source.
-const RUNTIMES: &str = "/usr/local/bin";
+/// Where an environment has its runtime -- its program in `bin/` there --
+/// and its copy of the source.
+const RUNTIMES: &str = "/usr/local";
 const SOURCE: &str = "/src";
 
 /// What a build command finds in its environment: the runtime first on its
@@ -105,14 +107,15 @@ impl Building<'_> {
 }
 
 impl Builds for Building<'_> {
-    fn runtime(&self, runtime: &str, pin: &Pinned) -> Result<Vec<u8>, String> {
-        if runtime != "bun" {
+    fn runtime(&self, runtime: &str, pin: &Pinned) -> Result<Vec<(String, Entry)>, String> {
+        if !runtimes::FETCHED.contains(&runtime) {
             return Err(format!("{runtime}: no runtime atomos fetches"));
         }
-        if let Some(program) = self.cache.runtime(runtime, &pin.digest) {
-            return Ok(program);
+        if let Some(files) = self.cache.runtime(runtime, &pin.digest) {
+            return Ok(files);
         }
-        let fetched = runtimes::bun(
+        let fetched = runtimes::release(
+            runtime,
             &pin.version,
             Some(&pin.digest),
             self.fetch,
@@ -122,7 +125,7 @@ impl Builds for Building<'_> {
         // Never fatal: a cache that cannot keep it fetches it again.
         if let Err(why) = self
             .cache
-            .keep_runtime(runtime, &pin.digest, &fetched.program)
+            .keep_runtime(runtime, &pin.digest, &fetched.files)
         {
             self.unkept
                 .lock()
@@ -132,19 +135,33 @@ impl Builds for Building<'_> {
                     why,
                 });
         }
-        Ok(fetched.program)
+        Ok(fetched.files)
     }
 
     fn built(&self, request: &Request<'_>) -> Result<Vec<(String, Entry)>, String> {
         let (runtime, pin) = request.runtime;
-        let program = self.runtime(runtime, pin)?;
+        let files = self.runtime(runtime, pin)?;
         let mut tree = Rootfs::seeded(self.base.clone()).map_err(|error| error.to_string())?;
         let placed = |error: atomos_modulekit::rootfs::PathError| error.to_string();
-        tree.put(
-            &format!("{RUNTIMES}/{runtime}"),
-            Entry::file(program, 0o755),
-        )
-        .map_err(placed)?;
+        for (path, entry) in files {
+            let at = format!("{RUNTIMES}/{path}");
+            match entry.content {
+                Content::Symlink(target) => tree.link(&at, &target),
+                // Where the base image has the folder already -- /usr/local/bin
+                // -- it stays as it is.
+                Content::Directory if tree.exists(&at) => Ok(()),
+                _ => tree.put(&at, entry),
+            }
+            .map_err(placed)?;
+        }
+        for (path, entry) in request.given {
+            match &entry.content {
+                Content::Symlink(target) => tree.link(path, target),
+                Content::Directory => Ok(()),
+                _ => tree.put(path, entry.clone()),
+            }
+            .map_err(placed)?;
+        }
         tree.put(SOURCE, Entry::directory(0o755)).map_err(placed)?;
         for (path, source) in request.source {
             let at = format!("{SOURCE}/{path}");

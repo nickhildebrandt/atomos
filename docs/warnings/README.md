@@ -70,6 +70,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`pool-without-integrity`](pool-without-integrity.md) | security | A pool finds its checksum errors and does not repair them | yes, required |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | yes, required |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | yes, required |
+| [`node-without-pnpm`](node-without-pnpm.md) | security | A web app is built on Node without pnpm | yes |
 | [`archive-not-asked`](archive-not-asked.md) | security | The archive could not be asked: security updates since may be missing | no |
 | [`archive-never-answered`](archive-never-answered.md) | security | The archive has never answered on this machine | no |
 | [`packages-not-checked`](packages-not-checked.md) | security | Packages from the cache were not checked against the archive | no |

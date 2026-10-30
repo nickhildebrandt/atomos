@@ -414,11 +414,10 @@ fn left_a_pipe(work: &Path) {
     );
 }
 
-/// A program that fails is a step that fails, and says which program -- and
-/// what it said last, which is read rather than let through to the terminal.
 /// An app's build (Q-252, Q-253): its source copied into an environment of
 /// the base tree with its runtime in it -- here a script standing for Bun,
-/// as the cache keeps a runtime it fetched once -- its build command run
+/// as the cache keeps a runtime it fetched once -- and what of the image the
+/// runtime needs beside it, a library and its link; its build command run
 /// there by a shell in a sandbox beside the build's own, and what it left at
 /// its artifact handed back, and nothing else. A build that fails, and one
 /// that leaves no artifact, are refused, saying which.
@@ -426,12 +425,21 @@ fn builds_an_app(work: &Path) {
     use atomos_engine::builds::Building;
     use atomos_modulekit::builds::{Builds as _, Request};
     use atomos_modulekit::material::Pinned;
-    use atomos_modulekit::sources::Source;
 
     let cache = atomos_engine::store::Cache::at(work.join("cache")).expect("a cache");
     let digest = "a".repeat(64);
     cache
-        .keep_runtime("bun", &digest, b"#!/bin/sh\necho bun $*\n")
+        .keep_runtime(
+            "bun",
+            &digest,
+            &[
+                ("bin".to_owned(), Entry::directory(0o755)),
+                (
+                    "bin/bun".to_owned(),
+                    Entry::file(b"#!/bin/sh\necho bun $*\n".to_vec(), 0o755),
+                ),
+            ],
+        )
         .expect("kept");
     let pin = Pinned {
         version: "1.4.4".to_owned(),
@@ -440,28 +448,13 @@ fn builds_an_app(work: &Path) {
     let fetch = |_: &str, _: u64| -> Result<Vec<u8>, String> { Err("offline".to_owned()) };
     let beside = sandbox_in(&work.join("sandboxes"));
     let building = Building::new(&image(), &cache, &fetch, &beside);
-    let source = [
-        (
-            "index.ts".to_owned(),
-            Source::File {
-                contents: b"console.log(1)\n".to_vec(),
-                mode: 0o644,
-            },
-        ),
-        ("lib".to_owned(), Source::Directory { mode: 0o755 }),
-        (
-            "lib/a.ts".to_owned(),
-            Source::File {
-                contents: b"export {}\n".to_vec(),
-                mode: 0o644,
-            },
-        ),
-    ];
+    let (source, given) = (app_source(), libatomic());
     let request = |command: &'static str, artifact: &'static str| Request {
         runtime: ("bun", &pin),
         source: &source,
         command,
         artifact,
+        given: &given,
     };
     let made = building
         .built(&request(
@@ -469,13 +462,14 @@ fn builds_an_app(work: &Path) {
              bun build index.ts > dist/index.js\n\
              cp lib/a.ts dist/assets/\n\
              printf '%s %s %s' \"$HOME\" \"$CI\" \"$(pwd)\" > dist/env\n\
+             cat /usr/lib/x86_64-linux-gnu/libatomic.so.1 > dist/given\n\
              chmod 755 dist/index.js\n\
              touch ../left-outside",
             "dist",
         ))
         .expect("built");
     let paths: Vec<&str> = made.iter().map(|(path, _)| path.as_str()).collect();
-    assert_eq!(paths, ["assets", "assets/a.ts", "env", "index.js"]);
+    assert_eq!(paths, ["assets", "assets/a.ts", "env", "given", "index.js"]);
     let read = |path: &str| {
         let (_, entry) = made.iter().find(|(at, _)| at == path).expect("there");
         match &entry.content {
@@ -485,6 +479,11 @@ fn builds_an_app(work: &Path) {
     };
     assert_eq!(read("index.js"), "bun build index.ts\n", "the runtime ran");
     assert_eq!(read("env"), "/root 1 /src");
+    assert_eq!(
+        read("given"),
+        "the library\n",
+        "what the runtime needs, by its link"
+    );
     assert_eq!(read("assets/a.ts"), "export {}\n");
     let (_, index) = made.iter().find(|(at, _)| at == "index.js").expect("there");
     assert_eq!(
@@ -515,6 +514,52 @@ fn builds_an_app(work: &Path) {
     assert!(building.runtime("deno", &pin).is_err());
 }
 
+/// The source [`builds_an_app`] builds: a file, and a folder with one in it.
+fn app_source() -> [(String, atomos_modulekit::sources::Source); 3] {
+    use atomos_modulekit::sources::Source;
+    [
+        (
+            "index.ts".to_owned(),
+            Source::File {
+                contents: b"console.log(1)\n".to_vec(),
+                mode: 0o644,
+            },
+        ),
+        ("lib".to_owned(), Source::Directory { mode: 0o755 }),
+        (
+            "lib/a.ts".to_owned(),
+            Source::File {
+                contents: b"export {}\n".to_vec(),
+                mode: 0o644,
+            },
+        ),
+    ]
+}
+
+/// What of the image a runtime needs, as a build is given it: a library
+/// and its link -- and the folder they are in, which the environment has.
+fn libatomic() -> [(String, Entry); 3] {
+    [
+        (
+            "/usr/lib/x86_64-linux-gnu".to_owned(),
+            Entry::directory(0o700),
+        ),
+        (
+            "/usr/lib/x86_64-linux-gnu/libatomic.so.1.2.0".to_owned(),
+            Entry::file("the library\n", 0o644),
+        ),
+        (
+            "/usr/lib/x86_64-linux-gnu/libatomic.so.1".to_owned(),
+            Entry {
+                content: Content::Symlink("libatomic.so.1.2.0".to_owned()),
+                ..Entry::file("", 0o777)
+            },
+        ),
+    ]
+}
+
+/// A program that fails is a step that fails, and says which program -- and
+/// what it said last, which is read rather than let through to the terminal.
 fn refused(work: &Path) {
     let Err(error) = run(work, "echo checking; echo the disk is on fire >&2; exit 3") else {
         panic!("a program that fails should not produce an image");

@@ -63,7 +63,7 @@ account (Q-232).
    in the source, a change of key stopping the build. The version and the
    digest pinned in the lock file. A web app's runtime is put into the image
    too, for the app to run on; a Rust app's toolchain stays in its
-   environment.
+   environment. *Built for Bun and Node* (decision 0043); Rust's waits.
 6. **Presets** (Q-166): `web` -- a runtime and the path the server starts
    from, served through Caddy; `rust` -- the binary the build makes, run as
    the app; and the general one, a command and a service as today. Each
@@ -123,7 +123,9 @@ apps:
   E5FE`) and the archive's SHA-256 in it. Each kept in the global cache by
   its digest, and read by atomos's own readers -- the zip and the tar.
 - **A build environment** is a tree made from the build's own base image:
-  the runtime unpacked into it under `/usr/local` -- and for Rust, Debian's
+  the runtime unpacked into it under `/usr/local`, with the files of the
+  Debian packages its program needs as the image's apt installed them --
+  Node's `libatomic1` -- and for Rust, Debian's
   `build-essential` and `pkg-config`, installed as any package step installs
   them -- kept in the cache by the digest of what made it.
 - **The build** copies the source into the environment's `/src` -- a path as
@@ -134,7 +136,8 @@ apps:
   says so. Only the artifact leaves.
 - **In the image**: the artifact under `/usr/lib/atomos/apps/<name>/`,
   root's, `0644` -- `0755` where the build left a file executable; a web
-  app's runtime under `/usr/lib/atomos/runtimes/<runtime>-<version>/`. The
+  app's runtime under `/usr/lib/atomos/runtimes/<runtime>/`, its program in
+  `bin/`, and the packages that program needs installed beside it. The
   unit's command is the preset's -- the runtime and `start` for `web`, the
   binary the artifact is for `rust` -- unless the app writes `command`
   beside it, which wins; Bun and Node lift `MemoryDenyWriteExecute`

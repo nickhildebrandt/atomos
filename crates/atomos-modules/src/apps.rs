@@ -288,7 +288,7 @@ fn build_step(
     let word = runtime.value.word();
     let mut step = Step::new(ID, format!("Build app: {name} on {word}"))
         .writes(Place::under(app.artifact_path()))
-        .writes(Place::path(format!(
+        .writes(Place::under(format!(
             "{}/{word}",
             atomos_config::schema::RUNTIMES
         )))
@@ -299,6 +299,10 @@ fn build_step(
         .with("runtime", word)
         .with("source", &source.value.path.value)
         .reading(Need::tree(&source.value.path.value, false));
+    let packages = packages_of(word);
+    if !packages.is_empty() {
+        step = crate::apt::installing(step, packages.iter().copied());
+    }
     match generated.pinned(word) {
         Some(pin) => {
             step = step
@@ -318,20 +322,26 @@ fn build_step(
     Ok(Some(step))
 }
 
-/// What of an app's source is never handed to its build: the project's
-/// secrets, which sit beside the configuration where the source is its
-/// folder -- the vault, the keys -- and its lock file, as the engine names
-/// it. Dot files are read by no build at all: `.git`, `.env` and the like.
-const NEVER_BUILT: [&str; 3] = [
-    "atomos.project.vault",
-    "atomos.project.keys",
-    "atomos.project.lock",
-];
+/// Whether `path`, in an app's source, is never handed to its build: a
+/// vault or a keys directory of atomos's -- `atomos.project.vault`, a single
+/// file's `gw.atomos.keys` -- or the project's lock file, at any depth: a
+/// project kept inside the app's folder is as much a secret as the one the
+/// configuration is of. Dot files are read by no build at all: `.git`,
+/// `.env` and the like.
+fn never_built(path: &str) -> bool {
+    path.split('/').any(|part| {
+        // Whatever the case: a folder may be on a filesystem that ignores it.
+        let part = part.to_ascii_lowercase();
+        part == "atomos.project.lock"
+            || (part.contains("atomos")
+                && std::path::Path::new(&part)
+                    .extension()
+                    .is_some_and(|extension| extension == "vault" || extension == "keys"))
+    })
+}
 
 /// Build a web app, and place its artifact and its runtime in the image.
 fn built(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-    use atomos_modulekit::rootfs::{Content, Entry, Owner};
-
     let missing = |what: &str| Error::Unsupported {
         module: ID,
         problem: format!("a step with no {what} in it, which the planner does not produce"),
@@ -352,11 +362,21 @@ fn built(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         .walk(source, false)
         .map_err(|error| failed(error.to_string()))?
         .into_iter()
-        .filter(|(path, _)| {
-            let top = path.split('/').next().unwrap_or(path);
-            !NEVER_BUILT.contains(&top)
-        })
+        .filter(|(path, _)| !never_built(path))
         .collect();
+    // What the runtime's program needs, in the image it runs in -- and, as
+    // apt installed it there, in the environment it builds in.
+    let packages: Vec<String> = packages_of(runtime)
+        .iter()
+        .map(|package| (*package).to_owned())
+        .collect();
+    crate::apt::install(
+        build,
+        &crate::apt::Request {
+            packages: packages.clone(),
+        },
+    )?;
+    let given = packaged(build.image, &packages).map_err(failed)?;
     let left = build
         .builds
         .built(&atomos_modulekit::builds::Request {
@@ -364,17 +384,81 @@ fn built(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             source: &files,
             command,
             artifact,
+            given: &given,
         })
         .map_err(failed)?;
-    let program = build.builds.runtime(runtime, &pin).map_err(failed)?;
+    let files = build.builds.runtime(runtime, &pin).map_err(failed)?;
     let image = &mut *build.image;
-    let placed = |error: atomos_modulekit::rootfs::PathError| failed(error.to_string());
-    let root = format!("{}/{name}", atomos_config::schema::APPS);
-    image.directory(&root, 0o755, Owner::ROOT).map_err(placed)?;
-    for (path, entry) in left {
+    placed_as_root(
+        image,
+        &format!("{}/{name}", atomos_config::schema::APPS),
+        left,
+    )
+    .map_err(failed)?;
+    placed_as_root(
+        image,
+        &format!("{}/{runtime}", atomos_config::schema::RUNTIMES),
+        files,
+    )
+    .map_err(failed)
+}
+
+/// The Debian packages a runtime's program needs beside the base image:
+/// Node's official build links `libatomic.so.1`, which the base image does
+/// not have.
+fn packages_of(runtime: &str) -> &'static [&'static str] {
+    match runtime {
+        "node" => &["libatomic1"],
+        _ => &[],
+    }
+}
+
+/// The files and links `packages` installed in `image`, by their path, as
+/// dpkg lists them -- for the environment a build runs in, which is the base
+/// image's.
+fn packaged(
+    image: &atomos_modulekit::Rootfs,
+    packages: &[String],
+) -> Result<Vec<(String, atomos_modulekit::rootfs::Entry)>, String> {
+    use atomos_modulekit::rootfs::Content;
+
+    let mut out = Vec::new();
+    for package in packages {
+        let listed = [
+            format!("/var/lib/dpkg/info/{package}:amd64.list"),
+            format!("/var/lib/dpkg/info/{package}.list"),
+        ]
+        .iter()
+        .find_map(|list| image.read(list))
+        .ok_or_else(|| format!("{package} is installed with no list of its files"))?;
+        let listed = String::from_utf8_lossy(listed);
+        for path in listed.lines().filter(|path| path.starts_with('/')) {
+            if let Some(entry) = image
+                .entry(path)
+                .filter(|entry| matches!(entry.content, Content::File(_) | Content::Symlink(_)))
+            {
+                out.push((path.to_owned(), entry.clone()));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// `files`, by path below `root`, placed there root's as atomos sets it:
+/// folders `0755`, a file `0755` where it was left executable and `0644`
+/// where not -- nothing of what runs is anybody's to change -- and links as
+/// they are. A hard link is refused, as an artifact does not carry one.
+fn placed_as_root(
+    image: &mut atomos_modulekit::Rootfs,
+    root: &str,
+    files: Vec<(String, atomos_modulekit::rootfs::Entry)>,
+) -> Result<(), String> {
+    use atomos_modulekit::rootfs::{Content, Entry, Owner};
+
+    let placed = |error: atomos_modulekit::rootfs::PathError| error.to_string();
+    image.directory(root, 0o755, Owner::ROOT).map_err(placed)?;
+    for (path, entry) in files {
         let at = format!("{root}/{path}");
-        // Root's, as atomos sets it: what the build left executable runs,
-        // and nothing of it is anybody's to change.
         let entry = match entry.content {
             Content::Directory => Entry::directory(0o755),
             Content::File(contents) => {
@@ -390,21 +474,16 @@ fn built(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
                 continue;
             }
             Content::HardLink(_) => {
-                return Err(failed(format!(
-                    "{artifact}/{path} is a hard link, which an artifact does not carry"
-                )));
+                return Err(format!(
+                    "{path} is a hard link, which an artifact does not carry"
+                ));
             }
         };
         image
             .put(&at, entry.owned_by(Owner::ROOT))
             .map_err(placed)?;
     }
-    image
-        .put(
-            &format!("{}/{runtime}", atomos_config::schema::RUNTIMES),
-            Entry::file(program, 0o755).owned_by(Owner::ROOT),
-        )
-        .map_err(placed)
+    Ok(())
 }
 
 /// The runtime a step names, when it names one that compiles while it runs.

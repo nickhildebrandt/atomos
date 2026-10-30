@@ -4,7 +4,7 @@
 
 The programs the operator runs, one block for all of them (Q-217): an app is
 a program already in the image -- a package's -- or one atomos builds from a
-source (Q-253, [the plan](../planning/apps.md)): a web app on Bun so far,
+source (Q-253, [the plan](../planning/apps.md)): a web app on Bun or Node so far,
 built in an environment of the build's base image, its artifact placed in the
 image. Each entry becomes `/etc/systemd/system/<name>.service`, written
 through the [systemd-unit](systemd-unit.md) module and enabled for
@@ -49,7 +49,7 @@ does not speak HTTP -- a database, a message broker -- says
 | `apps[].state` | boolean | `false` | no | Whether it gets a directory of its own, `/var/lib/<name>` — refused unless a subvolume keeps it, because on the writable layer it would not outlive a boot |
 | `apps[].subvolume` | subvolume name | none | no | A subvolume declared under `storage.pools[].subvolumes` **with no `mount`**, to keep the state on: atomos mounts it at `/var/lib/<name>` (`/var/lib/private/<name>` with no `user`, where systemd keeps a made-up user's state) and systemd lays the directory out for whoever the service runs as. Gives the state directory, so `state: true` beside it says nothing more (Q-093) |
 | `apps[].user` | string | none | no | A service user declared under `users` with `service: true`, by name. Absent, systemd invents a user for the life of the service |
-| `apps[].runtime` | `java`, `node`, `bun` or `dotnet` | none | with `preset: web` | The runtime the program is, when it is one that compiles while it runs. Such a service has `MemoryDenyWriteExecute` lifted and nothing else ([below](#hardening)). For a web app, also what it is built and run on, which atomos fetches: `bun` so far |
+| `apps[].runtime` | `java`, `node`, `bun` or `dotnet` | none | with `preset: web` | The runtime the program is, when it is one that compiles while it runs. Such a service has `MemoryDenyWriteExecute` lifted and nothing else ([below](#hardening)). For a web app, also what it is built and run on, which atomos fetches: `bun` or `node` so far |
 | `apps[].databases` | list | `[]` | no | Databases of the machine's PostgreSQL it uses (Q-214, Q-216), each a `name` the `postgres` block declares and an `access`, `write` -- the default, working as the database's owner -- or `read`. It reaches the server by `peer` as the account it runs as: its `user`, or without one the account systemd makes up under the app's own name, which `libnss-systemd` names while the app runs (Q-232, [`nss`](nss.md)) -- and so the app's name is refused where the machine has an account of it already ([`postgres`](postgres.md)) |
 
 How the fields become the unit:
@@ -69,23 +69,32 @@ How the fields become the unit:
 | — | `Type=simple`, `Restart=on-failure`, `WantedBy=multi-user.target`, and the baseline below |
 
 An app atomos builds is one step more, before its unit (Q-253): **Build app:
-`<name>` on `bun`**. Its runtime's release is the one the project's lock file,
+`<name>` on `bun`** (or `node`). Its runtime's release is the one the project's lock file,
 `atomos.project.lock`, pins -- written by the first build that needs it, from
 the release its project calls newest, and fetched by atomos and checked
 against its project's key ([decision 0043](../decisions/0043-runtime-signing-keys.md));
 the release and the source's contents are in the step's key, so either
-changed is the step run again. Its source is copied into an environment made
-from the build's base image, with Bun at `/usr/local/bin/bun`, and `build`
-runs there through a shell, in a sandbox beside the build's own (Q-252), with
+changed is the step run again. What the runtime's program needs beside the
+base image is installed in the image first, by apt -- for Node, whose
+official build links `libatomic.so.1`, `libatomic1`; for Bun, nothing. Its
+source is copied into an environment made from the build's base image, with
+the runtime's release under `/usr/local` -- Bun at `/usr/local/bin/bun`, Node
+at `/usr/local/bin/node` with npm beside it -- and the files of those packages
+as the image has them, and `build` runs there through a shell, in a sandbox
+beside the build's own (Q-252), with
 `HOME=/root`, `CI=1` and no network yet (Q-280) -- the command said under the
 step, what it says in the log as it says it. What it leaves at `artifact` is
 placed under `/usr/lib/atomos/apps/<name>/`, root's: files `0644`, `0755`
-where the build left one executable, folders `0755`; Bun at
-`/usr/lib/atomos/runtimes/bun`. The unit runs
-`/usr/lib/atomos/runtimes/bun /usr/lib/atomos/apps/<name>/<start>`, with
-`MemoryDenyWriteExecute` lifted for Bun's engine. Not yet: the app's `test`
-command, a git source, Node, Rust, and keeping a build's whole output in its
-record.
+where the build left one executable, folders `0755`; the runtime's release
+the same way under `/usr/lib/atomos/runtimes/<runtime>/`, its program in
+`bin/`. The unit runs
+`/usr/lib/atomos/runtimes/<runtime>/bin/<runtime> /usr/lib/atomos/apps/<name>/<start>`,
+with `MemoryDenyWriteExecute` lifted for the runtime's engine. An app on
+Node whose `build` runs no pnpm warns
+([`node-without-pnpm`](../warnings/node-without-pnpm.md), Q-220); how pnpm
+comes to the environment is Q-281. Not yet: the
+app's `test` command, a git source, Rust, and keeping a build's whole output
+in its record.
 
 `proxied` and `reachable_from` are not in the unit at all: the firewall
 opens a port, Caddy serves a site, and the unit says nothing about either. So
@@ -220,13 +229,18 @@ already runs — one a module enables, or one a package installed — is refused
 rather than allowed to take its place. And a web app
 (`a_web_app_is_built_on_its_pinned_runtime_and_run_by_it_from_its_artifact`)
 is two steps -- its build, on the release the build is pinned to, then its
-unit -- its source handed over without its dot files or the project's vault,
-its artifact placed root's with atomos's modes, Bun beside it, and its unit
-starting Bun with the file it names; planned without a pin only where
-nothing was produced. The engine's sandbox test builds an app in a real
-sandbox with a runtime the cache holds, and the network test has Bun's newest
-release, held to its key, bundle a small server there, on the base image a
-build stands on.
+unit -- its source handed over without its dot files or the project's vault, keys and
+lock file at any depth, its artifact placed root's with atomos's modes, Bun
+beside it, and its unit starting Bun with the file it names; planned without a
+pin only where nothing was produced. One on Node
+(`a_web_app_on_node_has_what_its_program_needs_installed_and_handed_to_its_build`)
+installs `libatomic1` and hands its build the library and its link as dpkg
+lists them. The engine's sandbox test builds an app in a real sandbox with a
+runtime the cache holds and a library it is given; its network test fetches
+Bun's and Node's newest releases, held to their keys, kept by the cache as
+they were fetched, and has Bun bundle a small server, on the base image a
+build stands on; and the apt network test builds an app on Node as the step
+does, with `libatomic1` installed for real and npm run through its link.
 
 ## Pitfalls
 

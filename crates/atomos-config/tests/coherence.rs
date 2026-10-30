@@ -4438,9 +4438,15 @@ fn a_web_app_is_built_from_what_it_writes_and_needs_no_command() {
     accepts(&web_app("", ""));
     // A command beside the preset wins, and is accepted.
     accepts(&web_app(
-        "    command: [/usr/lib/atomos/runtimes/bun, run, start]\n",
+        "    command: [/usr/lib/atomos/runtimes/bun/bin/bun, run, start]\n",
         "",
     ));
+    // Built on Node as well.
+    accepts(
+        &web_app("", "runtime:")
+            .replace("    preset: web\n", "    preset: web\n    runtime: node\n")
+            .replace("bun build index.ts --outdir dist", "npm run build"),
+    );
     // Each of what it is built from, missing, is named.
     for (field, says) in [
         ("source:", "`source`"),
@@ -4469,7 +4475,11 @@ fn a_web_app_is_built_from_what_it_writes_and_needs_no_command() {
             .replace("    preset: web\n", "    preset: web\n    runtime: java\n"),
     );
     assert_eq!(c.primary.field, "apps.runtime");
-    assert!(c.remedy.contains("`runtime: bun`"), "{}", c.remedy);
+    assert!(
+        c.remedy.contains("`runtime: bun` or `runtime: node`"),
+        "{}",
+        c.remedy
+    );
     // A web app is a site.
     let c = expect_contradiction(&web_app("    proxied: false\n", ""));
     assert_eq!(c.primary.field, "apps.proxied");
