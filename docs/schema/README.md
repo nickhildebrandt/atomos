@@ -894,6 +894,15 @@ to no other role; it is made at the first boot that lacks it, and never
 dropped. The data is kept on the first pool; a machine with none keeps it in
 memory, and the build warns (`databases-in-memory`).
 
+Four of its settings may be given, as they differ between machines (Q-258):
+`memory`, its share of the machine's -- a size, `512MiB`, or a share,
+`25%`, 12% where nothing says, worked out at every start on the machine it
+runs on; `connections`, 100 where nothing says; `timeout`, how long a
+statement may run, and `slow`, how long before one is logged with its text
+-- each a duration, or `unlimited`, which both are where nothing says. Its
+JIT is off, always, and no field: it would need memory written and then
+run.
+
 An app names the databases it uses, and reaches them as the account it runs
 as -- one of its own, which the server's `peer` check names:
 

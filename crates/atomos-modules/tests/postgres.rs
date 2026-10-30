@@ -64,7 +64,45 @@ fn prepared(built: &base::Built, test: &str) -> std::path::PathBuf {
     ] {
         std::fs::write(at.join(name), contents).expect("written");
     }
+    // Its share of the memory, worked out by the build's own script as the
+    // server's start does it, where the configuration reads it.
+    let sharing = written(built, "/usr/lib/atomos/postgresql-memory")
+        .replace("/run/postgresql", &place("socket"));
+    std::fs::write(at.join("sharing"), sharing).expect("written");
+    let shared = std::process::Command::new("sh")
+        .arg(place("sharing"))
+        .output()
+        .expect("sh runs");
+    assert!(
+        shared.status.success(),
+        "the memory is shared out: {}",
+        String::from_utf8_lossy(&shared.stderr)
+    );
     at
+}
+
+/// The settings the configuration gives (Q-258), as the server holds them.
+const SETTINGS: &str = "select string_agg(name || '=' || setting, ' ' order by name) from \
+                        pg_settings where name in ('max_connections', 'statement_timeout', \
+                        'log_min_duration_statement', 'shared_buffers')";
+
+/// The shared buffers `percent` of this machine's memory comes to, in
+/// PostgreSQL's whole pages of eight kibibytes, as the build's script works
+/// it out from what the kernel says.
+fn shared_pages(percent: u64) -> u64 {
+    let getconf = |name: &str| -> u64 {
+        String::from_utf8_lossy(
+            &std::process::Command::new("getconf")
+                .arg(name)
+                .output()
+                .expect("getconf runs")
+                .stdout,
+        )
+        .trim()
+        .parse()
+        .expect("a number")
+    };
+    getconf("_PHYS_PAGES") * (getconf("PAGESIZE") / 1024) * percent / 100 / 8
 }
 
 #[test]
@@ -142,6 +180,11 @@ fn postgresql_reads_what_the_build_writes_and_declares_each_database() {
          select has_database_privilege('stranger', 'wiki', 'connect')",
     );
     let listening = asked("show listen_addresses");
+    // The configuration's settings where it gives none (Q-258), as the
+    // server holds them: a share of the machine, as the kernel says, in
+    // PostgreSQL's pages of eight kibibytes.
+    let settings = asked(SETTINGS);
+    let pages = shared_pages(12);
     let _ = std::process::Command::new("kill")
         .args(["-INT", &server.id().to_string()])
         .status();
@@ -157,6 +200,14 @@ fn postgresql_reads_what_the_build_writes_and_declares_each_database() {
         "no database open to every role: {open:?}"
     );
     assert_eq!(listening.1, "\n", "no address listened on: {listening:?}");
+    assert_eq!(
+        settings.1,
+        format!(
+            "log_min_duration_statement=-1 max_connections=100 shared_buffers={pages} \
+             statement_timeout=0\n"
+        ),
+        "{settings:?}"
+    );
     assert!(
         Path::new(PROGRAMS).join("postgres").exists(),
         "the programs the build's units name"
@@ -177,6 +228,7 @@ fn systemd_analyze_scores_the_server_under_its_ceiling() {
     for program in [
         "usr/lib/postgresql/17/bin/postgres",
         "usr/lib/atomos/postgresql-cluster",
+        "usr/lib/atomos/postgresql-memory",
     ] {
         let at = root.join(program);
         std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");

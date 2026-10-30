@@ -271,7 +271,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-255 | b: a route carries echo; the machine answers echo on the networks it serves, never a public one. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: an echo answered on each network the machine serves, ten a second from one client, and on none other; carried by a route that names no port; claimed both ways from the prober — [the firewall](modules/firewall.md#pitfalls) |
 | Q-256 | a: the bound beside the kind, its direction the kind's. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-257 | a and d; and the major upgrade with `pg_upgrade`, a snapshot and a rollback. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
-| Q-258 | a: Debian's packages; the JIT always off and no field; memory share, connections, statement timeout and slow-statement threshold as fields. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-258 | a: Debian's packages; the JIT always off and no field; memory share, connections, statement timeout and slow-statement threshold as fields. Answered 2026-10-25. **Built**: `postgres.memory`, `connections`, `timeout`, `slow`, asked of the running server — [decided](planning/decided.md#answers) |
 | Q-259 | b: a fixed id range per container from its name. **Built** — [the module](modules/containers.md). Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-260 | a: the tag asked at every build, kept by digest. **Built** — [the module](modules/containers.md). Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-261 | a: read-only by default with tmpfs; `writable: true` acknowledged with a reason. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
@@ -839,3 +839,42 @@ d. **No Rust preset** until the Rust project re-signs its key.
 
 **My recommendation: a.** It rests on what the pinned fingerprint is for,
 counts no SHA-1 signature, and keeps Q-212's toolchain checked.
+
+## Q-284 — The base image's packages, where the archive has moved past them
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-30 |
+| **Area** | §13 (security updates flow in), Q-084, decision 0025, [`packages-without-checksum`](warnings/packages-without-checksum.md), the base image ([its page](build/base-image.md)) |
+| **Status** | open — built as before; the acceptance tests now accept what the build says it could not check |
+
+A build installs its packages from the archive as it is today, but the
+packages the base image already has stay as the image was made, until a
+step happens to install a newer one. Debian's container image is rebuilt
+every few weeks, and the archive moves between: today the base image holds
+`tzdata` 2026e, which trixie-updates has replaced with 2026f and no index
+names any more -- so the record has no checksum for it, and every
+acceptance test's check that each package has one failed, as the build said
+in its warning. Where the old version is still in trixie's main index, no
+warning comes at all: a security update to a package of the base image --
+OpenSSL, say -- is in trixie-security and not in the image, and nothing
+says so.
+
+a. **Upgraded at the first step that installs packages**: `apt-get
+   upgrade`, from the indexes the build verified, before anything is
+   installed -- every package of the base image at the archive's current
+   version, each with its checksum, and a security update in every image
+   built after it. A build then differs from one a week before whenever the
+   archive did, as §13's exception already says of packages.
+b. **As now**: the base image's packages as Debian's image has them, the
+   warning where an index no longer names one, and a security update
+   arriving when Debian rebuilds its image.
+c. **The base image refused while it lags the archive's security suite**:
+   no image built that ships a package with a security update pending -- and
+   every build stopped for the weeks Debian's image is behind.
+
+**My recommendation: a.** §13 lets packages flow in for security's sake,
+and an image built today should be as current as the archive it was built
+from. It changes every image's package set and the base layer's cache, so
+it is the owner's: until answered the build is as it was, and the tests take
+what it says it could not check rather than fail on the archive's timing.

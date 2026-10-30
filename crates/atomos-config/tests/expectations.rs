@@ -6387,6 +6387,91 @@ fn postgres_is_asked_of_its_socket_and_each_database_of_its_owner() {
 }
 
 #[test]
+fn postgresql_s_settings_are_asked_of_the_running_server() {
+    // Q-258: each as the server holds it, by its line or as the default --
+    // its share of the memory worked out as the server's start works it out.
+    let declared = |settings: &str| {
+        derive(&config(&format!(
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+             address: 192.168.10.1/24\npostgres:\n  databases:\n    - name: wiki\n{settings}"
+        )))
+    };
+    let shown = |claims: &[atomos_config::expectations::Expectation], id: &str| {
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id} is claimed"));
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("{claim:?}");
+        };
+        (
+            argv[2].clone(),
+            claim.origin.field.clone(),
+            claim.origin.line,
+        )
+    };
+    let defaults = declared("");
+    let (memory, field, line) = shown(&defaults, "postgres:memory");
+    assert!(memory.contains("name = $$shared_buffers$$"), "{memory}");
+    assert!(
+        memory.contains(
+            "wanted=$(( $(getconf _PHYS_PAGES) * ($(getconf PAGESIZE) / 1024) * 12 / 100 / 8 ));"
+        ),
+        "{memory}"
+    );
+    assert_eq!((field.as_str(), line), ("postgres.memory", None));
+    for (id, value) in [
+        ("postgres:connections", "100"),
+        ("postgres:timeout", "0"),
+        ("postgres:slow", "-1"),
+    ] {
+        let (asked, _, line) = shown(&defaults, id);
+        assert!(asked.contains(&format!("wanted={value};")), "{id}: {asked}");
+        assert_eq!(line, None, "{id}");
+    }
+    let given = declared("  memory: 512MiB\n  connections: 40\n  timeout: 30s\n  slow: 500ms\n");
+    for (id, value, at) in [
+        ("postgres:memory", "65536", 10),
+        ("postgres:connections", "40", 11),
+        ("postgres:timeout", "30000", 12),
+        ("postgres:slow", "500", 13),
+    ] {
+        let (asked, _, line) = shown(&given, id);
+        assert!(asked.contains(&format!("wanted={value};")), "{id}: {asked}");
+        assert_eq!(line, Some(at), "{id}");
+    }
+    // Broken by another set where the server keeps its own: started anew for
+    // what it reads only when it starts.
+    let claim = |id: &str| {
+        defaults
+            .iter()
+            .find(|claim| claim.id == id)
+            .expect("claimed")
+            .breaker
+            .clone()
+    };
+    let Breaker::Commands { breaks, mends } = claim("postgres:connections") else {
+        panic!("its own breaker");
+    };
+    assert!(
+        breaks.contains("alter system set max_connections = 7"),
+        "{breaks}"
+    );
+    assert!(
+        mends.contains("alter system reset max_connections"),
+        "{mends}"
+    );
+    assert!(
+        breaks.ends_with("systemctl restart atomos-postgresql.service"),
+        "{breaks}"
+    );
+    let Breaker::Commands { breaks, .. } = claim("postgres:timeout") else {
+        panic!("its own breaker");
+    };
+    assert!(breaks.contains("pg_reload_conf()"), "{breaks}");
+}
+
+#[test]
 fn an_app_s_databases_are_asked_as_its_account_and_of_what_it_was_given() {
     // Q-214, Q-216: a writer works as the owner, a reader as itself and is
     // given what the owner makes; and the running app was told where.

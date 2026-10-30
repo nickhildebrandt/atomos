@@ -37,6 +37,7 @@ use std::fmt::Write as _;
 
 use atomos_config::Config;
 use atomos_config::schema::postgres::{self, DECLARING};
+use atomos_config::schema::units::Memory;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
@@ -86,6 +87,19 @@ const KEPT: &str = "kept_on";
 /// database and `read` or `write`, a line each.
 const CONNECTORS: &str = "connectors";
 
+/// The settings the configuration may give (Q-258), as the step's inputs:
+/// the shared buffers -- `share <per cent>` or `size <KiB>` -- the
+/// connections, and the two limits in milliseconds, nothing for none.
+const MEMORY: &str = "memory";
+const CONNECTIONS: &str = "connections";
+const TIMEOUT: &str = "timeout";
+const SLOW: &str = "slow";
+
+/// What works out the server's share of the machine's memory at every
+/// start, and where it writes it, which the configuration reads.
+const SHARING: &str = "/usr/lib/atomos/postgresql-memory";
+const SHARED: &str = "/run/postgresql/memory.conf";
+
 /// The module.
 #[derive(Debug)]
 pub struct Postgres;
@@ -125,7 +139,17 @@ impl Module for Postgres {
             [PACKAGE],
         )
         .declared("postgres", atomos_config::schema::at(block))
-        .with(DATABASES, names.join("\n"));
+        .with(DATABASES, names.join("\n"))
+        .with(
+            MEMORY,
+            match block.value.memory() {
+                Memory::Share(share) => format!("share {}", share.percent()),
+                Memory::Size(size) => format!("size {}", size.bytes() / 1024),
+            },
+        )
+        .with(CONNECTIONS, block.value.connections().to_string())
+        .with(TIMEOUT, limit(block.value.timeout()))
+        .with(SLOW, limit(block.value.slow()));
         // Each role and what it uses: an app's account's, and a container's
         // own name's -- the account the machine has for the id it runs as
         // (Q-262).
@@ -172,6 +196,7 @@ impl Module for Postgres {
             });
         }
         let major = major(build.image)?;
+        let settings = Settings::of(step)?;
         apt::install(
             build,
             &Request {
@@ -183,7 +208,7 @@ impl Module for Postgres {
         for (name, contents, because) in [
             (
                 "postgresql.conf",
-                configuration(major),
+                configuration(major, &settings),
                 "PostgreSQL's configuration, whole (postgres, Q-141)",
             ),
             (
@@ -210,6 +235,12 @@ impl Module for Postgres {
             .image
             .write(CLUSTER, cluster(major).as_bytes(), 0o755)
             .map_err(|error| Error::tree(ID, "the script that makes the data area", error))?;
+        if let Some(share) = settings.share {
+            build
+                .image
+                .write(SHARING, sharing(share).as_bytes(), 0o755)
+                .map_err(|error| Error::tree(ID, "the script that shares the memory", error))?;
+        }
         // SQL, whose comments begin with two dashes: the header is its own.
         systemfile::install_value(
             build.image,
@@ -234,7 +265,7 @@ impl Module for Postgres {
             .map(|_| postgres::DIRECTORY.to_owned())
             .into_iter()
             .collect();
-        systemd::install(build.image, &server(major, kept))?;
+        systemd::install(build.image, &server(major, kept, settings.share.is_some()))?;
         systemd::install(build.image, &declaring(major))
     }
 }
@@ -309,8 +340,83 @@ fn take_away_what_the_package_brought(image: &mut Rootfs, major: u32) -> Result<
     Ok(())
 }
 
+/// A limit as the step holds it: its milliseconds, or nothing for none.
+fn limit(milliseconds: Option<u64>) -> String {
+    milliseconds
+        .map(|milliseconds| milliseconds.to_string())
+        .unwrap_or_default()
+}
+
+/// The settings the configuration gave, as the step holds them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Settings {
+    /// The shared buffers' share of the machine's memory, in per cent,
+    /// worked out at every start -- or none where they are a size.
+    share: Option<u8>,
+    /// Their size, in kibibytes, where it is one.
+    size: Option<u64>,
+    connections: u32,
+    /// The two limits, in milliseconds; PostgreSQL's 0 and -1 for none.
+    timeout: Option<u64>,
+    slow: Option<u64>,
+}
+
+impl Settings {
+    fn of(step: &Step) -> Result<Self, Error> {
+        let unsupported = |what: &str| Error::Unsupported {
+            module: ID,
+            problem: format!("a step whose {what} is none the planner produces"),
+        };
+        let input = |name: &str| step.inputs.get(name).ok_or_else(|| unsupported(name));
+        let number = |name: &str| -> Result<Option<u64>, Error> {
+            let given = input(name)?;
+            if given.is_empty() {
+                return Ok(None);
+            }
+            given.parse().map(Some).map_err(|_| unsupported(name))
+        };
+        let (share, size) = match input(MEMORY)?.split_once(' ') {
+            Some(("share", percent)) => (
+                Some(percent.parse().map_err(|_| unsupported(MEMORY))?),
+                None,
+            ),
+            Some(("size", kibibytes)) => (
+                None,
+                Some(kibibytes.parse().map_err(|_| unsupported(MEMORY))?),
+            ),
+            _ => return Err(unsupported(MEMORY)),
+        };
+        Ok(Self {
+            share,
+            size,
+            connections: input(CONNECTIONS)?
+                .parse()
+                .map_err(|_| unsupported(CONNECTIONS))?,
+            timeout: number(TIMEOUT)?,
+            slow: number(SLOW)?,
+        })
+    }
+}
+
+/// What works out the server's share of the machine's memory where it
+/// starts, from what the kernel says it has -- `getconf`, by the system
+/// call that `/proc` being hidden from the server does not hide -- in whole
+/// pages of PostgreSQL's eight kibibytes, which it then takes as they are:
+/// a half page it would round to the even one.
+fn sharing(share: u8) -> String {
+    format!(
+        "#!/bin/sh\n\
+         # Written by atomos: PostgreSQL's share of this machine's memory, {share}% (postgres,\n\
+         # Q-258), worked out at every start, as the machine is the one it starts on.\n\
+         set -eu\n\
+         pages=$(getconf _PHYS_PAGES)\n\
+         page=$(getconf PAGESIZE)\n\
+         echo \"shared_buffers = $((pages * (page / 1024) * {share} / 100 / 8 * 8))kB\" > {SHARED}\n"
+    )
+}
+
 /// The server's configuration, whole.
-fn configuration(major: u32) -> String {
+fn configuration(major: u32, settings: &Settings) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "data_directory = '{}'", data(major));
     let _ = writeln!(out, "hba_file = '{CONFIGURATION}/pg_hba.conf'");
@@ -338,6 +444,28 @@ fn configuration(major: u32) -> String {
          # view of the machine does not show.\n\
          jit = off\n\
          huge_pages = off\n",
+    );
+    // What the configuration gives (Q-258): its share of the memory, worked
+    // out where it starts, or a size; who may connect; how long a statement
+    // may run, and how long before it is logged.
+    out.push_str("\n# The configuration's settings (Q-258).\n");
+    match settings.size {
+        // In whole pages, as the share is.
+        Some(kibibytes) => {
+            let _ = writeln!(out, "shared_buffers = {}kB", kibibytes / 8 * 8);
+        }
+        None => {
+            let _ = writeln!(out, "include '{SHARED}'");
+        }
+    }
+    let _ = writeln!(out, "max_connections = {}", settings.connections);
+    let _ = writeln!(out, "statement_timeout = {}", settings.timeout.unwrap_or(0));
+    let _ = writeln!(
+        out,
+        "log_min_duration_statement = {}",
+        settings
+            .slow
+            .map_or_else(|| "-1".to_owned(), |milliseconds| milliseconds.to_string())
     );
     out
 }
@@ -439,7 +567,7 @@ fn declared(databases: &[&str], connectors: &[(&str, &str, bool)]) -> String {
 /// The server: Debian's `postgres`, run as its account, ready when it says
 /// so, and stopped as it asks to be -- after the data area is made where
 /// none is, on the pool where it is kept.
-fn server(major: u32, kept: Vec<String>) -> Service {
+fn server(major: u32, kept: Vec<String>, shared: bool) -> Service {
     let program = format!("/usr/lib/postgresql/{major}/bin/postgres");
     let configuration = format!("config_file={CONFIGURATION}/postgresql.conf");
     Service {
@@ -453,7 +581,11 @@ fn server(major: u32, kept: Vec<String>) -> Service {
             runtime: vec!["postgresql".to_owned()],
             ..Directories::default()
         },
-        start_before: vec![vec![CLUSTER.to_owned()]],
+        start_before: if shared {
+            vec![vec![CLUSTER.to_owned()], vec![SHARING.to_owned()]]
+        } else {
+            vec![vec![CLUSTER.to_owned()]]
+        },
         mounts: kept,
         ..Service::new(
             SERVER,
@@ -494,11 +626,64 @@ fn declaring(major: u32) -> Service {
 
 #[cfg(test)]
 mod tests {
-    use super::{cluster, configuration, declared};
+    use super::{Settings, cluster, configuration, declared, sharing};
+
+    /// The settings where the configuration gives none.
+    const DEFAULTS: Settings = Settings {
+        share: Some(12),
+        size: None,
+        connections: 100,
+        timeout: None,
+        slow: None,
+    };
+
+    #[test]
+    fn the_settings_are_written_as_postgresql_counts_them() {
+        // Where nothing says: its share worked out where it starts, no
+        // limit on a statement, none logged for being slow.
+        let defaults = configuration(17, &DEFAULTS);
+        for line in [
+            "include '/run/postgresql/memory.conf'\n",
+            "max_connections = 100\n",
+            "statement_timeout = 0\n",
+            "log_min_duration_statement = -1\n",
+        ] {
+            assert!(defaults.contains(line), "{line:?} in:\n{defaults}");
+        }
+        assert!(!defaults.contains("shared_buffers"), "{defaults}");
+        // As written: a size, and the limits in milliseconds.
+        let given = configuration(
+            17,
+            &Settings {
+                share: None,
+                size: Some(512 * 1024),
+                connections: 40,
+                timeout: Some(30_000),
+                slow: Some(500),
+            },
+        );
+        for line in [
+            "shared_buffers = 524288kB\n",
+            "max_connections = 40\n",
+            "statement_timeout = 30000\n",
+            "log_min_duration_statement = 500\n",
+        ] {
+            assert!(given.contains(line), "{line:?} in:\n{given}");
+        }
+        assert!(!given.contains("include"), "{given}");
+        // The share, from what the kernel says the machine has.
+        let script = sharing(12);
+        assert!(
+            script.contains(
+                "$((pages * (page / 1024) * 12 / 100 / 8 * 8))kB\" > /run/postgresql/memory.conf"
+            ),
+            "{script}"
+        );
+    }
 
     #[test]
     fn the_server_listens_on_nothing_and_says_everything_to_the_journal() {
-        let written = configuration(17);
+        let written = configuration(17, &DEFAULTS);
         for line in [
             "data_directory = '/var/lib/postgresql/17/main'\n",
             "listen_addresses = ''\n",

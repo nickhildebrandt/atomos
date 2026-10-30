@@ -160,6 +160,9 @@ pub struct Share {
 }
 
 impl Share {
+    /// An eighth, near enough, as a whole number of per cent.
+    pub const EIGHTH: Self = Self { percent: 12 };
+
     /// What a share is.
     pub const EXPECTED: &'static str = "a share: a whole number from 1 to 100 and % -- 10%";
 
@@ -186,6 +189,46 @@ impl fmt::Display for Share {
 }
 
 impl<'de> Deserialize<'de> for Share {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        read(deserializer, Self::EXPECTED, Self::from_text)
+    }
+}
+
+/// How much of the machine's memory something takes: a size, `512MiB`, or a
+/// share of what the machine has, `25%`, which the machine works out when
+/// it starts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Memory {
+    /// So much, whatever the machine has.
+    Size(Size),
+    /// This share of what the machine has.
+    Share(Share),
+}
+
+impl Memory {
+    /// What an amount of memory is.
+    pub const EXPECTED: &'static str =
+        "a size -- 512MiB -- or a share of the machine's memory, 25%";
+
+    /// Read one from its text.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        Share::from_text(text)
+            .map(Self::Share)
+            .or_else(|| Size::from_text(text).map(Self::Size))
+    }
+}
+
+impl fmt::Display for Memory {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Size(size) => size.fmt(formatter),
+            Self::Share(share) => share.fmt(formatter),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Memory {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         read(deserializer, Self::EXPECTED, Self::from_text)
     }

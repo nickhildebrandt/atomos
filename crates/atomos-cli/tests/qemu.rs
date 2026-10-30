@@ -525,18 +525,41 @@ fn the_record_is_of_this_build(record: &str, said: &str) {
         );
     }
     // Each with the checksum of its `.deb`, as the archive's signed index
-    // names it (Q-084) -- every one, or the build would have said which not.
+    // names it (Q-084) -- every one, or the build said which not: the base
+    // image's, where the archive has moved on since it was made (Q-284).
+    let mut unnamed = Vec::new();
     for package in packages {
         let sha256 = package["sha256"].as_str().unwrap_or_default();
+        let checksummed = sha256.len() == 64
+            && package["url"].as_str().is_some_and(|url| {
+                std::path::Path::new(url)
+                    .extension()
+                    .is_some_and(|ending| ending == "deb")
+            });
+        if !checksummed {
+            assert!(
+                package["sha256"].is_null() && package["url"].is_null(),
+                "a checksum or an address that is none: {package}"
+            );
+            unnamed.push(package["name"].as_str().unwrap_or_default().to_owned());
+        }
+    }
+    if !unnamed.is_empty() {
+        // As said, a long line wrapped: its words, one space apart.
+        let flowed = said.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(
-            sha256.len() == 64
-                && package["url"]
-                    .as_str()
-                    .is_some_and(|url| std::path::Path::new(url)
-                        .extension()
-                        .is_some_and(|ending| ending == "deb")),
-            "{package}"
+            flowed.contains(&format!(
+                "warning[packages-without-checksum]: {} installed package(s) are not in the \
+                 archive's current indexes",
+                unnamed.len()
+            )),
+            "{unnamed:?} recorded without a checksum, and the build did not say so:\n{said}"
         );
+        if unnamed.len() <= 10 {
+            for name in &unnamed {
+                assert!(flowed.contains(name.as_str()), "{name} is said");
+            }
+        }
     }
     // And the rescue shell's package, which no root filesystem installs (Q-094).
     let initramfs = manifest["initramfs"].as_array().expect("the initramfs's");
@@ -564,7 +587,10 @@ fn the_record_is_of_this_build(record: &str, said: &str) {
             let acknowledged = warning["acknowledged"]
                 .as_str()
                 .is_some_and(|because| !because.is_empty());
-            unbuilt || acknowledged
+            // About the build and not the configuration: the base image's
+            // packages the archive has moved on from, said above (Q-284).
+            let behind = warning["id"] == "packages-without-checksum";
+            unbuilt || acknowledged || behind
         }),
         "{warnings:?}"
     );

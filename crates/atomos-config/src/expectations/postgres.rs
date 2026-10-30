@@ -12,6 +12,7 @@
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind, quoted};
 use crate::schema::containers::Container;
+use crate::schema::units::Memory;
 use crate::schema::{App, Config, Port, UsedDatabase, postgres};
 
 /// The major the machine runs: Debian 13's (Q-141). The module reads it out
@@ -73,6 +74,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
     ];
+    out.extend(settings(block));
     for database in &block.value.databases {
         out.extend(database_claims(database));
     }
@@ -559,6 +561,114 @@ fn asked_in(database: &str, statement: &str) -> Vec<String> {
         *at = format!("--dbname={database}");
     }
     argv
+}
+
+/// The settings the configuration gives (Q-258), as the running server holds
+/// them -- each by the line that gives it, or as the default -- and each
+/// broken by another set where the server keeps its own, and mended by that
+/// taken back: started anew for the two it reads only when it starts.
+fn settings(block: &serde_saphyr::Spanned<postgres::Postgres>) -> Vec<Expectation> {
+    let postgres = &block.value;
+    let origin = |field: &str, written: Option<u64>| match written {
+        Some(line) => Origin::declared(field, line),
+        None => Origin::defaulted(field),
+    };
+    let line = |defined: Option<&serde_saphyr::Location>| defined.map(serde_saphyr::Location::line);
+    // The name dollar-quoted, so that no quote is inside the shell's.
+    let held = |name: &str| {
+        format!(
+            "runuser -u postgres -- /usr/lib/postgresql/{MAJOR}/bin/psql --no-psqlrc --no-align \
+             --tuples-only --dbname=postgres --command 'select setting from pg_settings where \
+             name = $${name}$$'"
+        )
+    };
+    let changed = |name: &str, set: &str, then: &str| Breaker::Commands {
+        breaks: format!(
+            "runuser -u postgres -- /usr/lib/postgresql/{MAJOR}/bin/psql --no-psqlrc --quiet \
+             --dbname=postgres --command 'alter system set {name} = {set}' && {then}"
+        ),
+        mends: format!(
+            "runuser -u postgres -- /usr/lib/postgresql/{MAJOR}/bin/psql --no-psqlrc --quiet \
+             --dbname=postgres --command 'alter system reset {name}' && {then}"
+        ),
+    };
+    let restarted = format!("systemctl restart {SERVER}");
+    let reloaded = format!(
+        "runuser -u postgres -- /usr/lib/postgresql/{MAJOR}/bin/psql --no-psqlrc --quiet \
+         --dbname=postgres --command 'select pg_reload_conf()' >/dev/null && sleep 1"
+    );
+    // Its shared buffers in PostgreSQL's pages of eight kibibytes, whole as
+    // the build writes them: a size, or its share of what the kernel says
+    // the machine has, worked out as the server's start works it out.
+    let memory = match postgres.memory() {
+        Memory::Size(size) => (size.bytes() / 1024 / 8).to_string(),
+        Memory::Share(share) => format!(
+            "$(( $(getconf _PHYS_PAGES) * ($(getconf PAGESIZE) / 1024) * {} / 100 / 8 ))",
+            share.percent()
+        ),
+    };
+    let milliseconds = |limit: Option<u64>, none: &str| {
+        limit.map_or_else(|| none.to_owned(), |limit| limit.to_string())
+    };
+    [
+        (
+            "postgres.memory",
+            "shared_buffers",
+            memory,
+            line(postgres.memory.as_ref().map(|memory| &memory.defined)),
+            changed("shared_buffers", "$$16MB$$", &restarted),
+        ),
+        (
+            "postgres.connections",
+            "max_connections",
+            postgres.connections().to_string(),
+            line(
+                postgres
+                    .connections
+                    .as_ref()
+                    .map(|connections| &connections.defined),
+            ),
+            changed("max_connections", "7", &restarted),
+        ),
+        (
+            "postgres.timeout",
+            "statement_timeout",
+            milliseconds(postgres.timeout(), "0"),
+            line(postgres.timeout.as_ref().map(|timeout| &timeout.defined)),
+            changed("statement_timeout", "4321", &reloaded),
+        ),
+        (
+            "postgres.slow",
+            "log_min_duration_statement",
+            milliseconds(postgres.slow(), "-1"),
+            line(postgres.slow.as_ref().map(|slow| &slow.defined)),
+            changed("log_min_duration_statement", "4321", &reloaded),
+        ),
+    ]
+    .into_iter()
+    .map(|(field, name, value, written, breaker)| Expectation {
+        breaker,
+        id: format!(
+            "postgres:{}",
+            field.strip_prefix("postgres.").unwrap_or(field)
+        ),
+        level: Level::Three,
+        origin: origin(field, written),
+        // What the server holds and what it should, both said where they
+        // differ.
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "held=$({}); wanted={value}; test \"$held\" = \"$wanted\" || {{ echo \"the \
+                     server holds $held, and $wanted is what it should\"; exit 1; }}",
+                    held(name)
+                ),
+            ],
+        },
+    })
+    .collect()
 }
 
 /// What the server's superuser answers `statement` with, over the socket, a

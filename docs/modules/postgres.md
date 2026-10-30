@@ -56,6 +56,10 @@ build says so: `databases-in-memory` (Q-172).
 | Field | What it decides |
 | --- | --- |
 | `postgres.databases[].name` | A database, and its owner, `<name>_owner`. Letters, digits and `_`, a letter first, 57 characters at most -- what PostgreSQL takes without quoting, its owner's name too -- and not `postgres`, `template0` or `template1`, which PostgreSQL makes itself |
+| `postgres.memory` | Its shared buffers (Q-258): a size, `512MiB`, 16MiB at least, or a share of the machine's memory, `25%`, at most 80%. 12% where nothing says, worked out at every start by `/usr/lib/atomos/postgresql-memory` from what the kernel says the machine has -- through `getconf`, as `/proc` is hidden from the server -- in whole pages of PostgreSQL's eight kibibytes |
+| `postgres.connections` | How many may be connected at once: 1 to 10000, 100 -- PostgreSQL's own -- where nothing says. Each is a process |
+| `postgres.timeout` | How long a statement may run before it is stopped: a duration, or `unlimited`, which it is where nothing says -- a migration may run long |
+| `postgres.slow` | How long a statement runs before it is written to the journal with its text: a duration, or `unlimited` -- none is, where nothing says, as a statement's text may carry what a person wrote |
 
 An app names the databases it uses, under `apps[].databases` ([`apps`](apps.md)),
 and reaches them as the role of the account it runs as -- a `user` of its
@@ -144,16 +148,21 @@ maintainer scripts and units.
   empty, and one of another major left alone; the declarations made where
   missing at every boot and nothing dropped; the server stopped by its fast
   shutdown, given as long as a recovery takes.
-- **Speed**: PostgreSQL's own defaults, `shared_buffers` 128 MB among them,
-  measured against a quarter of the machine: four times the buffers bought
-  a tenth more of a write load and a fifth more of a read load that fitted
-  in them, for 245 MB of a 2 GiB machine -- kept at the default, as atomos's
-  databases run beside apps ([measurement 0055](../measurements/0055-what-postgresql-costs.md)).
-  No JIT, which would need memory written and then run; no huge pages.
+- **Speed**: its shared buffers are 12% of the machine's memory where
+  nothing says -- an eighth, near enough, as atomos's databases run beside
+  the apps that use them -- worked out at every start on the machine it
+  starts on, from what the kernel says it has (Q-258). Four times
+  PostgreSQL's own 128 MB bought a tenth more of a write load and a fifth
+  more of a read load that fitted in them, for 245 MB of a 2 GiB machine
+  ([measurement 0055](../measurements/0055-what-postgresql-costs.md)); the
+  share is that, on that machine. No JIT, ever, and no field for one: it
+  would need memory written and then run, which every unit here forbids. No
+  huge pages.
 
 What it costs: 93 MB of image and 112 MB of memory at rest, 150 MiB of the
-package's installed size LLVM and Z3 for the JIT that is off -- Q-258 asks
-whether atomos may take them out again.
+package's installed size LLVM and Z3 for the JIT that is off -- kept, as
+Debian ships them (Q-258): a package a build changes is no longer the one
+Debian tested.
 
 ## Tests
 
@@ -165,6 +174,10 @@ whether atomos may take them out again.
 | `postgres:answers` | L3 | The server answers over its socket, asked by its superuser. Broken by stopping it |
 | `postgres:database/<name>` | L3 | The database is there, owned by `<name>_owner`. Broken by renaming it |
 | `postgres:closed/<name>` | L3 | `PUBLIC` has no right on the database. Broken by giving it the right to connect |
+| `postgres:memory` | L3 | The server's shared buffers are what the configuration gives, in its pages: a size, or its share of what the kernel says the machine has, worked out as its start works it out. Both are said where they differ. Broken by another set where the server keeps its own, and the server started anew |
+| `postgres:connections` | L3 | The server takes as many connections as the configuration gives. Broken as `memory` is |
+| `postgres:timeout` | L3 | A statement may run as long as the configuration gives, in milliseconds, 0 for no limit. Broken by another set, and the configuration read again |
+| `postgres:slow` | L3 | A statement is logged after as long as the configuration gives, -1 for never. Broken as `timeout` is |
 | `postgres:no_port/<network>` | L4 | 5432 does not answer from the network, asked by the prober. Broken by a listener there, ahead of atomos's rules |
 | `postgres:connects/<app>/<database>` | L4 | The app's account, by `peer` over the socket, reaches the database, as the owner for a writer and as itself for a reader. Broken by the role told it may not log in. A container's, once the socket is seen in the container ([`containers`](containers.md)) |
 | `postgres:writes/<app>/<database>` | L3 | A writer's role is a member of the database's owner. Broken by taking the membership away |

@@ -34,6 +34,12 @@ log_line_prefix = '%q%u@%d '
 # view of the machine does not show.
 jit = off
 huge_pages = off
+
+# The configuration's settings (Q-258).
+include '/run/postgresql/memory.conf'
+max_connections = 100
+statement_timeout = 0
+log_min_duration_statement = -1
 == /etc/systemd/system/atomos-postgresql-databases.service  file, 0644, 0:0
 # Written by atomos: the atomos-postgresql-databases service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -89,6 +95,7 @@ Description=PostgreSQL, serving the databases the configuration declares
 [Service]
 Type=notify
 ExecStartPre=/usr/lib/atomos/postgresql-cluster
+ExecStartPre=/usr/lib/atomos/postgresql-memory
 ExecStart=/usr/lib/postgresql/17/bin/postgres -c config_file=/etc/atomos/postgresql/postgresql.conf
 Restart=on-failure
 KillMode=mixed
@@ -190,3 +197,11 @@ SELECT format('CREATE ROLE %I LOGIN', 'seer')
 GRANT CONNECT ON DATABASE "archive" TO "seer";
 GRANT "archive_owner" TO "seer";
 ALTER ROLE "seer" IN DATABASE "archive" SET role = 'archive_owner';
+== /usr/lib/atomos/postgresql-memory  file, 0755, 0:0
+#!/bin/sh
+# Written by atomos: PostgreSQL's share of this machine's memory, 12% (postgres,
+# Q-258), worked out at every start, as the machine is the one it starts on.
+set -eu
+pages=$(getconf _PHYS_PAGES)
+page=$(getconf PAGESIZE)
+echo "shared_buffers = $((pages * (page / 1024) * 12 / 100 / 8 * 8))kB" > /run/postgresql/memory.conf

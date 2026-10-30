@@ -11,6 +11,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
+use super::units::{Limit, Memory, Share};
 use crate::error::ConfigError;
 
 /// The subvolume the data is kept in, on the first pool.
@@ -68,6 +69,79 @@ pub struct Postgres {
     /// The databases, each made on the first boot that lacks it and never
     /// dropped.
     pub databases: Vec<Database>,
+
+    /// PostgreSQL's share of the machine's memory, its shared buffers
+    /// (Q-258): a size, or a share of what the machine has --
+    /// [`MEMORY`] where nothing says, worked out at every start on the
+    /// machine it starts on.
+    #[serde(default)]
+    pub memory: Option<Spanned<Memory>>,
+
+    /// How many may be connected at once (Q-258): [`CONNECTIONS`] where
+    /// nothing says.
+    #[serde(default)]
+    pub connections: Option<Spanned<u32>>,
+
+    /// How long a statement may run before it is stopped (Q-258): no limit
+    /// where nothing says, as a migration may run long.
+    #[serde(default)]
+    pub timeout: Option<Spanned<Limit>>,
+
+    /// How long a statement runs before it is logged, its text with it
+    /// (Q-258): none is, where nothing says -- a statement's text may carry
+    /// what a person wrote, and the journal keeps it.
+    #[serde(default)]
+    pub slow: Option<Spanned<Limit>>,
+}
+
+/// PostgreSQL's share of the machine's memory where nothing says (Q-258):
+/// an eighth, near enough -- a database beside the apps that use it, not a
+/// machine of its own (measurement 0055).
+pub const MEMORY: Memory = Memory::Share(Share::EIGHTH);
+
+/// How many may be connected at once where nothing says: PostgreSQL's own.
+pub const CONNECTIONS: u32 = 100;
+
+/// The most that may be connected at once: each connection is a process.
+const MOST_CONNECTIONS: u32 = 10_000;
+
+impl Postgres {
+    /// Its share of the machine's memory, as written or the default.
+    #[must_use]
+    pub fn memory(&self) -> Memory {
+        self.memory
+            .as_ref()
+            .map_or(MEMORY, |memory| memory.value.clone())
+    }
+
+    /// How many may be connected at once, as written or the default.
+    #[must_use]
+    pub fn connections(&self) -> u32 {
+        self.connections
+            .as_ref()
+            .map_or(CONNECTIONS, |connections| connections.value)
+    }
+
+    /// How long a statement may run, in milliseconds -- none for no limit.
+    #[must_use]
+    pub fn timeout(&self) -> Option<u64> {
+        within(self.timeout.as_ref())
+    }
+
+    /// How long a statement runs before it is logged, in milliseconds --
+    /// none where none is.
+    #[must_use]
+    pub fn slow(&self) -> Option<u64> {
+        within(self.slow.as_ref())
+    }
+}
+
+/// A limit, in milliseconds, where there is one.
+fn within(limit: Option<&Spanned<Limit>>) -> Option<u64> {
+    match limit.map(|limit| &limit.value) {
+        Some(Limit::Within(duration)) => Some(duration.milliseconds()),
+        _ => None,
+    }
 }
 
 /// One database.
@@ -112,6 +186,7 @@ pub(super) fn validate(path: &str, block: &Spanned<Postgres>) -> Result<(), Conf
         .map(|database| database.name.clone())
         .collect();
     super::once(path, &names, "postgres.databases.name", "database")?;
+    validate_settings(path, postgres)?;
     for name in &names {
         let value = &name.value;
         // The owner's name is the database's and `_owner`, which PostgreSQL
@@ -135,6 +210,48 @@ pub(super) fn validate(path: &str, block: &Spanned<Postgres>) -> Result<(), Conf
                 "name the database for what it holds",
             ));
         }
+    }
+    Ok(())
+}
+
+/// The settings written: memory PostgreSQL can work in, and connections that
+/// are some and not too many.
+fn validate_settings(path: &str, postgres: &Postgres) -> Result<(), ConfigError> {
+    if let Some(memory) = &postgres.memory {
+        // A buffer of a page or two is no database; a share is one per cent
+        // at least, as a share is written.
+        let too_little = matches!(&memory.value, Memory::Size(size) if size.bytes() < 16 << 20);
+        let too_much = matches!(&memory.value, Memory::Share(share) if share.percent() > 80);
+        if too_little || too_much {
+            return Err(invalid(
+                path,
+                at(memory),
+                "postgres.memory",
+                if too_much {
+                    "more of the machine's memory than leaves room for anything else"
+                } else {
+                    "too little for a database to work in"
+                },
+                "a size of 16MiB or more, or a share from 1% to 80%",
+                format!("{}", memory.value),
+                "write how much it may take: 512MiB, 25%",
+            ));
+        }
+    }
+    if let Some(connections) = postgres
+        .connections
+        .as_ref()
+        .filter(|connections| !(1..=MOST_CONNECTIONS).contains(&connections.value))
+    {
+        return Err(invalid(
+            path,
+            at(connections),
+            "postgres.connections",
+            "no connection, or more than a machine runs processes for",
+            "a count from 1 to 10000",
+            connections.value.to_string(),
+            "write how many may be connected at once: 100",
+        ));
     }
     Ok(())
 }

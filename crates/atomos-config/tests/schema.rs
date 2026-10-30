@@ -3975,6 +3975,56 @@ fn a_database_is_named_as_postgresql_takes_a_name_and_once() {
 }
 
 #[test]
+fn postgresql_s_settings_are_what_a_database_can_work_with() {
+    // Q-258: a size or a share of the machine's memory, a count of
+    // connections, a duration or no limit.
+    let block = |settings: &str| format!("postgres:\n  databases:\n    - name: wiki\n{settings}");
+    for settings in [
+        "  memory: 512MiB\n  connections: 40\n  timeout: 30s\n  slow: 500ms\n",
+        "  memory: 25%\n  timeout: unlimited\n  slow: unlimited\n",
+        "  memory: 16MiB\n  connections: 10000\n",
+        "  memory: 80%\n  connections: 1\n",
+    ] {
+        parse("test.yaml", &with_preamble(&block(settings)))
+            .unwrap_or_else(|error| panic!("{settings}: {error}"));
+    }
+    for (settings, field, said) in [
+        ("  memory: 15MiB\n", "postgres.memory", "too little"),
+        (
+            "  memory: 81%\n",
+            "postgres.memory",
+            "room for anything else",
+        ),
+        (
+            "  connections: 0\n",
+            "postgres.connections",
+            "no connection",
+        ),
+        (
+            "  connections: 10001\n",
+            "postgres.connections",
+            "more than",
+        ),
+    ] {
+        let refused = expect_invalid(&block(settings));
+        assert_eq!(refused.field, field, "{settings}");
+        assert!(refused.problem.contains(said), "{settings}: {refused:?}");
+    }
+    // Not a size, not a share, not a duration: as each is written, said.
+    for settings in [
+        "  memory: 512MB\n",
+        "  memory: half\n",
+        "  timeout: 30\n",
+        "  slow: 1h30min\n",
+    ] {
+        assert!(
+            parse("test.yaml", &with_preamble(&block(settings))).is_err(),
+            "{settings}"
+        );
+    }
+}
+
+#[test]
 fn a_query_of_the_machine_s_postgresql_says_its_database() {
     let tests = |block: &str| format!("tests:\n{block}");
     for (block, field, said) in [
