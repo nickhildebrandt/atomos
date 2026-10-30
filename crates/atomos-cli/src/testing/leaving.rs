@@ -79,16 +79,67 @@ pub(crate) fn left_claims(
     left_out: &[LeftOut],
     claims: &str,
 ) -> Result<BTreeMap<String, String>, String> {
+    selected(
+        left_out.iter().filter_map(|left_out| match left_out {
+            LeftOut::Claims(selector) => Some(selector.as_str()),
+            _ => None,
+        }),
+        claims,
+        ("--leave-out", "leaves out"),
+    )
+}
+
+/// Claims answered, and not broken again (measurement 0073): an id, or --
+/// ending in `:` or `/` -- every claim whose id begins so, as `--leave-out`
+/// names them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Unbroken(pub(crate) String);
+
+impl std::str::FromStr for Unbroken {
+    type Err = String;
+
+    fn from_str(word: &str) -> Result<Self, String> {
+        if word.contains(':') && !word.contains(char::is_whitespace) {
+            return Ok(Self(word.to_owned()));
+        }
+        Err(format!(
+            "{word:?} is no claims: an id as `firewall:answers/office`, or every claim of a kind \
+             or a family as `time:` or `firewall:answers/`"
+        ))
+    }
+}
+
+/// The claims `unbroken` says, of `claims`, each by its id with the
+/// `--unbroken` that said it.
+///
+/// # Errors
+///
+/// As [`left_claims`], for an `--unbroken` that says none.
+pub(crate) fn unbroken_claims(
+    unbroken: &[Unbroken],
+    claims: &str,
+) -> Result<BTreeMap<String, String>, String> {
+    selected(
+        unbroken.iter().map(|unbroken| unbroken.0.as_str()),
+        claims,
+        ("--unbroken", "says"),
+    )
+}
+
+/// The claims of `claims` each of `selectors` names, by id, with the
+/// selector -- `flag`'s, which `does` -- that named it first.
+fn selected<'a>(
+    selectors: impl Iterator<Item = &'a str>,
+    claims: &str,
+    (flag, does): (&str, &str),
+) -> Result<BTreeMap<String, String>, String> {
     let ids: Vec<&str> = claims
         .lines()
         .filter_map(|line| line.split('\t').next())
         .filter(|id| !id.is_empty())
         .collect();
     let mut left = BTreeMap::new();
-    for selector in left_out.iter().filter_map(|left_out| match left_out {
-        LeftOut::Claims(selector) => Some(selector.as_str()),
-        _ => None,
-    }) {
+    for selector in selectors {
         let family = selector.ends_with(':') || selector.ends_with('/');
         let matched: Vec<&str> = ids
             .iter()
@@ -103,7 +154,7 @@ pub(crate) fn left_claims(
             .collect();
         if matched.is_empty() {
             return Err(format!(
-                "--leave-out {selector} leaves out none of the claims the image makes{}",
+                "{flag} {selector} {does} none of the claims the image makes{}",
                 if family {
                     ""
                 } else {
@@ -121,7 +172,7 @@ pub(crate) fn left_claims(
 
 #[cfg(test)]
 mod tests {
-    use super::{LeftOut, left_claims};
+    use super::{LeftOut, Unbroken, left_claims, unbroken_claims};
 
     #[test]
     fn a_word_is_a_disturbance_and_anything_with_a_colon_claims() {
@@ -181,5 +232,27 @@ mod tests {
             left_claims(&[LeftOut::Reboot], claims),
             Ok(std::collections::BTreeMap::default())
         );
+    }
+
+    #[test]
+    fn claims_left_unbroken_are_named_as_claims_left_out_are() {
+        assert_eq!(
+            "firewall:answers/".parse(),
+            Ok(Unbroken("firewall:answers/".to_owned()))
+        );
+        for refused in ["firewall", "", "a: b"] {
+            assert!(refused.parse::<Unbroken>().is_err(), "{refused}");
+        }
+        let claims = "firewall:answers/office\tL4\tnetworks.name:4\n\
+                      firewall:answers/lab\tL4\tnetworks.name:9\n\
+                      time:nts/office\tL4\ttime:-\n";
+        let unbroken =
+            unbroken_claims(&[Unbroken("firewall:answers/".to_owned())], claims).expect("said");
+        assert_eq!(
+            unbroken.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["firewall:answers/lab", "firewall:answers/office"]
+        );
+        let said = unbroken_claims(&[Unbroken("ssh:".to_owned())], claims).expect_err("none");
+        assert!(said.starts_with("--unbroken ssh: says none"), "{said}");
     }
 }

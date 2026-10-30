@@ -33,7 +33,7 @@ use atomos_output::{Outcome, Output, Summary};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use self::disturbing::{Disturbance, Disturbed, Machines};
-pub(crate) use self::leaving::LeftOut;
+pub(crate) use self::leaving::{LeftOut, Unbroken};
 use self::report::{Answer, Broken, BrokenClaim, Claim};
 use crate::build::Afterwards;
 use crate::{Wanted, Where};
@@ -116,6 +116,9 @@ pub(crate) struct Asked<'a> {
     /// What is left out of what is done to the machine once every claim held
     /// (Q-187): nothing, unless told.
     pub(crate) left_out: &'a [LeftOut],
+    /// The claims answered and not broken in the breaking run (measurement
+    /// 0073): none, unless told.
+    pub(crate) unbroken: &'a [Unbroken],
     /// The devices' own files the prober stands on their networks as
     /// (Q-251).
     pub(crate) borrowed: &'a [Borrowed],
@@ -662,15 +665,12 @@ fn tested(
 ) -> Result<()> {
     let started = std::time::Instant::now();
     let display = display.to_owned();
-    can_be_tested(
-        &display,
-        carried,
-        (asked.breaking, asked.neighbours.is_empty()),
-    )?;
+    let alone = (asked.breaking, asked.neighbours.is_empty());
+    can_be_tested(&display, carried, alone)?;
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
     let disturbing = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
-    let (left, left_ids) = left_out(asked.left_out, carried, &display)?;
+    let ((left, left_ids), (unbroken, unbroken_ids)) = chosen(asked, carried, &display)?;
     let capture = capturing(carried, &left);
     // The copy of its vault the image opens instead of the operator's, made
     // before anything that takes minutes: its passphrase is asked for.
@@ -703,8 +703,10 @@ fn tested(
             logins: logins.as_deref(),
             provider: provided.as_ref(),
             left_out: (!left_ids.is_empty()).then_some(left_ids.as_str()),
+            unbroken: (!unbroken_ids.is_empty()).then_some(unbroken_ids.as_str()),
             ..Beside::default()
         },
+        unbroken: &unbroken,
         memory: asked.memory,
         disturbing: &disturbing,
         capture,
@@ -811,6 +813,19 @@ fn answered_here(
     Ok(BTreeMap::from([(WIRES.to_owned(), answer)]))
 }
 
+/// The claims the run leaves out and the ones it does not break, each as
+/// [`left_out`] answers.
+type Chosen = (BTreeMap<String, String>, String);
+
+/// What `asked` leaves out of what `carried` claims, and what it leaves
+/// unbroken (measurement 0073), each as [`left_out`] answers.
+fn chosen(asked: &Asked<'_>, carried: &Carried, display: &str) -> Result<(Chosen, Chosen)> {
+    let unbroken = leaving::unbroken_claims(asked.unbroken, &carried.claims)
+        .map_err(|why| anyhow!("{display}: {why}"))?;
+    let ids = lines_of(unbroken.keys());
+    Ok((left_out(asked.left_out, carried, display)?, (unbroken, ids)))
+}
+
 /// The claims `left_out` leaves out of what `carried` claims (Q-187), each
 /// by its id with the `--leave-out` that left it out -- which the report
 /// says -- and their ids, a line each, as both machines are handed them,
@@ -822,12 +837,17 @@ fn left_out(
 ) -> Result<(BTreeMap<String, String>, String)> {
     let left = leaving::left_claims(left_out, &carried.claims)
         .map_err(|why| anyhow!("{display}: {why}"))?;
-    let ids = left.keys().fold(String::new(), |mut ids, id| {
-        ids.push_str(id);
-        ids.push('\n');
-        ids
-    });
+    let ids = lines_of(left.keys());
     Ok((left, ids))
+}
+
+/// Ids, a line each, as a machine is handed them.
+fn lines_of<'a>(ids: impl Iterator<Item = &'a String>) -> String {
+    ids.fold(String::new(), |mut lines, id| {
+        lines.push_str(id);
+        lines.push('\n');
+        lines
+    })
 }
 
 /// The breaking run (Q-239): the image booted once more, each claim that held
@@ -838,7 +858,14 @@ fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()
     let at = run.join("broken");
     std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
     let said = boot.booted(&at, true, |image, prober, _| {
-        broken_by(output, (display, first), boot.carried, &at, image, prober)
+        broken_by(
+            output,
+            (display, first),
+            (boot.carried, boot.unbroken),
+            &at,
+            image,
+            prober,
+        )
     })?;
     let broken = report::every_broken(&said);
     output.summary(&broken_summary(display, &broken));
@@ -889,6 +916,8 @@ struct Beside<'a> {
     /// The claims the run leaves out, an id a line -- handed to both
     /// machines.
     left_out: Option<&'a str>,
+    /// The claims the breaking run does not break, an id a line.
+    unbroken: Option<&'a str>,
     /// The networks the image joins that another machine of the project
     /// runs, each with the image's name: handed to the prober.
     provided: Option<&'a str>,
@@ -1015,6 +1044,9 @@ struct Boot<'a> {
     neighbours: &'a [Neighbour],
     /// How the prober finds it where a neighbour runs a network.
     found: Found<'a>,
+    /// The claims answered and not broken in the breaking run, each with the
+    /// `--unbroken` that said it.
+    unbroken: &'a BTreeMap<String, String>,
 }
 
 /// The image's wires a switch joins, each by its index: its card's network
@@ -2114,7 +2146,7 @@ fn asked_once(output: &Output, prober: &mut qemu::Running, image_said: &str) -> 
 fn broken_by(
     output: &Output,
     (display, first): (&str, &str),
-    carried: &Carried,
+    (carried, unbroken): (&Carried, &BTreeMap<String, String>),
     run: &Path,
     image: &qemu::Machine<'_>,
     prober: Option<&qemu::Machine<'_>>,
@@ -2193,7 +2225,9 @@ fn broken_by(
         asked_from_the_networks = route.run(step, || {
             let mut lines = String::new();
             for (id, origin) in &asked {
-                let came = broken_from_a_network(&mut running, prober, id)?;
+                let came = unless_unbroken(unbroken, id, || {
+                    broken_from_a_network(&mut running, prober, id)
+                })?;
                 let line = report::broken_line(id, origin, &came);
                 if let Some(told) = broken_told(&line) {
                     output.outcome(told.outcome, &told.what, &told.why);
@@ -2271,6 +2305,21 @@ fn broken_from_a_network(
         (None, None) => Broken::Held("it held while it was broken".to_owned()),
         (Some(_), None) => Broken::Failed,
     })
+}
+
+/// What `broken` makes of claim `id`, unless the run leaves it unbroken:
+/// answered, and not broken again, where `unbroken` says so.
+fn unless_unbroken(
+    unbroken: &BTreeMap<String, String>,
+    id: &str,
+    broken: impl FnOnce() -> Result<Broken>,
+) -> Result<Broken> {
+    match unbroken.get(id) {
+        Some(selector) => Ok(Broken::None(format!(
+            "answered, and not broken in this run: --unbroken {selector}"
+        ))),
+        None => broken(),
+    }
 }
 
 /// How the image's daemon begins why a breaker would not run.
@@ -2788,6 +2837,7 @@ fn handed(
             .map(|provided| ("provider", provided.terms.clone())),
     )
     .chain(keys.left_out.map(|left| ("left-out", left.to_owned())))
+    .chain(keys.unbroken.map(|ids| ("unbroken", ids.to_owned())))
     .chain(keys.unasked.then(|| {
         (
             "unasked",

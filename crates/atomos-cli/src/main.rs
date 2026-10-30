@@ -610,6 +610,7 @@ fn build_and_test(
                 asking,
                 breaking: false,
                 left_out,
+                unbroken: &[],
                 // `build --test` borrows no device: its devices are the
                 // build's own and the test's.
                 borrowed: &[],
@@ -641,6 +642,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         report,
         breaking,
         leave_out,
+        unbroken,
         vault,
         keyring,
         dyndns,
@@ -662,6 +664,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         asking: &asking,
         breaking: *breaking,
         left_out: leave_out,
+        unbroken,
         borrowed: peer,
         building: Where {
             output: None,
@@ -904,6 +907,13 @@ struct TestArguments {
     /// Given again for each.
     #[arg(long = "leave-out", value_name = "WHAT")]
     leave_out: Vec<testing::LeftOut>,
+
+    /// Claims the breaking run answers and does not break -- one by its id,
+    /// or every claim whose id begins so where it ends in `:` or `/`
+    /// (`firewall:answers/`) -- for a run that leaves to another the proof
+    /// that they can fail. Given again for each; refused without `--break`.
+    #[arg(long = "unbroken", value_name = "CLAIMS", requires = "breaking")]
+    unbroken: Vec<testing::Unbroken>,
 
     /// For an image whose vault opens at boot: the vault it was built
     /// with, which the test opens a copy of under a passphrase of its own

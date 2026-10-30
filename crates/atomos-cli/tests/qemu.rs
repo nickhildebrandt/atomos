@@ -1908,7 +1908,14 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     let (said, passed) = atomos_test_told(
         &configuration,
         &at,
-        &["--yes", "--break", "--leave-out", "dns"],
+        &[
+            "--yes",
+            "--break",
+            "--leave-out",
+            "dns",
+            "--unbroken",
+            FIREWALL_ANSWERS,
+        ],
         &[PASSPHRASE],
     );
     assert!(passed, "the claims did not all hold:\n{said}");
@@ -2293,6 +2300,8 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
         &[
             "--yes",
             "--break",
+            "--unbroken",
+            FIREWALL_ANSWERS,
             "--leave-out",
             "cables",
             "--leave-out",
@@ -3351,12 +3360,18 @@ fn long_tier() -> bool {
     std::env::var_os("ATOMOS_TIER").is_some_and(|tier| tier == "long")
 }
 
-/// `arguments` without what they leave out.
+/// What every breaking test but the gateway's answers and does not break in
+/// a merge (measurement 0073): a scan of every port of a network, twice for
+/// each, which the gateway's test breaks on every network it has and the
+/// long tier on every machine.
+const FIREWALL_ANSWERS: &str = "firewall:answers/";
+
+/// `arguments` without what they leave out, or leave unbroken.
 fn leaving_nothing_out<'a>(arguments: &[&'a str]) -> Vec<&'a str> {
     let mut kept = Vec::new();
     let mut arguments = arguments.iter();
     while let Some(argument) = arguments.next() {
-        if *argument == "--leave-out" {
+        if *argument == "--leave-out" || *argument == "--unbroken" {
             arguments.next();
         } else {
             kept.push(*argument);
@@ -3742,7 +3757,11 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         let (said, passed) = atomos_test_told(
             &configuration,
             &at,
-            &[&["--yes", "--break"], disturbed].concat(),
+            &[
+                &["--yes", "--break", "--unbroken", FIREWALL_ANSWERS],
+                disturbed,
+            ]
+            .concat(),
             &[PASSPHRASE],
         );
         assert!(passed, "{unlock}: the claims did not all hold:\n{said}");
@@ -3947,7 +3966,14 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
     let (said, passed) = atomos_test_told(
         &configuration,
         &at,
-        &["--yes", "--break", "--leave-out", "disturbing"],
+        &[
+            "--yes",
+            "--break",
+            "--leave-out",
+            "disturbing",
+            "--unbroken",
+            FIREWALL_ANSWERS,
+        ],
         &[PASSPHRASE],
     );
     assert!(passed, "the claims did not all hold:\n{said}");
@@ -4074,7 +4100,14 @@ fn a_machine_runs_its_containers_from_the_images_its_build_baked() {
     let (said, passed) = atomos_test_told(
         &configuration,
         &at,
-        &["--yes", "--break", "--leave-out", "base:microcode/"],
+        &[
+            "--yes",
+            "--break",
+            "--leave-out",
+            "base:microcode/",
+            "--unbroken",
+            FIREWALL_ANSWERS,
+        ],
         &[PASSPHRASE],
     );
     assert!(passed, "the claims did not all hold:\n{said}");

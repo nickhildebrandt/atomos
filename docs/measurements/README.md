@@ -97,3 +97,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0070](0070-the-slowest-first-by-the-runs-that-passed.md) | The merge tier passed every test and went ten minutes past its hour: why did the stage that runs them four at a time take so much longer than its tests? |
 | [0071](0071-the-vault-at-128-mib.md) | Argon2 drops to 128 MiB for a vault made today (Q-245): what does a derivation cost now? |
 | [0072](0072-a-cache-of-fifty-gibibytes.md) | The cache's ceiling goes from eight gibibytes a store to fifty for all of it, its packages counted (Q-213): what does a walk of it cost, and trimming it? |
+| [0073](0073-where-a-breaking-boot-spends-its-time.md) | The merge tier at 3,477 s: does breaking every claim on every machine cost it, and where does a breaking boot's time go? |

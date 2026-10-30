@@ -66,10 +66,19 @@ fn every_command_a_claim_asks_names_a_program_the_machine_has() {
                 continue;
             };
             let program = argv.first().map_or("", String::as_str);
-            if known.contains(program) {
-                asked.insert(program.to_owned());
-            } else {
-                strangers.insert(format!("{} runs {program:?}, as {from} makes it", claim.id));
+            // And what `timeout` bounds, which is a program as much -- one of
+            // the claims' own, by its name; an operator's test runs its own
+            // by its path (Q-254).
+            let bounded = (program == "timeout")
+                .then(|| argv.get(2).map(String::as_str))
+                .flatten()
+                .filter(|bounded| !bounded.starts_with('/'));
+            for program in std::iter::once(program).chain(bounded) {
+                if known.contains(program) {
+                    asked.insert(program.to_owned());
+                } else {
+                    strangers.insert(format!("{} runs {program:?}, as {from} makes it", claim.id));
+                }
             }
             // A script is a script: `sh -c` and something for it to run.
             if program == "sh" {

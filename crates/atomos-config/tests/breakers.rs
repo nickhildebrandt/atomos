@@ -453,17 +453,20 @@ fn a_profile_is_taken_away_only_once_none_of_its_name_is_left() {
     else {
         panic!("a breaker of its own");
     };
-    // Gone as it is deleted: broken, once asked whether it is.
+    // Taken down, then gone as it is deleted: broken, once asked whether
+    // it is.
     let (asked, held, _) = broken_on(breaks, false);
     assert!(held, "{asked:?}");
     assert_eq!(
         asked,
         [
+            "--wait 15 connection down external",
             "connection delete external",
             "-g connection.id connection show external"
         ]
     );
-    // One of its name left for a minute: not broken, and what is left said.
+    // One of its name left for ten seconds: not broken, and what is left
+    // said -- inside the half minute the daemon gives a breaker.
     let (asked, held, said) = broken_on(breaks, true);
     assert!(!held);
     assert_eq!(
@@ -471,7 +474,7 @@ fn a_profile_is_taken_away_only_once_none_of_its_name_is_left() {
             .iter()
             .filter(|call| call.starts_with("-g connection.id"))
             .count(),
-        60
+        10
     );
     assert!(said.contains("external  0-1  ppp  external"), "{said}");
 }

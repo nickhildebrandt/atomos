@@ -658,14 +658,26 @@ fn asked_until(claim: &Claim, patience: Duration, enough: impl Fn(&Answer) -> bo
     }
 }
 
-/// The breaking run over `claims`, each beside whether it held: a line each,
-/// and a summary. True when no claim held while broken and every breaker
-/// mended what it broke.
-pub(crate) fn run_over(claims: &[Claim], held: &[bool], breakers: &str) -> bool {
+/// The breaking run over `claims`, each beside whether it held -- but the
+/// ones `unbroken` names, an id a line, answered and not broken here: a line
+/// each, and a summary. True when no claim held while broken and every
+/// breaker mended what it broke.
+pub(crate) fn run_over(
+    claims: &[Claim],
+    held: &[bool],
+    (breakers, unbroken): (&str, &str),
+) -> bool {
     let declared = declared(breakers);
+    // Answered, and not broken in this run, where it is told so: another
+    // run shows they can fail.
+    let unbroken: std::collections::BTreeSet<&str> = unbroken.lines().collect();
     let (mut failed, mut wrong, mut none) = (0usize, 0usize, 0usize);
     for (claim, _) in claims.iter().zip(held).filter(|(_, held)| **held) {
-        let came = broken(claim, declared.get(&claim.id), PATIENCE);
+        let came = if unbroken.contains(claim.id.as_str()) {
+            Broken::None("answered, and not broken in this run: --unbroken".to_owned())
+        } else {
+            broken(claim, declared.get(&claim.id), PATIENCE)
+        };
         match &came {
             Broken::Failed => failed += 1,
             Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
@@ -716,6 +728,31 @@ mod tests {
         let _ = std::fs::remove_dir_all(&at);
         std::fs::create_dir_all(&at).expect("a directory");
         at
+    }
+
+    #[test]
+    fn a_claim_left_unbroken_is_not_broken_and_said_so() {
+        // A breaker that breaks nothing and leaves a mark: run, the claim
+        // would hold while broken and the run fail. Told to leave it, the
+        // run does not run it.
+        let at = scratch("unbroken");
+        let path = at.join("hostname");
+        std::fs::write(&path, "gw\n").expect("written");
+        let marked = at.join("broke");
+        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
+        let breakers = format!("{}\tcommands\ttouch {}\ttrue\n", held.id, marked.display());
+        let claims = std::slice::from_ref(&held);
+        assert!(run_over(
+            claims,
+            &[true],
+            (&breakers, &format!("{}\n", held.id))
+        ));
+        assert!(!marked.exists(), "its breaker was not run");
+        assert!(
+            !run_over(claims, &[true], (&breakers, "")),
+            "and run, it would be"
+        );
+        assert!(marked.exists());
     }
 
     #[test]

@@ -897,22 +897,26 @@ fn modified(profile: &str, changes: &str) -> Breaker {
 /// raced the activation NetworkManager had begun -- two activations of one
 /// PPPoE session, the first torn down for the second, and both lost.
 ///
-/// Broken only once NetworkManager holds no profile of that name: on a
-/// loaded machine one stayed -- the session's interface, still up, given a
-/// profile of its name by NetworkManager -- so the claim held while broken,
-/// and the mend loaded a second of the same name, which every claim asking
-/// for it by name then read twice. What is left after a minute is said. And
-/// mended once NetworkManager answers, which it once did not, with any
-/// profile of that name that is not this one taken away first.
+/// Taken down first, then deleted, and broken only once NetworkManager holds
+/// no profile of that name: deleted while its session was up, on a loaded
+/// machine one stayed -- the session's interface, given a profile of its
+/// name by NetworkManager -- so the claim held while broken, and the mend
+/// loaded a second of the same name, which every claim asking for it by name
+/// then read twice. All of it inside the half minute the daemon gives a
+/// breaker, which a minute's wait outlasted and left the profile gone; what
+/// is left after ten seconds is said (measurement 0073). And mended once
+/// NetworkManager answers, which it once did not, with any profile of that
+/// name that is not this one taken away first.
 fn taken_away(profile: &str) -> Breaker {
     let file = quoted(&keyfile(profile));
     let name = quoted(profile);
     Breaker::Commands {
         breaks: format!(
-            "cp -p {file} {SAVED_PROFILE} && nmcli connection delete {name} && n=0 && while \
-             nmcli -g connection.id connection show {name} >/dev/null 2>&1; do n=$((n + 1)); if \
-             [ $n -ge 60 ]; then nmcli -f NAME,UUID,TYPE,DEVICE connection show; exit 1; fi; \
-             sleep 1; done"
+            "cp -p {file} {SAVED_PROFILE} && {{ nmcli --wait 15 connection down {name} \
+             >/dev/null 2>&1 || true; }} && nmcli connection delete {name} && n=0 && while nmcli \
+             -g connection.id connection show {name} >/dev/null 2>&1; do n=$((n + 1)); if [ $n \
+             -ge 10 ]; then nmcli -f NAME,UUID,TYPE,DEVICE connection show; exit 1; fi; sleep 1; \
+             done"
         ),
         mends: format!(
             "n=0 && until nmcli general status >/dev/null 2>&1; do n=$((n + 1)); test $n -lt 60 \

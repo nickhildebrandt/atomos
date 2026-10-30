@@ -41,9 +41,14 @@ pub(super) fn derive() -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("bus"),
             // The bus's own id, asked of the bus: a string, which nothing
-            // but an answer prints.
+            // but an answer prints. Within five seconds in all: busctl's own
+            // timeout is the call's, and a bus held still holds the call up
+            // before it is made -- the daemon's minute, every breaking run
+            // (measurement 0073).
             check: Check::CommandOutputContains {
                 argv: [
+                    "timeout",
+                    "5",
                     "busctl",
                     "--system",
                     "--timeout=3",

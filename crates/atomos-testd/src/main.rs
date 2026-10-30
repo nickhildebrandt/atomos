@@ -58,6 +58,10 @@ const CLAIMS: &str = "/usr/lib/atomos/expectations";
 /// systemd keeps here.
 const LEFT_OUT: &str = "/run/credentials/@system/atomos.left-out";
 
+/// The claims the breaking run answers and does not break, an id a line
+/// (measurement 0073).
+const UNBROKEN: &str = "/run/credentials/@system/atomos.unbroken";
+
 /// How long a machine is given to settle: a claim about what it does that
 /// fails is asked again, once a second, until this long after its round
 /// started. A machine that was just started is still arriving -- a lease on
@@ -139,8 +143,10 @@ fn main() -> ExitCode {
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it
     // has one, so that a prober can finish asking first.
     let breakers = std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default();
-    let broke =
-        !breaking::asked() || asked::present() || breaking::run_over(&claims, &held, &breakers);
+    let unbroken = std::fs::read_to_string(UNBROKEN).unwrap_or_default();
+    let broke = !breaking::asked()
+        || asked::present()
+        || breaking::run_over(&claims, &held, (&breakers, &unbroken));
 
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine
@@ -160,7 +166,7 @@ fn main() -> ExitCode {
             let _ = round(&claims, &[]);
         }
         asked::Command::Breaking if breaking::asked() => {
-            let _ = breaking::run_over(&claims, &held, &breakers);
+            let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken));
         }
         asked::Command::Break(id) => said(
             "broke",
