@@ -442,6 +442,40 @@ fn stores_under_one_ceiling_throw_away_what_has_gone_longest_unused_in_any() {
 }
 
 #[test]
+fn a_full_store_takes_nothing_that_is_not_one_of_its_entries() {
+    // A store opened on a folder that holds other things -- a mistyped
+    // path, a link somebody left -- throws away only its own entries: by
+    // their place, by their header, and never through a link.
+    let workspace = Workspace::new("not-ours");
+    let elsewhere = workspace.0.join("elsewhere");
+    fs::create_dir_all(elsewhere.join("ab")).expect("a folder of somebody's");
+    fs::write(elsewhere.join("ab/cdef"), vec![b'x'; 4_000]).expect("theirs, named like one");
+    let root = workspace.0.join("store");
+    fs::create_dir_all(root.join("notes")).expect("a folder in the store's");
+    fs::write(root.join("notes/old.txt"), vec![b'x'; 4_000]).expect("somebody's notes");
+    fs::write(root.join("README"), vec![b'x'; 4_000]).expect("a file at the top");
+    fs::create_dir_all(root.join("cd")).expect("a folder like the store's");
+    fs::write(root.join("cd/0123"), vec![b'x'; 4_000]).expect("named like an entry");
+    std::os::unix::fs::symlink(elsewhere.join("ab"), root.join("ab")).expect("a link");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    let store = Store::with_ceiling(&root, 2_000).expect("a small cache");
+    store.put(KEY, &vec![b'k'; 1_000]).expect("written");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    store.put(OTHER, &vec![b'o'; 1_000]).expect("written");
+    // Its own entries were over the ceiling: the oldest of them went, and
+    // nothing else.
+    assert!(!holds(&store, KEY) && holds(&store, OTHER));
+    for theirs in [
+        root.join("notes/old.txt"),
+        root.join("README"),
+        root.join("cd/0123"),
+        elsewhere.join("ab/cdef"),
+    ] {
+        assert!(theirs.exists(), "{} is not the store's", theirs.display());
+    }
+}
+
+#[test]
 fn a_store_that_was_full_makes_room_rather_than_fitting_just_under() {
     // Trimmed to just under its ceiling, the next entry put it over again,
     // and every entry written into a full cache walked all of it: it is

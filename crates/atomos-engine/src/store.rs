@@ -43,6 +43,20 @@ use crate::layer;
 /// How much a cache may keep where nothing says otherwise (Q-213).
 pub use atomos_cache::CEILING;
 
+/// What is at `place` where it is not a folder of user `me`'s, nor nothing
+/// yet -- in words, for the refusal.
+fn not_its_own(place: &std::path::Path, me: u32) -> Option<String> {
+    use std::os::unix::fs::MetadataExt as _;
+    match std::fs::symlink_metadata(place) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => Some(error.to_string()),
+        Ok(found) if found.file_type().is_symlink() => Some("a link".to_owned()),
+        Ok(found) if !found.is_dir() => Some("no folder".to_owned()),
+        Ok(found) if found.uid() != me => Some(format!("a folder of user {}'s", found.uid())),
+        Ok(_) => None,
+    }
+}
+
 /// How much a project's own cache may keep: twenty gibibytes (Q-213, the
 /// owner's twenty gigabytes, in the unit atomos writes every size in).
 pub const PROJECT_CEILING: u64 = 20 << 30;
@@ -200,14 +214,33 @@ impl Cache {
     /// `project`, the project's folder, at most [`PROJECT_CEILING`]: a
     /// project's builds weigh on its own disk, and go with it (Q-213).
     ///
+    /// **Only in a folder of the project's own**: the project is somebody's
+    /// repository, and `.atomos` or `.atomos/cache` committed as a link would
+    /// have the cache keep -- and, full, throw away -- wherever it points. A
+    /// link, a file, or another user's folder there is refused.
+    ///
     /// # Errors
     ///
-    /// As [`Self::at`], for the project's folder.
+    /// As [`Self::at`], for the project's folder; and
+    /// [`atomos_cache::Error::Unusable`] for one that is not the project's
+    /// own folder, saying what it is.
     pub fn with_project(
         self,
         project: impl Into<std::path::PathBuf>,
     ) -> Result<Self, atomos_cache::Error> {
-        let at = project.into().join(".atomos").join("cache");
+        let dot = project.into().join(".atomos");
+        let at = dot.join("cache");
+        for place in [&dot, &at] {
+            if let Some(wrong) = not_its_own(place, rustix::process::getuid().as_raw()) {
+                return Err(atomos_cache::Error::Unusable {
+                    path: place.display().to_string(),
+                    source: std::io::Error::other(format!(
+                        "it is {wrong}, and a project's cache is a folder of its own: take it \
+                         away, and the next build makes one"
+                    )),
+                });
+            }
+        }
         let ceiling = atomos_cache::Ceiling::new(PROJECT_CEILING);
         Ok(Self {
             project: Some(Store::within(at, &ceiling)?),
@@ -994,6 +1027,31 @@ mod tests {
         assert_eq!(fresh.runtime("bun", &digest), None);
         assert_eq!(Cache::none().keep_runtime("bun", &digest, &files), Ok(()));
         assert_eq!(Cache::none().runtime("bun", &digest), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_project_s_cache_is_a_folder_of_the_user_s_own_or_nothing_yet() {
+        use std::os::unix::fs::MetadataExt as _;
+        let root = std::env::temp_dir().join(format!("atomos-own-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("a folder");
+        let me = std::fs::metadata(&root).expect("there").uid();
+        assert_eq!(super::not_its_own(&root, me), None, "its own");
+        assert_eq!(
+            super::not_its_own(&root.join("none"), me),
+            None,
+            "nothing yet"
+        );
+        assert_eq!(
+            super::not_its_own(&root, me + 1),
+            Some(format!("a folder of user {me}'s"))
+        );
+        // Below a file: what the system says.
+        std::fs::write(root.join("file"), "x").expect("a file");
+        assert!(
+            super::not_its_own(&root.join("file/below"), me)
+                .is_some_and(|said| said.contains("Not a directory")),
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 

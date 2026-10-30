@@ -152,6 +152,42 @@ fn a_project_s_own_step_is_kept_with_the_project_and_only_there() {
         !restored(&cache.of(&other), &key(), &mut Rootfs::new()),
         "another step asks the build machine's"
     );
+    // A project whose `.atomos` or cache is a link, or no folder, has none:
+    // the cache would keep, and throw away, wherever it pointed.
+    for (name, made) in [
+        ("linked", "link"),
+        ("cache-linked", "cache link"),
+        ("filed", "file"),
+    ] {
+        let elsewhere = workspace.0.join(format!("{name}-elsewhere"));
+        fs::create_dir_all(&elsewhere).expect("somewhere else");
+        let project = workspace.0.join(name);
+        fs::create_dir_all(&project).expect("a project");
+        match made {
+            "link" => std::os::unix::fs::symlink(&elsewhere, project.join(".atomos")),
+            "cache link" => fs::create_dir_all(project.join(".atomos")).and_then(|()| {
+                std::os::unix::fs::symlink(&elsewhere, project.join(".atomos/cache"))
+            }),
+            _ => fs::write(project.join(".atomos"), "x"),
+        }
+        .expect("made");
+        let refused = on_base(&workspace)
+            .with_project(&project)
+            .expect_err("not a folder of its own");
+        let said = format!(
+            "{refused}: {}",
+            std::error::Error::source(&refused).expect("why")
+        );
+        assert!(said.contains("a folder of its own"), "{name}: {said}");
+        assert!(
+            said.contains(if made == "file" {
+                "no folder"
+            } else {
+                "a link"
+            }),
+            "{said}"
+        );
+    }
     // A build that keeps nothing keeps nothing with its project either.
     let none = Cache::none()
         .with_project(&project)

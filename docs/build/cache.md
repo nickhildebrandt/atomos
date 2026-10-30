@@ -226,7 +226,17 @@ work -- its source, its command -- and weighs on the project's disk rather than
 the build machine's; `atomos init` has `.gitignore` leave `.atomos/` out, and a
 build reads no dot folder of a source. Every other step, the runtimes the
 builds run on among them, is kept here. The folder is made by the first build
-that builds an app, and by no other.
+that builds an app, and by no other. A project is somebody's repository, so the folder
+has to be the project's own: `.atomos` or `.atomos/cache` committed as a link,
+as a file, or found to be another user's is refused, rather than keep -- and,
+full, throw away -- wherever it points.
+
+**What is thrown away is only ever an entry**: a file named in hexadecimal in
+a folder of two hexadecimal characters, beginning with the store's own header.
+Trimming follows no link and counts nothing else, so a store opened on a
+folder that holds anything but a store -- a mistyped `--cache` -- takes
+nothing of it; of Debian's packages, only the `.deb` files in
+`packages/archives` themselves.
 
 "Used" means **read as well as written**, so the entry every build wants stays
 and the one nothing has asked for since goes. Tidying happens after a write and

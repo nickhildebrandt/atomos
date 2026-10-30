@@ -757,3 +757,47 @@ c. **The app carries pnpm in its source**: nothing for atomos to fetch, and
 key atomos carries, a change that stops the build. Its use waits on Q-280
 all the same: `pnpm install` fetches the dependencies, and the build has no
 network until that is answered.
+
+## Q-282 — How an app on a socket is told its path, and who may reach it
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-30 |
+| **Area** | Q-208, Q-253, [`apps`](modules/apps.md), [`caddy`](modules/caddy.md), [the web-app research](web-apps/README.md) |
+| **Status** | open — an app listens on its port, as built; `listen: socket` waits on the answer |
+
+Q-208 lets an app that can listen on a Unix socket do so, "the socket in the
+app's runtime directory, which Caddy alone may reach", and Q-253's sketch
+writes it `listen: socket`. Two things are not decided.
+
+**Which variable the path is in.** The frameworks do not agree:
+SvelteKit's adapter-node reads `SOCKET_PATH`, Nuxt's Nitro
+`NITRO_UNIX_SOCKET`, and most read none and want systemd to hand them the
+socket (`LISTEN_FDS`, socket activation), which SvelteKit can and Nuxt
+cannot.
+
+**Who may reach it.** An app runs as a user systemd makes up, and creates its
+socket with its own permissions: a socket only Caddy may connect to needs a
+group they share, or the socket made by somebody else.
+
+a. **`listen: socket` with the variable named**, `listen: { socket:
+   SOCKET_PATH }`, and **systemd making the socket**: a `.socket` unit
+   owned by root, group `caddy`, mode `0660`, at
+   `/run/atomos-apps/<name>.sock`, handed to the app as socket activation
+   *and* its path in the variable named -- an app reading the variable opens
+   the path systemd already holds, so its own permissions never apply. Caddy
+   reaches it by its group; nothing else on the machine does.
+b. **`listen: socket` alone**, the path in both `SOCKET_PATH` and
+   `NITRO_UNIX_SOCKET`, the app making it in its runtime directory with
+   `UMask=0007` and Caddy given the app's group: one field, the two
+   frameworks the research found -- and Caddy a member of every socket
+   app's group, which a made-up user's group cannot have.
+c. **No socket for now**: every app on `127.0.0.1`, as built; a TCP port on
+   the loopback is reached by every process of the machine, which the
+   firewall does not stop.
+
+**My recommendation: a.** systemd holding the socket is the one way its
+owner and mode are atomos's rather than the app's, and naming the variable
+covers any framework without atomos keeping a list. It needs a test that
+boots a socket app behind Caddy, which the merge tier's hour has room for
+only once something else is paid for (followups, 2026-10-30).

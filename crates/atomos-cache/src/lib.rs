@@ -355,28 +355,40 @@ impl Store {
     /// cache that is too large, which is worth nobody's build failing over.
     fn tidy(&self) {
         let places = self.ceiling.places().clone();
-        let mut kept: Vec<(std::time::SystemTime, u64, PathBuf)> = Vec::new();
+        // What is weighed, and whether it is a store's entry, which is
+        // checked to be one before it goes.
+        let mut kept: Vec<(Weighed, bool)> = Vec::new();
         let mut total = 0u64;
         for place in &places {
-            let (held, entries) = match place {
+            let (held, entries, stored) = match place {
                 Place::Store(root) => {
                     abandoned(&root.join("staging"));
-                    entries_of(root)
+                    let (held, entries) = entries_of(root);
+                    (held, entries, true)
                 }
-                Place::Files { directory, ending } => files_of(directory, ending),
+                Place::Files { directory, ending } => {
+                    let (held, entries) = files_of(directory, ending);
+                    (held, entries, false)
+                }
             };
             total += held;
-            kept.extend(entries);
+            kept.extend(entries.into_iter().map(|entry| (entry, stored)));
         }
 
         let ceiling = self.ceiling.bytes();
         if total > ceiling {
             let room = ceiling - ceiling / 10;
             // Oldest first, and only as many as it takes.
-            kept.sort_by_key(|(used, _, _)| *used);
-            for (_, size, path) in kept {
+            kept.sort_by_key(|((used, _, _), _)| *used);
+            for ((_, size, path), stored) in kept {
                 if total <= room {
                     break;
+                }
+                // Named like an entry and not one: somebody else's, which
+                // neither goes nor counts.
+                if stored && !an_entry(&path) {
+                    total -= size;
+                    continue;
                 }
                 if std::fs::remove_file(&path).is_ok() {
                     total -= size;
@@ -426,31 +438,51 @@ impl Store {
 type Weighed = (std::time::SystemTime, u64, PathBuf);
 
 /// Every entry of the store at `root`, and how much they hold together:
+/// only what has an entry's place -- a file named in hexadecimal, in a
+/// folder of two hexadecimal characters, as [`Store::put`] writes it -- and
 /// never what is still being written, in its staging directory.
 ///
-/// Anything that cannot be looked at is not counted and not thrown away: this
-/// is housekeeping, and housekeeping that fails is not something a build
-/// should hear about.
+/// Nothing else is counted, and so nothing else is ever thrown away: a store
+/// opened on a folder that holds anything but a store, by a mistyped path or
+/// by a link somebody put there, takes nothing of it. A link is never
+/// followed -- what the system says of a child is the child's own -- and
+/// anything that cannot be looked at is not counted either: this is
+/// housekeeping, and housekeeping that fails is not something a build should
+/// hear about.
 fn entries_of(root: &Path) -> (u64, Vec<Weighed>) {
-    let staging = root.join("staging");
+    let hexadecimal = |path: &Path, length: Option<usize>| {
+        path.file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| {
+                length.is_none_or(|length| name.len() == length)
+                    && !name.is_empty()
+                    && name.bytes().all(|byte| byte.is_ascii_hexdigit())
+            })
+    };
     let mut kept = Vec::new();
     let mut total = 0u64;
-    let mut pending = vec![root.to_path_buf()];
-    while let Some(directory) = pending.pop() {
+    for (directory, metadata) in children(root) {
+        if !metadata.is_dir() || !hexadecimal(&directory, Some(2)) {
+            continue;
+        }
         for (path, metadata) in children(&directory) {
-            if metadata.is_dir() {
-                // Half-written entries are not entries, and a directory that
-                // is not part of the store is not its business.
-                if path != staging {
-                    pending.push(path);
-                }
-                continue;
+            if metadata.is_file() && hexadecimal(&path, None) {
+                total += metadata.len();
+                kept.push((used(&metadata), metadata.len(), path));
             }
-            total += metadata.len();
-            kept.push((used(&metadata), metadata.len(), path));
         }
     }
     (total, kept)
+}
+
+/// Whether the file at `path` is an entry of a store: it begins as one.
+/// Asked of what a store is about to throw away, so that a file of the
+/// right name and somebody else's is left where it is.
+fn an_entry(path: &Path) -> bool {
+    let mut magic = [0u8; MAGIC.len()];
+    std::fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut magic))
+        .is_ok_and(|()| &magic == MAGIC)
 }
 
 /// The files of `ending` directly in `directory`, and how much they hold:
