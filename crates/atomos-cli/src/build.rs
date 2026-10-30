@@ -261,6 +261,8 @@ fn ready(
         (made, handed)
     };
     let made = crate::pins::pinning(&read.config, place.home(), made, route)?;
+    // A build that is tested runs the apps' own tests too (Q-253).
+    let made = made.testing(matches!(wanted, Wanted::ATest(_)));
     if asked.settings.is_some() || !read.config.networks.is_empty() {
         let step = match asked.settings {
             Some(settings) => format!("Bind machine settings from {}", settings.display()),

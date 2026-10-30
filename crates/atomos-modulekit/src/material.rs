@@ -46,6 +46,9 @@ pub struct Generated {
     /// Whether anything produced this, which is not the same question as
     /// whether there is anything in it.
     produced: bool,
+    /// Whether the build is tested -- `build --test`, `atomos test` -- where
+    /// an app's own test runs too (Q-253).
+    tested: bool,
 }
 
 impl Generated {
@@ -69,6 +72,7 @@ impl Generated {
             halves: halves.into_iter().collect(),
             pins: BTreeMap::new(),
             produced: true,
+            tested: false,
         }
     }
 
@@ -90,6 +94,19 @@ impl Generated {
     #[must_use]
     pub fn produced(&self) -> bool {
         self.produced
+    }
+
+    /// This, for a build that is tested.
+    #[must_use]
+    pub fn testing(mut self) -> Self {
+        self.tested = true;
+        self
+    }
+
+    /// Whether the build is tested: an app's own test runs where it is.
+    #[must_use]
+    pub fn tested(&self) -> bool {
+        self.tested
     }
 
     /// One public half, by the name it is stored under.

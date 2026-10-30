@@ -117,6 +117,8 @@ pub struct Material {
     fresh: Vec<String>,
     /// The runtimes' releases the build is pinned to (Q-168), by name.
     pins: BTreeMap<String, atomos_modulekit::material::Pinned>,
+    /// Whether the build is tested, where an app's own test runs (Q-253).
+    tested: bool,
 }
 
 /// Private halves the operator already has, by name.
@@ -192,6 +194,7 @@ impl Material {
             pairs,
             fresh,
             pins: BTreeMap::new(),
+            tested: false,
         })
     }
 
@@ -206,15 +209,28 @@ impl Material {
         self
     }
 
+    /// This, for a build that is `tested` or not: the apps' own tests run in
+    /// one that is.
+    #[must_use]
+    pub fn testing(mut self, tested: bool) -> Self {
+        self.tested = tested;
+        self
+    }
+
     /// The halves a module may see.
     #[must_use]
     pub fn generated(&self) -> Generated {
-        Generated::of(
+        let generated = Generated::of(
             self.pairs
                 .iter()
                 .map(|(name, pair)| (name.clone(), pair.public.clone())),
         )
-        .pinning(self.pins.clone())
+        .pinning(self.pins.clone());
+        if self.tested {
+            generated.testing()
+        } else {
+            generated
+        }
     }
 
     /// Everything there is, by name.
@@ -709,5 +725,24 @@ mod tests {
         let mut again = private;
         clamped(&mut again);
         assert_eq!(private, again);
+    }
+
+    #[test]
+    fn what_a_module_sees_says_the_pins_and_whether_the_build_is_tested() {
+        let pin = atomos_modulekit::material::Pinned {
+            version: "1.4.4".to_owned(),
+            digest: "b".repeat(64),
+        };
+        let material = super::Material::default().pinning([("bun".to_owned(), pin.clone())]);
+        assert!(!material.generated().tested());
+        let tested = material.testing(true).generated();
+        assert!(tested.tested());
+        assert_eq!(tested.pinned("bun"), Some(&pin));
+        assert!(
+            !super::Material::default()
+                .testing(false)
+                .generated()
+                .tested()
+        );
     }
 }

@@ -70,7 +70,8 @@ account (Q-232).
    preset is the fields it sets, written out on the app's page, and a field
    an app writes beside it wins. The app's test command runs in its
    environment when a build is tested (`build --test`, `atomos test`), never
-   otherwise.
+   otherwise. *Built for `web`*, and the test; `rust` waits with its
+   toolchain.
 7. **Caches** (Q-213): the global one -- downloads by digest, the
    environments and the steps' results -- under a ceiling of 50 GB,
    `ATOMOS_CACHE_SIZE` or `--cache-size` raising or lowering it; per project,

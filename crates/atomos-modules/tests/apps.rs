@@ -743,3 +743,96 @@ fn a_web_app_on_node_has_what_its_program_needs_installed_and_handed_to_its_buil
     );
     let _ = std::fs::remove_dir_all(&at);
 }
+
+/// What a test hands the module for a build, keeping the test it was
+/// handed with each.
+#[derive(Default)]
+struct Seen(std::sync::Mutex<Vec<Option<String>>>);
+impl atomos_modulekit::builds::Builds for Seen {
+    fn runtime(
+        &self,
+        _: &str,
+        _: &atomos_modulekit::material::Pinned,
+    ) -> Result<Vec<(String, Entry)>, String> {
+        Ok(bun())
+    }
+
+    fn built(
+        &self,
+        request: &atomos_modulekit::builds::Request<'_>,
+    ) -> Result<Vec<(String, Entry)>, String> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(request.test.map(str::to_owned));
+        Ok(vec![("index.js".to_owned(), Entry::file("x", 0o644))])
+    }
+}
+
+#[test]
+fn a_web_app_s_own_test_is_run_only_where_the_build_is_tested() {
+    use atomos_modulekit::material::{Generated, Pinned};
+
+    let at = shop_beside("tested");
+    let sources = atomos_modulekit::Sources::new(&at);
+    let config = atomos_config::parse(
+        "gw.yaml",
+        &SHOP.replace(
+            "    isolated: false\n",
+            "    test: bun test\n    isolated: false\n",
+        ),
+    )
+    .expect("it parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let built = |generated: Generated| {
+        let generated = generated.pinning([(
+            "bun".to_owned(),
+            Pinned {
+                version: "1.4.4".to_owned(),
+                digest: "b".repeat(64),
+            },
+        )]);
+        let aux = atomos_engine::plan::gather(&config, &registry, &sources, &generated)
+            .expect("gathered");
+        let plan = atomos_engine::plan::derive(&config, &registry, &aux).expect("a plan");
+        plan.steps
+            .iter()
+            .map(|planned| planned.step.clone())
+            .find(|step| step.inputs.contains_key("build"))
+            .expect("its build")
+    };
+    // Tested: the test is in the step, and said; another step than the
+    // build's that is not.
+    let tested = built(Generated::of([]).testing());
+    assert_eq!(tested.summary, "Build and test app: shop on bun");
+    assert_eq!(
+        tested.inputs.get("test").map(String::as_str),
+        Some("bun test")
+    );
+    let shipped = built(Generated::of([]));
+    assert_eq!(shipped.summary, "Build app: shop on bun");
+    assert!(!shipped.inputs.contains_key("test"));
+    // And the module hands the build the test it was given.
+    let seen = Seen::default();
+    for step in [&tested, &shipped] {
+        let mut image = base::image();
+        atomos_modulekit::Module::run(
+            &atomos_modules::apps::Apps,
+            step,
+            &mut atomos_modulekit::Build {
+                image: &mut image,
+                sources: &sources,
+                sandbox: &base::Nothing,
+                written: &atomos_modulekit::Written::default(),
+                images: &atomos_modulekit::images::NoImages,
+                builds: &seen,
+            },
+        )
+        .expect("it runs");
+    }
+    assert_eq!(
+        *seen.0.lock().expect("kept"),
+        [Some("bun test".to_owned()), None]
+    );
+    let _ = std::fs::remove_dir_all(&at);
+}

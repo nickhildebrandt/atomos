@@ -453,6 +453,7 @@ fn builds_an_app(work: &Path) {
         runtime: ("bun", &pin),
         source: &source,
         command,
+        test: None,
         artifact,
         given: &given,
     };
@@ -510,8 +511,48 @@ fn builds_an_app(work: &Path) {
         .built(&request("true", "dist"))
         .expect_err("nothing left");
     assert!(missing.contains("left no dist"), "{missing}");
+    tested_after_the_build(&building, &pin);
     // And a runtime atomos does not fetch is none.
     assert!(building.runtime("deno", &pin).is_err());
+}
+
+/// An app's test, where the build is tested (Q-253): run after the build,
+/// on what it left, without what it writes reaching the artifact; one that
+/// fails is the build's failure, saying it was the test.
+fn tested_after_the_build(
+    building: &atomos_engine::builds::Building<'_>,
+    pin: &atomos_modulekit::material::Pinned,
+) {
+    use atomos_modulekit::builds::{Builds as _, Request};
+
+    let (source, given) = (app_source(), libatomic());
+    let tested = |test: &'static str| {
+        building.built(&Request {
+            runtime: ("bun", pin),
+            source: &source,
+            command: "mkdir dist && echo built > dist/app.js",
+            test: Some(test),
+            artifact: "dist",
+            given: &given,
+        })
+    };
+    let passed =
+        tested("grep -q built dist/app.js && echo tested > dist/app.js && touch dist/more")
+            .expect("tested");
+    assert_eq!(
+        passed
+            .iter()
+            .map(|(path, _)| path.as_str())
+            .collect::<Vec<_>>(),
+        ["app.js"]
+    );
+    let Content::File(contents) = &passed[0].1.content else {
+        panic!("a file");
+    };
+    assert_eq!(contents, b"built\n", "the artifact as the build left it");
+    let failed = tested("echo two tests failed; exit 1").expect_err("failed");
+    assert!(failed.starts_with("the test: "), "{failed}");
+    assert!(failed.contains("two tests failed"), "{failed}");
 }
 
 /// The source [`builds_an_app`] builds: a file, and a folder with one in it.

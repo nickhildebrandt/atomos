@@ -11,8 +11,10 @@
 //! packages it is installed with -- and the source copied to `/src`. The build command runs there through a
 //! shell (Q-252), in a sandbox of its own beside the build's -- a sandbox
 //! knows which tree it last ran on -- with no network until Q-280 says how
-//! it reaches one. **Only the artifact leaves**: the file or the folder the
-//! app names, under `/src`. The environment is thrown away.
+//! it reaches one. Where the build is tested, the app's test command runs
+//! there next, on what the build left (Q-253). **Only the artifact leaves**:
+//! the file or the folder the app names, under `/src`, as the build left it.
+//! The environment is thrown away.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -181,26 +183,35 @@ impl Builds for Building<'_> {
         // The command, said under the step; what it says, in the log as it
         // says it, and its last lines again where it fails (Q-252).
         tracing::info!("building on {runtime} {}: {}", pin.version, request.command);
-        let command = vec![
-            "/bin/sh".to_owned(),
-            "-c".to_owned(),
-            format!("cd {SOURCE} || exit 1\n{}", request.command),
-        ];
-        {
-            let mut sandbox = self
-                .sandbox
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if sandbox.is_none() {
-                *sandbox = Some(self.beside.sibling().map_err(|refusal| refusal.0)?);
-            }
-            let sandbox = sandbox.as_ref().ok_or("no sandbox to build in")?;
-            sandbox
-                .run(&mut tree, &[command], &environment)
-                .map_err(|refusal| format!("the build: {}", refusal.0))?;
+        let mut sandbox = self
+            .sandbox
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if sandbox.is_none() {
+            *sandbox = Some(self.beside.sibling().map_err(|refusal| refusal.0)?);
         }
-        artifact(&tree, request.artifact)
+        let sandbox = sandbox.as_ref().ok_or("no sandbox to build in")?;
+        sandbox
+            .run(&mut tree, &[shell(request.command)], &environment)
+            .map_err(|refusal| format!("the build: {}", refusal.0))?;
+        let made = artifact(&tree, request.artifact)?;
+        if let Some(test) = request.test {
+            tracing::info!("testing on {runtime} {}: {test}", pin.version);
+            sandbox
+                .run(&mut tree, &[shell(test)], &environment)
+                .map_err(|refusal| format!("the test: {}", refusal.0))?;
+        }
+        Ok(made)
     }
+}
+
+/// `command`, run by a shell in the source's copy.
+fn shell(command: &str) -> Vec<String> {
+    vec![
+        "/bin/sh".to_owned(),
+        "-c".to_owned(),
+        format!("cd {SOURCE} || exit 1\n{command}"),
+    ]
 }
 
 /// What the build left at `artifact`, under the source: a file by its own

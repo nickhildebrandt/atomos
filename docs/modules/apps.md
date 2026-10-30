@@ -39,6 +39,7 @@ does not speak HTTP -- a database, a message broker -- says
 | `apps[].preset` | `web` | none | no | An app atomos builds (Q-166, Q-253): `web`, built on its runtime and run by it from `start`, always a site. Needs `source`, `runtime`, `build`, `artifact`, `start` and `port` |
 | `apps[].source.path` | a folder beside the configuration | — | with a `preset` | Where it is built from: its working folder as it is (Q-211), `.` for the configuration's own; no `..`, nothing absolute. Its dot files -- `.git`, `.env` -- and the project's vault, keys and lock file are never handed to the build |
 | `apps[].build` | text | — | with a `preset` | What a shell runs in a copy of the source, in the build environment, in the sandbox (Q-252): `bun build index.ts --outdir dist --target bun`. No network yet (Q-280) |
+| `apps[].test` | text | — | with a `preset` | The app's own test (Q-253): what a shell runs in the build environment after `build`, on what it left -- `bun test` -- where the build is tested, `build --test` or `atomos test`, and never otherwise. Its failure is the build's, saying it was the test; what it writes is not the artifact's |
 | `apps[].artifact` | a path under the source | — | with a `preset` | What the build leaves that the image takes: a file or a folder, under `/usr/lib/atomos/apps/<name>/`. Nothing else of the build reaches the image |
 | `apps[].start` | a path under the artifact | — | with `preset: web` | The file the runtime starts |
 | `apps[].isolated` | boolean | **none** | yes | Whether it is cut off from the network and from anywhere to write. No default, on purpose: a service that reaches the network because nobody said otherwise is a service nobody decided about |
@@ -69,7 +70,10 @@ How the fields become the unit:
 | — | `Type=simple`, `Restart=on-failure`, `WantedBy=multi-user.target`, and the baseline below |
 
 An app atomos builds is one step more, before its unit (Q-253): **Build app:
-`<name>` on `bun`** (or `node`). Its runtime's release is the one the project's lock file,
+`<name>` on `bun`** (or `node`) -- **Build and test app** where the build is
+tested and the app has a `test`, which runs next, in the same environment:
+another step, as a build that did not run its test is not one that did. Its
+runtime's release is the one the project's lock file,
 `atomos.project.lock`, pins -- written by the first build that needs it, from
 the release its project calls newest, and fetched by atomos and checked
 against its project's key ([decision 0043](../decisions/0043-runtime-signing-keys.md));
@@ -93,8 +97,7 @@ with `MemoryDenyWriteExecute` lifted for the runtime's engine. An app on
 Node whose `build` runs no pnpm warns
 ([`node-without-pnpm`](../warnings/node-without-pnpm.md), Q-220); how pnpm
 comes to the environment is Q-281. Not yet: the
-app's `test` command, a git source, Rust, and keeping a build's whole output
-in its record.
+git source, Rust, and keeping a build's whole output in its record.
 
 `proxied` and `reachable_from` are not in the unit at all: the firewall
 opens a port, Caddy serves a site, and the unit says nothing about either. So
@@ -235,8 +238,12 @@ beside it, and its unit starting Bun with the file it names; planned without a
 pin only where nothing was produced. One on Node
 (`a_web_app_on_node_has_what_its_program_needs_installed_and_handed_to_its_build`)
 installs `libatomic1` and hands its build the library and its link as dpkg
-lists them. The engine's sandbox test builds an app in a real sandbox with a
-runtime the cache holds and a library it is given; its network test fetches
+lists them. Its own test
+(`a_web_app_s_own_test_is_run_only_where_the_build_is_tested`) is in the
+build's step and handed to the build only where the build is tested. The engine's sandbox test builds an app in a real sandbox with a
+runtime the cache holds and a library it is given, and its test after it --
+on what the build left, which the test's writes do not change, a failing one
+the build's failure; its network test fetches
 Bun's and Node's newest releases, held to their keys, kept by the cache as
 they were fetched, and has Bun bundle a small server, on the base image a
 build stands on; and the apt network test builds an app on Node as the step

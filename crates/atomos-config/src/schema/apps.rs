@@ -86,6 +86,12 @@ pub struct App {
     #[serde(default)]
     pub build: Option<Spanned<String>>,
 
+    /// How it is tested (Q-253): through a shell, in its build environment,
+    /// after the build, on what it left -- where the build is tested,
+    /// `build --test` or `atomos test`, and never otherwise.
+    #[serde(default)]
+    pub test: Option<Spanned<String>>,
+
     /// What the build leaves that the image takes (Q-167): a file or a
     /// folder, under the source. Nothing else of the build reaches the image.
     #[serde(default)]
@@ -390,7 +396,14 @@ pub(super) fn validate(path: &str, services: &[App]) -> Result<(), ConfigError> 
             validate_within(path, start, "apps.start", false)?;
         }
         if let Some(build) = &service.build {
-            validate_build(path, build)?;
+            validate_command(
+                path,
+                build,
+                ("apps.build", "build", "bun install && bun run build"),
+            )?;
+        }
+        if let Some(test) = &service.test {
+            validate_command(path, test, ("apps.test", "test", "bun test"))?;
         }
         let databases: Vec<Spanned<String>> = service
             .databases
@@ -472,7 +485,13 @@ fn validate_within(
 
 /// A build command: what a shell runs, lines and all, and no other control
 /// character.
-fn validate_build(path: &str, build: &Spanned<String>) -> Result<(), ConfigError> {
+/// A command a shell runs in the build environment: `field`, what it does,
+/// and an example of one.
+fn validate_command(
+    path: &str,
+    build: &Spanned<String>,
+    (field, does, example): (&str, &str, &str),
+) -> Result<(), ConfigError> {
     let value = build.value.as_str();
     if !value.trim().is_empty()
         && !value
@@ -484,13 +503,13 @@ fn validate_build(path: &str, build: &Spanned<String>) -> Result<(), ConfigError
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(build),
-        field: "apps.build".to_owned(),
+        field: field.to_owned(),
         problem: if value.trim().is_empty() {
             "empty".to_owned()
         } else {
             "a control character in it".to_owned()
         },
-        expected: "what a shell runs to build the app: `bun install && bun run build`".to_owned(),
+        expected: format!("what a shell runs to {does} the app: `{example}`"),
         found: format!("{value:?}"),
         remedy: "write the commands as a shell would read them".to_owned(),
     }

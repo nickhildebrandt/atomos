@@ -95,4 +95,5 @@ written down where the check can see it.
 | --- | --- |
 | `firewall.routes.to` | `firewall:routes/<from>-><to>`, which tests that traffic from one network reaches the other. It is a claim about the pair, and it names `firewall.routes.from` — the first line of the entry — as its origin. The narrowing claims on the same entry (`ports`, `only`, `rate`) approach the service on the `to` side, so a wrong destination fails those too. |
 | `apps.source` | A container, not a setting: `path` is its one field. |
+| `apps.test` | Build-time alone, and only where the build is tested: an app's own test command, run in its build environment after the build (Q-253). A test that failed is a build that failed, so no image of it exists to be asked; one that passed left nothing on the machine. |
 | `apps.source.path` | Build-time alone: where an app's build reads its source from, beside the configuration. What came of it is in the image and claimed there -- the artifact the build left (`apps:built`, `apps:artifact`, `apps:starts`); a source that changed is a step that runs again, as its contents are in the step's key. |

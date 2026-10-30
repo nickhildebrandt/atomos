@@ -4480,6 +4480,8 @@ fn a_web_app_is_built_from_what_it_writes_and_needs_no_command() {
         "{}",
         c.remedy
     );
+    // With a test of its own.
+    accepts(&web_app("    test: bun test\n", ""));
     // A web app is a site.
     let c = expect_contradiction(&web_app("    proxied: false\n", ""));
     assert_eq!(c.primary.field, "apps.proxied");
@@ -4491,6 +4493,12 @@ fn what_only_a_build_has_needs_a_preset_and_an_app_needs_something_to_run() {
     let c = expect_contradiction(&web_app("    command: [/usr/bin/shop]\n", "preset:"));
     assert_eq!(c.primary.field, "apps.source");
     assert!(c.remedy.contains("`preset: web`"), "{}", c.remedy);
+    // A test, too, is a build's.
+    let c = expect_contradiction(&site(SITED).replace(
+        "    command: [/usr/bin/thing]\n",
+        "    command: [/usr/bin/thing]\n    test: make check\n",
+    ));
+    assert_eq!(c.primary.field, "apps.test");
     // Neither a command nor a preset.
     let c = expect_contradiction(&site(SITED).replace("    command: [/usr/bin/thing]\n", ""));
     assert_eq!(c.primary.field, "apps.name");
@@ -4549,6 +4557,14 @@ fn a_build_s_paths_stay_within_its_source() {
         let invalid = expect_invalid(&web_app("", "").replace(from, to));
         assert_eq!(invalid.field, field, "{to}");
     }
+    // A test is a command as a build is.
+    let invalid = expect_invalid(&web_app("    test: \"\"\n", ""));
+    assert_eq!(invalid.field, "apps.test");
+    assert!(
+        invalid.expected.contains("to test the app"),
+        "{}",
+        invalid.expected
+    );
     // An app read without the check step, with nothing that says what it
     // runs, runs nothing -- which the check step refuses.
     let app: atomos_config::schema::App =

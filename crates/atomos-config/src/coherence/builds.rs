@@ -49,6 +49,7 @@ fn only_a_preset_is_built(path: &str, app: &App) -> Result<(), ConfigError> {
     let written = [
         ("apps.source", app.source.as_ref().map(location)),
         ("apps.build", app.build.as_ref().map(location)),
+        ("apps.test", app.test.as_ref().map(location)),
         ("apps.artifact", app.artifact.as_ref().map(location)),
         ("apps.start", app.start.as_ref().map(location)),
     ];

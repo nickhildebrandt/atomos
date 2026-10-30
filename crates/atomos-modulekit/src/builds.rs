@@ -26,6 +26,9 @@ pub struct Request<'a> {
     pub source: &'a [(String, Source)],
     /// How it is built: what a shell runs in the source's copy.
     pub command: &'a str,
+    /// How it is tested, where the build is: what a shell runs there after
+    /// the build, on what it left. Its failure is the build's.
+    pub test: Option<&'a str>,
     /// What the build leaves that is taken: a file or a folder, under the
     /// source.
     pub artifact: &'a str,

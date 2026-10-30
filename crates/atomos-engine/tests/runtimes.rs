@@ -189,6 +189,7 @@ mod network {
                 runtime: ("bun", pin),
                 source: &source,
                 command: "bun build index.ts --outdir dist --target bun",
+                test: None,
                 artifact: "dist",
                 given: &[],
             })

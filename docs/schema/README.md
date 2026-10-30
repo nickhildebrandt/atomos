@@ -608,7 +608,9 @@ the source, in an environment of the build's base image with the runtime in
 it, in the sandbox (Q-252) -- with no network yet, which Q-280 asks how it
 reaches. `artifact` is the file or folder the build leaves that the image takes,
 under `/usr/lib/atomos/apps/<name>/`, root's; `start` the file under it the
-runtime starts. `runtime: bun` is Bun and `runtime: node` Node, which atomos
+runtime starts. `test`, where written, is the app's own test, run there after
+the build where the build is tested -- `build --test`, `atomos test` -- and
+never otherwise. `runtime: bun` is Bun and `runtime: node` Node, which atomos
 fetches from its project, checks against its project's keys and pins in the
 project's lock file, `atomos.project.lock`
 ([decision 0043](../decisions/0043-runtime-signing-keys.md)), and places

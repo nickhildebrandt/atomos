@@ -299,6 +299,12 @@ fn build_step(
         .with("runtime", word)
         .with("source", &source.value.path.value)
         .reading(Need::tree(&source.value.path.value, false));
+    // Its own test, where the build is tested (Q-253): another step then, as
+    // a build that did not run it is not one that did.
+    if let Some(test) = app.test.as_ref().filter(|_| generated.tested()) {
+        step = step.with("test", &test.value);
+        step.summary = format!("Build and test app: {name} on {word}");
+    }
     let packages = packages_of(word);
     if !packages.is_empty() {
         step = crate::apt::installing(step, packages.iter().copied());
@@ -383,6 +389,7 @@ fn built(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             runtime: (runtime, &pin),
             source: &files,
             command,
+            test: step.inputs.get("test").map(String::as_str),
             artifact,
             given: &given,
         })
