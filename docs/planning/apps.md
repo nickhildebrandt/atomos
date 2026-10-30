@@ -76,7 +76,9 @@ account (Q-232).
    environments and the steps' results -- under a ceiling of 50 GB,
    `ATOMOS_CACHE_SIZE` or `--cache-size` raising or lowering it; per project,
    the apps' builds in `.atomos/` beside the configuration, 20 GB; the least
-   recently used goes first, measured.
+   recently used goes first, measured. *Built for the global one* -- 50GiB,
+   the packages counted with the steps and the blobs; the per-project one
+   waits.
 8. **The claims**: each app running and confined, under its ceiling;
    answering where it listens, and reached through Caddy where it is a site;
    its artifact in place with the owner and modes atomos set; its runtime the

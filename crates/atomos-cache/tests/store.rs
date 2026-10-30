@@ -10,7 +10,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use atomos_cache::{Error, Store};
+use atomos_cache::{Ceiling, Error, Store};
 
 /// A key the store accepts: hexadecimal, and long enough to split.
 const KEY: &str = "cb16c6423edf29077462d490c231880887a7fcc5e0bfe62d7575d11d98af744e";
@@ -385,6 +385,60 @@ fn a_store_that_is_full_throws_away_what_has_gone_longest_unused() {
     assert_eq!(store.get(keys[0]).expect("readable"), None);
     assert!(holds(&store, keys[1]));
     assert!(holds(&store, keys[2]));
+}
+
+#[test]
+fn stores_under_one_ceiling_throw_away_what_has_gone_longest_unused_in_any() {
+    // Q-213: one number for all of a build machine's cache. Two stores and a
+    // directory of packages under it: what goes first is the oldest of all,
+    // in whichever it is -- and in the directory, only what counts.
+    let workspace = Workspace::new("shared");
+    let packages = workspace.0.join("packages");
+    fs::create_dir_all(packages.join("partial")).expect("a directory of packages");
+    let ceiling = Ceiling::new(3_500).counting(&packages, ".deb");
+    assert_eq!(ceiling.bytes(), 3_500);
+    let steps = Store::within(workspace.0.join("steps"), &ceiling).expect("a store");
+    let blobs = Store::within(workspace.0.join("blobs"), &ceiling).expect("another");
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(20));
+    // Oldest first: a package, an entry of each store. Beside the package,
+    // what is not one: a file being written, a lock, a partial download.
+    fs::write(packages.join("old_1.0_amd64.deb"), vec![b'p'; 1_000]).expect("a package");
+    for (name, size) in [(".fresh.deb.atomos", 5_000), ("lock", 5_000)] {
+        fs::write(packages.join(name), vec![b'x'; size]).expect("not a package");
+    }
+    fs::write(packages.join("partial/half.deb"), vec![b'x'; 5_000]).expect("partial");
+    pause();
+    steps.put(KEY, &vec![b's'; 1_000]).expect("written");
+    pause();
+    blobs.put(OTHER, &vec![b'b'; 1_000]).expect("written");
+    pause();
+    // Over the ceiling: the package goes, which was the oldest, and the rest
+    // fits.
+    steps
+        .put(
+            "aa16c6423edf29077462d490c231880887a7fcc5e0bfe62d7575d11d98af744e",
+            &vec![b's'; 1_000],
+        )
+        .expect("written");
+    assert!(
+        !packages.join("old_1.0_amd64.deb").exists(),
+        "the oldest of all"
+    );
+    assert!(holds(&steps, KEY) && holds(&blobs, OTHER));
+    for untouched in [".fresh.deb.atomos", "lock", "partial/half.deb"] {
+        assert!(
+            packages.join(untouched).exists(),
+            "{untouched} is not a package"
+        );
+    }
+    // A place counted twice is counted once.
+    let again = ceiling.clone().counting(&packages, ".deb");
+    let _ = Store::within(workspace.0.join("steps"), &again).expect("the same store");
+    blobs.put(&"b".repeat(64), &[b'b'; 10]).expect("written");
+    assert!(
+        holds(&steps, KEY),
+        "nothing thrown away for being counted twice"
+    );
 }
 
 #[test]

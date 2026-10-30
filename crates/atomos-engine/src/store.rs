@@ -40,6 +40,9 @@ use openssl::sha::Sha256;
 use crate::keys::{self, Key};
 use crate::layer;
 
+/// How much a cache may keep where nothing says otherwise (Q-213).
+pub use atomos_cache::CEILING;
+
 /// Where a build looks first and leaves its results.
 ///
 /// Two stores, in two directories, because they hold two kinds of thing and
@@ -126,10 +129,27 @@ impl Cache {
     /// silently caches nothing looks exactly like one that is slow for a
     /// reason nobody can see.
     pub fn at(root: impl Into<std::path::PathBuf>) -> Result<Self, atomos_cache::Error> {
+        Self::within(root, atomos_cache::CEILING)
+    }
+
+    /// The same, keeping at most `ceiling` bytes (Q-213): the steps' results,
+    /// the blobs, and Debian's packages the sandbox keeps beside them in
+    /// `packages/archives` -- one number for the lot, what has gone longest
+    /// unused in any of them going first.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::at`].
+    pub fn within(
+        root: impl Into<std::path::PathBuf>,
+        ceiling: u64,
+    ) -> Result<Self, atomos_cache::Error> {
         let root = root.into();
+        let ceiling = atomos_cache::Ceiling::new(ceiling)
+            .counting(root.join("packages").join("archives"), ".deb");
         Ok(Self {
-            steps: Some(Store::open(root.join("steps"))?),
-            blobs: Some(Store::open(root.join("blobs"))?),
+            steps: Some(Store::within(root.join("steps"), &ceiling)?),
+            blobs: Some(Store::within(root.join("blobs"), &ceiling)?),
             base: None,
             beyond: Beyond::Nothing,
             serves: true,
@@ -146,9 +166,21 @@ impl Cache {
     ///
     /// As [`Self::at`].
     pub fn fresh(root: impl Into<std::path::PathBuf>) -> Result<Self, atomos_cache::Error> {
+        Self::fresh_within(root, atomos_cache::CEILING)
+    }
+
+    /// [`Self::fresh`], keeping at most `ceiling` bytes, as [`Self::within`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::at`].
+    pub fn fresh_within(
+        root: impl Into<std::path::PathBuf>,
+        ceiling: u64,
+    ) -> Result<Self, atomos_cache::Error> {
         Ok(Self {
             serves: false,
-            ..Self::at(root)?
+            ..Self::within(root, ceiling)?
         })
     }
 
@@ -917,6 +949,36 @@ mod tests {
         assert_eq!(fresh.runtime("bun", &digest), None);
         assert_eq!(Cache::none().keep_runtime("bun", &digest, &files), Ok(()));
         assert_eq!(Cache::none().runtime("bun", &digest), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_cache_keeps_its_packages_under_the_one_ceiling_it_keeps_the_rest_under() {
+        // Q-213: Debian's packages beside the steps are the cache's too --
+        // the oldest of them goes when a result is kept in a full cache, and
+        // what is not a package stays.
+        let root = std::env::temp_dir().join(format!("atomos-ceiling-{}", std::process::id()));
+        let archives = root.join("packages").join("archives");
+        std::fs::create_dir_all(&archives).expect("the packages' folder");
+        std::fs::write(archives.join("old_1_amd64.deb"), vec![0u8; 4_000]).expect("a package");
+        std::fs::write(archives.join("lock"), vec![0u8; 4_000]).expect("apt's lock");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        let cache = Cache::within(&root, 4_000).expect("a small cache");
+        let files = [(
+            "bin/bun".to_owned(),
+            atomos_modulekit::rootfs::Entry::file(vec![1u8; 500], 0o755),
+        )];
+        cache
+            .keep_runtime("bun", &"d".repeat(64), &files)
+            .expect("kept");
+        assert!(!archives.join("old_1_amd64.deb").exists(), "the oldest");
+        assert!(archives.join("lock").exists(), "no package");
+        assert!(
+            cache.runtime("bun", &"d".repeat(64)).is_some(),
+            "what was kept"
+        );
+        // And told to be fresh, under the same one.
+        assert!(Cache::fresh_within(&root, 4_000).is_ok());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

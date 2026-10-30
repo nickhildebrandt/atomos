@@ -194,15 +194,33 @@ unverified layer is arbitrary code in the image.
 
 ## It does not grow without bound
 
-The store keeps **eight gigabytes** and throws away what has gone longest
-unused. A package step's layer is tens of megabytes and every other step's is a
-couple of kilobytes ([measurement 0006](../measurements/0006-the-package-step.md)),
-so that is a few hundred package steps — more than a build machine produces
-between the times somebody looks at it, and less than a disk notices.
+The cache keeps **fifty gibibytes**, all of it together, and throws away what
+has gone longest unused (Q-213): the steps' results, the blobs, and Debian's
+packages in `packages/archives` -- whichever of them it is in, the oldest goes
+first. Of the packages only the `.deb` files are counted and taken: apt's lock,
+its partial downloads and a package still being written are not the cache's
+to touch, and a package taken is fetched again, checked against its index, the
+next time a step wants it. A package a build finds there and uses is used, as
+an entry read is.
 
-The ceiling is a number in the tool rather than a field in a file: it is a
-property of the tool and not of a system somebody is describing, and a cache
-with a setting is a cache somebody sets too high once and never looks at again.
+A package step's layer is tens of megabytes and every other step's is a couple
+of kilobytes ([measurement 0006](../measurements/0006-the-package-step.md)), a
+base image or a runtime a few hundred megabytes: fifty gibibytes is months of
+a build machine's work, which the apps' builds and their runtimes fill faster
+than images alone did. Walking that many entries takes a quarter of a second,
+once per build ([measurement 0072](../measurements/0072-a-cache-of-fifty-gibibytes.md)).
+
+**It may be set**, by `--cache-size` or `ATOMOS_CACHE_SIZE` -- a size as a
+configuration writes one, `80GiB` -- the flag before the variable. This page
+used to argue the other way: a cache with a setting is one somebody sets too
+high once and never looks at again. The owner decided it may be (Q-213),
+because the disk it is on is the build machine's operator's to know and the
+tool's is not; it stays a setting of the tool, never a field of a
+configuration, which describes a machine rather than where it is built.
+`--fresh` keeps what it makes under the same ceiling. The per-project cache
+Q-213 also decided, the
+apps' builds in `.atomos/` beside the configuration under twenty gigabytes, is
+not built yet: an app's build is a step's result, kept here.
 
 "Used" means **read as well as written**, so the entry every build wants stays
 and the one nothing has asked for since goes. Tidying happens after a write and

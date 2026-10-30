@@ -615,6 +615,7 @@ then they are the operator's, made with OpenSSL.
 | `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `outputs` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — and the record and bill of materials beside them, `gw.manifest.json` and `gw.spdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
+| `--cache-size <size>` | How much the cache may keep, all of it together: a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB; one that is not a size is refused, naming where it came from |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a machine that boots over the network, a virtual machine: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other |
 | `--fresh` | Do every step again and fetch everything again — the base image and every package. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
@@ -1043,6 +1044,7 @@ that is removed.
 | --- | --- |
 | `--memory <MiB>` | The image's memory, instead of twice its UKI and a gibibyte |
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
+| `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
 | `--report junit=<file>` | JUnit's XML of every claim and its answer, for a CI to read |
 | `--break` | Once every claim held, boot the image again and [break each](#breaking-what-it-claims) |

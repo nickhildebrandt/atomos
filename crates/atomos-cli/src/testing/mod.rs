@@ -2558,6 +2558,7 @@ fn prober(
             keyring: None,
             dyndns: None,
             cache: Some(&cache),
+            cache_size: asked.building.cache_size,
             keys: None,
             settings: None,
         },

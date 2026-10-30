@@ -25,10 +25,12 @@
 //! ## It does not grow without bound
 //!
 //! The store keeps what it can and throws away what has gone longest unused
-//! (§13). The ceiling is a number here rather than a field in a file, because
-//! it is a property of the tool rather than of a system somebody is
-//! describing — and because a cache with a setting is a cache somebody sets
-//! too high once and never looks at again.
+//! (§13), under a [`Ceiling`] it may share with other places -- the engine's
+//! stores and the Debian packages beside them, one number for all of a build
+//! machine's cache (Q-213). The number is the tool's, [`CEILING`], and a build
+//! machine's operator may give another: its disk is theirs to know, and the
+//! owner decided it may be set (Q-213). It is never a field of a
+//! configuration, which describes a machine rather than where it is built.
 //!
 //! ## What is in a key
 //!
@@ -57,15 +59,17 @@ const HEADER: usize = MAGIC.len() + 8;
 /// crash do not outlive a day.
 const ABANDONED: std::time::Duration = std::time::Duration::from_hours(24);
 
-/// How much the store may keep.
+/// How much a build's cache may keep, all of it together, where nothing says
+/// otherwise: fifty gibibytes (Q-213, the owner's fifty gigabytes in the unit
+/// atomos writes every size in).
 ///
 /// A package step's layer is tens of megabytes and every other step's is a
-/// couple of kilobytes ([measurement 0006]), so this is a few hundred package
-/// steps — more than a build machine produces between the times somebody looks
-/// at it, and less than a disk notices.
+/// couple of kilobytes ([measurement 0006]), a base image or a runtime a few
+/// hundred megabytes: this is a few months of a build machine's work, which
+/// an app's builds and its runtimes fill faster than images alone did.
 ///
 /// [measurement 0006]: ../../../docs/measurements/0006-the-package-step.md
-pub const CEILING: u64 = 8 << 30;
+pub const CEILING: u64 = 50 << 30;
 
 /// Something that went wrong with the store itself.
 ///
@@ -97,16 +101,91 @@ pub enum Error {
 #[derive(Debug, Clone)]
 pub struct Store {
     root: PathBuf,
-    /// How much it may keep. Past it, what has gone longest unused goes first.
-    ceiling: u64,
-    /// What the store held when it was last walked, and what was written to
-    /// it through this handle since -- or [`NOT_WALKED`]. A walk looks at every
+    /// How much it may keep, with everything else under the same ceiling.
+    /// Past it, what has gone longest unused goes first.
+    ceiling: Ceiling,
+}
+
+/// What several places may keep together (Q-213): stores, and directories of
+/// files somebody else writes -- Debian's packages -- of which only the files
+/// of one ending count. Past it, what has gone longest unused in any of them
+/// goes first. Shared between clones.
+#[derive(Debug, Clone)]
+pub struct Ceiling {
+    shared: std::sync::Arc<Shared>,
+}
+
+/// What a [`Ceiling`]'s clones share.
+#[derive(Debug)]
+struct Shared {
+    bytes: u64,
+    /// What its places held when they were last walked, and what was written
+    /// to a store under it since -- or [`NOT_WALKED`]. A walk looks at every
     /// entry, and one per write was most of what writing cost on a store of a
-    /// few images ([measurement 0018]); this says when one is due. Shared
-    /// between clones, which write to the same directory.
+    /// few images ([measurement 0018]); this says when one is due.
     ///
     /// [measurement 0018]: ../../../docs/measurements/0018-a-walk-per-write.md
-    held: std::sync::Arc<AtomicU64>,
+    held: AtomicU64,
+    places: std::sync::Mutex<Vec<Place>>,
+}
+
+/// One place a ceiling counts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Place {
+    /// A store's directory: every entry, never what is still being written.
+    Store(PathBuf),
+    /// A directory of files somebody else writes: the ones of `ending`
+    /// directly in it, never one whose name starts with a dot -- a file still
+    /// being written, by the convention its writer keeps.
+    Files { directory: PathBuf, ending: String },
+}
+
+impl Ceiling {
+    /// A ceiling of `bytes`, counting nothing yet.
+    #[must_use]
+    pub fn new(bytes: u64) -> Self {
+        Self {
+            shared: std::sync::Arc::new(Shared {
+                bytes,
+                held: AtomicU64::new(NOT_WALKED),
+                places: std::sync::Mutex::new(Vec::new()),
+            }),
+        }
+    }
+
+    /// How much it may keep.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        self.shared.bytes
+    }
+
+    /// The same ceiling, counting the files of `ending` in `directory` too:
+    /// taken away, longest unused first, as entries are. Nothing else there
+    /// is counted or touched.
+    #[must_use]
+    pub fn counting(self, directory: impl Into<PathBuf>, ending: &str) -> Self {
+        self.add(Place::Files {
+            directory: directory.into(),
+            ending: ending.to_owned(),
+        });
+        self
+    }
+
+    fn add(&self, place: Place) {
+        let mut places = self.places();
+        if !places.contains(&place) {
+            places.push(place);
+            // Not walked with it: the next write walks everything.
+            self.shared.held.store(NOT_WALKED, Ordering::Relaxed);
+        }
+    }
+
+    fn places(&self) -> std::sync::MutexGuard<'_, Vec<Place>> {
+        self.shared
+            .places
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
 }
 
 /// What [`Store::held`] says before the first walk.
@@ -137,13 +216,21 @@ impl Store {
     ///
     /// As [`Self::open`].
     pub fn with_ceiling(root: impl Into<PathBuf>, ceiling: u64) -> Result<Self, Error> {
-        let root = root.into();
+        Self::within(root, &Ceiling::new(ceiling))
+    }
+
+    /// The same, under a ceiling it shares with other places (Q-213).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::open`].
+    pub fn within(root: impl Into<PathBuf>, ceiling: &Ceiling) -> Result<Self, Error> {
         let store = Self {
-            root,
-            ceiling,
-            held: std::sync::Arc::new(AtomicU64::new(NOT_WALKED)),
+            root: root.into(),
+            ceiling: ceiling.clone(),
         };
         std::fs::create_dir_all(store.staging()).map_err(|source| store.unusable(source))?;
+        ceiling.add(Place::Store(store.root.clone()));
         Ok(store)
     }
 
@@ -199,12 +286,13 @@ impl Store {
         // And only when the store may be full, which the first write of a
         // handle does not know and the rest are counted towards.
         let added = (HEADER + payload.len()) as u64;
-        let counted = self
+        let shared = &self.ceiling.shared;
+        let counted = shared
             .held
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |held| {
                 (held != NOT_WALKED).then(|| held.saturating_add(added))
             });
-        if counted.map_or(true, |before| before.saturating_add(added) > self.ceiling) {
+        if counted.map_or(true, |before| before.saturating_add(added) > shared.bytes) {
             self.tidy();
         }
         Ok(())
@@ -254,8 +342,9 @@ impl Store {
         }
     }
 
-    /// Throw away what has gone longest unused, until what is left fits with
-    /// room to spare, and remember how much that is.
+    /// Throw away what has gone longest unused, in every place under the
+    /// ceiling, until what is left fits with room to spare, and remember how
+    /// much that is.
     ///
     /// The room is a tenth of the ceiling: trimmed to just under it, the next
     /// block written -- a hundred and twenty-eight kibibytes -- is over it
@@ -265,38 +354,24 @@ impl Store {
     /// Quiet, and deliberately so: a cache that could not tidy itself is a
     /// cache that is too large, which is worth nobody's build failing over.
     fn tidy(&self) {
-        self.abandoned();
+        let places = self.ceiling.places().clone();
         let mut kept: Vec<(std::time::SystemTime, u64, PathBuf)> = Vec::new();
         let mut total = 0u64;
-
-        let mut pending = vec![self.root.clone()];
-        while let Some(directory) = pending.pop() {
-            // Anything that cannot be looked at is not counted and not thrown
-            // away: this is housekeeping, and housekeeping that fails is not
-            // something a build should hear about.
-            let children = std::fs::read_dir(&directory)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .filter_map(|child| Some((child.path(), child.metadata().ok()?)));
-
-            for (path, metadata) in children {
-                if metadata.is_dir() {
-                    // Half-written entries are not entries, and a directory
-                    // that is not part of the store is not its business.
-                    if path != self.staging() {
-                        pending.push(path);
-                    }
-                    continue;
+        for place in &places {
+            let (held, entries) = match place {
+                Place::Store(root) => {
+                    abandoned(&root.join("staging"));
+                    entries_of(root)
                 }
-                let used = metadata.modified().unwrap_or(std::time::UNIX_EPOCH);
-                total += metadata.len();
-                kept.push((used, metadata.len(), path));
-            }
+                Place::Files { directory, ending } => files_of(directory, ending),
+            };
+            total += held;
+            kept.extend(entries);
         }
 
-        if total > self.ceiling {
-            let room = self.ceiling - self.ceiling / 10;
+        let ceiling = self.ceiling.bytes();
+        if total > ceiling {
+            let room = ceiling - ceiling / 10;
             // Oldest first, and only as many as it takes.
             kept.sort_by_key(|(used, _, _)| *used);
             for (_, size, path) in kept {
@@ -308,31 +383,7 @@ impl Store {
                 }
             }
         }
-        self.held.store(total, Ordering::Relaxed);
-    }
-
-    /// Take away what a write left half-done long ago.
-    ///
-    /// A write lasts seconds and renames its file away when it is done, so a
-    /// file in the staging directory a day old is one a crash or a killed
-    /// build left -- never an entry, never read, and without this never
-    /// counted against the ceiling or removed.
-    fn abandoned(&self) {
-        let day_ago = std::time::SystemTime::now() - ABANDONED;
-        // What cannot be looked at is left alone, as in `tidy`.
-        for child in std::fs::read_dir(self.staging())
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
-            let old = child
-                .metadata()
-                .and_then(|metadata| metadata.modified())
-                .is_ok_and(|modified| modified < day_ago);
-            if old {
-                let _ = std::fs::remove_file(child.path());
-            }
-        }
+        self.ceiling.shared.held.store(total, Ordering::Relaxed);
     }
 
     /// The directory a key lands in, and the file inside it.
@@ -366,6 +417,87 @@ impl Store {
         Error::Unusable {
             path: self.root.display().to_string(),
             source,
+        }
+    }
+}
+
+/// An entry, as a ceiling weighs it: when it was last used, how large it is,
+/// and where.
+type Weighed = (std::time::SystemTime, u64, PathBuf);
+
+/// Every entry of the store at `root`, and how much they hold together:
+/// never what is still being written, in its staging directory.
+///
+/// Anything that cannot be looked at is not counted and not thrown away: this
+/// is housekeeping, and housekeeping that fails is not something a build
+/// should hear about.
+fn entries_of(root: &Path) -> (u64, Vec<Weighed>) {
+    let staging = root.join("staging");
+    let mut kept = Vec::new();
+    let mut total = 0u64;
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(directory) = pending.pop() {
+        for (path, metadata) in children(&directory) {
+            if metadata.is_dir() {
+                // Half-written entries are not entries, and a directory that
+                // is not part of the store is not its business.
+                if path != staging {
+                    pending.push(path);
+                }
+                continue;
+            }
+            total += metadata.len();
+            kept.push((used(&metadata), metadata.len(), path));
+        }
+    }
+    (total, kept)
+}
+
+/// The files of `ending` directly in `directory`, and how much they hold:
+/// never one whose name starts with a dot, which its writer has not finished.
+fn files_of(directory: &Path, ending: &str) -> (u64, Vec<Weighed>) {
+    let mut kept = Vec::new();
+    let mut total = 0u64;
+    for (path, metadata) in children(directory) {
+        let counted = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| !name.starts_with('.') && name.ends_with(ending));
+        if counted && metadata.is_file() {
+            total += metadata.len();
+            kept.push((used(&metadata), metadata.len(), path));
+        }
+    }
+    (total, kept)
+}
+
+/// What is in `directory`, with what the system says of each -- as far as it
+/// can be looked at.
+fn children(directory: &Path) -> impl Iterator<Item = (PathBuf, std::fs::Metadata)> {
+    std::fs::read_dir(directory)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|child| Some((child.path(), child.metadata().ok()?)))
+}
+
+/// When a file was last used: its time of change, which a read sets too.
+fn used(metadata: &std::fs::Metadata) -> std::time::SystemTime {
+    metadata.modified().unwrap_or(std::time::UNIX_EPOCH)
+}
+
+/// Take away what a write left half-done long ago in `staging`.
+///
+/// A write lasts seconds and renames its file away when it is done, so a file
+/// in the staging directory a day old is one a crash or a killed build left --
+/// never an entry, never read, and without this never counted against the
+/// ceiling or removed.
+fn abandoned(staging: &Path) {
+    let day_ago = std::time::SystemTime::now() - ABANDONED;
+    // What cannot be looked at is left alone, as in `tidy`.
+    for (path, metadata) in children(staging) {
+        if metadata.modified().is_ok_and(|modified| modified < day_ago) {
+            let _ = std::fs::remove_file(path);
         }
     }
 }

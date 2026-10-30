@@ -299,10 +299,11 @@ fn ready(
     // of it is to distrust what is stored, not to stop storing.
     let root = crate::cache_root(asked.cache)?;
     let (store, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
+        let ceiling = crate::cache_ceiling(asked.cache_size)?;
         let store = if fresh {
-            Cache::fresh(root.clone())
+            Cache::fresh_within(root.clone(), ceiling)
         } else {
-            Cache::at(root.clone())
+            Cache::within(root.clone(), ceiling)
         }
         .context("opening the cache")?;
         Ok::<_, anyhow::Error>((store, sandbox_for(&root, fresh)?))

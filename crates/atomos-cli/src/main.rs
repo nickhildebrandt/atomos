@@ -135,6 +135,11 @@ enum Command {
         #[arg(long)]
         cache: Option<PathBuf>,
 
+        /// How much the cache may keep, all of it together: a size, `80GiB`.
+        /// Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB (Q-213).
+        #[arg(long, value_parser = a_cache_size)]
+        cache_size: Option<u64>,
+
         /// Where the cryptographic material this build produces is kept, and
         /// read from again so that an update keeps the machine's identity.
         /// Defaults to `<configuration>.keys` beside the configuration.
@@ -455,6 +460,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             output: named,
             init,
             cache,
+            cache_size,
             keys,
             settings,
             fresh,
@@ -482,6 +488,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
                         keyring: keyring.as_ref(),
                         dyndns: dyndns.as_ref(),
                         cache: cache.as_ref(),
+                        cache_size: *cache_size,
                         keys: keys.as_ref(),
                         settings: settings.as_ref(),
                     },
@@ -628,6 +635,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         file,
         memory,
         cache,
+        cache_size,
         init,
         testd,
         report,
@@ -661,6 +669,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
             keyring: keyring.as_ref(),
             dyndns: dyndns.as_ref(),
             cache: cache.as_ref(),
+            cache_size: *cache_size,
             keys: keys.as_ref(),
             settings: settings.as_ref(),
         },
@@ -757,6 +766,33 @@ fn default_cache() -> Result<PathBuf> {
     cache_under(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME"))
 }
 
+/// A size `--cache-size` or `ATOMOS_CACHE_SIZE` gives, in bytes, as a
+/// configuration writes one: `80GiB`, never nothing.
+fn a_cache_size(text: &str) -> Result<u64, String> {
+    use atomos_config::schema::units::Size;
+    Size::from_text(text)
+        .map(|size| size.bytes())
+        .ok_or_else(|| format!("expected {}", Size::EXPECTED))
+}
+
+/// How much the cache may keep: what `--cache-size` said, or
+/// `ATOMOS_CACHE_SIZE` where it said nothing, or the tool's own (Q-213).
+fn cache_ceiling(said: Option<u64>) -> Result<u64> {
+    ceiling_from(said, std::env::var_os("ATOMOS_CACHE_SIZE"))
+}
+
+/// [`cache_ceiling`], from what the flag and the variable say.
+fn ceiling_from(said: Option<u64>, variable: Option<std::ffi::OsString>) -> Result<u64> {
+    match (said, variable) {
+        (Some(bytes), _) => Ok(bytes),
+        (None, Some(variable)) => {
+            let text = variable.to_string_lossy();
+            a_cache_size(&text).map_err(|why| anyhow::anyhow!("ATOMOS_CACHE_SIZE={text}: {why}"))
+        }
+        (None, None) => Ok(atomos_engine::store::CEILING),
+    }
+}
+
 /// Where results are kept: where `--cache` says, or [`default_cache`].
 ///
 /// As an absolute path: the sandbox binds the package cache in from inside a
@@ -833,6 +869,11 @@ struct TestArguments {
     /// results. Defaults to the user cache.
     #[arg(long)]
     cache: Option<PathBuf>,
+
+    /// How much the cache may keep, all of it together: a size, `80GiB`.
+    /// Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB (Q-213).
+    #[arg(long, value_parser = a_cache_size)]
+    cache_size: Option<u64>,
 
     /// The init the prober is built with. Defaults to `atomos-init`
     /// beside this program.
@@ -914,6 +955,8 @@ struct Where<'a> {
     dyndns: Option<&'a PathBuf>,
     /// The cache.
     cache: Option<&'a PathBuf>,
+    /// How much it may keep, where `--cache-size` said.
+    cache_size: Option<u64>,
     /// The cryptographic material kept between builds.
     keys: Option<&'a PathBuf>,
     /// The settings of the one machine the image is for.
@@ -993,7 +1036,7 @@ mod tests {
     //! The one thing this program reads that is neither a configuration nor
     //! part of the image: the init it puts inside one.
 
-    use super::{cache_root, cache_under};
+    use super::{a_cache_size, cache_ceiling, cache_root, cache_under, ceiling_from};
 
     #[test]
     fn a_cache_named_from_here_is_named_from_anywhere() {
@@ -1024,5 +1067,31 @@ mod tests {
         // one another user can make first.
         let said = format!("{:#}", cache_under(None, given("")).expect_err("refused"));
         assert!(said.contains("--cache"), "{said}");
+    }
+
+    #[test]
+    fn the_cache_keeps_what_its_flag_or_its_variable_says_or_fifty_gibibytes() {
+        // Q-213: settable, the flag before the variable, the tool's own
+        // without either -- a size as a configuration writes one.
+        let given = |value: &str| Some(std::ffi::OsString::from(value));
+        assert_eq!(a_cache_size("80GiB"), Ok(80 << 30));
+        for refused in ["80GB", "80", "lots"] {
+            let why = a_cache_size(refused).expect_err("not a size");
+            assert!(why.contains("binary unit"), "{refused}: {why}");
+        }
+        assert!(a_cache_size("0GiB").is_err(), "nothing is no size");
+        assert_eq!(
+            ceiling_from(Some(1 << 30), given("80GiB")).expect("said"),
+            1 << 30
+        );
+        assert_eq!(ceiling_from(None, given("80GiB")).expect("said"), 80 << 30);
+        assert_eq!(ceiling_from(None, None).expect("the tool's"), 50 << 30);
+        let said = format!(
+            "{:#}",
+            ceiling_from(None, given("80GB")).expect_err("refused")
+        );
+        assert!(said.starts_with("ATOMOS_CACHE_SIZE=80GB: "), "{said}");
+        // What the build is given, read from where it reads it.
+        assert_eq!(cache_ceiling(Some(7)).expect("said"), 7);
     }
 }

@@ -348,6 +348,10 @@ impl Sandbox for Supplied<'_> {
             let target = archives.join(&one.file);
             if std::fs::read(&target).is_ok_and(|kept| crate::index::sha256(&kept) == entry.sha256)
             {
+                // Used now, so the last of them to go when the cache is full
+                // (Q-213); a package that cannot be marked is still there.
+                let _ = std::fs::File::open(&target)
+                    .and_then(|kept| kept.set_modified(std::time::SystemTime::now()));
                 continue;
             }
             let bytes = (supplies.fetch)(&url, one.size).map_err(refused)?;
