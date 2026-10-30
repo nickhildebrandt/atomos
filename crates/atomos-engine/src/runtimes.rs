@@ -139,6 +139,11 @@ const RUST: Project = Project {
     anchored: true,
 };
 
+/// How old the manifest of Rust's stable channel may be: a stable release
+/// comes every six weeks, so one older than this is an old release served as
+/// the newest -- a genuine signature on what is not today's stable.
+const RUST_STABLE_AT_MOST: std::time::Duration = std::time::Duration::from_hours(90 * 24);
+
 /// Where Rust's releases are -- every component of a toolchain is fetched
 /// from there and nowhere else -- and this machine's target.
 const RUST_RELEASES: &str = "https://static.rust-lang.org/dist";
@@ -487,11 +492,38 @@ fn rust_manifest(
             "the manifest of {channel} is the manifest of {version}"
         )));
     }
+    if channel == "stable" {
+        stable_now(&text, now).map_err(refused)?;
+    }
     Ok(RustManifest {
         version,
         digest,
         text,
     })
+}
+
+/// That the stable channel's manifest, as `text` dates it, is today's: of a
+/// day no older than [`RUST_STABLE_AT_MOST`] before `now`, and not after it.
+/// What it says is signed, so the date is the Rust project's.
+fn stable_now(text: &str, now: SystemTime) -> Result<(), String> {
+    let said = manifest_field(text, "", "date").unwrap_or("");
+    let day = crate::moment::of_day(said)
+        .ok_or_else(|| format!("the stable manifest is of no day it says: {said:?}"))?;
+    let tomorrow = now + std::time::Duration::from_hours(24);
+    if day > tomorrow {
+        return Err(format!("the stable manifest is of {said}, after today"));
+    }
+    if now
+        .duration_since(day)
+        .is_ok_and(|age| age > RUST_STABLE_AT_MOST)
+    {
+        return Err(format!(
+            "the stable manifest is of {said}, more than {} days ago: an old release served \
+             as the newest is refused, whatever signs it",
+            RUST_STABLE_AT_MOST.as_secs() / 86_400
+        ));
+    }
+    Ok(())
 }
 
 /// What a manifest says under `[section]` as `key = "value"`: its string
@@ -749,8 +781,8 @@ fn sha256(bytes: &[u8]) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        BUN, NODE, RUST, keyring, manifest_field, newest, newest_lts, node_files, project, summed,
-        tarball_files, version_like,
+        BUN, NODE, RUST, keyring, manifest_field, newest, newest_lts, node_files, project,
+        stable_now, summed, tarball_files, version_like,
     };
 
     #[test]
@@ -806,6 +838,45 @@ mod tests {
         let cargo = "pkg.cargo.target.x86_64-unknown-linux-gnu";
         assert_eq!(manifest_field(manifest, cargo, "xz_url"), None);
         assert_eq!(manifest_field(manifest, cargo, "weight"), None);
+    }
+
+    #[test]
+    fn the_stable_manifest_is_today_s_or_refused() {
+        use std::time::{Duration, SystemTime};
+        let day = |text: &str| crate::moment::of_day(text).expect("a day");
+        let now = day("2026-10-30") + Duration::from_hours(11);
+        let dated =
+            |date: &str| format!("manifest-version = \"2\"\ndate = \"{date}\"\n[pkg.rust]\n");
+        assert_eq!(stable_now(&dated("2026-10-15"), now), Ok(()));
+        assert_eq!(stable_now(&dated("2026-08-02"), now), Ok(()), "ninety days");
+        assert!(
+            stable_now(&dated("2026-07-31"), now)
+                .is_err_and(|why| why.contains("more than 90 days"))
+        );
+        assert!(
+            stable_now(&dated("2026-11-02"), now).is_err_and(|why| why.contains("after today"))
+        );
+        assert!(
+            stable_now(&dated("2026-10-31"), now).is_ok(),
+            "a clock a day behind"
+        );
+        for undated in ["", "manifest-version = \"2\"\n", &dated("15.10.2026")] {
+            assert!(stable_now(undated, now).is_err(), "{undated:?}");
+        }
+        // As a day is read: four, two and two digits of one there is.
+        assert_eq!(
+            crate::moment::of_day("1970-01-02"),
+            Some(SystemTime::UNIX_EPOCH + Duration::from_hours(24))
+        );
+        for no_day in [
+            "2026-02-30",
+            "2026-1-05",
+            "26-10-15",
+            "2026-10-15-1",
+            "2026-1O-15",
+        ] {
+            assert_eq!(crate::moment::of_day(no_day), None, "{no_day}");
+        }
     }
 
     #[test]

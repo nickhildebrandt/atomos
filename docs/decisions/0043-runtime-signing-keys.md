@@ -32,6 +32,10 @@ change stops the build.**
   catches, and a release signed by another key is refused, naming both.
 - **Verified by atomos's own OpenPGP reading** -- the archive's (Q-083),
   OpenSSL's Ed25519 and RSA -- before a byte of the release is used.
+- **The newest is today's**: Rust's stable manifest says the day it was
+  made, under its signature, and one more than ninety days old -- a release
+  comes every six weeks -- is refused, as an old release served as the
+  newest would otherwise be pinned on a genuine signature.
 - **Pinned in the lock file** once fetched: the version and the digest of
   the archive -- for Rust, of the manifest, which holds the components'
   digests (Q-168); a pin whose release was replaced since is refused

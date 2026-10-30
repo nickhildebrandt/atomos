@@ -58,6 +58,22 @@ pub(crate) fn of_release(text: &str) -> Option<SystemTime> {
     Some(UNIX_EPOCH + Duration::from_secs(days * 86_400 + hour * 3600 + minute * 60 + second))
 }
 
+/// A day as a manifest writes one, `2026-10-15`: its first moment, in UTC.
+/// None for anything else.
+pub(crate) fn of_day(text: &str) -> Option<SystemTime> {
+    let fields: Vec<&str> = text.split('-').collect();
+    let [year, month, day] = fields.as_slice() else {
+        return None;
+    };
+    let number = |field: &str, digits: usize| {
+        (field.len() == digits && field.bytes().all(|byte| byte.is_ascii_digit()))
+            .then(|| field.parse::<u64>().ok())
+            .flatten()
+    };
+    let days = days_since_1970(number(year, 4)?, number(month, 2)?, number(day, 2)?)?;
+    Some(UNIX_EPOCH + Duration::from_secs(days * 86_400))
+}
+
 /// The days from 1970-01-01 to a date, by Howard Hinnant's algorithm -- and
 /// none for a date that is not one, which going there and back tells.
 fn days_since_1970(year: u64, month: u64, day: u64) -> Option<u64> {
