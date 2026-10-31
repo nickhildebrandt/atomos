@@ -966,6 +966,24 @@ impl Config {
                 entry: vault::CA_ROOT.into(),
             });
         }
+        // Or, where nothing else reads it, for the PostgreSQL clients over a
+        // network, whose server's certificate and whose authority the
+        // keyring issues from it (Q-264).
+        if !out
+            .iter()
+            .any(|reference| reference.entry == vault::CA_ROOT)
+            && postgres::served_names(self).is_some()
+            && let Some(client) = self
+                .postgres
+                .as_ref()
+                .and_then(|postgres| postgres.value.clients.first())
+        {
+            out.push(Reference {
+                field: "postgres.clients.name",
+                at: at(&client.name),
+                entry: vault::CA_ROOT.into(),
+            });
+        }
         out
     }
 }

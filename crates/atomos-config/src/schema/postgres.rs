@@ -2,10 +2,11 @@
 
 //! The machine's PostgreSQL (Q-141, Q-257): Debian's server, its databases
 //! declared here, each owned by a role of its own that logs in as nobody
-//! (Q-216). Reached through its socket alone: the server listens on no port
-//! (master prompt §20). Its data is kept on the first pool, in a subvolume of
-//! atomos's; a machine with no pool keeps it in memory, and the build says so
-//! (Q-172).
+//! (Q-216). Reached through its socket -- and over a network by the clients
+//! declared here alone, each with a certificate and nothing else (Q-264):
+//! without one the server listens on no port (master prompt §20). Its data is
+//! kept on the first pool, in a subvolume of atomos's; a machine with no pool
+//! keeps it in memory, and the build says so (Q-172).
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -59,6 +60,50 @@ pub fn told(role: &str, databases: &[&str]) -> Vec<(String, String)> {
     told
 }
 
+/// The port the server listens on, where a client reaches it over a network
+/// (Q-264): PostgreSQL's own.
+pub const PORT: u16 = 5432;
+
+/// The names the server's certificate is for, where a client reaches it over
+/// a network (Q-264): the machine's under the instance's domain, as its
+/// project's resolvers answer it, and its own on each of the clients'
+/// networks it runs under a subdomain. None where no client is declared, or
+/// the machine has no domain for the internal CA to vouch under, or no vault
+/// it opens at boot to issue from.
+#[must_use]
+pub fn served_names(config: &super::Config) -> Option<Vec<String>> {
+    let postgres = &config.postgres.as_ref()?.value;
+    let domain = &config.domain.as_ref()?.value;
+    if postgres.clients.is_empty()
+        || !config
+            .vault
+            .as_ref()
+            .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
+    {
+        return None;
+    }
+    let host = config.hostname_or_default();
+    let mut names = vec![format!("{host}.{domain}")];
+    for client in &postgres.clients {
+        for wanted in &client.reachable_from {
+            let Some(subdomain) = config
+                .networks
+                .iter()
+                .find(|network| network.name.value == wanted.value)
+                .filter(|network| network.role.value == super::Role::Provider)
+                .and_then(|network| network.subdomain.as_ref())
+            else {
+                continue;
+            };
+            let name = format!("{host}.{}.{domain}", subdomain.value);
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    Some(names)
+}
+
 /// The databases PostgreSQL makes itself, which no declared one may be.
 const ITS_OWN: [&str; 3] = ["postgres", "template0", "template1"];
 
@@ -92,6 +137,28 @@ pub struct Postgres {
     /// what a person wrote, and the journal keeps it.
     #[serde(default)]
     pub slow: Option<Spanned<Limit>>,
+
+    /// What reaches it over a network (Q-264): each a role of its name,
+    /// which proves who it is with a certificate the internal CA's vault
+    /// issues it -- `atomos vault postgres` -- and nothing else, from the
+    /// networks it names alone. None: the server listens on no port.
+    #[serde(default)]
+    pub clients: Vec<DatabaseClient>,
+}
+
+/// A client over a network (Q-264).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DatabaseClient {
+    /// Its name: the role it connects as, and the name its certificate is
+    /// for.
+    pub name: Spanned<String>,
+    /// The networks of this machine it connects from, a range each that
+    /// the image says.
+    pub reachable_from: Vec<Spanned<String>>,
+    /// The databases it uses, as an app's: `write`, which reads too, unless
+    /// it says `read`.
+    pub databases: Vec<super::UsedDatabase>,
 }
 
 /// PostgreSQL's share of the machine's memory where nothing says (Q-258):
@@ -187,6 +254,7 @@ pub(super) fn validate(path: &str, block: &Spanned<Postgres>) -> Result<(), Conf
         .collect();
     super::once(path, &names, "postgres.databases.name", "database")?;
     validate_settings(path, postgres)?;
+    validate_clients(path, postgres)?;
     for name in &names {
         let value = &name.value;
         // The owner's name is the database's and `_owner`, which PostgreSQL
@@ -252,6 +320,81 @@ fn validate_settings(path: &str, postgres: &Postgres) -> Result<(), ConfigError>
             connections.value.to_string(),
             "write how many may be connected at once: 100",
         ));
+    }
+    Ok(())
+}
+
+/// The clients: each named once, as a role is -- and never the server's own
+/// -- from a network at least, and using a database at least, each once.
+fn validate_clients(path: &str, postgres: &Postgres) -> Result<(), ConfigError> {
+    let names: Vec<Spanned<String>> = postgres
+        .clients
+        .iter()
+        .map(|client| client.name.clone())
+        .collect();
+    super::once(path, &names, "postgres.clients.name", "client")?;
+    for client in &postgres.clients {
+        super::units::named(
+            path,
+            "postgres.clients.name",
+            &client.name,
+            super::units::NAME,
+            "is the role it connects as, and the name its certificate is for",
+        )?;
+        if client.name.value == "postgres" {
+            return Err(invalid(
+                path,
+                at(&client.name),
+                "postgres.clients.name",
+                "the server's own superuser",
+                "a name other than postgres",
+                format!("{:?}", client.name.value),
+                "name the client for who connects: it is the role it connects as",
+            ));
+        }
+        for (empty, field, what, remedy) in [
+            (
+                client.reachable_from.is_empty(),
+                "postgres.clients.reachable_from",
+                "a client that connects from nowhere",
+                "name the networks it connects from, or take the client out",
+            ),
+            (
+                client.databases.is_empty(),
+                "postgres.clients.databases",
+                "a client that uses no database",
+                "name the databases it uses, or take the client out",
+            ),
+        ] {
+            if empty {
+                return Err(invalid(
+                    path,
+                    at(&client.name),
+                    field,
+                    what,
+                    "one at least",
+                    "none".to_owned(),
+                    remedy,
+                ));
+            }
+        }
+        super::once(
+            path,
+            &client.reachable_from,
+            "postgres.clients.reachable_from",
+            "network",
+        )?;
+        let databases: Vec<Spanned<String>> = client
+            .databases
+            .iter()
+            .map(|used| used.name.clone())
+            .collect();
+        super::once(
+            path,
+            &databases,
+            "postgres.clients.databases.name",
+            "database",
+        )?;
     }
     Ok(())
 }

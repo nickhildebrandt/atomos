@@ -1017,6 +1017,200 @@ pub(crate) fn ca(config: &Path, renew: bool, asking: &Asking, output: &Output) -
     Ok(())
 }
 
+/// The files a client of a machine's PostgreSQL is handed (Q-264), as libpq
+/// looks for them in `~/.postgresql/`: its certificate, its key, and the
+/// root it checks the server's certificate against.
+pub(crate) const POSTGRES_FILES: [&str; 3] = ["postgresql.crt", "postgresql.key", "root.crt"];
+
+/// How long a client's certificate is good for where nobody says, and at
+/// most, in days.
+pub(crate) const POSTGRES_DAYS: i64 = 365;
+const POSTGRES_MOST_DAYS: i64 = 3650;
+
+/// Issue the client `client` of the PostgreSQL of the machines `places` --
+/// the machines of one project, every one or the one named -- its
+/// certificate (Q-264): by the PostgreSQL clients' authority, whose key is
+/// derived from the internal CA's root in the project's vault (Q-285), for
+/// `days`, and written into `into` -- `<client>` in the working directory
+/// where nothing says -- with its key and the instance's root, under the
+/// names libpq looks for.
+///
+/// Nothing is kept: the vault is read, not written, and a certificate
+/// issued again is another, as good as the first.
+///
+/// # Errors
+///
+/// If no machine declares the client, the days are none or past the root's
+/// end, the vault holds no internal CA, a file is there already, or a file
+/// cannot be written.
+pub(crate) fn postgres(
+    places: &[crate::reading::Place],
+    client: &str,
+    days: i64,
+    into: Option<&Path>,
+    asking: &Asking,
+    output: &Output,
+) -> Result<()> {
+    use atomos_vault::authority::{ENTRY, Root, written};
+
+    let Some(home) = places.first().map(crate::reading::Place::home) else {
+        anyhow::bail!("there is no machine to issue a client of");
+    };
+    let path = &existing(home)?;
+    let declaring = declaring(places, home, client)?;
+    anyhow::ensure!(
+        (1..=POSTGRES_MOST_DAYS).contains(&days),
+        "a client's certificate is good for 1 to {POSTGRES_MOST_DAYS} days, not {days}"
+    );
+    let into = into.map_or_else(|| PathBuf::from(client), Path::to_owned);
+    if let Some(there) = POSTGRES_FILES
+        .iter()
+        .map(|file| into.join(file))
+        .find(|file| file.exists())
+    {
+        anyhow::bail!(
+            "{} is there already, and a client's files are never written over another's: \
+             name another directory with `--into`, or take it away first",
+            there.display()
+        );
+    }
+    asking.ready(&["the passphrase"])?;
+    let passphrase = Asking::secret("the vault's passphrase")?;
+
+    let route = output.route(format!(
+        "Issue the PostgreSQL client {client} its certificate"
+    ));
+    let opening = route.add("Open the vault (Argon2id)");
+    let issuing = route.add(format!("Issue it for {days} days"));
+    let writing = route.add(format!("Write it to {}", into.display()));
+    route.plan();
+    let vault = route.run(opening, || open(path, &passphrase))?;
+    let now = std::time::SystemTime::now();
+    let (root, issued) = route.run(issuing, || {
+        let entry = vault.get(ENTRY).map_err(|_| {
+            anyhow::anyhow!(
+                "{} holds no internal CA -- no {ENTRY} -- to issue from: `atomos vault ca` makes \
+                 one",
+                path.display()
+            )
+        })?;
+        let root = Root::read(entry.expose_secret())?;
+        let issued = root.postgres_clients(now)?.client(client, days, now)?;
+        anyhow::ensure!(
+            issued.ends() <= root.ends()?,
+            "{days} days is past the internal CA's root, which ends {}: a client's certificate \
+             it no longer vouches for is none",
+            written(root.ends()?)
+        );
+        Ok((root, issued))
+    })?;
+    route.run(writing, || {
+        for (file, contents, mode) in [
+            (POSTGRES_FILES[0], issued.certificate().to_owned(), 0o644),
+            (
+                POSTGRES_FILES[1],
+                issued.key().expose_secret().to_owned(),
+                0o600,
+            ),
+            (POSTGRES_FILES[2], root.certificate()?, 0o644),
+        ] {
+            anyhow::ensure!(
+                crate::material::keep_file(&into, file, &contents, mode)?,
+                "{} appeared while the certificate was being issued; nothing of it was written \
+                 over",
+                into.join(file).display()
+            );
+        }
+        Ok(())
+    })?;
+
+    output.summary(&issued_summary(client, issued.ends(), &declaring, &into));
+    Ok(())
+}
+
+/// A machine that declares a PostgreSQL client: its name, the databases
+/// the client uses there, and the names its server is reached by.
+type Declaring = (String, Vec<String>, Vec<String>);
+
+/// Each machine of `places` -- a project's, beside `home` -- that declares
+/// the PostgreSQL client `client`: its name, the databases the client uses
+/// there, and the names its server is reached by.
+///
+/// # Errors
+///
+/// A machine that does not read, or none that declares it.
+fn declaring(
+    places: &[crate::reading::Place],
+    home: &Path,
+    client: &str,
+) -> Result<Vec<Declaring>> {
+    let mut declaring: Vec<Declaring> = Vec::new();
+    let mut declared: Vec<String> = Vec::new();
+    for place in places {
+        let crate::reading::Place::Machine { project, name, .. } = place else {
+            continue;
+        };
+        let (config, _) = crate::reading::assembled(project, name)?;
+        let Some(postgres) = &config.postgres else {
+            continue;
+        };
+        for each in &postgres.value.clients {
+            if each.name.value != client {
+                declared.push(format!("{} on {name}", each.name.value));
+                continue;
+            }
+            declaring.push((
+                name.clone(),
+                each.databases
+                    .iter()
+                    .map(|used| used.name.value.clone())
+                    .collect(),
+                atomos_config::schema::postgres::served_names(&config).unwrap_or_default(),
+            ));
+        }
+    }
+    if declaring.is_empty() {
+        anyhow::bail!(
+            "no machine of {} declares a PostgreSQL client called {client:?}, and a certificate \
+             is issued for a client one declares: {}",
+            home.display(),
+            if declared.is_empty() {
+                "none declares any; name one under `postgres.clients`".to_owned()
+            } else {
+                format!("the clients are {}", declared.join(", "))
+            }
+        );
+    }
+    Ok(declaring)
+}
+
+/// What `atomos vault postgres` says it issued: `client`'s certificate,
+/// good until `ends`, for each machine `declaring` it, written `into`.
+fn issued_summary(client: &str, ends: i64, declaring: &[Declaring], into: &Path) -> Summary {
+    let mut summary = Summary::new("PostgreSQL client issued");
+    summary.row(["Client", client]);
+    summary.row(["Good until", &atomos_vault::authority::written(ends)]);
+    for (machine, databases, names) in declaring {
+        summary.section(machine);
+        summary.row(["Databases", &databases.join(", ")]);
+        if let Some(name) = names.first() {
+            summary.row([
+                "Connect with",
+                &format!("host={name} user={client} sslmode=verify-full sslnegotiation=direct"),
+            ]);
+        }
+    }
+    summary.section("Files");
+    for file in POSTGRES_FILES {
+        summary.row(["", &into.join(file).display().to_string()]);
+    }
+    summary.row([
+        "",
+        "copied to the client's ~/.postgresql/, libpq finds them there",
+    ]);
+    summary
+}
+
 /// Take an entry out.
 ///
 /// # Errors

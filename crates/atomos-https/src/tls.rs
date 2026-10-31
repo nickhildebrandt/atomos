@@ -26,6 +26,9 @@ pub struct Offer<'a> {
     /// The roots a certificate is checked against; none, where none are
     /// given, and the chain is then not verified.
     pub roots: Option<&'a Path>,
+    /// The protocol the handshake names (ALPN, RFC 7301), where one is
+    /// asked for: `postgresql`, which PostgreSQL takes TLS at once for.
+    pub protocol: Option<&'a str>,
 }
 
 impl Offer<'_> {
@@ -37,6 +40,7 @@ impl Offer<'_> {
             suites: None,
             groups: None,
             roots: None,
+            protocol: None,
         }
     }
 }
@@ -96,6 +100,14 @@ pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met
     // Verified afterwards rather than refused here: what a server shows that
     // does not verify is a finding, and not the end of the handshake.
     builder.set_verify(SslVerifyMode::NONE);
+    if let Some(protocol) = offer.protocol {
+        // On the wire, each name after its length in a byte.
+        let named = u8::try_from(protocol.len())
+            .map_err(|_| format!("{protocol:?} is too long a protocol's name"))?;
+        let mut wire = vec![named];
+        wire.extend_from_slice(protocol.as_bytes());
+        builder.set_alpn_protos(&wire).map_err(refused)?;
+    }
     let connector = builder.build();
     let mut configured = connector.configure().map_err(refused)?;
     configured.set_verify_hostname(offer.roots.is_some());
@@ -224,6 +236,38 @@ mod tests {
         let unrooted = handshake(connected(port), "site.test", &Offer::tls13()).expect("met");
         assert_eq!(unrooted.verified, None);
         assert_eq!(unrooted.chain.len(), 1);
+    }
+
+    #[test]
+    fn the_protocol_asked_for_is_named_in_the_handshake() {
+        // As PostgreSQL's direct TLS asks (Q-264): the server agrees to the
+        // protocol the client names.
+        let at = directory("named");
+        certificates(&at, "site.test");
+        let server = Server::start(&at, &["-alpn", "postgresql"]);
+        let met = handshake(
+            connected(server.port),
+            "site.test",
+            &Offer {
+                protocol: Some("postgresql"),
+                ..Offer::tls13()
+            },
+        )
+        .expect("a handshake");
+        assert_eq!(
+            met.stream.ssl().selected_alpn_protocol(),
+            Some(&b"postgresql"[..])
+        );
+        let long = "p".repeat(256);
+        let refused = handshake(
+            connected(server.port),
+            "site.test",
+            &Offer {
+                protocol: Some(&long),
+                ..Offer::tls13()
+            },
+        );
+        assert!(refused.is_err_and(|why| why.contains("too long")));
     }
 
     #[test]

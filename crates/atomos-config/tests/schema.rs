@@ -2523,6 +2523,40 @@ fn a_site_names_the_internal_ca_s_root_at_the_port_that_makes_it_one() {
     }
 }
 
+#[test]
+fn a_postgresql_client_names_the_internal_ca_s_root_where_nothing_else_does() {
+    // Q-264: the keyring issues the server's certificate and its clients'
+    // authority from the root -- read for the first client, on a machine
+    // that serves no site and runs no network whose clock it would serve.
+    let config = parse(
+        "t.yaml",
+        &with_preamble(indoc! {"
+            domain: office.example.com
+            vault:
+              unlock: passphrase
+            networks:
+              - name: office
+                role: consumer
+                address: 192.168.40.5/24
+            postgres:
+              databases:
+                - name: notes
+              clients:
+                - name: reporting
+                  reachable_from: [office]
+                  databases:
+                    - name: notes
+        "}),
+    )
+    .expect("it parses");
+    let references = config.references();
+    let named: Vec<(&str, &str)> = references
+        .iter()
+        .map(|reference| (reference.field, &*reference.entry))
+        .collect();
+    assert_eq!(named, [("postgres.clients.name", "ca_root")]);
+}
+
 // --- which Debian release -------------------------------------------
 
 #[test]

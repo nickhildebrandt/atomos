@@ -727,6 +727,22 @@ fn check(check: &Check) -> Vec<String> {
             two(if *out { "joined-out" } else { "joined" }, network, peer)
         }
         Check::ClientsRefused { network, on, name } => three("clients-refused", network, name, on),
+        Check::PostgresRefused {
+            network,
+            on,
+            name,
+            port,
+            role,
+            database,
+        } => vec![
+            "postgres-refused".to_owned(),
+            network.clone(),
+            name.clone(),
+            on.clone(),
+            port.to_string(),
+            role.clone(),
+            database.clone(),
+        ],
         Check::TlsAudited(server) => vec![
             "tls-audited".to_owned(),
             server.network.clone(),
@@ -734,7 +750,7 @@ fn check(check: &Check) -> Vec<String> {
             server.on.clone(),
             either(server.public, "public", "internal"),
             server.port.to_string(),
-            either(server.page, "page", "bare"),
+            server.speaks.written().to_owned(),
         ],
         Check::Kept { domain } => vec!["kept".to_owned(), domain.clone()],
         Check::LogsIn { network, account } => two("logs-in", network, account),
@@ -1407,17 +1423,19 @@ mod tests {
 
     #[test]
     fn a_tls_server_audited_is_a_site_s_fields_and_then_its_port_and_whether_it_serves_pages() {
-        for (public, page, said) in [
-            (true, true, "public\t443\tpage"),
-            (false, false, "internal\t4460\tbare"),
+        use crate::expectations::Speaks;
+        for (public, speaks, port, said) in [
+            (true, Speaks::Pages, 443, "public\t443\tpage"),
+            (false, Speaks::Bare, 4460, "internal\t4460\tbare"),
+            (false, Speaks::Postgres, 5432, "internal\t5432\tpostgresql"),
         ] {
             let written = write(&[claim(Check::TlsAudited(crate::expectations::TlsFrom {
                 network: "office".to_owned(),
                 on: "office".to_owned(),
                 name: "gw.office.example.com".to_owned(),
-                port: if page { 443 } else { 4460 },
+                port,
                 public,
-                page,
+                speaks,
             }))]);
             assert!(
                 written.ends_with(&format!(
@@ -1578,6 +1596,35 @@ mod tests {
         ]
     }
 
+    /// One of every kind that meets a server of its from outside, as a
+    /// client does.
+    fn met_from_outside() -> Vec<Check> {
+        vec![
+            Check::Trusted(crate::expectations::SiteFrom {
+                network: String::new(),
+                on: String::new(),
+                name: String::new(),
+                public: true,
+            }),
+            Check::TlsAudited(crate::expectations::TlsFrom {
+                network: String::new(),
+                on: String::new(),
+                name: String::new(),
+                port: 443,
+                public: true,
+                speaks: crate::expectations::Speaks::Pages,
+            }),
+            Check::PostgresRefused {
+                network: String::new(),
+                on: String::new(),
+                name: String::new(),
+                port: 5432,
+                role: String::new(),
+                database: String::new(),
+            },
+        ]
+    }
+
     /// One of every kind that is about the networks around it, or about what
     /// is beside it.
     fn around_it() -> Vec<Check> {
@@ -1616,20 +1663,6 @@ mod tests {
                 to: String::new(),
                 port: None,
             },
-            Check::Trusted(crate::expectations::SiteFrom {
-                network: String::new(),
-                on: String::new(),
-                name: String::new(),
-                public: true,
-            }),
-            Check::TlsAudited(crate::expectations::TlsFrom {
-                network: String::new(),
-                on: String::new(),
-                name: String::new(),
-                port: 443,
-                public: true,
-                page: true,
-            }),
             Check::SshAudited {
                 network: String::new(),
                 on: String::new(),
@@ -1761,6 +1794,7 @@ mod tests {
         let kinds: Vec<Check> = of_the_machine()
             .into_iter()
             .chain(around_it())
+            .chain(met_from_outside())
             .chain(asked_by_the_operator())
             .collect();
         let mut names: Vec<String> = kinds

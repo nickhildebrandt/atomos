@@ -277,7 +277,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-261 | a: read-only by default with tmpfs; `writable: true` acknowledged with a reason. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-262 | a: the image's own id as an account. **Built** — [the module](modules/containers.md); and the socket preferred. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-263 | a: a machine serving networks needs the vault; NTS first, plain NTP beside it as the fallback. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built in part**: NTS served first and plain NTP beside it where the instance has a domain, from a certificate the keyring issues chrony at every start; such a machine needs the vault. Without a domain, Q-278 |
-| Q-264 | a, certificate only: PostgreSQL's `cert` from the internal CA; over a network only encrypted and with a certificate. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-264 | a, certificate only: PostgreSQL's `cert` from the internal CA; over a network only encrypted and with a certificate. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: `postgres.clients`, each a role by its name over TLS 1.3 alone, let in from its networks' ranges by `cert` alone, the server's certificate issued by the keyring at every start, a client's by `atomos vault postgres` from an authority of its own ([Q-285](#q-285--what-postgresql-trusts-a-clients-certificate-by)); the server audited from the client's network and a stranger refused there — [postgres](modules/postgres.md#a-client-over-a-network). The prober connecting with a certificate is still to come |
 | Q-265 | c: the writable layer, every pool and each bounded service area. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-266 | b and c combined, an hour at most: short periods on `icount` time, nightly. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-267 | Only `ia32_emulation=0`; rule 3.4 follows. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: on every image's command line, and claimed by a 32-bit program the running kernel refuses ([hardening](modules/hardening.md)) |
@@ -878,3 +878,50 @@ and an image built today should be as current as the archive it was built
 from. It changes every image's package set and the base layer's cache, so
 it is the owner's: until answered the build is as it was, and the tests take
 what it says it could not check rather than fail on the archive's timing.
+
+---
+
+## Q-285 — What PostgreSQL trusts a client's certificate by
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-30 |
+| **Area** | Q-264, Q-134, Q-279, [`postgres`](modules/postgres.md#a-client-over-a-network), the internal CA ([`atomos-vault`'s authority](../crates/atomos-vault/src/authority.rs)) |
+| **Status** | open — built as recommended (a) until answered |
+
+Q-264 lets a client reach the machine's PostgreSQL over a network by a
+certificate of the internal CA's and nothing else, with `cert`. The server
+checks what a client shows against `ssl_ca_file`, and it verifies through
+OpenSSL, which takes a certificate as an anchor only where it is a root: an
+intermediate alone in that file trusts nothing. With the instance's root
+there, every certificate the root vouches for through any intermediate would
+do -- and an app that issues its devices certificates holds its client
+intermediate's key (Q-180, Q-181), so it could issue one named as any of
+PostgreSQL's clients, and be let in as that role.
+
+a. **An authority of PostgreSQL's clients of its own, its own root**: signed
+   by itself, its key derived from the instance's root's for this purpose
+   alone (HKDF, as an app's client intermediate's is, Q-279), issued afresh
+   at every start by the keyring and given to the server as its
+   `ssl_ca_file`, its key never on the machine. `atomos vault postgres`
+   derives the same key on the build machine and issues a client's
+   certificate with it. Nothing else of the instance's is trusted by the
+   server, and the vault holds one root still.
+b. **The instance's root, and a client intermediate for PostgreSQL**: the
+   chain the rest of the CA keeps -- and every app's client a PostgreSQL
+   client by its name, which only the names keep apart.
+c. **A root of its own, made once and kept in the vault**: as (a) but a key
+   of its own, an entry more to keep and renew.
+
+**My recommendation: a.** It keeps the one root the vault holds, and makes a
+client of PostgreSQL's one thing: a certificate of its own authority. It is
+a root beside the instance's rather than under it, which is what OpenSSL
+asks of an anchor; derived, it is as much the vault's as the root is, and
+renewed with it.
+
+Built with it: a client is let in from the ranges of the networks it names,
+which the access file says -- a network whose address the machine is given
+as it joins has none when the image is built, and is refused (a WireGuard
+access is the way in from elsewhere); and the server listens on every
+address, the firewall opening its port on those networks alone, as an
+address given at boot is not there to bind to before it is.

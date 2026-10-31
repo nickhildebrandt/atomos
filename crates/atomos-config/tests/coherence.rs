@@ -4177,6 +4177,160 @@ fn a_container_uses_declared_databases_as_the_role_of_its_name() {
 }
 
 #[test]
+fn a_postgresql_client_over_a_network_is_nobody_else_and_comes_from_inward() {
+    // Q-264: each a role of its own, which no account of the machine's is
+    // -- the socket lets an account in as the role of its name -- using what
+    // is declared, from an inward network whose range the image says, on a
+    // machine with a CA to vouch for the server.
+    let with = |client: &str, uses: &str, from: &str, more: &str| {
+        boxed(&format!(
+            "{WHOAMI}{more}postgres:\n  databases:\n    - name: notes\n  clients:\n    - name: {client}\n      \
+             reachable_from: [{from}]\n      databases:\n        - name: {uses}\n          \
+             access: read\nacknowledge:\n  - warning: databases-in-memory\n    because: a test \
+             bench\n"
+        ))
+    };
+    accepts(&with("reporting", "notes", "lan", ""));
+    let app = "apps:\n  - name: reporting\n    description: d\n    command: [/usr/bin/sleep, \
+               infinity]\n    isolated: true\n";
+    let keeper = "users:\n  - name: keeper\n    service: true\n";
+    for (client, uses, from, more, field, said) in [
+        (
+            "reporting",
+            "books",
+            "lan",
+            "",
+            "postgres.clients.databases.name",
+            "not declared",
+        ),
+        (
+            "keeper",
+            "notes",
+            "lan",
+            keeper,
+            "postgres.clients.name",
+            "reaches through the server's socket",
+        ),
+        (
+            "www-data",
+            "notes",
+            "lan",
+            "",
+            "postgres.clients.name",
+            "reaches through the server's socket",
+        ),
+        (
+            "reporting",
+            "notes",
+            "lan",
+            app,
+            "postgres.clients.name",
+            "reaches through the server's socket",
+        ),
+        (
+            "whoami",
+            "notes",
+            "lan",
+            "",
+            "postgres.clients.name",
+            "reaches through the server's socket",
+        ),
+        (
+            "reporting",
+            "notes",
+            "office",
+            "",
+            "postgres.clients.reachable_from",
+            "not declared",
+        ),
+        (
+            "reporting",
+            "notes",
+            "wan",
+            "",
+            "postgres.clients.reachable_from",
+            "the public address comes from",
+        ),
+    ] {
+        let refused = expect_contradiction(&with(client, uses, from, more));
+        assert_eq!(refused.primary.field, field, "{client} {from}");
+        assert!(
+            refused.problem.contains(said),
+            "{client} {from}: {refused:?}"
+        );
+    }
+    // A network whose address the machine is given as it joins: no range
+    // to let the client in from.
+}
+
+#[test]
+fn a_postgresql_client_needs_a_range_a_domain_and_a_vault_and_a_name_of_its_own() {
+    // Q-264: the range it is let in from, said when the image is built; a
+    // domain the internal CA vouches for the server under, and a vault it
+    // issues from at boot; and never the superuser.
+    let with = |client: &str, uses: &str, from: &str, more: &str| {
+        boxed(&format!(
+            "{WHOAMI}{more}postgres:\n  databases:\n    - name: notes\n  clients:\n    - name: {client}\n      \
+             reachable_from: [{from}]\n      databases:\n        - name: {uses}\n          \
+             access: read\nacknowledge:\n  - warning: databases-in-memory\n    because: a test \
+             bench\n"
+        ))
+    };
+    let given = with("reporting", "notes", "wan", "").replace("    public: true\n", "");
+    let refused = expect_contradiction(&given);
+    assert!(
+        refused
+            .problem
+            .contains("not known when the image is built")
+            && refused.related[0].field == "networks.address",
+        "{refused:?}"
+    );
+    // No domain to vouch under, no vault to issue from, or one opened only
+    // after the boot.
+    for (from, to, said) in [
+        ("domain: office.example.com\n", "", "no domain"),
+        (
+            "vault:\n  unlock: passphrase\n",
+            "",
+            "no vault it opens at boot",
+        ),
+        (
+            "unlock: passphrase",
+            "unlock: tpm",
+            "no vault it opens at boot",
+        ),
+    ] {
+        let source = with("reporting", "notes", "lan", "").replace(from, to);
+        let refused = expect_contradiction(&source);
+        assert_eq!(refused.primary.field, "postgres.clients.name", "{to}");
+        assert!(refused.problem.contains(said), "{to}: {refused:?}");
+    }
+    // And the block's own: never the superuser, from somewhere, using
+    // something, each once.
+    for (replaced, by, field) in [
+        (
+            "- name: reporting\n",
+            "- name: postgres\n",
+            "postgres.clients.name",
+        ),
+        (
+            "      reachable_from: [lan]",
+            "      reachable_from: []",
+            "postgres.clients.reachable_from",
+        ),
+        (
+            "      reachable_from: [lan]",
+            "      reachable_from: [lan, lan]",
+            "postgres.clients.reachable_from",
+        ),
+    ] {
+        let source = with("reporting", "notes", "lan", "").replacen(replaced, by, 1);
+        let refused = expect_invalid(&source);
+        assert_eq!(refused.field, field, "{by}");
+    }
+}
+
+#[test]
 fn a_container_joins_one_network_its_own_or_its_pod_s() {
     let c = expect_contradiction(&boxed(&format!(
         "{}{WIKI}",

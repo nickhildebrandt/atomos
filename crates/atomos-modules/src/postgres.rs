@@ -9,6 +9,16 @@
 //!   address, and is reached through `/run/postgresql` alone, by `peer` -- the
 //!   account a client runs as is the role it is. The access file says that
 //!   and nothing else: no `trust`, no password over a socket.
+//! - **Over a network, a certificate and nothing else** (Q-264), where
+//!   `postgres.clients` names a client: TLS 1.3 alone, with a certificate
+//!   for the machine's names the keyring issues from the internal CA at
+//!   every start, and each client let in as the role of its name by `cert`
+//!   -- a certificate of the PostgreSQL clients' authority, which `atomos
+//!   vault postgres` issues and the server trusts alone (Q-285) -- for the
+//!   databases it uses, from its networks' ranges. Never a password. The
+//!   server listens on every address, and the firewall opens its port on
+//!   the clients' networks alone: an address given at boot is not one to
+//!   bind to before it is there.
 //! - **The configuration is the build's**: `postgresql.conf`, the access file
 //!   and the ident file under `/etc/atomos/postgresql/`, read where the build
 //!   wrote them, so a claim reads what the server reads. Debian's cluster
@@ -95,6 +105,26 @@ const CONNECTIONS: &str = "connections";
 const TIMEOUT: &str = "timeout";
 const SLOW: &str = "slow";
 
+/// The step's input that names each client over a network (Q-264): its
+/// role, a database, `read` or `write`, and the ranges it connects from,
+/// apart by commas -- a line each.
+const CLIENTS: &str = "clients";
+
+/// The step's input that names what the server's certificate is for, apart
+/// by commas, where a client is named.
+const NAMES: &str = "names";
+
+/// Where systemd puts what the server is given as it starts it: the
+/// certificate it serves, its key, and the authority its clients'
+/// certificates are of.
+const CREDENTIALS: &str = "/run/credentials/atomos-postgresql.service";
+const CERTIFICATE: &str = "server.pem";
+const KEY: &str = "server.key";
+const AUTHORITY: &str = "clients.pem";
+
+/// The keyring's table, that the server may be issued them.
+const TABLE: &str = "/etc/atomos/credentials.d/postgres";
+
 /// What works out the server's share of the machine's memory at every
 /// start, and where it writes it, which the configuration reads.
 const SHARING: &str = "/usr/lib/atomos/postgresql-memory";
@@ -176,6 +206,12 @@ impl Module for Postgres {
         } else {
             step.with(CONNECTORS, connectors.join("\n"))
         };
+        let step = match postgres::served_names(config) {
+            Some(names) => step
+                .with(CLIENTS, clients(config, &block.value))
+                .with(NAMES, names.join(",")),
+            None => step,
+        };
         Ok(vec![match config.postgres_pool() {
             Some(pool) => step.with(KEPT, pool.name.value.clone()),
             None => step,
@@ -183,6 +219,11 @@ impl Module for Postgres {
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let clients: Vec<Client<'_>> = step
+            .inputs
+            .get(CLIENTS)
+            .map(|lines| lines.lines().filter_map(client).collect())
+            .unwrap_or_default();
         let databases: Vec<&str> = step
             .inputs
             .get(DATABASES)
@@ -197,6 +238,7 @@ impl Module for Postgres {
         }
         let major = major(build.image)?;
         let settings = Settings::of(step)?;
+        let names = step.inputs.get(NAMES).filter(|_| !clients.is_empty());
         apt::install(
             build,
             &Request {
@@ -205,32 +247,7 @@ impl Module for Postgres {
         )?;
         take_away_what_the_package_brought(build.image, major)?;
         systemd::disable(build.image, DEBIANS, "multi-user.target")?;
-        for (name, contents, because) in [
-            (
-                "postgresql.conf",
-                configuration(major, &settings),
-                "PostgreSQL's configuration, whole (postgres, Q-141)",
-            ),
-            (
-                "pg_hba.conf",
-                ACCESS.to_owned(),
-                "who reaches which database, and how: the socket, by peer, and nothing else",
-            ),
-            (
-                "pg_ident.conf",
-                IDENT.to_owned(),
-                "no account is mapped to a role of another name",
-            ),
-        ] {
-            systemfile::install(
-                build.image,
-                &SystemFile {
-                    path: format!("{CONFIGURATION}/{name}"),
-                    contents,
-                    because: because.to_owned(),
-                },
-            )?;
-        }
+        configured(build.image, major, &settings, (&clients, names.is_some()))?;
         build
             .image
             .write(CLUSTER, cluster(major).as_bytes(), 0o755)
@@ -253,6 +270,7 @@ impl Module for Postgres {
                         .get(CONNECTORS)
                         .map(|lines| lines.lines().filter_map(connector).collect::<Vec<_>>())
                         .unwrap_or_default(),
+                    &clients,
                 ),
                 because: "the databases postgres.databases declares, each with the role that \
                           owns it"
@@ -265,9 +283,58 @@ impl Module for Postgres {
             .map(|_| postgres::DIRECTORY.to_owned())
             .into_iter()
             .collect();
-        systemd::install(build.image, &server(major, kept, settings.share.is_some()))?;
+        if let Some(names) = names {
+            issued(build.image, names)?;
+        }
+        systemd::install(
+            build.image,
+            &server(major, kept, settings.share.is_some(), names.is_some()),
+        )?;
         systemd::install(build.image, &declaring(major))
     }
+}
+
+/// The server's three files, under [`CONFIGURATION`]: its configuration,
+/// the access file -- for `clients` over a network too, where it `serves`
+/// them (Q-264) -- and the ident file.
+fn configured(
+    image: &mut Rootfs,
+    major: u32,
+    settings: &Settings,
+    (clients, serves): (&[Client<'_>], bool),
+) -> Result<(), Error> {
+    for (name, contents, because) in [
+        (
+            "postgresql.conf",
+            configuration(major, settings, serves),
+            "PostgreSQL's configuration, whole (postgres, Q-141)",
+        ),
+        (
+            "pg_hba.conf",
+            access(clients),
+            if clients.is_empty() {
+                "who reaches which database, and how: the socket, by peer, and nothing else"
+            } else {
+                "who reaches which database, and how: the socket, by peer -- and each client \
+                 over a network by its certificate alone (Q-264)"
+            },
+        ),
+        (
+            "pg_ident.conf",
+            IDENT.to_owned(),
+            "no account is mapped to a role of another name",
+        ),
+    ] {
+        systemfile::install(
+            image,
+            &SystemFile {
+                path: format!("{CONFIGURATION}/{name}"),
+                contents,
+                because: because.to_owned(),
+            },
+        )?;
+    }
+    Ok(())
 }
 
 /// The major the image's release brings, by the codename its `os-release`
@@ -338,6 +405,81 @@ fn take_away_what_the_package_brought(image: &mut Rootfs, major: u32) -> Result<
         }
     }
     Ok(())
+}
+
+/// Each client over a network, as the step holds it (Q-264): a line for each
+/// database it uses -- its role, the database, its access -- and the ranges
+/// of the networks it connects from.
+fn clients(config: &Config, block: &postgres::Postgres) -> String {
+    let mut lines = Vec::new();
+    for client in &block.clients {
+        let ranges: Vec<String> = client
+            .reachable_from
+            .iter()
+            .filter_map(|wanted| {
+                config
+                    .networks
+                    .iter()
+                    .find(|network| network.name.value == wanted.value)
+            })
+            .filter_map(|network| atomos_config::schema::networks::subnet(&network.address.value))
+            .collect();
+        for used in &client.databases {
+            lines.push(format!(
+                "{}\t{}\t{}\t{}",
+                client.name.value,
+                used.name.value,
+                if used.writes() { "write" } else { "read" },
+                ranges.join(",")
+            ));
+        }
+    }
+    lines.join("\n")
+}
+
+/// One client over a network, for one database, as a line of the step's
+/// input says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Client<'a> {
+    role: &'a str,
+    database: &'a str,
+    writes: bool,
+    /// The ranges it connects from, apart by commas.
+    ranges: &'a str,
+}
+
+/// One line of the clients' input.
+fn client(line: &str) -> Option<Client<'_>> {
+    let mut fields = line.split('\t');
+    let (role, database, access, ranges) = (
+        fields.next()?,
+        fields.next()?,
+        fields.next()?,
+        fields.next()?,
+    );
+    Some(Client {
+        role,
+        database,
+        writes: access == "write",
+        ranges,
+    })
+}
+
+/// The server given what it serves TLS with (Q-264): systemd asks the
+/// keyring for the certificate it issued at this start for `names`, and its
+/// key, and for the PostgreSQL clients' authority's certificate, into the
+/// server's own credential directory -- and the keyring's table lets it.
+fn issued(image: &mut Rootfs, names: &str) -> Result<(), Error> {
+    let table = format!(
+        "# Written by atomos: PostgreSQL is issued a certificate for this machine's names,\n\
+         # and its key, from the instance's CA at every start, and given the authority its\n\
+         # clients' certificates are of, to serve them over a network with (Q-264).\n\
+         issue\t{SERVER}.service\t{CERTIFICATE}\t{KEY}\t{names}\n\
+         postgres\t{SERVER}.service\t{AUTHORITY}\n"
+    );
+    image
+        .write(TABLE, table.as_bytes(), 0o600)
+        .map_err(|error| Error::tree(ID, "the table of the server's certificate", error))
 }
 
 /// A limit as the step holds it: its milliseconds, or nothing for none.
@@ -415,23 +557,48 @@ fn sharing(share: u8) -> String {
     )
 }
 
-/// The server's configuration, whole.
-fn configuration(major: u32, settings: &Settings) -> String {
+/// The server's configuration, whole: reached over a network where it
+/// `serves` a client there (Q-264).
+fn configuration(major: u32, settings: &Settings, serves: bool) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "data_directory = '{}'", data(major));
     let _ = writeln!(out, "hba_file = '{CONFIGURATION}/pg_hba.conf'");
     let _ = writeln!(out, "ident_file = '{CONFIGURATION}/pg_ident.conf'");
-    out.push_str(
-        "cluster_name = 'atomos'\n\
-         \n\
-         # A socket, and no port (master prompt §20): reached through /run/postgresql\n\
-         # alone, by the account a client runs as.\n\
-         listen_addresses = ''\n",
-    );
+    out.push_str("cluster_name = 'atomos'\n\n");
+    if serves {
+        let _ = write!(
+            out,
+            "# Its socket, by the account a client runs as -- and the network, for the\n\
+             # clients postgres.clients names (Q-264): TLS 1.3 alone, each by its\n\
+             # certificate alone. Every address, as one given at boot is not there to\n\
+             # bind to before it is: the firewall opens the port on the clients'\n\
+             # networks alone, and the access file lets each in from its ranges.\n\
+             listen_addresses = '*'\n\
+             port = {}\n",
+            postgres::PORT
+        );
+    } else {
+        out.push_str(
+            "# A socket, and no port (master prompt §20): reached through /run/postgresql\n\
+             # alone, by the account a client runs as.\n\
+             listen_addresses = ''\n",
+        );
+    }
     let _ = writeln!(out, "unix_socket_directories = '{}'", postgres::SOCKET);
+    if serves {
+        let _ = write!(
+            out,
+            "ssl = on\n\
+             ssl_min_protocol_version = 'TLSv1.3'\n\
+             ssl_cert_file = '{CREDENTIALS}/{CERTIFICATE}'\n\
+             ssl_key_file = '{CREDENTIALS}/{KEY}'\n\
+             ssl_ca_file = '{CREDENTIALS}/{AUTHORITY}'\n"
+        );
+    } else {
+        out.push_str("ssl = off\n");
+    }
     out.push_str(
-        "ssl = off\n\
-         password_encryption = scram-sha-256\n\
+        "password_encryption = scram-sha-256\n\
          \n\
          # Every line in the journal (§12): to standard error, which systemd keeps, and\n\
          # no log file; systemd says when and which process, the line who and where.\n\
@@ -470,10 +637,53 @@ fn configuration(major: u32, settings: &Settings) -> String {
     out
 }
 
-/// Who reaches which database, and how.
-const ACCESS: &str = "# The socket alone, by peer: the account a client runs as is the role it is.\n\
-                      # No host line, as the server listens on no address, and never trust.\n\
-                      local\tall\tall\tpeer\n";
+/// Who reaches which database, and how: the socket, by peer -- and each
+/// client over a network, for the databases it uses, from its ranges, by
+/// its certificate over TLS (Q-264). Never trust, never a password.
+fn access(clients: &[Client<'_>]) -> String {
+    if clients.is_empty() {
+        return "# The socket alone, by peer: the account a client runs as is the role it is.\n\
+                # No host line, as the server listens on no address, and never trust.\n\
+                local\tall\tall\tpeer\n"
+            .to_owned();
+    }
+    let mut out = String::from(
+        "# The socket, by peer: the account a client runs as is the role it is. Never\n\
+         # trust, and never a password.\n\
+         local\tall\tall\tpeer\n",
+    );
+    out.push_str(
+        "\n# Each client over a network (Q-264): over TLS, from its networks' ranges, for\n\
+         # the databases it uses, by a certificate of the PostgreSQL clients' authority\n\
+         # for its name. Nothing else is let in from a network.\n",
+    );
+    let mut roles: Vec<&str> = clients.iter().map(|client| client.role).collect();
+    roles.dedup();
+    for role in roles {
+        let of: Vec<&Client<'_>> = clients
+            .iter()
+            .filter(|client| client.role == role)
+            .collect();
+        let databases: Vec<String> = of
+            .iter()
+            .map(|client| format!("\"{}\"", client.database))
+            .collect();
+        for range in of
+            .first()
+            .map(|client| client.ranges)
+            .unwrap_or_default()
+            .split(',')
+            .filter(|range| !range.is_empty())
+        {
+            let _ = writeln!(
+                out,
+                "hostssl\t{}\t\"{role}\"\t{range}\tcert",
+                databases.join(",")
+            );
+        }
+    }
+    out
+}
 
 /// No account mapped to a role of another name.
 const IDENT: &str = "# Empty: an account reaches PostgreSQL as the role of its own name, or not.\n";
@@ -515,7 +725,11 @@ fn connector(line: &str) -> Option<(&str, &str, bool)> {
 /// database open to every role, and nothing ever dropped -- and each app's
 /// role, given what it uses: a writer works as the database's owner (Q-216),
 /// a reader reads what is there and what the owner makes there after.
-fn declared(databases: &[&str], connectors: &[(&str, &str, bool)]) -> String {
+fn declared(
+    databases: &[&str],
+    connectors: &[(&str, &str, bool)],
+    clients: &[Client<'_>],
+) -> String {
     let mut out = String::from(
         "-- Written by atomos: the databases postgres.databases declares (Q-141).\n\
          -- Changes here are replaced on the next build; change the configuration instead.\n\
@@ -533,17 +747,29 @@ fn declared(databases: &[&str], connectors: &[(&str, &str, bool)]) -> String {
              REVOKE ALL ON DATABASE \"{name}\" FROM PUBLIC;\n"
         );
     }
-    for (role, database, writes) in connectors {
+    let reached = clients
+        .iter()
+        .map(|client| (client.role, client.database, client.writes, true));
+    for (role, database, writes, remote) in connectors
+        .iter()
+        .map(|(role, database, writes)| (*role, *database, *writes, false))
+        .chain(reached)
+    {
         let owner = format!("{database}_owner");
         let _ = write!(
             out,
-            "\n-- {role}, an app's or a container's account, {} {database}.\n\
+            "\n-- {role}, {}, {} {database}.\n\
              SELECT format('CREATE ROLE %I LOGIN', '{role}')\n\
              \x20 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{role}')\\gexec\n\
              GRANT CONNECT ON DATABASE \"{database}\" TO \"{role}\";\n",
-            if *writes { "writing" } else { "reading" }
+            if remote {
+                "a client over a network"
+            } else {
+                "an app's or a container's account"
+            },
+            if writes { "writing" } else { "reading" }
         );
-        if *writes {
+        if writes {
             let _ = write!(
                 out,
                 "GRANT \"{owner}\" TO \"{role}\";\n\
@@ -566,8 +792,11 @@ fn declared(databases: &[&str], connectors: &[(&str, &str, bool)]) -> String {
 
 /// The server: Debian's `postgres`, run as its account, ready when it says
 /// so, and stopped as it asks to be -- after the data area is made where
-/// none is, on the pool where it is kept.
-fn server(major: u32, kept: Vec<String>, shared: bool) -> Service {
+/// none is, on the pool where it is kept. Where it `serves` a client over a
+/// network (Q-264), reaching it, and given what it serves TLS with by the
+/// keyring as it starts.
+fn server(major: u32, kept: Vec<String>, shared: bool, serves: bool) -> Service {
+    use atomos_config::schema::vault::GIVE;
     let program = format!("/usr/lib/postgresql/{major}/bin/postgres");
     let configuration = format!("config_file={CONFIGURATION}/postgresql.conf");
     Service {
@@ -575,7 +804,29 @@ fn server(major: u32, kept: Vec<String>, shared: bool) -> Service {
         user: User::Fixed(ACCOUNT.to_owned()),
         restart: Restart::OnFailure,
         stopped: Stopped::AsADatabase,
-        network: Network::Unix,
+        network: if serves {
+            Network::Internet
+        } else {
+            Network::Unix
+        },
+        credentials: if serves {
+            [CERTIFICATE, KEY, AUTHORITY]
+                .iter()
+                .map(|name| ((*name).to_owned(), GIVE.to_owned()))
+                .collect()
+        } else {
+            Vec::new()
+        },
+        requires: if serves {
+            vec!["atomos-keyring.service".to_owned()]
+        } else {
+            Vec::new()
+        },
+        after: if serves {
+            vec!["atomos-keyring.service".to_owned()]
+        } else {
+            Vec::new()
+        },
         directories: Directories {
             state: vec!["postgresql".to_owned()],
             runtime: vec!["postgresql".to_owned()],
@@ -626,7 +877,7 @@ fn declaring(major: u32) -> Service {
 
 #[cfg(test)]
 mod tests {
-    use super::{Settings, cluster, configuration, declared, sharing};
+    use super::{Client, Settings, access, client, cluster, configuration, declared, sharing};
 
     /// The settings where the configuration gives none.
     const DEFAULTS: Settings = Settings {
@@ -641,7 +892,7 @@ mod tests {
     fn the_settings_are_written_as_postgresql_counts_them() {
         // Where nothing says: its share worked out where it starts, no
         // limit on a statement, none logged for being slow.
-        let defaults = configuration(17, &DEFAULTS);
+        let defaults = configuration(17, &DEFAULTS, false);
         for line in [
             "include '/run/postgresql/memory.conf'\n",
             "max_connections = 100\n",
@@ -661,6 +912,7 @@ mod tests {
                 timeout: Some(30_000),
                 slow: Some(500),
             },
+            false,
         );
         for line in [
             "shared_buffers = 524288kB\n",
@@ -683,7 +935,7 @@ mod tests {
 
     #[test]
     fn the_server_listens_on_nothing_and_says_everything_to_the_journal() {
-        let written = configuration(17, &DEFAULTS);
+        let written = configuration(17, &DEFAULTS, false);
         for line in [
             "data_directory = '/var/lib/postgresql/17/main'\n",
             "listen_addresses = ''\n",
@@ -707,7 +959,7 @@ mod tests {
 
     #[test]
     fn each_database_is_made_where_missing_and_closed_to_every_role() {
-        let sql = declared(&["wiki", "shop"], &[]);
+        let sql = declared(&["wiki", "shop"], &[], &[]);
         for line in [
             "WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'wiki_owner')\\gexec\n",
             "SELECT format('CREATE DATABASE %I OWNER %I', 'shop', 'shop_owner')\n",
@@ -721,5 +973,63 @@ mod tests {
                 .all(|line| !line.to_ascii_uppercase().contains("DROP")),
             "nothing is ever dropped:\n{sql}"
         );
+    }
+
+    #[test]
+    fn a_client_over_a_network_is_let_in_by_its_certificate_alone() {
+        // Q-264: TLS 1.3 alone, the keyring's certificate and the clients'
+        // authority, and a line for each range of each client's -- for the
+        // databases it uses, by `cert`. No password, nothing else.
+        let lines = "reporting\tnotes\tread\t192.168.10.0/24,10.9.0.0/24\n\
+                     reporting\tshop\twrite\t192.168.10.0/24,10.9.0.0/24\n\
+                     billing\tshop\tread\t10.9.0.0/24";
+        let clients: Vec<Client<'_>> = lines.lines().filter_map(client).collect();
+        assert_eq!(clients.len(), 3);
+        let file = access(&clients);
+        for line in [
+            "local\tall\tall\tpeer\n",
+            "hostssl\t\"notes\",\"shop\"\t\"reporting\"\t192.168.10.0/24\tcert\n",
+            "hostssl\t\"notes\",\"shop\"\t\"reporting\"\t10.9.0.0/24\tcert\n",
+            "hostssl\t\"shop\"\t\"billing\"\t10.9.0.0/24\tcert\n",
+        ] {
+            assert!(file.contains(line), "{line:?} in:\n{file}");
+        }
+        let methods: Vec<&str> = file
+            .lines()
+            .filter(|line| !line.starts_with('#') && !line.is_empty())
+            .filter_map(|line| line.rsplit('\t').next())
+            .collect();
+        assert!(
+            methods
+                .iter()
+                .all(|method| ["peer", "cert"].contains(method)),
+            "{file}"
+        );
+        // Without a client, the socket alone.
+        assert!(!access(&[]).contains("hostssl"));
+        let written = configuration(17, &DEFAULTS, true);
+        for line in [
+            "listen_addresses = '*'\n",
+            "port = 5432\n",
+            "ssl = on\n",
+            "ssl_min_protocol_version = 'TLSv1.3'\n",
+            "ssl_cert_file = '/run/credentials/atomos-postgresql.service/server.pem'\n",
+            "ssl_key_file = '/run/credentials/atomos-postgresql.service/server.key'\n",
+            "ssl_ca_file = '/run/credentials/atomos-postgresql.service/clients.pem'\n",
+        ] {
+            assert!(written.contains(line), "{line:?} in:\n{written}");
+        }
+        assert!(!written.contains("ssl = off"), "{written}");
+        // Each client's role logs in, and is given what it uses as an app's
+        // is.
+        let sql = declared(&["notes", "shop"], &[], &clients);
+        for line in [
+            "-- reporting, a client over a network, reading notes.\n",
+            "SELECT format('CREATE ROLE %I LOGIN', 'reporting')\n",
+            "GRANT \"shop_owner\" TO \"reporting\";\n",
+            "GRANT SELECT ON ALL TABLES IN SCHEMA public TO \"billing\";\n",
+        ] {
+            assert!(sql.contains(line), "{line:?} in:\n{sql}");
+        }
     }
 }

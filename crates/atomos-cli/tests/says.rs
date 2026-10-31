@@ -252,6 +252,7 @@ fn every_command_runs_to_its_end_without_a_person() {
         &["vault", "show", "gw.atomos.yaml", "entry", "--reveal"],
         &["vault", "wireguard", "gw.atomos.yaml", "vpn"],
         &["vault", "ca", "gw.atomos.yaml"],
+        &["vault", "postgres", "gw.atomos.yaml", "reporting"],
         &["completions", "bash"],
         &["settings", "check", "machine.yaml"],
     ];

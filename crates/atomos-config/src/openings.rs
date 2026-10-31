@@ -31,6 +31,9 @@ pub enum Of {
     Acme,
     /// SSH.
     Ssh,
+    /// The machine's PostgreSQL, for the clients a network reaches it from
+    /// (Q-264).
+    Database,
     /// A `WireGuard` access, by the network it makes.
     WireGuard(String),
     /// A link between sites, by its name (Q-274).
@@ -218,6 +221,25 @@ pub fn openings(config: &Config) -> Vec<Opening> {
                 port: SSH_PORT,
                 because: "ssh, which this file asked for".to_owned(),
                 of: Of::Ssh,
+            });
+        }
+    }
+
+    // PostgreSQL, once on each network a client connects from (Q-264):
+    // the server lets each in by its network's range and its certificate.
+    if let Some(postgres) = &config.postgres {
+        for network in postgres
+            .value
+            .clients
+            .iter()
+            .flat_map(|client| &client.reachable_from)
+        {
+            out.push(Opening {
+                from: network.value.clone(),
+                protocol: Protocol::Tcp,
+                port: crate::schema::postgres::PORT,
+                because: "PostgreSQL, for the clients postgres.clients names".to_owned(),
+                of: Of::Database,
             });
         }
     }

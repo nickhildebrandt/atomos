@@ -547,3 +547,59 @@ fn openssl_verifies_a_client_against_the_intermediate_of_a_later_boot() {
         "within the intermediate's year"
     );
 }
+
+#[test]
+#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+fn openssl_holds_a_postgresql_client_to_its_own_authority_and_no_other() {
+    // Q-264: the server trusts the authority it is given at a boot, and
+    // nothing else -- no chain short of a root, as PostgreSQL verifies. A
+    // client issued on the build machine verifies against the authority of a
+    // later boot; one an app's intermediate issued, under the instance's
+    // root, does not, whatever it is called.
+    let root = made();
+    let now = SystemTime::now();
+    let issuing = root.postgres_clients(now).expect("issued");
+    let client = issuing.client("reporting", 365, now).expect("issued");
+    // Half an hour on, which its hour of skew makes valid now.
+    let later = root
+        .postgres_clients(now + Duration::from_mins(30))
+        .expect("issued");
+    assert_eq!(public(&issuing), public(&later));
+    assert_ne!(
+        public(&issuing),
+        public(&root.clients("postgres", now).expect("issued"))
+    );
+    let scratch = Scratch::new("postgres-clients");
+    let anchor = scratch.file("later.pem", later.certificate());
+    let leaf = scratch.file("reporting.pem", client.certificate());
+    let verify = |leaf: &Path| {
+        openssl(
+            &["verify", "-x509_strict", "-purpose", "sslclient", "-CAfile"],
+            &[&anchor, leaf],
+        )
+    };
+    let (ok, said) = verify(&leaf);
+    assert!(ok, "{said}");
+    let app = root.clients("notes", now).expect("issued");
+    let minted = scratch.file(
+        "minted.pem",
+        &format!(
+            "{}{}",
+            app.client("reporting", 30, now)
+                .expect("issued")
+                .certificate(),
+            app.certificate()
+        ),
+    );
+    let (ok, said) = verify(&minted);
+    assert!(!ok, "an app's client is no PostgreSQL client: {said}");
+    let (_, text) = openssl(
+        &["x509", "-noout", "-subject", "-issuer", "-in"],
+        &[&anchor],
+    );
+    assert!(
+        text.contains("subject=CN=atomos gateway PostgreSQL clients")
+            && text.contains("issuer=CN=atomos gateway PostgreSQL clients"),
+        "its own root: {text}"
+    );
+}

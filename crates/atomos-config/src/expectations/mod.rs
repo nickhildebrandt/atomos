@@ -54,8 +54,8 @@ pub mod world;
 pub use apps::BASELINE_AS_SYSTEMD_SHOWS;
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, CONTAINER_EXPOSURE, DATABASE_EXPOSURE,
-    DYNDNS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, RESOLVER_EXPOSURE, SITES_EXPOSURE,
-    SUPPLICANT_EXPOSURE,
+    DYNDNS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, RESOLVER_EXPOSURE,
+    SERVED_DATABASE_EXPOSURE, SITES_EXPOSURE, SUPPLICANT_EXPOSURE,
 };
 pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 
@@ -547,6 +547,28 @@ pub enum Check {
         /// The site's name.
         name: String,
     },
+    /// The machine's PostgreSQL, on its port at this machine's address on
+    /// `on`, asked from `network` over its direct TLS for `database` as
+    /// `role` by a client that shows no certificate, refuses it (Q-264): the
+    /// handshake made, and the client's start answered with PostgreSQL's
+    /// refusal of one that is not who it says.
+    ///
+    /// Asked from outside, as a stranger asks: what the server lets in is
+    /// what it does when one connects, not what its access file says.
+    PostgresRefused {
+        /// The network it is asked from.
+        network: String,
+        /// The network whose address of this machine is asked.
+        on: String,
+        /// The name the server's certificate is for, which the client names.
+        name: String,
+        /// The port it is asked on.
+        port: u16,
+        /// The role it says it is: a client's.
+        role: String,
+        /// The database it asks for: one the role uses.
+        database: String,
+    },
     /// The device `peer` of the network `network`, as the prober stands
     /// where it does with the file the build handed it (Q-159): its
     /// handshake made with this machine, from the internet -- the machine
@@ -744,8 +766,35 @@ pub struct TlsFrom {
     /// Whether its certificate is Let's Encrypt's -- else the internal
     /// CA's.
     pub public: bool,
-    /// Whether it serves pages, whose headers are asked as well.
-    pub page: bool,
+    /// What it speaks once the handshake is made.
+    pub speaks: Speaks,
+}
+
+/// What a TLS server speaks once its handshake is made, which decides how a
+/// client meets it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Speaks {
+    /// Pages, whose headers are asked as well.
+    Pages,
+    /// Something met by its handshake alone: the keys of a clock, or a site
+    /// whose clients show a certificate the prober has none of.
+    Bare,
+    /// PostgreSQL, over its direct TLS (Q-264): the handshake names its
+    /// protocol, `postgresql`, as PostgreSQL asks of a client that does not
+    /// ask it for TLS first.
+    Postgres,
+}
+
+impl Speaks {
+    /// How the wire writes it: `page`, `bare` or `postgresql`.
+    #[must_use]
+    pub fn written(self) -> &'static str {
+        match self {
+            Self::Pages => "page",
+            Self::Bare => "bare",
+            Self::Postgres => "postgresql",
+        }
+    }
 }
 
 /// A name, asked from a network of this machine's resolver as a client

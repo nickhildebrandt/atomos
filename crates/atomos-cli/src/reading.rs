@@ -287,7 +287,10 @@ fn no_project_here() -> String {
 /// file read -- one provider of each network is a fact about all of them --
 /// and this one put together with what of the project it is on. With every
 /// entry of the vault any machine of the project refers to.
-fn assembled(project: &Path, name: &str) -> Result<(atomos_config::Config, BTreeSet<String>)> {
+pub(crate) fn assembled(
+    project: &Path,
+    name: &str,
+) -> Result<(atomos_config::Config, BTreeSet<String>)> {
     let project_display = project.display().to_string();
     let source = hand_written(project)?;
     let (_, rendered) = resolved(project, &project_display, &source)?;

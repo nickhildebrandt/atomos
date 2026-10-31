@@ -2709,13 +2709,21 @@ impl Prober {
                     on,
                     whose @ ("public" | "internal"),
                     port,
-                    how @ ("page" | "bare"),
+                    how @ ("page" | "bare" | "postgresql"),
                 ],
-            ) => self.as_an_auditor((network, on), name, whose, port, *how == "page"),
+            ) => self.as_an_auditor((network, on), name, whose, port, how),
             ("clients-refused", [network, name, on]) => match self.approach(network, on) {
                 Ok((from, address)) => clients_refused(&from.namespace, address, name),
                 Err(why) => Answer::Failed(format!("not asked: {why}")),
             },
+            ("postgres-refused", [network, name, on, port, role, database]) => {
+                match self.approach(network, on) {
+                    Ok((from, address)) => {
+                        postgres_refused(&from.namespace, (address, port), name, (role, database))
+                    }
+                    Err(why) => Answer::Failed(format!("not asked: {why}")),
+                }
+            }
             // A neighbour, asked for on the wire: answered by the machine,
             // or by nobody that is the machine.
             (kind @ ("answers-for" | "answers-not-for"), [network, address]) => {
@@ -3212,7 +3220,7 @@ impl Prober {
                 (address, 443),
                 target,
                 roots.as_deref().map(Path::new),
-                true,
+                "page",
             )
             .map(|counted| (!counted.is_empty()).then(|| counted.join("; ")))
         };
@@ -3261,15 +3269,16 @@ impl Prober {
     }
 
     /// The TLS server for `name` on `port` at the machine's address on `on`,
-    /// audited from `network` by the root `whose` certificate it is, its
-    /// headers asked where it serves a `page`.
+    /// audited from `network` by the root `whose` certificate it is, met as
+    /// `how` says: its headers asked where it serves a `page`, its protocol
+    /// named where it is `postgresql`.
     fn as_an_auditor(
         &self,
         (network, on): (&str, &str),
         name: &str,
         whose: &str,
         port: &str,
-        page: bool,
+        how: &str,
     ) -> Answer {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
         let Ok(port) = port.parse::<u16>() else {
@@ -3277,12 +3286,12 @@ impl Prober {
         };
         match (self.approach(network, on), self.root_of(whose)) {
             (Ok((from, address)), Ok(root)) => {
-                tls_audited(&from.namespace, (address, port), name, Some(root), page)
+                tls_audited(&from.namespace, (address, port), name, Some(root), how)
             }
             // A server of the internal CA's without its root: audited all the
             // same, but for its chain.
             (Ok((from, address)), Err(_)) if whose == "internal" => {
-                tls_audited(&from.namespace, (address, port), name, None, page)
+                tls_audited(&from.namespace, (address, port), name, None, how)
             }
             (Err(why), _) | (Ok(_), Err(why)) => unasked(why),
         }
@@ -3711,16 +3720,16 @@ const AUDITING: Duration = Duration::from_mins(3);
 /// What the TLS checker finds of the server for `name` at `at`, asked from
 /// inside `namespace` as a client meets it -- trusting `root`, the world's
 /// for a server of Let's Encrypt's and the instance's for one of the
-/// internal CA's, where the prober holds it; its headers asked where it
-/// serves a `page` (Q-249): held where it found nothing.
+/// internal CA's, where the prober holds it; met as `how` says, `page`,
+/// `bare` or `postgresql` (Q-249, Q-264): held where it found nothing.
 fn tls_audited(
     namespace: &str,
     at: (Ipv4Addr, u16),
     name: &str,
     root: Option<&Path>,
-    page: bool,
+    how: &str,
 ) -> Answer {
-    match tls_found(namespace, at, name, root, page) {
+    match tls_found(namespace, at, name, root, how) {
         Ok(found) if found.is_empty() => Answer::Ok,
         Ok(found) => Answer::Failed(found.join("; ")),
         Err(why) => Answer::Failed(why),
@@ -3735,12 +3744,11 @@ fn tls_found(
     (address, port): (Ipv4Addr, u16),
     name: &str,
     root: Option<&Path>,
-    page: bool,
+    how: &str,
 ) -> Result<Vec<String>, String> {
     let program = itself()?;
     let (address, port) = (address.to_string(), port.to_string());
     let root = root.map_or_else(|| "-".to_owned(), |root| root.display().to_string());
-    let how = if page { "page" } else { "bare" };
     let argv = [
         "ip",
         "netns",
@@ -3864,6 +3872,42 @@ fn clients_refused(namespace: &str, address: Ipv4Addr, name: &str) -> Answer {
         &at,
         "443",
         name,
+    ];
+    match output_within(&argv, PATIENCE) {
+        Ok(ran) if ran.worked => Answer::Ok,
+        Ok(ran) => Answer::Failed(ran.said.trim().to_owned()),
+        Err(why) => Answer::Failed(why),
+    }
+}
+
+/// Whether the machine's PostgreSQL on `port` at `address`, asked from inside
+/// `namespace` over its direct TLS for `name` -- for the database as the
+/// role -- by a client that shows no certificate, refuses it (Q-264): asked
+/// as this daemon again inside the namespace, with the TLS checker's
+/// handshake.
+fn postgres_refused(
+    namespace: &str,
+    (address, port): (Ipv4Addr, &str),
+    name: &str,
+    (role, database): (&str, &str),
+) -> Answer {
+    let program = match itself() {
+        Ok(program) => program,
+        Err(why) => return Answer::Failed(why),
+    };
+    let at = address.to_string();
+    let argv = [
+        "ip",
+        "netns",
+        "exec",
+        namespace,
+        &program,
+        "refused-postgres",
+        &at,
+        port,
+        name,
+        role,
+        database,
     ];
     match output_within(&argv, PATIENCE) {
         Ok(ran) if ran.worked => Answer::Ok,

@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{
-    Breaker, Check, KERNEL_COMMAND_LINE, Level, Member, PathKind, SiteFrom, TlsFrom, derive,
+    Breaker, Check, KERNEL_COMMAND_LINE, Level, Member, PathKind, SiteFrom, Speaks, TlsFrom, derive,
 };
 use atomos_config::parse;
 use atomos_config::schema::{Port, Protocol};
@@ -4040,7 +4040,7 @@ fn a_site_whose_clients_show_a_certificate_is_refused_without_one_and_its_issuer
     let Check::TlsAudited(audit) = &claimed("sites:audited/wiki/from/private").check else {
         panic!("an audit");
     };
-    assert!(!audit.page);
+    assert_eq!(audit.speaks, Speaks::Bare);
     // The books ask their clients for nothing: none of it for them.
     for id in ["sites:clients_refused/books/from/lab", "sites:issues/wiki"] {
         assert!(expectations.iter().all(|e| e.id != id), "{id}");
@@ -4052,7 +4052,7 @@ fn a_site_whose_clients_show_a_certificate_is_refused_without_one_and_its_issuer
     let Check::TlsAudited(audit) = &claimed("sites:audited/books/from/lab").check else {
         panic!("an audit");
     };
-    assert!(audit.page);
+    assert_eq!(audit.speaks, Speaks::Pages);
     // And a configuration whose sites ask for nothing claims none of it.
     assert!(
         derive(&config(SITES))
@@ -4084,7 +4084,7 @@ fn every_site_is_audited_from_where_a_client_meets_it() {
                 name: name.clone(),
                 port: 443,
                 public: false,
-                page: true,
+                speaks: Speaks::Pages,
             })
         );
         assert_eq!(audited.level, Level::Four);
@@ -4130,7 +4130,7 @@ fn every_site_is_audited_from_where_a_client_meets_it() {
             name: "wiki.office.example.com".to_owned(),
             port: 443,
             public: true,
-            page: true,
+            speaks: Speaks::Pages,
         })
     );
     let Breaker::Commands { breaks, .. } = &audited.breaker else {
@@ -6384,6 +6384,91 @@ fn postgres_is_asked_of_its_socket_and_each_database_of_its_owner() {
     ] {
         claim(id);
     }
+}
+
+#[test]
+fn a_postgresql_client_over_a_network_is_claimed_from_it_and_nowhere_else() {
+    // Q-264: TLS 1.3 alone, by certificate alone, in its files; from the
+    // client's network, the server audited over its direct TLS for the
+    // machine's name there, and a stranger refused; its port shut on every
+    // other network; and the client's role given what it uses.
+    let declared = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
+                    provider\n    vlan: 10\n    address: 192.168.10.1/24\n    subdomain: lan\n  \
+                    - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  \
+                    upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n\
+                    postgres:\n  databases:\n    - name: wiki\n    - name: shop\n  clients:\n    \
+                    - name: reporting\n      reachable_from: [lan]\n      databases:\n        - \
+                    name: wiki\n          access: read\n        - name: shop\n";
+    let claims = derive(&config(declared));
+    let claim = |id: &str| {
+        claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id} is claimed"))
+    };
+    for gone in [
+        "postgres:socket_only",
+        "postgres:peer_only",
+        "postgres:no_port/lan",
+    ] {
+        assert!(claims.iter().all(|claim| claim.id != gone), "{gone}");
+    }
+    claim("postgres:no_port/wan");
+    let Check::FileContains { needle, .. } = &claim("postgres:tls_only").check else {
+        panic!("a file's");
+    };
+    assert!(
+        needle.contains("ssl_min_protocol_version = 'TLSv1.3'"),
+        "{needle}"
+    );
+    let Check::CommandSucceeds { argv } = &claim("postgres:certificate_only").check else {
+        panic!("a command's");
+    };
+    assert!(argv[2].contains("cert$)"), "{argv:?}");
+    assert_eq!(
+        claim("postgres:audited/lan").check,
+        Check::TlsAudited(TlsFrom {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            name: "gw.lan.office.example.com".to_owned(),
+            port: 5432,
+            public: false,
+            speaks: Speaks::Postgres,
+        })
+    );
+    let refused = claim("postgres:strangers_refused/lan");
+    assert_eq!(
+        refused.check,
+        Check::PostgresRefused {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            name: "gw.lan.office.example.com".to_owned(),
+            port: 5432,
+            role: "reporting".to_owned(),
+            database: "wiki".to_owned(),
+        }
+    );
+    assert_eq!(refused.origin.field, "postgres.clients.databases.name");
+    let Breaker::Commands { breaks, mends } = &refused.breaker else {
+        panic!("{refused:?}");
+    };
+    assert!(
+        breaks.contains("s/\\tcert$/\\ttrust/") && breaks.contains("--signal=HUP"),
+        "{breaks}"
+    );
+    assert!(mends.contains("--signal=HUP"), "{mends}");
+    // The role given what it uses, as an app's is.
+    assert_eq!(
+        claim("postgres:reads/reporting/wiki").origin.field,
+        "postgres.clients.databases.access"
+    );
+    claim("postgres:writes/reporting/shop");
+    assert!(
+        claims
+            .iter()
+            .all(|claim| !claim.id.starts_with("postgres:connects/reporting")),
+        "no account of the machine's connects as it"
+    );
 }
 
 #[test]

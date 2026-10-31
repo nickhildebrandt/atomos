@@ -192,11 +192,12 @@ fn due(ends: Ends, now: i64) -> bool {
 }
 
 /// Whether `entry` is the intermediate, a server's certificate issued from
-/// it, or an app's client intermediate, which change when they are issued
-/// again; the root's certificate does not.
+/// it, an app's client intermediate or the PostgreSQL clients' authority,
+/// which change when they are issued again; the root's certificate does not.
 fn intermediate(entry: &str) -> bool {
     entry == SERVERS_CERTIFICATE
         || entry == SERVERS_KEY
+        || entry == crate::credentials::POSTGRES_CLIENTS
         || entry.starts_with(crate::credentials::ISSUED)
         || entry.starts_with(crate::credentials::CLIENTS)
 }

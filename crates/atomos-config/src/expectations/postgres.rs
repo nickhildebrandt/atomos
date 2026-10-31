@@ -3,14 +3,16 @@
 //! The claims the `postgres` block makes (Q-141, Q-257): Debian's server, run
 //! by atomos's units, reached through its socket alone and by `peer` alone,
 //! answering there; each declared database owned by its own role and open to
-//! no other; no port answering for it from any network; and its data, where
-//! the machine has a pool, on the subvolume mounted for it.
+//! no other; no port answering for it from any network -- but, where a client
+//! connects over one (Q-264), TLS 1.3 alone there, with a certificate the
+//! instance's root vouches for, and a stranger without one refused -- and its
+//! data, where the machine has a pool, on the subvolume mounted for it.
 //!
 //! Asked as the server's own superuser asks, over the socket: what a
 //! database is, is what PostgreSQL says of it, and not what a file the build
 //! wrote says it should be.
 
-use super::{Breaker, Check, Expectation, Level, Origin, PathKind, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, PathKind, Speaks, TlsFrom, quoted};
 use crate::schema::containers::Container;
 use crate::schema::units::Memory;
 use crate::schema::{App, Config, Port, UsedDatabase, postgres};
@@ -23,7 +25,8 @@ const MAJOR: u32 = 17;
 const CONFIGURATION: &str = "/etc/atomos/postgresql/postgresql.conf";
 const ACCESS: &str = "/etc/atomos/postgresql/pg_hba.conf";
 
-/// The port PostgreSQL would listen on, which nothing does.
+/// The port PostgreSQL listens on where a client reaches it over a network
+/// (Q-264), and else nothing does.
 const PORT: u16 = 5432;
 
 /// The server's unit.
@@ -38,6 +41,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         return Vec::new();
     };
     let origin = Origin::declared("postgres", block.defined.line());
+    let served = postgres::served_names(config);
     let mut out = vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -49,17 +53,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 kind: PathKind::File,
             },
         },
-        Expectation {
-            breaker: Breaker::OfItsKind,
-            id: "postgres:socket_only".to_owned(),
-            level: Level::One,
-            origin: origin.clone(),
-            check: Check::FileContains {
-                path: CONFIGURATION.to_owned(),
-                needle: "\nlisten_addresses = ''\n".to_owned(),
-            },
-        },
-        peer_only(origin.clone()),
+        listened(block, served.is_some(), &origin),
+        peer_only(origin.clone(), served.is_some()),
         Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("systemctl stop {SERVER}"),
@@ -96,22 +91,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             out.extend(used_claims(&using, used));
         }
     }
-    // No port of PostgreSQL's answers from any network: the server listens
-    // on none, and the firewall opens none for it.
-    for network in config.hosts_networks() {
-        let name = &network.name.value;
-        out.push(Expectation {
-            breaker: Breaker::OfItsKind,
-            id: format!("postgres:no_port/{name}"),
-            level: Level::Four,
-            origin: origin.clone(),
-            check: Check::PortNotReachableFrom {
-                network: name.clone(),
-                on: name.clone(),
-                port: Port::tcp(PORT),
-            },
-        });
+    if let Some(names) = &served {
+        out.extend(clients_claims(config, block, names));
     }
+    out.extend(no_ports(config, block, served.is_some(), &origin));
     if config.postgres_pool().is_some() {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
@@ -136,10 +119,94 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// What the server listens on, as its configuration says: its socket alone
+/// -- or, where it is `served` to a client over a network (Q-264), TLS 1.3
+/// alone there.
+fn listened(
+    block: &serde_saphyr::Spanned<postgres::Postgres>,
+    served: bool,
+    origin: &Origin,
+) -> Expectation {
+    match (served, block.value.clients.first()) {
+        (true, Some(client)) => Expectation {
+            breaker: Breaker::OfItsKind,
+            id: "postgres:tls_only".to_owned(),
+            level: Level::One,
+            origin: Origin::declared("postgres.clients.name", client.name.defined.line()),
+            check: Check::FileContains {
+                path: CONFIGURATION.to_owned(),
+                needle: "\nssl = on\nssl_min_protocol_version = 'TLSv1.3'\n".to_owned(),
+            },
+        },
+        _ => Expectation {
+            breaker: Breaker::OfItsKind,
+            id: "postgres:socket_only".to_owned(),
+            level: Level::One,
+            origin: origin.clone(),
+            check: Check::FileContains {
+                path: CONFIGURATION.to_owned(),
+                needle: "\nlisten_addresses = ''\n".to_owned(),
+            },
+        },
+    }
+}
+
+/// No port of PostgreSQL's answers from any network but a client's -- where
+/// the server is `served` to one: it listens on none, or the firewall opens
+/// it on those alone.
+fn no_ports(
+    config: &Config,
+    block: &serde_saphyr::Spanned<postgres::Postgres>,
+    served: bool,
+    origin: &Origin,
+) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    let reached: Vec<&str> = block
+        .value
+        .clients
+        .iter()
+        .filter(|_| served)
+        .flat_map(|client| &client.reachable_from)
+        .map(|network| network.value.as_str())
+        .collect();
+    for network in config.hosts_networks() {
+        let name = &network.name.value;
+        if reached.contains(&name.as_str()) {
+            continue;
+        }
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("postgres:no_port/{name}"),
+            level: Level::Four,
+            origin: origin.clone(),
+            check: Check::PortNotReachableFrom {
+                network: name.clone(),
+                on: name.clone(),
+                port: Port::tcp(PORT),
+            },
+        });
+    }
+    out
+}
+
 /// The access file says the socket, by peer, and nothing else: every line
-/// that is not a comment is that one.
-fn peer_only(origin: Origin) -> Expectation {
+/// that is not a comment is that one -- or, where the server `serves`
+/// clients over a network (Q-264), one of theirs: over TLS, from a range, by
+/// a certificate.
+fn peer_only(origin: Origin, serves: bool) -> Expectation {
     let aside = "/run/atomos-broken-pg_hba.conf";
+    let (id, lines) = if serves {
+        (
+            "postgres:certificate_only",
+            "^(#|$|local[[:space:]]+all[[:space:]]+all[[:space:]]+peer$|hostssl[[:space:]]+\
+             [^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+[0-9./]+[[:space:]]+cert$)",
+        )
+    } else {
+        (
+            "postgres:peer_only",
+            "^(#|local[[:space:]]+all[[:space:]]+all[[:space:]]+peer$)",
+        )
+    };
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -148,19 +215,111 @@ fn peer_only(origin: Origin) -> Expectation {
             ),
             mends: format!("cat {aside} > {ACCESS} && rm {aside}"),
         },
-        id: "postgres:peer_only".to_owned(),
+        id: id.to_owned(),
         level: Level::One,
         origin,
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),
                 "-c".to_owned(),
-                format!(
-                    "! grep -Ev '^(#|local[[:space:]]+all[[:space:]]+all[[:space:]]+peer$)' {ACCESS}"
-                ),
+                format!("! grep -Ev '{lines}' {ACCESS}"),
             ],
         },
     }
+}
+
+/// What a client over a network is met with (Q-264), on each network one
+/// connects from: the server, audited as a client meets it over PostgreSQL's
+/// direct TLS -- TLS 1.3 alone, a certificate for the machine's name there
+/// that the instance's root vouches for -- and a stranger who says it is the
+/// first client there, and shows no certificate, refused. And each client's
+/// role given what it uses, as an app's is.
+fn clients_claims(
+    config: &Config,
+    block: &serde_saphyr::Spanned<postgres::Postgres>,
+    names: &[String],
+) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    let mut seen: Vec<&str> = Vec::new();
+    for client in &block.value.clients {
+        for used in &client.databases {
+            out.push(given_to(
+                (&client.name.value, &client.name.value),
+                used,
+                "postgres.clients.databases.access",
+            ));
+        }
+        for network in &client.reachable_from {
+            let on = network.value.as_str();
+            if seen.contains(&on) {
+                continue;
+            }
+            seen.push(on);
+            // Its name there: on a network it runs under a subdomain, the
+            // name it has there, else the instance's -- as the server's
+            // certificate is for both.
+            let instance = names.first().map_or("", String::as_str);
+            let name = config
+                .networks
+                .iter()
+                .find(|declared| declared.name.value == on)
+                .filter(|declared| declared.role.value == crate::schema::Role::Provider)
+                .and_then(|declared| declared.subdomain.as_ref())
+                .zip(instance.split_once('.'))
+                .map_or_else(
+                    || instance.to_owned(),
+                    |(subdomain, (host, domain))| format!("{host}.{}.{domain}", subdomain.value),
+                );
+            let origin =
+                Origin::declared("postgres.clients.reachable_from", network.defined.line());
+            let Some(database) = client.databases.first() else {
+                continue;
+            };
+            out.push(Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!("postgres:audited/{on}"),
+                level: Level::Four,
+                origin: origin.clone(),
+                check: Check::TlsAudited(TlsFrom {
+                    network: on.to_owned(),
+                    on: on.to_owned(),
+                    name: name.clone(),
+                    port: postgres::PORT,
+                    public: false,
+                    speaks: Speaks::Postgres,
+                }),
+            });
+            // Broken by letting in whoever says they are a client: `trust`
+            // in place of `cert`, and the server told to read its access
+            // file again.
+            let aside = "/run/atomos-broken-pg_hba.conf";
+            let reread = format!("systemctl kill --kill-whom=main --signal=HUP {SERVER}");
+            out.push(Expectation {
+                breaker: Breaker::Commands {
+                    breaks: format!(
+                        "cp -a {ACCESS} {aside} && sed -i 's/\\tcert$/\\ttrust/' {ACCESS} && \
+                         {reread} && sleep 1"
+                    ),
+                    mends: format!("cat {aside} > {ACCESS} && rm {aside} && {reread} && sleep 1"),
+                },
+                id: format!("postgres:strangers_refused/{on}"),
+                level: Level::Four,
+                origin: Origin::declared(
+                    "postgres.clients.databases.name",
+                    database.name.defined.line(),
+                ),
+                check: Check::PostgresRefused {
+                    network: on.to_owned(),
+                    on: on.to_owned(),
+                    name,
+                    port: postgres::PORT,
+                    role: client.name.value.clone(),
+                    database: database.name.value.clone(),
+                },
+            });
+        }
+    }
+    out
 }
 
 /// A database's two claims: owned by its own role, and open to no other.
@@ -321,10 +480,6 @@ fn used_claims(using: &Uses<'_>, used: &UsedDatabase) -> [Expectation; 2] {
     let owner = format!("{database}_owner");
     let (named, accessed) = using.fields();
     let origin = Origin::declared(named, used.name.defined.line());
-    let access = Origin::written(
-        accessed,
-        used.access.as_ref().map(|access| access.defined.line()),
-    );
     // As the account itself, by peer, over the socket: whom the server takes
     // it for once it is in -- the owner, for a writer, which a role that is
     // set at login makes it.
@@ -348,7 +503,21 @@ fn used_claims(using: &Uses<'_>, used: &UsedDatabase) -> [Expectation; 2] {
             ),
         },
     };
-    let given = if used.writes() {
+    let given = given_to((name, account), used, accessed);
+    [connects, given]
+}
+
+/// What the role `account` -- of `name`, as the claims' ids carry it -- is
+/// given in a database it uses: a writer the owner's membership, a reader
+/// what the owner makes. Asked as the server's superuser.
+fn given_to((name, account): (&str, &str), used: &UsedDatabase, accessed: &str) -> Expectation {
+    let database = &used.name.value;
+    let owner = format!("{database}_owner");
+    let access = Origin::written(
+        accessed,
+        used.access.as_ref().map(|access| access.defined.line()),
+    );
+    if used.writes() {
         Expectation {
             breaker: Breaker::Commands {
                 breaks: run_in(
@@ -404,8 +573,7 @@ fn used_claims(using: &Uses<'_>, used: &UsedDatabase) -> [Expectation; 2] {
                 needle: "reads\n".to_owned(),
             },
         }
-    };
-    [connects, given]
+    }
 }
 
 /// What something that uses `databases` as `account` is told of them

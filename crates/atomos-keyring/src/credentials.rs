@@ -30,6 +30,14 @@
 //! clients\tnotes.service\tclients.pem\tclients.key\tnotes
 //! ```
 //!
+//! and `postgres` a unit the certificate of the authority the machine's
+//! PostgreSQL's clients are issued by (Q-264) -- which only checks what it
+//! signed, so never its key:
+//!
+//! ```text
+//! postgres\tatomos-postgresql.service\tclients.pem
+//! ```
+//!
 //! Names only, never a secret. Nothing not in the table is given or kept,
 //! whoever asks.
 
@@ -73,6 +81,11 @@ pub fn clients_as(app: &str) -> String {
 
 /// What the entries the keyring issues a client intermediate as begin with.
 pub const CLIENTS: &str = "clients/";
+
+/// The entry the certificate of the PostgreSQL clients' authority is given
+/// as (Q-264): a name with a slash in it, and none [`clients_as`] makes, as
+/// no app's name has one.
+pub const POSTGRES_CLIENTS: &str = "postgres/clients";
 
 /// A line of a table that is not one.
 #[derive(Debug, thiserror::Error)]
@@ -168,12 +181,8 @@ impl Table {
                     credential_name(credential).map_err(malformed)?;
                     atomos_vault::usable_name(entry)
                         .map_err(|error| malformed(error.to_string()))?;
-                    let key = ((*unit).to_owned(), (*credential).to_owned());
-                    if self.gives.insert(key, (*entry).to_owned()).is_some() {
-                        return Err(malformed(format!(
-                            "{unit}'s credential {credential} is given twice"
-                        )));
-                    }
+                    self.give(unit, credential, (*entry).to_owned())
+                        .map_err(malformed)?;
                 }
                 ["issue", unit, certificate, key, names] => {
                     unit_name(unit).map_err(malformed)?;
@@ -188,12 +197,7 @@ impl Table {
                         (*certificate, entry.clone()),
                         (*key, format!("{entry}{KEY}")),
                     ] {
-                        let given = ((*unit).to_owned(), credential.to_owned());
-                        if self.gives.insert(given, entry).is_some() {
-                            return Err(malformed(format!(
-                                "{unit}'s credential {credential} is given twice"
-                            )));
-                        }
+                        self.give(unit, credential, entry).map_err(malformed)?;
                     }
                     self.issues.insert(entry, names);
                 }
@@ -212,14 +216,15 @@ impl Table {
                         given.push((*key, format!("{entry}{KEY}")));
                     }
                     for (credential, entry) in given {
-                        let given = ((*unit).to_owned(), credential.to_owned());
-                        if self.gives.insert(given, entry).is_some() {
-                            return Err(malformed(format!(
-                                "{unit}'s credential {credential} is given twice"
-                            )));
-                        }
+                        self.give(unit, credential, entry).map_err(malformed)?;
                     }
                     self.clients.insert((*app).to_owned());
+                }
+                ["postgres", unit, certificate] => {
+                    unit_name(unit).map_err(malformed)?;
+                    credential_name(certificate).map_err(malformed)?;
+                    self.give(unit, certificate, POSTGRES_CLIENTS.to_owned())
+                        .map_err(malformed)?;
                 }
                 ["keep", unit, entry] => {
                     unit_name(unit).map_err(malformed)?;
@@ -231,12 +236,23 @@ impl Table {
                     return Err(malformed(
                         "a line is `give`, a unit, a credential and an entry, `keep`, a unit \
                          and an entry, `issue`, a unit, two credentials and names, or \
-                         `clients`, a unit, a credential, another or `-`, and an app, apart by \
-                         tabs"
+                         `clients`, a unit, a credential, another or `-`, and an app, or \
+                         `postgres`, a unit and a credential, apart by tabs"
                             .to_owned(),
                     ));
                 }
             }
+        }
+        Ok(())
+    }
+}
+
+impl Table {
+    /// `unit` given `entry` as its credential `credential` -- once.
+    fn give(&mut self, unit: &str, credential: &str, entry: String) -> Result<(), String> {
+        let given = (unit.to_owned(), credential.to_owned());
+        if self.gives.insert(given, entry).is_some() {
+            return Err(format!("{unit}'s credential {credential} is given twice"));
         }
         Ok(())
     }
@@ -424,6 +440,37 @@ mod tests {
                 "clients\tcaddy.service\ta/b\t-\tnotes\n",
                 "no credential's name",
             ),
+        ] {
+            let refused = Table::default().read("t", line).expect_err("refused");
+            assert!(refused.to_string().contains(why), "{line}: {refused}");
+        }
+    }
+
+    #[test]
+    fn a_table_says_which_unit_checks_the_postgresql_clients() {
+        let mut table = Table::default();
+        table
+            .read(
+                "postgres",
+                "postgres\tatomos-postgresql.service\tclients.pem\n",
+            )
+            .expect("a table");
+        assert_eq!(
+            table.given("atomos-postgresql.service", "clients.pem"),
+            Some(super::POSTGRES_CLIENTS)
+        );
+        assert!(!table.is_empty());
+        for (line, why) in [
+            (
+                "postgres\tatomos-postgresql\tclients.pem\n",
+                "no unit's name",
+            ),
+            ("postgres\ta.service\ta/b\n", "no credential's name"),
+            (
+                "postgres\ta.service\tc.pem\npostgres\ta.service\tc.pem\n",
+                "given twice",
+            ),
+            ("postgres\ta.service\tc.pem\tc.key\n", "a line is"),
         ] {
             let refused = Table::default().read("t", line).expect_err("refused");
             assert!(refused.to_string().contains(why), "{line}: {refused}");

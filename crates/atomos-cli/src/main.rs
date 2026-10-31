@@ -401,6 +401,31 @@ enum Secrets {
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "NETWORK"], hide = true)]
         words: Vec<String>,
     },
+    /// Issue a client of a machine's PostgreSQL its certificate (Q-264): by
+    /// the authority the server trusts its clients' certificates of, derived
+    /// from the internal CA's root in the vault, and written with its key and
+    /// the instance's root under the names libpq looks for. The vault is read,
+    /// not written.
+    ///
+    /// The project may be left out where the working directory is one's: a
+    /// configuration is always a machine of a project (Q-271).
+    #[command(override_usage = "atomos vault postgres [OPTIONS] [CONFIG] <CLIENT>")]
+    Postgres {
+        /// The project, or one of its machines -- left out where the working
+        /// directory is a project's -- and the client, as `postgres.clients`
+        /// names it.
+        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "CLIENT"], hide = true)]
+        words: Vec<String>,
+        /// How many days it is good for: 1 to 3650, and never past the
+        /// internal CA's root.
+        #[arg(long, default_value_t = vault::POSTGRES_DAYS)]
+        days: i64,
+        /// The directory its files are written to, made where it is not
+        /// there: one named as the client, in the working directory, where
+        /// none is said.
+        #[arg(long, value_name = "DIRECTORY")]
+        into: Option<PathBuf>,
+    },
 }
 
 mod build;
@@ -561,6 +586,21 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
             vault::wireguard(&config, &words[0], &asking, output)
         }
         Secrets::Ca { config, renew } => vault::ca(&found(config)?, *renew, &asking, output),
+        Secrets::Postgres { words, days, into } => {
+            let (named, client) = match words.as_slice() {
+                [named, client] => (Some(Path::new(named.as_str())), client),
+                [client] => (None, client),
+                _ => anyhow::bail!("name the client, after the project or a machine of it"),
+            };
+            vault::postgres(
+                &reading::places(named)?,
+                client,
+                *days,
+                into.as_deref(),
+                &asking,
+                output,
+            )
+        }
     }
 }
 

@@ -714,6 +714,12 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
             SSH_RATE,
             "attempts from one client",
         ),
+        Of::Database => (
+            format!("postgres.{from}"),
+            Who::Address,
+            SERVICE_RATE,
+            "connections from one client",
+        ),
         // The ceiling counts the flows a peer starts, never what they carry.
         Of::WireGuard(network) => (
             format!("wireguard.{network}"),

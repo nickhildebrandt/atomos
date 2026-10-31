@@ -462,6 +462,10 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "a site refuses a client without a certificate as a stranger meets it, from a \
              network, and not by reading its configuration",
         ),
+        "postgres-refused" => Answer::Elsewhere(
+            "PostgreSQL refuses a client without a certificate as a stranger meets it, from a \
+             network, and not by reading its access file",
+        ),
         "joined" | "joined-out" => Answer::Elsewhere(
             "a device joins as it does, from the internet, with the file it was handed",
         ),
@@ -1709,6 +1713,7 @@ mod tests {
             "trusted",
             "tls-audited",
             "clients-refused",
+            "postgres-refused",
             "joined",
             "joined-out",
             "kept",

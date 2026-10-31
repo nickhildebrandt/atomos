@@ -214,14 +214,31 @@ fn postgresql_reads_what_the_build_writes_and_declares_each_database() {
     );
 }
 
+/// A machine whose server a client reaches over a network (Q-264).
+const SERVED: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
+                      provider\n    vlan: 10\n    address: 192.168.10.1/24\nvault:\n  unlock: \
+                      passphrase\npostgres:\n  \
+                      databases:\n    - name: wiki\n  clients:\n    - name: reporting\n      \
+                      reachable_from: [lan]\n      databases:\n        - name: wiki\n";
+
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_server_under_its_ceiling() {
     // The ceiling the booted machine is held to
     // (`hardening:confined/atomos-postgresql.service`), asked of the unit the
-    // build writes, offline, with the programs it names there.
-    use atomos_config::expectations::DATABASE_EXPOSURE;
-    let built = base::built(DECLARED);
+    // build writes, offline, with the programs it names there: on its socket
+    // alone, and reached over a network (Q-264).
+    use atomos_config::expectations::{DATABASE_EXPOSURE, SERVED_DATABASE_EXPOSURE};
+    for (source, ceiling) in [
+        (DECLARED, DATABASE_EXPOSURE),
+        (SERVED, SERVED_DATABASE_EXPOSURE),
+    ] {
+        scored(&base::built(source), ceiling);
+    }
+}
+
+/// The server's unit as `built` writes it, scored offline: under `ceiling`.
+fn scored(built: &base::Built, ceiling: u32) {
     let unit = "atomos-postgresql.service";
     let root = std::env::temp_dir().join(format!("atomos-postgresql-unit-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
@@ -238,14 +255,14 @@ fn systemd_analyze_scores_the_server_under_its_ceiling() {
     std::fs::create_dir_all(&units).expect("made");
     std::fs::write(
         units.join(unit),
-        written(&built, &format!("/etc/systemd/system/{unit}")),
+        written(built, &format!("/etc/systemd/system/{unit}")),
     )
     .expect("the unit");
     let out = std::process::Command::new("systemd-analyze")
         .arg("security")
         .arg("--offline=true")
         .arg(format!("--root={}", root.display()))
-        .arg(format!("--threshold={DATABASE_EXPOSURE}"))
+        .arg(format!("--threshold={ceiling}"))
         .arg(unit)
         .env("LANG", "C")
         .output()
@@ -256,7 +273,7 @@ fn systemd_analyze_scores_the_server_under_its_ceiling() {
         .lines()
         .find(|line| line.contains("Overall exposure level"))
         .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-    assert!(out.status.success(), "over {DATABASE_EXPOSURE}: {score}");
+    assert!(out.status.success(), "over {ceiling}: {score}\n{said}");
 }
 
 /// Two apps of one database: one that writes it, one that reads it -- with

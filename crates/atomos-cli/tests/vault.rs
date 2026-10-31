@@ -76,7 +76,12 @@ fn run(at: &Path, arguments: &[&str], typed: &[&str]) -> (bool, String) {
 
     let mut input = child.stdin.take().expect("a pipe");
     for line in typed {
-        writeln!(input, "{line}").expect("it is still listening");
+        // A command that refuses before it reads ends with its input unread:
+        // what it says and how it ends are what is asked, not that it read.
+        match writeln!(input, "{line}") {
+            Err(error) if error.kind() == std::io::ErrorKind::BrokenPipe => break,
+            written => written.expect("it is still listening"),
+        }
     }
     drop(input);
 
@@ -682,6 +687,158 @@ fn an_internal_ca_needs_the_domain_it_vouches_for() {
         !at.join("atomos.project.keys").exists(),
         "nothing was made: {said}"
     );
+}
+
+/// The project's machine given a PostgreSQL whose client `reporting`
+/// reaches it over the tunnel (Q-264), and its internal CA made.
+fn with_a_postgresql_client(name: &str) -> Workspace {
+    let at = workspace(name);
+    with_domain(&at);
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
+         username: ISP-user\n      password: vault:pppoe-isp\n  - name: vpn\n    role: \
+         provider\npostgres:\n  databases:\n    - name: notes\n  clients:\n    - name: \
+         reporting\n      reachable_from: [vpn]\n      databases:\n        - name: notes\n          \
+         access: read\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
+         passphrase\n",
+    )
+    .expect("a machine");
+    let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    let (ok, said) = run(&at, &["--yes", "vault", "ca", "gw.atomos.yaml"], &[PHRASE]);
+    assert!(ok, "{said}");
+    at
+}
+
+#[test]
+fn a_postgresql_client_is_issued_its_files_once_where_a_machine_declares_it() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let at = with_a_postgresql_client("postgres");
+    // Only a client a machine declares, before anything is asked.
+    let (ok, said) = run(&at, &["--yes", "vault", "postgres", "reports"], &[]);
+    assert!(
+        !ok && said.contains("no machine of") && said.contains("reporting on gw"),
+        "{said}"
+    );
+    let (ok, said) = run(
+        &at,
+        &["--yes", "vault", "postgres", "reporting", "--days", "0"],
+        &[],
+    );
+    assert!(!ok && said.contains("1 to 3650 days"), "{said}");
+
+    let (ok, said) = run(&at, &["--yes", "vault", "postgres", "reporting"], &[PHRASE]);
+    assert!(ok, "{said}");
+    assert!(
+        said.contains("PostgreSQL client issued")
+            && said.contains("host=gw.office.example.com user=reporting sslmode=verify-full"),
+        "{said}"
+    );
+    // libpq's own names, the key the client's alone, and the instance's
+    // root to check the server against.
+    let into = at.join("reporting");
+    for (file, mode, begins) in [
+        ("postgresql.crt", 0o644, "-----BEGIN CERTIFICATE-----\n"),
+        ("postgresql.key", 0o600, "-----BEGIN PRIVATE KEY-----\n"),
+        ("root.crt", 0o644, "-----BEGIN CERTIFICATE-----\n"),
+    ] {
+        let path = into.join(file);
+        let metadata = std::fs::metadata(&path).expect("written");
+        assert_eq!(metadata.permissions().mode() & 0o777, mode, "{file}");
+        let text = std::fs::read_to_string(&path).expect("text");
+        assert!(text.starts_with(begins), "{file}: {text}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(into.join("root.crt")).expect("the root"),
+        std::fs::read_to_string(at.join("atomos.project.keys/ca-root.crt")).expect("the root")
+    );
+    // Never over a client's files, and the vault only read.
+    let vault = std::fs::read(at.join("atomos.project.vault")).expect("the vault");
+    let key = std::fs::read(into.join("postgresql.key")).expect("the key");
+    let (ok, said) = run(&at, &["--yes", "vault", "postgres", "reporting"], &[PHRASE]);
+    assert!(!ok && said.contains("is there already"), "{said}");
+    assert_eq!(
+        std::fs::read(into.join("postgresql.key")).expect("kept"),
+        key
+    );
+    assert_eq!(
+        std::fs::read(at.join("atomos.project.vault")).expect("the vault"),
+        vault
+    );
+    // Elsewhere, where it is said.
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "vault",
+            "postgres",
+            "gw.atomos.yaml",
+            "reporting",
+            "--into",
+            "laptop",
+            "--days",
+            "30",
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    assert!(at.join("laptop/postgresql.crt").is_file(), "{said}");
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+fn openssl_verifies_an_issued_postgresql_client_against_the_server_s_authority() {
+    // What the server is given at a boot, derived from the same root: the
+    // client's certificate verifies against it, for its name, as a client.
+    let at = with_a_postgresql_client("postgres-oracle");
+    let (ok, said) = run(&at, &["--yes", "vault", "postgres", "reporting"], &[PHRASE]);
+    assert!(ok, "{said}");
+    let written = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
+    let passphrase: secrecy::SecretBox<str> = PHRASE.into();
+    let vault = atomos_vault::Vault::open(&written, &passphrase).expect("it opens");
+    let root = atomos_vault::authority::Root::read(secrecy::ExposeSecret::expose_secret(
+        &vault.get("ca_root").expect("the root"),
+    ))
+    .expect("a root");
+    let authority = root
+        .postgres_clients(std::time::SystemTime::now())
+        .expect("issued");
+    std::fs::write(at.join("authority.pem"), authority.certificate()).expect("written");
+    let openssl = |arguments: &[&str]| {
+        let ran = Command::new("openssl")
+            .args(arguments)
+            .current_dir(&*at)
+            .output()
+            .expect("openssl runs");
+        (
+            ran.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&ran.stdout),
+                String::from_utf8_lossy(&ran.stderr)
+            ),
+        )
+    };
+    let (ok, said) = openssl(&[
+        "verify",
+        "-x509_strict",
+        "-purpose",
+        "sslclient",
+        "-CAfile",
+        "authority.pem",
+        "reporting/postgresql.crt",
+    ]);
+    assert!(ok, "{said}");
+    let (ok, said) = openssl(&[
+        "x509",
+        "-noout",
+        "-subject",
+        "-in",
+        "reporting/postgresql.crt",
+    ]);
+    assert!(ok && said.contains("CN=reporting"), "{said}");
 }
 
 /// A vault with the configuration's one entry in it, `pppoe-isp`.

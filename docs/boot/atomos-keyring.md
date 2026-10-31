@@ -46,6 +46,15 @@ one start verifies at the next. Caddy is given its certificate, which what a
 site's clients show is checked against; the app that issues is given its key
 as well ([`caddy`](../modules/caddy.md)).
 
+And where a table says `postgres` — a unit and the credential a certificate
+is — the keyring issues the authority of the machine's PostgreSQL's clients
+at every start (Q-264): its own root, signed by itself, for clients alone, a
+year at most and never past the instance's root, with a key derived from the
+root's for that alone, the same at every start (Q-285) — the key
+`atomos vault postgres` issues a client's certificate with on the build
+machine, and never on this one. The unit is given its certificate, which the
+server checks what a client shows against ([`postgres`](../modules/postgres.md#a-client-over-a-network)).
+
 ## The expiry watch
 
 Where it issues, the keyring watches what it issued for as long as it runs

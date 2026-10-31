@@ -1840,13 +1840,6 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     std::fs::copy(&root, second.join("keys/ca-root.crt")).expect("the same root");
     let one = built(&first, CONFIGURATION, false, None);
     let other = built(&second, CONFIGURATION, false, None);
-    assert!(
-        one == other,
-        "two builds of one configuration differ: {} and {} bytes, first at byte {:?}",
-        one.len(),
-        other.len(),
-        one.iter().zip(&other).position(|(a, b)| a != b)
-    );
 
     let record = |at: &Path| {
         let mut record: serde_json::Value = serde_json::from_str(
@@ -1868,6 +1861,19 @@ fn the_same_configuration_built_twice_is_the_same_image() {
         sbom
     };
     assert_eq!(sbom(&first), sbom(&second));
+    // Compared after the records, which say what went into each -- a package
+    // the archive moved past between the two builds is named there, where a
+    // byte of the UKI says nothing: its first difference is the checksum in
+    // its header, whatever changed below it.
+    assert!(
+        one == other,
+        "two builds of one configuration, recorded alike, differ: {} and {} bytes, first at \
+         byte {:?}, last at byte {:?}",
+        one.len(),
+        other.len(),
+        one.iter().zip(&other).position(|(a, b)| a != b),
+        one.iter().zip(&other).rposition(|(a, b)| a != b)
+    );
 }
 
 /// A machine on a wire that joins a WLAN too, with a radio and a sound
@@ -4030,6 +4036,16 @@ const BOXES_HELD: &[&str] = &[
     "containers:given/wikiweb",
     "postgres:connects/wikiweb/notes",
     "postgres:reads/wikiweb/notes",
+    // And the office's client of the database (Q-264): TLS 1.3 alone, by a
+    // certificate alone, the server audited from the office over its direct
+    // TLS, a stranger refused there, and the client's role given what it
+    // reads.
+    "postgres:tls_only",
+    "postgres:certificate_only",
+    "postgres:audited/office",
+    "postgres:strangers_refused/office",
+    "postgres:reads/reporting/notes",
+    "postgres:no_port/wan",
     "containers:reachable/whoami/from/office",
     "containers:runs/echo",
     "containers:reachable/echo/from/wan",

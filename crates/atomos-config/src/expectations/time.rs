@@ -21,7 +21,7 @@
 //! is authenticated. Over plain NTP, which the configuration has to say, only
 //! that it follows one.
 
-use super::{Breaker, CertFrom, Check, Expectation, Level, Origin, TlsFrom};
+use super::{Breaker, CertFrom, Check, Expectation, Level, Origin, Speaks, TlsFrom};
 use crate::schema::networks::parse_cidr;
 use crate::schema::{Config, Role};
 
@@ -151,7 +151,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                         name,
                         port: NTS_KE,
                         public: false,
-                        page: false,
+                        speaks: Speaks::Bare,
                     }),
                 },
             ])

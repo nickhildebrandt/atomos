@@ -1653,6 +1653,32 @@ fn every_service_this_machine_offers_has_a_ceiling() {
 }
 
 #[test]
+fn postgresql_is_opened_for_its_clients_networks_and_counted_by_address() {
+    // Q-264: 5432 on the network a client connects from, with a ceiling of
+    // its own there, and on no other.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        "name: gw\ndomain: office.example.com\nvault:\n  unlock: passphrase\nnetworks:\n  - name: \
+         private\n    role: provider\n    vlan: 140\n    address: 192.168.10.1/24\n  - name: \
+         guests\n    role: provider\n    vlan: 141\n    address: 192.168.20.1/24\npostgres:\n  \
+         databases:\n    - name: notes\n  clients:\n    - name: reporting\n      \
+         reachable_from: [private]\n      databases:\n        - name: notes\n",
+        &sandbox,
+    ));
+    assert!(
+        baseline.contains(
+            "iifname \"private\" tcp dport 5432 ct state new add @postgres.private { ip saddr \
+             limit rate over"
+        ),
+        "{baseline}"
+    );
+    assert!(
+        !baseline.contains("iifname \"guests\" tcp dport 5432"),
+        "{baseline}"
+    );
+}
+
+#[test]
 fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
     // A DHCP discover comes from 0.0.0.0, so counting by address would put
     // every client in the world into one bucket -- and the first machine to

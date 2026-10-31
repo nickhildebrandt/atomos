@@ -6,8 +6,9 @@
 # machine's PostgreSQL, one writing and one reading, as the role of its name
 # (Q-262). A third is reached from the internet on its own port, forwarded to
 # it (Q-219). The containers reach the internet, as a route from their network
-# to the public one lets them, and nothing else beyond the machine. The
-# acceptance test asks every claim, then breaks and mends each.
+# to the public one lets them, and nothing else beyond the machine. And the
+# office reaches the database over its network, by a certificate alone
+# (Q-264). The acceptance test asks every claim, then breaks and mends each.
 
 name: boxes
 domain: office.example.com
@@ -77,6 +78,14 @@ exposure:
 postgres:
   databases:
     - name: notes
+  # A client in the office, over its network (Q-264): over TLS 1.3, by a
+  # certificate alone, for what it reads.
+  clients:
+    - name: reporting
+      reachable_from: [office]
+      databases:
+        - name: notes
+          access: read
 
 pods:
   - name: wiki

@@ -13,7 +13,7 @@
 //! `openssl` is on every machine: `ca-certificates` depends on it, which the
 //! clock's NTS needs (`time`).
 
-use super::{Breaker, Check, Expectation, Level, Origin, SiteFrom, TlsFrom};
+use super::{Breaker, Check, Expectation, Level, Origin, SiteFrom, Speaks, TlsFrom};
 use crate::schema::sites::{ISSUER_CERTIFICATE, ISSUER_KEY};
 use crate::schema::{Certificate, Config, Runs, Served};
 
@@ -489,7 +489,11 @@ fn audited(config: &Config, site: &Served<'_>, name: &str) -> Option<Expectation
             name: name.to_owned(),
             port: 443,
             public: site.certificate() == Certificate::Public,
-            page: site.clients.is_none(),
+            speaks: if site.clients.is_none() {
+                Speaks::Pages
+            } else {
+                Speaks::Bare
+            },
         }),
     })
 }

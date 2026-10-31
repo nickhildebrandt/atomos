@@ -78,7 +78,7 @@ accident — which is how ports get left open.
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out). Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
-| `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
+| `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket -- and by `clients` over a network, each a `name`, `reachable_from` and `databases`, by a certificate alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root — and the `app` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `exposed`, `encrypted`, `audit` (each with `network`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `not`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
@@ -944,6 +944,17 @@ A writer works as the database's owner; one that says `access: read` reads
 what is there and what is made there after. Each is told where in its
 environment: `DATABASE_URL`, over the socket, and libpq's `PGHOST`, `PGUSER`
 and `PGDATABASE` ([the module](../modules/postgres.md)).
+
+Over a network, only a client the block names connects (Q-264), and only
+with a certificate: `clients`, each a `name` -- the role it connects as,
+which no account of the machine's may be called -- the networks it connects
+from, `reachable_from`, and the `databases` it uses, as an app's. The server
+then listens on 5432 over TLS 1.3 alone, opened on those networks alone,
+with a certificate the internal CA issues at every start; `atomos vault
+postgres <client>` issues the client its own ([the
+module](../modules/postgres.md#a-client-over-a-network)). It needs the
+machine's domain and a vault it opens at boot, and a network with a range
+the image says: never the public one.
 
 ## Containers run from images the build baked
 
