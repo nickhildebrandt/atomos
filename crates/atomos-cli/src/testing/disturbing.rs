@@ -3,8 +3,9 @@
 //! The disturbed world (Q-148, Q-187): what is done to a machine once every
 //! claim about it held -- its cables pulled out and plugged back, its
 //! provider hanging up on a line gone dead, the access points of its WLANs
-//! off the air, DHCP and the world's resolvers gone for a while, its reset
-//! button pressed, a clean reboot -- each
+//! off the air, DHCP and the world's resolvers gone for a while, its
+//! writable layer and each pool filled until a write is refused and emptied
+//! again (Q-265), its reset button pressed, a clean reboot -- each
 //! followed by a round of every claim on both machines, which has to hold
 //! again as it held before. Every disturbance by default where the machine
 //! depends on what it disturbs; an option leaves out one, or all of them.
@@ -38,6 +39,10 @@ pub(crate) enum Disturbance {
     /// The world's resolvers, and every one a network names, gone for
     /// [`UNANSWERED`] and back.
     Dns,
+    /// Its writable layer and each pool filled in turn until a write is
+    /// refused, held a moment and emptied (Q-265): what it is to come back
+    /// from once a place it writes to was full.
+    Disk,
     /// The reset button: started again at once, nothing shut down -- a
     /// machine that lost its power for a moment.
     Reset,
@@ -49,12 +54,13 @@ impl Disturbance {
     /// Every disturbance, in the order they are done: what the world does to
     /// the machine before what is done to the machine itself, whose boot
     /// asks once more whether it came back from them.
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Cables,
         Self::Provider,
         Self::Air,
         Self::Dhcp,
         Self::Dns,
+        Self::Disk,
         Self::Reset,
         Self::Reboot,
     ];
@@ -77,7 +83,7 @@ impl Disturbance {
     /// `world`.
     fn applies(self, world: World) -> bool {
         match self {
-            Self::Cables | Self::Reset | Self::Reboot => true,
+            Self::Cables | Self::Disk | Self::Reset | Self::Reboot => true,
             Self::Provider => world.dials,
             Self::Air => world.aired,
             Self::Dhcp => world.leases,
@@ -93,6 +99,7 @@ impl Disturbance {
             Self::Air => LeftOut::Air,
             Self::Dhcp => LeftOut::Dhcp,
             Self::Dns => LeftOut::Dns,
+            Self::Disk => LeftOut::Disk,
             Self::Reset => LeftOut::Reset,
             Self::Reboot => LeftOut::Reboot,
         }
@@ -108,6 +115,9 @@ impl Disturbance {
             Self::Air => "Take its access points off the air a while, and ask every claim again",
             Self::Dhcp => "Take DHCP away for longer than a lease, and ask every claim again",
             Self::Dns => "Take the world's resolvers away a while, and ask every claim again",
+            Self::Disk => {
+                "Fill its writable layer and each pool, empty them, and ask every claim again"
+            }
             Self::Reset => "Press its reset button, and ask every claim again",
             Self::Reboot => "Reboot it, and ask every claim again",
         }
@@ -121,6 +131,7 @@ impl Disturbance {
             Self::Air => "its access points off the air",
             Self::Dhcp => "DHCP gone for longer than a lease",
             Self::Dns => "the world's resolvers gone",
+            Self::Disk => "its writable layer and each pool filled and emptied",
             Self::Reset => "its reset button pressed",
             Self::Reboot => "rebooted",
         }
@@ -154,6 +165,11 @@ const LEASELESS: Duration = Duration::from_secs(90);
 
 /// How long the world's resolvers stay gone.
 const UNANSWERED: Duration = Duration::from_secs(30);
+
+/// How long the machine is given to fill each place it writes to and empty
+/// it again: its daemon gives one five minutes, and a machine has its
+/// writable layer and a pool or two.
+const FILLED: Duration = Duration::from_mins(15);
 
 /// What came of one disturbance: the claims that held before it and do not
 /// again, each with where it was written.
@@ -254,6 +270,10 @@ fn once(
             served(prober, "back", service)?;
             image.tell("ask")?;
         }
+        Disturbance::Disk => {
+            filled(image, from)?;
+            image.tell("ask")?;
+        }
         // Each started again in place -- QEMU, told a machine ends when it
         // reboots, ends it at a reset too -- and told so again after: a
         // machine that reboots when nobody asked it to still ends its test.
@@ -310,6 +330,26 @@ fn once(
         .map(|(id, origin)| (id.clone(), origin.clone()))
         .collect();
     Ok(Disturbed { what, lost })
+}
+
+/// Each place the machine writes to filled and emptied by its daemon
+/// (Q-265) -- what it said since `from` saying each was, or why not.
+fn filled(image: &mut Running, from: usize) -> Result<()> {
+    let line = image.told("full", FILLED, |line| line.contains("TESTD full done"))?;
+    let said = image.said();
+    let since = said.get(from..).unwrap_or(&line);
+    let unfilled: Vec<&str> = since
+        .lines()
+        .filter_map(|line| line.split_once("TESTD full ").map(|(_, after)| after))
+        .filter(|after| after.contains('\t'))
+        .collect();
+    if !unfilled.is_empty() {
+        anyhow::bail!(
+            "a place it writes to was not filled: {}",
+            unfilled.join("; ").replace('\t', ": ")
+        );
+    }
+    Ok(())
 }
 
 /// What the prober serves of the world taken away, or given back: `word`
@@ -488,6 +528,7 @@ mod tests {
                 Disturbance::Air,
                 Disturbance::Dhcp,
                 Disturbance::Dns,
+                Disturbance::Disk,
                 Disturbance::Reset,
                 Disturbance::Reboot
             ]
@@ -498,6 +539,7 @@ mod tests {
                 Disturbance::Cables,
                 Disturbance::Provider,
                 Disturbance::Dns,
+                Disturbance::Disk,
                 Disturbance::Reboot
             ]
         );
@@ -509,11 +551,16 @@ mod tests {
         // done to it; one that dials and is told nothing else, the provider.
         assert_eq!(
             Disturbance::chosen(&[LeftOut::Reboot, LeftOut::Cables], World::default()),
-            [Disturbance::Reset]
+            [Disturbance::Disk, Disturbance::Reset]
         );
         assert_eq!(
             Disturbance::chosen(
-                &[LeftOut::Cables, LeftOut::Reset, LeftOut::Reboot],
+                &[
+                    LeftOut::Cables,
+                    LeftOut::Disk,
+                    LeftOut::Reset,
+                    LeftOut::Reboot
+                ],
                 World {
                     dials: true,
                     ..World::default()
@@ -524,7 +571,12 @@ mod tests {
         // And one that joins a WLAN, its access points.
         assert_eq!(
             Disturbance::chosen(
-                &[LeftOut::Cables, LeftOut::Reset, LeftOut::Reboot],
+                &[
+                    LeftOut::Cables,
+                    LeftOut::Disk,
+                    LeftOut::Reset,
+                    LeftOut::Reboot
+                ],
                 World {
                     aired: true,
                     ..World::default()

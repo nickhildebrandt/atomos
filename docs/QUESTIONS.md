@@ -278,7 +278,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-262 | a: the image's own id as an account. **Built** — [the module](modules/containers.md); and the socket preferred. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-263 | a: a machine serving networks needs the vault; NTS first, plain NTP beside it as the fallback. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built in part**: NTS served first and plain NTP beside it where the instance has a domain, from a certificate the keyring issues chrony at every start; such a machine needs the vault. Without a domain, Q-278 |
 | Q-264 | a, certificate only: PostgreSQL's `cert` from the internal CA; over a network only encrypted and with a certificate. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: `postgres.clients`, each a role by its name over TLS 1.3 alone, let in from its networks' ranges by `cert` alone, the server's certificate issued by the keyring at every start, a client's by `atomos vault postgres` from an authority of its own ([Q-285](#q-285--what-postgresql-trusts-a-clients-certificate-by)); the server audited from the client's network, a stranger refused there, and the client let in there with a certificate the test issues it — [postgres](modules/postgres.md#a-client-over-a-network) |
-| Q-265 | c: the writable layer, every pool and each bounded service area. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-265 | c: the writable layer, every pool and each bounded service area. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built for the writable layer and every pool**: the disturbance `disk`, each filled as root until a write is refused, emptied, and every claim asked again, in the long tier on every machine; what it found on the first machine filled is [Q-287](#q-287--how-the-journal-outlives-a-full-pool), until whose answer the merge tier fills none. A service's bounded area is Q-229's, not built yet, and filled once it is — [disturbing it](cli.md#disturbing-it) |
 | Q-266 | b and c combined, an hour at most: short periods on `icount` time, nightly. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-267 | Only `ia32_emulation=0`; rule 3.4 follows. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: on every image's command line, and claimed by a 32-bit program the running kernel refuses ([hardening](modules/hardening.md)) |
 | Q-268 | b: unreachable resolvers refused; a machine with no way out answers its own names and refuses the rest at once; an offline variant. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: a resolver no network of the machine's holds and no way out reaches refused; no `dns` block needed without a way out, its own names answered and every other refused at once, both claimed; the pairwise variants without an uplink are the offline ones — [dnsmasq](modules/dnsmasq.md#pitfalls) |
@@ -962,6 +962,48 @@ failed run says the test's level, its spread and how far it was. The
 numbers -- six, three, three runs, a minute -- are what the kept times bear
 out, and are the owner's to move.
 
+---
+
+## Q-287 — How the journal outlives a full pool
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-31 |
+| **Area** | Q-265, Q-136, [`journal`](modules/journal.md), [`storage`](modules/storage.md), round 15's 3.4 |
+| **Status** | open — nothing built; the merge tier fills no machine's disk until answered |
+
+The first machine Q-265's disturbance filled -- the kept machine, its
+journal kept on its pool (Q-136) beside `/srv/home` -- did not come back
+whole. Its pool filled through `/srv/home`, journald could not write the
+journal file it had open, said `IO error, rotating` and `Failed to create new
+system journal: No space left on device`, and set that file aside. Once the
+pool was emptied journald made a new file and wrote on, as it should; but the
+file it set aside is corrupt, and journalctl ignores a corrupt file whole.
+What the boot said before the pool filled is gone from the journal: the
+kernel's lines at boot, atomos-init's word on the machine ID, journald's own
+start. Six claims that read them failed (`journal:kept`,
+`boot:machine_id_kept`, four `hardening:kernel/` claims). A service that
+fills the pool takes the journal's past with it.
+
+a. **Room kept for the journal**: btrfs's simple quotas on every pool, each
+   subvolume but the journal's held below the pool's size by what journald
+   keeps at most (`SystemMaxUse`), so that no writer but journald reaches the
+   journal's room -- and a subvolume full says so in its own name, as a quota
+   reached. A full service then disturbs neither the journal nor the others,
+   as Q-265 asks of a service's bounded area. It costs every pool its quota
+   accounting, which is not measured yet: round 15's 3.4 puts it to the owner
+   before it is built.
+b. **The journal's files kept small** (`SystemMaxFileSize=16M`): a full pool
+   still corrupts the file journald has open, which holds a few megabytes of
+   the past rather than up to an eighth of what it keeps.
+c. **The claims ask the kernel**, not the journal, for what the boot said:
+   they hold after a full pool, and the journal's loss goes unclaimed.
+
+**My recommendation: a**, with b beside it as it costs nothing: what fills
+a pool is a service's business and the journal's past is the operator's, and
+only a bound on the others keeps the one from taking the other. Measured
+first, as 3.4 says, on the vaulted machine and the kept one: what simple
+quotas cost a write and a boot.
 
 ---
 

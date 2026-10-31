@@ -475,6 +475,7 @@ gone dns
 back dns
 air off
 air on
+full
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -546,6 +547,18 @@ stopped, so nothing is broadcast and nothing joined -- and put them back on
 it, on the same radios and bridges ([the test's own access
 points](#the-tests-own-access-points)). Each says `TESTD air off`, or after a
 tab why it could not.
+
+**`full`** fills each place the machine writes to in turn (Q-265): the
+root's writable layer, which every machine has, and each pool's file system,
+once however many subvolumes it is mounted as -- never the ESP. Each is
+filled as root, a mebibyte of the kernel's randomness at a time, which no
+compression makes smaller, until a write is refused for want of space; held
+full five seconds, for what runs to meet it; and emptied. Each says `TESTD
+full upper 1073741824`, `TESTD full pool at /srv/home 1006632960` -- the bytes
+it took -- or after a tab why it was not filled, and the last `TESTD full
+done`. A place that is not full in five minutes is said so, emptied, and not
+filled further. It is how [the disturbance](../cli.md#disturbing-it) fills a
+machine's disk.
 
 `atomos test` gives the prober its line on every run, as that is how it asks
 the operator's own tests, and the machine under test its own wherever it is

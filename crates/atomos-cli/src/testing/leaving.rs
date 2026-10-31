@@ -24,6 +24,8 @@ pub(crate) enum LeftOut {
     Dhcp,
     /// The world's resolvers gone.
     Dns,
+    /// Its writable layer and each pool full (Q-265).
+    Disk,
     /// Its reset button.
     Reset,
     /// A clean reboot.
@@ -35,7 +37,7 @@ pub(crate) enum LeftOut {
 
 /// The words that leave out the breaking run or a disturbance, and what
 /// each leaves out.
-const DISTURBANCES: [(&str, LeftOut); 9] = [
+const DISTURBANCES: [(&str, LeftOut); 10] = [
     ("breaking", LeftOut::Breaking),
     ("disturbing", LeftOut::Disturbing),
     ("cables", LeftOut::Cables),
@@ -43,6 +45,7 @@ const DISTURBANCES: [(&str, LeftOut); 9] = [
     ("air", LeftOut::Air),
     ("dhcp", LeftOut::Dhcp),
     ("dns", LeftOut::Dns),
+    ("disk", LeftOut::Disk),
     ("reset", LeftOut::Reset),
     ("reboot", LeftOut::Reboot),
 ];

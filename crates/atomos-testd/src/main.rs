@@ -39,6 +39,7 @@ mod breaking;
 mod claim;
 mod dhcp;
 mod dns;
+mod full;
 mod json;
 mod nft;
 mod page;
@@ -198,6 +199,8 @@ fn main() -> ExitCode {
         // Its access points, on a machine that joins a WLAN: off the air,
         // and on it again.
         asked::Command::Aired(on) => said("air", if on { "on" } else { "off" }, radios::aired(on)),
+        // Each place it writes to full, and emptied again (Q-265).
+        asked::Command::Full => full::fill_each(),
         asked::Command::Breaking
         | asked::Command::Ask(_)
         | asked::Command::At(..)

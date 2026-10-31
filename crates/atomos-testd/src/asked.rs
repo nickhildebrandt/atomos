@@ -44,6 +44,9 @@ pub(crate) enum Command {
     Gone(Service),
     /// `back <service>`: and given back.
     Back(Service),
+    /// `full`: each place the machine writes to filled until a write is
+    /// refused, held a moment, and emptied -- a disturbance (Q-265).
+    Full,
     /// `air off`, `air on`: the access points the machine's own daemon
     /// stands for, taken off the air and put back -- a disturbance of a
     /// machine that joins a WLAN.
@@ -79,6 +82,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "ask" => Some(Command::Round),
             "break" => Some(Command::Breaking),
             "reboot" => Some(Command::Reboot),
+            "full" => Some(Command::Full),
             _ => None,
         },
         Some(("at", rest)) => {
@@ -191,6 +195,7 @@ mod tests {
                 Some(Command::Back(Service::Dns)),
                 Some(Command::Aired(false)),
                 Some(Command::Aired(true)),
+                Some(Command::Full),
             ]
         );
     }
