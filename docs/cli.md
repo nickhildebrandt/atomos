@@ -711,13 +711,14 @@ Build /home/nick/.cache/atomos/prober/prober.atomos.yaml · 33 steps
  ...
  ✓ [33/33] Move outputs into place                                                             0.2 s
 Test gw.qcow2 · 4 steps
+note: 136 claims, each said as it is answered
  ✓ [1/4] Start the prober on 3 wires                                                           6.0 s
  ✓ [2/4] Start gw.qcow2                                                                        0.0 s
-     ✓ system:hostname/live [system.hostname:4]
-     ✓ hardening:ptrace [hardening:-]
+     ✓ system:hostname/live [system.hostname:4] 1 of 136
+     ✓ hardening:ptrace [hardening:-] 2 of 136
      ...
  ✓ [3/4] Wait for its answers to what is asked from inside                                    16.8 s
-     ✓ ssh:reachable/private [ssh.reachable_from:20]
+     ✓ ssh:reachable/private [ssh.reachable_from:20] 97 of 136
      ...
  ✓ [4/4] Wait for the prober's answers from every network                                     36.6 s
 ┌─ Test passed ────────────────────────────────────────────────────────────────────────────────────┐
@@ -740,7 +741,10 @@ up, and a test is asked once.
 **Each answer as it arrives** is a line of its own, under the step that waits
 for it: `✓` for a claim that holds, `✗` and why for one that does not, `-` and
 why for one about what is not built yet, each with the declaration it came
-from. On a terminal a line is cut where the terminal ends; the summary at the
+from and how many of how many it is -- the run says at its start how many
+claims the machines answer, which it knows before anything boots, as they
+are derived when the image is built (round 15's 3.2). The breaking run says
+each as it comes, without counting it yet. On a terminal a line is cut where the terminal ends; the summary at the
 end says every claim that did not hold in full, and with `--report
 junit=<file>` the whole of it is written as JUnit's XML for a CI to read —
 a case per claim, named by its id, which stays the same from one run to the

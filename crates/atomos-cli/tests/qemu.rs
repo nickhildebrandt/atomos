@@ -3607,9 +3607,23 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
         "every file the build placed is there, the UKI beside the disk tested:\n{said}"
     );
     assert!(!said.contains("warning[not-tested]"), "{said}");
-    // Each claim as its answer arrived, and the report a CI reads.
+    // Each claim as its answer arrived, counted against how many the run
+    // said there are (round 15's 3.2) -- the last told the last of them --
+    // and the report a CI reads.
     assert!(
-        said.contains("     \u{2713} hardening:ptrace [hardening:-]\n"),
+        said.contains("     \u{2713} hardening:ptrace [hardening:-] "),
+        "{said}"
+    );
+    let total = said
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("note: ")?
+                .strip_suffix(" claims, each said as it is answered")
+        })
+        .expect("how many claims there are, said first");
+    assert!(
+        said.lines()
+            .any(|line| line.ends_with(&format!(" {total} of {total}"))),
         "{said}"
     );
     let report = std::fs::read_to_string(&report).expect("the JUnit report");

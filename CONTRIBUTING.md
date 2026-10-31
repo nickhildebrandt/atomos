@@ -1204,8 +1204,11 @@ A test therefore lives wherever it can reach what it needs to reach — in the
 module when it needs a private function, in `tests/` when the public surface is
 the point — and its *level* decides which stage runs it.
 
-The `effect` stage runs every acceptance test as a process of its own, four
-at a time — `ATOMOS_ACCEPTANCE_JOBS` says otherwise — the slowest first, by
+The `effect` stage runs every acceptance test as a process of its own, as
+many at a time as the machine has room for when the stage starts — nine
+gigabytes free each, four kept for the rest of the machine, and four threads
+each, at least one; four on this build machine (round 15's 3.3) —
+`ATOMOS_ACCEPTANCE_JOBS` says otherwise — the slowest first, by
 the median of the last five times each passed in the tier, never by a run it
 failed, and one not timed yet before all of them; it says what each took in
 every run's log (Q-188,

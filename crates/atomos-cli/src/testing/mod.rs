@@ -727,7 +727,7 @@ fn tested(
         boot.booted(run, false, |image, prober, providers| {
             asked_by_both(
                 output,
-                (&display, &disturbing),
+                (&display, &disturbing, &left),
                 carried,
                 run,
                 (image, prober),
@@ -2072,7 +2072,7 @@ fn machines<'a>(
 /// where a daemon in it gives them, and the prober's.
 fn asked_by_both(
     output: &Output,
-    (display, disturbing): (&str, &[Disturbance]),
+    (display, disturbing, left): (&str, &[Disturbance], &BTreeMap<String, String>),
     carried: &Carried,
     run: &Path,
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
@@ -2091,6 +2091,7 @@ fn asked_by_both(
     let probing = prober.map(|_| route.add("Wait for the prober's answers from every network"));
     let testing = operators_step(&route, carried, prober);
     route.plan();
+    let counting = Counting::said(output, answered_by_the_machines(carried, left));
 
     let mut prober_running = match (standing, prober) {
         (Some(step), Some(prober)) => Some(route.run(step, || {
@@ -2109,7 +2110,8 @@ fn asked_by_both(
     };
     let mut running = route.run(starting, || image.start(run))?;
     let image_said = route.run(answering, || {
-        let mut telling = Telling::new(output, |line: &str| answer_told(line, "TESTD "));
+        let mut telling =
+            Telling::new(output, |line: &str| answer_told(line, "TESTD ")).counted(&counting);
         last_said(
             &mut running,
             display,
@@ -2124,7 +2126,8 @@ fn asked_by_both(
     })?;
     let prober_said = match (probing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => route.run(step, || {
-            let mut telling = Telling::new(output, |line: &str| answer_told(line, "TESTD probed "));
+            let mut telling = Telling::new(output, |line: &str| answer_told(line, "TESTD probed "))
+                .counted(&counting);
             last_said(
                 prober,
                 "the prober",
@@ -2141,7 +2144,9 @@ fn asked_by_both(
     };
     let prober_said = match (testing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => {
-            let asked = route.run(step, || asked_once(output, prober, &image_said))?;
+            let asked = route.run(step, || {
+                asked_once(output, prober, &image_said, Some(&counting))
+            })?;
             prober_said + &asked
         }
         _ => prober_said,
@@ -2193,8 +2198,16 @@ fn operators_step(
 /// asked on the prober's line once each -- now that the machine has answered
 /// for itself, which is when it has come up: the lines the prober answered
 /// them with, each told as it comes.
-fn asked_once(output: &Output, prober: &mut qemu::Running, image_said: &str) -> Result<String> {
+fn asked_once(
+    output: &Output,
+    prober: &mut qemu::Running,
+    image_said: &str,
+    counting: Option<&Counting>,
+) -> Result<String> {
     let mut telling = Telling::new(output, |line: &str| answer_told(line, "TESTD probed "));
+    if let Some(counting) = counting {
+        telling = telling.counted(counting);
+    }
     let mut said = String::new();
     for id in report::left_to_the_prober(image_said) {
         let line = prober.told(&format!("ask {id}"), A_TEST, |line| {
@@ -2284,7 +2297,7 @@ fn broken_by(
     // it asks, once they were asked as at the first boot.
     let prober_said = match (testing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => {
-            let asked = route.run(step, || asked_once(output, prober, &image_said))?;
+            let asked = route.run(step, || asked_once(output, prober, &image_said, None))?;
             prober_said + &asked
         }
         _ => prober_said,
@@ -2495,6 +2508,43 @@ struct Telling<'a, F> {
     /// again is told once -- and a claim answered again, differently, is
     /// told again.
     told: BTreeMap<String, (Outcome, String)>,
+    /// How many of how many are told, where they are counted.
+    counting: Option<&'a Counting>,
+}
+
+/// How many claims of how many are told, across every telling of one boot
+/// (round 15's 3.2): each the first time it is told.
+struct Counting {
+    told: std::cell::Cell<usize>,
+    of: usize,
+}
+
+impl Counting {
+    /// None told yet of `of`, which is said.
+    fn said(output: &Output, of: usize) -> Self {
+        output.note(&format!("{of} claims, each said as it is answered"));
+        Self {
+            told: std::cell::Cell::new(0),
+            of,
+        }
+    }
+}
+
+/// How many claims the machines answer of what `carried` claims (round
+/// 15's 3.2): every one but those `left` out and those the run answers
+/// itself -- what crossed the wires, and each file the build wrote.
+fn answered_by_the_machines(carried: &Carried, left: &BTreeMap<String, String>) -> usize {
+    carried
+        .claims
+        .lines()
+        .map(|line| line.split('\t').collect::<Vec<_>>())
+        .filter(|fields| {
+            fields
+                .first()
+                .is_some_and(|id| !left.contains_key(*id) && *id != WIRES)
+                && fields.get(3) != Some(&"artefact")
+        })
+        .count()
 }
 
 /// What one line tells of one claim: the claim, `<id> [<origin>]`, how it
@@ -2513,6 +2563,15 @@ impl<'a, F: Fn(&str) -> Option<Told>> Telling<'a, F> {
             told_by,
             read: 0,
             told: BTreeMap::new(),
+            counting: None,
+        }
+    }
+
+    /// This, each claim told the first time with how many of how many it is.
+    fn counted(self, counting: &'a Counting) -> Self {
+        Self {
+            counting: Some(counting),
+            ..self
         }
     }
 
@@ -2527,7 +2586,14 @@ impl<'a, F: Fn(&str) -> Option<Told>> Telling<'a, F> {
             if self.told.get(&told.id) == Some(&now) {
                 continue;
             }
-            self.output.outcome(now.0, &told.what, &now.1);
+            let what = match self.counting {
+                Some(counting) if !self.told.contains_key(&told.id) => {
+                    counting.told.set(counting.told.get() + 1);
+                    format!("{} {} of {}", told.what, counting.told.get(), counting.of)
+                }
+                _ => told.what,
+            };
+            self.output.outcome(now.0, &what, &now.1);
             self.told.insert(told.id, now);
         }
         self.read = self.read.max(whole);
@@ -3306,6 +3372,25 @@ mod tests {
         );
         assert_eq!(logins(None).expect("nothing to read"), None);
         let _ = std::fs::remove_dir_all(keys);
+    }
+
+    #[test]
+    fn each_claim_is_counted_once_as_it_is_first_told() {
+        // Round 15's 3.2: each claim told with how many of how many it is,
+        // once -- a line the journal says again is no claim more, and a claim
+        // answered again, differently, is told again but not counted again.
+        let output = atomos_output::Output::new(false);
+        let counting = super::Counting::said(&output, 3);
+        let mut telling =
+            super::Telling::new(&output, |line: &str| super::answer_told(line, "TESTD "))
+                .counted(&counting);
+        telling.heard("TESTD ok a:one [a:1]\nTESTD ok a:two [a:2]\nTESTD ok a:one [a:1]\n");
+        assert_eq!(counting.told.get(), 2);
+        telling.heard(
+            "TESTD ok a:one [a:1]\nTESTD ok a:two [a:2]\nTESTD ok a:one [a:1]\nTESTD failed \
+             a:two [a:2]\tno\nTESTD ok a:three [a:3]\n",
+        );
+        assert_eq!(counting.told.get(), 3);
     }
 
     #[test]

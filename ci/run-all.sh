@@ -2782,6 +2782,8 @@ stage_fuzz() {
 # A machine is booted, which is why this is merge tier.
 stage_effect() {
     if ! have_workspace; then skip "L3-L4 tests: no workspace yet"; return; fi
+    # Sized as the stage starts, from what the machine has free then.
+    ACCEPTANCE_JOBS="${ATOMOS_ACCEPTANCE_JOBS:-$(sized_jobs)}"
 
     # The acceptance tests are the test targets named qemu*, and nothing else.
     # Running the whole workspace here instead would report "acceptance
@@ -2883,13 +2885,23 @@ stage_effect() {
     done
 }
 
-# How many acceptance tests run at once (Q-188). Each boots one or two
-# machines of two gigabytes and most build an image first; five at once lost
-# name lookups on a busy machine -- a red stage about the host rather than the
-# code. Four keep the merge tier inside its hour, two per cent slower each,
-# with three quarters of this machine's memory at the fullest (measurement
-# 0066).
-ACCEPTANCE_JOBS="${ATOMOS_ACCEPTANCE_JOBS:-4}"
+# How many acceptance tests run at once (Q-188), sized from the machine
+# (round 15's 3.3): each boots one or two machines of two gigabytes and most
+# build an image first. Four at a time took 8.4 GB a test at the fullest and
+# a load of 1.7 threads each, two per cent slower than alone (measurement
+# 0066) -- so as many as the memory free when the stage starts holds at nine
+# gigabytes each, four kept for the rest of the machine, and its threads at
+# four each; one at least. Sixteen threads and forty gigabytes free, as this
+# build machine has, are four. ATOMOS_ACCEPTANCE_JOBS says otherwise.
+sized_jobs() {
+    local free threads by_memory by_threads
+    free="$(awk '/^MemAvailable:/ { print int($2 / 1048576) }' /proc/meminfo 2>/dev/null)"
+    threads="$(nproc 2>/dev/null || printf 4)"
+    by_memory=$(( (${free:-13} - 4) / 9 ))
+    by_threads=$(( threads / 4 ))
+    local jobs=$(( by_memory < by_threads ? by_memory : by_threads ))
+    printf '%s' $(( jobs < 1 ? 1 : jobs ))
+}
 
 # The acceptance tests of one target, ACCEPTANCE_JOBS at a time, each a
 # process of its own (Q-188): built once, listed, each run alone with its time
