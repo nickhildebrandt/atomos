@@ -422,6 +422,9 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "a name is asked of the resolver as a client on a network asks it, of the world \
              the prober serves",
         ),
+        "latency" | "latency-not" => Answer::Elsewhere(
+            "how long a connection takes is timed as a client waits for it, from a network",
+        ),
         "exposed" | "exposed-not" | "encrypted" | "encrypted-not" => Answer::Elsewhere(
             "what answers is asked as a stranger on a network asks, by scanning and speaking to \
              it, and not of the machine's own tables",
@@ -1711,6 +1714,8 @@ mod tests {
             "exposed-not",
             "encrypted",
             "encrypted-not",
+            "latency",
+            "latency-not",
             "audited",
             "audited-not",
             "ssh-audited",

@@ -532,6 +532,24 @@ pub enum Check {
     /// Asked from outside, as a client meets the server: what is served is
     /// what a client sees, not what a configuration says.
     TlsAudited(TlsFrom),
+    /// A TCP port at this machine's address on `on`, asked from `network`,
+    /// answers a connection `within` milliseconds -- the middle of five
+    /// connections -- or, where not `answered`, takes longer (Q-256).
+    ///
+    /// Asked from outside, as a client waits: what the machine is quick at
+    /// is what a client meets.
+    Latency {
+        /// The network it is asked from.
+        network: String,
+        /// The network whose address of this machine is asked.
+        on: String,
+        /// The port.
+        port: Port,
+        /// How long a connection may take, in milliseconds.
+        within: u64,
+        /// Whether it is to answer within that -- else to take longer.
+        answered: bool,
+    },
     /// The site `name`, on 443 at this machine's address on `on`, asked from
     /// `network` by a client that shows no certificate, refuses it (Q-180):
     /// the handshake made, and the request answered with TLS's alert that a

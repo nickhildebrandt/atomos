@@ -133,6 +133,11 @@ pub struct Test {
     /// `ssh`, the SSH server, or a site by its name, on 443.
     #[serde(default)]
     pub audit: Option<Spanned<String>>,
+    /// A TCP port of the machine's that answers `within` a time, asked from
+    /// `from` at its address on `at` (Q-256): the time a connection takes
+    /// to be made, the middle of five.
+    #[serde(default)]
+    pub latency: Option<Spanned<String>>,
     /// A query of the machine's PostgreSQL, run as its superuser in
     /// `database`: the test holds where it answers true -- or, with
     /// `contains`, where what it answers holds that.
@@ -155,6 +160,9 @@ pub struct Test {
     /// How much a `disk` has free, at least: a size, `1GiB`.
     #[serde(default)]
     pub free: Option<Spanned<Size>>,
+    /// How long a `latency` takes at most: a duration, `5ms`.
+    #[serde(default)]
+    pub within: Option<Spanned<Duration>>,
     /// The database a `postgres` query runs in: one `postgres.databases`
     /// declares, or `postgres`, the server's own.
     #[serde(default)]
@@ -244,6 +252,8 @@ pub enum Kind<'a> {
     Encrypted(&'a Spanned<String>),
     /// `audit`.
     Audit(&'a Spanned<String>),
+    /// `latency`, and how long it takes at most -- which the check requires.
+    Latency(&'a Spanned<String>, Option<&'a Spanned<Duration>>),
     /// `postgres`, and what its answer holds.
     Postgres(&'a Spanned<String>, Option<&'a Spanned<String>>),
 }
@@ -265,6 +275,7 @@ impl Kind<'_> {
             Self::Exposed(ports) => Some(("exposed", at(ports))),
             Self::Encrypted(port) => Some(("encrypted", at(port))),
             Self::Audit(target) => Some(("audit", at(target))),
+            Self::Latency(port, _) => Some(("latency", at(port))),
             Self::Command(_)
             | Self::File(..)
             | Self::Directory(_)
@@ -316,6 +327,7 @@ impl Test {
             &self.dhcp,
             &self.encrypted,
             &self.audit,
+            &self.latency,
             &self.postgres,
             &self.contains,
             &self.value,
@@ -331,6 +343,7 @@ impl Test {
         spans.extend(self.command.as_ref().map(at));
         spans.extend(self.memory.as_ref().map(at));
         spans.extend(self.free.as_ref().map(at));
+        spans.extend(self.within.as_ref().map(at));
         spans.extend(self.exposed.as_ref().map(at));
         spans.extend(self.dnssec.as_ref().map(at));
         spans.extend(self.status.as_ref().map(at));
@@ -348,7 +361,7 @@ impl Test {
     }
 
     /// Every kind it writes: a `port` beside a `route` is the route's.
-    fn kinds(&self) -> [Option<Kind<'_>>; 27] {
+    fn kinds(&self) -> [Option<Kind<'_>>; 28] {
         [
             self.command.as_ref().map(Kind::Command),
             self.file
@@ -393,6 +406,9 @@ impl Test {
             self.exposed.as_ref().map(Kind::Exposed),
             self.encrypted.as_ref().map(Kind::Encrypted),
             self.audit.as_ref().map(Kind::Audit),
+            self.latency
+                .as_ref()
+                .map(|port| Kind::Latency(port, self.within.as_ref())),
             self.postgres
                 .as_ref()
                 .map(|query| Kind::Postgres(query, self.contains.as_ref())),
@@ -587,7 +603,7 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
             },
             "one of command, file, directory, mount, unit, process, sysctl, kernel, user, group, \
              package, link, listening, memory, disk, port, route, ping, resolves, http, tls, ntp, \
-             dhcp, exposed, encrypted, audit, postgres",
+             dhcp, exposed, encrypted, audit, latency, postgres",
             format!("{written} kinds"),
             "write one kind a test, and a test of its own for each other",
         ));
@@ -636,6 +652,7 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
         Some(Kind::Dhcp(within)) => a_range(path, within),
         Some(Kind::Exposed(ports)) => exposed(path, test, ports),
         Some(Kind::Encrypted(port)) => encrypted(path, port),
+        Some(Kind::Latency(port, _)) => latent(path, port),
         Some(Kind::Audit(target)) => audited(path, target),
         Some(Kind::Postgres(query, _)) => queried(path, test, query),
         // A clock's network, which the file as a whole is held to declaring;
@@ -867,6 +884,24 @@ fn encrypted(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
     ))
 }
 
+/// A port a connection is timed to (Q-256): over TCP, where a connection is
+/// made at all.
+fn latent(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
+    a_port_of(path, port, "tests.latency")?;
+    if port.value.starts_with("tcp/") {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(port),
+        "tests.latency",
+        "a port no connection is made to",
+        "a TCP port: tcp/22",
+        format!("{:?}", port.value),
+        "write the TCP port a connection is timed to",
+    ))
+}
+
 /// A query, of no character a line would break on but a line's own end and
 /// a tab, and the database it runs in, which it says.
 fn queried(path: &str, test: &Test, query: &Spanned<String>) -> Result<(), ConfigError> {
@@ -1004,24 +1039,6 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
             test.resolves.is_none(),
             "resolves",
         ),
-        (
-            "tests.version",
-            test.version.as_ref().map(at),
-            test.package.is_none(),
-            "package",
-        ),
-        (
-            "tests.target",
-            test.target.as_ref().map(at),
-            test.link.is_none(),
-            "link",
-        ),
-        (
-            "tests.free",
-            test.free.as_ref().map(at),
-            test.disk.is_none(),
-            "disk",
-        ),
     ];
     for (field, location, alone, kind) in unwanted {
         if let (Some(location), true) = (location, alone) {
@@ -1059,9 +1076,43 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// A kind with what it is held to beside it: a `link` its `target`, a
-/// `disk` how much it has `free`.
+/// A kind with what it is held to beside it, and that beside it alone: a
+/// `link` its `target`, a `disk` how much it has `free`, a `latency` how long
+/// it takes `within` -- and a `package` the `version` it begins with, where
+/// it says.
 fn held_to(path: &str, test: &Test) -> Result<(), ConfigError> {
+    // And what holds them to it, beside them alone.
+    let unwanted = [
+        (
+            "tests.version",
+            test.version.as_ref().map(at),
+            test.package.is_none(),
+            "package",
+        ),
+        (
+            "tests.target",
+            test.target.as_ref().map(at),
+            test.link.is_none(),
+            "link",
+        ),
+        (
+            "tests.free",
+            test.free.as_ref().map(at),
+            test.disk.is_none(),
+            "disk",
+        ),
+        (
+            "tests.within",
+            test.within.as_ref().map(at),
+            test.latency.is_none(),
+            "latency",
+        ),
+    ];
+    for (field, location, alone, kind) in unwanted {
+        if let (Some(location), true) = (location, alone) {
+            return Err(another_kind(path, location, field, kind));
+        }
+    }
     for (kind, missing, field, expected, found, remedy) in [
         (
             test.link.as_ref(),
@@ -1078,6 +1129,14 @@ fn held_to(path: &str, test: &Test) -> Result<(), ConfigError> {
             "free beside disk: how much is to be free there at least",
             "disk without free",
             "write how much is to be free: 1GiB",
+        ),
+        (
+            test.latency.as_ref(),
+            test.within.is_none(),
+            "tests.within",
+            "within beside latency: how long it takes at most",
+            "latency without within",
+            "write how long a connection may take: 5ms",
         ),
     ] {
         if let (Some(kind), true) = (kind, missing) {
@@ -1110,6 +1169,7 @@ fn from_outside(path: &str, test: &Test) -> Result<(), ConfigError> {
                 | Kind::Exposed(_)
                 | Kind::Encrypted(_)
                 | Kind::Audit(_)
+                | Kind::Latency(..)
         )
     );
     for (field, location, alone, kind) in [
@@ -1123,7 +1183,7 @@ fn from_outside(path: &str, test: &Test) -> Result<(), ConfigError> {
             "tests.network",
             test.network.as_ref().map(at),
             !asked_at,
-            "port, resolves, http, tls, exposed, encrypted or audit",
+            "port, resolves, http, tls, exposed, encrypted, audit or latency",
         ),
     ] {
         if let (Some(location), true) = (location, alone) {

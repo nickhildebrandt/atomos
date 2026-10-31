@@ -157,6 +157,24 @@ fn found(class: &str, file: &str, address: &str) -> Result<String, String> {
     }
 }
 
+/// The card at `address` moved into `namespace`, by the name it has there.
+/// Found by its address, and found again where it was renamed between --
+/// udev names the machine's cards as it starts, and a name read a moment
+/// before is then no card's.
+fn moved(address: &str, namespace: &str) -> Result<String, String> {
+    let started = std::time::Instant::now();
+    loop {
+        let wire = found("net", "address", address)?;
+        match run(&["ip", "link", "set", &wire, "netns", namespace]) {
+            Ok(_) => return Ok(wire),
+            Err(why) if why.contains("Cannot find device") && started.elapsed() < ARRIVING => {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            Err(why) => return Err(why),
+        }
+    }
+}
+
 /// The radio's interface in `namespace`: the one that is neither its
 /// loopback nor the wire.
 fn radio(namespace: &str, wire: &str) -> Result<String, String> {
@@ -176,10 +194,9 @@ fn stand(index: usize, count: usize, point: &Point) -> Result<String, String> {
     let namespace = format!("air{index}");
     let configuration = configuration(point)?;
     let phy = found("ieee80211", "macaddress", &simulated(count + index))?;
-    let wire = found("net", "address", &point.wire)?;
     run(&["ip", "netns", "add", &namespace])?;
     run(&["iw", "phy", &phy, "set", "netns", "name", &namespace])?;
-    run(&["ip", "link", "set", &wire, "netns", &namespace])?;
+    let wire = moved(&point.wire, &namespace)?;
     let radio = radio(&namespace, &wire)?;
     let within = |argv: &[&str]| {
         let mut all = vec!["ip", "netns", "exec", namespace.as_str()];

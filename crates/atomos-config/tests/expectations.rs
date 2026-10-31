@@ -6389,6 +6389,76 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
 }
 
 #[test]
+fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
+    // Q-256: the bound beside the kind, at most; turned round, more.
+    let source = |extra: &str| {
+        format!(
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+             address: 192.168.10.1/24\ntests:\n  - name: t\n    latency: tcp/22\n    \
+             within: 5ms\n    from: lan\n{extra}"
+        )
+    };
+    let claim = derive(&config(&source("")))
+        .into_iter()
+        .find(|claim| claim.id == "tests:t")
+        .expect("claimed");
+    assert_eq!(
+        claim.check,
+        Check::Latency {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            port: atomos_config::schema::Port::tcp(22),
+            within: 5,
+            answered: true,
+        }
+    );
+    assert_eq!(claim.breaker, Breaker::OfItsKind);
+    assert_eq!(claim.origin.field, "tests.latency");
+    let turned = derive(&config(&source("    not: true\n")))
+        .into_iter()
+        .find(|claim| claim.id == "tests:t")
+        .expect("claimed");
+    assert!(matches!(
+        turned.check,
+        Check::Latency {
+            answered: false,
+            ..
+        }
+    ));
+    assert!(matches!(turned.breaker, Breaker::Unbreakable(_)));
+    for (block, field) in [
+        (
+            "  - name: t\n    latency: tcp/22\n    from: lan\n",
+            "tests.within",
+        ),
+        (
+            "  - name: t\n    latency: udp/53\n    within: 5ms\n    from: lan\n",
+            "tests.latency",
+        ),
+        (
+            "  - name: t\n    latency: tcp/22\n    within: 5ms\n",
+            "tests.from",
+        ),
+        (
+            "  - name: t\n    port: tcp/22\n    within: 5ms\n    from: lan\n",
+            "tests.within",
+        ),
+    ] {
+        let parsed = atomos_config::parse(
+            "gw.yaml",
+            &format!(
+                "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+                 address: 192.168.10.1/24\ntests:\n{block}"
+            ),
+        );
+        let Err(atomos_config::ConfigError::Invalid(refused)) = &parsed else {
+            panic!("{block}: {parsed:?}");
+        };
+        assert_eq!(refused.field, field, "{block}");
+    }
+}
+
+#[test]
 fn a_ready_kind_is_held_to_what_it_takes() {
     for (block, field) in [
         ("  - name: t\n    link: /bin\n", "tests.target"),

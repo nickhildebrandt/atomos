@@ -107,6 +107,9 @@ fn main() -> ExitCode {
         // And on a machine that joins a WLAN, the access points the test
         // stands for, before NetworkManager looks for them.
         Some("air") => return radios::air(&arguments[2..]),
+        // How long a connection to the machine takes, as a client waits for
+        // it (Q-256).
+        Some("time-connections") => return probe::time_connections(&arguments[2..]),
         // From the test's device on a container network, a datagram for
         // the machine to count as it crosses.
         Some("knock") => {

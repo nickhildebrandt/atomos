@@ -115,7 +115,8 @@ fn asked(config: &Config, test: &Test) -> Option<Expectation> {
         | Kind::Dhcp(_)
         | Kind::Exposed(_)
         | Kind::Encrypted(_)
-        | Kind::Audit(_) => return None,
+        | Kind::Audit(_)
+        | Kind::Latency(..) => return None,
     };
     let mut argv = vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()];
     argv.extend(arguments);

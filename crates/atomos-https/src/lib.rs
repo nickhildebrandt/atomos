@@ -11,6 +11,10 @@
 //! build machine, `atomos-dyndns` asking its provider on the machine built --
 //! so it depends on `openssl` and `ureq` alone (§5).
 //!
+//! The machine's resolver is asked again, a few times, where it says its
+//! failure is temporary ([`Patient`]): a router that loses a question now and
+//! then is not a registry that is gone.
+//!
 //! And the handshake the test daemon's TLS checker is built on ([`tls`],
 //! Q-249): offered on the caller's terms, with what the server agreed to and
 //! showed -- the basics, the judging the checker's.
@@ -23,6 +27,7 @@ pub mod tls;
 use std::fmt;
 use std::io::{Read as _, Write as _};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use openssl::ssl::{SslConnector, SslMethod, SslStream, SslVersion};
 use ureq::unversioned::resolver::{DefaultResolver, Resolver};
@@ -31,11 +36,71 @@ use ureq::unversioned::transport::{
     Transport, TransportAdapter,
 };
 
-/// An agent with `config`, asking the machine's resolver, its connections
-/// over OpenSSL where the address is `https`.
+/// An agent with `config`, asking the machine's resolver -- again where it
+/// says its failure is temporary -- its connections over OpenSSL where the
+/// address is `https`.
 #[must_use]
 pub fn agent(config: ureq::config::Config) -> ureq::Agent {
-    agent_resolving(config, DefaultResolver::default())
+    agent_resolving(config, Patient::default())
+}
+
+/// How many times a name is asked where the answer is that the failure is
+/// temporary, and how long is waited before the second time; twice that
+/// before the third.
+const ASKED: u32 = 3;
+const FIRST_PAUSE: Duration = Duration::from_secs(1);
+
+/// What the C library's resolver says where it could not ask now
+/// (`EAI_AGAIN`), as `getaddrinfo` puts it in words, which is all the
+/// standard library hands on.
+const TEMPORARY: &str = "Temporary failure in name resolution";
+
+/// A resolver -- the machine's, where nothing says -- asked again where it
+/// says its failure is temporary: three times at most, a second and then two
+/// between. Seen on a build machine whose router loses
+/// a question now and then: four of one night's gate runs failed on a name
+/// that answered when it was asked again. A name that is not there, or any
+/// other failure, is said at once.
+#[derive(Debug)]
+pub struct Patient<R = DefaultResolver> {
+    asked: R,
+    pause: Duration,
+}
+
+impl Default for Patient {
+    fn default() -> Self {
+        Self {
+            asked: DefaultResolver::default(),
+            pause: FIRST_PAUSE,
+        }
+    }
+}
+
+impl<R: Resolver> Resolver for Patient<R> {
+    fn resolve(
+        &self,
+        uri: &ureq::http::Uri,
+        config: &ureq::config::Config,
+        timeout: NextTimeout,
+    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+        let mut pause = self.pause;
+        let mut asked = 1;
+        loop {
+            match self.asked.resolve(uri, config, timeout) {
+                Err(error) if asked < ASKED && temporary(&error) => {
+                    std::thread::sleep(pause);
+                    pause *= 2;
+                    asked += 1;
+                }
+                answered => return answered,
+            }
+        }
+    }
+}
+
+/// Whether `error` is the resolver saying it could not ask now.
+fn temporary(error: &ureq::Error) -> bool {
+    matches!(error, ureq::Error::Io(error) if error.to_string().contains(TEMPORARY))
 }
 
 /// [`agent`], asking `resolver` for addresses.
@@ -66,7 +131,7 @@ pub fn agent_trusting_only(
             roots: Some(roots),
             ..OpenSsl::default()
         }),
-        DefaultResolver::default(),
+        Patient::default(),
     ))
 }
 
@@ -458,5 +523,67 @@ pub(crate) mod tests {
             "{refused}"
         );
         let _ = std::fs::remove_dir_all(&at);
+    }
+
+    /// A resolver that says the same failure each time, and counts how
+    /// often it was asked.
+    #[derive(Debug)]
+    struct Failing {
+        said: &'static str,
+        asked: std::sync::atomic::AtomicU32,
+    }
+
+    impl ureq::unversioned::resolver::Resolver for Failing {
+        fn resolve(
+            &self,
+            _: &ureq::http::Uri,
+            _: &ureq::config::Config,
+            _: ureq::unversioned::transport::NextTimeout,
+        ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+            self.asked
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Err(ureq::Error::Io(std::io::Error::other(format!(
+                "failed to lookup address information: {}",
+                self.said
+            ))))
+        }
+    }
+
+    #[test]
+    fn a_name_is_asked_again_only_where_its_failure_is_temporary() {
+        use ureq::unversioned::resolver::Resolver as _;
+
+        for (said, times) in [
+            ("Temporary failure in name resolution", super::ASKED),
+            ("Name or service not known", 1),
+        ] {
+            let patient = super::Patient {
+                asked: Failing {
+                    said,
+                    asked: std::sync::atomic::AtomicU32::new(0),
+                },
+                pause: Duration::ZERO,
+            };
+            let answered = patient.resolve(
+                &"https://registry.example/".parse().expect("a URI"),
+                &ureq::config::Config::default(),
+                ureq::unversioned::transport::NextTimeout {
+                    after: ureq::unversioned::transport::time::Duration::NotHappening,
+                    reason: ureq::Timeout::Global,
+                },
+            );
+            assert!(
+                answered.is_err_and(|error| error.to_string().contains(said)),
+                "{said}"
+            );
+            assert_eq!(
+                patient
+                    .asked
+                    .asked
+                    .load(std::sync::atomic::Ordering::Relaxed),
+                times,
+                "{said}"
+            );
+        }
     }
 }

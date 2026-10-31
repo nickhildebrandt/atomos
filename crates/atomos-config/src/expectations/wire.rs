@@ -722,6 +722,19 @@ fn check(check: &Check) -> Vec<String> {
             target,
         ),
         Check::SshAudited { network, on } => two("ssh-audited", network, on),
+        Check::Latency {
+            network,
+            on,
+            port,
+            within,
+            answered,
+        } => vec![
+            either(*answered, "latency", "latency-not"),
+            network.clone(),
+            on.clone(),
+            port.written(),
+            within.to_string(),
+        ],
         Check::Trusted(site) => from_outside("trusted", site),
         Check::JoinedAs { network, peer, out } => {
             two(if *out { "joined-out" } else { "joined" }, network, peer)
@@ -1634,6 +1647,20 @@ mod tests {
                 port: 5432,
                 role: String::new(),
                 database: String::new(),
+            },
+            Check::Latency {
+                network: String::new(),
+                on: String::new(),
+                port: crate::schema::Port::tcp(22),
+                within: 5,
+                answered: true,
+            },
+            Check::Latency {
+                network: String::new(),
+                on: String::new(),
+                port: crate::schema::Port::tcp(22),
+                within: 5,
+                answered: false,
             },
             Check::PostgresConnects {
                 network: String::new(),

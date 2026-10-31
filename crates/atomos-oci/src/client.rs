@@ -134,7 +134,8 @@ fn configured(https_only: bool) -> ureq::Agent {
 }
 
 /// The machine's resolver, asked once for each host and port for as long as
-/// the client lasts.
+/// the client lasts -- and again, a few times, where it says its failure is
+/// temporary ([`atomos_https::Patient`]).
 ///
 /// The client asks for a name at every request, a kept connection or not,
 /// and a resolver that loses a question is waited out by the C library for
@@ -146,7 +147,7 @@ fn configured(https_only: bool) -> ureq::Agent {
 /// build's to find.
 #[derive(Debug, Default)]
 struct Remembering {
-    asked: ureq::unversioned::resolver::DefaultResolver,
+    asked: atomos_https::Patient,
     known: std::sync::Mutex<
         std::collections::BTreeMap<String, ureq::unversioned::resolver::ResolvedSocketAddrs>,
     >,

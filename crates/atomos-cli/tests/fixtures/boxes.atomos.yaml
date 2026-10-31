@@ -104,3 +104,11 @@ tests:
     http: https://wiki.office.example.com/
     from: office
     contains: Hostname
+  # And how long a connection to the sites takes from the office (Q-256): a
+  # virtual machine on the test's own bridge, well within. Not SSH's port,
+  # which lets one client start thirty a minute, the prober's audit among
+  # them.
+  - name: the-site-quick
+    latency: tcp/443
+    within: 100ms
+    from: office

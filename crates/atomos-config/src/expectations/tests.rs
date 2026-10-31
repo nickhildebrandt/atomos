@@ -252,7 +252,8 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Dhcp(_)
         | Kind::Exposed(_)
         | Kind::Encrypted(_)
-        | Kind::Audit(_) => return None,
+        | Kind::Audit(_)
+        | Kind::Latency(..) => return None,
     })
 }
 
@@ -260,6 +261,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
 /// test's `from` names.
 fn from_outside(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
     Some(match kind {
+        Kind::Latency(port, within) => return waited(test, port, within?, not),
         Kind::Port(written) => {
             let (network, on) = (from(test)?, test.asked_at()?.value.clone());
             let port = parse_port(&written.value)?;
@@ -429,8 +431,36 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Http(..)
         | Kind::Exposed(_)
         | Kind::Encrypted(_)
-        | Kind::Audit(_) => return None,
+        | Kind::Audit(_)
+        | Kind::Latency(..) => return None,
     })
+}
+
+/// The claim of how long a connection takes (Q-256): from the network the
+/// test's `from` names, at most `within`, or -- turned round -- longer.
+fn waited(
+    test: &Test,
+    port: &Spanned<String>,
+    within: &Spanned<crate::schema::units::Duration>,
+    not: bool,
+) -> Option<Made> {
+    Some((
+        "tests.latency",
+        port.defined.line(),
+        Level::Three,
+        Check::Latency {
+            network: from(test)?,
+            on: test.asked_at()?.value.clone(),
+            port: parse_port(&port.value)?,
+            within: within.value.milliseconds(),
+            answered: !not,
+        },
+        unless_turned(
+            not,
+            "a port that is to answer slowly, which nothing here can make so without slowing \
+             what answers on it",
+        ),
+    ))
 }
 
 /// The claim of a kind the prober asks of the machine's security: what
@@ -517,7 +547,8 @@ fn secured(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Option<Ma
         | Kind::Http(..)
         | Kind::Tls(_)
         | Kind::Ntp(_)
-        | Kind::Dhcp(_) => return None,
+        | Kind::Dhcp(_)
+        | Kind::Latency(..) => return None,
     })
 }
 

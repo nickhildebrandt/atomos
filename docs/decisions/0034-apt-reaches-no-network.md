@@ -54,9 +54,14 @@ that loses a question is waited out for five seconds by the C library before it
 asks again. On the machine this was measured on, whose resolver lost about
 every other question, a fresh build fetching its packages one after another
 took 137 s against 53 s; remembering each host's addresses for the client's
-life brought it to 63 s, and the archive's indexes from 26 s to 6 s. It uses
-`ureq`'s resolver interface, which `ureq` marks unversioned: a minor release may
-change it, and the lock file holds the version this is written against.
+life brought it to 63 s, and the archive's indexes from 26 s to 6 s. And a
+name the C library says it could not ask now -- `Temporary failure in name
+resolution` -- is asked again, three times at most, a second and then two
+apart (`atomos_https::Patient`): on the same machine four of one night's gate
+runs failed on a name that answered when it was asked again. A name that is
+not there is said at once. It uses `ureq`'s resolver interface, which `ureq`
+marks unversioned: a minor release may change it, and the lock file holds the
+version this is written against.
 
 ## Alternatives
 

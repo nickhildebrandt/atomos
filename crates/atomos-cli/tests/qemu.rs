@@ -4066,6 +4066,7 @@ const BOXES_HELD: &[&str] = &[
     "hardening:confined/wikiweb.service",
     "hardening:confined/wiki-pod.service",
     "tests:the-page",
+    "tests:the-site-quick",
     "tests:the-pod-s-page",
     // From the containers' network to the internet and to nothing else of
     // the machine's, asked by the machine's daemon from the test's device

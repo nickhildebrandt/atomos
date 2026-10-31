@@ -213,7 +213,8 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         (
             kind @ ("port-open" | "port-closed" | "routes" | "forwards-port" | "no-route"
             | "echoed" | "not-echoed" | "http" | "tls" | "tls-audited" | "clocked"
-            | "leased" | "exposed" | "exposed-not" | "encrypted" | "answers-not-for"),
+            | "leased" | "exposed" | "exposed-not" | "encrypted" | "answers-not-for"
+            | "latency"),
             _,
         ) => return network_s(kind, fields),
         // An echo, broken as a port is, by the prober's word for it (Q-255):
@@ -404,7 +405,8 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         // Dropped as it arrives, before anything decides where it goes: a
         // port the machine answers on itself, and one forwarded to a
         // container -- whose connections pass no input hook, but forward.
-        ("port-open", [network, asked, _]) => dropped(
+        // And a connection timed, dropped the same: none is made in time.
+        ("port-open", [network, asked, _]) | ("latency", [network, _, asked, _]) => dropped(
             "prerouting",
             format!("iifname {} {}", device(network)?, port(asked)?),
         ),
@@ -916,8 +918,9 @@ mod tests {
             "{broken:?} {every:?}"
         );
         // Fields of every shape a kind's claim has: a path, a network and a
-        // port, a network and an address, a TLS server audited.
-        let shapes: [&[&str]; 7] = [
+        // port, a network and an address, a TLS server audited, a connection
+        // timed.
+        let shapes: [&[&str]; 8] = [
             &["/nowhere"; 5],
             &["private", "tcp/22", "private", "-", "-"],
             &["private", "192.0.2.1"],
@@ -938,6 +941,7 @@ mod tests {
                 "443",
                 "page",
             ],
+            &["private", "private", "tcp/443", "5"],
         ];
         for kind in every.iter().filter(|kind| **kind != "unbuilt") {
             // Planned for, as many fields as a claim of any kind has: what
