@@ -819,6 +819,11 @@ nowhere, and an image made with a copy is the run's own and is not kept in the
 cache. Which of the two the image expects, it carries in its world
 ([the specification](boot/testd.md)).
 
+From the same copy the run issues each client of the machine's PostgreSQL
+its claims connect as a certificate for a day, as `atomos vault postgres`
+does, and hands it to the prober, which connects as the client (Q-264); an
+image whose vault a TPM opens has none to issue from, and is refused.
+
 ### A provider
 
 A network the image dials by PPPoE is tested with a provider in front of it,

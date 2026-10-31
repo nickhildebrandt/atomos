@@ -569,6 +569,28 @@ pub enum Check {
         /// The database it asks for: one the role uses.
         database: String,
     },
+    /// The machine's PostgreSQL, on its port at this machine's address on
+    /// `on`, asked from `network` over its direct TLS by the client `role`,
+    /// with the certificate the test issued it as `atomos vault postgres`
+    /// does (Q-264): its certificate for `name` chained to the instance's
+    /// root, and the client let in to `database` as the role.
+    ///
+    /// Asked from outside, as the client: what it is let into with its own
+    /// certificate is what the server does, not what its access file says.
+    PostgresConnects {
+        /// The network it is asked from.
+        network: String,
+        /// The network whose address of this machine is asked.
+        on: String,
+        /// The name the server's certificate is for, which the client names.
+        name: String,
+        /// The port it is asked on.
+        port: u16,
+        /// The client: the role it connects as.
+        role: String,
+        /// The database it asks for: one it uses.
+        database: String,
+    },
     /// The device `peer` of the network `network`, as the prober stands
     /// where it does with the file the build handed it (Q-159): its
     /// handshake made with this machine, from the internet -- the machine

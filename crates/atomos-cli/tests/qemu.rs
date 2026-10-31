@@ -4044,6 +4044,7 @@ const BOXES_HELD: &[&str] = &[
     "postgres:certificate_only",
     "postgres:audited/office",
     "postgres:strangers_refused/office",
+    "postgres:reached/reporting/office",
     "postgres:reads/reporting/notes",
     "postgres:no_port/wan",
     "containers:reachable/whoami/from/office",

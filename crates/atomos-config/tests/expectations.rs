@@ -6457,6 +6457,25 @@ fn a_postgresql_client_over_a_network_is_claimed_from_it_and_nowhere_else() {
         "{breaks}"
     );
     assert!(mends.contains("--signal=HUP"), "{mends}");
+    // The client itself, with the certificate the test issues it.
+    let reached = claim("postgres:reached/reporting/lan");
+    assert_eq!(
+        reached.check,
+        Check::PostgresConnects {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            name: "gw.lan.office.example.com".to_owned(),
+            port: 5432,
+            role: "reporting".to_owned(),
+            database: "wiki".to_owned(),
+        }
+    );
+    assert!(
+        matches!(&reached.breaker, Breaker::Commands { breaks, mends }
+            if breaks.contains("ALTER ROLE \"reporting\" NOLOGIN")
+                && mends.contains("ALTER ROLE \"reporting\" LOGIN")),
+        "{reached:?}"
+    );
     // The role given what it uses, as an app's is.
     assert_eq!(
         claim("postgres:reads/reporting/wiki").origin.field,

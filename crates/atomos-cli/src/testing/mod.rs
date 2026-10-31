@@ -684,6 +684,7 @@ fn tested(
     let networks = (carried.tunnels.as_slice(), carried.claims.as_str());
     let devices = devices((asked.building.keys, asked.root), networks, asked.borrowed)?;
     let logins = logins(asked.building.keys)?;
+    let clients = postgres_clients(&carried.claims, shadow.as_ref(), &display)?;
     let provided = carried
         .keeper
         .as_ref()
@@ -701,6 +702,7 @@ fn tested(
             authority: authority.as_deref(),
             devices: devices.as_deref(),
             logins: logins.as_deref(),
+            clients: clients.as_deref(),
             provider: provided.as_ref(),
             left_out: (!left_ids.is_empty()).then_some(left_ids.as_str()),
             unbroken: (!unbroken_ids.is_empty()).then_some(unbroken_ids.as_str()),
@@ -912,6 +914,9 @@ struct Beside<'a> {
     authority: Option<&'a str>,
     devices: Option<&'a str>,
     logins: Option<&'a str>,
+    /// The certificates of the machine's PostgreSQL's clients, which it
+    /// connects as (Q-264).
+    clients: Option<&'a str>,
     provider: Option<&'a atomos_engine::world::Provided>,
     /// The claims the run leaves out, an id a line -- handed to both
     /// machines.
@@ -960,6 +965,67 @@ fn logins(keys: Option<&PathBuf>) -> Result<Option<String>> {
     }
     found.sort();
     Ok((!found.is_empty()).then(|| found.concat()))
+}
+
+/// A certificate for each client of the machine's PostgreSQL its claims
+/// connect as (Q-264), issued as `atomos vault postgres` issues one -- by the
+/// clients' authority, derived from the root in the test's copy of the
+/// vault -- for a day: a client and its certificate and key a line, each
+/// escaped as a claim's field is. None where no claim connects as one.
+///
+/// # Errors
+///
+/// A claim that connects as a client, where the test opens no copy of the
+/// vault or it holds no internal CA, or the certificate cannot be issued.
+fn postgres_clients(
+    claims: &str,
+    shadow: Option<&Shadow>,
+    display: &str,
+) -> Result<Option<String>> {
+    use std::fmt::Write as _;
+
+    use atomos_config::expectations::wire::escape;
+    use atomos_vault::authority::{ENTRY, Root};
+
+    let mut roles: Vec<&str> = claims
+        .lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            (fields.get(3) == Some(&"postgres-connects"))
+                .then(|| fields.get(8).copied())
+                .flatten()
+        })
+        .collect();
+    roles.sort_unstable();
+    roles.dedup();
+    if roles.is_empty() {
+        return Ok(None);
+    }
+    let Some(shadow) = shadow else {
+        bail!(
+            "{display}'s PostgreSQL is reached by its clients with certificates of the internal \
+             CA in a vault the test does not open: one a TPM opens, or an image fitted for a \
+             test already"
+        );
+    };
+    let entry = shadow
+        .vault
+        .get(ENTRY)
+        .map_err(|_| anyhow!("{display}: the test's copy of its vault holds no internal CA"))?;
+    let root = Root::read(entry.expose_secret())?;
+    let now = std::time::SystemTime::now();
+    let authority = root.postgres_clients(now)?;
+    let mut lines = String::new();
+    for role in roles {
+        let issued = authority.client(role, 1, now)?;
+        let _ = writeln!(
+            lines,
+            "{role}\t{}\t{}",
+            escape(issued.certificate()),
+            escape(issued.key().expose_secret())
+        );
+    }
+    Ok(Some(lines))
 }
 
 /// The provider `keeper` names, as the prober stands for it, with the
@@ -2832,6 +2898,7 @@ fn handed(
     .chain(keys.authority.map(|root| ("authority", root.to_owned())))
     .chain(keys.devices.map(|devices| ("devices", devices.to_owned())))
     .chain(keys.logins.map(|logins| ("logins", logins.to_owned())))
+    .chain(keys.clients.map(|clients| ("postgres", clients.to_owned())))
     .chain(
         keys.provider
             .map(|provided| ("provider", provided.terms.clone())),
@@ -2952,7 +3019,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        Borrowed, Report, a_configuration, devices, instance_root, logins, summary, taken, testable,
+        Borrowed, Report, a_configuration, devices, instance_root, logins, postgres_clients,
+        summary, taken, testable,
     };
 
     #[test]
@@ -3231,6 +3299,26 @@ mod tests {
         );
         assert_eq!(logins(None).expect("nothing to read"), None);
         let _ = std::fs::remove_dir_all(keys);
+    }
+
+    #[test]
+    fn a_postgresql_client_is_issued_a_certificate_only_from_a_vault_the_test_opens() {
+        // Q-264: nothing where no claim connects as a client; where one does,
+        // a vault the test does not open is said, with the image.
+        assert_eq!(
+            postgres_clients("id\tL4\to:-\tport-open\tlan\tlan\ttcp/22\n", None, "gw")
+                .expect("nothing to issue"),
+            None
+        );
+        let claims = "postgres:reached/reporting/lan\tL4\to:-\tpostgres-connects\tlan\t\
+                      gw.office.example.com\tlan\t5432\treporting\tnotes\n";
+        let refused = postgres_clients(claims, None, "gw").expect_err("no vault to issue from");
+        assert!(
+            refused
+                .to_string()
+                .starts_with("gw's PostgreSQL is reached"),
+            "{refused}"
+        );
     }
 
     #[test]

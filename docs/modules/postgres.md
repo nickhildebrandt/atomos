@@ -264,6 +264,7 @@ Debian tested.
 | `postgres:tls_only` | L1 | With a client, in place of `socket_only` (Q-264): the configuration says `ssl = on` and TLS 1.3 at least. Broken by its content replaced |
 | `postgres:certificate_only` | L1 | With a client, in place of `peer_only`: every line of the access file that is not a comment or empty is `local all all peer`, or `hostssl` from a range by `cert`. Broken as `peer_only` is |
 | `postgres:audited/<network>` | L4 | With a client from the network: the server there, met over PostgreSQL's direct TLS (ALPN `postgresql`) by the prober's TLS checker, holds as every TLS server of the machine's does (Q-249) -- TLS 1.3 alone, no short tag nor weak group, a certificate for the machine's name there, chained to the instance's root. Broken by 5432 dropped there |
+| `postgres:reached/<client>/<network>` | L4 | From the client's network, as the client: met over PostgreSQL's direct TLS with a certificate `atomos test` issues it as `atomos vault postgres` does, the server's certificate verified for the machine's name there against the instance's root, the client is let into the first database it uses and is who it says: `session_user` is its role. Broken by the role told it may not log in |
 | `postgres:strangers_refused/<network>` | L4 | With a client from the network: a stranger that says it is that client and shows no certificate makes its handshake and is refused at its start, by an error of PostgreSQL's class 28 that names its certificate. Broken by `trust` in place of `cert`, and the access file read again |
 | `postgres:answers` | L3 | The server answers over its socket, asked by its superuser. Broken by stopping it |
 | `postgres:database/<name>` | L3 | The database is there, owned by `<name>_owner`. Broken by renaming it |
@@ -307,7 +308,8 @@ declares a database on its pool: every claim above held, broken and mended
 its reset button pressed, which the server's own recovery brings the data
 back from. And the machine of `a_machine_runs_its_containers_from_the_images_its_build_baked`
 names a client from the office (Q-264): the server audited there over its
-direct TLS and a stranger refused, held, broken and mended, with the rest.
+direct TLS, a stranger refused and the client let in with its certificate,
+held, broken and mended, with the rest.
 
 ## Pitfalls
 

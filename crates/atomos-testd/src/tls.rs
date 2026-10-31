@@ -141,7 +141,7 @@ fn a_stranger_to_postgresql(
     name: &str,
     (role, database): (&str, &str),
 ) -> Result<(), String> {
-    use std::io::{Read as _, Write as _};
+    use std::io::Write as _;
 
     let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
         .map_err(|error| format!("{address}: {error}"))?;
@@ -161,21 +161,149 @@ fn a_stranger_to_postgresql(
     met.stream
         .write_all(&startup(role, database))
         .map_err(|error| format!("the start was not sent: {error}"))?;
-    // A message: its kind, its length -- itself among it -- and the rest.
+    let (kind, body) = message(&mut met.stream)?;
+    refusal(kind, &body)
+}
+
+/// One of PostgreSQL's messages, read from `stream`: its kind, its length --
+/// itself among it -- and the rest.
+fn message(stream: &mut impl std::io::Read) -> Result<(u8, Vec<u8>), String> {
     let mut head = [0_u8; 5];
-    met.stream
+    stream
         .read_exact(&mut head)
-        .map_err(|error| format!("the start was not answered: {error}"))?;
+        .map_err(|error| format!("nothing more was answered: {error}"))?;
     let length = u32::from_be_bytes([head[1], head[2], head[3], head[4]]);
     let length = usize::try_from(length.saturating_sub(4))
         .ok()
         .filter(|length| *length <= ANSWERED_AT_MOST)
         .ok_or_else(|| format!("an answer of {length} bytes, which is none of PostgreSQL's"))?;
     let mut body = vec![0_u8; length];
-    met.stream
+    stream
         .read_exact(&mut body)
         .map_err(|error| format!("the answer was cut short: {error}"))?;
-    refusal(head[0], &body)
+    Ok((head[0], body))
+}
+
+/// `connects-postgres <address> <port> <name> <role> <database> <root>
+/// <certificate> <key>`: whether PostgreSQL at the address, met over its
+/// direct TLS with the client's certificate and key, shows a certificate
+/// for `name` that chains to `root`, and lets the client into the database
+/// as the role (Q-264): asked who it is, it says the role. Said, where not.
+pub(crate) fn connects_postgres(arguments: &[String]) -> ExitCode {
+    let [address, port, name, role, database, root, certificate, key] = arguments else {
+        eprintln!(
+            "connects-postgres: <address> <port> <name> <role> <database> <root> <certificate> \
+             <key>"
+        );
+        return ExitCode::FAILURE;
+    };
+    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
+        eprintln!("connects-postgres: {address}:{port} is no address and port");
+        return ExitCode::FAILURE;
+    };
+    let identity = (Path::new(certificate.as_str()), Path::new(key.as_str()));
+    match let_in(
+        SocketAddrV4::new(address, port),
+        (name, Path::new(root.as_str())),
+        (role, database),
+        identity,
+    ) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            println!("{why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Whether PostgreSQL at `address`, its certificate for `name` held to
+/// `root`, lets the client of `identity` into `database` as `role` -- and
+/// if not, why.
+fn let_in(
+    address: SocketAddrV4,
+    (name, root): (&str, &Path),
+    (role, database): (&str, &str),
+    identity: (&Path, &Path),
+) -> Result<(), String> {
+    use std::io::Write as _;
+
+    let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
+        .map_err(|error| format!("{address}: {error}"))?;
+    stream
+        .set_read_timeout(Some(WITHIN))
+        .and_then(|()| stream.set_write_timeout(Some(WITHIN)))
+        .map_err(|error| format!("{address}: {error}"))?;
+    let mut met = handshake(
+        stream,
+        name,
+        &Offer {
+            protocol: Some("postgresql"),
+            roots: Some(root),
+            identity: Some(identity),
+            ..Offer::tls13()
+        },
+    )
+    .map_err(|why| format!("TLS 1.3 is not agreed: {why}"))?;
+    match met.verified.take() {
+        Some(Ok(())) => {}
+        Some(Err(why)) => return Err(format!("the server's certificate does not verify: {why}")),
+        None => return Err("the server's certificate was not verified".to_owned()),
+    }
+    met.stream
+        .write_all(&startup(role, database))
+        .map_err(|error| format!("the start was not sent: {error}"))?;
+    ready(&mut met.stream, "the start")?;
+    let mut asked = b"Q".to_vec();
+    let statement = b"select session_user\0";
+    asked.extend_from_slice(
+        &u32::try_from(statement.len() + 4)
+            .unwrap_or(0)
+            .to_be_bytes(),
+    );
+    asked.extend_from_slice(statement);
+    met.stream
+        .write_all(&asked)
+        .map_err(|error| format!("the question was not sent: {error}"))?;
+    let rows = ready(&mut met.stream, "the question")?;
+    match rows.as_slice() {
+        [only] if only == role => Ok(()),
+        _ => Err(format!(
+            "let in, and said to be {rows:?} rather than {role}"
+        )),
+    }
+}
+
+/// What PostgreSQL answers on `stream` until it is ready for the next
+/// question, after `what`: the first field of each row -- an error, or an
+/// authentication other than none asked, said as why it is not ready.
+fn ready(stream: &mut impl std::io::Read, what: &str) -> Result<Vec<String>, String> {
+    let mut rows = Vec::new();
+    loop {
+        let (kind, body) = message(stream).map_err(|why| format!("after {what}: {why}"))?;
+        match kind {
+            b'Z' => return Ok(rows),
+            b'R' if body.get(..4) == Some(&[0, 0, 0, 0]) => {}
+            b'R' | b'E' => {
+                return Err(match refusal(kind, &body) {
+                    // A refusal for want of a certificate, which it showed.
+                    Ok(()) => format!("refused {what}, its certificate not taken"),
+                    Err(why) => format!("{what}: {why}"),
+                });
+            }
+            // A row: how many fields, then each field's length and bytes.
+            b'D' => {
+                let field = body
+                    .get(2..6)
+                    .and_then(|length| <[u8; 4]>::try_from(length).ok())
+                    .map(u32::from_be_bytes)
+                    .and_then(|length| usize::try_from(length).ok())
+                    .and_then(|length| body.get(6..6 + length))
+                    .ok_or_else(|| format!("after {what}: a row of no field"))?;
+                rows.push(String::from_utf8_lossy(field).into_owned());
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The most of one answer that is read: PostgreSQL's refusal is a line or
@@ -859,5 +987,58 @@ mod tests {
         assert!(refusal(b'R', &[0, 0, 0, 10]).is_err_and(|why| why.contains("(10)")));
         assert!(refusal(b'R', &[]).is_err());
         assert!(refusal(b'Z', b"I").is_err_and(|why| why.contains("'Z'")));
+    }
+
+    #[test]
+    fn a_client_is_ready_once_let_in_and_said_to_be_who_it_is() {
+        use super::ready;
+
+        let framed = |kind: u8, body: &[u8]| {
+            let mut out = vec![kind];
+            out.extend_from_slice(&u32::try_from(body.len() + 4).expect("short").to_be_bytes());
+            out.extend_from_slice(body);
+            out
+        };
+        // Let in: authentication asked for none, a parameter, ready.
+        let welcomed = [
+            framed(b'R', &[0, 0, 0, 0]),
+            framed(b'S', b"server_version\x0017\0"),
+            framed(b'Z', b"I"),
+        ]
+        .concat();
+        assert_eq!(ready(&mut welcomed.as_slice(), "the start"), Ok(Vec::new()));
+        // Asked who it is: a row of one field, then ready.
+        let answered = [
+            framed(b'T', b"\0\x01session_user\0"),
+            framed(b'D', &[&[0, 1, 0, 0, 0, 9][..], b"reporting"].concat()),
+            framed(b'C', b"SELECT 1\0"),
+            framed(b'Z', b"I"),
+        ]
+        .concat();
+        assert_eq!(
+            ready(&mut answered.as_slice(), "the question"),
+            Ok(vec!["reporting".to_owned()])
+        );
+        // Refused for its certificate, asked for a password, cut short.
+        let refused = framed(
+            b'E',
+            b"C28000\0Mconnection requires a valid client certificate\0\0",
+        );
+        assert!(
+            ready(&mut refused.as_slice(), "the start")
+                .is_err_and(|why| why.contains("its certificate not taken"))
+        );
+        let password = framed(b'R', &[0, 0, 0, 10]);
+        assert!(
+            ready(&mut password.as_slice(), "the start").is_err_and(|why| why.contains("(10)"))
+        );
+        assert!(
+            ready(&mut &welcomed[..7], "the start")
+                .is_err_and(|why| why.contains("after the start"))
+        );
+        let empty = [framed(b'D', &[0, 0]), framed(b'Z', b"I")].concat();
+        assert!(
+            ready(&mut empty.as_slice(), "the question").is_err_and(|why| why.contains("no field"))
+        );
     }
 }

@@ -734,8 +734,21 @@ fn check(check: &Check) -> Vec<String> {
             port,
             role,
             database,
+        }
+        | Check::PostgresConnects {
+            network,
+            on,
+            name,
+            port,
+            role,
+            database,
         } => vec![
-            "postgres-refused".to_owned(),
+            if matches!(check, Check::PostgresRefused { .. }) {
+                "postgres-refused"
+            } else {
+                "postgres-connects"
+            }
+            .to_owned(),
             network.clone(),
             name.clone(),
             on.clone(),
@@ -1615,6 +1628,14 @@ mod tests {
                 speaks: crate::expectations::Speaks::Pages,
             }),
             Check::PostgresRefused {
+                network: String::new(),
+                on: String::new(),
+                name: String::new(),
+                port: 5432,
+                role: String::new(),
+                database: String::new(),
+            },
+            Check::PostgresConnects {
                 network: String::new(),
                 on: String::new(),
                 name: String::new(),

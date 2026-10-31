@@ -755,6 +755,10 @@ pub(crate) struct Handed {
     /// the operator logs in with them (Q-159): an account and its key a
     /// line, the key escaped as the claims are; empty where it made none.
     pub(crate) logins: String,
+    /// The certificates of the machine's PostgreSQL's clients, as the test
+    /// issued them (Q-264): a client, its certificate and its key a line,
+    /// each escaped as the claims are; empty where none connects.
+    pub(crate) postgres: String,
     /// The claims the run leaves out (Q-187), a claim's id a line: empty
     /// where it leaves out none.
     pub(crate) left_out: String,
@@ -788,6 +792,7 @@ pub(crate) fn handed() -> Option<Handed> {
         devices: read("devices").unwrap_or_default(),
         provider: read("provider").unwrap_or_default(),
         logins: read("logins").unwrap_or_default(),
+        postgres: read("postgres").unwrap_or_default(),
         left_out: read("left-out").unwrap_or_default(),
         provided: read("provided").unwrap_or_default(),
         unasked: read("unasked").is_some(),
@@ -928,6 +933,10 @@ struct Prober {
     /// The key each account logs in with, where the test was handed it, by
     /// the account's name (Q-159).
     logins: BTreeMap<String, PathBuf>,
+    /// The certificate and key each client of the machine's PostgreSQL
+    /// connects with, where the test was handed them, by the client's name
+    /// (Q-264).
+    clients: BTreeMap<String, (PathBuf, PathBuf)>,
 }
 
 /// Run `argv`, and say what went wrong if it did not work.
@@ -1359,7 +1368,7 @@ impl Prober {
         sides: Vec<Side>,
         claims: &[Claim],
         beyond: &Beyond,
-        (clock, authority, provider, logins): (&str, &str, &str, &str),
+        (clock, authority, provider, logins, clients): (&str, &str, &str, &str, &str),
         devices: Vec<Device>,
     ) -> Result<Self, String> {
         std::fs::create_dir_all(RUN).map_err(|error| format!("{RUN}: {error}"))?;
@@ -1387,6 +1396,7 @@ impl Prober {
                     .to_owned(),
             ),
             logins: BTreeMap::new(),
+            clients: BTreeMap::new(),
         };
         if !authority.is_empty() {
             let root = PathBuf::from(RUN).join("authority.pem");
@@ -1394,6 +1404,7 @@ impl Prober {
             prober.instance_root = Some(root);
         }
         prober.logins = keys(logins)?;
+        prober.clients = certificates(clients)?;
         // The networks it runs first, so that a machine that boots after it
         // finds its address waiting; then the ones it is a client on, which
         // wait for the machine.
@@ -2716,6 +2727,9 @@ impl Prober {
                 Ok((from, address)) => clients_refused(&from.namespace, address, name),
                 Err(why) => Answer::Failed(format!("not asked: {why}")),
             },
+            ("postgres-connects", [network, name, on, port, role, database]) => {
+                self.as_a_client_of_postgres((network, on), name, port, (role, database))
+            }
             ("postgres-refused", [network, name, on, port, role, database]) => {
                 match self.approach(network, on) {
                     Ok((from, address)) => {
@@ -3297,6 +3311,36 @@ impl Prober {
         }
     }
 
+    /// Whether the client `role` reaches `database` of the machine's
+    /// PostgreSQL on `port` at its address on `on`, from `network`, with the
+    /// certificate the test issued it, checking the server's for `name`
+    /// against the instance's root (Q-264).
+    fn as_a_client_of_postgres(
+        &self,
+        (network, on): (&str, &str),
+        name: &str,
+        port: &str,
+        (role, database): (&str, &str),
+    ) -> Answer {
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let Some((certificate, key)) = self.clients.get(role) else {
+            return unasked(format!(
+                "the test was handed no certificate of the client {role}: `atomos test` issues \
+                 one from its copy of the vault"
+            ));
+        };
+        match (self.approach(network, on), self.root_of("internal")) {
+            (Ok((from, address)), Ok(root)) => postgres_connects(
+                &from.namespace,
+                (address, port),
+                name,
+                (role, database),
+                (root, certificate, key),
+            ),
+            (Err(why), _) | (Ok(_), Err(why)) => unasked(why),
+        }
+    }
+
     /// Whether `account` logs in from `network`, with the key the build made
     /// it, as the operator does.
     fn as_the_operator(&self, network: &str, account: &str) -> Answer {
@@ -3466,6 +3510,35 @@ fn keys(handed: &str) -> Result<BTreeMap<String, PathBuf>, String> {
         std::fs::write(&file, unescape(key)).map_err(|error| error.to_string())?;
         run(&["chmod", "0600", &file.to_string_lossy()])?;
         out.insert(account.to_owned(), file);
+    }
+    Ok(out)
+}
+
+/// The certificates the clients of the machine's PostgreSQL connect with,
+/// as the test hands them -- a client, its certificate and its key a line,
+/// escaped -- each written where only root reads it: by the client's name.
+fn certificates(handed: &str) -> Result<BTreeMap<String, (PathBuf, PathBuf)>, String> {
+    let mut out = BTreeMap::new();
+    if handed.trim().is_empty() {
+        return Ok(out);
+    }
+    let directory = Path::new(RUN).join("postgres");
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    run(&["chmod", "0700", &directory.to_string_lossy()])?;
+    for line in handed.lines().filter(|line| !line.is_empty()) {
+        let [role, certificate, key] = line.split('\t').collect::<Vec<_>>()[..] else {
+            return Err(format!(
+                "postgres: {line:?} is no client, certificate and key"
+            ));
+        };
+        let (at, keyed) = (
+            directory.join(format!("{role}.crt")),
+            directory.join(format!("{role}.key")),
+        );
+        std::fs::write(&at, unescape(certificate)).map_err(|error| error.to_string())?;
+        std::fs::write(&keyed, unescape(key)).map_err(|error| error.to_string())?;
+        run(&["chmod", "0600", &keyed.to_string_lossy()])?;
+        out.insert(role.to_owned(), (at, keyed));
     }
     Ok(out)
 }
@@ -3916,6 +3989,50 @@ fn postgres_refused(
     }
 }
 
+/// Whether the client `role` of the machine's PostgreSQL on `port` at
+/// `address`, asked from inside `namespace` over its direct TLS for `name`
+/// with its certificate and key, trusting `root`, is let into `database` as
+/// itself (Q-264): asked as this daemon again inside the namespace.
+fn postgres_connects(
+    namespace: &str,
+    (address, port): (Ipv4Addr, &str),
+    name: &str,
+    (role, database): (&str, &str),
+    (root, certificate, key): (&Path, &Path, &Path),
+) -> Answer {
+    let program = match itself() {
+        Ok(program) => program,
+        Err(why) => return Answer::Failed(why),
+    };
+    let at = address.to_string();
+    let (root, certificate, key) = (
+        root.to_string_lossy(),
+        certificate.to_string_lossy(),
+        key.to_string_lossy(),
+    );
+    let argv = [
+        "ip",
+        "netns",
+        "exec",
+        namespace,
+        &program,
+        "connects-postgres",
+        &at,
+        port,
+        name,
+        role,
+        database,
+        &root,
+        &certificate,
+        &key,
+    ];
+    match output_within(&argv, PATIENCE) {
+        Ok(ran) if ran.worked => Answer::Ok,
+        Ok(ran) => Answer::Failed(ran.said.trim().to_owned()),
+        Err(why) => Answer::Failed(why),
+    }
+}
+
 /// How OpenSSL's client is asked for a certificate: connected at `connect`,
 /// naming `name` as a browser does, held to that name and to `roots`, and
 /// failing where it does not hold.
@@ -4060,6 +4177,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
                     &handed.authority,
                     &handed.provider,
                     &handed.logins,
+                    &handed.postgres,
                 ),
                 devices,
             )
@@ -4837,6 +4955,7 @@ mod tests {
             joined: Ok(Vec::new()),
             provided: Err("none".to_owned()),
             logins: std::collections::BTreeMap::new(),
+            clients: std::collections::BTreeMap::new(),
         }
     }
 

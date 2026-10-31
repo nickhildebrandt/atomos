@@ -232,8 +232,9 @@ fn peer_only(origin: Origin, serves: bool) -> Expectation {
 /// connects from: the server, audited as a client meets it over PostgreSQL's
 /// direct TLS -- TLS 1.3 alone, a certificate for the machine's name there
 /// that the instance's root vouches for -- and a stranger who says it is the
-/// first client there, and shows no certificate, refused. And each client's
-/// role given what it uses, as an app's is.
+/// first client there, and shows no certificate, refused; and each client,
+/// with the certificate the test issues it, let in. And each client's role
+/// given what it uses, as an app's is.
 fn clients_claims(
     config: &Config,
     block: &serde_saphyr::Spanned<postgres::Postgres>,
@@ -251,10 +252,6 @@ fn clients_claims(
         }
         for network in &client.reachable_from {
             let on = network.value.as_str();
-            if seen.contains(&on) {
-                continue;
-            }
-            seen.push(on);
             // Its name there: on a network it runs under a subdomain, the
             // name it has there, else the instance's -- as the server's
             // certificate is for both.
@@ -275,6 +272,31 @@ fn clients_claims(
             let Some(database) = client.databases.first() else {
                 continue;
             };
+            // The client itself, with the certificate the test issued it:
+            // let in as its role. Broken by the role told it may not log in.
+            let role = &client.name.value;
+            out.push(Expectation {
+                breaker: Breaker::Commands {
+                    breaks: run_in("postgres", &format!("ALTER ROLE \"{role}\" NOLOGIN")),
+                    mends: run_in("postgres", &format!("ALTER ROLE \"{role}\" LOGIN")),
+                },
+                id: format!("postgres:reached/{role}/{on}"),
+                level: Level::Four,
+                origin: origin.clone(),
+                check: Check::PostgresConnects {
+                    network: on.to_owned(),
+                    on: on.to_owned(),
+                    name: name.clone(),
+                    port: postgres::PORT,
+                    role: role.clone(),
+                    database: database.name.value.clone(),
+                },
+            });
+            // The server as any client meets it, once on each network.
+            if seen.contains(&on) {
+                continue;
+            }
+            seen.push(on);
             out.push(Expectation {
                 breaker: Breaker::OfItsKind,
                 id: format!("postgres:audited/{on}"),
