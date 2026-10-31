@@ -2782,9 +2782,6 @@ stage_fuzz() {
 # A machine is booted, which is why this is merge tier.
 stage_effect() {
     if ! have_workspace; then skip "L3-L4 tests: no workspace yet"; return; fi
-    # Sized as the stage starts, from what the machine has free then.
-    ACCEPTANCE_JOBS="${ATOMOS_ACCEPTANCE_JOBS:-$(sized_jobs)}"
-
     # The acceptance tests are the test targets named qemu*, and nothing else.
     # Running the whole workspace here instead would report "acceptance
     # tests passed" on the strength of unit tests that the `unit` stage has
@@ -2885,22 +2882,140 @@ stage_effect() {
     done
 }
 
-# How many acceptance tests run at once (Q-188), sized from the machine
-# (round 15's 3.3): each boots one or two machines of two gigabytes and most
-# build an image first. Four at a time took 8.4 GB a test at the fullest and
-# a load of 1.7 threads each, two per cent slower than alone (measurement
-# 0066) -- so as many as the memory free when the stage starts holds at nine
-# gigabytes each, four kept for the rest of the machine, and its threads at
-# four each; one at least. Sixteen threads and forty gigabytes free, as this
-# build machine has, are four. ATOMOS_ACCEPTANCE_JOBS says otherwise.
-sized_jobs() {
-    local free threads by_memory by_threads
-    free="$(awk '/^MemAvailable:/ { print int($2 / 1048576) }' /proc/meminfo 2>/dev/null)"
+# How many acceptance tests run at once, and in how much memory (Q-188, round
+# 15's 3.3, Q-288): four threads of the machine's each, one at least; and the
+# memory free as a target's tests start, less four gigabytes kept for the
+# rest of the machine, shared out by the most each test held at once before
+# -- ten gigabytes for one never measured, a little above the heaviest
+# (measurement 0075). ATOMOS_ACCEPTANCE_JOBS says how many, and then the
+# memory is not counted.
+acceptance_room() {
+    if [ -n "${ATOMOS_ACCEPTANCE_JOBS:-}" ]; then
+        ACCEPTANCE_JOBS="$ATOMOS_ACCEPTANCE_JOBS"
+        ACCEPTANCE_MEMORY=""
+        return
+    fi
+    local free threads
+    free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)"
     threads="$(nproc 2>/dev/null || printf 4)"
-    by_memory=$(( (${free:-13} - 4) / 9 ))
-    by_threads=$(( threads / 4 ))
-    local jobs=$(( by_memory < by_threads ? by_memory : by_threads ))
-    printf '%s' $(( jobs < 1 ? 1 : jobs ))
+    ACCEPTANCE_JOBS=$(( threads / 4 < 1 ? 1 : threads / 4 ))
+    ACCEPTANCE_MEMORY=$(( ${free:-13312} - 4096 ))
+}
+UNMEASURED_NEED=10240
+
+# How long one acceptance test may run: three hours, where the slowest, alone
+# in the long tier, has taken forty minutes.
+ACCEPTANCE_DEADLINE=10800
+
+# One acceptance test, as the effect stage runs it: in its crate's directory,
+# with its deadline, what it said in <results>/<test>.log, and how it came out
+# in <results>/<test>.done -- its status, its seconds, and the most memory it
+# held at once, in mebibytes: what its programs hold and what their machines'
+# memory is, never the page cache, which the kernel gives back. Measured in a
+# scope of its own, as the kernel counts it; `-` where it runs in none.
+# shellcheck disable=SC2016 # expanded by the shell that runs it
+ONE_ACCEPTANCE_TEST='cd "$1" || exit 2
+began="$(date +%s.%N)"
+if [ "$5" = scoped ]; then
+    stat="/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)/memory.stat"
+    printf 0 >"$4/$3.peak"
+    while sleep 2; do
+        now="$(awk "\$1 == \"anon\" || \$1 == \"shmem\" { s += \$2 } END { print int(s / 1048576) }" "$stat" 2>/dev/null)"
+        [ "${now:-0}" -gt "$(cat "$4/$3.peak")" ] && printf %s "$now" >"$4/$3.peak"
+    done &
+    sampler=$!
+fi
+timeout -k 60 "$6" "$2" --exact "$3" --test-threads=1 >"$4/$3.log" 2>&1
+status=$?
+peak=-
+if [ -n "${sampler:-}" ]; then
+    kill "$sampler" 2>/dev/null
+    wait "$sampler" 2>/dev/null
+    peak="$(cat "$4/$3.peak")"
+fi
+echo "$status $(awk -v a="$(date +%s.%N)" -v b="$began" "BEGIN { print a - b }") $peak" \
+    >"$4/$3.done"'
+
+# What each test needs, in mebibytes, a line each -- the need, a tab, the
+# test: the most it held in its last five measured runs in this tier, from
+# the memory kept in `file` as keep_time keeps a time, or UNMEASURED_NEED.
+needs_of() {
+    local file="$1"
+    shift
+    [ -f "$file" ] || file=/dev/null
+    printf '%s\n' "$@" | awk -F '\t' -v tier="$TIER" -v unmeasured="$UNMEASURED_NEED" '
+        FILENAME == ARGV[1] {
+            if ($2 == tier && $4 ~ /^[0-9]+$/) { n[$6]++; held[$6, n[$6]] = $4 }
+            next
+        }
+        {
+            most = 0
+            for (i = (n[$0] > 5 ? n[$0] - 4 : 1); i <= n[$0]; i++)
+                if (held[$0, i] + 0 > most) most = held[$0, i] + 0
+            print (n[$0] ? most : unmeasured) "\t" $0
+        }' "$file" -
+}
+
+# `tests`, in order, run in `dir` by `binary` with what each said in
+# `results`: ACCEPTANCE_JOBS at a time at most, and only as many as the
+# memory holds by what each needs -- the next that fits, where the next in
+# order does not; one at least. MOST_AT_ONCE is the most that ran together.
+run_acceptance() {
+    local dir="$1" binary="$2" results="$3" memory="$4"
+    shift 4
+    local tests=("$@") scoped=unscoped
+    if systemd-run --user --scope -q true 2>/dev/null; then
+        scoped=scoped
+    fi
+    local -A need=() test_of=()
+    local held name
+    while IFS=$'\t' read -r held name; do
+        need[$name]="$held"
+    done < <(needs_of "$memory" "${tests[@]}")
+    local pending=("${tests[@]}") used=0 going=0 index=0 i pick test ended
+    MOST_AT_ONCE=0
+    while [ ${#pending[@]} -gt 0 ] || [ "$going" -gt 0 ]; do
+        while [ "$going" -lt "$ACCEPTANCE_JOBS" ] && [ ${#pending[@]} -gt 0 ]; do
+            pick=-1
+            for i in "${!pending[@]}"; do
+                if [ -z "$ACCEPTANCE_MEMORY" ] || [ "$going" -eq 0 ] \
+                    || [ $(( used + need[${pending[i]}] )) -le "$ACCEPTANCE_MEMORY" ]; then
+                    pick="$i"
+                    break
+                fi
+            done
+            [ "$pick" -lt 0 ] && break
+            test="${pending[pick]}"
+            unset 'pending[pick]'
+            pending=("${pending[@]}")
+            index=$((index + 1))
+            if [ "$scoped" = scoped ]; then
+                # In a scope of its own, stopped when it ends: what the test
+                # left running -- a machine it booted -- goes with it.
+                (
+                    unit="atomos-acceptance-$$-$index"
+                    ATOMOS_TIER="$TIER" systemd-run --user --scope -q --unit="$unit" -- bash -c "$ONE_ACCEPTANCE_TEST" \
+                        _ "$dir" "$binary" "$test" "$results" scoped "$ACCEPTANCE_DEADLINE"
+                    systemctl --user stop "$unit.scope" 2>/dev/null
+                ) &
+            else
+                ATOMOS_TIER="$TIER" bash -c "$ONE_ACCEPTANCE_TEST" \
+                    _ "$dir" "$binary" "$test" "$results" unscoped "$ACCEPTANCE_DEADLINE" &
+            fi
+            test_of[$!]="$test"
+            used=$(( used + need[$test] ))
+            going=$((going + 1))
+            [ "$going" -gt "$MOST_AT_ONCE" ] && MOST_AT_ONCE="$going"
+        done
+        ended=""
+        wait -n -p ended
+        if [ -z "$ended" ] || [ -z "${test_of[$ended]:-}" ]; then
+            break
+        fi
+        used=$(( used - need[${test_of[$ended]}] ))
+        going=$((going - 1))
+        unset 'test_of[$ended]'
+    done
 }
 
 # The acceptance tests of one target, ACCEPTANCE_JOBS at a time, each a
@@ -2965,30 +3080,31 @@ acceptance_tests() {
             | LC_ALL=C sort -t "$(printf '\t')" -k1,1gr | cut -f2)
     fi
 
-    local results started
+    local results started memory="$TIMES/memory-$crate-$name.tsv"
     results="$(mktemp -d)"
+    # Sized as the tests start, from what the machine has free then (Q-288).
+    acceptance_room
     started="$(date +%s.%N)"
-    # The tier, for what a test leaves out to keep a merge under an hour: in
-    # the long tier nothing is left out (Q-189).
-    printf '%s\n' "${tests[@]}" | ATOMOS_TIER="$TIER" xargs -P "$ACCEPTANCE_JOBS" -I '{}' \
-        bash -c 'cd "$1" || exit 2
-                 began="$(date +%s.%N)"
-                 "$2" --exact "$3" --test-threads=1 >"$4/$3.log" 2>&1
-                 status=$?
-                 echo "$status $(awk -v a="$(date +%s.%N)" -v b="$began" "BEGIN { print a - b }")" \
-                     >"$4/$3.done"' \
-        _ "$REPO_ROOT/crates/$crate" "$binary" '{}' "$results"
+    # Each told the tier, for what a test leaves out to keep a merge under an
+    # hour: in the long tier nothing is left out (Q-189).
+    run_acceptance "$REPO_ROOT/crates/$crate" "$binary" "$results" "$memory" "${tests[@]}"
     local wall
     wall="$(awk -v a="$(date +%s.%N)" -v b="$started" 'BEGIN { print a - b }')"
 
-    local test status seconds failed=0 sum=0 times=() grew=() asked=()
+    local test status seconds peak failed=0 sum=0 times=() grew=() asked=()
+    local -A held=()
     for test in "${tests[@]}"; do
         if [ ! -f "$results/$test.done" ]; then
             fail "$what: $test did not finish"
             failed=$((failed + 1))
             continue
         fi
-        read -r status seconds <"$results/$test.done"
+        read -r status seconds peak <"$results/$test.done"
+        # What it held at the most, kept for the next run to make room by.
+        if [[ "$peak" =~ ^[0-9]+$ ]]; then
+            keep_time "$memory" "$peak" "$([ "$status" -eq 0 ] && echo ok || echo failed)" "$test"
+            held[$test]="$(awk -v m="$peak" 'BEGIN { printf "%5.1f GiB", m / 1024 }')"
+        fi
         sum="$(awk -v a="$sum" -v b="$seconds" 'BEGIN { print a + b }')"
         asked+=("$test $seconds $([ "$status" -eq 0 ] && echo ok || echo failed)")
         local reason
@@ -3027,12 +3143,15 @@ acceptance_tests() {
         esac
         # In awk, which writes a point whatever the locale: the shell's printf
         # reads 12.3 as no number at all under a German one.
-        times+=("$(awk -v s="$seconds" -v t="$test" 'BEGIN { printf "%8.1f s  %s", s, t }')${words:+  ($words)}")
+        times+=("$(awk -v s="$seconds" -v h="${held[$test]:-        -}" -v t="$test" \
+            'BEGIN { printf "%8.1f s %s  %s", s, h, t }')${words:+  ($words)}")
     done
     rm -rf "$results"
     note "$what: ${#tests[@]} tests in $(awk -v s="$wall" 'BEGIN { printf "%.0f", s }') s, \
-$ACCEPTANCE_JOBS at a time ($(awk -v s="$sum" 'BEGIN { printf "%.0f", s }') s one after another); \
-each, slowest first:"
+up to $MOST_AT_ONCE at a time of $ACCEPTANCE_JOBS${ACCEPTANCE_MEMORY:+ in \
+$(awk -v m="$ACCEPTANCE_MEMORY" 'BEGIN { printf "%.1f", m / 1024 }') GiB} \
+($(awk -v s="$sum" 'BEGIN { printf "%.0f", s }') s one after another); each, slowest first, \
+with the most it held:"
     # Sorted as numbers with a point, which a German locale reads as a
     # thousands separator.
     printf '%s\n' "${times[@]}" | LC_ALL=C sort -rn | while IFS= read -r line; do

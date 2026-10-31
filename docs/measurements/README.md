@@ -99,3 +99,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0072](0072-a-cache-of-fifty-gibibytes.md) | The cache's ceiling goes from eight gibibytes a store to fifty for all of it, its packages counted (Q-213): what does a walk of it cost, and trimming it? |
 | [0073](0073-where-a-breaking-boot-spends-its-time.md) | The merge tier at 3,477 s: does breaking every claim on every machine cost it, and where does a breaking boot's time go? |
 | [0074](0074-how-much-a-tests-time-varies.md) | How far an acceptance test's time strays on one machine, and where a rule that fails a run on it sits (Q-269) |
+| [0075](0075-what-each-acceptance-test-holds.md) | Three merges ran three acceptance tests at a time, sized at nine gigabytes each, and missed the hour: what does each test hold at the most (Q-288)? |

@@ -962,3 +962,45 @@ failed run says the test's level, its spread and how far it was. The
 numbers -- six, three, three runs, a minute -- are what the kept times bear
 out, and are the owner's to move.
 
+
+---
+
+## Q-288 — How many acceptance tests the memory holds at once
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-31 |
+| **Area** | Q-188, round 15's 3.3 and 3.4, [CONTRIBUTING](../CONTRIBUTING.md#the-test-stages-follow-the-level-hierarchy-not-cargos-target-kinds), measurements [0066](measurements/0066-acceptance-tests-four-at-a-time.md) and [0075](measurements/0075-what-each-acceptance-test-holds.md), `ci/run-all.sh` |
+| **Status** | open — built as recommended (a) until answered |
+
+Round 15's 3.3 sized the acceptance tests from the machine: as many at once
+as the memory free when the stage starts holds at nine gigabytes each, four
+kept for the rest of the machine, and four threads each. Nine gigabytes is
+what the heaviest took at the fullest of four at a time (measurement 0066);
+most take far less. On this build machine, its owner's desktop beside it,
+the memory free at the stage's start was under forty gigabytes in three of
+the last six merges, though forty were free minutes before: three at a
+time, a stage of 52 to 54 minutes, and the merge tier past its hour (3,700 s,
+3,828 s, 3,980 s) -- for room the lighter tests never used.
+
+a. **Each test by its own need**: each runs in a scope of its own, which
+   says the most it held at once -- its programs and its machines, not the
+   page cache -- kept beside its times; the next test starts where the
+   memory left holds what it held at the most in its last five runs, ten
+   gigabytes where it was never measured, the next that fits where the next
+   in order does not; four threads each as before, one at least. The scope
+   is stopped when the test ends, and with it a machine the test left
+   running. The heaviest four no longer stand in for the rest.
+b. **As 3.3 has it**: a merge on a day the desktop takes more fails on the
+   hour, and is run again.
+c. **A longer hour, or four whatever the memory**: the owner's to decide;
+   four in thirty gigabytes is the desktop's memory the tests take at their
+   fullest.
+
+**My recommendation: a.** It holds what 3.3 asked -- no more at once than the
+machine has room for -- by what each test takes rather than what the
+heaviest does; the first run measures, and until then every test counts as
+a little more than the heaviest. A test whose need grows is held to its new
+need after one run. Measured (0075): the tests hold 2.4 to 10.1 GiB at the
+most, the four slowest 27 GiB together; the run that measured them, with
+36.5 GiB to share, ran four at a time, the stage in 42 minutes.
