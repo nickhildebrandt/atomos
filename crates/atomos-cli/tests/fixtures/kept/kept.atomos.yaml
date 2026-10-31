@@ -80,6 +80,24 @@ tests:
     postgres: select current_database()
     database: notes
     contains: notes
+  # The ready kinds (Q-254, Q-256): a group, a package of a version, a link
+  # and where it points, what listens, the memory available and the space
+  # free on the pool.
+  - name: sudo-known
+    group: sudo
+  - name: systemd-installed
+    package: systemd
+    version: "25"
+  - name: os-release-linked
+    link: /etc/os-release
+    target: ../usr/lib/os-release
+  - name: sshd-listening
+    listening: tcp/22
+  - name: memory-to-spare
+    memory: 64MiB
+  - name: room-at-home
+    disk: /srv/home
+    free: 1MiB
 
 # PostgreSQL (Q-141, Q-257): a database on the pool, asked over the
 # server's socket as its superuser asks.

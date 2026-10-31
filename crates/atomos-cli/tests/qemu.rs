@@ -3727,6 +3727,29 @@ const LOSES_ITS_POWER: &[&str] = &[
     "reboot",
 ];
 
+/// The operator's own tests the kept machine asks (Q-186, Q-254, Q-256),
+/// each once: one of each kind it answers of itself.
+const KEPT_TESTS: &[&str] = &[
+    "hostname-written",
+    "no-telnet",
+    "ssh-configured",
+    "home-mounted",
+    "sshd-active",
+    "sshd-running",
+    "not-forwarding",
+    "loop-loaded",
+    "ada-known",
+    "systemd-ran",
+    "one-superuser",
+    "notes-answer",
+    "sudo-known",
+    "systemd-installed",
+    "os-release-linked",
+    "sshd-listening",
+    "memory-to-spare",
+    "room-at-home",
+];
+
 #[test]
 fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
     // Q-170 from the command line: a machine whose vault opens at boot,
@@ -3817,20 +3840,7 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             );
         }
         // And the operator's own tests, each asked once (Q-186).
-        for test in [
-            "hostname-written",
-            "no-telnet",
-            "ssh-configured",
-            "home-mounted",
-            "sshd-active",
-            "sshd-running",
-            "not-forwarding",
-            "loop-loaded",
-            "ada-known",
-            "systemd-ran",
-            "one-superuser",
-            "notes-answer",
-        ] {
+        for test in KEPT_TESTS {
             assert!(
                 said.contains(&format!("\u{2713} tests:{test} [")),
                 "{unlock}: tests:{test} did not hold:\n{said}"

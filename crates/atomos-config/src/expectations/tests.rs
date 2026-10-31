@@ -143,6 +143,89 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             turned(&["getent", "passwd", &account.value], not),
             Breaker::Unbreakable("an account of the operator's, which a service may be running as"),
         ),
+        Kind::Group(group) => (
+            "tests.group",
+            group.defined.line(),
+            Level::Two,
+            turned(&["getent", "group", &group.value], not),
+            Breaker::Unbreakable("a group of the operator's, which an account may be in"),
+        ),
+        Kind::Package(package, version) => (
+            "tests.package",
+            package.defined.line(),
+            Level::Two,
+            scripted(
+                "v=$(dpkg-query -W -f='${db:Status-Status} ${Version}' \"$0\" 2>/dev/null) && \
+                 case \"$v\" in \"installed $1\"*) exit 0 ;; esac; exit 1",
+                &[
+                    &package.value,
+                    version.map_or("", |version| version.value.as_str()),
+                ],
+                not,
+            ),
+            Breaker::Unbreakable(
+                "a package of Debian's, which taken out takes what depends on it with it",
+            ),
+        ),
+        Kind::Link(link, target) => (
+            "tests.link",
+            link.defined.line(),
+            Level::One,
+            scripted(
+                "test \"$(readlink -- \"$0\")\" = \"$1\"",
+                &[&link.value, &target?.value],
+                not,
+            ),
+            if not {
+                Breaker::Unbreakable(
+                    "a link that is not to be there, which nothing here knows where to point",
+                )
+            } else {
+                let (link, aside) = (
+                    super::quoted(&link.value),
+                    super::quoted(&format!("{}.atomos-broken", link.value)),
+                );
+                Breaker::Commands {
+                    breaks: format!("mv -T -- {link} {aside}"),
+                    mends: format!("mv -T -- {aside} {link}"),
+                }
+            },
+        ),
+        Kind::Listening(port) => (
+            "tests.listening",
+            port.defined.line(),
+            Level::Three,
+            listening(&port.value, not)?,
+            Breaker::Unbreakable(
+                "a port of the operator's, which nothing here knows what stops listening on",
+            ),
+        ),
+        Kind::Memory(size) => (
+            "tests.memory",
+            size.defined.line(),
+            Level::Three,
+            scripted(
+                "awk -v want=\"$0\" '/^MemAvailable:/ { exit !($2 >= want) }' /proc/meminfo",
+                &[&(size.value.bytes() / 1024).to_string()],
+                not,
+            ),
+            Breaker::Unbreakable(
+                "the machine's memory, which nothing here takes away without taking what runs",
+            ),
+        ),
+        Kind::Disk(path, free) => (
+            "tests.disk",
+            path.defined.line(),
+            Level::Three,
+            scripted(
+                "test \"$(df --output=avail -B1 -- \"$0\" | tail -n 1)\" -ge \"$1\"",
+                &[&path.value, &free?.value.bytes().to_string()],
+                not,
+            ),
+            Breaker::Unbreakable(
+                "a filesystem filled is a disturbance of its own (Q-265), not a test's breaker",
+            ),
+        ),
         Kind::Postgres(query, contains) => (
             "tests.postgres",
             query.defined.line(),
@@ -259,6 +342,12 @@ fn from_outside(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Opti
         | Kind::Sysctl(..)
         | Kind::Kernel(_)
         | Kind::User(_)
+        | Kind::Group(_)
+        | Kind::Package(..)
+        | Kind::Link(..)
+        | Kind::Listening(_)
+        | Kind::Memory(_)
+        | Kind::Disk(..)
         | Kind::Postgres(..) => return None,
     })
 }
@@ -326,6 +415,12 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Sysctl(..)
         | Kind::Kernel(_)
         | Kind::User(_)
+        | Kind::Group(_)
+        | Kind::Package(..)
+        | Kind::Link(..)
+        | Kind::Listening(_)
+        | Kind::Memory(_)
+        | Kind::Disk(..)
         | Kind::Postgres(..)
         | Kind::Port(_)
         | Kind::Route(..)
@@ -408,6 +503,12 @@ fn secured(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Option<Ma
         | Kind::Sysctl(..)
         | Kind::Kernel(_)
         | Kind::User(_)
+        | Kind::Group(_)
+        | Kind::Package(..)
+        | Kind::Link(..)
+        | Kind::Listening(_)
+        | Kind::Memory(_)
+        | Kind::Disk(..)
         | Kind::Postgres(..)
         | Kind::Port(_)
         | Kind::Route(..)
@@ -685,6 +786,38 @@ fn command(argv: &[String], seconds: u32, not: bool) -> Check {
     ]);
     turned.extend(run);
     Check::CommandSucceeds { argv: turned }
+}
+
+/// A script of `sh`'s, its arguments `$0` on, holding where it ends with 0
+/// -- or, `not`, where it does not.
+fn scripted(script: &str, arguments: &[&str], not: bool) -> Check {
+    let script = if not {
+        format!("! ( {script} )")
+    } else {
+        script.to_owned()
+    };
+    let mut argv = words(&["sh", "-c", &script]);
+    argv.extend(arguments.iter().map(|word| (*word).to_owned()));
+    Check::CommandSucceeds { argv }
+}
+
+/// Something on the machine listening on `port` -- `tcp/22`, `udp/53` --
+/// as the kernel lists its sockets in the machine's own network: a TCP
+/// socket listening, a UDP one bound. None for what is no port.
+fn listening(port: &str, not: bool) -> Option<Check> {
+    let port = parse_port(port)?;
+    let (tables, state) = match port.protocol {
+        crate::schema::firewall::Protocol::Tcp => ("/proc/net/tcp /proc/net/tcp6", "0A"),
+        crate::schema::firewall::Protocol::Udp => ("/proc/net/udp /proc/net/udp6", "07"),
+    };
+    Some(scripted(
+        &format!(
+            "p=$(printf '%04X' \"$0\") && awk -v p=\"$p\" '$4 == \"{state}\" && $2 ~ (\":\" p \"$\") \
+             {{ found = 1 }} END {{ exit !found }}' {tables}"
+        ),
+        &[&port.number.to_string()],
+        not,
+    ))
 }
 
 /// A program and its words, holding where it ends with 0, or -- `not` --

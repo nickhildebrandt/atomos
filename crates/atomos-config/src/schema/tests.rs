@@ -19,7 +19,7 @@ use serde_saphyr::Spanned;
 
 use super::at;
 use super::firewall::{Protocol, parse_port};
-use super::units::{Duration, Program};
+use super::units::{Duration, Program, Size};
 use crate::error::{ConfigError, Location};
 
 /// How long a command or a page is given where its test says nothing: ten
@@ -68,6 +68,26 @@ pub struct Test {
     /// An account the machine knows.
     #[serde(default)]
     pub user: Option<Spanned<String>>,
+    /// A group the machine knows (Q-254).
+    #[serde(default)]
+    pub group: Option<Spanned<String>>,
+    /// A package of Debian's installed -- of a `version` beginning so,
+    /// where it says (Q-254).
+    #[serde(default)]
+    pub package: Option<Spanned<String>>,
+    /// A path that is a symbolic link to `target` (Q-254).
+    #[serde(default)]
+    pub link: Option<Spanned<String>>,
+    /// A port something on the machine listens on, `tcp/22` -- asked of the
+    /// machine itself, whatever the firewall lets through (Q-254).
+    #[serde(default)]
+    pub listening: Option<Spanned<String>>,
+    /// Memory the machine has available, at least (Q-256): a size, `256MiB`.
+    #[serde(default)]
+    pub memory: Option<Spanned<Size>>,
+    /// A path on a filesystem with `free` space on it, at least (Q-256).
+    #[serde(default)]
+    pub disk: Option<Spanned<String>>,
     /// A port of the machine's that answers, `tcp/22`, asked from `from` --
     /// or, beside `route`, the port a route is asked on.
     #[serde(default)]
@@ -126,6 +146,15 @@ pub struct Test {
     /// What a `sysctl` is set to.
     #[serde(default)]
     pub value: Option<Spanned<String>>,
+    /// What a `package`'s version begins with.
+    #[serde(default)]
+    pub version: Option<Spanned<String>>,
+    /// Where a `link` points, as it is written.
+    #[serde(default)]
+    pub target: Option<Spanned<String>>,
+    /// How much a `disk` has free, at least: a size, `1GiB`.
+    #[serde(default)]
+    pub free: Option<Spanned<Size>>,
     /// The database a `postgres` query runs in: one `postgres.databases`
     /// declares, or `postgres`, the server's own.
     #[serde(default)]
@@ -181,6 +210,18 @@ pub enum Kind<'a> {
     Kernel(&'a Spanned<String>),
     /// `user`.
     User(&'a Spanned<String>),
+    /// `group`.
+    Group(&'a Spanned<String>),
+    /// `package`, and the version it begins with.
+    Package(&'a Spanned<String>, Option<&'a Spanned<String>>),
+    /// `link`, and where it points -- which the check requires.
+    Link(&'a Spanned<String>, Option<&'a Spanned<String>>),
+    /// `listening`.
+    Listening(&'a Spanned<String>),
+    /// `memory`.
+    Memory(&'a Spanned<Size>),
+    /// `disk`, and how much it has free -- which the check requires.
+    Disk(&'a Spanned<String>, Option<&'a Spanned<Size>>),
     /// `port`, asked from outside.
     Port(&'a Spanned<String>),
     /// `route`, and the port it is asked on, where it names one.
@@ -233,6 +274,12 @@ impl Kind<'_> {
             | Self::Sysctl(..)
             | Self::Kernel(_)
             | Self::User(_)
+            | Self::Group(_)
+            | Self::Package(..)
+            | Self::Link(..)
+            | Self::Listening(_)
+            | Self::Memory(_)
+            | Self::Disk(..)
             | Self::Postgres(..) => None,
         }
     }
@@ -252,6 +299,13 @@ impl Test {
             &self.sysctl,
             &self.kernel,
             &self.user,
+            &self.group,
+            &self.package,
+            &self.link,
+            &self.listening,
+            &self.disk,
+            &self.version,
+            &self.target,
             &self.port,
             &self.route,
             &self.ping,
@@ -275,6 +329,8 @@ impl Test {
             .chain(texts.into_iter().flatten().map(at))
             .collect();
         spans.extend(self.command.as_ref().map(at));
+        spans.extend(self.memory.as_ref().map(at));
+        spans.extend(self.free.as_ref().map(at));
         spans.extend(self.exposed.as_ref().map(at));
         spans.extend(self.dnssec.as_ref().map(at));
         spans.extend(self.status.as_ref().map(at));
@@ -292,7 +348,7 @@ impl Test {
     }
 
     /// Every kind it writes: a `port` beside a `route` is the route's.
-    fn kinds(&self) -> [Option<Kind<'_>>; 21] {
+    fn kinds(&self) -> [Option<Kind<'_>>; 27] {
         [
             self.command.as_ref().map(Kind::Command),
             self.file
@@ -307,6 +363,18 @@ impl Test {
                 .map(|key| Kind::Sysctl(key, self.value.as_ref())),
             self.kernel.as_ref().map(Kind::Kernel),
             self.user.as_ref().map(Kind::User),
+            self.group.as_ref().map(Kind::Group),
+            self.package
+                .as_ref()
+                .map(|package| Kind::Package(package, self.version.as_ref())),
+            self.link
+                .as_ref()
+                .map(|link| Kind::Link(link, self.target.as_ref())),
+            self.listening.as_ref().map(Kind::Listening),
+            self.memory.as_ref().map(Kind::Memory),
+            self.disk
+                .as_ref()
+                .map(|disk| Kind::Disk(disk, self.free.as_ref())),
             self.port
                 .as_ref()
                 .filter(|_| self.route.is_none())
@@ -517,8 +585,9 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
             } else {
                 "a test that says more than one kind"
             },
-            "one of command, file, directory, mount, unit, process, sysctl, kernel, user, port, \
-             route, ping, resolves, http, tls, ntp, dhcp, exposed, encrypted, audit, postgres",
+            "one of command, file, directory, mount, unit, process, sysctl, kernel, user, group, \
+             package, link, listening, memory, disk, port, route, ping, resolves, http, tls, ntp, \
+             dhcp, exposed, encrypted, audit, postgres",
             format!("{written} kinds"),
             "write one kind a test, and a test of its own for each other",
         ));
@@ -536,42 +605,23 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
         ));
     }
     match test.kind() {
-        Some(Kind::File(where_, _) | Kind::Directory(where_) | Kind::Mount(where_)) => {
-            absolute(path, where_, field_of(test))
-        }
-        Some(Kind::Unit(unit)) => word(
-            path,
-            unit,
-            ("tests.unit", "a unit's name: wiki.service, backup.timer"),
-            |unit| unit.contains('.') && !unit.starts_with('.'),
-        ),
-        Some(Kind::Process(process)) => word(
-            path,
-            process,
-            (
-                "tests.process",
-                "the name the kernel gives it, 15 characters at most",
-            ),
-            |process| process.len() <= 15,
-        ),
-        Some(Kind::Sysctl(key, _)) => word(
-            path,
-            key,
-            ("tests.sysctl", "a sysctl name: net.ipv4.ip_forward"),
-            |key| key.contains('.') && !key.contains(".."),
-        ),
-        Some(Kind::Kernel(module)) => word(
-            path,
-            module,
-            ("tests.kernel", "a module's name: wireguard, br_netfilter"),
-            |module| !module.contains('.'),
-        ),
-        Some(Kind::User(account)) => word(
-            path,
-            account,
-            ("tests.user", "an account's name: ada, www-data"),
-            |account| account.len() <= 32,
-        ),
+        Some(
+            Kind::File(where_, _)
+            | Kind::Directory(where_)
+            | Kind::Mount(where_)
+            | Kind::Link(where_, _)
+            | Kind::Disk(where_, _),
+        ) => absolute(path, where_, field_of(test)),
+        Some(
+            kind @ (Kind::Unit(_)
+            | Kind::Process(_)
+            | Kind::Sysctl(..)
+            | Kind::Kernel(_)
+            | Kind::User(_)
+            | Kind::Group(_)
+            | Kind::Package(..)),
+        ) => worded(path, kind),
+        Some(Kind::Listening(port)) => a_port_of(path, port, "tests.listening"),
         Some(Kind::Port(port)) => a_port(path, port),
         Some(Kind::Route(to, port)) => {
             if let Some(port) = port {
@@ -588,8 +638,68 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
         Some(Kind::Encrypted(port)) => encrypted(path, port),
         Some(Kind::Audit(target)) => audited(path, target),
         Some(Kind::Postgres(query, _)) => queried(path, test, query),
-        // A clock's network, which the file as a whole is held to declaring.
-        Some(Kind::Command(_) | Kind::Ntp(_)) | None => Ok(()),
+        // A clock's network, which the file as a whole is held to declaring;
+        // and memory, a size, which is more than nothing as it is read.
+        Some(Kind::Command(_) | Kind::Ntp(_) | Kind::Memory(_)) | None => Ok(()),
+    }
+}
+
+/// A kind that names something by a word: a unit, a process, a setting, a
+/// module, an account, a group or a package -- each written as it is named.
+fn worded(path: &str, kind: Kind<'_>) -> Result<(), ConfigError> {
+    match kind {
+        Kind::Unit(unit) => word(
+            path,
+            unit,
+            ("tests.unit", "a unit's name: wiki.service, backup.timer"),
+            |unit| unit.contains('.') && !unit.starts_with('.'),
+        ),
+        Kind::Process(process) => word(
+            path,
+            process,
+            (
+                "tests.process",
+                "the name the kernel gives it, 15 characters at most",
+            ),
+            |process| process.len() <= 15,
+        ),
+        Kind::Sysctl(key, _) => word(
+            path,
+            key,
+            ("tests.sysctl", "a sysctl name: net.ipv4.ip_forward"),
+            |key| key.contains('.') && !key.contains(".."),
+        ),
+        Kind::Kernel(module) => word(
+            path,
+            module,
+            ("tests.kernel", "a module's name: wireguard, br_netfilter"),
+            |module| !module.contains('.'),
+        ),
+        Kind::User(account) => word(
+            path,
+            account,
+            ("tests.user", "an account's name: ada, www-data"),
+            |account| account.len() <= 32,
+        ),
+        Kind::Group(group) => word(
+            path,
+            group,
+            ("tests.group", "a group's name: sudo, www-data"),
+            |group| group.len() <= 32,
+        ),
+        Kind::Package(package, _) => word(
+            path,
+            package,
+            ("tests.package", "a package's name: openssh-server, libc6"),
+            |package| {
+                package.len() >= 2
+                    && package.starts_with(|first: char| first.is_ascii_alphanumeric())
+                    && package.bytes().all(|byte| {
+                        byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"+-.".contains(&byte)
+                    })
+            },
+        ),
+        _ => Ok(()),
     }
 }
 
@@ -808,13 +918,18 @@ fn audited(path: &str, target: &Spanned<String>) -> Result<(), ConfigError> {
 
 /// A port as a test writes it: `tcp/22`, `udp/53`.
 fn a_port(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
+    a_port_of(path, port, "tests.port")
+}
+
+/// The same, as `field` writes it.
+fn a_port_of(path: &str, port: &Spanned<String>, field: &str) -> Result<(), ConfigError> {
     if parse_port(&port.value).is_some() {
         return Ok(());
     }
     Err(invalid(
         path,
         at(port),
-        "tests.port",
+        field,
         "not a port",
         "a protocol and a number: tcp/22, udp/53",
         format!("{:?}", port.value),
@@ -889,6 +1004,24 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
             test.resolves.is_none(),
             "resolves",
         ),
+        (
+            "tests.version",
+            test.version.as_ref().map(at),
+            test.package.is_none(),
+            "package",
+        ),
+        (
+            "tests.target",
+            test.target.as_ref().map(at),
+            test.link.is_none(),
+            "link",
+        ),
+        (
+            "tests.free",
+            test.free.as_ref().map(at),
+            test.disk.is_none(),
+            "disk",
+        ),
     ];
     for (field, location, alone, kind) in unwanted {
         if let (Some(location), true) = (location, alone) {
@@ -909,6 +1042,7 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
             "write the value, as `sysctl` prints it",
         ));
     }
+    held_to(path, test)?;
     if let Some(timeout) = &test.timeout
         && !(1_000..=u64::from(LONGEST) * 1_000).contains(&timeout.value.milliseconds())
     {
@@ -921,6 +1055,42 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
             format!("{:?}", timeout.value.to_string()),
             "a second at least, and ten minutes at most",
         ));
+    }
+    Ok(())
+}
+
+/// A kind with what it is held to beside it: a `link` its `target`, a
+/// `disk` how much it has `free`.
+fn held_to(path: &str, test: &Test) -> Result<(), ConfigError> {
+    for (kind, missing, field, expected, found, remedy) in [
+        (
+            test.link.as_ref(),
+            test.target.is_none(),
+            "tests.target",
+            "target beside link: where it points",
+            "link without target",
+            "write where it points, as `readlink` prints it",
+        ),
+        (
+            test.disk.as_ref(),
+            test.free.is_none(),
+            "tests.free",
+            "free beside disk: how much is to be free there at least",
+            "disk without free",
+            "write how much is to be free: 1GiB",
+        ),
+    ] {
+        if let (Some(kind), true) = (kind, missing) {
+            return Err(invalid(
+                path,
+                at(kind),
+                field,
+                "a kind with nothing to hold it to",
+                expected,
+                found.to_owned(),
+                remedy,
+            ));
+        }
     }
     Ok(())
 }
@@ -1083,6 +1253,10 @@ fn field_of(test: &Test) -> &'static str {
         "tests.directory"
     } else if test.mount.is_some() {
         "tests.mount"
+    } else if test.link.is_some() {
+        "tests.link"
+    } else if test.disk.is_some() {
+        "tests.disk"
     } else {
         "tests.file"
     }

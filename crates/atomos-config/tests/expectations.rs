@@ -6326,6 +6326,110 @@ fn an_operators_command_runs_as_written_and_runs_out_of_time_failing_either_way(
 }
 
 #[test]
+fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
+    // Q-254: a group, a package of Debian's -- of a version beginning so --
+    // a link and where it points, a port something listens on; Q-256: memory
+    // available and space free, at least. Each turned round by `not`.
+    let ran = |block: &str| holds_here(&test_claim(block, "t").check);
+    let both = |block: &str, holds: bool| {
+        assert_eq!(ran(block), holds, "{block}");
+        assert_eq!(
+            ran(&format!("{block}    not: true\n")),
+            !holds,
+            "turned round: {block}"
+        );
+    };
+    both("  - name: t\n    group: root\n", true);
+    both("  - name: t\n    group: no-such-group\n", false);
+    both("  - name: t\n    package: coreutils\n", true);
+    both(
+        "  - name: t\n    package: coreutils\n    version: \"9\"\n",
+        true,
+    );
+    both(
+        "  - name: t\n    package: coreutils\n    version: \"1.\"\n",
+        false,
+    );
+    both("  - name: t\n    package: no-such-package\n", false);
+    both("  - name: t\n    link: /bin\n    target: usr/bin\n", true);
+    both("  - name: t\n    link: /bin\n    target: /usr/bin\n", false);
+    both(
+        "  - name: t\n    link: /etc/hostname\n    target: anything\n",
+        false,
+    );
+    both("  - name: t\n    memory: 1MiB\n", true);
+    both("  - name: t\n    memory: 1048576GiB\n", false);
+    both("  - name: t\n    disk: /\n    free: 1KiB\n", true);
+    both("  - name: t\n    disk: /\n    free: 1048576GiB\n", false);
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+    let port = listener.local_addr().expect("its address").port();
+    both(&format!("  - name: t\n    listening: tcp/{port}\n"), true);
+    drop(listener);
+    both(&format!("  - name: t\n    listening: tcp/{port}\n"), false);
+    let socket = std::net::UdpSocket::bind(("127.0.0.1", 0)).expect("a port");
+    let port = socket.local_addr().expect("its address").port();
+    both(&format!("  - name: t\n    listening: udp/{port}\n"), true);
+    // A link broken by moving it aside, and put back.
+    let link = test_claim(
+        "  - name: t\n    link: /etc/alternatives/x\n    target: y\n",
+        "t",
+    );
+    let Breaker::Commands { breaks, mends } = &link.breaker else {
+        panic!("{link:?}");
+    };
+    assert_eq!(
+        breaks,
+        "mv -T -- '/etc/alternatives/x' '/etc/alternatives/x.atomos-broken'"
+    );
+    assert_eq!(
+        mends,
+        "mv -T -- '/etc/alternatives/x.atomos-broken' '/etc/alternatives/x'"
+    );
+    assert_eq!(link.origin.field, "tests.link");
+}
+
+#[test]
+fn a_ready_kind_is_held_to_what_it_takes() {
+    for (block, field) in [
+        ("  - name: t\n    link: /bin\n", "tests.target"),
+        ("  - name: t\n    disk: /srv\n", "tests.free"),
+        ("  - name: t\n    disk: srv\n    free: 1GiB\n", "tests.disk"),
+        ("  - name: t\n    listening: 22\n", "tests.listening"),
+        ("  - name: t\n    package: Not_A_Package\n", "tests.package"),
+        (
+            "  - name: t\n    group: sudo\n    version: \"1\"\n",
+            "tests.version",
+        ),
+        (
+            "  - name: t\n    user: root\n    target: x\n",
+            "tests.target",
+        ),
+        (
+            "  - name: t\n    unit: a.service\n    free: 1GiB\n",
+            "tests.free",
+        ),
+    ] {
+        let parsed = atomos_config::parse("gw.yaml", &format!("name: gw\ntests:\n{block}"));
+        let Err(atomos_config::ConfigError::Invalid(refused)) = &parsed else {
+            panic!("{block}: {parsed:?}");
+        };
+        assert_eq!(refused.field, field, "{block}");
+    }
+    // A bound of nothing is no size, as it is read.
+    for block in [
+        "  - name: t\n    memory: 0MiB\n",
+        "  - name: t\n    disk: /\n    free: 0GiB\n",
+    ] {
+        let parsed = atomos_config::parse("gw.yaml", &format!("name: gw\ntests:\n{block}"));
+        assert!(
+            matches!(&parsed, Err(atomos_config::ConfigError::Parse { message, .. })
+                if message.starts_with("expected a size")),
+            "{block}: {parsed:?}"
+        );
+    }
+}
+
+#[test]
 fn an_operators_process_is_found_by_the_name_the_kernel_keeps() {
     let mut sleeping = std::process::Command::new("sleep")
         .arg("30")
