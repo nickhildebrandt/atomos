@@ -9,6 +9,9 @@ use std::collections::BTreeMap;
 /// One `--leave-out`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum LeftOut {
+    /// The breaking run (Q-239): the image not booted again to break what
+    /// it claims.
+    Breaking,
     /// Every disturbance.
     Disturbing,
     /// Its cables pulled out and plugged back.
@@ -30,8 +33,10 @@ pub(crate) enum LeftOut {
     Claims(String),
 }
 
-/// The words that leave out a disturbance, and what each leaves out.
-const DISTURBANCES: [(&str, LeftOut); 8] = [
+/// The words that leave out the breaking run or a disturbance, and what
+/// each leaves out.
+const DISTURBANCES: [(&str, LeftOut); 9] = [
+    ("breaking", LeftOut::Breaking),
     ("disturbing", LeftOut::Disturbing),
     ("cables", LeftOut::Cables),
     ("provider", LeftOut::Provider),
@@ -55,7 +60,8 @@ impl std::str::FromStr for LeftOut {
             return Ok(Self::Claims(word.to_owned()));
         }
         Err(format!(
-            "{word:?} is neither a disturbance -- {} -- nor claims, which have a colon: an id as \
+            "{word:?} is neither the breaking run nor a disturbance -- {} -- nor claims, which \
+             have a colon: an id as \
              `tests:<name>`, or every claim of a kind or a family as `sites:` or \
              `sites:audited/`",
             DISTURBANCES
@@ -176,6 +182,7 @@ mod tests {
 
     #[test]
     fn a_word_is_a_disturbance_and_anything_with_a_colon_claims() {
+        assert_eq!("breaking".parse(), Ok(LeftOut::Breaking));
         assert_eq!("disturbing".parse(), Ok(LeftOut::Disturbing));
         assert_eq!("dhcp".parse(), Ok(LeftOut::Dhcp));
         assert_eq!("air".parse(), Ok(LeftOut::Air));

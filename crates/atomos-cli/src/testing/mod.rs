@@ -111,7 +111,7 @@ pub(crate) struct Asked<'a> {
     pub(crate) opened: Option<&'a SecretBox<str>>,
     pub(crate) asking: &'a crate::vault::Asking,
     /// Whether the image is booted once more, once every claim held, to break
-    /// each and ask it again (Q-239).
+    /// each and ask it again (Q-239): unless `--leave-out breaking` says not.
     pub(crate) breaking: bool,
     /// What is left out of what is done to the machine once every claim held
     /// (Q-187): nothing, unless told.
@@ -628,18 +628,25 @@ fn testable<'a>(placed: Option<&'a Path>, missing: &[String]) -> Result<&'a Path
 /// in `run`, which is removed when every claim held. What is tested is called
 /// `display`: the image, or the configuration it was built from. Asked to,
 /// it is booted once more to break every claim that held (Q-239).
-/// Whether the image can be tested as asked. One made for a test already is
-/// booted as it is, and so cannot be made into one that breaks what it
-/// claims. And an end of a link between sites claims the link carries, which
-/// only the other end booted beside it answers (Q-274): tested `alone`, with
-/// no machine of its project beside it, it cannot be.
-fn can_be_tested(display: &str, carried: &Carried, (breaking, alone): (bool, bool)) -> Result<()> {
-    if breaking && carried.fitted {
-        bail!(
-            "{display} is an image made for a test already, which is booted as it is: --break \
-             makes an image that breaks what it claims from one as it ships"
-        );
+/// Whether the image is booted again to break what it claims (Q-239): as
+/// asked -- unless it is an image made for a test already, which is booted
+/// as it is and cannot be made into one that breaks: tested without, and
+/// said.
+fn breaks(asked: &Asked<'_>, carried: &Carried, display: &str, output: &Output) -> bool {
+    if asked.breaking && carried.fitted {
+        output.note(&format!(
+            "{display} is an image made for a test already, which is booted as it is: what it \
+             claims is not broken -- test the image as it ships, or its configuration, for that"
+        ));
     }
+    asked.breaking && !carried.fitted
+}
+
+/// Whether the image can be tested as asked: an end of a link between
+/// sites claims the link carries, which only the other end booted beside it
+/// answers (Q-274) -- tested `alone`, with no machine of its project beside
+/// it, it cannot be.
+fn can_be_tested(display: &str, carried: &Carried, alone: bool) -> Result<()> {
     if let Some(link) = carried
         .claims
         .lines()
@@ -665,8 +672,8 @@ fn tested(
 ) -> Result<()> {
     let started = std::time::Instant::now();
     let display = display.to_owned();
-    let alone = (asked.breaking, asked.neighbours.is_empty());
-    can_be_tested(&display, carried, alone)?;
+    can_be_tested(&display, carried, asked.neighbours.is_empty())?;
+    let breaking = breaks(asked, carried, &display, output);
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
     let disturbing = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
@@ -762,7 +769,7 @@ fn tested(
         );
     }
     came_back(output, &display, &disturbed, run)?;
-    if asked.breaking {
+    if breaking {
         broke(output, &boot, run, &prober_said)?;
     }
     std::fs::remove_dir_all(run)

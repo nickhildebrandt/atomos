@@ -1870,7 +1870,8 @@ test from outside is asked once the machine's own daemon has answered, which
 is when the machine has come up. What is measured, names and pages asked from
 outside, and the data's kinds come next ([the plan](../planning/tests.md)).
 
-`atomos test --break` breaks each test where that is safe and puts it back:
+`atomos test` breaks each test where that is safe and puts it back, unless
+`--leave-out breaking` says not:
 a file or a directory moved aside or its content replaced, a unit or a mount
 stopped, a port, a route, a page, a certificate, the clock or DHCP closed,
 a name the resolver is told otherwise, a port answered that is not to be or

@@ -659,7 +659,7 @@ them. A prober that left with its last answer took the world with it — the
 machine behind a provider, whose prober had one claim to ask, lost its clock
 a second after it first answered. Handed no claims, it is the world and nothing
 else — for a machine booted to break what it claims
-([`atomos test --break`](../cli.md#breaking-what-it-claims)), whose networks it
+([`atomos test`'s breaking run](../cli.md#breaking-what-it-claims)), whose networks it
 stays on.
 
 ### A TLS server, audited

@@ -1916,7 +1916,6 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
         &at,
         &[
             "--yes",
-            "--break",
             "--leave-out",
             "dns",
             "--unbroken",
@@ -2305,7 +2304,6 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
         at,
         &[
             "--yes",
-            "--break",
             "--unbroken",
             FIREWALL_ANSWERS,
             "--leave-out",
@@ -3356,7 +3354,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
 /// daemon a release puts beside the program, and a cache of its own, where
 /// the prober is built. What it printed, and whether it passed.
 fn atomos_test(image: &Path, at: &Path) -> (String, bool) {
-    atomos_test_told(image, at, &[], &[])
+    atomos_test_told(image, at, &["--leave-out", "breaking"], &[])
 }
 
 /// Whether this run is the long tier's (Q-189), which leaves out nothing a
@@ -3474,8 +3472,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // Not disturbed: a machine that dials its provider is, with its domain
     // kept and devices joining, in the vaulted machine's test, and this one
     // is about every claim answered and broken.
-    let (said, passed) =
-        atomos_test_told(&image, &at, &["--break", "--leave-out", "disturbing"], &[]);
+    let (said, passed) = atomos_test_told(&image, &at, &["--leave-out", "disturbing"], &[]);
     assert!(passed, "the gateway's claims did not all hold:\n{said}");
     assert!(said.contains("Test passed"), "{said}");
     // And booted again to break each, with the prober as its world (Q-239):
@@ -3583,6 +3580,8 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     let report = at.join("report.xml");
     let out = atomos_build(&at, &configuration.display().to_string(), None)
         .arg("--test")
+        // Its claims broken by the tests that boot it as it ships.
+        .args(["--leave-out", "breaking"])
         .arg("--testd")
         .arg(shipped("atomos-testd"))
         .arg("--report")
@@ -3763,11 +3762,7 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         let (said, passed) = atomos_test_told(
             &configuration,
             &at,
-            &[
-                &["--yes", "--break", "--unbroken", FIREWALL_ANSWERS],
-                disturbed,
-            ]
-            .concat(),
+            &[&["--yes", "--unbroken", FIREWALL_ANSWERS], disturbed].concat(),
             &[PASSPHRASE],
         );
         assert!(passed, "{unlock}: the claims did not all hold:\n{said}");
@@ -3974,7 +3969,6 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
         &at,
         &[
             "--yes",
-            "--break",
             "--leave-out",
             "disturbing",
             "--unbroken",
@@ -4123,7 +4117,6 @@ fn a_machine_runs_its_containers_from_the_images_its_build_baked() {
         &at,
         &[
             "--yes",
-            "--break",
             "--leave-out",
             "base:microcode/",
             "--unbroken",
@@ -4448,7 +4441,13 @@ fn booted(
     let (said, passed) = atomos_test_told(
         &configuration,
         at,
-        &["--yes", "--leave-out", "disturbing"],
+        &[
+            "--yes",
+            "--leave-out",
+            "disturbing",
+            "--leave-out",
+            "breaking",
+        ],
         &[PASSPHRASE],
     );
     if passed {
@@ -4492,7 +4491,7 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     ] {
         std::fs::copy(Path::new(NEIGHBOURS).join(file), project.join(file)).expect("the fixture");
     }
-    let (said, passed) = atomos_test_told(&project, &at, &[], &[]);
+    let (said, passed) = atomos_test_told(&project, &at, &["--leave-out", "breaking"], &[]);
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(said.matches("Test passed").count(), 2, "{said}");
     assert_eq!(said.matches("Disturbing passed").count(), 2, "{said}");
@@ -4554,7 +4553,13 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
     let (said, passed) = atomos_test_told(
         &project,
         &at,
-        &["--yes", "--leave-out", "disturbing"],
+        &[
+            "--yes",
+            "--leave-out",
+            "disturbing",
+            "--leave-out",
+            "breaking",
+        ],
         &[PASSPHRASE],
     );
     assert!(passed, "the claims did not all hold:\n{said}");
@@ -4612,7 +4617,7 @@ fn a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root() {
     let (said, passed) = atomos_test_told(
         &project.join("desk.atomos.yaml"),
         &at,
-        &["--yes"],
+        &["--yes", "--leave-out", "breaking"],
         &[PASSPHRASE],
     );
     assert!(passed, "the claims did not all hold:\n{said}");
@@ -4686,7 +4691,13 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
     let (said, passed) = atomos_test_told(
         &project.join("gw-berlin.atomos.yaml"),
         &at,
-        &["--yes", "--leave-out", "disturbing"],
+        &[
+            "--yes",
+            "--leave-out",
+            "disturbing",
+            "--leave-out",
+            "breaking",
+        ],
         &[PASSPHRASE],
     );
     assert!(passed, "the claims did not all hold:\n{said}");
@@ -4731,7 +4742,12 @@ fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
     ] {
         std::fs::copy(Path::new(SAMPLED).join(file), project.join(file)).expect("the fixture");
     }
-    let (said, passed) = atomos_test_told(&project.join("desk.atomos.yaml"), &at, &[], &[]);
+    let (said, passed) = atomos_test_told(
+        &project.join("desk.atomos.yaml"),
+        &at,
+        &["--leave-out", "breaking"],
+        &[],
+    );
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(
         said.matches("Test passed").count(),

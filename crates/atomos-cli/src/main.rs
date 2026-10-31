@@ -648,7 +648,7 @@ fn build_and_test(
                 opened,
                 root: Some(&root),
                 asking,
-                breaking: false,
+                breaking: !left_out.contains(&testing::LeftOut::Breaking),
                 left_out,
                 unbroken: &[],
                 // `build --test` borrows no device: its devices are the
@@ -680,7 +680,6 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         init,
         testd,
         report,
-        breaking,
         leave_out,
         unbroken,
         vault,
@@ -693,6 +692,13 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
     // One asker for the command: the project's vault's passphrase, asked
     // once for every machine it builds.
     let asking = vault::Asking::new(yes);
+    let breaking = !leave_out.contains(&testing::LeftOut::Breaking);
+    if !breaking && !unbroken.is_empty() {
+        anyhow::bail!(
+            "--unbroken names claims the breaking run does not break, and --leave-out breaking \
+             leaves the run out: give one or the other"
+        );
+    }
     let places = reading::places(file.as_deref())?;
     let asked = testing::Asked {
         memory: *memory,
@@ -702,7 +708,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         opened: None,
         root: keys.as_deref(),
         asking: &asking,
-        breaking: *breaking,
+        breaking,
         left_out: leave_out,
         unbroken,
         borrowed: peer,
@@ -933,15 +939,11 @@ struct TestArguments {
     #[arg(long, value_name = "FORMAT=FILE")]
     report: Option<testing::Report>,
 
-    /// Once every claim held, boot the image again and break each: ask it
-    /// -- it must fail -- mend it, and ask it again -- it must hold. A claim
-    /// that holds whatever the machine does proves nothing.
-    #[arg(long = "break")]
-    breaking: bool,
-
     /// Leave out what the test does to the machine once every claim held
-    /// (Q-187) -- `disturbing`, all of it, or one of `cables`, `provider`,
-    /// `dhcp`, `dns`, `reset` and `reboot` -- or claims, which neither
+    /// (Q-187) -- `breaking`, the image booted again to break each claim and
+    /// ask it, mend it and ask it again (Q-239); `disturbing`, all of it, or
+    /// one of `cables`, `provider`, `dhcp`, `dns`, `reset` and `reboot` -- or
+    /// claims, which neither
     /// machine asks: one by its id (`tests:nightly-check`), or every claim
     /// whose id begins so where it ends in `:` or `/` (`sites:audited/`).
     /// Given again for each.
@@ -951,8 +953,9 @@ struct TestArguments {
     /// Claims the breaking run answers and does not break -- one by its id,
     /// or every claim whose id begins so where it ends in `:` or `/`
     /// (`firewall:answers/`) -- for a run that leaves to another the proof
-    /// that they can fail. Given again for each; refused without `--break`.
-    #[arg(long = "unbroken", value_name = "CLAIMS", requires = "breaking")]
+    /// that they can fail. Given again for each; refused with `--leave-out
+    /// breaking`.
+    #[arg(long = "unbroken", value_name = "CLAIMS")]
     unbroken: Vec<testing::Unbroken>,
 
     /// For an image whose vault opens at boot: the vault it was built
