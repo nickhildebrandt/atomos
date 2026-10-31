@@ -4017,6 +4017,10 @@ const BOXES_CONFIGURATION: &str = "tests/fixtures/boxes.atomos.yaml";
 const BOXES_HELD: &[&str] = &[
     "containers:runs/whoami",
     "containers:baked/whoami",
+    // Each root read-only (Q-261).
+    "containers:read_only/whoami",
+    "containers:read_only/wikiweb",
+    "containers:read_only/echo",
     "containers:address/whoami",
     "containers:resolver/whoami",
     "containers:ids/whoami",

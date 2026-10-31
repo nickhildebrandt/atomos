@@ -108,6 +108,7 @@ What the build writes:
 | `containers[].proxied` | `false`: its port opened as it is, not a site -- forwarded to it by the [firewall](firewall.md) from each network it is reached from, at the machine's address there (Q-219). On those networks the port is the container's: one the machine answers on there itself -- SSH, the resolver, Caddy for a site or Let's Encrypt -- or an app or another container is reached on, is refused |
 | `containers[].certificate` | Whose certificate its site is served with, as an app's |
 | `containers[].reachable_from` | The networks that may reach its site, as an app's |
+| `containers[].writable` | `true`: its root may be written (Q-261), for an image that writes there. Read-only where nothing says, with memory of its own at `/tmp`, `/run` and `/var/tmp`; `true` weakens the machine, and builds only acknowledged with a reason ([`writable-container-root`](../warnings/writable-container-root.md)) |
 | `containers[].databases` | The databases of the machine's PostgreSQL it uses, each a `name` the `postgres` block declares and an `access` -- `write`, the default, or `read` -- as an app's (Q-262). It reaches them as the role of its name: no account the machine has already, and not `postgres` |
 | `pods[].name` | The pod: its unit, `<name>-pod.service`, and Podman's name for it |
 | `pods[].network`, `address`, `port`, `proxied`, `certificate`, `reachable_from` | As a container's, for the pod's containers together |
@@ -203,7 +204,10 @@ Kept, and measured to hold: `NoNewPrivileges`, `ProtectSystem=strict`,
 under a ceiling of 6.2: root's Podman mounting the container's file systems,
 making its namespaces and its network, which no confinement of the unit takes
 away. The container itself is Podman's to confine: its own user namespace,
-`NoNewPrivileges`, Podman's capabilities and its seccomp profile.
+`NoNewPrivileges`, Podman's capabilities and its seccomp profile -- and its
+root read-only (Q-261), `ReadOnly=true`, where it does not say `writable:
+true`: Podman then mounts memory of its own at `/tmp`, `/run` and `/var/tmp`,
+and nothing that runs in it can change the programs it runs.
 
 ## Cut to atomos
 
@@ -239,6 +243,7 @@ taking parts away ([the plan](../planning/containers.md)).
 | --- | --- | --- |
 | `containers:runs/<name>` | L3 | Podman says the container runs. Broken by stopping its unit |
 | `containers:journal/<name>` | L2 | Podman started it with the `journald` log driver: what it prints is in the journal (§12d), under its name. Not broken: another driver is another start |
+| `containers:read_only/<name>` | L3 | Where it does not say `writable: true`: Podman started it with its root read-only (Q-261). Broken by its unit's file told otherwise and the container started again |
 | `containers:baked/<name>` | L3 | It runs from its image by name, which Podman lists as read-only: the baked store's. Not broken: the store is under `/usr`, and a container from another image is another unit |
 | `containers:fetched_nothing` | L3 | Podman's own store holds no image but the one it builds itself for a pod's own container, from `catatonit`. Broken by importing an image into it |
 | `containers:no_dhcp_proxy` | L3 | Netavark's DHCP proxy, which Debian enables, is neither enabled nor running, nor the socket that would start it. Broken by starting the socket |
@@ -276,6 +281,11 @@ one an app or another container is reached on there; on another network it is
 the other's, and nothing is claimed closed there. TCP alone, as an app's
 port. The container sees the client's own address: the machine translates
 where a connection goes, not where it came from.
+
+**An image that writes to its root fails at its first write** (Q-261): its
+journal says `Read-only file system`, with the path. Somewhere a tmpfs serves
+-- `/tmp`, `/run`, `/var/tmp` -- it writes; anywhere else it needs `writable:
+true`, acknowledged.
 
 **A container network in `192.0.2.0/24`** is refused: Podman's own default
 network is there.

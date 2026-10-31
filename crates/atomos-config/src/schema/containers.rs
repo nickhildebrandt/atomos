@@ -87,6 +87,22 @@ pub struct Container {
     /// role of its name -- the account the machine has for the id it runs as.
     #[serde(default)]
     pub databases: Vec<UsedDatabase>,
+    /// `true`: its root may be written (Q-261), for an image that writes
+    /// somewhere of its own. Read-only where nothing says, with memory of
+    /// its own at `/tmp`, `/run` and `/var/tmp`; written, it weakens the
+    /// machine, and is acknowledged with a reason.
+    #[serde(default)]
+    pub writable: Option<Spanned<bool>>,
+}
+
+impl Container {
+    /// Whether its root may be written: only where it says so (Q-261).
+    #[must_use]
+    pub fn writes_its_root(&self) -> bool {
+        self.writable
+            .as_ref()
+            .is_some_and(|writable| writable.value)
+    }
 }
 
 /// Several containers as one: one network namespace, so they reach each

@@ -53,6 +53,7 @@ ContainerName=whoami
 Image=ghcr.io/atomos-test/whoami@sha256:7de6657683330594ccbaba5d77ea0dd50060d5102e884b85b7d81914e8e59683
 Pull=never
 NoNewPrivileges=true
+ReadOnly=true
 Network=pods.network:ip=10.88.0.49,mac=02:00:0a:58:00:31
 DNS=10.88.0.1
 UIDMap=0:1248591872:65536
@@ -87,6 +88,7 @@ ContainerName=wikiweb
 Image=ghcr.io/atomos-test/wiki@sha256:44deb4f96eadf10965fc864d76ec2b7ebe04016789808e14b7e9f20c0a1cc67d
 Pull=never
 NoNewPrivileges=true
+ReadOnly=true
 Pod=wiki.pod
 
 [Service]

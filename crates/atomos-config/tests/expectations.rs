@@ -6706,12 +6706,58 @@ const BOXES: &str = indoc! {"
 "};
 
 #[test]
+fn a_container_s_root_is_claimed_read_only_unless_it_says_it_writes_there() {
+    // Q-261: as Podman started it, from the default, broken by its file told
+    // otherwise and the container started again.
+    let expectations = derive(&config(BOXES));
+    let claim = expectations
+        .iter()
+        .find(|e| e.id == "containers:read_only/whoami")
+        .expect("claimed");
+    assert_eq!(
+        (claim.origin.field.as_str(), claim.origin.line),
+        ("containers.writable", None)
+    );
+    let Check::CommandOutputContains { argv, needle } = &claim.check else {
+        panic!("{claim:?}");
+    };
+    assert_eq!(argv[4], "[{{.HostConfig.ReadonlyRootfs}}]");
+    assert_eq!(needle, "[true]");
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("{claim:?}");
+    };
+    assert!(
+        breaks.contains("s/^ReadOnly=true$/ReadOnly=false/")
+            && breaks.contains("'/etc/containers/systemd/whoami.container'")
+            && breaks.ends_with("systemctl restart 'whoami.service'"),
+        "{breaks}"
+    );
+    assert!(
+        mends.contains("s/^ReadOnly=false$/ReadOnly=true/"),
+        "{mends}"
+    );
+    // One that writes its root claims nothing of it.
+    assert!(BOXES.contains("    pod: wiki\n"));
+    let writing = derive(&config(
+        &BOXES.replace("    pod: wiki\n", "    pod: wiki\n    writable: true\n"),
+    ));
+    assert!(
+        writing
+            .iter()
+            .all(|e| e.id != "containers:read_only/wikiweb"),
+        "a writable root is claimed read-only"
+    );
+}
+
+#[test]
 fn each_container_and_pod_claims_it_runs_from_its_baked_image_where_it_is() {
     let expectations = derive(&config(BOXES));
     let ids: BTreeSet<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     for expected in [
         "containers:runs/whoami",
         "containers:baked/whoami",
+        "containers:read_only/whoami",
+        "containers:read_only/wikiweb",
         "containers:address/whoami",
         "containers:resolver/whoami",
         "containers:ids/whoami",

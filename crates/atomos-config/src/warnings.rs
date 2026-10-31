@@ -162,6 +162,9 @@ entries! {
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
     DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, true, true,
         "Names are passed on without their signatures checked";
+    /// `writable: true`: a container's root may be written (Q-261).
+    WRITABLE_CONTAINER_ROOT = "writable-container-root", Security, true, true,
+        "A container may write to its own root";
     /// A web app built on Node by a command that runs no pnpm (Q-220).
     NODE_WITHOUT_PNPM = "node-without-pnpm", Security, true, false,
         "A web app is built on Node without pnpm";

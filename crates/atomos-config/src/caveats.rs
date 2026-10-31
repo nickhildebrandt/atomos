@@ -36,6 +36,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(pools_without_integrity(config));
     out.extend(on_the_internet(config));
     out.extend(root_over_ssh(config));
+    out.extend(writable_roots(config));
     out.extend(node_without_pnpm(config));
     out.extend(not_kept(config));
     // A site's certificate is the internal CA's (Q-202): a device that has
@@ -251,6 +252,35 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
         )
         .at("ssh.users.name", crate::schema::at(&root.name)),
     )
+}
+
+/// A container whose root may be written (Q-261): what it writes there is
+/// written over the image it was started from, where whatever runs in it --
+/// an exploit among it -- can leave a program it runs again.
+fn writable_roots(config: &Config) -> Vec<Warning> {
+    config
+        .containers
+        .iter()
+        .filter_map(|container| {
+            let writable = container
+                .writable
+                .as_ref()
+                .filter(|writable| writable.value)?;
+            Some(
+                Warning::new(
+                    &warnings::WRITABLE_CONTAINER_ROOT,
+                    format!(
+                        "the container {:?} may write to its own root (containers.writable, \
+                         line {}): whatever runs in it can change the programs it runs, until \
+                         it is started again from its image",
+                        container.name.value,
+                        writable.defined.line()
+                    ),
+                )
+                .at("containers.writable", crate::schema::at(writable)),
+            )
+        })
+        .collect()
 }
 
 /// A web app built on Node by a command that runs no pnpm (Q-220): npm and

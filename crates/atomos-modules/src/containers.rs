@@ -621,6 +621,12 @@ fn container_file(
          Pull=never\n\
          NoNewPrivileges=true\n"
     );
+    // Its root read-only (Q-261), unless it says it writes there: Podman
+    // then gives it memory of its own at /tmp, /run and /var/tmp, as its
+    // `--read-only-tmpfs` does where nothing says otherwise.
+    if !container.writes_its_root() {
+        keys.push_str("ReadOnly=true\n");
+    }
     match (&container.pod, place) {
         (Some(pod), _) => {
             let _ = writeln!(keys, "Pod={}.pod", pod.value);

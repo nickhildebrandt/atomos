@@ -72,6 +72,45 @@ fn shell(script: String) -> Vec<String> {
     vec!["sh".to_owned(), "-c".to_owned(), script]
 }
 
+/// Its root read-only (Q-261), where it does not say it writes there: as
+/// Podman started it. Broken by its unit's file told otherwise, and the
+/// container started again from it.
+fn read_only(container: &Container) -> Option<Expectation> {
+    if container.writes_its_root() {
+        return None;
+    }
+    let name = &container.name.value;
+    let unit = quoted(&format!("{name}.service"));
+    let file = quoted(&format!("/etc/containers/systemd/{name}.container"));
+    let restarted = format!("systemctl daemon-reload && systemctl restart {unit}");
+    Some(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("sed -i 's/^ReadOnly=true$/ReadOnly=false/' {file} && {restarted}"),
+            mends: format!("sed -i 's/^ReadOnly=false$/ReadOnly=true/' {file} && {restarted}"),
+        },
+        id: format!("containers:read_only/{name}"),
+        level: Level::Three,
+        origin: Origin::written(
+            "containers.writable",
+            container
+                .writable
+                .as_ref()
+                .map(|writable| writable.defined.line()),
+        ),
+        check: Check::CommandOutputContains {
+            argv: vec![
+                "podman".to_owned(),
+                "container".to_owned(),
+                "inspect".to_owned(),
+                "--format".to_owned(),
+                "[{{.HostConfig.ReadonlyRootfs}}]".to_owned(),
+                name.clone(),
+            ],
+            needle: "[true]".to_owned(),
+        },
+    })
+}
+
 /// What one container claims of itself: it runs, from its image, and -- in a
 /// pod -- in its pod.
 fn of_the_container(config: &Config, container: &Container) -> Vec<Expectation> {
@@ -143,6 +182,7 @@ fn of_the_container(config: &Config, container: &Container) -> Vec<Expectation> 
             },
         },
     ];
+    out.extend(read_only(container));
     if let Some(pod) = &container.pod {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
