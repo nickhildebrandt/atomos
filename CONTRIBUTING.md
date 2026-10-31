@@ -1212,11 +1212,17 @@ every run's log (Q-188,
 [measurements 0050](docs/measurements/0050-acceptance-tests-in-parallel.md),
 [0066](docs/measurements/0066-acceptance-tests-four-at-a-time.md) and
 [0070](docs/measurements/0070-the-slowest-first-by-the-runs-that-passed.md)),
-with the median of its last passing runs in the tier beside it; one that took
-twice that, and minutes more, is said to have grown. Every stage says what it
-took, and a whole run too — a merge that took longer than the hour the suite
-is given fails; each run's times are kept under `target/test-times/`, a line a
-run.
+and each is held to what it took before on the machine it runs on, in the
+tier (Q-269): no fixed limit and no line beside a test, but `ci/judge-times.py`
+over the runs it passed there -- its level the median of its last twenty since
+its level last moved, in the logarithm of its time, its spread a robust one and
+never below the machine's own. A run more than six spreads above its level,
+and a minute over it, fails the run; one more than three is said; three in a
+row above it that agree with each other move its level, and are said
+([Q-286](docs/QUESTIONS.md#q-286--how-a-tests-time-is-judged-against-its-own)).
+Every stage says what it took, and a whole run too — a merge that took longer
+than the hour the suite is given fails; each run's times are kept under
+`target/test-times/<machine>/`, a line a run, by a key of the machine's id.
 Each runs alone just as well: `cargo test -p atomos-cli --test qemu --features
 atomos-cli/qemu -- --exact <name>`. So an acceptance test keeps to its own
 directory: a wire between two machines is a Unix socket in it, never a port on

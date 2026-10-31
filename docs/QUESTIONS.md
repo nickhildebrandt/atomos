@@ -282,7 +282,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-266 | b and c combined, an hour at most: short periods on `icount` time, nightly. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-267 | Only `ia32_emulation=0`; rule 3.4 follows. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: on every image's command line, and claimed by a 32-bit program the running kernel refuses ([hardening](modules/hardening.md)) |
 | Q-268 | b: unreachable resolvers refused; a machine with no way out answers its own names and refuses the rest at once; an offline variant. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: a resolver no network of the machine's holds and no way out reaches refused; no `dns` block needed without a way out, its own names answered and every other refused at once, both claimed; the pairwise variants without an uplink are the offline ones — [dnsmasq](modules/dnsmasq.md#pitfalls) |
-| Q-269 | No fixed limits: run times as statistics per measuring machine, real outliers fail. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-269 | No fixed limits: run times as statistics per measuring machine, real outliers fail. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: every acceptance test held to its own times on the machine, by `ci/judge-times.py` -- a level that moves where three runs agree, six robust spreads and a minute failing the run ([Q-286](#q-286--how-a-tests-time-is-judged-against-its-own), [measurement 0074](measurements/0074-how-much-a-tests-time-varies.md)) |
 
 ---
 
@@ -925,3 +925,40 @@ as it joins has none when the image is built, and is refused (a WireGuard
 access is the way in from elsewhere); and the server listens on every
 address, the firewall opening its port on those networks alone, as an
 address given at boot is not there to bind to before it is.
+
+---
+
+## Q-286 — How a test's time is judged against its own
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-31 |
+| **Area** | Q-269, [CONTRIBUTING](../CONTRIBUTING.md#the-test-stages-follow-the-level-hierarchy-not-cargos-target-kinds), `ci/judge-times.py`, [measurement 0074](measurements/0074-how-much-a-tests-time-varies.md) |
+| **Status** | open — built as recommended (a) until answered |
+
+Q-269 decided: no fixed limit, no line beside a test, each test's time a
+statistic of the machine it runs on, a real outlier failing the run. What a
+test takes moves on purpose now and then -- more claims, a disturbance added
+-- and nothing in the numbers tells that from a test that waits for what it
+did not wait for before. On this machine's kept times (measurement 0074), a
+test's time strays about a tenth on its own, and every one that strayed
+further had grown on purpose; held to its median and spread alone, a rule
+fails a grown test run after run, 24 of 127 merges.
+
+a. **A level that moves**: a test is held to the median of its last twenty
+   passing runs since its level last moved, in the logarithm of its time,
+   with a robust spread never below the machine's own pooled one. Six
+   spreads above and a minute over fail the run; three spreads above are
+   said; three runs in a row above the level that agree with each other move
+   it, and are said. A test that grows on purpose fails at most twice. 4 of
+   127 merges on the kept times.
+b. **Its median and spread alone**, a run past five spreads failing: what
+   grew fails until its median follows, 12 of 127.
+c. **Said and never failed**: what was built before Q-269.
+
+**My recommendation: a.** It fails what nobody meant and heals from what
+somebody did without a line beside the test, which Q-269 ruled out; a
+failed run says the test's level, its spread and how far it was. The
+numbers -- six, three, three runs, a minute -- are what the kept times bear
+out, and are the owner's to move.
+

@@ -100,7 +100,20 @@ rel() { printf '%s' "${1#"$REPO_ROOT"/}"; }
 # seconds, how it came out, what it was -- for the trend each is held to.
 # ---------------------------------------------------------------------------
 
-TIMES="$REPO_ROOT/target/test-times"
+# Each measuring machine's own (Q-269): a test is held to what it took on
+# the machine it runs on, which another machine's times say nothing of -- by
+# a key of the machine's id, which says nothing else of it. The times kept
+# before there was a key were this machine's, and are moved under it.
+machine_key() {
+    local id
+    id="$(cat /etc/machine-id 2>/dev/null || hostname)"
+    printf '%s' "$id" | sha256sum | cut -c1-12
+}
+TIMES="$REPO_ROOT/target/test-times/$(machine_key)"
+if [ ! -d "$TIMES" ] && compgen -G "$REPO_ROOT/target/test-times/*.tsv" >/dev/null; then
+    mkdir -p "$TIMES"
+    mv "$REPO_ROOT"/target/test-times/*.tsv "$TIMES/"
+fi
 
 # What the merge tier may take, whole: CONTRIBUTING gives the suite an hour.
 MERGE_BUDGET=3600
@@ -118,18 +131,6 @@ keep_time() {
     mkdir -p "$(dirname "$file")"
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$TIER" "$commit" "$seconds" "$result" \
         "$name" >>"$file"
-}
-
-# The median of the last five times `name` passed in this tier, kept in
-# `file`, and how many it is of: nothing before three, too few to be a trend.
-recent_median() {
-    local file="$1" name="$2" values
-    [ -f "$file" ] || return 0
-    mapfile -t values < <(awk -F '\t' -v tier="$TIER" -v name="$name" \
-        '$2 == tier && $5 == "ok" && $6 == name { print $4 }' "$file" | tail -n 5 \
-        | LC_ALL=C sort -g)
-    [ "${#values[@]}" -ge 3 ] || return 0
-    printf '%s %s\n' "${values[$(( ${#values[@]} / 2 ))]}" "${#values[@]}"
 }
 
 in_list() {
@@ -2933,7 +2934,9 @@ acceptance_tests() {
         mapfile -t tests < <(printf '%s\n' "${tests[@]}" \
             | awk -F '\t' -v tier="$TIER" '
                 NR == FNR {
-                    if ($2 == tier && $5 == "ok") { n[$6]++; took[$6, n[$6]] = $4 }
+                    if ($2 == tier && ($5 == "ok" || $5 == "high" || $5 == "moved")) {
+                        n[$6]++; took[$6, n[$6]] = $4
+                    }
                     next
                 }
                 {
@@ -2966,7 +2969,7 @@ acceptance_tests() {
     local wall
     wall="$(awk -v a="$(date +%s.%N)" -v b="$started" 'BEGIN { print a - b }')"
 
-    local test status seconds failed=0 sum=0 times=() grew=()
+    local test status seconds failed=0 sum=0 times=() grew=() asked=()
     for test in "${tests[@]}"; do
         if [ ! -f "$results/$test.done" ]; then
             fail "$what: $test did not finish"
@@ -2975,22 +2978,7 @@ acceptance_tests() {
         fi
         read -r status seconds <"$results/$test.done"
         sum="$(awk -v a="$sum" -v b="$seconds" 'BEGIN { print a + b }')"
-        # Beside the time, the trend: the median of the last runs this test
-        # passed in this tier. One that took twice that, and minutes more, is
-        # said -- something in it waits for what it did not wait for before.
-        local recent trend=""
-        recent="$(recent_median "$history" "$test")"
-        if [ -n "$recent" ]; then
-            trend="$(awk -v s="$seconds" -v m="${recent% *}" -v n="${recent#* }" \
-                'BEGIN { printf "  (median %.1f s of %d, %+.0f %%)", m, n, (s - m) * 100 / m }')"
-            if awk -v s="$seconds" -v m="${recent% *}" 'BEGIN { exit !(s > 2 * m && s - m > 120) }'; then
-                grew+=("$test took $seconds s, twice its median of ${recent% *} s")
-            fi
-        fi
-        keep_time "$history" "$seconds" "$([ "$status" -eq 0 ] && echo ok || echo failed)" "$test"
-        # In awk, which writes a point whatever the locale: the shell's printf
-        # reads 12.3 as no number at all under a German one.
-        times+=("$(awk -v s="$seconds" -v t="$test" 'BEGIN { printf "%8.1f s  %s", s, t }')$trend")
+        asked+=("$test $seconds $([ "$status" -eq 0 ] && echo ok || echo failed)")
         local reason
         while IFS= read -r reason; do
             skip "$what: $test: $reason"
@@ -3000,6 +2988,34 @@ acceptance_tests() {
             fail "$what: $test failed after $(awk -v s="$seconds" 'BEGIN { printf "%.1f", s }') s"
             failed=$((failed + 1))
         fi
+    done
+    # Each time held to the test's own on this machine (Q-269, Q-286):
+    # judged by ci/judge-times.py before the run is kept, which says how it
+    # is kept. A test far slower than its level fails; one above it, or one
+    # whose level moved, is said.
+    local verdicts=""
+    if [ ${#asked[@]} -gt 0 ] && have_python "the acceptance tests' times"; then
+        verdicts="$(printf '%s\n' "${asked[@]}" \
+            | python3 -I "$REPO_ROOT/ci/judge-times.py" "$history" "$TIER")"
+    fi
+    local line verdict kept words
+    for line in "${asked[@]}"; do
+        read -r test seconds status <<<"$line"
+        verdict="" kept="$status" words=""
+        if [ -n "$verdicts" ]; then
+            IFS=$'\t' read -r _ verdict kept words < <(awk -F '\t' -v t="$test" '$1 == t' <<<"$verdicts")
+        fi
+        keep_time "$history" "$seconds" "${kept:-$status}" "$test"
+        case "$verdict" in
+            slow)
+                fail "$what: $test took $seconds s, $words"
+                failed=$((failed + 1))
+                ;;
+            high | moved) grew+=("$test took $seconds s, $words") ;;
+        esac
+        # In awk, which writes a point whatever the locale: the shell's printf
+        # reads 12.3 as no number at all under a German one.
+        times+=("$(awk -v s="$seconds" -v t="$test" 'BEGIN { printf "%8.1f s  %s", s, t }')${words:+  ($words)}")
     done
     rm -rf "$results"
     note "$what: ${#tests[@]} tests in $(awk -v s="$wall" 'BEGIN { printf "%.0f", s }') s, \
@@ -3012,7 +3028,7 @@ each, slowest first:"
     done
     local line
     for line in "${grew[@]}"; do
-        printf '        %sgrew: %s%s\n' "$YELLOW" "$line" "$OFF"
+        printf '        %slonger: %s%s\n' "$YELLOW" "$line" "$OFF"
     done
     if [ "$failed" -gt 0 ]; then
         return 1
