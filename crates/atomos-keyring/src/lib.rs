@@ -38,5 +38,6 @@ pub mod keep;
 pub mod kept;
 pub mod networkmanager;
 pub mod peer;
+pub mod periods;
 pub mod secrets;
 pub mod watch;

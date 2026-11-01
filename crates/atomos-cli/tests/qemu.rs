@@ -1103,6 +1103,7 @@ fn broken_again(file: &Path, beside: &[&Path], at: &Path) {
             atomos_engine::deliver::TestParts {
                 shadow: None,
                 breaking: true,
+                short: false,
                 aired: &[],
             },
         )
@@ -4267,6 +4268,7 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
         atomos_engine::deliver::TestParts {
             shadow: None,
             breaking: true,
+            short: false,
             aired: &[],
         },
     )

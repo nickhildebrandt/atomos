@@ -29,6 +29,7 @@ use dbus::blocking::LocalConnection;
 
 use crate::credentials::Table;
 use crate::issue::{self, Ends, Issued};
+use crate::periods::Periods;
 
 /// How many days before the root ends the watch begins to say so: when the
 /// claim `sites:root_lasts` begins to fail, which `tests/watch.rs` holds it
@@ -64,6 +65,9 @@ pub struct Watch {
     /// The units given an intermediate that systemd did not restart: by
     /// each, when the one it still serves ends.
     unrestarted: BTreeMap<String, i64>,
+    /// How long what it issues lasts, when it issues again, and how often
+    /// it looks.
+    periods: Periods,
 }
 
 impl Watch {
@@ -84,7 +88,14 @@ impl Watch {
             issued,
             bus,
             unrestarted: BTreeMap::new(),
+            periods: Periods::SHIPPED,
         }
+    }
+
+    /// This, keeping `periods` (Q-266) rather than those an image ships.
+    #[must_use]
+    pub fn keeping(self, periods: Periods) -> Self {
+        Self { periods, ..self }
     }
 
     /// Looks once, at `now`: what there is to say, each line for the journal
@@ -104,8 +115,8 @@ impl Watch {
             .and_then(|since| i64::try_from(since.as_secs()).ok())
             .unwrap_or_default();
         let mut said: Vec<String> = root(ends.root, at).into_iter().collect();
-        if due(ends, at) {
-            match issue::issued(&self.table, &self.vault, now) {
+        if due(ends, at, self.periods.renewed) {
+            match issue::issued_lasting(&self.table, &self.vault, now, self.periods.lasts) {
                 Ok(again) => {
                     *self.issued.write().unwrap_or_else(PoisonError::into_inner) = again;
                     said.push(format!(
@@ -145,14 +156,15 @@ impl Watch {
     }
 }
 
-/// Keeps watch: looks now and every [`EVERY`] after, for as long as the
-/// keyring runs, and says what it sees in the journal.
+/// Keeps watch: looks now and as often as its periods say after -- every
+/// [`EVERY`], as shipped -- for as long as the keyring runs, and says what
+/// it sees in the journal.
 pub fn keep(mut watch: Watch) -> ! {
     loop {
         for line in watch.look(SystemTime::now()) {
             eprintln!("{line}");
         }
-        std::thread::sleep(EVERY);
+        std::thread::sleep(watch.periods.every);
     }
 }
 
@@ -184,11 +196,11 @@ fn root(ends: i64, now: i64) -> Option<String> {
     })
 }
 
-/// Whether another intermediate is to be issued, at `now`: [`RENEWED`] days
-/// before the one there is ends -- unless the root ends with it, which
-/// another would too.
-fn due(ends: Ends, now: i64) -> bool {
-    ends.intermediate - now <= RENEWED * DAY && ends.root > ends.intermediate
+/// Whether another intermediate is to be issued, at `now`: `renewed`
+/// seconds before the one there is ends -- [`RENEWED`] days, as shipped --
+/// unless the root ends with it, which another would too.
+fn due(ends: Ends, now: i64, renewed: i64) -> bool {
+    ends.intermediate - now <= renewed && ends.root > ends.intermediate
 }
 
 /// Whether `entry` is the intermediate, a server's certificate issued from
@@ -219,6 +231,7 @@ fn restart(bus: Option<&str>, unit: &str) -> Result<(), dbus::Error> {
 #[cfg(test)]
 mod tests {
     use super::{DAY, Ends, due, root};
+    use crate::periods::Periods;
 
     #[test]
     fn the_root_is_said_to_end_from_sixty_days_before_and_every_day_after() {
@@ -243,13 +256,18 @@ mod tests {
             intermediate: 1_000 * DAY,
             root: 4_000 * DAY,
         };
-        assert!(!due(ends, 969 * DAY));
-        assert!(due(ends, 970 * DAY));
-        assert!(due(ends, 1_001 * DAY), "and after it ended");
+        let renewed = Periods::SHIPPED.renewed;
+        assert!(!due(ends, 969 * DAY, renewed));
+        assert!(due(ends, 970 * DAY, renewed));
+        assert!(due(ends, 1_001 * DAY, renewed), "and after it ended");
         let with_the_root = Ends {
             intermediate: 1_000 * DAY,
             root: 1_000 * DAY,
         };
-        assert!(!due(with_the_root, 990 * DAY));
+        assert!(!due(with_the_root, 990 * DAY, renewed));
+        // The long run's: five minutes before.
+        let short = Periods::SHORT.renewed;
+        assert!(!due(ends, 1_000 * DAY - 301, short));
+        assert!(due(ends, 1_000 * DAY - 300, short));
     }
 }

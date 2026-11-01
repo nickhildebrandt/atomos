@@ -1397,6 +1397,9 @@ impl Boot<'_> {
             atomos_engine::deliver::TestParts {
                 shadow: shadow.map(|shadow| shadow.written.as_str()),
                 breaking,
+                // The long run's: on the virtual clock, its periods short
+                // (Q-266).
+                short: qemu::Clock::under_test() == qemu::Clock::Virtual,
                 aired: &aired,
             },
         )

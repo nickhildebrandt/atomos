@@ -86,6 +86,17 @@ its own user, as the bus reports no capabilities, and Caddy was restarted in
 about fifty milliseconds. A watch over Let's Encrypt's certificates, which
 Caddy renews itself, is a question of its own (Q-248).
 
+**Short, in the long run** ([Q-266](../planning/the-long-run.md)): where its
+environment says `ATOMOS_PERIODS=short`, the intermediate it issues ends an
+hour after it is issued, another is issued five minutes before, and the watch
+looks every minute -- so that a day and a half of a machine's time on the
+virtual clock renews it dozens of times. systemd gives every unit that
+variable where the kernel's command line says
+`systemd.setenv=ATOMOS_PERIODS=short`, which only the test fitting writes, on
+a machine under test on the virtual clock: an image as built never has it.
+It is not read off `/proc/cmdline`, which `ProcSubset=pid` does not show the
+keyring.
+
 ## Its unit
 
 `/etc/systemd/system/atomos-keyring.service`, written by the build: root — what

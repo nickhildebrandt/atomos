@@ -150,6 +150,12 @@ const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1
 /// the test fitting, which a test image's command line ends with.
 const BREAKING: &str = " atomos.break";
 
+/// What makes the periods of a machine under test short, for the long run on
+/// the virtual clock (Q-266): systemd gives every unit `ATOMOS_PERIODS=short`,
+/// which the keyring times by -- the keyring's own word, which its tests hold
+/// this to.
+pub const SHORT_PERIODS: &str = " systemd.setenv=ATOMOS_PERIODS=short";
+
 /// Whether an image's command line is a test image's: what `atomos test` asks
 /// of an image it is handed, to know whether a daemon in it will answer.
 #[must_use]
@@ -661,6 +667,10 @@ pub struct TestParts<'a> {
     /// Whether the daemon, once it has asked every claim, breaks each it can
     /// and asks again (Q-230): `atomos.break` on the command line.
     pub breaking: bool,
+    /// Whether what the machine times by is made short, for the long run on
+    /// the virtual clock (Q-266): the keyring's periods, by the word on the
+    /// command line that has systemd give its units `ATOMOS_PERIODS=short`.
+    pub short: bool,
     /// The WLANs the image joins, whose access points the test stands for.
     pub aired: &'a [Aired<'a>],
 }
@@ -1202,9 +1212,10 @@ pub fn tested(shipped: &[u8], testd: &[u8], parts: TestParts<'_>) -> Result<Vec<
     };
     let cmdline = text(Section::Cmdline)?;
     let cmdline = format!(
-        "{}{}{TEST_FITTING}",
+        "{}{}{}{TEST_FITTING}",
         cmdline.strip_suffix(VM_CONSOLE).unwrap_or(cmdline),
-        if parts.breaking { BREAKING } else { "" }
+        if parts.breaking { BREAKING } else { "" },
+        if parts.short { SHORT_PERIODS } else { "" }
     );
     // An image built before claims carried their breakers has none, and is
     // tested all the same: its claims are broken as their kinds are.

@@ -362,11 +362,22 @@ impl Root {
     ///
     /// [`Error`] if its key cannot be made or it cannot be signed.
     pub fn servers(&self, now: SystemTime) -> Result<Issued, Error> {
+        self.servers_lasting(now, INTERMEDIATE_DAYS * DAY)
+    }
+
+    /// [`Self::servers`], lasting `lasts` seconds from an hour ago, as a
+    /// clock an hour behind still takes it -- the long run's short periods
+    /// (Q-266), more than that hour -- and never past the root.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::servers`].
+    pub fn servers_lasting(&self, now: SystemTime, lasts: i64) -> Result<Issued, Error> {
         let from = seconds(now)? - SKEW;
         let ends = self.ends()?;
         let name = self.named();
         let key = key()?;
-        let until = (from + INTERMEDIATE_DAYS * DAY).min(ends);
+        let until = (from + lasts).min(ends);
         let certificate = signed(
             &format!("{name} servers"),
             (from, until),

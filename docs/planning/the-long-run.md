@@ -27,10 +27,13 @@ the period it does it by:
 | chrony's polling | `time` | minutes to an hour | as it is |
 | Systemd timers atomos leaves on | the units | daily and more | each as the timer says, in virtual time |
 
-What is shortened is said in one place, read by what keeps the period, and
-written into the test image alone -- the test fitting already lays the
-daemon and its claims over the root; a file of periods is one more of its
-parts. Nothing in the shipped image reads a shortened period.
+What is shortened is said in one place and written into the test image
+alone: the test fitting puts `systemd.setenv=ATOMOS_PERIODS=short` on the
+command line of a machine under test on the virtual clock, systemd gives
+every unit the variable, and what keeps a period reads it. Nothing in an
+image as built says it. **Built for the keyring**: its intermediate ends an
+hour after it is issued, renewed five minutes before, looked at every minute
+([`atomos-keyring`](../boot/atomos-keyring.md)).
 
 ## What is claimed after
 

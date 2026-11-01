@@ -47,6 +47,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_keyring::credentials::{self, TABLES};
 use atomos_keyring::kept::{self, Kept, MARKS, Place};
+use atomos_keyring::periods::Periods;
 use atomos_keyring::secrets::{self, TABLE};
 use atomos_keyring::{VAULT, give, issue, keep, networkmanager, peer, watch};
 use atomos_vault::Vault;
@@ -264,8 +265,15 @@ fn answer(
         UnixListener::bind(keep::SOCKET).map_err(|error| Failure::Socket(keep::SOCKET, error))?;
     // The internal CA's intermediate, issued afresh at every start where a
     // unit is to be given it (Q-201). Without it that unit is given nothing,
-    // and the rest is answered as ever.
-    let issued = match issue::issued(&table, &vault, std::time::SystemTime::now()) {
+    // and the rest is answered as ever. For as long as the periods the
+    // environment says -- short only in the long run (Q-266).
+    let periods = Periods::running();
+    let issued = match issue::issued_lasting(
+        &table,
+        &vault,
+        std::time::SystemTime::now(),
+        periods.lasts,
+    ) {
         Ok(issued) => {
             if !issued.is_empty() {
                 eprintln!(
@@ -292,7 +300,8 @@ fn answer(
     };
     // It looks at once, so that a root about to end is said at every boot.
     if watching {
-        let watch = watch::Watch::new(table.clone(), Arc::clone(&vault), issued, None);
+        let watch =
+            watch::Watch::new(table.clone(), Arc::clone(&vault), issued, None).keeping(periods);
         std::thread::spawn(move || watch::keep(watch));
     }
     let keeper = keep::Keeper {

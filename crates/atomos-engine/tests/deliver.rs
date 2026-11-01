@@ -427,6 +427,7 @@ fn aired_layer(aired: &[deliver::Aired<'_>]) -> Vec<u8> {
         deliver::TestParts {
             shadow: None,
             breaking: false,
+            short: false,
             aired,
         },
     )
@@ -557,6 +558,7 @@ fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
             deliver::TestParts {
                 shadow,
                 breaking: false,
+                short: false,
                 aired: &[],
             },
         )
@@ -599,6 +601,7 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
         deliver::TestParts {
             shadow: None,
             breaking: true,
+            short: false,
             aired: &[],
         },
     )
@@ -625,6 +628,26 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
         !String::from_utf8_lossy(carried(&asking, Section::Cmdline).expect("a command line"))
             .contains("atomos.break")
     );
+    // The long run's short periods (Q-266): the word only where asked for.
+    let short = deliver::tested(
+        &shipped,
+        b"a daemon",
+        deliver::TestParts {
+            short: true,
+            ..deliver::TestParts::default()
+        },
+    )
+    .expect("a test image");
+    let said = |image: &[u8]| {
+        String::from_utf8_lossy(carried(image, Section::Cmdline).expect("a command line"))
+            .into_owned()
+    };
+    assert!(
+        said(&short).contains(deliver::SHORT_PERIODS),
+        "{}",
+        said(&short)
+    );
+    assert!(!said(&asking).contains("ATOMOS_PERIODS"));
 }
 
 #[test]
@@ -1062,4 +1085,14 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
     };
     assert_eq!(program, "atomos-init");
     assert_eq!(Some(library), named.interpreter);
+}
+
+#[test]
+fn the_long_run_s_short_periods_are_the_keyring_s_word() {
+    // Q-266: the word the test fitting writes on the command line is the one
+    // the keyring reads its short periods by.
+    assert_eq!(
+        deliver::SHORT_PERIODS.trim_start(),
+        atomos_keyring::periods::SHORT_WORD
+    );
 }

@@ -82,6 +82,21 @@ pub fn issues(name: &str) -> bool {
 /// What is wrong, in words for the journal: the vault holds no root, or one
 /// that cannot be read or issue.
 pub fn issued(table: &Table, vault: &Vault, now: SystemTime) -> Result<Issued, String> {
+    issued_lasting(table, vault, now, crate::periods::Periods::SHIPPED.lasts)
+}
+
+/// [`issued`], the servers' intermediate lasting `lasts` seconds: the
+/// periods the keyring keeps (Q-266).
+///
+/// # Errors
+///
+/// As [`issued`].
+pub fn issued_lasting(
+    table: &Table,
+    vault: &Vault,
+    now: SystemTime,
+    lasts: i64,
+) -> Result<Issued, String> {
     if !table.entries_given().any(issues) {
         return Ok(Issued::default());
     }
@@ -92,7 +107,9 @@ pub fn issued(table: &Table, vault: &Vault, now: SystemTime) -> Result<Issued, S
         )
     })?;
     let root = Root::read(entry.expose_secret()).map_err(|error| error.to_string())?;
-    let servers = root.servers(now).map_err(|error| error.to_string())?;
+    let servers = root
+        .servers_lasting(now, lasts)
+        .map_err(|error| error.to_string())?;
     let bytes = |text: &str| SecretBox::new(Box::new(text.as_bytes().to_vec()));
     let mut given = BTreeMap::from([
         (
