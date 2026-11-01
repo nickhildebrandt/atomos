@@ -1213,7 +1213,11 @@ gigabytes where it was never measured (round 15's 3.3, Q-288,
 [measurement 0075](docs/measurements/0075-what-each-acceptance-test-holds.md));
 the next
 that fits where the next in order does not —
-`ATOMOS_ACCEPTANCE_JOBS` says how many instead — the slowest first, by
+`ATOMOS_ACCEPTANCE_JOBS` says how many instead — each to a deadline of three
+times the most it took in its last five passing runs, a quarter of an hour
+at the least, the merge tier's hour where it never passed and a night's
+eight in the long tier, its directory under `/var/tmp`, never in a `/tmp`
+that is memory — the slowest first, by
 the median of the last five times each passed in the tier, never by a run it
 failed, and one not timed yet before all of them; it says what each took and
 held in every run's log (Q-188,

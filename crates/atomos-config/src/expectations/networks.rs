@@ -890,6 +890,22 @@ fn modified(profile: &str, changes: &str) -> Breaker {
     }
 }
 
+/// A device off `network`, its lease given back -- which takes its name from
+/// the router's answers -- and on again. NetworkManager gives a lease back
+/// only where the settings the device runs on say so, which `device modify`
+/// changes and its profile does not: changed in the profile, the device
+/// left on what it had, and kept the lease.
+pub(super) fn released(network: &str) -> Breaker {
+    let name = quoted(network);
+    Breaker::Commands {
+        breaks: format!(
+            "nmcli device modify {name} ipv4.dhcp-send-release yes && nmcli device disconnect \
+             {name}"
+        ),
+        mends: format!("nmcli connection up {name}"),
+    }
+}
+
 /// A profile gone from NetworkManager, and its network down with it -- and
 /// back, and up again: as NetworkManager brings up a profile it is handed
 /// that connects by itself, which it begins as the profile is loaded. Asked

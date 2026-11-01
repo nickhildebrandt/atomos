@@ -59,12 +59,8 @@ fn apart(config: &Config) -> Vec<Expectation> {
                 check: Check::Apart {
                     network: on.clone(),
                 },
-                // The device off the network: neither found there nor
-                // answered.
-                breaker: Breaker::Commands {
-                    breaks: format!("nmcli device disconnect {}", super::quoted(on)),
-                    mends: format!("nmcli connection up {}", super::quoted(on)),
-                },
+                // The device off the network, its lease given back.
+                breaker: super::networks::released(on),
             }
         })
         .collect()

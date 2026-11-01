@@ -845,20 +845,33 @@ pub fn plain(said: &str) -> String {
 
 /// A directory of this test's own, emptied first.
 ///
-/// Under the system's temporary directory rather than beside the repository:
-/// an image is hundreds of megabytes and belongs where the operating system
-/// may clear it.
+/// Under `/var/tmp` rather than beside the repository: an image is hundreds
+/// of megabytes and a pool a test fills is gigabytes, and both belong where
+/// the operating system clears them. Not under `/tmp`, which is memory on
+/// many systems -- Debian's since 13 -- where a filled pool took the room
+/// the machines under test boot in, and the long tier's variants filled it.
+/// The system's temporary directory where there is no `/var/tmp`.
 ///
 /// # Panics
 ///
 /// If it cannot be created.
 #[must_use]
 pub fn workspace(name: &str) -> Workspace {
-    let path = std::env::temp_dir().join(format!("atomos-qemu-{name}"));
+    let under = Path::new(WORKSPACES);
+    let under = if under.is_dir() {
+        under.to_path_buf()
+    } else {
+        std::env::temp_dir()
+    };
+    let path = under.join(format!("atomos-qemu-{name}"));
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(path.join("esp/EFI/BOOT")).expect("a writable temporary directory");
     Workspace(path)
 }
+
+/// Where tests' directories are, on a disk: kept short, as QEMU's sockets
+/// under it are held to 108 bytes.
+const WORKSPACES: &str = "/var/tmp";
 
 /// A test's directory, taken away when the test passes and kept when it
 /// fails -- which is when somebody looks at what is in it. A gigabyte a test

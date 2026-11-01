@@ -3379,6 +3379,24 @@ fn long_tier() -> bool {
 /// long tier on every machine.
 const FIREWALL_ANSWERS: &str = "firewall:answers/";
 
+/// How many machines told `claim` as held when it was first answered --
+/// the line that says how many of all it was -- and not as it was asked
+/// again after a disturbance, which the long tier adds.
+fn held_when_first_told(said: &str, claim: &str) -> usize {
+    let marked = format!("\u{2713} {claim} [");
+    said.lines()
+        .filter(|line| line.contains(&marked))
+        .filter(|line| {
+            let mut words = line.trim_end().rsplit(' ');
+            let (total, of, told) = (words.next(), words.next(), words.next());
+            of == Some("of")
+                && [total, told]
+                    .iter()
+                    .all(|word| word.is_some_and(|word| word.parse::<usize>().is_ok()))
+        })
+        .count()
+}
+
 /// `arguments` without what they leave out, or leave unbroken.
 fn leaving_nothing_out<'a>(arguments: &[&'a str]) -> Vec<&'a str> {
     let mut kept = Vec::new();
@@ -4611,7 +4629,7 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(said.matches("Test passed").count(), 2, "{said}");
     assert_eq!(
-        said.matches("\u{2713} time:synchronised [").count(),
+        held_when_first_told(&said, "time:synchronised"),
         2,
         "both clocks, the desk's through the router:\n{said}"
     );
@@ -4624,7 +4642,7 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         );
     }
     assert_eq!(
-        said.matches("\u{2713} networks:public/lan [").count(),
+        held_when_first_told(&said, "networks:public/lan"),
         1,
         "the desk's way out, the router's network:\n{said}"
     );
@@ -4673,8 +4691,7 @@ fn a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root() {
         "the desk's alone:\n{said}"
     );
     assert_eq!(
-        said.matches("\u{2713} sites:reaches/wiki.lab.example.com [")
-            .count(),
+        held_when_first_told(&said, "sites:reaches/wiki.lab.example.com"),
         1,
         "the desk reached the router's wiki:\n{said}"
     );

@@ -99,14 +99,19 @@ fn hostname(config: &Config, system: &System) -> Vec<Expectation> {
 
 /// A class's device's host name (Q-273): the class's name and the first
 /// eight digits of its machine ID, which `atomos-init` filled in -- in the
-/// file, and as the kernel has it. Broken as a single machine's is, and
-/// mended to the name the file says.
+/// file, and as the kernel has it. The kernel's broken as a single
+/// machine's is, and mended to the name the file says; the file's written
+/// over, its own kept aside to be put back, as only the file knows it.
 fn device_s(class: &str, origin: Origin) -> Vec<Expectation> {
     let named = device_named(class, "");
-    let breaker = renamed_back();
     vec![
         Expectation {
-            breaker: breaker.clone(),
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "cp /etc/hostname {HOSTNAME_ASIDE} && echo broken-by-a-test > /etc/hostname"
+                ),
+                mends: format!("cp {HOSTNAME_ASIDE} /etc/hostname"),
+            },
             id: "system:hostname/file".to_owned(),
             level: Level::Three,
             origin: origin.clone(),
@@ -119,7 +124,7 @@ fn device_s(class: &str, origin: Origin) -> Vec<Expectation> {
             },
         },
         Expectation {
-            breaker,
+            breaker: renamed_back(),
             id: "system:hostname/live".to_owned(),
             level: Level::Three,
             origin,
@@ -307,6 +312,10 @@ fn renamed(name: &str) -> Breaker {
         mends: format!("hostname {}", super::quoted(name)),
     }
 }
+
+/// Where a class's device's `/etc/hostname` is kept while a test has written
+/// over it: in memory, gone at the next boot.
+const HOSTNAME_ASIDE: &str = "/run/atomos-hostname-aside";
 
 /// [`renamed`], for a class's device, whose name only its file knows.
 fn renamed_back() -> Breaker {

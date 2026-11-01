@@ -2903,9 +2903,31 @@ acceptance_room() {
 }
 UNMEASURED_NEED=10240
 
-# How long one acceptance test may run: three hours, where the slowest, alone
-# in the long tier, has taken forty minutes.
-ACCEPTANCE_DEADLINE=10800
+# How long one acceptance test may run: three times the most it took in its
+# last five passing runs in the tier, a quarter of an hour at the least.
+# Where it never passed there: the merge tier's hour, which a test past it
+# breaks whatever it does; in the long tier, which has no hour, a night's
+# eight -- the pairwise variants, every one booted, take hours.
+deadlines_of() {
+    local file="$1" unmeasured=3600
+    shift
+    [ "$TIER" = long ] && unmeasured=28800
+    [ -f "$file" ] || file=/dev/null
+    printf '%s\n' "$@" | awk -F '\t' -v tier="$TIER" -v unmeasured="$unmeasured" '
+        FILENAME == ARGV[1] {
+            if ($2 == tier && ($5 == "ok" || $5 == "high" || $5 == "moved")) {
+                n[$6]++; took[$6, n[$6]] = $4
+            }
+            next
+        }
+        {
+            most = 0
+            for (i = (n[$0] > 5 ? n[$0] - 4 : 1); i <= n[$0]; i++)
+                if (took[$0, i] + 0 > most) most = took[$0, i] + 0
+            deadline = n[$0] ? int(3 * most) : unmeasured
+            print (deadline < 900 ? 900 : deadline) "\t" $0
+        }' "$file" -
+}
 
 # One acceptance test, as the effect stage runs it: in its crate's directory,
 # with its deadline, what it said in <results>/<test>.log, and how it came out
@@ -2957,21 +2979,25 @@ needs_of() {
 }
 
 # `tests`, in order, run in `dir` by `binary` with what each said in
-# `results`: ACCEPTANCE_JOBS at a time at most, and only as many as the
+# `results`, each to its deadline by the times kept in `history`:
+# ACCEPTANCE_JOBS at a time at most, and only as many as the
 # memory holds by what each needs -- the next that fits, where the next in
 # order does not; one at least. MOST_AT_ONCE is the most that ran together.
 run_acceptance() {
-    local dir="$1" binary="$2" results="$3" memory="$4"
-    shift 4
+    local dir="$1" binary="$2" results="$3" memory="$4" history="$5"
+    shift 5
     local tests=("$@") scoped=unscoped
     if systemd-run --user --scope -q true 2>/dev/null; then
         scoped=scoped
     fi
-    local -A need=() test_of=()
+    local -A need=() deadline=() test_of=()
     local held name
     while IFS=$'\t' read -r held name; do
         need[$name]="$held"
     done < <(needs_of "$memory" "${tests[@]}")
+    while IFS=$'\t' read -r held name; do
+        deadline[$name]="$held"
+    done < <(deadlines_of "$history" "${tests[@]}")
     local pending=("${tests[@]}") used=0 going=0 index=0 i pick test ended
     MOST_AT_ONCE=0
     while [ ${#pending[@]} -gt 0 ] || [ "$going" -gt 0 ]; do
@@ -2995,12 +3021,12 @@ run_acceptance() {
                 (
                     unit="atomos-acceptance-$$-$index"
                     ATOMOS_TIER="$TIER" systemd-run --user --scope -q --unit="$unit" -- bash -c "$ONE_ACCEPTANCE_TEST" \
-                        _ "$dir" "$binary" "$test" "$results" scoped "$ACCEPTANCE_DEADLINE"
+                        _ "$dir" "$binary" "$test" "$results" scoped "${deadline[$test]}"
                     systemctl --user stop "$unit.scope" 2>/dev/null
                 ) &
             else
                 ATOMOS_TIER="$TIER" bash -c "$ONE_ACCEPTANCE_TEST" \
-                    _ "$dir" "$binary" "$test" "$results" unscoped "$ACCEPTANCE_DEADLINE" &
+                    _ "$dir" "$binary" "$test" "$results" unscoped "${deadline[$test]}" &
             fi
             test_of[$!]="$test"
             used=$(( used + need[$test] ))
@@ -3081,13 +3107,17 @@ acceptance_tests() {
     fi
 
     local results started memory="$TIMES/memory-$crate-$name.tsv"
-    results="$(mktemp -d)"
+    # Under the build directory, not /tmp: a run that fills a temporary
+    # directory that is memory still says how each test came out.
+    mkdir -p "$REPO_ROOT/target/acceptance-results"
+    results="$(mktemp -d -p "$REPO_ROOT/target/acceptance-results")"
     # Sized as the tests start, from what the machine has free then (Q-288).
     acceptance_room
     started="$(date +%s.%N)"
     # Each told the tier, for what a test leaves out to keep a merge under an
     # hour: in the long tier nothing is left out (Q-189).
-    run_acceptance "$REPO_ROOT/crates/$crate" "$binary" "$results" "$memory" "${tests[@]}"
+    run_acceptance "$REPO_ROOT/crates/$crate" "$binary" "$results" "$memory" "$history" \
+        "${tests[@]}"
     local wall
     wall="$(awk -v a="$(date +%s.%N)" -v b="$started" 'BEGIN { print a - b }')"
 
@@ -3100,6 +3130,13 @@ acceptance_tests() {
             continue
         fi
         read -r status seconds peak <"$results/$test.done"
+        # A test whose end could not be written down -- a full disk -- is no
+        # test that passed.
+        if ! [[ "$status" =~ ^[0-9]+$ && "$seconds" =~ ^[0-9.]+$ ]]; then
+            fail "$what: $test did not say how it came out"
+            failed=$((failed + 1))
+            continue
+        fi
         # What it held at the most, kept for the next run to make room by.
         if [[ "$peak" =~ ^[0-9]+$ ]]; then
             keep_time "$memory" "$peak" "$([ "$status" -eq 0 ] && echo ok || echo failed)" "$test"
