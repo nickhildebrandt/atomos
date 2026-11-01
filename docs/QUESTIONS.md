@@ -1045,4 +1045,7 @@ heaviest does; the first run measures, and until then every test counts as
 a little more than the heaviest. A test whose need grows is held to its new
 need after one run. Measured (0075): the tests hold 2.4 to 10.1 GiB at the
 most, the four slowest 27 GiB together; the run that measured them, with
-36.5 GiB to share, ran four at a time, the stage in 42 minutes.
+36.5 GiB to share, ran four at a time, the stage in 42 minutes. Since then (0076): three threads each, not
+four -- a test takes under two -- so five at a time, the stage six minutes
+shorter for seven per cent more work, as the merge tier had come within
+twenty seconds of its hour. A change of threads, said here as 3.4 asks.

@@ -2883,12 +2883,13 @@ stage_effect() {
 }
 
 # How many acceptance tests run at once, and in how much memory (Q-188, round
-# 15's 3.3, Q-288): four threads of the machine's each, one at least; and the
-# memory free as a target's tests start, less four gigabytes kept for the
-# rest of the machine, shared out by the most each test held at once before
-# -- ten gigabytes for one never measured, a little above the heaviest
-# (measurement 0075). ATOMOS_ACCEPTANCE_JOBS says how many, and then the
-# memory is not counted.
+# 15's 3.3, Q-288): three threads of the machine's each, one at least -- five
+# at a time on sixteen, seven per cent more work for six minutes less
+# (measurement 0076); and the memory free as a target's tests start, less
+# four gigabytes kept for the rest of the machine, shared out by the most
+# each test held at once before -- ten gigabytes for one never measured, a
+# little above the heaviest (measurement 0075). ATOMOS_ACCEPTANCE_JOBS says
+# how many, and then the memory is not counted.
 acceptance_room() {
     if [ -n "${ATOMOS_ACCEPTANCE_JOBS:-}" ]; then
         ACCEPTANCE_JOBS="$ATOMOS_ACCEPTANCE_JOBS"
@@ -2898,7 +2899,7 @@ acceptance_room() {
     local free threads
     free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)"
     threads="$(nproc 2>/dev/null || printf 4)"
-    ACCEPTANCE_JOBS=$(( threads / 4 < 1 ? 1 : threads / 4 ))
+    ACCEPTANCE_JOBS=$(( threads / 3 < 1 ? 1 : threads / 3 ))
     ACCEPTANCE_MEMORY=$(( ${free:-13312} - 4096 ))
 }
 UNMEASURED_NEED=10240

@@ -1206,7 +1206,7 @@ the point — and its *level* decides which stage runs it.
 
 The `effect` stage runs every acceptance test as a process of its own, in a
 scope of its own that is stopped when it ends, as many at a time as the
-machine has room for when the tests start — four threads each, at least
+machine has room for when the tests start — three threads each, at least
 one, and of the memory free then, four gigabytes kept for the rest of the
 machine, each the most it held at once in its last five runs, ten
 gigabytes where it was never measured (round 15's 3.3, Q-288,
@@ -1222,7 +1222,8 @@ the median of the last five times each passed in the tier, never by a run it
 failed, and one not timed yet before all of them; it says what each took and
 held in every run's log (Q-188,
 [measurements 0050](docs/measurements/0050-acceptance-tests-in-parallel.md),
-[0066](docs/measurements/0066-acceptance-tests-four-at-a-time.md) and
+[0066](docs/measurements/0066-acceptance-tests-four-at-a-time.md),
+[0076](docs/measurements/0076-acceptance-tests-five-at-a-time.md) and
 [0070](docs/measurements/0070-the-slowest-first-by-the-runs-that-passed.md)),
 and each is held to what it took before on the machine it runs on, in the
 tier (Q-269): no fixed limit and no line beside a test, but `ci/judge-times.py`
