@@ -2302,32 +2302,26 @@ fn broken_by(
         }
         _ => prober_said,
     };
+    let (asked, counting) = to_break(
+        output,
+        from_the_networks.is_some(),
+        (first, &prober_said, &image_said),
+    );
     let mut asked_from_the_networks = String::new();
     if let (Some(step), Some(prober)) = (from_the_networks, prober_running.as_mut()) {
-        // What held as the first boot's prober asked it -- the round it does
-        // not ask again here -- and the operator's tests as this boot's
-        // asked them, the later answer of a claim being its own.
-        let asked = report::held(&format!("{first}{prober_said}"), "TESTD probed ");
         asked_from_the_networks = route.run(step, || {
-            let mut lines = String::new();
-            for (id, origin) in &asked {
-                let came = unless_unbroken(unbroken, id, || {
-                    broken_from_a_network(&mut running, prober, id)
-                })?;
-                let line = report::broken_line(id, origin, &came);
-                if let Some(told) = broken_told(&line) {
-                    output.outcome(told.outcome, &told.what, &told.why);
-                }
-                lines.push_str(&line);
-                lines.push('\n');
-            }
-            Ok::<_, anyhow::Error>(lines)
+            each_from_a_network(
+                (output, &counting),
+                (&asked, unbroken),
+                &mut running,
+                prober,
+            )
         })?;
     }
     let said = route.run(breaking, || {
         let from = running.said().len();
         running.tell("break")?;
-        let mut telling = Telling::new(output, broken_told);
+        let mut telling = Telling::new(output, broken_told).counted(&counting);
         let said = last_said(
             &mut running,
             display,
@@ -2343,6 +2337,47 @@ fn broken_by(
         Ok::<_, anyhow::Error>(said.get(from..).unwrap_or_default().to_owned())
     })?;
     Ok(said + &asked_from_the_networks)
+}
+
+/// Each of `asked` broken from the networks while the prober asks it, and
+/// mended -- where `unbroken` does not leave it so -- told, counted, as it
+/// comes: a line each, as the daemon would say it.
+fn each_from_a_network(
+    (output, counting): (&Output, &Counting),
+    (asked, unbroken): (&BTreeMap<String, String>, &BTreeMap<String, String>),
+    image: &mut qemu::Running,
+    prober: &mut qemu::Running,
+) -> Result<String> {
+    let mut lines = String::new();
+    for (id, origin) in asked {
+        let came = unless_unbroken(unbroken, id, || broken_from_a_network(image, prober, id))?;
+        let line = report::broken_line(id, origin, &came);
+        if let Some(told) = broken_told(&line) {
+            output.outcome(told.outcome, &counting.next(&told.what), &told.why);
+        }
+        lines.push_str(&line);
+        lines.push('\n');
+    }
+    Ok(lines)
+}
+
+/// What the prober breaks from the networks, where it does: what held as
+/// the first boot's prober asked it -- the round it does not ask again --
+/// and the operator's tests as this boot's asked them, the later answer of
+/// a claim being its own. And how many are broken in all, with what held as
+/// the image answered it this boot: each counted as it is (round 15's 3.2).
+fn to_break(
+    output: &Output,
+    from_the_networks: bool,
+    (first, prober_said, image_said): (&str, &str, &str),
+) -> (BTreeMap<String, String>, Counting) {
+    let asked = if from_the_networks {
+        report::held(&format!("{first}{prober_said}"), "TESTD probed ")
+    } else {
+        BTreeMap::new()
+    };
+    let of = asked.len() + report::held(image_said, "TESTD ").len();
+    (asked, Counting::saying(output, of, "broken"))
 }
 
 /// How long one claim's breaker or mender has: a service that takes half a
@@ -2520,13 +2555,24 @@ struct Counting {
 }
 
 impl Counting {
-    /// None told yet of `of`, which is said.
+    /// None told yet of `of`, which is said: each claim as it is answered.
     fn said(output: &Output, of: usize) -> Self {
-        output.note(&format!("{of} claims, each said as it is answered"));
+        Self::saying(output, of, "answered")
+    }
+
+    /// None told yet of `of`, which is said: each claim as it is `done`.
+    fn saying(output: &Output, of: usize, done: &str) -> Self {
+        output.note(&format!("{of} claims, each said as it is {done}"));
         Self {
             told: std::cell::Cell::new(0),
             of,
         }
+    }
+
+    /// `what`, told as the next of how many there are.
+    fn next(&self, what: &str) -> String {
+        self.told.set(self.told.get() + 1);
+        format!("{what} {} of {}", self.told.get(), self.of)
     }
 }
 
@@ -2587,10 +2633,7 @@ impl<'a, F: Fn(&str) -> Option<Told>> Telling<'a, F> {
                 continue;
             }
             let what = match self.counting {
-                Some(counting) if !self.told.contains_key(&told.id) => {
-                    counting.told.set(counting.told.get() + 1);
-                    format!("{} {} of {}", told.what, counting.told.get(), counting.of)
-                }
+                Some(counting) if !self.told.contains_key(&told.id) => counting.next(&told.what),
                 _ => told.what,
             };
             self.output.outcome(now.0, &what, &now.1);
@@ -3389,6 +3432,21 @@ mod tests {
         telling.heard(
             "TESTD ok a:one [a:1]\nTESTD ok a:two [a:2]\nTESTD ok a:one [a:1]\nTESTD failed \
              a:two [a:2]\tno\nTESTD ok a:three [a:3]\n",
+        );
+        assert_eq!(counting.told.get(), 3);
+    }
+
+    #[test]
+    fn each_claim_broken_is_counted_once_wherever_it_was_broken() {
+        // The breaking run counts what the prober broke from the networks
+        // and what the image broke inside as one: each once, as it is told.
+        let output = atomos_output::Output::new(false);
+        let counting = super::Counting::saying(&output, 3, "broken");
+        assert_eq!(counting.next("a:one [a:1]"), "a:one [a:1] 1 of 3");
+        let mut telling = super::Telling::new(&output, super::broken_told).counted(&counting);
+        telling.heard(
+            "TESTD broken failed a:two [a:2]\nTESTD broken held a:three [a:3]\tit held\n\
+             TESTD broken failed a:two [a:2]\n",
         );
         assert_eq!(counting.told.get(), 3);
     }

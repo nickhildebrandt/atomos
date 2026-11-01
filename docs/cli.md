@@ -998,15 +998,20 @@ Break what gw.qcow2 claims · 6 steps
  ✓ [2/6] Start gw.qcow2 again                                                                  0.0 s
  ✓ [3/6] Wait for its answers                                                                 17.2 s
  ✓ [4/6] Wait for the prober's answers                                                        31.0 s
-     ✓ ssh:reachable/private [ssh.reachable_from:20]
-     ...
+note: 131 claims, each said as it is broken
  ✓ [5/6] Break each the prober asks while it asks, and mend it                              3 min 40 s
-     ✓ system:hostname/live [system.hostname:4]
-     ✗ apps:running/intranet [apps.name:31]: it held while it was broken
-     - hardening:kexec [hardening:-]: a latch the kernel keeps once set: cleared to break the claim, it would not set again without a reboot
+     ✓ ssh:reachable/private [ssh.reachable_from:20] 1 of 131
      ...
  ✗ [6/6] Break each claim that held, ask it, mend it and ask it again                       1 min 52 s
+     ✓ system:hostname/live [system.hostname:4] 31 of 131
+     ✗ apps:running/intranet [apps.name:31] 32 of 131: it held while it was broken
+     - hardening:kexec [hardening:-] 33 of 131: a latch the kernel keeps once set: cleared to break the claim, it would not set again without a reboot
+     ...
 ```
+
+How many claims are broken is said once both machines have answered: every
+one that held, from the networks and from inside, each counted as it is
+broken (round 15's 3.2).
 
 `✓` is a claim that failed while broken and held again once mended, as it
 should; `✗` one that held while broken, or did not hold again once mended —

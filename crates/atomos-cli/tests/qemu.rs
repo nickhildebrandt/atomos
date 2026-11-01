@@ -3380,21 +3380,30 @@ fn long_tier() -> bool {
 const FIREWALL_ANSWERS: &str = "firewall:answers/";
 
 /// How many machines told `claim` as held when it was first answered --
-/// the line that says how many of all it was -- and not as it was asked
-/// again after a disturbance, which the long tier adds.
+/// the line that says how many of all it was, after the note that says
+/// they are said as they are answered -- and not as it was asked again
+/// after a disturbance, nor as it was broken, which the long tier adds and
+/// counts as well.
 fn held_when_first_told(said: &str, claim: &str) -> usize {
     let marked = format!("\u{2713} {claim} [");
-    said.lines()
-        .filter(|line| line.contains(&marked))
-        .filter(|line| {
-            let mut words = line.trim_end().rsplit(' ');
-            let (total, of, told) = (words.next(), words.next(), words.next());
-            of == Some("of")
-                && [total, told]
-                    .iter()
-                    .all(|word| word.is_some_and(|word| word.parse::<usize>().is_ok()))
-        })
-        .count()
+    let mut answering = false;
+    let mut held = 0;
+    for line in said.lines() {
+        if line.contains("claims, each said as it is ") {
+            answering = line.contains("as it is answered");
+            continue;
+        }
+        let mut words = line.trim_end().rsplit(' ');
+        let (total, of, told) = (words.next(), words.next(), words.next());
+        let counted = of == Some("of")
+            && [total, told]
+                .iter()
+                .all(|word| word.is_some_and(|word| word.parse::<usize>().is_ok()));
+        if answering && counted && line.contains(&marked) {
+            held += 1;
+        }
+    }
+    held
 }
 
 /// `arguments` without what they leave out, or leave unbroken.
