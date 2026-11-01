@@ -1033,7 +1033,16 @@ and the machine starts from the test image.
 network the socket carries on it, tagged as the image expects; and as
 much memory as it needs to unpack itself and run: three times its UKI and a
 gibibyte -- the UKI the firmware loads, the initrd its stub copies out of it
-in one piece, and the root filesystem the kernel unpacks.
+in one piece, and the root filesystem the kernel unpacks. It runs with KVM on
+the processor of the machine running it; for the long run (Q-266,
+[the plan](planning/the-long-run.md)) `ATOMOS_TEST_CLOCK=virtual` runs it on
+QEMU's virtual clock instead, which leaps to its next timer whenever it
+idles, its processor emulated, and everything waited for is waited for twenty
+times as long. The prober keeps the real clock, whatever is chosen: on the
+virtual one, its patience with an answer passed in a moment of the real one
+([measurement 0077](measurements/0077-a-test-on-the-virtual-clock.md)).
+`ATOMOS_TEST_CLOCK` says `real`, as without it, or `virtual`, and anything
+else is refused.
 At the other end of every wire is [the prober](planning/the-prober.md), standing
 for whatever the image expects there: the DHCP server where it takes an
 address, a client where it hands them out, the world's resolvers on its public

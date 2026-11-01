@@ -1595,6 +1595,7 @@ impl Boot<'_> {
                 format: qemu_format(carried.image.format),
                 disk_slot,
                 memory: plan::memory(carried.image.uki.len() as u64),
+                clock: qemu::Clock::under_test(),
                 cards: cards.clone(),
                 handed: Vec::new(),
                 started_from: started_from
@@ -1933,6 +1934,41 @@ fn providers(
         .collect()
 }
 
+/// The prober's cards: one on each of the image's wires -- on the world's
+/// side of a provider that stands on it, or what overrides it -- and those
+/// beyond them.
+fn probers_cards(
+    carried: &Carried,
+    Wiring {
+        providers,
+        overrides,
+        beyond,
+    }: &Wiring<'_>,
+    wire: &dyn Fn(usize) -> PathBuf,
+) -> Vec<qemu::Card> {
+    carried
+        .wires
+        .iter()
+        .enumerate()
+        .map(|(index, on)| qemu::Card {
+            address: on.prober.clone(),
+            slot: None,
+            network: overrides.get(&index).map_or_else(
+                || {
+                    providers
+                        .iter()
+                        .find(|(at, _)| *at == index)
+                        .and_then(|(_, provider)| provider.beyond_netdev())
+                        .map_or_else(|| qemu::wire(&wire(index), true), str::to_owned)
+                },
+                |(_, theirs)| theirs.clone(),
+            ),
+            dump: None,
+        })
+        .chain(beyond.iter().cloned())
+        .collect()
+}
+
 /// The image under test, booted from `disk` with a card on each wire, and
 /// the prober booted from its own, with a card on the other end of each and
 /// the image's claims, networks, world and wires handed to it -- each
@@ -1982,6 +2018,7 @@ fn machines<'a>(
         format: qemu_format(carried.image.format),
         disk_slot,
         memory: memory.unwrap_or_else(|| plan::memory(carried.image.uki.len() as u64)),
+        clock: qemu::Clock::under_test(),
         cards: carried
             .wires
             .iter()
@@ -2027,25 +2064,16 @@ fn machines<'a>(
             format: "qcow2",
             disk_slot: PROBER_DISK_SLOT,
             memory: PROBER_MEMORY,
-            cards: carried
-                .wires
-                .iter()
-                .enumerate()
-                .map(|(index, on)| qemu::Card {
-                    address: on.prober.clone(),
-                    slot: None,
-                    network: overrides.get(&index).map_or_else(
-                        || {
-                            provider(index)
-                                .and_then(atomos_pppoe::Concentrator::beyond_netdev)
-                                .map_or_else(|| qemu::wire(&wire(index), true), str::to_owned)
-                        },
-                        |(_, theirs)| theirs.clone(),
-                    ),
-                    dump: None,
-                })
-                .chain(beyond.iter().cloned())
-                .collect(),
+            clock: qemu::Clock::Real,
+            cards: probers_cards(
+                carried,
+                &Wiring {
+                    providers,
+                    overrides,
+                    beyond,
+                },
+                &wire,
+            ),
             handed: handed(run, carried, asking, keys)?,
             started_from: Some(qemu::Start {
                 disk: started_from,

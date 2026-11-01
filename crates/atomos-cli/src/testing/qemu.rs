@@ -54,10 +54,83 @@ const MACHINE: [&str; 10] = [
     "-no-reboot",
 ];
 
+/// How the machines of a run keep time (Q-266): on the processor of the
+/// machine running them, with KVM -- or, for the long run, on QEMU's virtual
+/// clock (`icount`), which leaps to the next timer whenever a machine idles,
+/// every clock inside together, its processor emulated (measurement 0061).
+/// `ATOMOS_TEST_CLOCK` says which: `real`, as without it, or `virtual`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Clock {
+    Real,
+    Virtual,
+}
+
+impl Clock {
+    /// As `ATOMOS_TEST_CLOCK` says, or why it says nothing atomos knows.
+    pub(crate) fn chosen() -> Result<Self, String> {
+        Self::named(std::env::var("ATOMOS_TEST_CLOCK").ok().as_deref())
+    }
+
+    /// The clock a machine under test keeps: the one chosen, which a run
+    /// has refused already where it is none atomos knows. The prober keeps
+    /// the real one whatever is chosen: on the virtual clock, its patience
+    /// with an answer passed in a moment of the real one, the answer still
+    /// on its way, and it found nothing answering on any network.
+    pub(crate) fn under_test() -> Self {
+        Self::chosen().unwrap_or(Self::Real)
+    }
+
+    fn named(word: Option<&str>) -> Result<Self, String> {
+        match word {
+            None | Some("real") => Ok(Self::Real),
+            Some("virtual") => Ok(Self::Virtual),
+            Some(other) => Err(format!(
+                "ATOMOS_TEST_CLOCK says {other:?}: it is `real` or `virtual`"
+            )),
+        }
+    }
+
+    /// How QEMU is told to keep it, in place of the first of [`MACHINE`]:
+    /// KVM and the host's processor, or the virtual clock and the emulated
+    /// processor QEMU calls `max`, which has x86-64-v3 -- on one host
+    /// thread, which `icount` needs.
+    fn accelerated(self) -> &'static [&'static str] {
+        match self {
+            Self::Real => &MACHINE[..3],
+            Self::Virtual => &[
+                "-accel",
+                "tcg,thread=single",
+                "-icount",
+                "shift=auto,sleep=off",
+                "-cpu",
+                "max",
+            ],
+        }
+    }
+
+    /// How many times as long anything is waited for: once on the real
+    /// clock; on the virtual one twenty times, as a boot took eight times
+    /// as long idle (measurement 0061) and a busy machine emulated takes
+    /// longer still.
+    pub(crate) fn slower(self) -> u32 {
+        match self {
+            Self::Real => 1,
+            Self::Virtual => 20,
+        }
+    }
+}
+
 /// What is missing for a machine to be started here, in one sentence each;
 /// nothing when everything is there.
 pub(crate) fn missing() -> Vec<String> {
     let mut missing = Vec::new();
+    let clock = match Clock::chosen() {
+        Ok(clock) => clock,
+        Err(why) => {
+            missing.push(why);
+            Clock::Real
+        }
+    };
     if !Path::new(QEMU).is_file() {
         missing.push(format!(
             "{QEMU} is not there: Debian's qemu-system-x86 installs it"
@@ -70,7 +143,9 @@ pub(crate) fn missing() -> Vec<String> {
             ));
         }
     }
-    if let Err(error) = File::options().read(true).write(true).open(KVM) {
+    if clock == Clock::Real
+        && let Err(error) = File::options().read(true).write(true).open(KVM)
+    {
         missing.push(format!(
             "{KVM} cannot be opened ({error}): KVM is needed, and a user is given it by being \
              in the group kvm"
@@ -118,6 +193,8 @@ pub(crate) struct Machine<'a> {
     pub(crate) disk_slot: u8,
     /// How much memory it gets, in mebibytes.
     pub(crate) memory: u64,
+    /// The clock it keeps.
+    pub(crate) clock: Clock,
     pub(crate) cards: Vec<Card>,
     /// Files handed to it through QEMU's firmware configuration device, by
     /// the name it finds each under `opt/org.atomos/`.
@@ -204,6 +281,8 @@ pub(crate) struct Running {
     /// The line to its daemon, where it has one: its socket, connected the
     /// first time something is said on it.
     asked: Option<(PathBuf, Option<UnixStream>)>,
+    /// The clock it keeps, which what is waited for is waited for by.
+    clock: Clock,
 }
 
 impl Machine<'_> {
@@ -224,7 +303,8 @@ impl Machine<'_> {
         let said =
             File::create(&errors).with_context(|| format!("creating {}", errors.display()))?;
         let guest = Command::new(QEMU)
-            .args(MACHINE)
+            .args(self.clock.accelerated())
+            .args(&MACHINE[3..])
             .args(self.arguments(&variables, (&serial, &socket), (&asked, &qmp)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -248,6 +328,7 @@ impl Machine<'_> {
                 Some(Opened::Credential(_)) | None => None,
             },
             asked: self.asked.map(|_| (asked, None)),
+            clock: self.clock,
         })
     }
 
@@ -502,6 +583,7 @@ impl Running {
         patience: Duration,
         mut enough: impl FnMut(&str) -> bool,
     ) -> Result<String> {
+        let patience = patience * self.clock.slower();
         let deadline = Instant::now() + patience;
         loop {
             let said = self.said();
@@ -567,6 +649,23 @@ fn said_last(said: &str, label: &str) -> String {
 mod tests {
     use std::path::{Path, PathBuf};
 
+    #[test]
+    fn a_run_keeps_real_time_unless_told_virtual_time_and_nothing_else() {
+        use super::Clock;
+        assert_eq!(Clock::named(None), Ok(Clock::Real));
+        assert_eq!(Clock::named(Some("real")), Ok(Clock::Real));
+        assert_eq!(Clock::named(Some("virtual")), Ok(Clock::Virtual));
+        let refused = Clock::named(Some("fast")).expect_err("no such clock");
+        assert!(refused.contains("\"fast\""), "{refused}");
+        assert!(Clock::Real.accelerated().contains(&"-enable-kvm"));
+        assert!(
+            Clock::Virtual
+                .accelerated()
+                .contains(&"shift=auto,sleep=off")
+        );
+        assert_eq!(Clock::Real.slower(), 1);
+    }
+
     use secrecy::SecretBox;
 
     use super::{ASKED, Card, Machine, Opened, Running, Start, Typing, said_last};
@@ -579,6 +678,7 @@ mod tests {
             format: "qcow2",
             disk_slot: 0x02,
             memory: 1536,
+            clock: super::Clock::Real,
             cards: vec![
                 Card {
                     address: "52:54:00:00:30:01".to_owned(),
@@ -675,6 +775,7 @@ mod tests {
             format: "qcow2",
             disk_slot: 0x02,
             memory: 1536,
+            clock: super::Clock::Real,
             cards: Vec::new(),
             handed: Vec::new(),
             started_from: None,
@@ -767,6 +868,7 @@ mod tests {
                 asked: None,
             }),
             asked: None,
+            clock: super::Clock::Real,
         };
         let once = format!("booting\n{ASKED}\n");
         running.answer(&once).expect("nothing typed yet");
@@ -844,6 +946,7 @@ mod tests {
             qmp: at.join("qmp.sock"),
             typing: None,
             asked: Some((socket, None)),
+            clock: super::Clock::Real,
         };
         let answer = running
             .told("break a:b", std::time::Duration::from_secs(10), |line| {

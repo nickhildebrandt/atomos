@@ -48,10 +48,16 @@ a half of renewals, rotations and leases -- and these, of the run itself:
 ## How it runs
 
 - On `icount` (TCG), not KVM: booting takes minutes, not seconds
-  (0061: 3 min 26 s). The prober beside it on real time would hand out a
-  lease the machine's clock, running ahead, asks for again long before the
-  prober's has passed: the prober on `icount` too keeps the two clocks
-  together -- what that costs it is to be measured.
+  (0061: 3 min 26 s; 0077: 1 min 48 s). **The prober keeps the real clock**
+  (`ATOMOS_TEST_CLOCK=virtual` moves only the machine under test, 0077): on
+  the virtual one, every timeout of its own passed in a moment of the real
+  one while it idled for an answer, and it found nothing answering on any
+  network. So the two clocks drift apart as the machine idles: a lease the
+  prober hands the machine is renewed by the machine's clock, early and
+  often, which is harmless; a lease the machine hands the prober runs out by
+  the machine's clock long before the prober asks again -- the long run
+  claims what the machine does with leases from a client of its own clock,
+  not the prober's.
 - One machine a night, the next of the configuration's pairwise variants,
   as the merge tier boots one a day.
 - In the long tier, as a test of its own; its time judged as every test's
@@ -59,8 +65,8 @@ a half of renewals, rotations and leases -- and these, of the run itself:
 
 ## Rule 3.4
 
-TCG for an hour a night is the cost: one host thread for the machine and
-one for the prober, an hour of the night's. It is reported before it is
+TCG for an hour a night is the cost: one host thread for the machine, an
+hour of the night's; the prober beside it on KVM as in every test. It is reported before it is
 built, with the run that measures it.
 
 ## Open
