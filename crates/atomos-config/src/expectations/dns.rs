@@ -146,7 +146,7 @@ fn alone(config: &Config) -> Vec<Expectation> {
             // Nobody to answer it.
             breaker: Breaker::Commands {
                 breaks: "systemctl stop dnsmasq.service".to_owned(),
-                mends: "systemctl start dnsmasq.service".to_owned(),
+                mends: super::started("dnsmasq.service"),
             },
             id: "dns:answers_its_own_name".to_owned(),
             level: Level::Three,
@@ -154,9 +154,13 @@ fn alone(config: &Config) -> Vec<Expectation> {
             check: asked(name, &["status: NOERROR", "ANSWER: [1-9]"]),
         },
         Expectation {
-            // A resolver to ask after all, which nothing reaches: the query
-            // waits for it, and dig gives up before an answer.
-            breaker: restarted("server=192.0.2.53"),
+            // A resolver to ask after all, which never answers: the query
+            // waits for it, and dig gives up before an answer. On the
+            // machine itself, on a port nothing listens on, where the
+            // kernel's word that nothing does is not passed to dnsmasq --
+            // an address it has no route to, a router alone has none to
+            // any, is refused at once, and dnsmasq refuses the query.
+            breaker: restarted("server=127.0.0.1#9"),
             id: "dns:refuses_the_world_at_once".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("dns"),
@@ -386,7 +390,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
         Expectation {
             breaker: Breaker::Commands {
                 breaks: "systemctl stop dnsmasq.service".to_owned(),
-                mends: "systemctl start dnsmasq.service".to_owned(),
+                mends: super::started("dnsmasq.service"),
             },
             id: "dns:resolves_through_itself".to_owned(),
             level: Level::Three,

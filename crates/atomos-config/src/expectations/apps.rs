@@ -219,7 +219,7 @@ fn one(config: &Config, service: &App) -> Vec<Expectation> {
         Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("systemctl stop {}", quoted(&format!("{name}.service"))),
-                mends: format!("systemctl start {}", quoted(&format!("{name}.service"))),
+                mends: super::started(&quoted(&format!("{name}.service"))),
             },
             id: format!("apps:running/{name}"),
             level: Level::Three,
@@ -250,7 +250,7 @@ fn one(config: &Config, service: &App) -> Vec<Expectation> {
         });
     if let Some(origin) = kept {
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: state_taken(service),
             id: format!("apps:state/{name}"),
             level: Level::Two,
             origin,
@@ -263,6 +263,26 @@ fn one(config: &Config, service: &App) -> Vec<Expectation> {
 
     out.extend(reachability(config, service, name));
     out
+}
+
+/// How a service's state is taken away: moved aside, as its kind is -- or,
+/// kept on a subvolume, which is mounted there and so moves nowhere while
+/// it is, the service stopped and the subvolume unmounted first, and the
+/// service started again after, which mounts it again as it waits for it.
+fn state_taken(service: &App) -> Breaker {
+    if service.subvolume.is_none() {
+        return Breaker::OfItsKind;
+    }
+    let unit = quoted(&format!("{}.service", service.name.value));
+    let path = service.state_path();
+    let (at, aside) = (quoted(&path), quoted(&format!("{path}.atomos-broken")));
+    Breaker::Commands {
+        breaks: format!(
+            "systemctl stop {unit} && systemctl stop \"$(systemd-escape --path --suffix=mount \
+             {at})\" && mv {at} {aside}"
+        ),
+        mends: format!("mv {aside} {at} && {}", super::started(&unit)),
+    }
 }
 
 /// What the running service writes to its temporary directories and shares
@@ -470,7 +490,7 @@ fn made_up_and_named(service: &crate::schema::App) -> Vec<Expectation> {
         Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("systemctl stop {}", quoted(&unit)),
-                mends: format!("systemctl start {}", quoted(&unit)),
+                mends: super::started(&quoted(&unit)),
             },
             id: format!("apps:named/{name}"),
             level: Level::Three,

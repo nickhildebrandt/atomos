@@ -4339,17 +4339,19 @@ const A_SECRET: &str = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
 
 /// Why `atomos test` cannot boot a configuration, where it cannot: a vault
 /// a TPM opens is not opened at boot until the installer that seals it is
-/// built, so the machine has none of its networks' secrets, and the test
-/// stands for no provider and no access point it could not join anyway.
+/// built, so the machine has none of its networks' secrets -- a provider's
+/// password, an access point's passphrase, a `WireGuard` network's key -- and
+/// the test stands for nothing it could reach without them anyway.
 fn unbootable(config: &atomos_config::Config) -> Option<&'static str> {
     let sealed = config
         .vault
         .as_ref()
         .is_some_and(|vault| !vault.value.unlock.value.opens_at_boot());
-    let secret = config
-        .networks
-        .iter()
-        .any(|network| network.pppoe.is_some() || network.wlan.is_some());
+    let secret = !config.wireguard.is_empty()
+        || config
+            .networks
+            .iter()
+            .any(|network| network.pppoe.is_some() || network.wlan.is_some());
     (sealed && secret).then_some(
         "its networks' secrets are in a vault a TPM opens, which the installer seals and is \
          not built",
@@ -4574,7 +4576,7 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
         ("tests:no-telnet-on-lan", 1),
     ] {
         assert_eq!(
-            said.matches(&format!("\u{2713} {claim} [")).count(),
+            held_when_first_told(&said, claim),
             times,
             "{claim}:\n{said}"
         );

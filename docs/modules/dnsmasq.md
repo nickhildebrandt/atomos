@@ -269,7 +269,7 @@ level is the one the code assigns:
 | `dns:the_machine_asks_itself` | L1 | `/etc/resolv.conf` says `nameserver 127.0.0.1` |
 | `dns:answers_on_the_loopback` | L1 | `01-the-machine-itself.conf` says `interface=lo` |
 | `dns:answers_its_own_name` | L3 | On a machine that serves a network and has no way out: `dig` through its resolver, given a second, says `status: NOERROR` with an answer for its own name (Q-268). Broken by stopping dnsmasq |
-| `dns:refuses_the_world_at_once` | L3 | The same machine: `a.root-servers.net`, a name it does not serve, is answered `status: REFUSED` within that second — not waited for. Broken by giving dnsmasq, for a moment, a resolver nothing reaches, which the question then waits for |
+| `dns:refuses_the_world_at_once` | L3 | The same machine: `a.root-servers.net`, a name it does not serve, is answered `status: REFUSED` within that second — not waited for. Broken by giving dnsmasq, for a moment, a resolver that never answers -- a port on the machine nothing listens on, as an address a router alone has no route to is refused at once and dnsmasq refuses with it -- which the question then waits for |
 | `dns:resolves_through_itself` | L3 | `dig localhost` through `/etc/resolv.conf` reports `status: NOERROR` — the status line, not the address, because `dig` prints the address in its own failure message |
 | `hardening:confined/dnsmasq.service` | L3 | `systemd-analyze security --threshold=30 dnsmasq.service` passes on the running machine |
 | `hardening:running/dnsmasq.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` — measured *and* running, which a measure of a unit nothing started would not say |

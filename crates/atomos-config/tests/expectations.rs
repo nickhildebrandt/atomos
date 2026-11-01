@@ -4505,7 +4505,7 @@ fn a_service_that_uses_a_database_claims_the_account_made_up_under_its_name() {
         &named.breaker,
         Breaker::Commands { breaks, mends }
             if breaks == "systemctl stop 'notes.service'"
-                && mends == "systemctl start 'notes.service'"
+                && mends == "systemctl reset-failed 'notes.service' && systemctl start 'notes.service'"
     ));
 }
 
@@ -4755,6 +4755,42 @@ fn a_service_s_state_is_claimed_where_systemd_keeps_it() {
     assert!(
         matches!(&named, Check::PathIs { path, .. } if path == "/var/lib/metrics"),
         "{named:?}"
+    );
+}
+
+#[test]
+fn a_service_s_state_is_broken_as_where_it_is_kept_lets_it_be() {
+    // A directory is moved aside as its kind is; a subvolume mounted where
+    // the state is, moves nowhere while it is, and is unmounted first, the
+    // service stopped -- and started again after, which mounts it again.
+    let breaker_of = |kept: &str, pool: &str| {
+        derive(&config(&format!(
+            "name: gw\napps:\n  - name: metrics\n    description: x\n    \
+             command: [/usr/bin/thing]\n    isolated: false\n    {kept}\n{pool}"
+        )))
+        .into_iter()
+        .find(|e| e.id == "apps:state/metrics")
+        .map(|claim| claim.breaker)
+        .expect("a state claim")
+    };
+    // A directory under a subvolume of its own mount, which is not the mount.
+    let covered = "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
+                   enforce_integrity: false\n      subvolumes:\n        - name: lib\n          \
+                   mount: /var/lib/private\n";
+    assert_eq!(breaker_of("state: true", covered), Breaker::OfItsKind);
+    let Breaker::Commands { breaks, mends } = breaker_of("subvolume: metrics", KEPT) else {
+        panic!("a subvolume is broken by commands");
+    };
+    assert_eq!(
+        breaks,
+        "systemctl stop 'metrics.service' && systemctl stop \"$(systemd-escape --path \
+         --suffix=mount '/var/lib/private/metrics')\" && mv '/var/lib/private/metrics' \
+         '/var/lib/private/metrics.atomos-broken'"
+    );
+    assert_eq!(
+        mends,
+        "mv '/var/lib/private/metrics.atomos-broken' '/var/lib/private/metrics' && systemctl \
+         reset-failed 'metrics.service' && systemctl start 'metrics.service'"
     );
 }
 

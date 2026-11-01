@@ -122,7 +122,7 @@ fn of_the_container(config: &Config, container: &Container) -> Vec<Expectation> 
         Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("systemctl stop {unit}"),
-                mends: format!("systemctl start {unit}"),
+                mends: super::started(&unit),
             },
             id: format!("containers:runs/{name}"),
             level: Level::Three,
@@ -229,7 +229,7 @@ fn pod_runs(pod: &crate::schema::containers::Pod, units: &[String]) -> Expectati
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("systemctl stop {}", quoted_units[0]),
-            mends: format!("systemctl start {}", quoted_units.join(" ")),
+            mends: super::started(&quoted_units.join(" ")),
         },
         id: format!("pods:runs/{name}"),
         level: Level::Three,

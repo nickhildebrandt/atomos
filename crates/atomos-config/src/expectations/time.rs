@@ -42,7 +42,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let kept = Expectation {
         breaker: Breaker::Commands {
             breaks: "systemctl stop chrony.service".to_owned(),
-            mends: "systemctl start chrony.service".to_owned(),
+            mends: super::started("chrony.service"),
         },
         id: "time:kept".to_owned(),
         level: Level::Three,
