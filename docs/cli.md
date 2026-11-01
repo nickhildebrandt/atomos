@@ -1026,7 +1026,9 @@ and the machine starts from the test image.
 **Two machines.** The image gets a card on each socket its bindings look for
 — the hardware address a network is bound to, or the PCI slot — with every
 network the socket carries on it, tagged as the image expects; and as
-much memory as it needs to unpack itself and run: twice its UKI and a gibibyte.
+much memory as it needs to unpack itself and run: three times its UKI and a
+gibibyte -- the UKI the firmware loads, the initrd its stub copies out of it
+in one piece, and the root filesystem the kernel unpacks.
 At the other end of every wire is [the prober](planning/the-prober.md), standing
 for whatever the image expects there: the DHCP server where it takes an
 address, a client where it hands them out, the world's resolvers on its public
@@ -1054,7 +1056,7 @@ that is removed.
 
 | Option | |
 | --- | --- |
-| `--memory <MiB>` | The image's memory, instead of twice its UKI and a gibibyte |
+| `--memory <MiB>` | The image's memory, instead of three times its UKI and a gibibyte |
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |

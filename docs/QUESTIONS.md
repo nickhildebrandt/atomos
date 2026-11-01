@@ -1049,3 +1049,36 @@ most, the four slowest 27 GiB together; the run that measured them, with
 four -- a test takes under two -- so five at a time, the stage six minutes
 shorter for seven per cent more work, as the merge tier had come within
 twenty seconds of its hour. A change of threads, said here as 3.4 asks.
+
+---
+
+## Q-289 — The memory a machine needs to boot its image
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-11-01 |
+| **Area** | Q-235, [`atomos test`](cli.md#atomos-test-file), the installer, the build's summary |
+| **Status** | open — the test machines given three times their UKI and a gibibyte; nothing else built |
+
+A machine boots its UKI whole: the firmware loads it, the kernel's EFI stub
+copies the initrd out of it into one piece of the memory the firmware has
+left, and the kernel unpacks the root filesystem out of that. The third
+long tier booted two pairwise variants whose UKI is 569 MB in two
+gibibytes and a quarter -- twice the UKI and a gibibyte -- and both were
+refused their initrd as out of resources; one had booted the first time,
+the same machine with the same image. The test machines now get three
+times the UKI and a gibibyte. Nothing tells an operator what a machine of
+theirs needs: a UKI of 569 MB on a machine of two gigabytes would not boot,
+and nothing would say why but the firmware's console.
+
+a. **Said and held to**: the build's summary says the memory the image
+   needs to boot -- three times its UKI and a gibibyte -- and the installer
+   refuses a machine with less, naming both.
+b. **Said only**: the summary says it, nothing refuses.
+c. **Nothing**: a machine that small is the operator's to notice.
+
+**My recommendation: a.** It is a number atomos knows and the operator does
+not, and the failure it prevents is a machine that does not start with
+nothing but the firmware's words on its console. The summary's line costs
+nothing and can be built now; the installer's refusal waits for the
+installer.

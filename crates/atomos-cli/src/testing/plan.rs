@@ -399,11 +399,15 @@ pub(crate) fn world(networks: &str, wires: &[Wire], dials: bool, aired: bool) ->
     world
 }
 
-/// How many mebibytes an image gets: twice its UKI -- the image the firmware
-/// loads, and the root filesystem the kernel unpacks out of it beside it --
-/// and a gibibyte to run in, rounded up to a quarter of one.
+/// How many mebibytes an image gets: three times its UKI -- the image the
+/// firmware loads, the initrd its stub copies out of it into one piece of
+/// what the firmware has left, and the root filesystem the kernel unpacks
+/// out of that -- and a gibibyte to run in, rounded up to a quarter of one.
+/// Twice it once left a UKI of 569 MB booting once and, the same machine
+/// booted again, its initrd refused as out of resources: the piece the stub
+/// asks for was there in one boot's memory map and not in the next.
 pub(crate) fn memory(uki: u64) -> u64 {
-    let bytes = uki.saturating_mul(2).saturating_add(1 << 30);
+    let bytes = uki.saturating_mul(3).saturating_add(1 << 30);
     bytes.div_ceil(256 << 20) * 256
 }
 
@@ -756,14 +760,15 @@ mod tests {
     }
 
     #[test]
-    fn an_image_gets_twice_its_size_and_a_gibibyte_in_quarters() {
+    fn an_image_gets_three_times_its_size_and_a_gibibyte_in_quarters() {
         assert_eq!(memory(0), 1024);
         assert_eq!(memory(1), 1280, "anything at all is another quarter");
-        assert_eq!(memory(128 << 20), 1280);
+        assert_eq!(memory(64 << 20), 1280, "192 MiB and 1024 is 1216");
         assert_eq!(
             memory(300 << 20),
-            1792,
-            "600 MiB and 1024 is 1624, up to 1792"
+            2048,
+            "900 MiB and 1024 is 1924, up to 2048"
         );
+        assert_eq!(memory(569_000_000), 2816, "the UKI twice did not boot");
     }
 }
