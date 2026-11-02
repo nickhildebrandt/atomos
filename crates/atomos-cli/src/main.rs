@@ -77,6 +77,55 @@ enum Command {
         destination: PathBuf,
     },
 
+    /// Install a machine whose wiring is known in advance onto its disks
+    /// (Q-139): built bound to the one machine its settings describe, its
+    /// disks found by their serials, each said by name and held to what it
+    /// must hold, written -- the partition table, an ESP with the UKI, the
+    /// machine's ID and its settings, the pool's partition -- and read back.
+    ///
+    /// Writing over a disk is confirmed by typing the machine's name, or with
+    /// `--yes`. A pool of several disks is not installed yet (Q-290).
+    Install {
+        /// The project, its directory, or one of its machines, as `atomos
+        /// build` takes it.
+        config: Option<PathBuf>,
+
+        /// The settings of the machine: its name, its wiring and which disk
+        /// is each pool's, by its serial.
+        #[arg(long)]
+        settings: PathBuf,
+
+        /// A disk by its serial and where it is, `<serial>=<path>`, where it
+        /// is not attached to be found: a device, or a file of the disk's
+        /// size, made that size first. Given again for each.
+        #[arg(long = "disk", value_name = "SERIAL=PATH")]
+        disks: Vec<String>,
+
+        /// The init that becomes PID 1 inside the image. Defaults to
+        /// `atomos-init` beside this program.
+        #[arg(long)]
+        init: Option<PathBuf>,
+
+        /// The keyring that opens the vault at boot. Defaults to
+        /// `atomos-keyring` beside this program.
+        #[arg(long)]
+        keyring: Option<PathBuf>,
+
+        /// The program that keeps the instance's domain. Defaults to
+        /// `atomos-dyndns` beside this program.
+        #[arg(long)]
+        dyndns: Option<PathBuf>,
+
+        /// Where results are kept between builds. Defaults to the user cache.
+        #[arg(long)]
+        cache: Option<PathBuf>,
+
+        /// Where the machine's cryptographic material is kept, as `atomos
+        /// build` keeps it.
+        #[arg(long)]
+        keys: Option<PathBuf>,
+    },
+
     /// Make a project's first configuration (Q-223): named after the
     /// directory, every block but the name commented out, its vault under a
     /// passphrase strong enough to be committed, its keys directory, and the
@@ -430,6 +479,7 @@ enum Secrets {
 
 mod build;
 mod init;
+mod install;
 mod machine;
 mod material;
 mod peers;
@@ -480,6 +530,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             source,
             destination,
         } => write_image::write_image(source, destination, cli.yes, output),
+        asked @ Command::Install { .. } => install::command(asked, cli.yes, output),
         Command::Build {
             config,
             output: named,
@@ -811,7 +862,7 @@ fn completions(shell: ShellName) {
 /// When neither says where the user's cache is. Not the temporary directory
 /// instead: a name there that every user can predict is one another user can
 /// make first, and fill with results this build would then serve.
-fn default_cache() -> Result<PathBuf> {
+pub(crate) fn default_cache() -> Result<PathBuf> {
     cache_under(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME"))
 }
 

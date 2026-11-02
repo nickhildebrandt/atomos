@@ -287,6 +287,7 @@ fn layout<'a>(config: &Config, uki: &'a [u8]) -> Result<disk::Layout<'a>, Error>
         uki,
         beside: &[],
         data,
+        whole: None,
     })
 }
 
@@ -325,7 +326,7 @@ pub fn installed_disk<'a>(
     let around = disk::fits(0, (uki.len() as u64, configuration), 0)
         .err()
         .map_or(0, |none| none.needs);
-    let rest = (bytes - around) / (1 << 20) * (1 << 20);
+    let rest = (bytes / 512 * 512 - around) / (1 << 20) * (1 << 20);
     let named = Named(format!("{machine}:{serial}"));
     let data = vec![pool_partition(config, declared, rest, &named)?];
     Ok(disk::Layout {
@@ -334,6 +335,9 @@ pub fn installed_disk<'a>(
         uki,
         beside,
         data,
+        // The backup table at the disk's own last sector, as firmware looks
+        // for it there: a real disk is seldom whole mebibytes.
+        whole: Some(bytes / 512),
     })
 }
 

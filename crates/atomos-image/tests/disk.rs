@@ -86,6 +86,7 @@ fn the_disk_stores_what_is_on_it_and_not_the_room_around_it() {
             uki: &uki,
             beside: &[],
             data: two_pools(),
+            whole: None,
         },
         &mut out,
     )
@@ -127,6 +128,7 @@ fn a_pool_s_filesystem_is_on_its_partition_where_the_kernel_looks() {
         uki: &uki,
         beside: &[],
         data,
+        whole: None,
     };
     let laid = disk::lay_out(&layout).expect("laid out");
     let first = disk::place(SMALLEST_ESP, &layout.data).data[0].0 * 512;
@@ -166,6 +168,7 @@ fn the_disk_ends_in_the_backup_table_and_its_header() {
         uki: &uki,
         beside: &[],
         data: two_pools(),
+        whole: None,
     };
     let laid = disk::lay_out(&layout).expect("laid out");
     let extents = laid.extents(&layout.data);
@@ -226,6 +229,7 @@ fn a_disk_s_esp_is_the_size_its_uki_asks_for() {
         uki: &uki,
         beside: &[],
         data: Vec::new(),
+        whole: None,
     })
     .expect("laid out");
     assert_eq!(
@@ -252,6 +256,7 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
             uki: &uki,
             beside: &[],
             data: two_pools(),
+            whole: None,
         },
         &mut file,
     )
@@ -360,6 +365,7 @@ fn a_destination_that_cannot_be_written_says_it_was_the_disk_image() {
             uki: b"an image",
             beside: &[],
             data: Vec::new(),
+            whole: None,
         },
         &mut Full,
     )
@@ -434,6 +440,7 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
         uki: &uki,
         beside: &beside,
         data: Vec::new(),
+        whole: None,
     })
     .expect("laid out");
     // The ESP alone, as a file of its own: its extents where they are on it.
@@ -466,4 +473,35 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     assert_eq!(read("::EFI/atomos/machine.id"), id);
     assert_eq!(read("::EFI/ATOMOS/SETTINGS.YML"), settings);
     let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn a_real_disk_larger_than_its_layout_has_its_backup_table_at_its_end() {
+    // A real disk is seldom whole mebibytes: the table says the disk ends
+    // where it does, and the backup is at its last sector, where firmware
+    // looks; a disk smaller than what is laid out on it is refused.
+    let uki = vec![0xAB; 4096];
+    let layout = |whole| Layout {
+        guid: guid(0),
+        esp: guid(1),
+        uki: &uki,
+        beside: &[],
+        data: Vec::new(),
+        whole,
+    };
+    let laid = disk::lay_out(&layout(None)).expect("laid out").sectors();
+    let whole = laid + 48;
+    let larger = disk::lay_out(&layout(Some(whole))).expect("laid out");
+    assert_eq!(larger.sectors(), whole);
+    let last = larger
+        .extents(&[])
+        .into_iter()
+        .map(|extent| extent.at + extent.bytes.len() as u64)
+        .max()
+        .expect("something on it");
+    assert_eq!(last, whole * 512, "the backup table ends the disk");
+    assert!(matches!(
+        disk::lay_out(&layout(Some(laid - 1))),
+        Err(disk::Error::Smaller { .. })
+    ));
 }

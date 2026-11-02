@@ -1,0 +1,576 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos install`: a machine whose wiring is known in advance, installed
+//! from the command line (Q-139, V4, docs/planning/the-installer.md's 5a).
+//!
+//! What the installer's screens will do, without them: the image built bound
+//! to the one machine its settings describe, its disks found by their serials,
+//! each held to what it must hold and said by name, each written as a
+//! virtual machine's disk is -- the partition table, an ESP with the UKI, the
+//! machine's ID and the copy of its settings, and the pool's partition, its
+//! filesystem atomos's own -- and read back. A pool of several disks is
+//! Q-290's; one disk a pool until it is answered.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result};
+use atomos_output::{Output, Summary};
+
+use crate::{Wanted, Where, build, reading, vault};
+
+/// Where the disks are named by their serials.
+const BY_ID: &str = "/dev/disk/by-id";
+
+/// Where on every disk's ESP the machine's ID and its settings go: eight and
+/// three, as atomos's FAT writer writes, and where `atomos-init` reads the ID
+/// (`EFI/atomos/machine.id`, in whichever case).
+const ID_ON_THE_ESP: &str = "EFI/ATOMOS/MACHINE.ID";
+const SETTINGS_ON_THE_ESP: &str = "EFI/ATOMOS/SETTINGS.YML";
+
+/// One disk to install: the pool it is of, its serial, where it is, and how
+/// large.
+struct Target {
+    pool: String,
+    serial: String,
+    path: PathBuf,
+    bytes: u64,
+    device: bool,
+}
+
+/// `atomos install`, as the command line asks it: the one machine its
+/// configuration names, onto its disks.
+///
+/// # Errors
+///
+/// As [`install`], or a configuration that names more than one machine.
+pub(crate) fn command(asked: &crate::Command, yes: bool, output: &Output) -> Result<()> {
+    let crate::Command::Install {
+        config,
+        settings,
+        disks,
+        init,
+        keyring,
+        dyndns,
+        cache,
+        keys,
+    } = asked
+    else {
+        anyhow::bail!("atomos install was not asked for");
+    };
+    let places = reading::places(config.as_deref())?;
+    let [place] = places.as_slice() else {
+        anyhow::bail!(
+            "an installation is of one machine, and this names {}: name the machine",
+            places.len()
+        );
+    };
+    // The build's files beside what the disks are written from, not in the
+    // working directory: what is installed is the disks.
+    let name = match place {
+        reading::Place::Machine { name, .. } => name.clone(),
+        reading::Place::File(file) => file.file_stem().map_or_else(
+            || "machine".to_owned(),
+            |stem| stem.to_string_lossy().into_owned(),
+        ),
+    };
+    let built = written_beside(cache.as_ref())?.join(name);
+    install(
+        place,
+        &Where {
+            output: Some(&built),
+            init: init.as_ref(),
+            keyring: keyring.as_ref(),
+            dyndns: dyndns.as_ref(),
+            cache: cache.as_ref(),
+            cache_size: None,
+            keys: keys.as_ref(),
+            settings: Some(settings),
+        },
+        (disks, yes),
+        output,
+    )
+}
+
+/// Install the machine `place` describes, bound by the settings at
+/// `settings`, onto its disks -- found by their serials, or as `named` names
+/// them (`<serial>=<path>`).
+///
+/// # Errors
+///
+/// What stops it, said before anything is written where it can be: a build
+/// that fails, a disk not found, too small, or not confirmed -- or what went
+/// wrong writing one.
+pub(crate) fn install(
+    place: &reading::Place,
+    asked: &Where<'_>,
+    (named, yes): (&[String], bool),
+    output: &Output,
+) -> Result<()> {
+    let reading::Place::Machine { project, name, .. } = place else {
+        anyhow::bail!(
+            "{} is no machine of a project: an installation is of a project's machine",
+            place.file().display()
+        );
+    };
+    let settings_at = asked
+        .settings
+        .context("an installation is of one machine: --settings names its file")?;
+    let settings = reading::settings_read(settings_at)?;
+    let named = named_disks(named)?;
+    let targets = disks_of(&settings, &named)?;
+    // Before the build, which takes minutes: a run that would stop to ask,
+    // with nobody there to answer, is refused now (§6b).
+    if targets.iter().any(|target| target.device) && !yes && !atomos_tui::attended() {
+        return Err(atomos_tui::Error::Unattended(format!(
+            "installing {} onto {} disk(s)",
+            settings.hostname,
+            targets.len()
+        ))
+        .into());
+    }
+    let made = build::build(
+        place,
+        asked,
+        false,
+        Wanted::WhatShips,
+        (output, &vault::Asking::new(yes)),
+        build::Afterwards::Told,
+    )?;
+    let built = made
+        .first
+        .context("the build placed no file to install from")?;
+    let uki = atomos_image::read::image(&built)
+        .with_context(|| format!("reading the UKI out of {}", built.display()))?
+        .uki;
+    let (config, _) = reading::assembled(project, name)?;
+    let id = fresh_machine_id()?;
+    let settings_text =
+        std::fs::read(settings_at).with_context(|| format!("reading {}", settings_at.display()))?;
+    let beside = [
+        atomos_image::fat::File {
+            path: ID_ON_THE_ESP,
+            contents: id.as_bytes(),
+        },
+        atomos_image::fat::File {
+            path: SETTINGS_ON_THE_ESP,
+            contents: &settings_text,
+        },
+    ];
+    // Every disk held to what it must hold before any is written.
+    let layouts = laid_out(&config, (&uki, &beside), &targets, &settings.hostname)?;
+    if targets.iter().any(|target| target.device) && !yes {
+        confirmed(&settings.hostname, &targets, output)?;
+    }
+    let beside = written_beside(asked.cache)?;
+    for (target, layout) in targets.iter().zip(&layouts) {
+        written(target, layout, &beside, output)?;
+    }
+    read_back(&targets, &uki, &settings.hostname, output)?;
+    output.summary(&installed(&settings.hostname, &id, &targets));
+    Ok(())
+}
+
+/// Each of `targets` laid out, every one held to what it must hold before
+/// any is written.
+fn laid_out<'a>(
+    config: &atomos_config::Config,
+    (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
+    targets: &[Target],
+    hostname: &str,
+) -> Result<Vec<atomos_image::disk::Layout<'a>>> {
+    targets
+        .iter()
+        .map(|target| {
+            atomos_engine::outputs::installed_disk(
+                config,
+                (uki, beside),
+                (&target.pool, target.bytes),
+                (hostname, &target.serial),
+            )
+            .with_context(|| {
+                format!(
+                    "{} ({}, of the pool {})",
+                    target.path.display(),
+                    target.serial,
+                    target.pool
+                )
+            })
+        })
+        .collect()
+}
+
+/// Every disk read back (§7): the UKI its ESP holds, where the firmware
+/// looks, the one built.
+fn read_back(targets: &[Target], uki: &[u8], hostname: &str, output: &Output) -> Result<()> {
+    let route = output.route(format!("Install {hostname}"));
+    let checking = route.add("Read every disk back");
+    route.plan();
+    route.run(checking, || {
+        for target in targets {
+            let read = atomos_image::read::image(&target.path)
+                .with_context(|| format!("reading {} back", target.path.display()))?;
+            if read.uki != uki {
+                anyhow::bail!(
+                    "{} does not start what was built: its ESP holds another UKI",
+                    target.path.display()
+                );
+            }
+        }
+        Ok::<_, anyhow::Error>(())
+    })
+}
+
+/// What an installation says when it is done.
+fn installed(hostname: &str, id: &str, targets: &[Target]) -> Summary {
+    let mut summary = Summary::new("Installed");
+    summary.row(["Machine", hostname]);
+    summary.row(["Machine ID", id.trim()]);
+    for target in targets {
+        summary.row([
+            &format!("Pool {}", target.pool),
+            &format!(
+                "{} ({}), {}",
+                target.path.display(),
+                target.serial,
+                gibibytes(target.bytes)
+            ),
+        ]);
+    }
+    summary
+}
+
+/// Where an installation writes what it builds and the images of the
+/// devices it writes: a directory of its own under the cache -- the one
+/// named, or the user's, as a build's -- that nobody else may write to. Never
+/// the system's temporary directory: an installation writing over a device
+/// runs as root, and a name there every user can predict is one another can
+/// make first, a link to a file root would then write over.
+///
+/// # Errors
+///
+/// No cache to put it under, or the directory cannot be made its own.
+fn written_beside(cache: Option<&PathBuf>) -> Result<PathBuf> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let under = match cache {
+        Some(cache) => cache.clone(),
+        None => crate::default_cache()?,
+    };
+    let beside = under.join("atomos-install");
+    std::fs::create_dir_all(&beside).with_context(|| format!("making {}", beside.display()))?;
+    std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o700))
+        .with_context(|| format!("making {} its own", beside.display()))?;
+    Ok(beside)
+}
+
+/// The disks `--disk` names, by their serials.
+fn named_disks(named: &[String]) -> Result<BTreeMap<String, PathBuf>> {
+    let mut out = BTreeMap::new();
+    for one in named {
+        let (serial, path) = one
+            .split_once('=')
+            .filter(|(serial, path)| !serial.is_empty() && !path.is_empty())
+            .with_context(|| format!("--disk {one:?}: it is <serial>=<path>"))?;
+        if out.insert(serial.to_owned(), PathBuf::from(path)).is_some() {
+            anyhow::bail!("--disk names {serial} twice");
+        }
+    }
+    Ok(out)
+}
+
+/// Each disk the settings put a pool on, where it is and how large: named
+/// by `--disk`, or found among the disks attached by its serial.
+fn disks_of(
+    settings: &atomos_settings::Settings,
+    named: &BTreeMap<String, PathBuf>,
+) -> Result<Vec<Target>> {
+    if settings.storage.is_empty() {
+        anyhow::bail!(
+            "the settings put no pool on a disk: an installation is its disks, each a pool's"
+        );
+    }
+    let mut targets = Vec::new();
+    for pool in &settings.storage {
+        if pool.disks.len() != 1 {
+            anyhow::bail!(
+                "the pool {} is to be {} disks, and a pool of several is Q-290's to decide: one \
+                 disk a pool until it is answered",
+                pool.pool,
+                pool.disks.len()
+            );
+        }
+        for serial in &pool.disks {
+            let path = match named.get(serial) {
+                Some(path) => path.clone(),
+                None => found(serial)?,
+            };
+            let (bytes, device) = size_of(&path)?;
+            targets.push(Target {
+                pool: pool.pool.clone(),
+                serial: serial.clone(),
+                path,
+                bytes,
+                device,
+            });
+        }
+    }
+    Ok(targets)
+}
+
+/// The disk whose serial is `serial`, among those attached: the one entry of
+/// `/dev/disk/by-id` that ends in it and is a whole disk.
+fn found(serial: &str) -> Result<PathBuf> {
+    let entries = std::fs::read_dir(BY_ID).with_context(|| {
+        format!(
+            "{BY_ID} cannot be read, so no disk is found by its serial: \
+                                 name it with --disk {serial}=<path>"
+        )
+    })?;
+    let mut found: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| {
+                    name.ends_with(&format!("_{serial}")) && !name.contains("-part")
+                })
+        })
+        .filter_map(|path| path.canonicalize().ok())
+        .collect();
+    found.sort();
+    found.dedup();
+    match found.as_slice() {
+        [one] => Ok(one.clone()),
+        [] => anyhow::bail!(
+            "no disk attached has the serial {serial}: name it with --disk {serial}=<path>"
+        ),
+        more => anyhow::bail!(
+            "{} disks have the serial {serial}: {}",
+            more.len(),
+            more.iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
+/// How large what is at `path` is, and whether it is a device: a block
+/// device by what the kernel says of it, a file by its length -- a file a
+/// pipeline writes for a disk of that size, made that size first.
+fn size_of(path: &Path) -> Result<(u64, bool)> {
+    use std::os::unix::fs::FileTypeExt as _;
+    let metadata =
+        std::fs::metadata(path).with_context(|| format!("{} is not there", path.display()))?;
+    if metadata.file_type().is_block_device() {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .context("a device with no name")?;
+        let sectors: u64 = std::fs::read_to_string(format!("/sys/class/block/{name}/size"))
+            .with_context(|| format!("the size of {}", path.display()))?
+            .trim()
+            .parse()
+            .with_context(|| format!("the size of {}", path.display()))?;
+        return Ok((sectors * 512, true));
+    }
+    if metadata.is_file() {
+        if metadata.len() == 0 {
+            anyhow::bail!(
+                "{} is an empty file: a file standing for a disk is made the disk's size first",
+                path.display()
+            );
+        }
+        return Ok((metadata.len(), false));
+    }
+    anyhow::bail!("{} is neither a disk nor a file", path.display())
+}
+
+/// The machine's name typed out, after every disk to be written over is said
+/// by name (Q-139).
+fn confirmed(hostname: &str, targets: &[Target], output: &Output) -> Result<()> {
+    let disks = targets
+        .iter()
+        .map(|target| {
+            format!(
+                "{} ({}, {}, for the pool {})",
+                target.path.display(),
+                target.serial,
+                gibibytes(target.bytes),
+                target.pool
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    let confirmed = output.suspended(|| {
+        atomos_tui::confirm(
+            &format!("Everything on {disks} will be overwritten to install {hostname}."),
+            hostname,
+        )
+    })?;
+    if !confirmed {
+        anyhow::bail!("not confirmed, and nothing has been written");
+    }
+    Ok(())
+}
+
+/// One disk written as a raw disk image of its size, at `at`: a file of its
+/// own, its old contents gone, which is the disk where `--disk` named a
+/// file, and what is written onto a device where it is one.
+fn raw_at(
+    at: &Path,
+    bytes: u64,
+    layout: &atomos_image::disk::Layout<'_>,
+    fresh: bool,
+) -> Result<()> {
+    let laid = atomos_image::disk::lay_out(layout).context("laying the disk out")?;
+    let extents = laid.extents(&layout.data);
+    let disk = atomos_image::sparse::Disk {
+        sectors: bytes / 512,
+        extents: &extents,
+    };
+    // An image of atomos's own is made anew, refusing whatever is at its
+    // name -- a link someone else put there among them -- and readable by its
+    // owner alone; a file `--disk` named is the operator's, written over.
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true);
+    if fresh {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        match std::fs::remove_file(at) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(error).with_context(|| format!("removing {}", at.display()));
+            }
+        }
+        options.create_new(true).mode(0o600);
+    } else {
+        options.create(true).truncate(true);
+    }
+    let mut file = options
+        .open(at)
+        .with_context(|| format!("cannot write {}", at.display()))?;
+    atomos_image::raw::write(&disk, &mut file)
+        .with_context(|| format!("writing {}", at.display()))?;
+    file.sync_all()
+        .with_context(|| format!("making sure it reached {}", at.display()))
+}
+
+/// One disk written: as a file, where it is one; onto a device as an image is
+/// written onto one -- every check `atomos write-image` makes, and the ranges
+/// nothing is written to zeroed by the device, so that nothing of what was on
+/// it before is left for a tool to find -- from the image written first beside
+/// the build's cache, confirmed already by the machine's name.
+fn written(
+    target: &Target,
+    layout: &atomos_image::disk::Layout<'_>,
+    beside: &Path,
+    output: &Output,
+) -> Result<()> {
+    if !target.device {
+        return raw_at(&target.path, target.bytes, layout, false);
+    }
+    std::fs::create_dir_all(beside).with_context(|| format!("making {}", beside.display()))?;
+    let image = beside.join(format!("install-{}.raw", target.serial));
+    raw_at(&image, target.bytes, layout, true)?;
+    let onto = crate::write_image::write_image(&image, &target.path, true, output);
+    let _ = std::fs::remove_file(&image);
+    onto
+}
+
+/// A fresh machine ID, as `machine-id(5)` writes one: 128 random bits, a
+/// version 4 UUID's, in lowercase hexadecimal, and a line break.
+fn fresh_machine_id() -> Result<String> {
+    let mut bytes = [0u8; 16];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut random| random.read_exact(&mut bytes))
+        .context("the machine's ID: reading /dev/urandom")?;
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let mut id = bytes.iter().fold(String::new(), |mut id, byte| {
+        let _ = write!(id, "{byte:02x}");
+        id
+    });
+    id.push('\n');
+    Ok(id)
+}
+
+/// A size, in gibibytes with a decimal.
+fn gibibytes(bytes: u64) -> String {
+    let tenths = bytes * 10 / (1 << 30);
+    format!("{}.{} GiB", tenths / 10, tenths % 10)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fresh_machine_id, named_disks, raw_at};
+
+    #[test]
+    fn a_disk_is_named_by_its_serial_and_its_path_and_once() {
+        let named =
+            named_disks(&["S1=/tmp/a".to_owned(), "S2=/dev/sdb".to_owned()]).expect("named");
+        assert_eq!(named["S1"], std::path::PathBuf::from("/tmp/a"));
+        for wrong in ["S1", "=/tmp/a", "S1="] {
+            assert!(named_disks(&[wrong.to_owned()]).is_err(), "{wrong}");
+        }
+        let twice = named_disks(&["S1=/a".to_owned(), "S1=/b".to_owned()]).expect_err("twice");
+        assert!(twice.to_string().contains("twice"), "{twice}");
+    }
+
+    #[test]
+    fn a_machine_id_is_as_machine_id_5_writes_one() {
+        let id = fresh_machine_id().expect("an ID");
+        let digits = id.trim_end();
+        assert_eq!(digits.len(), 32);
+        assert!(id.ends_with('\n'));
+        assert!(
+            digits
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+        );
+        assert_eq!(&digits[12..13], "4", "a version 4 UUID's");
+        assert_ne!(fresh_machine_id().expect("another"), id);
+    }
+
+    #[test]
+    fn an_image_of_its_own_is_made_anew_and_never_through_a_link_someone_left() {
+        // Root writes it on its way onto a device: a link at its name to a
+        // file of somebody's is taken away, and the file left as it was.
+        let at = std::env::temp_dir().join(format!("atomos-install-raw-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(&at).expect("a directory");
+        let theirs = at.join("theirs");
+        std::fs::write(&theirs, b"not to be written over").expect("written");
+        let image = at.join("install-S1.raw");
+        std::os::unix::fs::symlink(&theirs, &image).expect("a link");
+        let uki = vec![0xAB; 4096];
+        let layout = atomos_image::disk::Layout {
+            guid: atomos_image::gpt::Guid::from_bytes([1; 16]),
+            esp: atomos_image::gpt::Guid::from_bytes([2; 16]),
+            uki: &uki,
+            beside: &[],
+            data: Vec::new(),
+            whole: None,
+        };
+        let bytes = atomos_image::disk::lay_out(&layout)
+            .expect("laid out")
+            .sectors()
+            * 512;
+        raw_at(&image, bytes, &layout, true).expect("written");
+        assert_eq!(
+            std::fs::read(&theirs).expect("theirs"),
+            b"not to be written over"
+        );
+        let written = std::fs::symlink_metadata(&image).expect("there");
+        assert!(written.is_file(), "a file of its own, not the link");
+        assert_eq!(written.len(), bytes);
+        assert_eq!(
+            std::os::unix::fs::PermissionsExt::mode(&written.permissions()) & 0o777,
+            0o600
+        );
+        let _ = std::fs::remove_dir_all(&at);
+    }
+}

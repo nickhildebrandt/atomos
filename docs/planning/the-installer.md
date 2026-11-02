@@ -162,7 +162,7 @@ come up.
 
 **Needs first:** steps 1, 2 and 4.
 
-### 5a. The command-line path — `atomos install --settings`
+### 5a. The command-line path — `atomos install --settings` · **built, one disk a pool**
 
 What the screens do, for a machine whose wiring is known in advance (Q-139),
 and the first thing of step 5 to be built, as everything the screens do has to

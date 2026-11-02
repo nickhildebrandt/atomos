@@ -2949,6 +2949,7 @@ fn around(run: &Path, machine: &str, uki: &[u8]) -> Result<PathBuf> {
             uki,
             beside: &[],
             data: Vec::new(),
+            whole: None,
         },
         &mut file,
     )

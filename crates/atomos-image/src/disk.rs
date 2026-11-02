@@ -164,11 +164,25 @@ pub struct Layout<'a> {
     pub beside: &'a [File<'a>],
     /// The data partitions, in the order they go on the disk.
     pub data: Vec<Data>,
+    /// The whole disk, in sectors, where it is a real one and larger than
+    /// what is laid out on it: the backup table goes at its last sector, as
+    /// firmware looks for it there. Nothing where the disk is as large as its
+    /// layout -- a virtual machine's.
+    pub whole: Option<u64>,
 }
 
 /// Why a disk could not be written.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// The disk is smaller than what is laid out on it.
+    #[error("the disk is {whole} sectors, and what is laid out on it {laid}")]
+    Smaller {
+        /// The disk's sectors.
+        whole: u64,
+        /// The layout's.
+        laid: u64,
+    },
+
     /// The ESP could not be written: a name that does not fit FAT.
     #[error("the EFI System Partition")]
     Esp(#[from] fat::Error),
@@ -238,10 +252,19 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
         .iter()
         .map(|file| file.contents.len() as u64)
         .sum();
-    let placed = place(
+    let mut placed = place(
         esp_size(layout.uki.len() as u64, configuration),
         &layout.data,
     );
+    if let Some(whole) = layout.whole {
+        if whole < placed.sectors {
+            return Err(Error::Smaller {
+                whole,
+                laid: placed.sectors,
+            });
+        }
+        placed.sectors = whole;
+    }
 
     // A FAT32 volume of exactly the ESP's size, holding one file. A UKI is
     // below four gibibytes, so its partition -- four and a half times that at

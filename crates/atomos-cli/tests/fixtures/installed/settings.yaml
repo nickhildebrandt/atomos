@@ -1,0 +1,14 @@
+# The machine `box` as the installer would describe it: its name, the socket
+# its network is on, and the disk its pool is on, by its serial -- which the
+# test names a file for.
+hostname: box
+
+networks:
+  - name: lan
+    port: pci-0000:00:10.0
+    tagged: false
+
+storage:
+  - pool: data
+    disks: [TEST-DISK-1]
+    adopt: false

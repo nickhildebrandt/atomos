@@ -1,0 +1,23 @@
+# A machine installed onto its disk by `atomos install --settings` (V4,
+# docs/planning/the-installer.md's 5a): one pool on one disk, its wiring and
+# which disk is the pool's in the settings beside it.
+
+target: installation
+
+networks:
+  - name: lan
+    role: consumer
+    address: dhcp
+
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes:
+        - name: home
+          mount: /srv/home
+
+acknowledge:
+  - warning: pool-without-integrity
+    because: a test of the installation, on one disk

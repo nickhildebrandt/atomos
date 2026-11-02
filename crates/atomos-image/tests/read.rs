@@ -71,6 +71,7 @@ fn written(at: &Path, format: Format, uki: &[u8]) -> PathBuf {
             guid: guid(2),
             filesystem: None,
         }],
+        whole: None,
     };
     let laid = disk::lay_out(&layout).expect("laid out");
     let extents = laid.extents(&layout.data);

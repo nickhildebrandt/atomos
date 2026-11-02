@@ -779,6 +779,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
                 guid: guid(2),
                 filesystem: None,
             }],
+            whole: None,
         },
         &mut file,
     )

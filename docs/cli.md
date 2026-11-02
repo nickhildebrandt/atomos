@@ -1149,6 +1149,44 @@ data to the kernel to copy — measured in
 [0028](measurements/0028-writing-an-image.md). Onto a device the comparison
 needs root and is still to run.
 
+## `atomos install [config] --settings <file>`
+
+A machine whose wiring is known in advance, installed onto its disks without
+the installer's screens (Q-139, [the installer](planning/the-installer.md),
+V4): built as `atomos build --settings` builds it -- its networks bound to its
+sockets -- and written, a disk at a time, as a virtual machine's disk is
+written: the partition table, an ESP with the UKI, the machine's ID and the
+copy of its settings beside it, and the pool's partition, the rest of the
+disk, its filesystem atomos's own.
+
+```text
+atomos install box.atomos.yaml --settings box.settings.yaml
+atomos install box.atomos.yaml --settings box.settings.yaml --disk S3Z8NB0KA12345=/srv/images/box.raw
+```
+
+- **Its disks are found by their serials**, as the settings file names them
+  pool by pool, under `/dev/disk/by-id`. `--disk <serial>=<path>` names one
+  that is not attached: a device, or a file of the disk's size, made that
+  size first (`truncate -s 500G box.raw`), which a pipeline writes for a disk
+  it does not have.
+- **Each is held to what it must hold** before any is written -- its
+  partition table, an ESP of [Q-138's](QUESTIONS.md#settled) size and the
+  least a pool is -- and a disk too small is refused, naming what it holds
+  and what it would have to.
+- **Writing over a device is confirmed** by typing the machine's name, every
+  disk said by its path, serial and size -- or `--yes`. A device is written as
+  [`atomos write-image`](#atomos-write-image-source-destination) writes one,
+  every range nothing is written to zeroed by the device.
+- **The machine's ID is made here**, the same on every disk's ESP, as the
+  firmware may start any of them ([Q-130](planning/decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)).
+- **Every disk is read back**: the UKI its ESP holds, where the firmware
+  looks, the one built.
+- **A pool of several disks is not installed yet**: how a mirror is made is
+  [Q-290](QUESTIONS.md)'s. One disk a pool until it is answered.
+
+What it builds is kept beside the cache (`atomos-install/`), not in the
+working directory: what is installed is the disks.
+
 ## How it speaks
 
 Every command takes the same two options, and no others for the same purpose
@@ -1242,5 +1280,6 @@ and column are where to look.
 
 ## Not yet implemented
 
-`install` and the version management commands are named in the [master
-prompt](planning/master-prompt.md) and arrive with their phases.
+The installer's screens and the version management commands are named in
+the [master prompt](planning/master-prompt.md) and arrive with their phases;
+`atomos install` is their command-line path, built first.

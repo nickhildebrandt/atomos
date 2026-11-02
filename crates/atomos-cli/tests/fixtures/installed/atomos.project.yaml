@@ -1,0 +1,15 @@
+# The project of the machine `atomos install` writes onto its disk (V4,
+# Q-139): one machine, on a network somebody else runs.
+
+name: box
+
+sites:
+  - name: lab
+    timezone: UTC
+
+networks:
+  - name: lan
+
+machines:
+  - name: box
+    instances: one

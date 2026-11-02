@@ -255,6 +255,9 @@ fn every_command_runs_to_its_end_without_a_person() {
         &["vault", "postgres", "gw.atomos.yaml", "reporting"],
         &["completions", "bash"],
         &["settings", "check", "machine.yaml"],
+        // Ends at the settings, which put no pool on a disk, before any is
+        // asked for -- a machine whose disks are not there asks nobody.
+        &["install", "gw.atomos.yaml", "--settings", "machine.yaml"],
     ];
     let covered: Vec<String> = commands
         .iter()

@@ -274,6 +274,7 @@ fn around(disk: &Path, uki: &[u8]) {
             uki,
             beside: &[],
             data: Vec::new(),
+            whole: None,
         },
         &mut file,
     )
@@ -4743,6 +4744,68 @@ fn a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root() {
 
 /// Two sites' routers joined by a link between them (round 15, Q-274).
 const LINKED: &str = "tests/fixtures/linked";
+
+/// The machine `atomos install` writes onto its disk (V4).
+const INSTALLED: &str = "tests/fixtures/installed";
+
+#[test]
+fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
+    // V4, the installer's command-line path (docs/planning/the-installer.md's
+    // 5a): the machine built bound to its settings, its pool's disk -- a file
+    // of eight gibibytes standing for it, named by its serial -- written as
+    // a disk of its own, and booted as `atomos test` boots a disk image:
+    // every claim holds on what was installed.
+    let at = workspace("atomos-install");
+    let project = at.join("box");
+    std::fs::create_dir_all(&project).expect("a directory for the project");
+    for file in ["atomos.project.yaml", "box.atomos.yaml", "settings.yaml"] {
+        std::fs::copy(Path::new(INSTALLED).join(file), project.join(file)).expect("the fixture");
+    }
+    shared_with_every_test(&at.join("cache"));
+    let disk = at.join("disk.raw");
+    std::fs::File::create(&disk)
+        .and_then(|file| file.set_len(8 << 30))
+        .expect("a disk of eight gibibytes");
+    let named = format!("TEST-DISK-1={}", disk.display());
+    let said = atomos_typed(
+        &[
+            "install".as_ref(),
+            project.join("box.atomos.yaml").as_os_str(),
+            "--settings".as_ref(),
+            project.join("settings.yaml").as_os_str(),
+            "--disk".as_ref(),
+            named.as_ref(),
+            "--cache".as_ref(),
+            at.join("cache").as_os_str(),
+            "--init".as_ref(),
+            shipped("atomos-init").as_os_str(),
+            "--keyring".as_ref(),
+            shipped("atomos-keyring").as_os_str(),
+            "--dyndns".as_ref(),
+            shipped("atomos-dyndns").as_os_str(),
+        ],
+        &[],
+    );
+    assert!(said.contains("Installed"), "{said}");
+    assert!(said.contains("Read every disk back"), "{said}");
+    // What was installed is what the firmware starts: the UKI on the disk's
+    // ESP, the machine's ID beside it.
+    let read = atomos_image::read::image(&disk).expect("a disk image with a UKI");
+    assert_eq!(read.format, atomos_image::read::Format::Raw);
+    let (said, passed) = atomos_test_told(
+        &disk,
+        &at,
+        &[
+            "--yes",
+            "--leave-out",
+            "breaking",
+            "--leave-out",
+            "disturbing",
+        ],
+        &[],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+}
 
 #[test]
 fn a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds() {
