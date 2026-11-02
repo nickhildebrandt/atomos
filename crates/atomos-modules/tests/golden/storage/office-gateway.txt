@@ -1,3 +1,117 @@
+== /etc/systemd/system/atomos-device-errors-system.service  file, 0644, 0:0
+# Written by atomos: the atomos-device-errors-system service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Check the error counters of the pool system's devices
+RequiresMountsFor=/var/lib/postgresql
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/btrfs device stats --check /var/lib/postgresql
+Restart=no
+DynamicUser=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN
+AmbientCapabilities=CAP_DAC_OVERRIDE CAP_SYS_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-device-errors-system.timer  file, 0644, 0:0
+# Written by atomos: when atomos-device-errors-system runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Check the pool system's error counters every day
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=yes
+Unit=atomos-device-errors-system.service
+
+[Install]
+WantedBy=timers.target
+== /etc/systemd/system/atomos-scrub-system.service  file, 0644, 0:0
+# Written by atomos: the atomos-scrub-system service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Scrub the pool system
+RequiresMountsFor=/var/lib/postgresql
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/btrfs scrub start -B -c 3 /var/lib/postgresql
+Restart=no
+DynamicUser=yes
+StateDirectory=btrfs
+ReadWritePaths=/var/lib/postgresql
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN
+AmbientCapabilities=CAP_DAC_OVERRIDE CAP_SYS_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-scrub-system.timer  file, 0644, 0:0
+# Written by atomos: when atomos-scrub-system runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Scrub the pool system every month
+
+[Timer]
+OnCalendar=monthly
+RandomizedDelaySec=1d
+Persistent=yes
+Unit=atomos-scrub-system.service
+
+[Install]
+WantedBy=timers.target
 == /etc/systemd/system/dev-disk-by\x2dlabel-system.device.d/10-atomos-patience.conf  file, 0644, 0:0
 # Written by atomos: how long /dev/disk/by-label/system is waited for.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -21,6 +135,8 @@ Options=nodev,nosuid,subvol=/srv
 
 [Install]
 WantedBy=local-fs.target
+== /etc/systemd/system/timers.target.wants/atomos-device-errors-system.timer  link to ../atomos-device-errors-system.timer, 0777, 0:0
+== /etc/systemd/system/timers.target.wants/atomos-scrub-system.timer  link to ../atomos-scrub-system.timer, 0777, 0:0
 == /etc/systemd/system/var-lib-postgresql.mount  file, 0644, 0:0
 # Written by atomos: the mount at /var/lib/postgresql.
 # Changes here are replaced on the next build; change the configuration instead.

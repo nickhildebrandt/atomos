@@ -13,14 +13,18 @@ the journal. This page is the cut, and what each step costs where round 15's
 
 ### 1. A scrub every month, and the device error counters watched
 
+**Built.**
+
 btrfs keeps a checksum of every block and a scrub reads them all: it finds
 what went bad silently on a disk nobody read, and on a pool with a second copy
 repairs it from that. Debian's btrfs-progs ships no unit for it, so the storage
 module writes its own, per pool:
 
 - **`atomos-scrub-<pool>.timer`**, monthly, randomised within a day so that a
-  fleet does not scrub at once, persistent so that a month missed while off is
-  made up at the next boot; its service runs `btrfs scrub start -B` on the
+  fleet does not scrub at once, persistent so that a month missed while off
+  is made up at the next boot -- where systemd's record of the last start
+  outlives a boot, which is [Q-293](../QUESTIONS.md#q-293--where-a-timers-record-of-its-last-start-outlives-a-boot);
+  its service runs `btrfs scrub start -B` on the
   pool's first mount, in the idle I/O class, and fails where the scrub found
   what it could not repair -- which systemd says in the journal, as the
   kernel says every error it found and every one it repaired.
@@ -30,10 +34,10 @@ module writes its own, per pool:
   kernel counted.
 
 Each service is atomos's own unit under the baseline, as a dynamic user with
-no network: the scrub holds `CAP_SYS_ADMIN`, which the kernel asks of a
-scrub, and `CAP_DAC_OVERRIDE`, to open a mount point a service keeps as its
-own, and may write the pool's mount alone, which a scrub that repairs needs;
-the counters' check holds `CAP_DAC_OVERRIDE` alone and writes nothing.
+no network: both hold `CAP_SYS_ADMIN`, which the kernel asks of a scrub and
+of a device's information, and `CAP_DAC_OVERRIDE`, to open a mount point a
+service keeps as its own; the scrub may write the pool's mount alone, which a
+scrub that repairs needs, and the counters' check writes nothing.
 
 Claimed per pool: the scrub's timer is active (`storage:scrubbed_monthly`),
 a scrub runs to its end under that confinement (`storage:scrubs`), the

@@ -15,6 +15,15 @@ A machine whose pool is not there fails each mount at boot, **within ten
 seconds and visibly**: a machine whose data is not there is broken, and should
 look broken rather than slow.
 
+**And every pool is looked after** ([health and long operation](../planning/health.md),
+step 1): **scrubbed once a month**, every block read and checked against its
+checksum -- and, where the pool has a second copy, repaired from it -- and **its
+devices' error counters checked every day**, each by a oneshot of atomos's own
+on the pool's first mount, started by a timer. What either finds is in the
+journal: the kernel says every error a scrub met and every one it repaired, and
+a scrub that met one it could not repair, or a counter that is not nought,
+fails its unit.
+
 And **`mounts`** ([Q-114](../QUESTIONS.md#settled)):
 a filesystem that exists already — a disk a hypervisor attaches, a cloud's
 volume, a stick — found by its UUID or its label, a subvolume of it for btrfs,
@@ -32,7 +41,7 @@ each one's `path`, its `uuid` or `label`, and its `subvolume`.
 
 | Target | What it writes |
 | --- | --- |
-| `installation`, `vm` | `btrfs-progs`, and a mount unit per subvolume. An installation's pools are the installer's to make; a virtual machine's are made by the build, on its disk's partitions ([Q-114, Q-118](../output/btrfs.md)) |
+| `installation`, `vm` | `btrfs-progs`, a mount unit per subvolume, and per pool `atomos-scrub-<pool>` and `atomos-device-errors-<pool>`, each a service and its timer. An installation's pools are the installer's to make; a virtual machine's are made by the build, on its disk's partitions ([Q-114, Q-118](../output/btrfs.md)) |
 | `network_boot` | Nothing: the check step refuses pools there, since there is no disk to keep them on |
 | any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed |
 
@@ -61,6 +70,14 @@ own subvolumes — one fewer for each of atomos's beside the journal's — and
 every other pool sixteen. None of their mount points can be a
 configuration's.
 
+**The timers.** `atomos-scrub-<pool>.timer` is `OnCalendar=monthly` with
+`RandomizedDelaySec=1d`, so that a fleet built at once does not scrub at once;
+`atomos-device-errors-<pool>.timer` is `daily` with an hour's spread. Both are
+`Persistent=yes`, so that a start missed while the machine was off is made up
+as it boots -- where systemd's record of the last start outlives a boot, which
+on atomos it does not yet, and a timer with no record waits for its date
+([Q-293](../QUESTIONS.md#q-293--where-a-timers-record-of-its-last-start-outlives-a-boot)).
+
 ## Declared ports
 
 None.
@@ -70,6 +87,17 @@ None.
 Every mount is **`nodev` and `nosuid`**: nothing on a pool is a device node, and
 nothing on it runs with more rights than whoever started it. Not `noexec`: a
 service may keep what it runs where it keeps its state.
+
+**The scrub and the counters' check run under the baseline**, as a dynamic
+user, on the pool's first mount, which they need mounted
+(`RequiresMountsFor=`). The scrub, `btrfs scrub start -B -c 3`, runs in the
+idle I/O class and yields to everything else; it may write the pool's mount
+alone, which a scrub that repairs needs, opens the local socket it tells its
+progress over and no other, and keeps its record in a state directory of its
+own, `/var/lib/btrfs`. The check, `btrfs device stats --check`, writes nothing
+and opens no socket. Both hold `CAP_SYS_ADMIN`, which the kernel asks of a
+scrub and of a device's information, and `CAP_DAC_OVERRIDE`, to open a mount
+point a service keeps as its own.
 
 **There is no `/etc/fstab`** (master prompt D-30). Each mount is a unit named as
 systemd names its path — `/srv/my-data` is `srv-my\x2ddata.mount` — enabled for
@@ -92,7 +120,8 @@ after the mount had given up.
 | --- | --- |
 | Each subvolume — two with a `mount`, one a service keeps its state on — has a mount unit from the pool's label, at its path, `btrfs`, `nodev,nosuid,subvol=/<name>`, waiting ten seconds, enabled for `local-fs.target`; the pool's device is waited for ten seconds; `btrfs-progs` is installed | The image's half, whole |
 | A virtual machine's pool is mounted as an installation's is — a unit from the pool's label with `subvol=`, and `btrfs-progs` installed | Q-114, Q-118: the build makes it |
-| A machine without pools has no mount unit at all | Nothing that could fail |
+| Every pool is scrubbed monthly and its error counters checked daily: each a oneshot on the pool's first mount, the scrub's `ExecStart`, capabilities, writable path and socket family, the check's reading alone, both timers persistent and enabled for `timers.target` | V5: the pool looked after |
+| A machine without pools has no mount unit at all, and nothing that scrubs | Nothing that could fail |
 | A step with nothing to mount is refused | Nothing is guessed |
 | A runner VM's two `mounts` — one by UUID, one a subvolume by label — are units from `/dev/disk/by-uuid/…` with no type, and from `/dev/disk/by-label/…` as `btrfs` with `subvol=`, `nodev,nosuid`, enabled, their devices waited for ten seconds; `btrfs-progs` is not installed for them | Q-114: on any target, with nothing installed |
 
@@ -119,6 +148,20 @@ among it: `atomos-init` keeps it on the ESP whatever the pools, and claims it
 ([its machine ID](../boot/atomos-init.md#the-machines-id), Q-149). There is no
 unit that records a first boot.
 
+**Its health's claims**, per pool: `storage:scrubbed_monthly/<pool>` and
+`storage:errors_watched/<pool>`, each timer active, broken by stopping it;
+`storage:scrubs/<pool>`, a scrub started and run to its end under its
+confinement, broken by a drop-in that makes it fail; and
+`storage:device_errors/<pool>`, the counters' check started and passing,
+which only a failing device breaks. The timer writer's tests hold a timer to
+its calendar, its spread, `Persistent=yes` and its link, and refuse a part
+that is not one line or holds a `%`; an **oracle**,
+`systemd_verifies_a_timer_and_the_oneshot_it_starts`, has
+`systemd-analyze verify` read one with its service. The acceptance test of a
+virtual machine's disk asks all four of its pool; the gateway's, whose pool
+the installer makes, excuses the scrub and the check failing as each mount
+does, started where a claim asks whether they run.
+
 **Derived claims** — `storage:exists`, `disks`, `integrity`, `encrypted` per
 pool and `storage:mounted`, `subvol` per mount — are described with
 [the schema](../schema/README.md#storage-says-how-many-disks-never-which) and
@@ -141,6 +184,11 @@ boot Q-061 decided against, and the list falls away the day the installer makes
 a pool.
 
 ## Pitfalls
+
+**A scrub warns that it could not reset its throughput limit**: btrfs-progs
+writes the device's limit under `/sys` before it starts, which the baseline
+holds read-only; no limit was set, and the scrub runs at the pace the idle
+class gives it.
 
 **Every installation built today reports its mounts failed at boot.** Nothing
 makes a pool before the installer exists; the failure is the machine saying so,

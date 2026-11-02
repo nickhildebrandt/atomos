@@ -13,7 +13,7 @@ use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::{Rootfs, Sources};
 use atomos_modules::systemd::{
     self, Bounded, Capability, Changed, Conditions, Device, Directories, Exception, Kind, Limits,
-    Mount, Network, Restart, Runtime, Service, Session, User,
+    Mount, Network, Restart, Runtime, Service, Session, Timer, User,
 };
 
 /// The directives of a rendered unit, by name, with the last value winning —
@@ -2351,4 +2351,136 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
         String::from_utf8_lossy(&verified.stderr)
     );
     let _ = std::fs::remove_dir_all(&at);
+}
+
+// --- a timer -------------------------------------------------------------
+
+/// A timer for the oneshot `thing`, monthly.
+fn monthly() -> Timer<'static> {
+    Timer {
+        service: "thing",
+        description: "Do the thing every month",
+        calendar: "monthly",
+        spread: "1d",
+    }
+}
+
+#[test]
+fn a_timer_starts_its_service_on_the_calendar_spread_and_persistent() {
+    let mut rootfs = Rootfs::new();
+    systemd::timer(&mut rootfs, &monthly()).expect("a writable tree");
+    let timer = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/thing.timer")
+            .expect("the timer is written")
+            .to_vec(),
+    )
+    .expect("text");
+    let said = directives(&timer);
+    for (directive, value) in [
+        ("Description", "Do the thing every month"),
+        ("OnCalendar", "monthly"),
+        ("RandomizedDelaySec", "1d"),
+        // A start missed while the machine was off is made up as it boots,
+        // where systemd's record of the last one outlives a boot (Q-293).
+        ("Persistent", "yes"),
+        ("Unit", "thing.service"),
+        ("WantedBy", "timers.target"),
+    ] {
+        assert_eq!(
+            said.get(directive).map(String::as_str),
+            Some(value),
+            "{timer}"
+        );
+    }
+    assert_eq!(
+        rootfs
+            .entry("/etc/systemd/system/timers.target.wants/thing.timer")
+            .map(|entry| &entry.content),
+        Some(&Content::Symlink("../thing.timer".to_owned())),
+        "enabled, by a link relative to it"
+    );
+}
+
+#[test]
+fn a_timer_that_cannot_be_said_as_it_is_is_refused_with_nothing_written() {
+    for timer in [
+        Timer {
+            calendar: "",
+            ..monthly()
+        },
+        Timer {
+            calendar: "monthly\nOnBootSec=1",
+            ..monthly()
+        },
+        Timer {
+            description: "Do 100% of the thing",
+            ..monthly()
+        },
+        Timer {
+            spread: " ",
+            ..monthly()
+        },
+        Timer {
+            service: "",
+            ..monthly()
+        },
+    ] {
+        let mut rootfs = Rootfs::new();
+        let Err(error) = systemd::timer(&mut rootfs, &timer) else {
+            panic!("{timer:?} should be refused");
+        };
+        assert!(error.to_string().contains("timer"), "{error}");
+        assert!(rootfs.entries().is_empty(), "nothing written for {timer:?}");
+    }
+}
+
+#[test]
+fn a_timer_that_cannot_be_written_says_which_one() {
+    // The same tree a unit cannot be written into: `/etc/systemd` a link,
+    // refused rather than followed.
+    let mut blocked = Rootfs::new();
+    blocked
+        .link("/etc/systemd", "../run/systemd")
+        .expect("a link");
+    let error = systemd::timer(&mut blocked, &monthly()).expect_err("nothing can be written");
+    assert!(error.to_string().contains("thing.timer"), "{error}");
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
+    // The timer, and the service it names beside it: `systemd-analyze
+    // verify` reads the calendar and the time span, and asks that the unit
+    // it starts is there and what that runs exists.
+    let directory = std::env::temp_dir().join(format!("atomos-timer-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory for the units");
+    let mut rootfs = Rootfs::new();
+    let mut service = Service::new("thing", "Do the thing").running(&["/usr/bin/true"]);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    systemd::install(&mut rootfs, &service).expect("a writable tree");
+    systemd::timer(&mut rootfs, &monthly()).expect("a writable tree");
+    for name in ["thing.service", "thing.timer"] {
+        let unit = rootfs
+            .read(&format!("/etc/systemd/system/{name}"))
+            .expect("written");
+        std::fs::write(directory.join(name), unit).expect("the unit is written");
+    }
+    let out = std::process::Command::new("systemd-analyze")
+        .args(["verify", "--man=no"])
+        .arg(directory.join("thing.timer"))
+        .arg(directory.join("thing.service"))
+        .output()
+        .expect("systemd-analyze runs");
+    let _ = std::fs::remove_dir_all(&directory);
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        out.status.success() && said.trim().is_empty(),
+        "systemd-analyze verify:\n{said}"
+    );
 }

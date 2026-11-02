@@ -851,6 +851,14 @@ const NOT_MOUNTED_YET: &[(&str, &str)] = &[
         "systemd-journal-flush.service",
         "it moves the journal onto that mount, and waits for it",
     ),
+    (
+        "atomos-scrub-system.service",
+        "it scrubs that pool, started where a claim asks whether it runs",
+    ),
+    (
+        "atomos-device-errors-system.service",
+        "it checks that pool's devices, started where a claim asks the same",
+    ),
 ];
 
 /// What the daemon said, whichever way its lines reached the console.
@@ -961,6 +969,24 @@ fn filesystem(at: &Path, name: &str, command: &[&str]) -> PathBuf {
     file
 }
 
+/// What the virtual machine booted from its disk must answer, not only not
+/// fail: its two filesystems somebody else made, its pool looked after (V5)
+/// -- scrubbed under its confinement, its devices' error counters nought --
+/// and its kiosk.
+const ANSWERED_ON_ITS_DISK: [&str; 11] = [
+    "mounts:filesystem/srv/cache",
+    "mounts:filesystem/var/lib/builds",
+    "mounts:subvolume/var/lib/builds",
+    "mounts:confined/srv/cache",
+    "storage:scrubbed_monthly/data",
+    "storage:scrubs/data",
+    "storage:errors_watched/data",
+    "storage:device_errors/data",
+    "kiosk:shows",
+    "kiosk:display",
+    "kiosk:hardened",
+];
+
 #[test]
 fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // The vm target end to end (Q-070, Q-071): the configuration becomes one
@@ -1051,15 +1077,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
         tail(&said)
     );
     // Asked, and answered: not only claims that did not fail.
-    for claim in [
-        "mounts:filesystem/srv/cache",
-        "mounts:filesystem/var/lib/builds",
-        "mounts:subvolume/var/lib/builds",
-        "mounts:confined/srv/cache",
-        "kiosk:shows",
-        "kiosk:display",
-        "kiosk:hardened",
-    ] {
+    for claim in ANSWERED_ON_ITS_DISK {
         assert!(
             reported(&said)
                 .iter()

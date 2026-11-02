@@ -143,6 +143,57 @@ fn every_subvolume_is_mounted_by_a_unit_of_its_own_from_the_pool_s_label() {
 }
 
 #[test]
+fn every_pool_is_scrubbed_monthly_and_its_error_counters_checked_daily() {
+    // V5: on the pool's first mount -- the one its claims ask about too --
+    // each a oneshot under the baseline, started by a timer of its own.
+    let image = build(INSTALLED, &Recording::default());
+    let scrub = text(&image, "/etc/systemd/system/atomos-scrub-system.service");
+    for line in [
+        "ExecStart=/usr/bin/btrfs scrub start -B -c 3 /var/lib/postgresql\n",
+        "Type=oneshot\n",
+        "Restart=no\n",
+        "DynamicUser=yes\n",
+        "RequiresMountsFor=/var/lib/postgresql\n",
+        // What a scrub that repairs writes, and what the kernel asks of one.
+        "ReadWritePaths=/var/lib/postgresql\n",
+        "CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN\n",
+        "RestrictAddressFamilies=AF_UNIX\n",
+        "ProtectSystem=strict\n",
+    ] {
+        assert!(scrub.contains(line), "{line:?} in:\n{scrub}");
+    }
+    let errors = text(
+        &image,
+        "/etc/systemd/system/atomos-device-errors-system.service",
+    );
+    for line in [
+        "ExecStart=/usr/bin/btrfs device stats --check /var/lib/postgresql\n",
+        "Type=oneshot\n",
+        // It reads, and nothing more: a device's information is the
+        // kernel's to give an administrator alone.
+        "CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN\n",
+        "RestrictAddressFamilies=none\n",
+    ] {
+        assert!(errors.contains(line), "{line:?} in:\n{errors}");
+    }
+    assert!(!errors.contains("ReadWritePaths="), "{errors}");
+    for (timer, calendar) in [
+        ("atomos-scrub-system.timer", "OnCalendar=monthly\n"),
+        ("atomos-device-errors-system.timer", "OnCalendar=daily\n"),
+    ] {
+        let unit = text(&image, &format!("/etc/systemd/system/{timer}"));
+        assert!(unit.contains(calendar), "{unit}");
+        assert!(unit.contains("Persistent=yes\n"), "{unit}");
+        assert!(
+            image
+                .entry(&format!("/etc/systemd/system/timers.target.wants/{timer}"))
+                .is_some(),
+            "{timer} is enabled"
+        );
+    }
+}
+
+#[test]
 fn a_virtual_machine_s_pool_is_mounted_as_an_installation_s_is() {
     // Q-114, Q-118: the build makes it on the disk's partition, labelled with
     // its name, and it is found and mounted by that like any pool.
@@ -168,6 +219,13 @@ fn a_machine_without_pools_mounts_nothing() {
             .extension()
             .is_some_and(|e| e == "mount")),
         "no mount unit at all"
+    );
+    assert!(
+        !image
+            .entries()
+            .keys()
+            .any(|path| path.contains("atomos-scrub") || path.contains("atomos-device-errors")),
+        "and no pool to look after"
     );
 }
 

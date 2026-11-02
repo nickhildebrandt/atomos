@@ -1193,3 +1193,37 @@ c. **Fetched over the network** at install time: no medium carries them; a
 **My recommendation: a.** "One file a machine boots" holds for what the
 firmware boots -- the live system -- and a medium is a disk anyway; what it
 carries costs nothing until it is chosen.
+
+## Q-293 — Where a timer's record of its last start outlives a boot
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-11-02 |
+| **Area** | V5, [health and long operation](planning/health.md)'s step 1, [`storage`](modules/storage.md) |
+| **Status** | open — the timers are written persistent, which holds under every answer |
+
+Every pool is scrubbed once a month, and its error counters are checked
+every day, each by a timer written `Persistent=yes`: a start missed while the
+machine was off is made up as it boots. systemd keeps what that needs, the
+time of each timer's last start, in `/var/lib/systemd/timers/` -- and on
+atomos nothing under `/var` outlives a boot but what is mounted from a pool.
+With no record a timer waits for its date, as one that is not persistent
+does: a machine that is off, or rebooting for an update, at the month's turn
+and through the day the scrub is spread over, is scrubbed a month later, and
+one that reboots at every month's turn is never scrubbed.
+
+a. **A subvolume of atomos's own on the first pool, `atomos-timers`, mounted
+   at `/var/lib/systemd/timers`**, made where the pool is made, as the
+   journal's is: every persistent timer makes up what it missed, and a
+   machine without pools starts its timers on the calendar alone, as it does
+   today.
+b. **The scrub's own record on the pool**: a file in a subvolume, read at
+   boot by a service that starts a scrub where a month has passed since the
+   one it names. For the scrub alone, and a second way to say what systemd
+   says already.
+c. **The calendar alone**: a machine is up at most months' turns, and a
+   scrub a month late is rare and costs nothing at once.
+
+**My recommendation: a.** One subvolume, mounted as the journal's is, and
+`Persistent=` then means what it says for every timer on the machine; the
+timers are written persistent now, which is c until it is answered.

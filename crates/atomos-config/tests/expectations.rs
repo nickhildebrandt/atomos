@@ -1625,6 +1625,75 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
 }
 
 #[test]
+fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
+    // V5: the scrub's timer and the error counters' timer active, broken by
+    // stopping them; a scrub run to its end, broken by a drop-in that makes
+    // it fail; and the counters' check passing, which only a failing device
+    // breaks.
+    let expectations = derive(&config(indoc! {"
+        name: gw
+        storage:
+          pools:
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: srv
+                  mount: /srv
+    "}));
+    for (id, argv_of) in [
+        (
+            "storage:scrubbed_monthly/data",
+            [
+                "systemctl",
+                "is-active",
+                "--quiet",
+                "atomos-scrub-data.timer",
+            ]
+            .as_slice(),
+        ),
+        (
+            "storage:scrubs/data",
+            ["systemctl", "start", "atomos-scrub-data.service"].as_slice(),
+        ),
+        (
+            "storage:errors_watched/data",
+            [
+                "systemctl",
+                "is-active",
+                "--quiet",
+                "atomos-device-errors-data.timer",
+            ]
+            .as_slice(),
+        ),
+        (
+            "storage:device_errors/data",
+            ["systemctl", "start", "atomos-device-errors-data.service"].as_slice(),
+        ),
+    ] {
+        assert_eq!(
+            inside(&check_of(&expectations, id)),
+            &Check::CommandSucceeds {
+                argv: argv(argv_of)
+            },
+            "{id}"
+        );
+        let claim = expectations.iter().find(|e| e.id == id).expect("claimed");
+        assert_eq!(claim.origin.field, "storage.pools.name", "{id}");
+        match (id, &claim.breaker) {
+            ("storage:device_errors/data", Breaker::Unbreakable(_)) => {}
+            ("storage:scrubs/data", Breaker::Commands { breaks, .. }) => {
+                assert!(breaks.contains("ExecStart=/bin/false"), "{breaks}");
+            }
+            (_, Breaker::Commands { breaks, mends }) => {
+                assert!(breaks.starts_with("systemctl stop "), "{breaks}");
+                assert!(mends.contains("systemctl start "), "{mends}");
+            }
+            (_, breaker) => panic!("{id}: {breaker:?}"),
+        }
+    }
+}
+
+#[test]
 fn encryption_is_claimed_in_both_directions() {
     // Each device carrying the label asked about itself, as a yes or no, and
     // no device at all a failure: with nothing named, `lsblk` lists every

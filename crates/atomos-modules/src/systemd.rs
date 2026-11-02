@@ -2020,6 +2020,80 @@ pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
     Ok(())
 }
 
+/// A timer that starts a service of atomos's own now and then: a `.timer`
+/// unit beside the service's, enabled for `timers.target`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Timer<'a> {
+    /// The service it starts, without `.service`; the timer has its name.
+    pub service: &'a str,
+    /// What it is for, one line.
+    pub description: &'a str,
+    /// When, as `OnCalendar=` says it: `monthly`, `daily`.
+    pub calendar: &'a str,
+    /// How far each start is put off at random, as systemd says a time span:
+    /// so that a fleet started at once does not do it at once.
+    pub spread: &'a str,
+}
+
+/// Write a timer for a service, and enable it for `timers.target`.
+///
+/// Persistent, so that a start missed while the machine was off is made up
+/// as it boots -- where systemd's record of the last one outlives a boot,
+/// which on atomos it does not yet (Q-293); with no record, a timer waits
+/// for its date.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a part that is not one line, or nothing;
+/// [`Error::Tree`], naming the unit.
+pub fn timer(rootfs: &mut Rootfs, timer: &Timer<'_>) -> Result<(), Error> {
+    if let Some(part) = [
+        timer.service,
+        timer.description,
+        timer.calendar,
+        timer.spread,
+    ]
+    .into_iter()
+    .find(|part| part.trim().is_empty() || part.contains(char::is_control) || part.contains('%'))
+    {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the timer of {}: {part:?} is not one line a unit says as it is",
+                timer.service
+            ),
+        });
+    }
+    let name = format!("{}.timer", timer.service);
+    systemfile::install(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{name}"),
+            contents: format!(
+                "[Unit]\n\
+                 Description={}\n\
+                 \n\
+                 [Timer]\n\
+                 OnCalendar={}\n\
+                 RandomizedDelaySec={}\n\
+                 Persistent=yes\n\
+                 Unit={}.service\n\
+                 \n\
+                 [Install]\n\
+                 WantedBy=timers.target\n",
+                timer.description, timer.calendar, timer.spread, timer.service
+            ),
+            because: format!("when {} runs", timer.service),
+        },
+    )?;
+    rootfs
+        .link(
+            &format!("{DIRECTORY}/timers.target.wants/{name}"),
+            &format!("../{name}"),
+        )
+        .map_err(|source| Error::tree(ID, format!("enabling {name}"), source))
+}
+
 /// The module, for the registry.
 ///
 /// Contributes no steps of its own for the same reason `system-file` does not:

@@ -35,7 +35,13 @@
 //! the pool is made -- mounted here with the pool's others, and `noexec` as
 //! well, since nothing in the journal is run.
 //!
+//! **And its health** (V5, [health]): every pool is scrubbed once a month and
+//! its devices' error counters are checked every day, each by a service of
+//! atomos's own under the baseline, on the pool's first mount, started by a
+//! timer -- and what either finds is in the journal, a unit that failed.
+//!
 //! [Q-114]: ../../../docs/QUESTIONS.md
+//! [health]: ../../../docs/planning/health.md
 
 use atomos_config::Config;
 use atomos_config::schema::{Target, at, journal};
@@ -64,6 +70,13 @@ const SITES: &str = "sites";
 
 /// The step's input that names the pool PostgreSQL keeps its data on.
 const POSTGRES: &str = "postgres";
+
+/// The input a pool's health is looked after under: `health:<pool>`, saying
+/// the pool's first mount, which the claims ask about the pool too.
+const HEALTH: &str = "health:";
+
+/// What looks at a pool.
+const BTRFS: &str = "/usr/bin/btrfs";
 
 /// The module.
 #[derive(Debug)]
@@ -144,6 +157,11 @@ fn pools(config: &Config) -> Option<Step> {
     }
     if let Some(pool) = postgres {
         step = step.with(POSTGRES, pool.name.value.clone());
+    }
+    for pool in &storage.pools {
+        if let Some(first) = mounted.iter().find(|one| std::ptr::eq(one.pool, pool)) {
+            step = step.with(format!("{HEALTH}{}", pool.name.value), first.path.clone());
+        }
     }
     Some(step)
 }
@@ -292,6 +310,11 @@ fn mount_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             },
         )?;
     }
+    for (key, path) in &step.inputs {
+        if let Some(pool) = key.strip_prefix(HEALTH) {
+            looked_after(build.image, pool, path)?;
+        }
+    }
     if let Some(pool) = step.inputs.get(POSTGRES) {
         use atomos_config::schema::postgres;
         systemd::mount(
@@ -311,4 +334,61 @@ fn mount_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         )?;
     }
     Ok(())
+}
+
+/// A pool's health: a scrub every month and its devices' error counters every
+/// day, each a service of atomos's own on the pool's first mount, `path`, and
+/// a timer that starts it.
+///
+/// Both run as a user of the moment, with no network but the local socket a
+/// scrub tells its progress over. Both hold what the kernel asks of either,
+/// `CAP_SYS_ADMIN` -- a device's information is not given without it -- and
+/// override permissions, to open a mount point a service keeps as its own. A
+/// scrub may write the pool where it is mounted, which one that repairs
+/// needs; the check reads alone. The scrub runs in the idle I/O class, and
+/// yields to everything else.
+fn looked_after(image: &mut atomos_modulekit::Rootfs, pool: &str, path: &str) -> Result<(), Error> {
+    use systemd::{Capability, Kind, Network, Restart, Service, Timer};
+
+    let scrub = format!("atomos-scrub-{pool}");
+    let mut service = Service::new(&scrub, format!("Scrub the pool {pool}"))
+        .running(&[BTRFS, "scrub", "start", "-B", "-c", "3", path])
+        .reaching(Network::Unix);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.capabilities = vec![Capability::Administer, Capability::OverridePermissions];
+    service.writable = vec![path.to_owned()];
+    service.directories.state = vec!["btrfs".to_owned()];
+    service.mounts = vec![path.to_owned()];
+    systemd::install(image, &service)?;
+    systemd::timer(
+        image,
+        &Timer {
+            service: &scrub,
+            description: &format!("Scrub the pool {pool} every month"),
+            calendar: "monthly",
+            spread: "1d",
+        },
+    )?;
+
+    let errors = format!("atomos-device-errors-{pool}");
+    let mut service = Service::new(
+        &errors,
+        format!("Check the error counters of the pool {pool}'s devices"),
+    )
+    .running(&[BTRFS, "device", "stats", "--check", path]);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.capabilities = vec![Capability::Administer, Capability::OverridePermissions];
+    service.mounts = vec![path.to_owned()];
+    systemd::install(image, &service)?;
+    systemd::timer(
+        image,
+        &Timer {
+            service: &errors,
+            description: &format!("Check the pool {pool}'s error counters every day"),
+            calendar: "daily",
+            spread: "1h",
+        },
+    )
 }

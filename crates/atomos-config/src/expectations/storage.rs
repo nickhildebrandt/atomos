@@ -12,7 +12,10 @@
 //! devices are LUKS; not declaring it produces the claim that they are not, so
 //! that "we thought this pool was encrypted" is a question a test can answer.
 
-use super::{Breaker, Check, Expectation, Level, Origin, answers, covered, quoted};
+use super::{
+    Breaker, Check, Expectation, Level, Origin, Section, answers, covered, dropped_in, quoted,
+    started,
+};
 use crate::schema::{Config, Mounted, Pool};
 
 /// Why a pool's label is not broken: what is mounted from its disks is
@@ -20,7 +23,11 @@ use crate::schema::{Config, Mounted, Pool};
 const LABELLED: &str = "the label the pool's disks carry, which what is mounted from them is \
                         mounted by: changed to break the claim, systemd would unmount it";
 
-/// Four claims per pool, plus two per subvolume -- each where it is mounted,
+/// Why a pool's error counters are not broken.
+const COUNTED: &str = "the kernel's count of the errors each of the pool's devices met, which \
+                       nothing short of a failing device raises";
+
+/// Four claims per pool and four of its health, plus two per subvolume -- each where it is mounted,
 /// by its own `mount` or by the service that keeps its state on it.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(storage) = &config.storage else {
@@ -31,6 +38,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     for pool in &storage.pools {
         let first = mounted.iter().find(|one| std::ptr::eq(one.pool, pool));
         out.extend(pool_claims(pool, first.map(|one| one.path.as_str())));
+        if first.is_some() {
+            out.extend(health_claims(pool));
+        }
     }
     out.extend(mounted.iter().flat_map(subvolume_claims));
     out
@@ -155,6 +165,69 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
     });
 
     out
+}
+
+/// A pool looked after (V5): its scrub's timer and its error counters'
+/// running, and each run once, under its own confinement, to its end -- the
+/// scrub over the whole pool, the check finding every counter nought.
+fn health_claims(pool: &Pool) -> Vec<Expectation> {
+    let name = &pool.name.value;
+    let origin = Origin::declared("storage.pools.name", pool.name.defined.line());
+    let unit = |what: &str, suffix: &str| quoted(&format!("atomos-{what}-{name}.{suffix}"));
+    let active = |what: &str| Check::CommandSucceeds {
+        argv: vec![
+            "systemctl".to_owned(),
+            "is-active".to_owned(),
+            "--quiet".to_owned(),
+            format!("atomos-{what}-{name}.timer"),
+        ],
+    };
+    let runs = |what: &str| Check::CommandSucceeds {
+        argv: vec![
+            "systemctl".to_owned(),
+            "start".to_owned(),
+            format!("atomos-{what}-{name}.service"),
+        ],
+    };
+    let stopped = |what: &str| Breaker::Commands {
+        breaks: format!("systemctl stop {}", unit(what, "timer")),
+        mends: started(&unit(what, "timer")),
+    };
+    vec![
+        Expectation {
+            breaker: stopped("scrub"),
+            id: format!("storage:scrubbed_monthly/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: active("scrub"),
+        },
+        Expectation {
+            // A scrub that cannot run, as one its confinement stopped would.
+            breaker: dropped_in(
+                &format!("atomos-scrub-{name}.service"),
+                Section::Service,
+                "ExecStart=\nExecStart=/bin/false",
+            ),
+            id: format!("storage:scrubs/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: runs("scrub"),
+        },
+        Expectation {
+            breaker: stopped("device-errors"),
+            id: format!("storage:errors_watched/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: active("device-errors"),
+        },
+        Expectation {
+            breaker: Breaker::Unbreakable(COUNTED),
+            id: format!("storage:device_errors/{name}"),
+            level: Level::Three,
+            origin,
+            check: runs("device-errors"),
+        },
+    ]
 }
 
 fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
