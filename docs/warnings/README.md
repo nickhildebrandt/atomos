@@ -88,6 +88,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`unbuilt-storage-pools`](unbuilt-storage-pools.md) | not built yet | An installation's pools are not made yet | yes |
 | [`unbuilt-network-ports`](unbuilt-network-ports.md) | not built yet | A network without a port does not come up | yes |
 | [`unbuilt-vault-at-boot`](unbuilt-vault-at-boot.md) | not built yet | The vault is not opened at boot | yes |
+| [`unbuilt-backup`](unbuilt-backup.md) | not built yet | The machine is not backed up yet | yes |
 | [`unbuilt-ssh-host-key`](unbuilt-ssh-host-key.md) | not built yet | The SSH host key is not kept from one boot to the next | yes |
 | [`debian-support-ending`](debian-support-ending.md) | the build | The Debian this atomos builds on nears the end of its security support | no |
 | [`no-rescue-shell`](no-rescue-shell.md) | the build | The initramfs carries no rescue shell | no |

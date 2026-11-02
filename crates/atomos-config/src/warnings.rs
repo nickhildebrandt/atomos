@@ -221,6 +221,9 @@ entries! {
     /// A vault opened at boot by a TPM, which only the installer seals.
     UNBUILT_VAULT_AT_BOOT = "unbuilt-vault-at-boot", Unbuilt, true, false,
         "The vault is not opened at boot";
+    /// A backup, which nothing runs yet (V6).
+    UNBUILT_BACKUP = "unbuilt-backup", Unbuilt, true, false,
+        "The machine is not backed up yet";
     /// The SSH host key kept in the vault, which is not opened at boot.
     UNBUILT_SSH_HOST_KEY = "unbuilt-ssh-host-key", Unbuilt, true, false,
         "The SSH host key is not kept from one boot to the next";

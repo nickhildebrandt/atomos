@@ -680,6 +680,10 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "the sizes of a virtual machine's pools, given where a pool is",
     ),
     ("acknowledge", "said beside each level that warns"),
+    (
+        "backup",
+        "checked and not run yet: varied once the snapshot and the run are built (V6)",
+    ),
     ("outputs", "what a target writes by default"),
     ("domain", "brought by the sites' factor"),
     ("users", "brought by the users' and the kiosk's factors"),

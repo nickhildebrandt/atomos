@@ -68,6 +68,10 @@ pub struct Project {
     /// 15, Q-274).
     #[serde(default)]
     pub links: Vec<Link>,
+    /// Where the project's machines back up, each named once (round 15,
+    /// Q-297).
+    #[serde(default)]
+    pub backups: Vec<crate::schema::backup::Destination>,
 }
 
 /// A place machines are at.
@@ -257,6 +261,7 @@ impl Project {
         self.check_networks(path)?;
         self.check_machines(path)?;
         self.check_links(path)?;
+        crate::schema::backup::validate_targets(path, &self.backups)?;
         self.check_tests(path)
     }
 
@@ -774,6 +779,7 @@ pub fn assemble(
         ssh: machine.ssh,
         wireguard,
         dyndns: machine.dyndns,
+        backup: machine.backup.map(|backup| backed_up(project, backup)),
         postgres: machine.postgres,
         vault: machine.vault,
         storage: machine.storage,
@@ -813,6 +819,21 @@ pub fn assemble(
     }
     config.from_the_project = owned;
     Ok(config)
+}
+
+/// A machine's backup, with the target its `to` names in the project, if one
+/// does: an address is the machine's own, and a name nothing declares is
+/// refused by the backup's own check.
+fn backed_up(
+    project: &Project,
+    mut backup: crate::schema::backup::Backup,
+) -> crate::schema::backup::Backup {
+    backup.target = project
+        .backups
+        .iter()
+        .find(|target| target.name.value == backup.to.value)
+        .cloned();
+    backup
 }
 
 /// What of a machine's the project file says beyond its fields: a link's

@@ -11,6 +11,7 @@
 pub mod acknowledge;
 pub mod acme;
 mod apps;
+pub mod backup;
 pub mod bonds;
 pub mod containers;
 mod delivery;
@@ -193,6 +194,11 @@ pub struct Config<N = Network> {
     /// (Q-135). Absent means it is kept by nobody here.
     #[serde(default)]
     pub dyndns: Option<dyndns::Dyndns>,
+
+    /// Where the machine's pools are backed up, and how often (round 15, V6).
+    /// Absent means nowhere.
+    #[serde(default)]
+    pub backup: Option<backup::Backup>,
 
     /// The machine's PostgreSQL and its databases (Q-141, Q-257). Absent
     /// means none.
@@ -641,6 +647,9 @@ impl Config {
         if let Some(dyndns) = &self.dyndns {
             dyndns::validate(path, dyndns)?;
         }
+        if let Some(backup) = &self.backup {
+            backup::validate(path, backup)?;
+        }
         if let Some(kiosk) = &self.kiosk {
             kiosk::validate(path, &kiosk.value)?;
         }
@@ -871,6 +880,33 @@ pub struct Reference<'a> {
 }
 
 impl Config {
+    /// The secrets the program that keeps the domain and the backup are
+    /// given: their vault references, each with the field it is written in.
+    fn secrets_of_dyndns_and_backup(&self) -> Vec<Reference<'_>> {
+        let dyndns = self.dyndns.iter().flat_map(|dyndns| {
+            [
+                ("dyndns.password", dyndns.password.as_ref()),
+                ("dyndns.key", dyndns.key.as_ref()),
+            ]
+        });
+        let backup = self.backup.iter().flat_map(|backup| {
+            [
+                ("backup.key", Some(&backup.key)),
+                ("backup.repository", Some(&backup.repository)),
+            ]
+        });
+        dyndns
+            .chain(backup)
+            .filter_map(|(field, reference)| {
+                reference.map(|reference| Reference {
+                    field,
+                    at: at(reference),
+                    entry: reference.value.entry().into(),
+                })
+            })
+            .collect()
+    }
+
     /// Every secret this configuration names, in the order it names them.
     ///
     /// Collected here rather than by each caller walking the schema, because
@@ -896,20 +932,7 @@ impl Config {
                 });
             }
         }
-        if let Some(dyndns) = &self.dyndns {
-            for (field, reference) in [
-                ("dyndns.password", &dyndns.password),
-                ("dyndns.key", &dyndns.key),
-            ] {
-                if let Some(reference) = reference {
-                    out.push(Reference {
-                        field,
-                        at: at(reference),
-                        entry: reference.value.entry().into(),
-                    });
-                }
-            }
-        }
+        out.extend(self.secrets_of_dyndns_and_backup());
         // Each access's server key, which `atomos vault wireguard` puts in
         // the vault under its network's name (Q-132 3a).
         for access in &self.wireguard {

@@ -71,6 +71,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     mount_points_do_not_hide_the_system(path, config)?;
     pools_are_mounted_somewhere(path, config)?;
     the_journal_is_sized_where_it_is_kept(path, config)?;
+    a_backup_has_a_pool_to_back_up(path, config)?;
     mounts::validate(path, config)?;
 
     files_do_not_overwrite_each_other(path, config)?;
@@ -1146,6 +1147,35 @@ fn the_journal_is_sized_where_it_is_kept(path: &str, config: &Config) -> Result<
         remedy: "without a pool the journal is kept in memory for the boot, at most 64 MiB, \
                  which is not a field: memory is the machine's. Take `size` out, or give the \
                  machine a pool in `storage`"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A backup of a machine with no pool: what a backup backs up is the pools'
+/// subvolumes (round 15, V6), and a machine without one keeps nothing from
+/// one boot to the next to back up.
+fn a_backup_has_a_pool_to_back_up(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let Some(backup) = &config.backup else {
+        return Ok(());
+    };
+    if config
+        .storage
+        .as_ref()
+        .is_some_and(|storage| !storage.pools.is_empty())
+    {
+        return Ok(());
+    }
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: "a backup of a machine with no pool".to_owned(),
+        primary: Anchor {
+            location: location(&backup.to),
+            field: "backup.to".to_owned(),
+            note: "backs the machine's pools up".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: "a machine without a pool keeps nothing from one boot to the next, and has                  nothing to back up. Take `backup` out, or give the machine a pool in `storage`"
             .to_owned(),
     }
     .at())

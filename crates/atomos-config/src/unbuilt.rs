@@ -117,5 +117,15 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
                       the machine makes a new host key at every boot",
         });
     }
+    // A backup is written down, and nothing runs it yet (V6, the backup
+    // phase).
+    if config.backup.is_some() {
+        out.push(Unbuilt {
+            entry: &warnings::UNBUILT_BACKUP,
+            about: "backup",
+            instead: "the target and the keys are checked and nothing is backed up: the \
+                      snapshot and the run are the backup phase's next step",
+        });
+    }
     out
 }

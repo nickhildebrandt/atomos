@@ -16,6 +16,7 @@
 
 mod apps;
 mod asks;
+mod backup;
 mod base;
 mod bus;
 mod containers;
@@ -1197,6 +1198,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(vault::derive(config));
     out.extend(dyndns::derive(config));
     out.extend(storage::derive(config));
+    out.extend(backup::derive(config));
     out.extend(machine_id(config));
     out.extend(mounts::derive(config));
     out.extend(journal::derive(config));
