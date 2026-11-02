@@ -1120,3 +1120,76 @@ c. **atomos's writer, of several devices**: a filesystem of *n* disks written
 runs nothing -- and the machine does to its pool what btrfs is built to do
 to a filesystem it runs; the mirror is a claim the test holds it to. c is
 where this can go later without changing a disk's layout.
+
+---
+
+## Q-291 — Where an installed machine keeps the binding its installer wrote
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-11-02 |
+| **Area** | Q-052, Q-130, V4, [the installer](planning/the-installer.md), [the live image](planning/the-live-image.md), `atomos install`, `atomos-init` |
+| **Status** | open — `atomos install` builds the image bound, as a network-booted machine's is, meanwhile |
+
+Q-052: the installer writes a machine's binding -- each network's socket, as
+a `.link` file and a keyfile of its own beside the image's -- once, and no
+unit regenerates anything at each boot. An installed machine's root is the
+UKI's, read-only, and its writable layer is memory: nothing written there
+outlives a boot. `atomos install` sidesteps this today the way a
+network-booted machine does -- the image built with the settings, the
+binding in the image -- which needs the configuration and a build where it
+installs. The live image (its plan's step 2) carries images built before any
+machine's settings exist, and installs one onto a machine it then binds:
+somewhere, once, the binding has to be written where the machine finds it
+at every boot.
+
+a. **On the ESP, beside the machine's ID**: the installer writes the `.link`
+   files and the keyfile under `EFI/atomos/`, and `atomos-init` copies them
+   into the new root before systemd starts, as it writes the machine's ID
+   from the ESP into `/etc/machine-id` (Q-130). Written once, by the
+   installer; read at each boot, not regenerated -- the same files every
+   time. An image built from a configuration and one carried on a live
+   medium are installed the same way, the image unbound.
+b. **Baked into the image**, as now: the live medium builds the machine's
+   image where it installs it -- it would carry configurations and a build,
+   and need the archive -- or carries one image a machine.
+c. **On the first pool**, a subvolume of the bindings mounted before the
+   network comes up: a network a pool waits for (an encrypted pool opened
+   over it, Q-131) would then wait for itself.
+
+**My recommendation: a.** It is Q-130's answer for the one other thing a
+machine keeps of its own before systemd starts, it keeps one image for every
+machine of a class or a fleet, and it makes the live medium's images and a
+configuration's the same to install. `atomos install` then writes the
+binding and no longer builds the image bound.
+
+---
+
+## Q-292 — Where the live medium carries the images it installs
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-11-02 |
+| **Area** | V4, [the live image](planning/the-live-image.md)'s step 2, [the UKI](output/uki.md), [Q-289](#q-289--the-memory-a-machine-needs-to-boot-its-image) |
+| **Status** | open — nothing built |
+
+The live image boots a machine into the installer and carries finished
+images for it to install, each with what it is. A UKI of today is some
+250 MB, and the firmware loads a UKI whole into memory, beside the initrd
+its stub copies out of it (Q-289): a live image carrying three would ask a
+machine for gigabytes before it shows a menu.
+
+a. **A partition beside the ESP**: the live medium is a disk -- written with
+   `atomos write-image`, as every medium is -- its ESP the live system's own
+   UKI, and a partition of its own holding the images and what each is, which
+   the live system reads when the operator chooses one. The live system
+   stays one file the firmware boots; what it carries is not loaded until it
+   is installed.
+b. **A section of the live UKI**: the medium one file, every image loaded
+   with it whether it is installed or not.
+c. **Fetched over the network** at install time: no medium carries them; a
+   machine with no network is not installed.
+
+**My recommendation: a.** "One file a machine boots" holds for what the
+firmware boots -- the live system -- and a medium is a disk anyway; what it
+carries costs nothing until it is chosen.
