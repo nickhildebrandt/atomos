@@ -17,8 +17,11 @@
 //! - **A key, never a password**, to reach the target, and the repository's
 //!   own key, both from the vault, given to the unit by the keyring as it
 //!   starts (decision 0033) -- written nowhere on the machine.
-//! - **One repository per machine** under the target's directory: what one
-//!   machine's key can reach is its own.
+//! - **One repository per machine** under the target's directory, each
+//!   encrypted with its own key. What else the machine's account may reach
+//!   on an SFTP target is the target's to confine -- a chroot, or `restrict`
+//!   in its `authorized_keys` -- and not atomos's to promise; the atomos
+//!   target confines each machine to its own repository (step 4).
 //! - **The backup runs under the baseline**, as a user of the moment, keeping
 //!   of root's power what a snapshot takes -- `CAP_SYS_ADMIN` to take one
 //!   away, `CAP_FOWNER` to take one of a subvolume a service keeps -- and
@@ -167,6 +170,12 @@ impl Module for Backup {
         .with("repository", backup.repository.value.entry().to_owned())
         .with("every", backup.every().as_str().to_owned())
         .with("pools", pools.join(" "));
+        // The databases' pool is snapshotted once the server has written out
+        // what it holds.
+        let step = match config.postgres_pool() {
+            Some(pool) => step.with("checkpointed", pool.name.value.clone()),
+            None => step,
+        };
         Ok(vec![step])
     }
 
@@ -240,8 +249,9 @@ impl Module for Backup {
                 0o600,
             )
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
+        let checkpointed = step.inputs.get("checkpointed").map(String::as_str);
         for pool in pools {
-            backed_up(build, pool, input("every")?)?;
+            backed_up(build, pool, input("every")?, checkpointed == Some(pool))?;
         }
         Ok(())
     }
@@ -249,7 +259,12 @@ impl Module for Backup {
 
 /// The unit that backs one pool up, on its top level the storage module
 /// mounts, and the timer that starts it.
-fn backed_up(build: &mut Build<'_>, pool: &str, every: &str) -> Result<(), Error> {
+fn backed_up(
+    build: &mut Build<'_>,
+    pool: &str,
+    every: &str,
+    checkpointed: bool,
+) -> Result<(), Error> {
     let top = format!("{POOLS}/{pool}");
     let name = format!("atomos-backup-{pool}");
     let mut service = Service::new(&name, format!("Back the pool {pool} up"))
@@ -274,6 +289,14 @@ fn backed_up(build: &mut Build<'_>, pool: &str, every: &str) -> Result<(), Error
         "atomos-keyring.service".to_owned(),
     ];
     service.wants = vec!["network-online.target".to_owned()];
+    // PostgreSQL's pool: its server writes out what it holds first. Wanted,
+    // not required: a server that does not answer leaves a snapshot as a
+    // power cut would, which it recovers from, and better that than none.
+    if checkpointed {
+        let checkpoint = format!("{}.service", crate::postgres::CHECKPOINT);
+        service.wants.push(checkpoint.clone());
+        service.after.push(checkpoint);
+    }
     systemd::install(build.image, &service)?;
     systemd::timer(
         build.image,

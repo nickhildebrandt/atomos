@@ -2452,6 +2452,11 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
         "backup:host_key",
         "backup:key/data",
         "backup:repository/data",
+        // PostgreSQL's databases, written out before the snapshot and
+        // whole in their subvolume (round 15).
+        "backup:pools_private",
+        "backup:checkpointed",
+        "backup:postgres_whole",
     ] {
         assert!(
             reported(&said)

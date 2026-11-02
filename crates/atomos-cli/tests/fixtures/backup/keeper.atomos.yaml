@@ -1,7 +1,8 @@
 # A virtual machine that backs its pool up (V6): its vault opened at boot by
 # the passphrase its hypervisor hands it, which gives the backup its two
 # keys, and its pool snapshotted and backed up with restic to the project's
-# target, over SFTP, through the host's address on QEMU's network.
+# target, over SFTP, through the host's address on QEMU's network -- its
+# PostgreSQL's databases among it, written out by a CHECKPOINT first.
 
 target: vm
 
@@ -28,6 +29,10 @@ vm:
 
 vault:
   unlock: hypervisor
+
+postgres:
+  databases:
+    - name: notes
 
 backup:
   to: host

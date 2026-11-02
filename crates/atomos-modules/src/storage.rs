@@ -433,8 +433,12 @@ fn looked_after(image: &mut atomos_modulekit::Rootfs, pool: &str, path: &str) ->
 /// A pool's top level, mounted where its backup takes its snapshots: every
 /// subvolume of it below, and a directory of atomos's beside them (V6). Not
 /// `noexec` alone: as every mount of a pool's, `nodev` and `nosuid` as well.
+/// And under directories root's alone: each subvolume is guarded where it is
+/// mounted by the directories above it -- a service's state under
+/// `/var/lib/private` -- and below the top level nothing but its own mode
+/// would guard it.
 fn top_level(image: &mut atomos_modulekit::Rootfs, pool: &str) -> Result<(), Error> {
-    systemd::mount(
+    systemd::mount_privately(
         image,
         &Mount {
             what: format!("/dev/disk/by-label/{pool}"),

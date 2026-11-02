@@ -107,6 +107,9 @@ fn a_pool_is_backed_up_by_a_unit_given_its_keys_on_its_top_level() {
         top.contains("Options=nodev,nosuid,subvolid=5,noexec\n"),
         "{top}"
     );
+    // In directories root's alone: below the top level a subvolume is
+    // guarded by its own mode, not by those above where it is mounted.
+    assert!(top.contains("DirectoryMode=0700\n"), "{top}");
     let program = text(&image, "/usr/lib/atomos/backup-a-pool");
     assert!(program.starts_with("#!/bin/sh\n"), "{program}");
     assert!(program.contains("btrfs subvolume snapshot -r"), "{program}");
@@ -125,4 +128,45 @@ fn where_the_vault_does_not_open_at_boot_nothing_of_it_is_written() {
     ] {
         assert!(image.read(path).is_none(), "{path} is written");
     }
+}
+
+#[test]
+fn postgresql_writes_out_what_it_holds_before_its_pool_is_snapshotted() {
+    let image = built(&format!(
+        "{}postgres:\n  databases:\n    - name: notes\n",
+        source("passphrase")
+    ));
+    let checkpoint = text(
+        &image,
+        "/etc/systemd/system/atomos-backup-checkpoint.service",
+    );
+    for line in [
+        "Type=oneshot\n",
+        "User=postgres\n",
+        "Requires=atomos-postgresql.service\n",
+        "--command=CHECKPOINT",
+    ] {
+        assert!(checkpoint.contains(line), "{line:?} in:\n{checkpoint}");
+    }
+    // Wanted by the databases' pool's backup, and ordered before it -- not
+    // required: a server that does not answer leaves a power cut's snapshot.
+    let unit = text(&image, "/etc/systemd/system/atomos-backup-data.service");
+    assert!(
+        unit.contains("Wants=network-online.target atomos-backup-checkpoint.service\n"),
+        "{unit}"
+    );
+    assert!(
+        unit.contains("atomos-backup-checkpoint.service\n"),
+        "{unit}"
+    );
+    assert!(
+        !unit.contains("Requires=atomos-backup-checkpoint"),
+        "{unit}"
+    );
+    // And nothing pulls it in but the backup.
+    assert!(
+        image
+            .entry("/etc/systemd/system/multi-user.target.wants/atomos-backup-checkpoint.service")
+            .is_none()
+    );
 }

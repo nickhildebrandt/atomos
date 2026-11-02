@@ -212,6 +212,11 @@ impl Module for Postgres {
                 .with(NAMES, names.join(",")),
             None => step,
         };
+        let step = if crate::backup::runs(config) {
+            step.with(CHECKPOINTED, String::new())
+        } else {
+            step
+        };
         Ok(vec![match config.postgres_pool() {
             Some(pool) => step.with(KEPT, pool.name.value.clone()),
             None => step,
@@ -290,7 +295,45 @@ impl Module for Postgres {
             build.image,
             &server(major, kept, settings.share.is_some(), names.is_some()),
         )?;
-        systemd::install(build.image, &declaring(major))
+        systemd::install(build.image, &declaring(major))?;
+        if step.inputs.contains_key(CHECKPOINTED) {
+            systemd::install(build.image, &checkpoint(major))?;
+        }
+        Ok(())
+    }
+}
+
+/// The step's input that says the machine backs its pools up, and the server
+/// is to write out what it holds before each snapshot (V6).
+const CHECKPOINTED: &str = "checkpointed";
+
+/// The unit that has the server write out every change it holds before the
+/// backup snapshots its databases' subvolume (round 15, V6): a `CHECKPOINT`,
+/// which blocks nothing, as its superuser over the socket. The snapshot is
+/// then the state after a power cut with nothing left to replay but what came
+/// after it.
+pub const CHECKPOINT: &str = "atomos-backup-checkpoint";
+
+fn checkpoint(major: u32) -> Service {
+    let psql = format!("/usr/lib/postgresql/{major}/bin/psql");
+    Service {
+        kind: Kind::Oneshot,
+        user: User::Fixed(ACCOUNT.to_owned()),
+        restart: Restart::Never,
+        network: Network::Unix,
+        requires: vec![format!("{SERVER}.service")],
+        after: vec![format!("{SERVER}.service")],
+        ..Service::new(
+            CHECKPOINT,
+            "Have PostgreSQL write out what it holds, before the backup's snapshot",
+        )
+        .running(&[
+            &psql,
+            "--no-psqlrc",
+            "--quiet",
+            "--dbname=postgres",
+            "--command=CHECKPOINT",
+        ])
     }
 }
 

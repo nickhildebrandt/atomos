@@ -51,7 +51,13 @@ first connection trusts nobody who answers (`StrictHostKeyChecking=yes`,
 `known_hosts` the module's alone, no global one, `BatchMode`). **A key, never
 a password**, reaches it; the repository's key is the vault's too. Both are
 given by the keyring as credentials and written nowhere on the machine.
-**One repository per machine** under the target's directory.
+**One repository per machine** under the target's directory, each encrypted
+with its own key. What else the machine's account may reach on an SFTP target
+is the target's to confine -- a chroot for the account, or `restrict` and a
+forced `internal-sftp -d` in its `authorized_keys` -- and not atomos's to
+promise: two machines backing up there as one account can each read, and
+delete, the other's repository files, though not decrypt them. The atomos
+target confines each machine to its own (the backup's step 4).
 
 The unit runs **under the baseline as a user of the moment**, keeping of
 root's power what a snapshot takes -- `CAP_SYS_ADMIN` to take one away,
@@ -59,7 +65,11 @@ root's power what a snapshot takes -- `CAP_SYS_ADMIN` to take one away,
 `CAP_DAC_OVERRIDE`, to read everything, which is what backing up is. It may
 write the pool's top level alone, where the snapshots are; restic's cache is a
 cache directory of its own. The top level is mounted `nodev`, `nosuid` and
-`noexec`, under `/run`.
+`noexec`, under `/run/atomos-pools`, which is **root's alone**
+(`DirectoryMode=0700`, claimed as `backup:pools_private`): below a pool's top
+level each subvolume is guarded by its own mode alone, not by the directories
+above where it is mounted -- a service's state under `/var/lib/private` among
+them -- so nobody but root reaches it there.
 
 ## Tests
 
@@ -75,7 +85,11 @@ stopping it; `backup:ran/<pool>`, a backup started and run to its end under
 its confinement, broken by a drop-in that makes it fail; `backup:key/<pool>`
 and `backup:repository/<pool>`, each credential given by the keyring, as it
 says in this boot's journal. Once: `backup:target` and `backup:host_key`, what
-the settings and `known_hosts` say. Where the vault does not open at boot,
+the settings and `known_hosts` say, and `backup:pools_private`, the top levels'
+directory root's alone, broken by opening it to everybody. Where PostgreSQL
+runs, `backup:checkpointed`, systemd's word that this boot's checkpoint
+finished, and `backup:postgres_whole`, its write-ahead log in its data
+directory and no tablespace of its own. Where the vault does not open at boot,
 each is said to be not built.
 
 **Scenario (L3–L4).** `a_virtual_machine_backs_its_pool_up_to_an_sftp_target`:
@@ -91,9 +105,12 @@ cost: [measurement 0080](../measurements/0080-the-first-backup.md).
 ## Pitfalls
 
 **A snapshot is the subvolume as it was at that moment**: what a service had
-not written out is not in it, as after a power cut. PostgreSQL's
-`CHECKPOINT` before the snapshot is the backup's next step
-([the backup](../planning/backup.md), step 3).
+not written out is not in it, as after a power cut. PostgreSQL is told to
+write out what it holds first -- `atomos-backup-checkpoint.service`, a
+`CHECKPOINT` as its superuser over the socket, which the databases' pool's
+backup wants and waits for -- and recovers the rest from its write-ahead log
+as it starts, as after a power cut. Wanted, not required: a server that does
+not answer leaves a power cut's snapshot, which is better than none.
 
 **The first run makes the repository**: a target that already has one under
 the machine's name, made with another key, refuses the run.

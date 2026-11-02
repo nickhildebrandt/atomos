@@ -1159,6 +1159,22 @@ pub use atomos_config::schema::mounts::escaped_path;
 /// that is not a device, a line that is not one, or an option a mount unit
 /// cannot list as given; [`Error::Tree`], naming the unit.
 pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
+    mounted(rootfs, mount, false)
+}
+
+/// Write a mount unit as [`mount`] does, its mount point in directories root's
+/// alone: what is mounted there is reached by nobody else, whatever it holds
+/// -- a pool's top level, whose subvolumes below are each guarded where they
+/// are mounted by the directories above them, and here would not be (V6).
+///
+/// # Errors
+///
+/// As [`mount`].
+pub fn mount_privately(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
+    mounted(rootfs, mount, true)
+}
+
+fn mounted(rootfs: &mut Rootfs, mount: &Mount, private: bool) -> Result<(), Error> {
     let refused = |problem: String| Error::Unsupported {
         module: ID,
         problem: format!("the mount at {}: {problem}", mount.path),
@@ -1204,9 +1220,9 @@ pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
         rootfs,
         &mount.path,
         &mount.because,
-        &mount.what,
-        &mount.kind,
+        (&mount.what, &mount.kind),
         &options.join(","),
+        private,
     )
 }
 
@@ -1239,9 +1255,9 @@ pub fn in_memory(rootfs: &mut Rootfs, path: &str, share: u8, because: &str) -> R
         rootfs,
         path,
         because,
-        "tmpfs",
-        "tmpfs",
+        ("tmpfs", "tmpfs"),
         &format!("{},size={share}%%,mode=0700", MOUNT_OPTIONS.join(",")),
+        false,
     )
 }
 
@@ -1271,9 +1287,9 @@ fn mount_unit(
     rootfs: &mut Rootfs,
     path: &str,
     because: &str,
-    what: &str,
-    kind: &str,
+    (what, kind): (&str, &str),
     options: &str,
+    private: bool,
 ) -> Result<(), Error> {
     // systemd refuses a mount whose `Where=` is not the path its name says,
     // so both are the path as systemd writes it: no empty part, no `.`.
@@ -1298,6 +1314,7 @@ fn mount_unit(
                  What={what}\n\
                  Where={canonical}\n\
                  {}Options={options}\n\
+                 {}\
                  \n\
                  [Install]\n\
                  WantedBy=local-fs.target\n",
@@ -1306,6 +1323,9 @@ fn mount_unit(
                 } else {
                     format!("Type={kind}\n")
                 },
+                // The mount point's directories, where systemd makes them:
+                // root's alone, for nobody else to reach what is below.
+                if private { "DirectoryMode=0700\n" } else { "" },
             ),
             because: format!("the mount at {path}"),
         },

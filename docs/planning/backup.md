@@ -72,7 +72,14 @@ a processor's minutes on the first run of a large pool, seconds after.
 
 ### 3. PostgreSQL
 
-The build refuses a machine whose PostgreSQL keeps its write-ahead log or a
+**Built** ([`backup`](../modules/backup.md)). In atomos the condition holds by
+construction: a machine that backs up has a pool, PostgreSQL keeps its
+databases in a subvolume of their own on the first one, and the schema has no
+field that puts the write-ahead log or a tablespace elsewhere -- so the build
+cannot make a machine that breaks it, and the running server is asked
+(`backup:postgres_whole`). The `CHECKPOINT` is a oneshot as the server's
+superuser over the socket, which the databases' pool's backup wants and waits
+for (`backup:checkpointed`). The build refuses a machine whose PostgreSQL keeps its write-ahead log or a
 tablespace outside its data's subvolume; before the snapshot a `CHECKPOINT`,
 which blocks nothing. The snapshot is the state after a power cut, which
 PostgreSQL recovers from at its start. Claimed with step 2's restore.

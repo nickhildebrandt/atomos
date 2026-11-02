@@ -19,7 +19,7 @@ use crate::schema::{App, Config, Port, UsedDatabase, postgres};
 
 /// The major the machine runs: Debian 13's (Q-141). The module reads it out
 /// of the release, and this claim holds the image's programs to it.
-const MAJOR: u32 = 17;
+pub(super) const MAJOR: u32 = 17;
 
 /// Where the build writes the server's configuration and its access file.
 const CONFIGURATION: &str = "/etc/atomos/postgresql/postgresql.conf";
