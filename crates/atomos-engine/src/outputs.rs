@@ -349,6 +349,7 @@ fn layout<'a>(config: &Config, uki: &'a [u8]) -> Result<disk::Layout<'a>, Error>
         guid: guid("disk"),
         esp: guid("esp"),
         uki,
+        beside: &[],
         data,
     })
 }

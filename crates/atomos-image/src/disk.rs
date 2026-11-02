@@ -155,6 +155,11 @@ pub struct Layout<'a> {
     pub esp: Guid,
     /// The image the firmware starts.
     pub uki: &'a [u8],
+    /// What else is on the ESP: on an installed machine's disk, the copy of
+    /// its settings and its machine ID, which the installer writes to every
+    /// disk's ESP (Q-130). Nothing on a virtual machine's, whose ID is
+    /// written there at its first boot.
+    pub beside: &'a [File<'a>],
     /// The data partitions, in the order they go on the disk.
     pub data: Vec<Data>,
 }
@@ -222,10 +227,19 @@ pub struct Laid<'a> {
 /// [`Error`] for a UKI the ESP cannot hold, or a layout the table cannot
 /// describe.
 pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
-    // Nothing but the UKI goes on the ESP at build time: the machine ID is
-    // written there at boot (Q-130), thirty-three bytes the mebibytes the
-    // size is rounded to hold many times over.
-    let placed = place(esp_size(layout.uki.len() as u64, 0), &layout.data);
+    // The UKI, and what is beside it: on a virtual machine's disk nothing --
+    // the machine ID is written there at boot (Q-130), thirty-three bytes the
+    // mebibytes the size is rounded to hold many times over -- and on an
+    // installed machine's its settings and its ID.
+    let configuration = layout
+        .beside
+        .iter()
+        .map(|file| file.contents.len() as u64)
+        .sum();
+    let placed = place(
+        esp_size(layout.uki.len() as u64, configuration),
+        &layout.data,
+    );
 
     // A FAT32 volume of exactly the ESP's size, holding one file. A UKI is
     // below four gibibytes, so its partition -- four and a half times that at
@@ -236,7 +250,10 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
         path: BOOT_FILE,
         contents: layout.uki,
     };
-    let esp = fat::write(&[boot], esp_sectors)?;
+    let files: Vec<File<'a>> = std::iter::once(boot)
+        .chain(layout.beside.iter().copied())
+        .collect();
+    let esp = fat::write(&files, esp_sectors)?;
 
     let mut partitions = vec![Partition {
         kind: Kind::EfiSystem,

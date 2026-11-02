@@ -772,6 +772,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
             guid: guid(0),
             esp: guid(1),
             uki: &uki,
+            beside: &[],
             data: vec![atomos_image::disk::Data {
                 name: "data".to_owned(),
                 bytes: 256 * 1024 * 1024,

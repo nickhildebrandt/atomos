@@ -272,6 +272,7 @@ fn around(disk: &Path, uki: &[u8]) {
             guid: Guid::from_bytes(*b"atomos test disk"),
             esp: Guid::from_bytes(*b"atomos test esp "),
             uki,
+            beside: &[],
             data: Vec::new(),
         },
         &mut file,

@@ -84,6 +84,7 @@ fn the_disk_stores_what_is_on_it_and_not_the_room_around_it() {
             guid: guid(0),
             esp: guid(1),
             uki: &uki,
+            beside: &[],
             data: two_pools(),
         },
         &mut out,
@@ -124,6 +125,7 @@ fn a_pool_s_filesystem_is_on_its_partition_where_the_kernel_looks() {
         guid: guid(0),
         esp: guid(1),
         uki: &uki,
+        beside: &[],
         data,
     };
     let laid = disk::lay_out(&layout).expect("laid out");
@@ -162,6 +164,7 @@ fn the_disk_ends_in_the_backup_table_and_its_header() {
         guid: guid(0),
         esp: guid(1),
         uki: &uki,
+        beside: &[],
         data: two_pools(),
     };
     let laid = disk::lay_out(&layout).expect("laid out");
@@ -221,6 +224,7 @@ fn a_disk_s_esp_is_the_size_its_uki_asks_for() {
         guid: guid(0),
         esp: guid(1),
         uki: &uki,
+        beside: &[],
         data: Vec::new(),
     })
     .expect("laid out");
@@ -246,6 +250,7 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
             guid: guid(0),
             esp: guid(1),
             uki: &uki,
+            beside: &[],
             data: two_pools(),
         },
         &mut file,
@@ -353,6 +358,7 @@ fn a_destination_that_cannot_be_written_says_it_was_the_disk_image() {
             guid: guid(0),
             esp: guid(1),
             uki: b"an image",
+            beside: &[],
             data: Vec::new(),
         },
         &mut Full,
@@ -398,4 +404,66 @@ fn a_disk_that_cannot_hold_its_esp_and_a_pool_is_refused_naming_what_it_would_ne
     let larger = disk::fits(0, (2 * 1024 * MIB, 0), pool).expect_err("nothing");
     assert_eq!(larger.esp, 9 * 1024 * MIB);
     assert!(larger.needs > needs);
+}
+
+#[test]
+#[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
+fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
+    // Q-130: an installed machine's disk carries its machine ID and the copy
+    // of its settings on its ESP, beside the UKI -- read by mtools, the ID by
+    // the name atomos-init reads it by, in whichever case, as FAT names are.
+    let at = std::env::temp_dir().join(format!("atomos-beside-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a directory");
+    let uki: Vec<u8> = (0..70_000u32).map(|n| (n % 251) as u8).collect();
+    let (id, settings) = (b"0123456789abcdef0123456789abcdef\n", b"hostname: gw01\n");
+    let beside = [
+        atomos_image::fat::File {
+            path: "EFI/ATOMOS/MACHINE.ID",
+            contents: id,
+        },
+        atomos_image::fat::File {
+            path: "EFI/ATOMOS/SETTINGS.YML",
+            contents: settings,
+        },
+    ];
+    let data = Vec::new();
+    let laid = disk::lay_out(&Layout {
+        guid: guid(0),
+        esp: guid(1),
+        uki: &uki,
+        beside: &beside,
+        data: Vec::new(),
+    })
+    .expect("laid out");
+    // The ESP alone, as a file of its own: its extents where they are on it.
+    let esp = disk::place(SMALLEST_ESP, &data).esp;
+    let (first, last) = (esp.0 * 512, (esp.0 + esp.1) * 512);
+    let path = at.join("esp.img");
+    let file = std::fs::File::create(&path).expect("a file");
+    file.set_len(last - first).expect("sized");
+    for extent in laid.extents(&data) {
+        if extent.at >= first && extent.at < last {
+            std::os::unix::fs::FileExt::write_all_at(&file, extent.bytes, extent.at - first)
+                .expect("written");
+        }
+    }
+    drop(file);
+    let read = |name: &str| {
+        let out = Command::new("mtype")
+            .args(["-i", &path.display().to_string(), name])
+            .env("MTOOLS_SKIP_CHECK", "1")
+            .output()
+            .expect("mtype runs");
+        assert!(
+            out.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out.stdout
+    };
+    assert_eq!(read("::EFI/BOOT/BOOTX64.EFI"), uki);
+    assert_eq!(read("::EFI/atomos/machine.id"), id);
+    assert_eq!(read("::EFI/ATOMOS/SETTINGS.YML"), settings);
+    let _ = std::fs::remove_dir_all(&at);
 }

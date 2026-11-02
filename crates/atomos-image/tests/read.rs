@@ -64,6 +64,7 @@ fn written(at: &Path, format: Format, uki: &[u8]) -> PathBuf {
         guid: guid(0),
         esp: guid(1),
         uki,
+        beside: &[],
         data: vec![Data {
             name: "data".to_owned(),
             bytes: 64 << 20,
