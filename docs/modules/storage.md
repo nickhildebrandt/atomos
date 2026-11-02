@@ -17,9 +17,11 @@ look broken rather than slow.
 
 **And every pool is looked after** ([health and long operation](../planning/health.md),
 step 1): **scrubbed once a month**, every block read and checked against its
-checksum -- and, where the pool has a second copy, repaired from it -- and **its
+checksum -- and, where the pool has a second copy, repaired from it --
+**lightly balanced once a month**, its emptiest chunks rewritten into fewer so
+that it does not say it is full with space still free (step 6), and **its
 devices' error counters checked every day**, each by a oneshot of atomos's own
-on the pool's first mount, started by a timer. What either finds is in the
+on the pool's first mount, started by a timer. What each finds is in the
 journal: the kernel says every error a scrub met and every one it repaired, and
 a scrub that met one it could not repair, or a counter that is not nought,
 fails its unit.
@@ -41,7 +43,7 @@ each one's `path`, its `uuid` or `label`, and its `subvolume`.
 
 | Target | What it writes |
 | --- | --- |
-| `installation`, `vm` | `btrfs-progs`, a mount unit per subvolume, and per pool `atomos-scrub-<pool>` and `atomos-device-errors-<pool>`, each a service and its timer. An installation's pools are the installer's to make; a virtual machine's are made by the build, on its disk's partitions ([Q-114, Q-118](../output/btrfs.md)) |
+| `installation`, `vm` | `btrfs-progs`, a mount unit per subvolume, and per pool `atomos-scrub-<pool>`, `atomos-balance-<pool>` and `atomos-device-errors-<pool>`, each a service and its timer. An installation's pools are the installer's to make; a virtual machine's are made by the build, on its disk's partitions ([Q-114, Q-118](../output/btrfs.md)) |
 | `network_boot` | Nothing: the check step refuses pools there, since there is no disk to keep them on |
 | any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed |
 
@@ -72,8 +74,9 @@ configuration's.
 
 **The timers.** `atomos-scrub-<pool>.timer` is `OnCalendar=monthly` with
 `RandomizedDelaySec=1d`, so that a fleet built at once does not scrub at once;
-`atomos-device-errors-<pool>.timer` is `daily` with an hour's spread. Both are
-`Persistent=yes`, so that a start missed while the machine was off is made up
+`atomos-balance-<pool>.timer` is on the eighth at three, spread over a day, a
+week after the scrub -- each reads the pool; `atomos-device-errors-<pool>.timer`
+is `daily` with an hour's spread. All three are `Persistent=yes`, so that a start missed while the machine was off is made up
 as it boots -- where systemd's record of the last start outlives a boot, which
 on atomos it does not yet, and a timer with no record waits for its date
 ([Q-293](../QUESTIONS.md#q-293--where-a-timers-record-of-its-last-start-outlives-a-boot)).
@@ -148,17 +151,21 @@ among it: `atomos-init` keeps it on the ESP whatever the pools, and claims it
 ([its machine ID](../boot/atomos-init.md#the-machines-id), Q-149). There is no
 unit that records a first boot.
 
-**Its health's claims**, per pool: `storage:scrubbed_monthly/<pool>` and
-`storage:errors_watched/<pool>`, each timer active, broken by stopping it;
-`storage:scrubs/<pool>`, a scrub started and run to its end under its
-confinement, broken by a drop-in that makes it fail; and
+**Its health's claims**, per pool: `storage:scrubbed_monthly/<pool>`,
+`storage:balanced_monthly/<pool>` and `storage:errors_watched/<pool>`, each
+timer active, broken by stopping it; `storage:scrubs/<pool>` and
+`storage:balances/<pool>`, each started and run to its end under its
+confinement, broken by a drop-in that makes it fail;
 `storage:device_errors/<pool>`, the counters' check started and passing,
-which only a failing device breaks. The timer writer's tests hold a timer to
+which only a failing device breaks; and `storage:trimmed/<pool>`, the round
+15 test that trim is active: every device of the pool that takes a discard
+has `discard` among the mount's options, which btrfs sets
+itself on such a disk -- broken by a remount with `nodiscard`. The timer writer's tests hold a timer to
 its calendar, its spread, `Persistent=yes` and its link, and refuse a part
 that is not one line or holds a `%`; an **oracle**,
 `systemd_verifies_a_timer_and_the_oneshot_it_starts`, has
 `systemd-analyze verify` read one with its service. The acceptance test of a
-virtual machine's disk asks all four of its pool; the gateway's, whose pool
+virtual machine's disk asks all seven of its pool; the gateway's, whose pool
 the installer makes, excuses the scrub and the check failing as each mount
 does, started where a claim asks whether they run.
 

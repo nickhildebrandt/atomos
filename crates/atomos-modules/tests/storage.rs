@@ -177,8 +177,22 @@ fn every_pool_is_scrubbed_monthly_and_its_error_counters_checked_daily() {
         assert!(errors.contains(line), "{line:?} in:\n{errors}");
     }
     assert!(!errors.contains("ReadWritePaths="), "{errors}");
+    let balance = text(&image, "/etc/systemd/system/atomos-balance-system.service");
+    for line in [
+        "ExecStart=/usr/bin/btrfs balance start -dusage=10 -musage=10 /var/lib/postgresql\n",
+        "Type=oneshot\n",
+        "ReadWritePaths=/var/lib/postgresql\n",
+        "CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN\n",
+    ] {
+        assert!(balance.contains(line), "{line:?} in:\n{balance}");
+    }
     for (timer, calendar) in [
         ("atomos-scrub-system.timer", "OnCalendar=monthly\n"),
+        // A week after the scrub, which reads the pool too.
+        (
+            "atomos-balance-system.timer",
+            "OnCalendar=*-*-08 03:00:00\n",
+        ),
         ("atomos-device-errors-system.timer", "OnCalendar=daily\n"),
     ] {
         let unit = text(&image, &format!("/etc/systemd/system/{timer}"));

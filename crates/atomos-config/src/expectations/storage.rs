@@ -27,7 +27,7 @@ const LABELLED: &str = "the label the pool's disks carry, which what is mounted 
 const COUNTED: &str = "the kernel's count of the errors each of the pool's devices met, which \
                        nothing short of a failing device raises";
 
-/// Four claims per pool and four of its health, plus two per subvolume -- each where it is mounted,
+/// Four claims per pool and seven of its health, plus two per subvolume -- each where it is mounted,
 /// by its own `mount` or by the service that keeps its state on it.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(storage) = &config.storage else {
@@ -38,8 +38,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     for pool in &storage.pools {
         let first = mounted.iter().find(|one| std::ptr::eq(one.pool, pool));
         out.extend(pool_claims(pool, first.map(|one| one.path.as_str())));
-        if first.is_some() {
-            out.extend(health_claims(pool));
+        if let Some(first) = first {
+            out.extend(health_claims(pool, &first.path));
         }
     }
     out.extend(mounted.iter().flat_map(subvolume_claims));
@@ -167,10 +167,11 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
     out
 }
 
-/// A pool looked after (V5): its scrub's timer and its error counters'
-/// running, and each run once, under its own confinement, to its end -- the
-/// scrub over the whole pool, the check finding every counter nought.
-fn health_claims(pool: &Pool) -> Vec<Expectation> {
+/// A pool looked after (V5): its scrub's, its balance's and its error
+/// counters' timers running, and each run once, under its own confinement, to
+/// its end -- the scrub over the whole pool, the balance over its emptiest
+/// chunks, the check finding every counter nought.
+fn health_claims(pool: &Pool, first: &str) -> Vec<Expectation> {
     let name = &pool.name.value;
     let origin = Origin::declared("storage.pools.name", pool.name.defined.line());
     let unit = |what: &str, suffix: &str| quoted(&format!("atomos-{what}-{name}.{suffix}"));
@@ -212,6 +213,57 @@ fn health_claims(pool: &Pool) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: runs("scrub"),
+        },
+        Expectation {
+            // Trim off for the pool, and on again as btrfs turns it on: the
+            // filesystem's own, so every mount of the pool has it or not.
+            breaker: Breaker::Commands {
+                breaks: format!("mount {} -o remount,nodiscard", quoted(first)),
+                mends: format!("mount {} -o remount,discard=async", quoted(first)),
+            },
+            id: format!("storage:trimmed/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            // Every device of the pool that takes a discard -- an SSD, or a
+            // virtual disk that passes it on -- has the pool trimmed:
+            // `discard` among the mount's options, which btrfs sets itself
+            // on such a disk. One that takes none has nothing to trim; and
+            // no device at all is a pool that is not there, as for its
+            // encryption, not one trimmed.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "disks=$(blkid -t LABEL={} -o device) && [ -n \"$disks\" ] || \
+                         {{ echo 'no device carries the pool'; exit 1; }}; for disk in $disks; do \
+                         [ \"$(lsblk -dno DISC-MAX \"$disk\" | tr -d ' ')\" != 0B ] || continue; \
+                         findmnt -no OPTIONS {} | tr , '\\n' | grep -q '^discard' || \
+                         {{ echo \"$disk takes a discard and the pool is not trimmed\"; exit 1; }}; done",
+                        quoted(name),
+                        quoted(first)
+                    ),
+                ],
+            },
+        },
+        Expectation {
+            breaker: stopped("balance"),
+            id: format!("storage:balanced_monthly/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: active("balance"),
+        },
+        Expectation {
+            // A balance that cannot run, as one its confinement stopped would.
+            breaker: dropped_in(
+                &format!("atomos-balance-{name}.service"),
+                Section::Service,
+                "ExecStart=\nExecStart=/bin/false",
+            ),
+            id: format!("storage:balances/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: runs("balance"),
         },
         Expectation {
             breaker: stopped("device-errors"),

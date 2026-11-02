@@ -95,14 +95,22 @@ started a minute.
 
 ### 6. A light balance now and then
 
-A balance of chunks barely used (`-dusage=10 -musage=10`), monthly, so that
-btrfs does not say a pool is full with space still free in half-empty chunks.
+**Built** ([`storage`](../modules/storage.md)). A balance of chunks barely
+used (`-dusage=10 -musage=10`), monthly, so that btrfs does not say a pool is
+full with space still free in half-empty chunks: `atomos-balance-<pool>`, on
+the eighth -- a week after the scrub, which reads the pool too, and before the
+disks' long self-test. Claimed: its timer active, and a balance run to its end
+under its confinement. **Cost:** only chunks a tenth used or less are
+rewritten, which on a pool in use is a few, minutes of writing.
 
 ### Not built, and the one test instead
 
 No defragmentation (it breaks the sharing between snapshots, and buys an SSD
-nothing). No fstrim timer: a fixed test in `atomos test` that the kernel has
-trim active on a disk that takes it.
+nothing). No fstrim timer of atomos's: **built**, the fixed test
+`storage:trimmed/<pool>` -- every device of a pool that takes a discard has
+the pool mounted with `discard`, which btrfs sets itself.
+Debian's own weekly `fstrim.timer` stays as Debian enables it
+([`apt`](../modules/apt.md)).
 
 ### What else long unattended operation lacks
 

@@ -1665,6 +1665,20 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
             ["systemctl", "start", "atomos-scrub-data.service"].as_slice(),
         ),
         (
+            "storage:balanced_monthly/data",
+            [
+                "systemctl",
+                "is-active",
+                "--quiet",
+                "atomos-balance-data.timer",
+            ]
+            .as_slice(),
+        ),
+        (
+            "storage:balances/data",
+            ["systemctl", "start", "atomos-balance-data.service"].as_slice(),
+        ),
+        (
             "storage:errors_watched/data",
             [
                 "systemctl",
@@ -1690,7 +1704,7 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
         assert_eq!(claim.origin.field, "storage.pools.name", "{id}");
         match (id, &claim.breaker) {
             ("storage:device_errors/data", Breaker::Unbreakable(_)) => {}
-            ("storage:scrubs/data", Breaker::Commands { breaks, .. }) => {
+            ("storage:scrubs/data" | "storage:balances/data", Breaker::Commands { breaks, .. }) => {
                 assert!(breaks.contains("ExecStart=/bin/false"), "{breaks}");
             }
             (_, Breaker::Commands { breaks, mends }) => {
@@ -1700,6 +1714,23 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
             (_, breaker) => panic!("{id}: {breaker:?}"),
         }
     }
+    // And trimmed, where a disk of it takes a discard and does not rotate:
+    // `discard` among the first mount's options, broken by a remount without.
+    let trimmed = expectations
+        .iter()
+        .find(|e| e.id == "storage:trimmed/data")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = inside(&trimmed.check) else {
+        panic!("{:?}", trimmed.check);
+    };
+    assert!(argv[2].contains("findmnt -no OPTIONS '/srv'"), "{argv:?}");
+    assert!(argv[2].contains("lsblk -dno DISC-MAX"), "{argv:?}");
+    // A pool no device carries is not one trimmed: a failure, which an
+    // installation whose pool the installer makes says is not built.
+    assert!(argv[2].contains("no device carries the pool"), "{argv:?}");
+    assert!(
+        matches!(&trimmed.breaker, Breaker::Commands { breaks, .. } if breaks.contains("remount,nodiscard"))
+    );
 }
 
 #[test]

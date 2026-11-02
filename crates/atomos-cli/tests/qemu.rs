@@ -859,6 +859,10 @@ const NOT_MOUNTED_YET: &[(&str, &str)] = &[
         "atomos-device-errors-system.service",
         "it checks that pool's devices, started where a claim asks the same",
     ),
+    (
+        "atomos-balance-system.service",
+        "it balances that pool, started where a claim asks the same",
+    ),
 ];
 
 /// What the daemon said, whichever way its lines reached the console.
@@ -1012,13 +1016,16 @@ fn the_watchdog_is_kept(said: &str) {
 /// on a bench, its disks that answer SMART watched and healthy, smartd under
 /// its ceiling, its memory's error counters checked, its watchdog kept, its
 /// sensors watched -- and its kiosk.
-const ANSWERED_ON_ITS_DISK: [&str; 19] = [
+const ANSWERED_ON_ITS_DISK: [&str; 22] = [
     "mounts:filesystem/srv/cache",
     "mounts:filesystem/var/lib/builds",
     "mounts:subvolume/var/lib/builds",
     "mounts:confined/srv/cache",
     "storage:scrubbed_monthly/data",
     "storage:scrubs/data",
+    "storage:balanced_monthly/data",
+    "storage:balances/data",
+    "storage:trimmed/data",
     "storage:errors_watched/data",
     "storage:device_errors/data",
     "health:disks_watched",

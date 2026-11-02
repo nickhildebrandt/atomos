@@ -1,3 +1,60 @@
+== /etc/systemd/system/atomos-balance-system.service  file, 0644, 0:0
+# Written by atomos: the atomos-balance-system service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Balance the pool system's emptiest chunks
+RequiresMountsFor=/var/lib/postgresql
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/btrfs balance start -dusage=10 -musage=10 /var/lib/postgresql
+Restart=no
+DynamicUser=yes
+ReadWritePaths=/var/lib/postgresql
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN
+AmbientCapabilities=CAP_DAC_OVERRIDE CAP_SYS_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-balance-system.timer  file, 0644, 0:0
+# Written by atomos: when atomos-balance-system runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Balance the pool system's emptiest chunks every month
+
+[Timer]
+OnCalendar=*-*-08 03:00:00
+RandomizedDelaySec=1d
+Persistent=yes
+Unit=atomos-balance-system.service
+
+[Install]
+WantedBy=timers.target
 == /etc/systemd/system/atomos-device-errors-system.service  file, 0644, 0:0
 # Written by atomos: the atomos-device-errors-system service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -135,6 +192,7 @@ Options=nodev,nosuid,subvol=/srv
 
 [Install]
 WantedBy=local-fs.target
+== /etc/systemd/system/timers.target.wants/atomos-balance-system.timer  link to ../atomos-balance-system.timer, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-device-errors-system.timer  link to ../atomos-device-errors-system.timer, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-scrub-system.timer  link to ../atomos-scrub-system.timer, 0777, 0:0
 == /etc/systemd/system/var-lib-postgresql.mount  file, 0644, 0:0

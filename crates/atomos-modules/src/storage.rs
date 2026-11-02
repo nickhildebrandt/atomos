@@ -336,17 +336,18 @@ fn mount_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// A pool's health: a scrub every month and its devices' error counters every
-/// day, each a service of atomos's own on the pool's first mount, `path`, and
-/// a timer that starts it.
+/// A pool's health: a scrub and a light balance every month and its devices'
+/// error counters every day, each a service of atomos's own on the pool's
+/// first mount, `path`, and a timer that starts it.
 ///
-/// Both run as a user of the moment, with no network but the local socket a
+/// Each runs as a user of the moment, with no network but the local socket a
 /// scrub tells its progress over. Both hold what the kernel asks of either,
 /// `CAP_SYS_ADMIN` -- a device's information is not given without it -- and
 /// override permissions, to open a mount point a service keeps as its own. A
 /// scrub may write the pool where it is mounted, which one that repairs
-/// needs; the check reads alone. The scrub runs in the idle I/O class, and
-/// yields to everything else.
+/// needs, and so may a balance, which rewrites what it moves; the check reads
+/// alone. The scrub runs in the idle I/O class, and yields to everything
+/// else.
 fn looked_after(image: &mut atomos_modulekit::Rootfs, pool: &str, path: &str) -> Result<(), Error> {
     use systemd::{Capability, Kind, Network, Restart, Service, Timer};
 
@@ -389,6 +390,32 @@ fn looked_after(image: &mut atomos_modulekit::Rootfs, pool: &str, path: &str) ->
             description: &format!("Check the pool {pool}'s error counters every day"),
             calendar: "daily",
             spread: "1h",
+        },
+    )?;
+
+    // A light balance: the chunks a tenth used or less, data and metadata,
+    // rewritten into fewer, so that a pool does not say it is full with space
+    // in half-empty chunks. On the eighth, a week after the scrub -- a balance
+    // and a scrub each read the pool -- and before the disks' long self-test.
+    let balance = format!("atomos-balance-{pool}");
+    let mut service = Service::new(
+        &balance,
+        format!("Balance the pool {pool}'s emptiest chunks"),
+    )
+    .running(&[BTRFS, "balance", "start", "-dusage=10", "-musage=10", path]);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.capabilities = vec![Capability::Administer, Capability::OverridePermissions];
+    service.writable = vec![path.to_owned()];
+    service.mounts = vec![path.to_owned()];
+    systemd::install(image, &service)?;
+    systemd::timer(
+        image,
+        &Timer {
+            service: &balance,
+            description: &format!("Balance the pool {pool}'s emptiest chunks every month"),
+            calendar: "*-*-08 03:00:00",
+            spread: "1d",
         },
     )
 }
