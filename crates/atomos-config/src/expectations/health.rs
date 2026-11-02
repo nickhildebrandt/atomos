@@ -6,8 +6,9 @@
 //! the owner decided (round 15), whose disks are the host's to watch. That it
 //! runs under its ceiling is the hardening's claim, as for every daemon of
 //! Debian's atomos confines. And every memory controller's error counters
-//! are checked every day, and nought (Q-294); and systemd keeps the hardware
-//! watchdog, where there is one, which resets a hung machine.
+//! are checked every day, and nought (Q-294); systemd keeps the hardware
+//! watchdog, where there is one, which resets a hung machine; and the
+//! temperatures and fans are watched against their limits, and within them.
 
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, dropped_in_sections, quoted, started,
@@ -29,36 +30,107 @@ const MEMORY_ERRORS: &str = "atomos-memory-errors";
 const MANAGER: &str = "busctl set-property org.freedesktop.systemd1 /org/freedesktop/systemd1 \
                        org.freedesktop.systemd1.Manager RuntimeWatchdogUSec t";
 
+/// The service that watches the sensors.
+const SENSORS: &str = "atomos-sensors.service";
+
 /// What every image claims about its hardware's health.
 pub(super) fn derive() -> Vec<Expectation> {
-    let timer = format!("{MEMORY_ERRORS}.timer");
-    vec![
+    let mut out = sensors().to_vec();
+    out.push(watchdog());
+    out.extend(memory());
+    out.extend(disks());
+    out
+}
+
+/// The temperatures and fans watched, and within their limits.
+fn sensors() -> [Expectation; 2] {
+    [
         Expectation {
-            // The watchdog let go, by systemd, and kept again: the minute
-            // in microseconds.
             breaker: Breaker::Commands {
-                breaks: format!("{MANAGER} 0"),
-                mends: format!("{MANAGER} 60000000"),
+                breaks: format!("systemctl stop {SENSORS}"),
+                mends: started(SENSORS),
             },
-            id: "health:watchdog".to_owned(),
+            id: "health:sensors_watched".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("health"),
-            // A minute asked for; and where the machine has a watchdog,
-            // systemd has pinged it -- a machine with none goes on as it
-            // would.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "systemctl".to_owned(),
+                    "is-active".to_owned(),
+                    "--quiet".to_owned(),
+                    SENSORS.to_owned(),
+                ],
+            },
+        },
+        Expectation {
+            breaker: Breaker::Unbreakable(
+                "the machine's own sensors, which nothing on it changes short of the machine \
+                 running too hot or a fan stopping",
+            ),
+            id: "health:sensors_within_limits".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("health"),
+            // No critical alarm a sensor's driver raised -- a critical mark's,
+            // a fan's, a temperature's own -- and no temperature at its
+            // critical mark: what the service says at its critical level,
+            // asked once. A high mark passed is the journal's warning, not
+            // this; a machine with no sensors -- a virtual one -- has none.
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
-                    "[ \"$(systemctl show --property=RuntimeWatchdogUSec --value)\" = 1min ] || \
-                     { echo 'systemd keeps no watchdog'; exit 1; }; \
-                     [ -e /dev/watchdog0 ] || exit 0; \
-                     [ -n \"$(systemctl show --property=WatchdogLastPingTimestamp --value)\" ] || \
-                     { echo 'the watchdog is there and systemd does not ping it'; exit 1; }"
+                    "past=''; for alarm in /sys/class/hwmon/hwmon*/*_alarm; do \
+                     [ -r \"$alarm\" ] || continue; read -r raised < \"$alarm\" || continue; \
+                     [ \"$raised\" = 1 ] || continue; case \"${alarm##*/}\" in \
+                     *_crit_alarm|*_lcrit_alarm|*_emergency_alarm|fan*_alarm|temp[0-9]_alarm|temp[0-9][0-9]_alarm) \
+                     past=\"$past $alarm\" ;; esac; done; \
+                     for input in /sys/class/hwmon/hwmon*/temp*_input; do \
+                     critical=\"${input%_input}_crit\"; \
+                     [ -r \"$input\" ] && [ -r \"$critical\" ] || continue; \
+                     read -r reading < \"$input\" && read -r limit < \"$critical\" || continue; \
+                     [ \"$reading\" -ge \"$limit\" ] 2>/dev/null && past=\"$past $input\"; done; \
+                     [ -z \"$past\" ] || { echo \"past its limit:$past\"; exit 1; }"
                         .to_owned(),
                 ],
             },
         },
+    ]
+}
+
+/// systemd keeping the hardware watchdog.
+fn watchdog() -> Expectation {
+    Expectation {
+        // The watchdog let go, by systemd, and kept again: the minute
+        // in microseconds.
+        breaker: Breaker::Commands {
+            breaks: format!("{MANAGER} 0"),
+            mends: format!("{MANAGER} 60000000"),
+        },
+        id: "health:watchdog".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("health"),
+        // A minute asked for; and where the machine has a watchdog,
+        // systemd has pinged it -- a machine with none goes on as it
+        // would.
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                "[ \"$(systemctl show --property=RuntimeWatchdogUSec --value)\" = 1min ] || \
+                 { echo 'systemd keeps no watchdog'; exit 1; }; \
+                 [ -e /dev/watchdog0 ] || exit 0; \
+                 [ -n \"$(systemctl show --property=WatchdogLastPingTimestamp --value)\" ] || \
+                 { echo 'the watchdog is there and systemd does not ping it'; exit 1; }"
+                    .to_owned(),
+            ],
+        },
+    }
+}
+
+/// The memory controllers' error counters, checked every day and nought.
+fn memory() -> [Expectation; 2] {
+    let timer = format!("{MEMORY_ERRORS}.timer");
+    [
         Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("systemctl stop {}", quoted(&timer)),
@@ -95,6 +167,12 @@ pub(super) fn derive() -> Vec<Expectation> {
                 ],
             },
         },
+    ]
+}
+
+/// The disks that answer SMART, watched and healthy.
+fn disks() -> [Expectation; 2] {
+    [
         Expectation {
             breaker: failed_to_start(),
             id: "health:disks_watched".to_owned(),

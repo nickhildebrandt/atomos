@@ -125,3 +125,88 @@ fn systemd_keeps_the_hardware_watchdog_a_minute() {
     assert!(kept.contains("[Manager]\n"), "{kept}");
     assert!(kept.contains("RuntimeWatchdogSec=1min\n"), "{kept}");
 }
+
+/// What the sensors' script says over `tree`, laid out as the kernel's
+/// `hwmon`: its first minute, the script stopped before the next.
+fn said_over(tree: &[(&str, &str)]) -> String {
+    let root = std::env::temp_dir().join(format!(
+        "atomos-hwmon-{}-{}-{}",
+        std::process::id(),
+        tree.len(),
+        tree.first().map_or("", |(_, value)| value)
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    for (path, value) in tree {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
+        std::fs::write(&file, format!("{value}\n")).expect("written");
+    }
+    let script = atomos_modules::health::SENSORS_WATCHED
+        .replace("/sys/class/hwmon", &root.display().to_string());
+    let out = std::process::Command::new("timeout")
+        .args(["2", "sh", "-c", &script])
+        .output()
+        .expect("sh runs");
+    let _ = std::fs::remove_dir_all(&root);
+    String::from_utf8(out.stdout).expect("text")
+}
+
+#[test]
+fn a_sensor_past_its_limit_is_said_at_its_level_and_one_within_it_not_at_all() {
+    // A processor at 95 degrees against a critical 90, a fan whose driver
+    // raised its alarm: each named by its device, at the journal's critical
+    // level.
+    let past = said_over(&[
+        ("hwmon0/name", "k10temp"),
+        ("hwmon0/temp1_input", "95000"),
+        ("hwmon0/temp1_crit", "90000"),
+        ("hwmon1/name", "nct6775"),
+        ("hwmon1/fan1_alarm", "1"),
+        ("hwmon1/fan2_alarm", "0"),
+    ]);
+    assert_eq!(
+        past,
+        "<2>past its critical limit: nct6775:fan1_alarm k10temp:temp1_input=95000/90000\n"
+    );
+    // A memory module's sensor past its high mark, which its driver latches
+    // until read: a warning, not a critical word.
+    let warm = said_over(&[
+        ("hwmon0/name", "spd5118"),
+        ("hwmon0/temp1_input", "34750"),
+        ("hwmon0/temp1_crit", "85000"),
+        ("hwmon0/temp1_max_alarm", "1"),
+        ("hwmon0/temp1_crit_alarm", "0"),
+    ]);
+    assert_eq!(warm, "<4>past its limit: spd5118:temp1_max_alarm\n");
+    // Within every limit, nothing is said: a minute's check is quiet.
+    let within = said_over(&[
+        ("hwmon0/name", "k10temp"),
+        ("hwmon0/temp1_input", "45000"),
+        ("hwmon0/temp1_crit", "90000"),
+        ("hwmon1/name", "nct6775"),
+        ("hwmon1/fan1_alarm", "0"),
+    ]);
+    assert_eq!(within, "");
+    // A machine with no sensors at all says nothing either.
+    assert_eq!(said_over(&[]), "");
+}
+
+#[test]
+fn the_sensors_are_watched_by_a_service_granted_nothing() {
+    let image = built();
+    let unit = text(&image, "/etc/systemd/system/atomos-sensors.service");
+    for line in [
+        "Type=simple\n",
+        "DynamicUser=yes\n",
+        "PrivateNetwork=yes\n",
+        "CapabilityBoundingSet=\n",
+        "WantedBy=multi-user.target\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in:\n{unit}");
+    }
+    assert!(
+        image
+            .entry("/etc/systemd/system/multi-user.target.wants/atomos-sensors.service")
+            .is_some()
+    );
+}

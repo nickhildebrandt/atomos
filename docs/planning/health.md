@@ -85,8 +85,13 @@ Intel's 6300ESB. **Cost:** nothing a running machine notices.
 
 ### 5. Temperatures and fans
 
-The kernel's sensors (hwmon), read and said in the journal where they pass
-their limits.
+**Built** ([`health`](../modules/health.md)). The kernel's sensors (hwmon),
+read once a minute by `atomos-sensors` and said in the journal where they pass
+their limits -- a critical mark critical, a high one a warning -- once as they
+get there and once as they are back. Claimed: the service running, and no
+sensor past a critical mark. QEMU has no sensors: the script is tested over a
+tree laid out as the kernel's. **Cost:** a few files read and one `sleep`
+started a minute.
 
 ### 6. A light balance now and then
 

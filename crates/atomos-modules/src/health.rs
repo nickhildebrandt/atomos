@@ -31,6 +31,12 @@
 //!   kernel reports each error itself, decodes a machine check, and takes a
 //!   page that keeps failing out (Q-294); what is left is that somebody hears
 //!   of it.
+//! - **The temperatures and the fans are watched against their limits**, by a
+//!   service of atomos's that reads the kernel's sensors once a minute and
+//!   says in the journal, at its critical level, every sensor whose driver
+//!   raised its alarm and every temperature at its critical mark -- once as
+//!   it gets there, and once as every sensor is back. Quiet otherwise: a
+//!   timer every few minutes would say twice each time that it ran.
 //! - **A hung machine is reset** by its hardware watchdog, where it has one:
 //!   systemd asks it for a minute and pings it while systemd itself runs. A
 //!   machine with none -- most virtual ones -- goes on as it would.
@@ -85,6 +91,38 @@ const COUNTED: &str = "found=0; \
      for count in /sys/devices/system/edac/mc/mc*/ce_count /sys/devices/system/edac/mc/mc*/ue_count; do \
      [ -e \"$count\" ] || continue; errors=$(cat \"$count\"); \
      [ \"$errors\" = 0 ] || { echo \"$count: $errors\"; found=1; }; done; exit $found";
+
+/// The service that watches the sensors.
+pub const SENSORS: &str = "atomos-sensors";
+
+/// What it runs: once a minute, every alarm a sensor's driver raised and
+/// every temperature at or past its critical mark, under the kernel's
+/// `hwmon`, each named by its device, said when what is past changes -- a
+/// critical mark, a fan's or a temperature's own alarm at the journal's
+/// critical level; a high or a low mark, a voltage's, at its warning level;
+/// and once at its notice level when nothing is any more. A driver that
+/// latches an alarm until it is read is read once a minute, and says it once.
+/// The shell's own `read`, so that a minute costs one program started, the
+/// `sleep`.
+pub const SENSORS_WATCHED: &str = "said='|'; while :; do critical=''; high=''; \
+     for alarm in /sys/class/hwmon/hwmon*/*_alarm; do \
+     [ -r \"$alarm\" ] || continue; read -r raised < \"$alarm\" || continue; \
+     [ \"$raised\" = 1 ] || continue; read -r device < \"${alarm%/*}/name\" || device=''; \
+     case \"${alarm##*/}\" in \
+     *_crit_alarm|*_lcrit_alarm|*_emergency_alarm|fan*_alarm|temp[0-9]_alarm|temp[0-9][0-9]_alarm) \
+     critical=\"$critical $device:${alarm##*/}\" ;; \
+     *) high=\"$high $device:${alarm##*/}\" ;; esac; done; \
+     for input in /sys/class/hwmon/hwmon*/temp*_input; do limited=\"${input%_input}_crit\"; \
+     [ -r \"$input\" ] && [ -r \"$limited\" ] || continue; \
+     read -r reading < \"$input\" && read -r limit < \"$limited\" || continue; \
+     [ \"$reading\" -ge \"$limit\" ] 2>/dev/null || continue; \
+     read -r device < \"${input%/*}/name\" || device=''; \
+     critical=\"$critical $device:${input##*/}=$reading/$limit\"; done; \
+     now=\"$critical|$high\"; if [ \"$now\" != \"$said\" ]; then \
+     [ -z \"$critical\" ] || echo \"<2>past its critical limit:$critical\"; \
+     [ -z \"$high\" ] || echo \"<4>past its limit:$high\"; \
+     [ -n \"$critical$high\" ] || echo '<5>every sensor back within its limits'; \
+     said=$now; fi; sleep 60; done";
 
 /// Where systemd is told to keep the hardware watchdog.
 const WATCHDOG: &str = "/etc/systemd/system.conf.d/90-atomos-watchdog.conf";
@@ -184,7 +222,20 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             because: "the hardware watchdog systemd keeps, which resets a hung machine".to_owned(),
         },
     )?;
-    memory_errors_counted(build)
+    memory_errors_counted(build)?;
+    sensors_watched(build)
+}
+
+/// The temperatures and fans watched against their limits, by a service under
+/// the baseline that reads what anybody may and is granted nothing.
+fn sensors_watched(build: &mut Build<'_>) -> Result<(), Error> {
+    let service = Service::new(
+        SENSORS,
+        "Watch the temperatures and fans against their limits",
+    )
+    .running(&["/bin/sh", "-c", SENSORS_WATCHED])
+    .wanted_by("multi-user.target");
+    systemd::install(build.image, &service)
 }
 
 /// The memory controllers' error counters checked every day, by a oneshot

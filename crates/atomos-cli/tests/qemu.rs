@@ -1010,9 +1010,9 @@ fn the_watchdog_is_kept(said: &str) {
 /// fail: its two filesystems somebody else made, its pool looked after (V5)
 /// -- scrubbed under its confinement, its devices' error counters nought --
 /// on a bench, its disks that answer SMART watched and healthy, smartd under
-/// its ceiling, its memory's error counters checked, its watchdog kept -- and
-/// its kiosk.
-const ANSWERED_ON_ITS_DISK: [&str; 17] = [
+/// its ceiling, its memory's error counters checked, its watchdog kept, its
+/// sensors watched -- and its kiosk.
+const ANSWERED_ON_ITS_DISK: [&str; 19] = [
     "mounts:filesystem/srv/cache",
     "mounts:filesystem/var/lib/builds",
     "mounts:subvolume/var/lib/builds",
@@ -1026,6 +1026,8 @@ const ANSWERED_ON_ITS_DISK: [&str; 17] = [
     "health:memory_errors_watched",
     "health:memory_errors",
     "health:watchdog",
+    "health:sensors_watched",
+    "health:sensors_within_limits",
     "hardening:confined/smartmontools.service",
     "kiosk:shows",
     "kiosk:display",

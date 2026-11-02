@@ -15,6 +15,16 @@ level.
 skips a virtual machine, whose disks are the host's to watch, and that
 stays. The image is the same either way; where it runs decides.
 
+**And the temperatures and fans are watched against their limits**:
+`atomos-sensors`, a service of atomos's, reads the kernel's sensors (`hwmon`)
+once a minute and says in the journal what is past a limit, each named by its
+device -- a critical mark, a fan's alarm or a temperature's own at the
+journal's critical level; a high or a low mark, or a voltage's alarm, at its
+warning level -- once as it gets there, and once, at its notice level, as
+every sensor is back. Quiet otherwise: a timer every few minutes would say
+twice each time that it ran. A driver that latches an alarm until it is read
+-- a DDR5 module's `spd5118` does -- is read once a minute, and says it once.
+
 **And a hung machine is reset**: systemd keeps the hardware watchdog, where
 the machine has one -- Intel's chipsets and AMD's have it -- asking it for a
 minute (`RuntimeWatchdogSec=1min`, in
@@ -41,7 +51,7 @@ its disk is failing is one nobody hears from until it has.
 
 | Target | What it writes |
 | --- | --- |
-| any | `smartmontools`, `/etc/smartd.conf`, `/etc/default/smartmontools`, a hardening drop-in for `smartmontools.service`, and the unit enabled for `multi-user.target`; `atomos-memory-errors.service` and its timer, enabled for `timers.target`; `/etc/systemd/system.conf.d/90-atomos-watchdog.conf` |
+| any | `smartmontools`, `/etc/smartd.conf`, `/etc/default/smartmontools`, a hardening drop-in for `smartmontools.service`, and the unit enabled for `multi-user.target`; `atomos-memory-errors.service` and its timer, enabled for `timers.target`; `/etc/systemd/system.conf.d/90-atomos-watchdog.conf`; `atomos-sensors.service`, enabled for `multi-user.target` |
 
 ## Prerequisites
 
@@ -128,13 +138,20 @@ What was decided:
 | Stability | `ConditionVirtualization=no` kept | The owner's decision: a virtual machine's disks are the host's to watch |
 | Speed | The long self-test on the fifteenth, not at the month's turn | The pools' scrub reads every disk then; two whole reads at once would each take twice as long |
 | Speed | Debian's half hour between checks | A check is a few commands to each disk |
+| Stability | The sensors read once a minute by a service, said when what is past changes | A timer would write two lines each time it ran; the shell's own `read` starts one program a minute, the `sleep` |
+| Stability | A high mark passed is a warning, a critical one critical, and the claim the critical alone | A memory module that was warm under load, its alarm latched, does not fail the machine |
 | Stability | The hardware watchdog, a minute | A machine busy for a moment is not reset; a hung one is back within two. Within what every chipset's watchdog counts to |
 | Stability | The memory's errors from the kernel's own counters, no rasdaemon | The kernel reports, decodes and offlines already ([Q-294](../QUESTIONS.md#q-294--rasdaemon-where-the-kernel-reports-and-keeps-what-it-would)); a failed unit and its claim are how somebody hears |
 
 ## Tests
 
 **Mechanism (L1).** The golden case `tests/golden/health/office-gateway.txt`
-holds every file and link the module writes. The unit name is reserved:
+holds every file and link the module writes. `tests/health.rs` runs the
+sensors' script over a tree laid out as `hwmon`: a processor past its critical
+mark and a fan's alarm said critical, each by its device; a memory module's
+latched high-mark alarm said as a warning; nothing at all said within every
+limit or with no sensors. The claim's own script is held the same way in the
+configuration's tests. The unit name is reserved:
 an app called `smartmontools` is refused, since its unit would take the
 packaged one's place.
 
@@ -151,6 +168,8 @@ under the drop-in: over the ceiling bare, under it confined.
 | `hardening:confined/smartmontools.service` | `systemd-analyze security` under 2.5 | the drop-in lifted |
 | `health:memory_errors_watched` | `atomos-memory-errors.timer` active | stopping it |
 | `health:memory_errors` | The check started, run under its confinement to its end: every count nought | none: the controllers' own count |
+| `health:sensors_watched` | `atomos-sensors.service` running | stopping it |
+| `health:sensors_within_limits` | No critical alarm a sensor's driver raised, and no temperature at its critical mark; a high mark passed is the journal's warning, not this | none: the machine's own sensors |
 | `health:watchdog` | systemd asks for a minute (`RuntimeWatchdogUSec`), and where `/dev/watchdog0` is there it has pinged it (`WatchdogLastPingTimestamp`) | the watchdog let go over the bus, `RuntimeWatchdogUSec` 0, and a minute again |
 
 **Scenario (L3–L4).** The virtual machine's acceptance test
