@@ -32,6 +32,8 @@ It reads what Debian signs and refuses everything else:
   4096, its release keys Ed25519 — through `ring`; any other algorithm is a key
   that signs nothing.
 - **SHA-256, -384, -512.** A signature over SHA-1 or MD5 counts for nothing.
+  One over a digest OpenPGP does not name at all refuses the file, as `sqv`
+  refuses it: no signer made it, so somebody changed it.
 - **A signing subkey counts only when its primary binds it, it signs the
   binding back, and neither is revoked or expired** — the newest binding
   decides. Without the cross-signature anybody could claim somebody else's

@@ -71,6 +71,15 @@ impl Hash {
         }
     }
 
+    /// Whether OpenPGP names the digest at all ([RFC 9580, 9.5]): MD5, SHA-1,
+    /// RIPEMD-160, the SHA-2 and the SHA-3 family. A signature over one it
+    /// does not name is not one a signer could have made.
+    ///
+    /// [RFC 9580, 9.5]: https://www.rfc-editor.org/rfc/rfc9580#section-9.5
+    fn named(byte: u8) -> bool {
+        matches!(byte, 1..=3 | 8..=12 | 14)
+    }
+
     /// The name a `Hash:` armour header uses.
     pub(super) fn name(self) -> &'static str {
         match self {
@@ -108,6 +117,8 @@ pub(super) struct Signature {
     pub(super) kind: Kind,
     /// The digest, when it is one this accepts.
     hash: Option<Hash>,
+    /// Whether the digest is one OpenPGP names, weak or not.
+    digest_named: bool,
     /// The bytes the trailer hashes: from the version to the end of the
     /// hashed subpackets.
     hashed: Vec<u8>,
@@ -175,7 +186,8 @@ impl Signature {
         }
         let kind = Kind::of(reader.u8()?);
         let algorithm = reader.u8()?;
-        let hash = Hash::of(reader.u8()?);
+        let digest = reader.u8()?;
+        let hash = Hash::of(digest);
         let hashed_length = usize::from(reader.u16()?);
         let hashed_area = reader.take(hashed_length)?;
         let unhashed_length = usize::from(reader.u16()?);
@@ -203,6 +215,7 @@ impl Signature {
         let mut signature = Self {
             kind,
             hash,
+            digest_named: Hash::named(digest),
             hashed: body[..6 + hashed_length].to_vec(),
             left: [left[0], left[1]],
             value,
@@ -352,6 +365,12 @@ impl Signature {
     pub(super) fn hash(&self) -> Option<Hash> {
         self.hash
     }
+
+    /// Whether the digest it says it is made over is one OpenPGP names: a
+    /// weak one counts for nothing, one nobody names is a changed signature.
+    pub(super) fn digest_named(&self) -> bool {
+        self.digest_named
+    }
 }
 
 /// Whether the RSA key `(n, e)` signed `message` with `signature`, PKCS #1
@@ -468,6 +487,29 @@ mod tests {
         v3[0] = 3;
         assert!(Signature::read(&v3).is_err());
         assert!(subpackets(&[0]).is_err(), "a field with no type");
+    }
+
+    #[test]
+    fn a_digest_openpgp_does_not_name_is_told_from_a_weak_one() {
+        let mut sha1 = signature(0x01, &MADE);
+        sha1[3] = 2;
+        let read = Signature::read(&sha1).expect("readable");
+        assert!(
+            read.hash().is_none() && read.digest_named(),
+            "SHA-1: named, too weak"
+        );
+        let mut unnamed = signature(0x01, &MADE);
+        unnamed[3] = 136;
+        let read = Signature::read(&unnamed).expect("readable");
+        assert!(
+            read.hash().is_none() && !read.digest_named(),
+            "136: nobody's"
+        );
+        assert!(
+            Signature::read(&signature(0x01, &MADE))
+                .expect("readable")
+                .digest_named()
+        );
     }
 
     #[test]

@@ -58,6 +58,10 @@ fn seconds(now: std::time::SystemTime) -> Result<u32, Error> {
 
 /// The signatures in a decoded signature block: one to [`MOST_SIGNATURES`],
 /// each a signature packet, those of a version this does not read left out.
+///
+/// One over a digest OpenPGP does not name refuses the block, as sqv refuses
+/// it: no signer makes one, so it is a signature somebody changed -- where a
+/// weak digest, SHA-1, is one a signer once made, and counts for nothing.
 fn signatures(block: &[u8]) -> Result<Vec<Signature>, Error> {
     let signatures: Vec<Signature> = packet::packets(block)?
         .into_iter()
@@ -72,6 +76,11 @@ fn signatures(block: &[u8]) -> Result<Vec<Signature>, Error> {
         })
         .filter(|read| !matches!(read, Err(Error::Unsupported(_))))
         .collect::<Result<_, _>>()?;
+    if signatures.iter().any(|signature| !signature.digest_named()) {
+        return Err(Error::Malformed(
+            "a signature over a digest OpenPGP does not name".to_owned(),
+        ));
+    }
     if signatures.is_empty() || signatures.len() > MOST_SIGNATURES {
         return Err(Error::Malformed(format!(
             "{} signatures, where one to {MOST_SIGNATURES} are read",
