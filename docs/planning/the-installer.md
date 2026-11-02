@@ -162,6 +162,41 @@ come up.
 
 **Needs first:** steps 1, 2 and 4.
 
+### 5a. The command-line path — `atomos install --settings`
+
+What the screens do, for a machine whose wiring is known in advance (Q-139),
+and the first thing of step 5 to be built, as everything the screens do has to
+be possible without them:
+
+```text
+atomos install <configuration> --settings <file> [--yes]
+```
+
+1. **Built as `atomos build --settings` builds**: the image bound to this one
+   machine -- its networks to its sockets -- as a virtual machine's and a
+   network-booted one's already are (Q-052).
+2. **Its disks found by their serials**, as the settings file names them,
+   pool by pool, under `/dev/disk/by-id`; a serial no disk has, or two disks
+   with one, refused before anything is written. `--disk <serial>=<path>`
+   names one where it is not attached -- a file a pipeline writes for a disk
+   it does not have, and the files the tests write.
+3. **Each disk held to what it must hold** ([`fits`](#5-the-installer-itself--install),
+   Q-070) and **said by name** -- vendor, model, size, serial -- and the
+   machine's name typed out, or `--yes`, as `atomos write-image` asks.
+4. **Each disk written as a virtual machine's disk is**, by atomos's own
+   writers: the partition table, an ESP with the UKI, a copy of the settings
+   and the machine's ID -- the same on every disk, as the firmware may start
+   any of them (Q-130) -- and the pool's partition, the rest of the disk, its
+   filesystem atomos's own (Q-118). A pool of several disks is
+   [Q-290](../QUESTIONS.md)'s; until it is answered, one disk a pool.
+5. **Confirmed**, as everything the installer writes is (§7): each disk read
+   back, its partition table and its ESP's files held to what was written.
+
+Where it runs is the operator's: on the machine itself, booted from
+[the live image](the-live-image.md), or on any machine the disks are attached
+to. Tested as it is meant to be used, on files standing for the disks,
+booted after: `atomos test` of what it wrote.
+
 ### 6. Update — and the rule that it changes nothing
 
 An image arrives, the UKI is replaced, every binding stays. This step is mostly

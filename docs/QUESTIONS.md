@@ -1082,3 +1082,41 @@ not, and the failure it prevents is a machine that does not start with
 nothing but the firmware's words on its console. The summary's line costs
 nothing and can be built now; the installer's refusal waits for the
 installer.
+
+---
+
+## Q-290 — How an installed machine's pool of several disks is made
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-11-02 |
+| **Area** | V4, [the installer](planning/the-installer.md) steps 2 and 5, [`storage`](modules/storage.md), [the btrfs writer](output/btrfs.md), CONTRIBUTING's ban on invoking commands |
+| **Status** | open — the single-disk pool built with atomos's own writer meanwhile |
+
+A virtual machine's pool is written by the build, byte for byte, by atomos's
+own btrfs writer (Q-118): one device, the state `mkfs.btrfs` leaves. An
+installed machine's pool is *n* disks by their serials (the settings file),
+mirrored (`disks: 2` and more), and its disks are in front of the installer
+alone. atomos's writer makes one device; nothing in atomos makes a filesystem
+of several, and the ban on invoking a command covers atomos's own process.
+
+a. **Written single, joined at the first boot**: the installer writes the
+   pool on its first disk with atomos's own writer, as a virtual machine's
+   is, and a unit of the image's own -- the storage module's, Debian's
+   btrfs-progs in the image, as any of its services runs Debian's programs --
+   adds the other disks at the first boot and converts the pool to a mirror
+   (`btrfs device add`, `btrfs balance start -dconvert=raid1
+   -mconvert=raid1`), on an empty filesystem a moment's work; claimed after
+   (`storage:mirrored/<pool>`). atomos's process runs nothing.
+b. **`mkfs.btrfs` by the installer**, the medium's own btrfs-progs, as the
+   package module runs `apt`: a new grant beside the package module's, which
+   CONTRIBUTING has to say.
+c. **atomos's writer, of several devices**: a filesystem of *n* disks written
+   as one, raid1 from the start -- its chunk tree and every device's
+   superblock -- held to `mkfs.btrfs` as the single one is. The most work,
+   and the cleanest.
+
+**My recommendation: a.** It keeps the ban as it is -- atomos's own process
+runs nothing -- and the machine does to its pool what btrfs is built to do
+to a filesystem it runs; the mirror is a claim the test holds it to. c is
+where this can go later without changing a disk's layout.
