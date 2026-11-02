@@ -1,0 +1,105 @@
+# Backup
+
+2 November 2026 · decomposition, built a step at a time · V6
+
+The owner's answer (round 15, [decided](decided.md#backup)): **restic from
+Debian 13**, backing up from a **read-only btrfs snapshot** with nothing
+stopped; PostgreSQL's data, its write-ahead log and every tablespace in one
+subvolume, **checked at build time**, a `CHECKPOINT` before the snapshot and
+no `pg_dump`; **any SFTP target**, and **a second atomos machine** through
+`restic-rest-server --append-only` behind Caddy on 443; **certificates
+only**, every key from the vault; the interval per pool or once for all;
+**pruning apart**, with credentials of its own, never from the host that
+backs up; each run logging the repository's size and its number of
+snapshots, an unexpected shrink an alarm; **restoring files**, the pool's
+layout rebuilt from the configuration; and **a backup and a restore played
+through whole** in `atomos test`. This page is the cut, and what each step
+costs where round 15's 3.4 asks that it be said before it is built.
+
+What Debian 13 has, checked: `restic` 0.18.0 (24 MB installed) and
+`restic-rest-server` 0.13.0 (12 MB). restic's SFTP backend runs the `ssh`
+client, so a machine that backs up to SFTP carries `openssh-client`. restic
+encrypts its repository with a key it derives from a password: that is the
+repository's, a secret from the vault like any other, and not a way in --
+what reaches the target is a certificate or a key (round 15).
+
+## The steps
+
+### 1. The configuration
+
+Where a project backs up, named once in its project file, and on each
+machine that it backs up there, in its own -- proposed as
+[Q-297](../QUESTIONS.md#q-297--how-a-backup-is-written-in-the-configuration)
+recommends, and built so unless the owner answers otherwise:
+
+```text
+# atomos.project.yaml
+backups:
+  - name: nas
+    to: sftp://restic@nas.example.com/srv/restic
+    host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKey
+```
+
+```text
+# gw01.atomos.yaml
+backup:
+  to: nas
+  key: vault:backup/ssh
+  repository: vault:backup/repository
+  every: daily
+```
+
+`to` may instead name a machine of the project that serves the REST target,
+reached with a client certificate from the instance's CA, and needs no entry
+beyond its name. `every` once for all pools, or per pool beside the pool. The
+check step refuses a target nothing names, a key not from the vault, and a
+host key that is not one.
+
+**Cost:** none on the machine.
+
+### 2. The snapshot and the run
+
+Per pool, `atomos-backup-<pool>`: each subvolume snapshotted read-only into a
+directory of atomos's on the pool's top level -- outside every subvolume, so
+nothing backed up contains its own snapshot -- restic run over the snapshots,
+the snapshots deleted after; nothing stopped. Its timer per the `every`.
+Claimed: the timer active, and a backup run to its end into the test world's
+target. **Cost (3.4):** `restic` on every machine with a `backup` block, 24
+MB; a snapshot costs nothing until the subvolume changes; restic reads only
+what changed since the last run, and compresses and encrypts what it sends --
+a processor's minutes on the first run of a large pool, seconds after.
+
+### 3. PostgreSQL
+
+The build refuses a machine whose PostgreSQL keeps its write-ahead log or a
+tablespace outside its data's subvolume; before the snapshot a `CHECKPOINT`,
+which blocks nothing. The snapshot is the state after a power cut, which
+PostgreSQL recovers from at its start. Claimed with step 2's restore.
+
+### 4. The targets
+
+SFTP: the host key pinned from the configuration, the key from the vault.
+The atomos target: `restic-rest-server --append-only` on a machine that
+serves it, behind Caddy on 443, each machine reaching it with its client
+certificate and reaching its own repository alone. **Cost:** 12 MB on the
+target machine, and its disk.
+
+### 5. Pruning apart
+
+`restic forget --prune` run by the target machine, or a machine the project
+names for it, with credentials of its own; never by the machine that backs
+up, whose credentials cannot delete. After every backup and every prune the
+repository's size and its number of snapshots in the journal; one that
+shrank without a prune, at the critical level, and claimed.
+
+### 6. Restoring
+
+`atomos restore`: the pool's layout made from the configuration, as the
+installer makes it, and each subvolume's files restored into it from the
+snapshot named, or the newest.
+
+### 7. The test
+
+`atomos test` plays it through whole: an SFTP target in the test world, a
+backup of the machine's pools, a restore of them into a pool made empty, and
+every claim asked again -- PostgreSQL's databases among them.

@@ -1,6 +1,6 @@
 # Health and long operation
 
-2 November 2026 · decomposition, built a step at a time · V5
+2 November 2026 · decomposition, built a step at a time · V5 · built: steps 1 to 6 and the trim test
 
 The owner's answer (round 15, [decided](decided.md#health-and-long-operation)):
 the system looks after itself, with a default that could run forever while
@@ -114,4 +114,12 @@ Debian's own weekly `fstrim.timer` stays as Debian enables it
 
 ### What else long unattended operation lacks
 
-Proposed as each step is built, as the owner asked.
+Proposed, as the owner asked. **Who hears it**: everything above is in the
+journal, a failed unit and a claim, and on a machine nobody sits at nobody
+reads the journal -- [Q-295](../QUESTIONS.md#q-295--who-hears-what-a-machine-says-about-itself)
+recommends one machine of the project collecting every machine's. **And
+four smaller gaps** ([Q-296](../QUESTIONS.md#q-296--what-else-long-unattended-operation-lacks)):
+a pool filling up, warned at 90 %; a kernel that panics, which hangs for good
+where there is no watchdog, rebooted after ten seconds; power lost, through a
+UPS a configuration names, later; and the journal outliving a full pool,
+[Q-287](../QUESTIONS.md#q-287--how-the-journal-outlives-a-full-pool).

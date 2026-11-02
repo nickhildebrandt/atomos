@@ -1268,3 +1268,92 @@ c. **rasdaemon alone**, as decided, without a's check.
 **My recommendation: a.** The kernel reports, decodes and offlines; what is
 left is that somebody hears of it, which a failed unit and its claim are.
 Built so, b adds rasdaemon on top without changing a.
+
+## Q-295 — Who hears what a machine says about itself
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-11-02 |
+| **Area** | V5, [health and long operation](planning/health.md)'s last section, [`health`](modules/health.md), [`storage`](modules/storage.md), [`journal`](modules/journal.md) |
+| **Status** | open — nothing built |
+
+V5 has a machine look after itself: its pools scrubbed and balanced, every
+device's error counters, every disk's SMART, every memory controller's
+errors, its sensors and its watchdog. What any of them finds is in the
+journal -- a failed unit, a line at the critical level -- and every one is a
+claim `atomos test` asks. On a machine nobody sits at, nobody reads the
+journal: a disk that says for a month that it is failing is heard of when it
+has failed.
+
+a. **One machine of the project collects every machine's journal**: each
+   sends it with `systemd-journal-upload` over HTTPS, its client certificate
+   from the instance's CA, to `systemd-journal-remote` behind Caddy on a
+   machine the project names, as the backup's REST target is reached (round
+   15, certificates only). There, one place to read, and the ground for a
+   report of every machine's failed units and critical lines.
+b. **A word sent where something fails**: every unit atomos writes, and the
+   checks above, `OnFailure=` a oneshot that sends what failed to an address
+   the project names -- mail, or a web hook. Nothing collected; a machine
+   that cannot send says nothing.
+c. **Nothing of atomos's**: the operator's monitoring asks each machine, over
+   SSH, as it asks any other.
+
+**My recommendation: a**, and b's word on top later from the collecting
+machine, which sees every machine at once. The journal is where everything
+already goes (Q-136), systemd sends and receives it, and a machine gone quiet
+is itself something the collector sees.
+
+## Q-296 — What else long unattended operation lacks
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-11-02 |
+| **Area** | V5, [health and long operation](planning/health.md)'s last section |
+| **Status** | open — nothing built |
+
+Round 15 asked what else long unattended operation lacks, proposed. Besides
+who hears it (Q-295):
+
+1. **A pool filling up.** btrfs refuses writes when a pool is full, and a
+   pool that fills does so slowly. A daily check, as the device error
+   counters' is, warning at 90 % of what the pool can hold, said in the
+   journal and claimed. **My recommendation: build it.**
+2. **A kernel that panics hangs for good.** Debian's kernel stays where it
+   panicked (`kernel.panic=0`); the watchdog resets a machine that has one,
+   and a virtual machine has none. `kernel.panic=10` reboots ten seconds
+   after a panic, its message on the console and, where kept, in the pstore.
+   **My recommendation: build it**, as a setting of the hardening's.
+3. **Power lost.** A machine on a UPS shuts down cleanly when the battery
+   runs low only if something asks the UPS: NUT, where a configuration names
+   one. **My recommendation: later**, as a block of its own, the day a
+   machine has one.
+4. **The journal outliving a full pool**: Q-287, asked already.
+
+## Q-297 — How a backup is written in the configuration
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-11-02 |
+| **Area** | V6, [backup](planning/backup.md)'s step 1, [the schema](schema/README.md) |
+| **Status** | open — nothing built |
+
+Round 15 decided what a backup is; how a configuration says it is open. A
+machine needs to name where it backs up, how it is let in there, the
+repository's key, and how often.
+
+a. **A `backup` block in the machine's file**: `to` -- an `sftp://` address,
+   or the name of a machine of the project that serves the REST target --
+   `host_key` for SFTP, `key` and `repository` from the vault, `every`
+   (`daily`, `weekly`, or per pool beside the pool). A machine that serves
+   the target says so in its own file, `serves_backups: true`, and the
+   project knows which machines back up to it.
+b. **Targets named once in the project file**, `backups: [{name, to,
+   host_key}]`, and each machine's `backup: {to: <name>, ...}` naming one:
+   a target shared by many machines written once.
+c. **Everything in the project file**: which machine backs up where, as a
+   list of pairs.
+
+**My recommendation: b.** A NAS or a backup machine is the project's, as its
+networks are, and written once; the machine's own file says only that it
+backs up there, with its own keys -- and an atomos target needs no entry
+beyond its name.
