@@ -995,12 +995,24 @@ fn smartd_watches_both(said: &str) {
     }
 }
 
+/// systemd keeps the bench's watchdog, as its claim asks where there is one --
+/// and here there is, so that the claim did not hold over none.
+fn the_watchdog_is_kept(said: &str) {
+    assert!(
+        said.contains("Watchdog running with a hardware timeout of 1min")
+            || said.contains("Watchdog running with a timeout of 1min"),
+        "systemd does not keep the watchdog:\n{}",
+        tail(said)
+    );
+}
+
 /// What the virtual machine booted from its disk must answer, not only not
 /// fail: its two filesystems somebody else made, its pool looked after (V5)
 /// -- scrubbed under its confinement, its devices' error counters nought --
 /// on a bench, its disks that answer SMART watched and healthy, smartd under
-/// its ceiling, its memory's error counters checked -- and its kiosk.
-const ANSWERED_ON_ITS_DISK: [&str; 16] = [
+/// its ceiling, its memory's error counters checked, its watchdog kept -- and
+/// its kiosk.
+const ANSWERED_ON_ITS_DISK: [&str; 17] = [
     "mounts:filesystem/srv/cache",
     "mounts:filesystem/var/lib/builds",
     "mounts:subvolume/var/lib/builds",
@@ -1013,6 +1025,7 @@ const ANSWERED_ON_ITS_DISK: [&str; 16] = [
     "health:disks_healthy",
     "health:memory_errors_watched",
     "health:memory_errors",
+    "health:watchdog",
     "hardening:confined/smartmontools.service",
     "kiosk:shows",
     "kiosk:display",
@@ -1113,6 +1126,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
 
     it_handed_over(&said);
     smartd_watches_both(&said);
+    the_watchdog_is_kept(&said);
     assert!(
         said.contains("vda: vda1 vda2"),
         "the kernel did not find the ESP and the pool's partition:\n{}",

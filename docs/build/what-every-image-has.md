@@ -55,6 +55,7 @@ which is the role it reaches the server as (Q-232).
 | `/etc/nftables.conf` | The ruleset: closed, and opened in single named points | [`firewall`](../modules/firewall.md) |
 | `/etc/sysctl.d/80-atomos-connections.conf`, `/etc/modules-load.d/atomos-conntrack.conf` | The connection table, 131072 entries whatever the memory, and its module loaded at boot so that the size is applied | [`firewall`](../modules/firewall.md) |
 | `/etc/chrony/chrony.conf`, whole | Where the clock comes from — PTB's and Netnod's servers over NTS, or `time.servers` — that nothing unproven sets it, and whom it serves | [`time`](../modules/time.md) |
+| `/etc/systemd/system.conf.d/90-atomos-watchdog.conf` | systemd keeps the hardware watchdog, a minute, where the machine has one | [`health`](../modules/health.md) |
 | `/etc/smartd.conf`, `/etc/default/smartmontools` | What `smartd` watches and when each disk tests itself, and that it keeps waiting where there is no disk | [`health`](../modules/health.md) |
 | `/etc/systemd/zram-generator.conf` | Half the memory as compressed swap, zstd | [`memory`](../modules/memory.md) |
 | `/etc/systemd/system/user.slice.d/20-atomos-logins.conf`, `/etc/systemd/system/session-.scope.d/20-atomos-login.conf` | Every login together holds a quarter of the memory and each a fifth, none of it in swap (Q-229) | [`memory`](../modules/memory.md) |

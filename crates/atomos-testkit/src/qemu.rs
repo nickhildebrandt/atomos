@@ -271,11 +271,16 @@ const NVME_SLOT: u8 = 0x1c;
 /// The slot of the AHCI controller a SATA disk beside it is on: the same.
 const AHCI_SLOT: u8 = 0x1b;
 
+/// The slot of a bench's watchdog: the same.
+const WATCHDOG_SLOT: u8 = 0x1a;
+
 /// What makes a machine one systemd takes for hardware, in `workspace`: the
 /// processor's flag that says it runs under a hypervisor off, and the
 /// firmware's tables naming a bench of atomos's rather than QEMU -- the BIOS
 /// table given whole, since QEMU's and OVMF's own both set the bit that says
-/// "virtual machine", which systemd reads too.
+/// "virtual machine", which systemd reads too. And a hardware watchdog, as a
+/// machine's chipset has: Intel's 6300ESB, in `WATCHDOG_SLOT`, which resets
+/// the machine when nobody pings it.
 fn on_a_bench(workspace: &Path) -> Vec<String> {
     // SMBIOS's type 0, the BIOS, as 2.4 lays it out: its three strings, the
     // segment it starts at, no characteristics but "not supported", and of
@@ -287,6 +292,8 @@ fn on_a_bench(workspace: &Path) -> Vec<String> {
     let table = workspace.join("bios.smbios");
     std::fs::write(&table, bios).expect("a writable workspace");
     [
+        "-device",
+        &format!("i6300esb,addr={WATCHDOG_SLOT:#04x}"),
         "-cpu",
         "host,hypervisor=off",
         "-smbios",

@@ -77,8 +77,11 @@ asked. **Cost:** a read of a few files a day.
 
 ### 4. A hardware watchdog
 
-systemd's own (`RuntimeWatchdogSec=` in `system.conf`), where the machine has
-one: a hung machine reset. Claimed where a watchdog device is there.
+**Built** ([`health`](../modules/health.md)). systemd's own
+(`RuntimeWatchdogSec=1min`, in a drop-in of `system.conf`), where the machine
+has one: a hung machine reset. Claimed everywhere: a minute asked for, and
+where a watchdog device is there, pinged. Tested on the bench, which has
+Intel's 6300ESB. **Cost:** nothing a running machine notices.
 
 ### 5. Temperatures and fans
 

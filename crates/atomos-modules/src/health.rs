@@ -31,6 +31,9 @@
 //!   kernel reports each error itself, decodes a machine check, and takes a
 //!   page that keeps failing out (Q-294); what is left is that somebody hears
 //!   of it.
+//! - **A hung machine is reset** by its hardware watchdog, where it has one:
+//!   systemd asks it for a minute and pings it while systemd itself runs. A
+//!   machine with none -- most virtual ones -- goes on as it would.
 //! - **`smartd` runs under the baseline**, in a drop-in over Debian's unit,
 //!   keeping of root's power what asking a disk takes -- ATA and SCSI
 //!   commands passed through, `NVMe`'s administrative ones -- and reaching the
@@ -82,6 +85,14 @@ const COUNTED: &str = "found=0; \
      for count in /sys/devices/system/edac/mc/mc*/ce_count /sys/devices/system/edac/mc/mc*/ue_count; do \
      [ -e \"$count\" ] || continue; errors=$(cat \"$count\"); \
      [ \"$errors\" = 0 ] || { echo \"$count: $errors\"; found=1; }; done; exit $found";
+
+/// Where systemd is told to keep the hardware watchdog.
+const WATCHDOG: &str = "/etc/systemd/system.conf.d/90-atomos-watchdog.conf";
+
+/// A minute: long enough that a machine busy for a moment is not reset, short
+/// enough that a hung one is back within two. Within what every watchdog's
+/// hardware takes -- Intel's chipsets' and AMD's count to several minutes.
+const WATCHDOG_SECONDS: &str = "[Manager]\nRuntimeWatchdogSec=1min\n";
 
 /// The module.
 #[derive(Debug)]
@@ -165,6 +176,14 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
         },
     )?;
     systemd::enable(build.image, UNIT, "multi-user.target")?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: WATCHDOG.to_owned(),
+            contents: WATCHDOG_SECONDS.to_owned(),
+            because: "the hardware watchdog systemd keeps, which resets a hung machine".to_owned(),
+        },
+    )?;
     memory_errors_counted(build)
 }
 

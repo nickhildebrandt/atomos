@@ -6,6 +6,11 @@ smartd_opts="-q never"
 # Written by atomos: what smartd watches, and when each disk tests itself.
 # Changes here are replaced on the next build; change the configuration instead.
 DEVICESCAN -a -o on -S on -n standby,q -s (S/../../7/03|L/../15/./04)
+== /etc/systemd/system.conf.d/90-atomos-watchdog.conf  file, 0644, 0:0
+# Written by atomos: the hardware watchdog systemd keeps, which resets a hung machine.
+# Changes here are replaced on the next build; change the configuration instead.
+[Manager]
+RuntimeWatchdogSec=1min
 == /etc/systemd/system/atomos-memory-errors.service  file, 0644, 0:0
 # Written by atomos: the atomos-memory-errors service.
 # Changes here are replaced on the next build; change the configuration instead.

@@ -15,6 +15,14 @@ level.
 skips a virtual machine, whose disks are the host's to watch, and that
 stays. The image is the same either way; where it runs decides.
 
+**And a hung machine is reset**: systemd keeps the hardware watchdog, where
+the machine has one -- Intel's chipsets and AMD's have it -- asking it for a
+minute (`RuntimeWatchdogSec=1min`, in
+`/etc/systemd/system.conf.d/90-atomos-watchdog.conf`) and pinging it while
+systemd itself runs. A kernel that locks up, or a systemd that stops, lets it
+run out, and the hardware resets the machine. A machine with none -- most
+virtual ones -- goes on as it would.
+
 **And the memory's errors are counted every day**: `atomos-memory-errors`, a
 oneshot of atomos's started by a daily timer, reads every memory
 controller's count of corrected and uncorrected errors, which the kernel's
@@ -33,7 +41,7 @@ its disk is failing is one nobody hears from until it has.
 
 | Target | What it writes |
 | --- | --- |
-| any | `smartmontools`, `/etc/smartd.conf`, `/etc/default/smartmontools`, a hardening drop-in for `smartmontools.service`, and the unit enabled for `multi-user.target`; `atomos-memory-errors.service` and its timer, enabled for `timers.target` |
+| any | `smartmontools`, `/etc/smartd.conf`, `/etc/default/smartmontools`, a hardening drop-in for `smartmontools.service`, and the unit enabled for `multi-user.target`; `atomos-memory-errors.service` and its timer, enabled for `timers.target`; `/etc/systemd/system.conf.d/90-atomos-watchdog.conf` |
 
 ## Prerequisites
 
@@ -120,6 +128,7 @@ What was decided:
 | Stability | `ConditionVirtualization=no` kept | The owner's decision: a virtual machine's disks are the host's to watch |
 | Speed | The long self-test on the fifteenth, not at the month's turn | The pools' scrub reads every disk then; two whole reads at once would each take twice as long |
 | Speed | Debian's half hour between checks | A check is a few commands to each disk |
+| Stability | The hardware watchdog, a minute | A machine busy for a moment is not reset; a hung one is back within two. Within what every chipset's watchdog counts to |
 | Stability | The memory's errors from the kernel's own counters, no rasdaemon | The kernel reports, decodes and offlines already ([Q-294](../QUESTIONS.md#q-294--rasdaemon-where-the-kernel-reports-and-keeps-what-it-would)); a failed unit and its claim are how somebody hears |
 
 ## Tests
@@ -142,6 +151,7 @@ under the drop-in: over the ceiling bare, under it confined.
 | `hardening:confined/smartmontools.service` | `systemd-analyze security` under 2.5 | the drop-in lifted |
 | `health:memory_errors_watched` | `atomos-memory-errors.timer` active | stopping it |
 | `health:memory_errors` | The check started, run under its confinement to its end: every count nought | none: the controllers' own count |
+| `health:watchdog` | systemd asks for a minute (`RuntimeWatchdogUSec`), and where `/dev/watchdog0` is there it has pinged it (`WatchdogLastPingTimestamp`) | the watchdog let go over the bus, `RuntimeWatchdogUSec` 0, and a minute again |
 
 **Scenario (L3–L4).** The virtual machine's acceptance test
 (`a_virtual_machine_boots_from_the_disk_it_was_built_as`) boots **on a bench**:
@@ -149,7 +159,7 @@ a machine systemd takes for hardware — the processor's hypervisor flag off,
 the firmware's tables naming a bench of atomos's, its BIOS table without the
 bit that says "virtual machine" — with an empty SATA disk on an AHCI
 controller and an empty NVMe one beside its own, each answering SMART as
-QEMU emulates it. `smartd` takes both into its list under its confinement,
+QEMU emulates it, and Intel's 6300ESB watchdog, which systemd keeps. `smartd` takes both into its list under its confinement,
 which the test reads off the console, and every claim holds; the breaking run
 breaks `health:disks_watched` and mends it. Every other acceptance test is a
 virtual machine, where the claim holds as `smartd` skipped.

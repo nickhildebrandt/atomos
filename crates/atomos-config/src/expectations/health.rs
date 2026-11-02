@@ -6,7 +6,8 @@
 //! the owner decided (round 15), whose disks are the host's to watch. That it
 //! runs under its ceiling is the hardening's claim, as for every daemon of
 //! Debian's atomos confines. And every memory controller's error counters
-//! are checked every day, and nought (Q-294).
+//! are checked every day, and nought (Q-294); and systemd keeps the hardware
+//! watchdog, where there is one, which resets a hung machine.
 
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, dropped_in_sections, quoted, started,
@@ -24,10 +25,40 @@ const SKIPPED: &str = "{ systemd-detect-virt --quiet && \
 /// The check of the memory controllers' error counters.
 const MEMORY_ERRORS: &str = "atomos-memory-errors";
 
+/// systemd's manager, asked and told over the bus: the watchdog's time.
+const MANAGER: &str = "busctl set-property org.freedesktop.systemd1 /org/freedesktop/systemd1 \
+                       org.freedesktop.systemd1.Manager RuntimeWatchdogUSec t";
+
 /// What every image claims about its hardware's health.
 pub(super) fn derive() -> Vec<Expectation> {
     let timer = format!("{MEMORY_ERRORS}.timer");
     vec![
+        Expectation {
+            // The watchdog let go, by systemd, and kept again: the minute
+            // in microseconds.
+            breaker: Breaker::Commands {
+                breaks: format!("{MANAGER} 0"),
+                mends: format!("{MANAGER} 60000000"),
+            },
+            id: "health:watchdog".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("health"),
+            // A minute asked for; and where the machine has a watchdog,
+            // systemd has pinged it -- a machine with none goes on as it
+            // would.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    "[ \"$(systemctl show --property=RuntimeWatchdogUSec --value)\" = 1min ] || \
+                     { echo 'systemd keeps no watchdog'; exit 1; }; \
+                     [ -e /dev/watchdog0 ] || exit 0; \
+                     [ -n \"$(systemctl show --property=WatchdogLastPingTimestamp --value)\" ] || \
+                     { echo 'the watchdog is there and systemd does not ping it'; exit 1; }"
+                        .to_owned(),
+                ],
+            },
+        },
         Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("systemctl stop {}", quoted(&timer)),

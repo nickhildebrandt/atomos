@@ -117,3 +117,11 @@ fn the_memory_s_error_counters_are_checked_every_day_by_a_user_granted_nothing()
         "enabled"
     );
 }
+
+#[test]
+fn systemd_keeps_the_hardware_watchdog_a_minute() {
+    let image = built();
+    let kept = text(&image, "/etc/systemd/system.conf.d/90-atomos-watchdog.conf");
+    assert!(kept.contains("[Manager]\n"), "{kept}");
+    assert!(kept.contains("RuntimeWatchdogSec=1min\n"), "{kept}");
+}
