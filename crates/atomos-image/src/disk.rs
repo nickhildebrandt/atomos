@@ -98,6 +98,8 @@ impl std::fmt::Display for TooSmall {
     }
 }
 
+impl std::error::Error for TooSmall {}
+
 /// Whether a disk of `bytes` holds what every disk of a pool does (Q-070,
 /// decision 0003): its partition table, an ESP for a UKI of `uki` bytes with
 /// `configuration` bytes beside it, and a partition of at least `pool` bytes

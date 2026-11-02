@@ -60,6 +60,14 @@ pub enum Error {
         source: atomos_image::btrfs::Error,
     },
 
+    /// An installed machine's disk does not hold what it is to (Q-070).
+    #[error("the disk: {0}")]
+    TooSmall(#[from] disk::TooSmall),
+
+    /// A disk is to be of a pool the configuration does not declare.
+    #[error("the configuration declares no pool called {0}")]
+    NoPool(String),
+
     /// One format could not be written.
     #[error("writing the {format} image")]
     Format {
@@ -251,7 +259,7 @@ fn digest(disk: &Disk<'_>, after: &[u8]) -> String {
 /// exists — and each holding the pool's filesystem, made here (Q-114): the
 /// pool's name as its label, its subvolumes in the order they are declared. A
 /// machine that is not virtual gets the ESP alone: its pools are its real
-/// disks, which the installer lays out (Q-085).
+/// disks, which the installer lays out (Q-085) -- [`installed_disk`].
 ///
 /// The identifiers are **derived from the configuration**, never random: a
 /// fresh GUID per build would make two builds of one machine two different
@@ -260,97 +268,167 @@ fn digest(disk: &Disk<'_>, after: &[u8]) -> String {
 /// its name -- and a filesystem its UUIDs, a subvolume its own for as long as
 /// it keeps its name. Its times are the epoch, as every file in the image has.
 fn layout<'a>(config: &Config, uki: &'a [u8]) -> Result<disk::Layout<'a>, Error> {
-    let derived = |role: &str| {
-        let digest = crate::keys::digest(format!("atomos:{}:{role}", config.name.value).as_bytes());
-        let mut bytes = [0u8; 16];
-        bytes.copy_from_slice(&digest[..16]);
-        bytes
-    };
-    // A UUID made from a name, as RFC 9562 has it: version 8, its variant.
-    let uuid = |role: &str| {
-        let mut bytes = derived(role);
-        bytes[6] = (bytes[6] & 0x0f) | 0x80;
-        bytes[8] = (bytes[8] & 0x3f) | 0x80;
-        bytes
-    };
-    let guid = |role: &str| atomos_image::gpt::Guid::from_bytes(derived(role));
+    let named = Named(config.name.value.clone());
     let sizes = config.vm.as_ref().map(|vm| &vm.value);
     let mut data = Vec::new();
     if config.target_or_default() == Target::Vm {
         for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
-            let name = &pool.name.value;
             let bytes = sizes
-                .and_then(|vm| vm.size(name))
+                .and_then(|vm| vm.size(&pool.name.value))
                 .map_or(atomos_config::schema::vm::MINIMUM_POOL, |size| {
                     size.value.bytes()
                 });
-            let role = |what: &str| uuid(&format!("pool:{name}:{what}"));
-            let filesystem = atomos_image::btrfs::write(&atomos_image::btrfs::Filesystem {
-                bytes,
-                label: name,
-                fsid: role("filesystem"),
-                device: role("device"),
-                chunk_tree: role("chunk tree"),
-                top: role("top level"),
-                subvolumes: pool
-                    .subvolumes
-                    .iter()
-                    .map(|subvolume| subvolume.name.value.as_str())
-                    // The runtime vault's, on the first pool, made with it
-                    // (Q-128).
-                    .chain(
-                        config
-                            .runtime_vault_pool()
-                            .filter(|first| std::ptr::eq(*first, pool))
-                            .map(|_| atomos_config::schema::vault::RUNTIME_SUBVOLUME),
-                    )
-                    // The journal's, on the first pool too (Q-136).
-                    .chain(
-                        config
-                            .journal_pool()
-                            .filter(|first| std::ptr::eq(*first, pool))
-                            .map(|_| atomos_config::schema::journal::SUBVOLUME),
-                    )
-                    // And Caddy's, where a site of Let's Encrypt's is kept
-                    // (Q-202).
-                    .chain(
-                        config
-                            .sites_pool()
-                            .filter(|first| std::ptr::eq(*first, pool))
-                            .map(|_| atomos_config::schema::sites::SUBVOLUME),
-                    )
-                    // And PostgreSQL's, where it runs (Q-141).
-                    .chain(
-                        config
-                            .postgres_pool()
-                            .filter(|first| std::ptr::eq(*first, pool))
-                            .map(|_| atomos_config::schema::postgres::SUBVOLUME),
-                    )
-                    .map(|name| atomos_image::btrfs::Subvolume {
-                        name,
-                        uuid: role(&format!("subvolume:{name}")),
-                    })
-                    .collect(),
-                time: 0,
-            })
-            .map_err(|source| Error::Pool {
-                pool: name.clone(),
-                source,
-            })?;
-            data.push(disk::Data {
-                name: name.clone(),
-                bytes,
-                guid: guid(&format!("pool:{name}")),
-                filesystem: Some(filesystem),
-            });
+            data.push(pool_partition(config, pool, bytes, &named)?);
         }
     }
     Ok(disk::Layout {
-        guid: guid("disk"),
-        esp: guid("esp"),
+        guid: named.guid("disk"),
+        esp: named.guid("esp"),
         uki,
         beside: &[],
         data,
+    })
+}
+
+/// One disk of an installed machine (V4): its partition table, an ESP with
+/// the UKI and `beside` it what the installer writes to every disk's -- the
+/// machine's ID and the copy of its settings (Q-130) -- and the partition of
+/// the pool called `pool` the disk is of, the rest of the disk, its
+/// filesystem atomos's own (Q-118). A disk of `bytes` that does not hold
+/// that, with the least a pool is, is refused (Q-070).
+///
+/// Its identifiers are derived as a virtual machine's disk's are, from the
+/// machine -- its name, `machine` -- and the disk's `serial`: never random,
+/// and another for every disk of every machine.
+///
+/// # Errors
+///
+/// [`Error::TooSmall`], [`Error::NoPool`], or [`Error::Pool`] for a
+/// filesystem that cannot be made.
+pub fn installed_disk<'a>(
+    config: &Config,
+    (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
+    (pool, bytes): (&str, u64),
+    (machine, serial): (&str, &str),
+) -> Result<disk::Layout<'a>, Error> {
+    let declared = config
+        .storage
+        .iter()
+        .flat_map(|storage| &storage.pools)
+        .find(|declared| declared.name.value == pool)
+        .ok_or_else(|| Error::NoPool(pool.to_owned()))?;
+    let configuration = beside.iter().map(|file| file.contents.len() as u64).sum();
+    let least = atomos_config::schema::vm::MINIMUM_POOL;
+    disk::fits(bytes, (uki.len() as u64, configuration), least)?;
+    // What is left once the tables and the ESP are placed, to a whole
+    // mebibyte: the pool's.
+    let around = disk::fits(0, (uki.len() as u64, configuration), 0)
+        .err()
+        .map_or(0, |none| none.needs);
+    let rest = (bytes - around) / (1 << 20) * (1 << 20);
+    let named = Named(format!("{machine}:{serial}"));
+    let data = vec![pool_partition(config, declared, rest, &named)?];
+    Ok(disk::Layout {
+        guid: named.guid("disk"),
+        esp: named.guid("esp"),
+        uki,
+        beside,
+        data,
+    })
+}
+
+/// What a disk's identifiers are derived from: a virtual machine's name, or
+/// an installed machine's and its disk's serial.
+struct Named(String);
+
+impl Named {
+    fn derived(&self, role: &str) -> [u8; 16] {
+        let digest = crate::keys::digest(format!("atomos:{}:{role}", self.0).as_bytes());
+        let mut bytes = [0u8; 16];
+        bytes.copy_from_slice(&digest[..16]);
+        bytes
+    }
+
+    /// A UUID made from a name, as RFC 9562 has it: version 8, its variant.
+    fn uuid(&self, role: &str) -> [u8; 16] {
+        let mut bytes = self.derived(role);
+        bytes[6] = (bytes[6] & 0x0f) | 0x80;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        bytes
+    }
+
+    fn guid(&self, role: &str) -> atomos_image::gpt::Guid {
+        atomos_image::gpt::Guid::from_bytes(self.derived(role))
+    }
+}
+
+/// A pool's partition of `bytes`, its filesystem made here (Q-114): its
+/// subvolumes, and those of atomos's own the first pool holds.
+fn pool_partition(
+    config: &Config,
+    pool: &atomos_config::schema::storage::Pool,
+    bytes: u64,
+    named: &Named,
+) -> Result<disk::Data, Error> {
+    let name = &pool.name.value;
+    let role = |what: &str| named.uuid(&format!("pool:{name}:{what}"));
+    let filesystem = atomos_image::btrfs::write(&atomos_image::btrfs::Filesystem {
+        bytes,
+        label: name,
+        fsid: role("filesystem"),
+        device: role("device"),
+        chunk_tree: role("chunk tree"),
+        top: role("top level"),
+        subvolumes: pool
+            .subvolumes
+            .iter()
+            .map(|subvolume| subvolume.name.value.as_str())
+            // The runtime vault's, on the first pool, made with it
+            // (Q-128).
+            .chain(
+                config
+                    .runtime_vault_pool()
+                    .filter(|first| std::ptr::eq(*first, pool))
+                    .map(|_| atomos_config::schema::vault::RUNTIME_SUBVOLUME),
+            )
+            // The journal's, on the first pool too (Q-136).
+            .chain(
+                config
+                    .journal_pool()
+                    .filter(|first| std::ptr::eq(*first, pool))
+                    .map(|_| atomos_config::schema::journal::SUBVOLUME),
+            )
+            // And Caddy's, where a site of Let's Encrypt's is kept
+            // (Q-202).
+            .chain(
+                config
+                    .sites_pool()
+                    .filter(|first| std::ptr::eq(*first, pool))
+                    .map(|_| atomos_config::schema::sites::SUBVOLUME),
+            )
+            // And PostgreSQL's, where it runs (Q-141).
+            .chain(
+                config
+                    .postgres_pool()
+                    .filter(|first| std::ptr::eq(*first, pool))
+                    .map(|_| atomos_config::schema::postgres::SUBVOLUME),
+            )
+            .map(|name| atomos_image::btrfs::Subvolume {
+                name,
+                uuid: role(&format!("subvolume:{name}")),
+            })
+            .collect(),
+        time: 0,
+    })
+    .map_err(|source| Error::Pool {
+        pool: name.clone(),
+        source,
+    })?;
+    Ok(disk::Data {
+        name: name.clone(),
+        bytes,
+        guid: named.guid(&format!("pool:{name}")),
+        filesystem: Some(filesystem),
     })
 }
 
@@ -359,7 +437,7 @@ mod tests {
     //! How a virtual machine's disk is laid out: private, and the one part of a
     //! build whose determinism is not already proved by the bytes of an image.
 
-    use super::{digest, layout};
+    use super::{Error, digest, installed_disk, layout};
 
     fn config(source: &str) -> atomos_config::Config {
         atomos_config::parse("vm.yaml", source).expect("the fixture parses")
@@ -385,6 +463,62 @@ vm:
     - pool: data
       size: 8GiB
 ";
+
+    const INSTALLED: &str = "\
+name: gw
+target: installation
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes: [{ name: work, mount: /srv/work }]
+";
+
+    #[test]
+    fn an_installed_disk_is_its_esp_and_the_rest_its_pool_s() {
+        // V4: the ESP with the UKI and what is beside it, and the pool's
+        // partition the rest of the disk, to a whole mebibyte -- held to the
+        // disk it is for, and its identifiers its own.
+        let config = config(INSTALLED);
+        let beside = [atomos_image::fat::File {
+            path: "EFI/ATOMOS/MACHINE.ID",
+            contents: b"0123456789abcdef0123456789abcdef\n",
+        }];
+        let bytes = 8 << 30;
+        let disk = installed_disk(&config, (b"a uki", &beside), ("data", bytes), ("gw", "S1"))
+            .expect("laid out");
+        assert_eq!(disk.data.len(), 1);
+        assert_eq!(disk.data[0].name, "data");
+        let pool = disk.data[0].bytes;
+        assert_eq!(pool % (1 << 20), 0, "{pool}");
+        assert!(pool < bytes - atomos_image::disk::SMALLEST_ESP, "{pool}");
+        assert!(
+            pool > bytes - atomos_image::disk::SMALLEST_ESP - (4 << 20),
+            "{pool}"
+        );
+        assert_eq!(atomos_image::disk::fits(bytes, (5, 33), pool), Ok(()));
+        assert_eq!(disk.beside.len(), 1);
+        // Another disk of another machine: other identifiers.
+        let other = installed_disk(&config, (b"a uki", &beside), ("data", bytes), ("gw", "S2"))
+            .expect("laid out");
+        assert_ne!(disk.guid, other.guid);
+        assert_ne!(disk.data[0].guid, other.data[0].guid);
+        // Too small, and a pool nobody declared: refused.
+        assert!(matches!(
+            installed_disk(
+                &config,
+                (b"a uki", &beside),
+                ("data", 1 << 30),
+                ("gw", "S1")
+            ),
+            Err(Error::TooSmall(_))
+        ));
+        assert!(matches!(
+            installed_disk(&config, (b"a uki", &beside), ("cache", bytes), ("gw", "S1")),
+            Err(Error::NoPool(name)) if name == "cache"
+        ));
+    }
 
     #[test]
     fn the_partitions_follow_the_pools_in_the_order_they_are_declared() {
