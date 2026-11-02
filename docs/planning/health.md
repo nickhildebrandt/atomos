@@ -1,0 +1,85 @@
+# Health and long operation
+
+2 November 2026 · decomposition, built a step at a time · V5
+
+The owner's answer (round 15, [decided](decided.md#health-and-long-operation)):
+the system looks after itself, with a default that could run forever while
+integrity, function, authenticity, security and stability stay assured, and
+hardware faults are caught early -- each with claims and tests, everything into
+the journal. This page is the cut, and what each step costs where round 15's
+3.4 asks that it be said before it is built.
+
+## The steps
+
+### 1. A scrub every month, and the device error counters watched
+
+btrfs keeps a checksum of every block and a scrub reads them all: it finds
+what went bad silently on a disk nobody read, and on a pool with a second copy
+repairs it from that. Debian's btrfs-progs ships no unit for it, so the storage
+module writes its own, per pool:
+
+- **`atomos-scrub-<pool>.timer`**, monthly, randomised within a day so that a
+  fleet does not scrub at once, persistent so that a month missed while off is
+  made up at the next boot; its service runs `btrfs scrub start -B` on the
+  pool's first mount, in the idle I/O class, and fails where the scrub found
+  what it could not repair -- which systemd says in the journal, as the
+  kernel says every error it found and every one it repaired.
+- **`atomos-device-errors-<pool>.timer`**, daily: `btrfs device stats --check`
+  on the same mount, which prints every device's counters and fails where any
+  is not nought -- a read, write, flush, checksum or generation error the
+  kernel counted.
+
+Each service is atomos's own unit under the baseline, as a dynamic user with
+no network: the scrub holds `CAP_SYS_ADMIN`, which the kernel asks of a
+scrub, and `CAP_DAC_OVERRIDE`, to open a mount point a service keeps as its
+own, and may write the pool's mount alone, which a scrub that repairs needs;
+the counters' check holds `CAP_DAC_OVERRIDE` alone and writes nothing.
+
+Claimed per pool: the scrub's timer is active (`storage:scrubbed_monthly`),
+a scrub runs to its end under that confinement (`storage:scrubs`), the
+counters' timer is active (`storage:errors_watched`), and their check passes
+under its own (`storage:device_errors`). Broken by stopping a timer, and by
+a drop-in that makes the scrub fail; the counters are the kernel's, and
+nothing short of a failing device raises them -- said so. The long run
+(Q-266) shortens the month to an hour and claims the scrub ran.
+
+**Cost (3.4):** a scrub reads every block of the pool once a month: on a pool
+of a few terabytes, hours of reading, in the idle I/O class, which yields to
+everything else; the counters' check is a few milliseconds a day.
+
+### 2. SMART, on real disks
+
+`smartd` (smartmontools, Debian's), its regular short and long self-tests, its
+findings in the journal; not on a virtual machine, whose disks have no SMART.
+Claimed where the machine is not virtual. **Cost:** a short self-test a week, a
+long one a month, both run by the disk itself.
+
+### 3. Hardware errors: rasdaemon
+
+Memory and processor errors (EDAC, MCE) the kernel reports, recorded and said
+in the journal. **Cost:** a daemon that waits.
+
+### 4. A hardware watchdog
+
+systemd's own (`RuntimeWatchdogSec=` in `system.conf`), where the machine has
+one: a hung machine reset. Claimed where a watchdog device is there.
+
+### 5. Temperatures and fans
+
+The kernel's sensors (hwmon), read and said in the journal where they pass
+their limits.
+
+### 6. A light balance now and then
+
+A balance of chunks barely used (`-dusage=10 -musage=10`), monthly, so that
+btrfs does not say a pool is full with space still free in half-empty chunks.
+
+### Not built, and the one test instead
+
+No defragmentation (it breaks the sharing between snapshots, and buys an SSD
+nothing). No fstrim timer: a fixed test in `atomos test` that the kernel has
+trim active on a disk that takes it.
+
+### What else long unattended operation lacks
+
+Proposed as each step is built, as the owner asked.
