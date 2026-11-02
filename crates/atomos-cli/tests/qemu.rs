@@ -3450,14 +3450,28 @@ fn shared_with_every_test(cache: &Path) {
 /// The same, with more said on its command line and `typed` on its standard
 /// input, a line each.
 fn atomos_test_told(image: &Path, at: &Path, arguments: &[&str], typed: &[&str]) -> (String, bool) {
-    use std::io::Write as _;
-    shared_with_every_test(&at.join("cache"));
     let arguments = if long_tier() {
         leaving_nothing_out(arguments)
     } else {
         arguments.to_vec()
     };
+    atomos_test_run(image, at, (&arguments, typed), "real")
+}
+
+/// `atomos test` of `image`, its machine keeping the clock `clock` names
+/// (`ATOMOS_TEST_CLOCK`), with `arguments` said as they are -- what the long
+/// tier leaves out of others is the test's to leave out here -- and `typed`
+/// on its standard input: what it said, and whether it passed.
+fn atomos_test_run(
+    image: &Path,
+    at: &Path,
+    (arguments, typed): (&[&str], &[&str]),
+    clock: &str,
+) -> (String, bool) {
+    use std::io::Write as _;
+    shared_with_every_test(&at.join("cache"));
     let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .env("ATOMOS_TEST_CLOCK", clock)
         .arg("test")
         .arg(image)
         .arg("--cache")
@@ -3466,7 +3480,7 @@ fn atomos_test_told(image: &Path, at: &Path, arguments: &[&str], typed: &[&str])
         .arg(shipped("atomos-init"))
         .arg("--testd")
         .arg(shipped("atomos-testd"))
-        .args(&arguments)
+        .args(arguments)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -4729,6 +4743,57 @@ fn a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root() {
 /// Two sites' routers joined by a link between them (round 15, Q-274).
 const LINKED: &str = "tests/fixtures/linked";
 
+#[test]
+fn a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds() {
+    // The long run (Q-266, docs/planning/the-long-run.md), in the long tier
+    // alone: the router of the reached fixture, which issues its site's
+    // certificate from the instance's CA, on the virtual clock with its
+    // periods short -- its intermediate an hour long -- left to itself for
+    // three quarters of an hour of the host's, a day and a half and more of
+    // its own, and asked every claim again: each intermediate renewed and
+    // handed to Caddy, which serves it, and nothing else moved.
+    if !long_tier() {
+        println!(
+            "\nskipped: the long run is the long tier's: an hour of the night, the machine's \
+             processor emulated"
+        );
+        return;
+    }
+    let at = workspace("atomos-test-long-run");
+    let project = at.join("reached");
+    std::fs::create_dir_all(&project).expect("a directory for the project");
+    for file in [
+        "atomos.project.yaml",
+        "router.atomos.yaml",
+        "desk.atomos.yaml",
+    ] {
+        std::fs::copy(Path::new(REACHED).join(file), project.join(file)).expect("the fixture");
+    }
+    let vault = project.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), vault],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(&["vault".as_ref(), "ca".as_ref(), vault], &[PASSPHRASE]);
+    // Time alone: every other disturbance and the breaking run are the
+    // other tests', on the real clock.
+    let mut arguments = vec!["--yes", "--leave-out", "breaking"];
+    for left in ["cables", "dhcp", "dns", "disk", "reset", "reboot"] {
+        arguments.extend(["--leave-out", left]);
+    }
+    let (said, passed) = atomos_test_run(
+        &project.join("router.atomos.yaml"),
+        &at,
+        (&arguments, &[PASSPHRASE]),
+        "virtual",
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(said.contains("Disturbing passed"), "{said}");
+    assert!(
+        said.contains("a day and a half of its own passed"),
+        "{said}"
+    );
+}
 #[test]
 fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
     // A link between sites, its two ends booted: Berlin's router tested,

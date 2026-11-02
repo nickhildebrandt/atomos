@@ -1249,7 +1249,7 @@ One list of stages, and tiers deciding which of them run:
 | --- | --- | --- |
 | **commit** | every commit, and what `ci/run-all.sh` runs by default | everything that does not boot a machine |
 | **merge** | before anything reaches the main line | all of them, `effect` and `fuzz` included |
-| **long** | every night (Q-189) | all of them, `mutation` included; the acceptance tests with nothing left out — every disturbance, every claim, every one of the configuration's pairwise variants; each fuzz target for half an hour. The long run and the measurements are being built ([round 14](docs/planning/round-14.md#w12--the-users-tests)) |
+| **long** | every night (Q-189) | all of them, `mutation` included; the acceptance tests with nothing left out — every disturbance, every claim, every one of the configuration's pairwise variants; the long run, a router on the virtual clock left a day and a half of its own with its periods short ([Q-266](docs/planning/the-long-run.md)); each fuzz target for half an hour. The long run and the measurements are being built ([round 14](docs/planning/round-14.md#w12--the-users-tests)) |
 
 `ci/run-all.sh --tier merge` runs the second, `--tier long` the third. In the
 long tier an acceptance test asks what it leaves out to keep a merge under an
