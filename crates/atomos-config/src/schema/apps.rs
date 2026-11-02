@@ -453,6 +453,7 @@ const UNITS_ATOMOS_ENABLES: &[&str] = &[
     "chrony",
     "dnsmasq",
     "nftables",
+    "smartmontools",
     "ssh",
     "sshd-keygen",
 ];

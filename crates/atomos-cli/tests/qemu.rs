@@ -20,8 +20,8 @@ use std::time::Duration;
 
 use atomos_pppoe::{Concentrator, Proof, Terms};
 use atomos_testkit::qemu::{
-    Card, Disk, Firmware, MEMORY, Machine, NETWORK_CARD, SNAKEOIL_CERTIFICATE, SNAKEOIL_KEY,
-    SNAKEOIL_PASSPHRASE, plain, workspace,
+    Beside, Card, Disk, Firmware, MEMORY, Machine, NETWORK_CARD, SNAKEOIL_CERTIFICATE,
+    SNAKEOIL_KEY, SNAKEOIL_PASSPHRASE, plain, workspace,
 };
 use atomos_testkit::served::Served;
 
@@ -969,11 +969,38 @@ fn filesystem(at: &Path, name: &str, command: &[&str]) -> PathBuf {
     file
 }
 
+/// An empty raw disk of 64 MiB in `at`: one of the two beside a virtual
+/// machine's own that answer for their health as real ones do (V5), a SATA
+/// disk and an `NVMe` one, which smartd watches.
+fn empty_disk(at: &Path, name: &str) -> PathBuf {
+    let disk = at.join(name);
+    std::fs::File::create(&disk)
+        .and_then(|file| file.set_len(64 << 20))
+        .expect("an empty disk");
+    disk
+}
+
+/// smartd found both disks that answer SMART, under its confinement: what its
+/// claim asks of each disk smartctl finds -- and here they are, so that the
+/// claim did not hold over none.
+fn smartd_watches_both(said: &str) {
+    for disk in ["/dev/sda", "/dev/nvme0"] {
+        assert!(
+            said.lines()
+                .any(|line| line.contains(&format!("Device: {disk}"))
+                    && line.contains("Adding to \"monitor\" list")),
+            "smartd does not watch {disk}:\n{}",
+            tail(said)
+        );
+    }
+}
+
 /// What the virtual machine booted from its disk must answer, not only not
 /// fail: its two filesystems somebody else made, its pool looked after (V5)
 /// -- scrubbed under its confinement, its devices' error counters nought --
-/// and its kiosk.
-const ANSWERED_ON_ITS_DISK: [&str; 11] = [
+/// on a bench, its disks that answer SMART watched and healthy, smartd under
+/// its ceiling -- and its kiosk.
+const ANSWERED_ON_ITS_DISK: [&str; 14] = [
     "mounts:filesystem/srv/cache",
     "mounts:filesystem/var/lib/builds",
     "mounts:subvolume/var/lib/builds",
@@ -982,6 +1009,9 @@ const ANSWERED_ON_ITS_DISK: [&str; 11] = [
     "storage:scrubs/data",
     "storage:errors_watched/data",
     "storage:device_errors/data",
+    "health:disks_watched",
+    "health:disks_healthy",
+    "hardening:confined/smartmontools.service",
     "kiosk:shows",
     "kiosk:display",
     "kiosk:hardened",
@@ -1058,10 +1088,19 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // The pool as the build made it: whole, and the generation it starts at.
     let made = the_pool_on(&file, &at);
 
-    let mut machine = Machine::boot_disk_beside(
+    let (sata, nvme) = (empty_disk(&at, "sata.img"), empty_disk(&at, "nvme.img"));
+    let beside = [
+        Beside::Virtio(&cache),
+        Beside::Virtio(&scratch),
+        Beside::Sata(&sata),
+        Beside::Nvme(&nvme),
+    ];
+    // On a bench, which systemd takes for hardware: what runs on real
+    // hardware alone runs, and is asked (V5).
+    let mut machine = Machine::boot_disk_on_a_bench(
         &Firmware::find(),
         tested(&file, &started_from(&at)),
-        &[&cache, &scratch],
+        &beside,
         &at,
         2048,
     );
@@ -1071,6 +1110,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     ));
 
     it_handed_over(&said);
+    smartd_watches_both(&said);
     assert!(
         said.contains("vda: vda1 vda2"),
         "the kernel did not find the ESP and the pool's partition:\n{}",
@@ -1105,13 +1145,13 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
 
     // Booted once more, made to break what it claims (Q-230): its pool's
     // mounts, the filesystems somebody else made, the kiosk on its console.
-    broken_again(&file, &[&cache, &scratch], &at);
+    broken_again(&file, &beside, &at);
 }
 
 /// A machine built as a disk, booted once more from a disk around the image
 /// made from it to break what it claims (Q-230), with the disks `beside` it:
 /// each claim that held broken, asked, mended and asked again, as it should.
-fn broken_again(file: &Path, beside: &[&Path], at: &Path) {
+fn broken_again(file: &Path, beside: &[Beside<'_>], at: &Path) {
     let breaking = at.join("breaking.qcow2");
     around(
         &breaking,
@@ -1130,7 +1170,7 @@ fn broken_again(file: &Path, beside: &[&Path], at: &Path) {
         .unwrap_or_else(|why| panic!("the image made from it to break it: {why}")),
     );
     let machine =
-        Machine::boot_disk_beside(&Firmware::find(), tested(file, &breaking), beside, at, 2048);
+        Machine::boot_disk_on_a_bench(&Firmware::find(), tested(file, &breaking), beside, at, 2048);
     broke_as_it_should(&plain(
         &machine.until(&["TESTD broken summary"], Duration::from_mins(15)),
     ));

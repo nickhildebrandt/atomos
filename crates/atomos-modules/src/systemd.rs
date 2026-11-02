@@ -394,6 +394,9 @@ pub enum Capability {
     /// Reach into another process: what binding a container's network
     /// namespace from `/proc/<pid>/ns/net` is.
     TraceProcesses,
+    /// Speak to a device's hardware in its own commands: what asking a disk
+    /// for its health through SCSI and ATA pass-through is (V5).
+    ReachHardware,
 }
 
 /// A device a service may reach.
@@ -623,6 +626,7 @@ impl Capability {
             Self::ActAsOwner => "CAP_FOWNER",
             Self::KeepSetId => "CAP_FSETID",
             Self::TraceProcesses => "CAP_SYS_PTRACE",
+            Self::ReachHardware => "CAP_SYS_RAWIO",
         }
     }
 }

@@ -27,6 +27,7 @@ pub mod dyndns;
 pub mod files;
 pub mod firewall;
 pub mod hardening;
+pub mod health;
 pub mod hostname;
 pub mod identity;
 pub mod journal;
@@ -104,6 +105,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(files::Files))?;
     registry.add(Box::new(kiosk::Kiosk))?;
     registry.add(Box::new(storage::Storage))?;
+    registry.add(Box::new(health::Health))?;
     registry.add(Box::new(journal::Journal))?;
     registry.add(Box::new(dyndns::Dyndns))?;
     registry.add(Box::new(keyring::Keyring))?;
@@ -179,6 +181,7 @@ mod tests {
             "dnsmasq",
             "dyndns",
             "firewall",
+            "health",
             "manuals",
             "memory",
             "networkmanager",

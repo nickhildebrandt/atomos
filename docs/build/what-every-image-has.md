@@ -25,6 +25,7 @@ from ([the command line](../cli.md)).
 | `ca-certificates` | The authorities a time server's certificate is checked against, for NTS | [`time`](../modules/time.md) |
 | `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |
 | `man-db` | The manual, which an administrator on the console reads | [`manuals`](../modules/manuals.md) |
+| `smartmontools` | `smartd`, which watches every disk that answers SMART, on real hardware | [`health`](../modules/health.md) |
 | `console-setup` | The console's keymap; Debian leaves it to this package | [`keyboard`](../modules/keyboard.md) |
 | `dbus` | The system bus every service talks over (Q-165) | [`bus`](../modules/bus.md) |
 | `libnss-systemd` | An account systemd makes up for a service, `DynamicUser=`, found by name while it runs; its script writes `systemd` into `/etc/nsswitch.conf` (Q-232) | [`nss`](../modules/nss.md) |
@@ -54,6 +55,7 @@ which is the role it reaches the server as (Q-232).
 | `/etc/nftables.conf` | The ruleset: closed, and opened in single named points | [`firewall`](../modules/firewall.md) |
 | `/etc/sysctl.d/80-atomos-connections.conf`, `/etc/modules-load.d/atomos-conntrack.conf` | The connection table, 131072 entries whatever the memory, and its module loaded at boot so that the size is applied | [`firewall`](../modules/firewall.md) |
 | `/etc/chrony/chrony.conf`, whole | Where the clock comes from — PTB's and Netnod's servers over NTS, or `time.servers` — that nothing unproven sets it, and whom it serves | [`time`](../modules/time.md) |
+| `/etc/smartd.conf`, `/etc/default/smartmontools` | What `smartd` watches and when each disk tests itself, and that it keeps waiting where there is no disk | [`health`](../modules/health.md) |
 | `/etc/systemd/zram-generator.conf` | Half the memory as compressed swap, zstd | [`memory`](../modules/memory.md) |
 | `/etc/systemd/system/user.slice.d/20-atomos-logins.conf`, `/etc/systemd/system/session-.scope.d/20-atomos-login.conf` | Every login together holds a quarter of the memory and each a fifth, none of it in swap (Q-229) | [`memory`](../modules/memory.md) |
 | `/usr/share/pam-configs/atomos-logins`, `/etc/security/namespace.conf` | `pam_namespace` in every login's session, and a `/tmp`, `/var/tmp` and `/dev/shm` of each login's own, a tenth of the memory each | [`memory`](../modules/memory.md) |
@@ -76,6 +78,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `nftables.service` | enabled | [`firewall`](../modules/firewall.md) |
 | `chrony.service` | enabled, under a hardening drop-in | [`time`](../modules/time.md) |
 | `dbus.service` | as Debian ships and enables it, on every image now | [`bus`](../modules/bus.md) |
+| `smartmontools.service` | enabled, under a hardening drop-in; skipped by its own condition on a virtual machine | [`health`](../modules/health.md) |
 | `systemd-zram-setup@zram0.service`, `dev-zram0.swap` | made at boot by the generator from its file | [`memory`](../modules/memory.md) |
 | `fstrim.timer` | left as Debian enables it | [`apt`](../modules/apt.md) |
 | `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer`, `man-db.timer` | disabled: an image updates by being replaced | [`apt`](../modules/apt.md) |

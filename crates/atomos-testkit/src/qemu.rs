@@ -215,6 +215,89 @@ impl<'a> Disk<'a> {
     }
 }
 
+/// A disk beside a machine's own, a raw file, and how the hypervisor attaches
+/// it.
+#[derive(Debug, Clone, Copy)]
+pub enum Beside<'a> {
+    /// A virtio disk: a filesystem somebody else made, found by what it is.
+    Virtio(&'a Path),
+    /// A SATA disk on an AHCI controller of its own, in `AHCI_SLOT`, which
+    /// answers SMART as an ATA disk does: `sda`, the first.
+    Sata(&'a Path),
+    /// An `NVMe` controller with the file as its namespace, which answers for
+    /// its health as `NVMe` does: in `NVME_SLOT`, so that no other device
+    /// moves for it.
+    Nvme(&'a Path),
+}
+
+impl Beside<'_> {
+    /// What QEMU is told of the `n`th disk beside the machine's own.
+    fn attached(self, n: usize) -> Vec<String> {
+        let (file, device) = match self {
+            Self::Virtio(file) => {
+                return vec![
+                    "-drive".to_owned(),
+                    format!("file={},format=raw,if=virtio", file.display()),
+                ];
+            }
+            Self::Sata(file) => {
+                return vec![
+                    "-device".to_owned(),
+                    format!("ahci,id=ahci{n},addr={AHCI_SLOT:#04x}"),
+                    "-drive".to_owned(),
+                    format!("file={},format=raw,if=none,id=beside{n}", file.display()),
+                    "-device".to_owned(),
+                    format!("ide-hd,drive=beside{n},bus=ahci{n}.0,serial=ATOMOS-SATA-{n}"),
+                ];
+            }
+            Self::Nvme(file) => (
+                file,
+                format!("nvme,drive=beside{n},serial=ATOMOS-NVME-{n},addr={NVME_SLOT:#04x}"),
+            ),
+        };
+        vec![
+            "-drive".to_owned(),
+            format!("file={},format=raw,if=none,id=beside{n}", file.display()),
+            "-device".to_owned(),
+            device,
+        ]
+    }
+}
+
+/// The slot of an `NVMe` controller beside a machine's disk: one no machine
+/// here has a device in, as [`ASKED_SLOT`] and [`START_SLOT`] are.
+const NVME_SLOT: u8 = 0x1c;
+
+/// The slot of the AHCI controller a SATA disk beside it is on: the same.
+const AHCI_SLOT: u8 = 0x1b;
+
+/// What makes a machine one systemd takes for hardware, in `workspace`: the
+/// processor's flag that says it runs under a hypervisor off, and the
+/// firmware's tables naming a bench of atomos's rather than QEMU -- the BIOS
+/// table given whole, since QEMU's and OVMF's own both set the bit that says
+/// "virtual machine", which systemd reads too.
+fn on_a_bench(workspace: &Path) -> Vec<String> {
+    // SMBIOS's type 0, the BIOS, as 2.4 lays it out: its three strings, the
+    // segment it starts at, no characteristics but "not supported", and of
+    // the extension's bits UEFI's alone.
+    let mut bios = vec![0, 0x18, 0, 0, 1, 2, 0x00, 0xe8, 3, 0];
+    bios.extend(0x08_u64.to_le_bytes());
+    bios.extend([0x00, 0x08, 0xff, 0xff, 0xff, 0xff]);
+    bios.extend(b"atomos\x00bench\x0001/01/2026\x00\x00");
+    let table = workspace.join("bios.smbios");
+    std::fs::write(&table, bios).expect("a writable workspace");
+    [
+        "-cpu",
+        "host,hypervisor=off",
+        "-smbios",
+        &format!("file={}", table.display()),
+        "-smbios",
+        "type=1,manufacturer=atomos,product=bench,version=1",
+    ]
+    .map(str::to_owned)
+    .to_vec()
+}
+
 /// The slot of the disk a machine starts from, when it is not its own.
 ///
 /// After the image's own disk, which QEMU puts in the first slot free: the
@@ -338,7 +421,8 @@ impl Machine {
 
     /// Start a machine from a disk image with more disks beside it, each a raw
     /// file the hypervisor attaches after the first: filesystems somebody else
-    /// made, which the machine finds by what they are.
+    /// made, which the machine finds by what they are, and disks that answer
+    /// for their health as a real one does.
     ///
     /// # Panics
     ///
@@ -347,16 +431,38 @@ impl Machine {
     pub fn boot_disk_beside(
         firmware: &Firmware,
         disk: Disk<'_>,
-        beside: &[&Path],
+        beside: &[Beside<'_>],
         workspace: &Path,
         megabytes: u32,
     ) -> Self {
         let mut drives = disk.own();
-        for other in beside {
-            drives.extend([
-                "-drive".to_owned(),
-                format!("file={},format=raw,if=virtio", other.display()),
-            ]);
+        for (n, other) in beside.iter().enumerate() {
+            drives.extend(other.attached(n));
+        }
+        drives.extend(disk.start());
+        Self::start(firmware, workspace, megabytes, &drives)
+    }
+
+    /// Start a machine as [`Self::boot_disk_beside`] does, on a bench: one
+    /// systemd takes for hardware rather than a virtual machine, which is how
+    /// what runs on real hardware alone -- `smartd`, for the disks beside it
+    /// that answer SMART -- is tested.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::boot`].
+    #[must_use]
+    pub fn boot_disk_on_a_bench(
+        firmware: &Firmware,
+        disk: Disk<'_>,
+        beside: &[Beside<'_>],
+        workspace: &Path,
+        megabytes: u32,
+    ) -> Self {
+        let mut drives = on_a_bench(workspace);
+        drives.extend(disk.own());
+        for (n, other) in beside.iter().enumerate() {
+            drives.extend(other.attached(n));
         }
         drives.extend(disk.start());
         Self::start(firmware, workspace, megabytes, &drives)

@@ -53,10 +53,16 @@ everything else; the counters' check is a few milliseconds a day.
 
 ### 2. SMART, on real disks
 
-`smartd` (smartmontools, Debian's), its regular short and long self-tests, its
-findings in the journal; not on a virtual machine, whose disks have no SMART.
-Claimed where the machine is not virtual. **Cost:** a short self-test a week, a
-long one a month, both run by the disk itself.
+**Built** ([`health`](../modules/health.md)). `smartd` (smartmontools,
+Debian's) over every disk that answers SMART, its regular short and long
+self-tests, its findings in the journal; not on a virtual machine, whose disks
+are the host's to watch, as Debian's unit already has it. Confined to reading
+the disks, with the two capabilities asking one takes. Claimed everywhere: on
+a virtual machine skipped, anywhere else running and watching every disk
+`smartctl` finds; and no disk failing. Tested on a bench -- a QEMU machine
+systemd takes for hardware -- with an emulated SATA and NVMe disk. **Cost:** a
+short self-test a week, a long one a month on the fifteenth, away from the
+scrub, both run by the disk itself.
 
 ### 3. Hardware errors: rasdaemon
 

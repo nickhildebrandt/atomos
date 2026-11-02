@@ -266,10 +266,10 @@ fn the_base_module_contributes_nothing_on_its_own() {
     // plus the hardening no configuration asks for and every image gets.
     assert_eq!(
         plan.len(),
-        14,
+        15,
         "hostname, identity, the kernel, keyboard, locale, timezone, hardening, the firewall, \
-         the clock, the journal, the manual pages, the system bus, compressed memory, and the \
-         made-up accounts' names"
+         the clock, the journal, the manual pages, the system bus, compressed memory, the \
+         made-up accounts' names, and the disks' health"
     );
 }
 

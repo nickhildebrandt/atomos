@@ -842,20 +842,25 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
 
 #[test]
 fn every_daemon_is_measured_where_it_runs() {
-    // chrony on every machine, the keyring where the vault opens at
-    // boot, NetworkManager where there are networks, and dnsmasq where one is
-    // served: each held under its ceiling, and running.
+    // chrony and smartd on every machine, the keyring where the vault opens
+    // at boot, NetworkManager where there are networks, and dnsmasq where one
+    // is served: each held under its ceiling, and running -- smartd where it
+    // runs, real hardware, which its own claim knows.
     let confined = |source: &str| -> Vec<String> {
         derive(&config(source))
             .into_iter()
             .filter_map(|e| e.id.strip_prefix("hardening:confined/").map(str::to_owned))
             .collect()
     };
-    assert_eq!(confined("name: minimal\n"), ["chrony.service"]);
+    assert_eq!(
+        confined("name: minimal\n"),
+        ["chrony.service", "smartmontools.service"]
+    );
     assert_eq!(
         confined(COHERENT),
         [
             "chrony.service",
+            "smartmontools.service",
             "atomos-keyring.service",
             "NetworkManager.service",
             "dnsmasq.service"
@@ -870,7 +875,11 @@ fn every_daemon_is_measured_where_it_runs() {
     "};
     assert_eq!(
         confined(joins),
-        ["chrony.service", "NetworkManager.service"]
+        [
+            "chrony.service",
+            "smartmontools.service",
+            "NetworkManager.service"
+        ]
     );
     let gateway = derive(&config(COHERENT));
     let measured = gateway

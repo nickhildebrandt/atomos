@@ -26,6 +26,7 @@ mod dyndns;
 mod files;
 mod firewall;
 mod hardening;
+mod health;
 mod journal;
 mod kiosk;
 mod links;
@@ -55,7 +56,7 @@ pub use apps::BASELINE_AS_SYSTEMD_SHOWS;
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, CONTAINER_EXPOSURE, DATABASE_EXPOSURE,
     DYNDNS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, RESOLVER_EXPOSURE,
-    SERVED_DATABASE_EXPOSURE, SITES_EXPOSURE, SUPPLICANT_EXPOSURE,
+    SERVED_DATABASE_EXPOSURE, SITES_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
 };
 pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 
@@ -1046,18 +1047,43 @@ enum Section {
 /// claim's breaker writes a unit's section, which no image carries: the
 /// hardening check excepts it.
 fn dropped_in(unit: &str, section: Section, lines: &str) -> Breaker {
-    let header = match section {
-        Section::Unit => "[Unit]",
-        Section::Service => "[Service]",
-    };
+    dropped_in_sections(unit, &[(section, lines)], None)
+}
+
+/// [`dropped_in`], with lines in more than one section of the unit, and what
+/// is run after the drop-in is written and after it is taken away, if
+/// anything: a unit started again over it.
+fn dropped_in_sections(
+    unit: &str,
+    sections: &[(Section, &str)],
+    then: Option<(&str, &str)>,
+) -> Breaker {
+    let written: String = sections
+        .iter()
+        .map(|(section, lines)| {
+            let header = match section {
+                Section::Unit => "[Unit]",
+                Section::Service => "[Service]",
+            };
+            format!("{header}\n{lines}")
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
     let directory = quoted(&format!("/run/systemd/system/{unit}.d"));
-    Breaker::Commands {
-        breaks: format!(
+    let (breaks, mends) = (
+        format!(
             "mkdir -p {directory} && printf %s {} > {directory}/atomos-broken.conf && systemctl \
              daemon-reload",
-            quoted(&format!("{header}\n{lines}"))
+            quoted(&written)
         ),
-        mends: format!("rm {directory}/atomos-broken.conf && systemctl daemon-reload"),
+        format!("rm {directory}/atomos-broken.conf && systemctl daemon-reload"),
+    );
+    match then {
+        None => Breaker::Commands { breaks, mends },
+        Some((broken, mended)) => Breaker::Commands {
+            breaks: format!("{breaks} && {broken}"),
+            mends: format!("{mends} && {mended}"),
+        },
     }
 }
 
@@ -1177,6 +1203,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(delivery::derive(config));
     out.extend(hardening::derive(config));
     out.extend(manuals::derive());
+    out.extend(health::derive());
     out.extend(bus::derive());
     out.extend(memory::derive());
     out.extend(nss::derive());

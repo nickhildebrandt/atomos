@@ -1,0 +1,150 @@
+# health
+
+## Summary
+
+The machine watches its own hardware ([health and long operation](../planning/health.md),
+V5). A disk says long before it fails that it is failing — the sectors it
+moved aside, the reads it retried, the self-test it did not pass — and nobody
+asks it on a machine nobody sits at. So on every image **`smartd` watches
+every disk that answers SMART**: SATA, SAS and NVMe. Each disk runs a short
+self-test every week and a long one every month. What it finds is in the
+journal, and a disk whose health fails is said at the journal's critical
+level.
+
+**On real hardware alone**, as the owner decided (round 15): Debian's unit
+skips a virtual machine, whose disks are the host's to watch, and that
+stays. The image is the same either way; where it runs decides.
+
+## Parameters
+
+None — not a field, and not conditional (§11b): a machine that does not say
+its disk is failing is one nobody hears from until it has.
+
+| Target | What it writes |
+| --- | --- |
+| any | `smartmontools`, `/etc/smartd.conf`, `/etc/default/smartmontools`, a hardening drop-in for `smartmontools.service`, and the unit enabled for `multi-user.target` |
+
+## Prerequisites
+
+[`apt`](apt.md) installs `smartmontools`; [`systemd-unit`](systemd-unit.md)
+writes the drop-in (`systemd::harden`) and the link (`systemd::enable`);
+[`system-file`](system-file.md) writes the two files.
+
+## What it decides
+
+**What `smartd` watches**, the whole of `/etc/smartd.conf`:
+
+```text
+DEVICESCAN -a -o on -S on -n standby,q -s (S/../../7/03|L/../15/./04)
+```
+
+Every disk it finds, all of SMART asked (`-a`); the disk's own collection of
+its figures, and their keeping, on (`-o on -S on`); a sleeping disk not woken,
+and that not said (`-n standby,q`); a short self-test every Sunday at three, a
+long one on the fifteenth at four (`-s`) — **away from the pools' scrub** at
+the month's turn ([`storage`](storage.md)): each reads a whole disk, and two at
+once would each take twice as long. No `-m`: there is no mail on the machine,
+and the journal is where everything goes.
+
+**A machine with no disk to watch keeps `smartd` waiting** (`-q never`, in
+`/etc/default/smartmontools`), rather than failing its unit: a machine of
+network-attached storage alone is not broken.
+
+**Cost (3.4).** The self-tests are run by the disks themselves: a short one,
+a minute or two, every week; a long one, which reads the whole disk at the
+disk's own pace and yields to every request, every month. `smartd` itself
+asks each disk every half hour.
+
+## Declared ports
+
+None.
+
+## Hardening
+
+`smartd` is Debian's unit, run as root as its package has it, under a drop-in
+of atomos's (Q-091): the baseline every unit of atomos's carries, and of
+root's power **`CAP_SYS_RAWIO`**, which an ATA or SCSI command passed through
+takes, and **`CAP_SYS_ADMIN`**, which NVMe's administrative commands take. It
+**reaches the disks alone, to read** — `block-sd r` and `char-nvme r` under the
+closed device policy — writes nothing, and opens only the local sockets the
+journal and systemd are told over. `systemd-analyze security` scores Debian's
+unit 9.4 and the confined one 2.2, held under 2.5 on the running machine
+(`hardening:confined/smartmontools.service`).
+
+## Cut to atomos
+
+**Checked:** 2026-11-02
+
+What was read:
+
+- [`smartd(8)`](https://manpages.debian.org/trixie/smartmontools/smartd.8.en.html)
+  and [`smartd.conf(5)`](https://manpages.debian.org/trixie/smartmontools/smartd.conf.5.en.html)
+  as Debian 13 ships them (smartmontools 7.4), and Debian's own unit and
+  `smartd.conf`;
+- the kernel's rules for what asking a disk takes: SCSI and ATA commands
+  passed through `SG_IO` beyond the few it lets anybody send take
+  `CAP_SYS_RAWIO`, and NVMe's administrative commands `CAP_SYS_ADMIN`
+  ([`capabilities(7)`](https://manpages.debian.org/trixie/manpages/capabilities.7.en.html));
+- the owner's decision in round 15: SMART on real disks, not in virtual
+  machines.
+
+What was decided:
+
+| For | Decision | Why |
+| --- | --- | --- |
+| Security | Debian's unit under the baseline, `CAP_SYS_RAWIO` and `CAP_SYS_ADMIN` alone, the disks to read alone, nothing writable, `AF_UNIX` alone | Root with everything root has scores 9.4; what asking a disk takes scores 2.2 ([measurement 0079](../measurements/0079-smartd-confined.md)) |
+| Security | No `-m`, nothing mailed | No mail on the machine; a program that mails is one more thing a finding could be turned into |
+| Stability | `-n standby,q` | A disk spun down is not woken every half hour, which would wear it more than the check helps |
+| Stability | `-q never` | A machine with no disk that answers SMART keeps its unit running, not failed |
+| Stability | `ConditionVirtualization=no` kept | The owner's decision: a virtual machine's disks are the host's to watch |
+| Speed | The long self-test on the fifteenth, not at the month's turn | The pools' scrub reads every disk then; two whole reads at once would each take twice as long |
+| Speed | Debian's half hour between checks | A check is a few commands to each disk |
+
+## Tests
+
+**Mechanism (L1).** The golden case `tests/golden/health/office-gateway.txt`
+holds every file and link the module writes. The unit name is reserved:
+an app called `smartmontools` is refused, since its unit would take the
+packaged one's place.
+
+**Oracle.** `systemd_analyze_scores_every_hardened_daemon_under_its_ceiling`
+scores Debian's unit, from `tests/fixtures/smartmontools.service`, alone and
+under the drop-in: over the ceiling bare, under it confined.
+
+**Derived claims**, on every image:
+
+| Claim | What it asks | Breaker |
+| --- | --- | --- |
+| `health:disks_watched` | On a virtual machine, `smartd` skipped by its unit's condition and not running; anywhere else running, and every disk `smartctl --scan` finds said by its current run as taken into its list | a drop-in that clears the condition and makes the start fail, taken away and `smartd` started again |
+| `health:disks_healthy` | No disk `smartctl` finds says it is failing, or a figure of it past its maker's threshold | none: each disk's own verdict on itself |
+| `hardening:confined/smartmontools.service` | `systemd-analyze security` under 2.5 | the drop-in lifted |
+
+**Scenario (L3–L4).** The virtual machine's acceptance test
+(`a_virtual_machine_boots_from_the_disk_it_was_built_as`) boots **on a bench**:
+a machine systemd takes for hardware — the processor's hypervisor flag off,
+the firmware's tables naming a bench of atomos's, its BIOS table without the
+bit that says "virtual machine" — with an empty SATA disk on an AHCI
+controller and an empty NVMe one beside its own, each answering SMART as
+QEMU emulates it. `smartd` takes both into its list under its confinement,
+which the test reads off the console, and every claim holds; the breaking run
+breaks `health:disks_watched` and mends it. Every other acceptance test is a
+virtual machine, where the claim holds as `smartd` skipped.
+
+## Pitfalls
+
+**A disk behind a RAID controller** answers SMART only through the
+controller's own pass-through, which `DEVICESCAN` does not find; it is not
+watched.
+
+**A virtual machine handed a real disk** — passed through — is not watched
+either: the decision is the host's.
+
+## Example
+
+Nothing to write: every image has it.
+
+## See also
+
+- [`storage`](storage.md) — the pools' scrub and their devices' error counters
+- [health and long operation](../planning/health.md) — the plan, step by step
+- [`systemd-unit`](systemd-unit.md) — the drop-in writer

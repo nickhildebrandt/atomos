@@ -281,6 +281,17 @@ const ROWS: &[Row] = &[
         faults: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),
     },
     Row {
+        id: "health",
+        // What smartd runs under, scored by systemd against Debian's unit;
+        // the configuration is read by smartd itself on the machine, which
+        // says each disk it took from it.
+        oracle: Tests(&["systemd_analyze_scores_every_hardened_daemon_under_its_ceiling"]),
+        scenario: Tests(&["a_virtual_machine_boots_from_the_disk_it_was_built_as"]),
+        // smartd stopped in the breaking run of a machine with a SATA and an
+        // NVMe disk, and asked again whether it watches them.
+        faults: Tests(&["a_virtual_machine_boots_from_the_disk_it_was_built_as"]),
+    },
+    Row {
         id: "journal",
         oracle: Tests(&["journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them"]),
         scenario: Tests(EVERY_IMAGE),

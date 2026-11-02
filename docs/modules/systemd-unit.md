@@ -73,7 +73,7 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `netlink` | Whether it asks the kernel over netlink — an interface's addresses, and each change of them — which adds `AF_NETLINK` to whatever the network allows |
 | `credentials` | One `LoadCredential=` each: a name, and the file or socket systemd reads it from into the unit's own credential directory as it starts it — the keyring's socket for a secret the vault holds ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
 | `environment` | One `Environment=` each: a variable's name, and a value of one word with no quote, backslash, `$` or `%` in it — never a secret, which a credential is for |
-| `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE` |
+| `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit`, `Administer`, `ChangeRoot`, `NarrowCapabilities`, `FileCapabilities`, `ActAsOwner`, `KeepSetId`, `TraceProcesses`, `ReachHardware` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE`, `CAP_SYS_ADMIN`, `CAP_SYS_CHROOT`, `CAP_SETPCAP`, `CAP_SETFCAP`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_SYS_PTRACE`, `CAP_SYS_RAWIO` |
 | `devices` | A closed list: `Tunnel` (`/dev/net/tun`), `Virtualisation` (`/dev/kvm`), `Tpm` (`/dev/tpmrm0`), `GraphicsCompute` (`/dev/dri/renderD128`) |
 | `directories` | `state`, `cache`, `logs`, `runtime`, `configuration` — systemd makes them with the right owner |
 | `writable` | Further paths it may write: the escape from `ProtectSystem=strict`, as a list of exceptions visible in the unit |
@@ -97,8 +97,16 @@ absolute.
 The `apps` block, the [kiosk](kiosk.md), [dyndns](dyndns.md) and
 [postgres](postgres.md) are the callers of `install`. `enable` is called
 by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
-[networkmanager](networkmanager.md) and [dnsmasq](dnsmasq.md) for the units their
-packages ship; `disable` by [apt](apt.md) and [manuals](manuals.md) for timers a
+[networkmanager](networkmanager.md), [dnsmasq](dnsmasq.md) and
+[health](health.md) for the units their packages ship; `harden` by [time](time.md),
+[networkmanager](networkmanager.md), [dnsmasq](dnsmasq.md), [ssh](ssh.md),
+[drivers](drivers.md), [caddy](caddy.md), [containers](containers.md) and
+[health](health.md) for the daemons Debian ships; `timer` by
+[storage](storage.md), for each pool's scrub and its error counters' check --
+a `.timer` beside a service of atomos's own, on its calendar, spread at random
+by `RandomizedDelaySec=`, `Persistent=yes`, enabled for `timers.target` by a
+relative link, a part that is empty, more than one line or holds a `%`
+refused with nothing written; `disable` by [apt](apt.md) and [manuals](manuals.md) for timers a
 package enabled; `condition` and `change` by [ssh](ssh.md), for the unit that
 makes the host key and the one that is given it; `bound` by
 [memory](memory.md), for every login together and each one. `condition` refuses, naming the unit, a name that is not a unit's, a

@@ -1,0 +1,55 @@
+== /etc/default/smartmontools  file, 0644, 0:0
+# Written by atomos: what smartd is started with.
+# Changes here are replaced on the next build; change the configuration instead.
+smartd_opts="-q never"
+== /etc/smartd.conf  file, 0644, 0:0
+# Written by atomos: what smartd watches, and when each disk tests itself.
+# Changes here are replaced on the next build; change the configuration instead.
+DEVICESCAN -a -o on -S on -n standby,q -s (S/../../7/03|L/../15/./04)
+== /etc/systemd/system/multi-user.target.wants/smartmontools.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
+== /etc/systemd/system/smartmontools.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of smartmontools.service (Q-091).
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# smartd asks every disk for its health and its self-tests' results.
+# It keeps CAP_SYS_RAWIO, which an ATA or SCSI command passed through takes, and
+# CAP_SYS_ADMIN, which NVMe's administrative commands take; it reads the disks
+# and writes nothing, and opens only the local sockets the journal and systemd
+# are told over.
+#
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_RAWIO
+ReadWritePaths=
+DeviceAllow=
+DeviceAllow=block-sd r
+DeviceAllow=char-nvme r

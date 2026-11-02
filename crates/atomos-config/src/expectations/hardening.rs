@@ -209,6 +209,12 @@ pub const SERVED_DATABASE_EXPOSURE: u32 = 20;
 /// leaves the room a systemd update moving a weight needs.
 pub const SUPPLICANT_EXPOSURE: u32 = 28;
 
+/// The ceiling for the disks' watcher, `smartd`, in tenths: Debian's unit
+/// scores 9.4, root with everything root has; the drop-in brings it to 2.2 --
+/// root still, with the two capabilities asking a disk takes and the disks to
+/// read (V5). 2.5 leaves the room a systemd update moving a weight needs.
+pub const SMART_EXPOSURE: u32 = 25;
+
 /// The ceiling for a container's unit, in tenths (Q-218): the unit Podman's
 /// generator makes, under atomos's drop-in, scores 6.0 -- root's Podman
 /// mounting the container's file systems, making its namespaces and its
@@ -323,6 +329,10 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             origin: Origin::defaulted("hardening"),
             check: confined_under(config, unit, ceiling),
         });
+        // smartd runs on real hardware alone, which its own claim knows.
+        if unit == super::health::UNIT {
+            continue;
+        }
         out.push(Expectation {
             breaker: if unit == KEYRING {
                 Breaker::Unbreakable(
@@ -420,7 +430,10 @@ const CADDY: &str = "caddy.service";
 /// the ceiling each is held under (Q-091): the clock on every machine, the
 /// network backend where there are networks, the resolver where one is served.
 fn confined(config: &Config) -> Vec<(String, u32)> {
-    let mut daemons = vec![("chrony.service".to_owned(), CLOCK_EXPOSURE)];
+    let mut daemons = vec![
+        ("chrony.service".to_owned(), CLOCK_EXPOSURE),
+        (super::health::UNIT.to_owned(), SMART_EXPOSURE),
+    ];
     // The keyring runs where the vault opens at boot.
     if config
         .vault
