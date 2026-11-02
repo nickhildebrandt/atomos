@@ -45,9 +45,12 @@ finds this, and runs it. What it does is short and in one order:
 A machine's ID belongs to the machine, not to the image (master prompt section
 25), and it has to be in `/etc/machine-id` before systemd starts, which reads
 it first ([Q-130](../planning/decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)).
-It is kept on the ESP the machine booted from, in `EFI/atomos/machine-id` —
+It is kept on the ESP the machine booted from, in `EFI/atomos/machine.id` —
 beside the pool, where it is open on a machine whose pool is encrypted, and no
-loss there: an ID is no secret.
+loss there: an ID is no secret. An eight-and-three name, as atomos's own FAT
+writer writes only those, so that the installer can write the same file to
+every disk's ESP (V4); one kept under its earlier name, `machine-id`, is moved
+there the first time the machine boots after, and kept.
 
 1. **Which partition.** systemd-stub names the partition the UKI was loaded
    from in an EFI variable, `LoaderDevicePartUUID`, by its GUID in the GPT.

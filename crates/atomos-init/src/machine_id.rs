@@ -150,7 +150,7 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, String> {
         .map_err(|error| format!("making {}: {error}", mounted.display()))?;
     sys::mount(&partition.display().to_string(), mounted, "vfat", "")
         .map_err(|error| format!("mounting {}: {error}", partition.display()))?;
-    let read_or_made = read_or_make(&mounted.join(esp::ID_FILE));
+    let read_or_made = moved_on(mounted).and_then(|()| read_or_make(&mounted.join(esp::ID_FILE)));
     // Let go before anything else is said: what was written is on the disk
     // once the filesystem is unmounted, and not before.
     let unmounted = sys::unmount(mounted);
@@ -166,6 +166,18 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, String> {
     } else {
         Kept::Read { id, partition }
     })
+}
+
+/// The ID kept under its earlier name on the ESP mounted at `esp`, moved to
+/// where it is kept now -- a machine keeps its ID across the change -- where
+/// there is none there yet.
+fn moved_on(esp: &Path) -> Result<(), String> {
+    let (earlier, now) = (esp.join(esp::EARLIER_ID_FILE), esp.join(esp::ID_FILE));
+    if now.exists() || !earlier.exists() {
+        return Ok(());
+    }
+    std::fs::rename(&earlier, &now)
+        .map_err(|error| format!("moving {} to {}: {error}", earlier.display(), now.display()))
 }
 
 /// The ID in the file, or a new one written there where there is no file;
@@ -373,5 +385,41 @@ impl Modules {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{esp, moved_on};
+
+    #[test]
+    fn an_id_under_its_earlier_name_is_moved_and_one_under_its_name_kept() {
+        let at = std::env::temp_dir().join(format!("atomos-init-moved-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(at.join("EFI/atomos")).expect("a directory");
+        // Nothing there: nothing moved.
+        moved_on(&at).expect("nothing to move");
+        assert!(!at.join(esp::ID_FILE).exists());
+        // Under its earlier name: moved, the ID as it was.
+        let id = "0123456789abcdef0123456789abcdef\n";
+        std::fs::write(at.join(esp::EARLIER_ID_FILE), id).expect("written");
+        moved_on(&at).expect("moved");
+        assert_eq!(
+            std::fs::read_to_string(at.join(esp::ID_FILE)).expect("there"),
+            id
+        );
+        assert!(!at.join(esp::EARLIER_ID_FILE).exists());
+        // Both there: the one under its name is the machine's.
+        std::fs::write(
+            at.join(esp::EARLIER_ID_FILE),
+            "ffffffffffffffffffffffffffffffff\n",
+        )
+        .expect("written");
+        moved_on(&at).expect("left");
+        assert_eq!(
+            std::fs::read_to_string(at.join(esp::ID_FILE)).expect("there"),
+            id
+        );
+        let _ = std::fs::remove_dir_all(&at);
     }
 }

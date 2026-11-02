@@ -91,7 +91,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 - **The initramfs**: `atomos-init`, the three modules it loads, early
   microcode for both vendors, and Debian's static busybox as the rescue shell
   that only `atomos.rescue` opens ([the initramfs](../output/initramfs.md)).
-- **The machine ID** on the ESP the machine booted from, `EFI/atomos/machine-id`,
+- **The machine ID** on the ESP the machine booted from, `EFI/atomos/machine.id`,
   made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id)).
 
 ## What a block brings beyond its fields

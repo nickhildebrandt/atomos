@@ -26,8 +26,14 @@ pub const EFIVARS: &str = "/sys/firmware/efi/efivars";
 pub const MOUNTED_AT: &str = "/mnt/esp";
 
 /// Where on the ESP the ID is kept: beside the boot loader's directory, under
-/// one of atomos's own, which the installer writes the same file to.
-pub const ID_FILE: &str = "EFI/atomos/machine-id";
+/// one of atomos's own, which the installer writes the same file to -- an
+/// eight-and-three name, as atomos's own FAT writer writes only those
+/// (Q-130, V4).
+pub const ID_FILE: &str = "EFI/atomos/machine.id";
+
+/// Where it was kept before: a machine whose ID is there keeps it, moved to
+/// [`ID_FILE`] the first time it boots after.
+pub const EARLIER_ID_FILE: &str = "EFI/atomos/machine-id";
 
 /// The drivers that read the ESP once its disk is there: FAT, its long names,
 /// and the two character sets Debian's kernel mounts it with by default.
