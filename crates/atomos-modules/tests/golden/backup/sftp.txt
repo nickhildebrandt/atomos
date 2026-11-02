@@ -1,0 +1,113 @@
+== /etc/atomos/backup/known_hosts  file, 0644, 0:0
+# Written by atomos: the backup target's host key, which it is checked by (backup).
+# Changes here are replaced on the next build; change the configuration instead.
+nas.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll
+== /etc/atomos/backup/settings  file, 0644, 0:0
+# Written by atomos: where the machine's pools are backed up (backup).
+# Changes here are replaced on the next build; change the configuration instead.
+to=sftp://restic@nas.example.com/srv/restic
+user=restic
+host=nas.example.com
+port=22
+directory=/srv/restic
+machine=keeper
+== /etc/atomos/credentials.d/backup  file, 0600, 0:0
+# Written by atomos: each pool's backup is given the key the target lets it
+# in by, and the repository's, the vault's entries the backup block names.
+give	atomos-backup-data.service	key	backup-ssh
+give	atomos-backup-data.service	repository	backup-repository
+== /etc/systemd/system/atomos-backup-data.service  file, 0644, 0:0
+# Written by atomos: the atomos-backup-data service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Back the pool data up
+Wants=network-online.target
+After=network-online.target atomos-keyring.service
+RequiresMountsFor=/run/atomos-pools/data
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/atomos/backup-a-pool data
+Restart=no
+DynamicUser=yes
+LoadCredential=key:/run/atomos-keyring/give
+LoadCredential=repository:/run/atomos-keyring/give
+CacheDirectory=atomos-backup-data
+ReadWritePaths=/run/atomos-pools/data
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN CAP_FOWNER
+AmbientCapabilities=CAP_DAC_OVERRIDE CAP_SYS_ADMIN CAP_FOWNER
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-backup-data.timer  file, 0644, 0:0
+# Written by atomos: when atomos-backup-data runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Back the pool data up daily
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=yes
+Unit=atomos-backup-data.service
+
+[Install]
+WantedBy=timers.target
+== /etc/systemd/system/timers.target.wants/atomos-backup-data.timer  link to ../atomos-backup-data.timer, 0777, 0:0
+== /usr/lib/atomos/backup-a-pool  file, 0755, 0:0
+#!/bin/sh
+# Written by atomos: backs one pool up from read-only snapshots of its
+# subvolumes, with restic, to the target the configuration names (V6).
+# Changes here are replaced on the next build; change the configuration instead.
+set -eu
+pool=$1
+. /etc/atomos/backup/settings
+top="/run/atomos-pools/$pool"
+snapshots="$top/atomos-snapshots"
+gone() {
+    for snapshot in "$snapshots"/*; do
+        [ -d "$snapshot" ] || continue
+        btrfs subvolume delete "$snapshot" >/dev/null
+    done
+}
+gone
+trap gone EXIT
+mkdir -p "$snapshots"
+for subvolume in "$top"/*; do
+    name=${subvolume##*/}
+    [ "$name" = atomos-snapshots ] && continue
+    [ "$(stat -c %i "$subvolume")" = 256 ] || continue
+    btrfs subvolume snapshot -r "$subvolume" "$snapshots/$name" >/dev/null
+done
+export RESTIC_REPOSITORY="sftp:$user@$host:$directory/$machine"
+export RESTIC_PASSWORD_FILE="$CREDENTIALS_DIRECTORY/repository"
+export RESTIC_CACHE_DIR="$CACHE_DIRECTORY"
+ssh="ssh -F /dev/null -p $port -i $CREDENTIALS_DIRECTORY/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/atomos/backup/known_hosts -o GlobalKnownHostsFile=/dev/null $user@$host -s sftp"
+restic -o sftp.command="$ssh" cat config >/dev/null 2>&1 || restic -o sftp.command="$ssh" init
+restic -o sftp.command="$ssh" backup --quiet --host "$machine" --tag "pool=$pool" "$snapshots"
+held=$(restic -o sftp.command="$ssh" snapshots --json --host "$machine" | tr '{' '\n' | grep -c '"short_id"' || true)
+echo "the repository holds $held snapshots of $machine; the pool $pool is backed up"

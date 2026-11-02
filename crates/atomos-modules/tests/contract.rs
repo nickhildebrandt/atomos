@@ -281,6 +281,21 @@ const ROWS: &[Row] = &[
         faults: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),
     },
     Row {
+        id: "backup",
+        // What it writes is read by the programs that use it, in the
+        // scenario: the settings and the program by the shell that runs it,
+        // the host key by ssh against a real SFTP server, the repository by
+        // restic.
+        oracle: Not(
+            "read by sh, ssh and restic themselves in the scenario, against a real SFTP server",
+        ),
+        scenario: Tests(&["a_virtual_machine_backs_its_pool_up_to_an_sftp_target"]),
+        faults: Not(
+            "a target that does not answer and a backup stopped half way are the backup's \
+             step 7, played through with a restore in atomos test",
+        ),
+    },
+    Row {
         id: "health",
         // What smartd runs under, scored by systemd against Debian's unit;
         // the configuration is read by smartd itself on the machine, which

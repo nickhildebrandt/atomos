@@ -72,6 +72,17 @@ fn dyndns() {
 }
 
 #[test]
+fn backup() {
+    let keeper = "name: keeper\nvault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: \
+                  data\n      disks: 1\n      enforce_integrity: false\n      subvolumes:\n        \
+                  - name: srv\n          mount: /srv\nbackup:\n  to: \
+                  sftp://restic@nas.example.com/srv/restic\n  host_key: ssh-ed25519 \
+                  AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n  key: vault:backup-ssh\n  \
+                  repository: vault:backup-repository\n";
+    built(keeper).golden("backup", "backup/sftp");
+}
+
+#[test]
 fn caddy() {
     // Two sites on two networks, one kept from the other's clients, and a
     // port that is none.

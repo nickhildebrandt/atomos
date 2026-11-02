@@ -27,7 +27,7 @@ what reaches the target is a certificate or a key (round 15).
 
 ### 1. The configuration
 
-Where a project backs up, named once in its project file, and on each
+**Built**, as Q-297 recommends. Where a project backs up, named once in its project file, and on each
 machine that it backs up there, in its own -- proposed as
 [Q-297](../QUESTIONS.md#q-297--how-a-backup-is-written-in-the-configuration)
 recommends, and built so unless the owner answers otherwise:
@@ -44,8 +44,8 @@ backups:
 # gw01.atomos.yaml
 backup:
   to: nas
-  key: vault:backup/ssh
-  repository: vault:backup/repository
+  key: vault:backup-ssh
+  repository: vault:backup-repository
   every: daily
 ```
 
@@ -59,7 +59,8 @@ host key that is not one.
 
 ### 2. The snapshot and the run
 
-Per pool, `atomos-backup-<pool>`: each subvolume snapshotted read-only into a
+**Built** ([`backup`](../modules/backup.md); [measurement 0080](../measurements/0080-the-first-backup.md)),
+where the vault opens at boot. Per pool, `atomos-backup-<pool>`: each subvolume snapshotted read-only into a
 directory of atomos's on the pool's top level -- outside every subvolume, so
 nothing backed up contains its own snapshot -- restic run over the snapshots,
 the snapshots deleted after; nothing stopped. Its timer per the `every`.

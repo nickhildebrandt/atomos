@@ -104,3 +104,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0077](0077-a-test-on-the-virtual-clock.md) | Does `atomos test` work with a machine on QEMU's virtual clock, its prober beside it, and what does it cost (Q-266)? |
 | [0078](0078-the-first-long-run.md) | A machine on the virtual clock left to itself for 45 minutes, its periods short: how much of its own time passes, does what it renews renew, and does every claim hold after (Q-266)? |
 | [0079](0079-smartd-confined.md) | `smartd` under atomos's drop-in: how exposed is it, and does it still open the disks it is to watch (V5)? |
+| [0080](0080-the-first-backup.md) | A machine's first backup with restic over SFTP: how long from the unit's start to its end, and what it holds meanwhile (V6)? |

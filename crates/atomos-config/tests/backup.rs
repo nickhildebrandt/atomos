@@ -53,7 +53,7 @@ fn refused_field(result: Result<atomos_config::Config, ConfigError>) -> String {
 }
 
 const NAMED: &str =
-    "backup:\n  to: nas\n  key: vault:backup_ssh\n  repository: vault:backup_repository\n";
+    "backup:\n  to: nas\n  key: vault:backup-ssh\n  repository: vault:backup-repository\n";
 
 #[test]
 fn a_machine_backs_up_to_the_target_its_project_names() {
@@ -75,9 +75,9 @@ fn a_machine_backs_up_to_the_target_its_project_names() {
         .collect();
     assert!(referenced.contains(&"backup.key"), "{referenced:?}");
     assert!(referenced.contains(&"backup.repository"), "{referenced:?}");
-    // And said not to run yet.
+    // Built, with the vault opened at boot: nothing says otherwise.
     assert!(
-        atomos_config::unbuilt::derive(&config)
+        !atomos_config::unbuilt::derive(&config)
             .iter()
             .any(|unbuilt| unbuilt.entry.id == "unbuilt-backup")
     );
@@ -101,7 +101,7 @@ fn a_target_nothing_names_is_refused_and_so_is_a_host_key_beside_a_name() {
 fn a_machine_s_own_file_writes_the_address_and_its_host_key() {
     let written = "backup:\n  to: sftp://restic@192.0.2.10:2222/srv/restic/files\n  host_key: \
                    ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTY\n  key: \
-                   vault:backup_ssh\n  repository: vault:backup_repository\n  every: weekly\n";
+                   vault:backup-ssh\n  repository: vault:backup-repository\n  every: weekly\n";
     let config = atomos_config::parse(
         "files.atomos.yaml",
         &format!("name: files\n{}", files(written)),
@@ -111,8 +111,8 @@ fn a_machine_s_own_file_writes_the_address_and_its_host_key() {
     assert_eq!(backup.every(), Every::Weekly);
     assert!(backup.sftp().is_some());
     // Without a host key, whoever answers would be trusted.
-    let bare = "backup:\n  to: sftp://restic@nas.example.com/srv/restic\n  key: vault:backup_ssh\n  \
-                repository: vault:backup_repository\n";
+    let bare = "backup:\n  to: sftp://restic@nas.example.com/srv/restic\n  key: vault:backup-ssh\n  \
+                repository: vault:backup-repository\n";
     assert_eq!(
         refused_field(atomos_config::parse(
             "files.atomos.yaml",
@@ -187,12 +187,29 @@ fn an_sftp_address_is_its_user_its_host_its_port_and_its_directory() {
 }
 
 #[test]
-fn every_claim_of_the_backup_is_derived_and_said_to_be_not_built() {
+fn every_claim_of_the_backup_is_derived_and_not_built_where_the_vault_does_not_open() {
     use atomos_config::expectations::{Check, derive};
-    let config = assembled(PROJECT, &files(NAMED)).expect("assembles");
+    // Where the vault opens at boot, each claim is asked as it is.
+    let opened = derive(&assembled(PROJECT, &files(NAMED)).expect("assembles"));
+    for id in ["backup:scheduled/data", "backup:ran/data", "backup:target"] {
+        let claim = opened.iter().find(|claim| claim.id == id).expect("claimed");
+        assert!(!matches!(claim.check, Check::Unbuilt { .. }), "{id}");
+    }
+    // Where a TPM opens it, nothing gives the unit its keys: not built.
+    let config = assembled(
+        PROJECT,
+        &files(NAMED).replace("unlock: passphrase", "unlock: tpm"),
+    )
+    .expect("assembles");
+    assert!(
+        atomos_config::unbuilt::derive(&config)
+            .iter()
+            .any(|unbuilt| unbuilt.entry.id == "unbuilt-backup")
+    );
     let claims = derive(&config);
     for id in [
         "backup:scheduled/data",
+        "backup:ran/data",
         "backup:key/data",
         "backup:repository/data",
         "backup:target",

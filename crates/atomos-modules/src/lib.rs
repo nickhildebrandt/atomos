@@ -18,6 +18,7 @@
 pub mod account;
 pub mod apps;
 pub mod apt;
+pub mod backup;
 pub mod bus;
 pub mod caddy;
 pub mod containers;
@@ -105,6 +106,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(files::Files))?;
     registry.add(Box::new(kiosk::Kiosk))?;
     registry.add(Box::new(storage::Storage))?;
+    registry.add(Box::new(backup::Backup))?;
     registry.add(Box::new(health::Health))?;
     registry.add(Box::new(journal::Journal))?;
     registry.add(Box::new(dyndns::Dyndns))?;
@@ -176,6 +178,7 @@ mod tests {
         ],
         &[
             "apps",
+            "backup",
             "caddy",
             "containers",
             "dnsmasq",

@@ -1,0 +1,39 @@
+# A virtual machine that backs its pool up (V6): its vault opened at boot by
+# the passphrase its hypervisor hands it, which gives the backup its two
+# keys, and its pool snapshotted and backed up with restic to the project's
+# target, over SFTP, through the host's address on QEMU's network.
+
+target: vm
+
+networks:
+  - name: uplink
+    role: consumer
+    address: dhcp
+    port: pci-0000:00:10.0
+    tagged: false
+
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes:
+        - name: srv
+          mount: /srv
+
+vm:
+  pools:
+    - pool: data
+      size: 1GiB
+
+vault:
+  unlock: hypervisor
+
+backup:
+  to: host
+  key: vault:backup-ssh
+  repository: vault:backup-repository
+
+acknowledge:
+  - warning: pool-without-integrity
+    because: the hypervisor keeps the virtual disk on redundant storage

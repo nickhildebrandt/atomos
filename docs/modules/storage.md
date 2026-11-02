@@ -72,6 +72,12 @@ own subvolumes — one fewer for each of atomos's beside the journal's — and
 every other pool sixteen. None of their mount points can be a
 configuration's.
 
+**And its top level, for its backup**: where the machine is backed up
+([`backup`](backup.md)), each pool's top level is mounted at
+`/run/atomos-pools/<pool>`, `nodev`, `nosuid` and `noexec` -- every subvolume
+of it below, and the backup's snapshots taken beside them, in a directory of
+atomos's, outside every subvolume.
+
 **The timers.** `atomos-scrub-<pool>.timer` is `OnCalendar=monthly` with
 `RandomizedDelaySec=1d`, so that a fleet built at once does not scrub at once;
 `atomos-balance-<pool>.timer` is on the eighth at three, spread over a day, a

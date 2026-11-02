@@ -2255,6 +2255,233 @@ const VAULTED_CLAIMS: &[&str] = &[
     "hardening:running/caddy.service",
 ];
 
+/// The machine that backs its pool up (V6).
+const BACKED_UP_CONFIGURATION: &str = "tests/fixtures/backup/keeper.atomos.yaml";
+
+/// Its card, on QEMU's own network, through which it reaches the host.
+const BACKED_UP_CARD: Card<'static> = Card {
+    mac: "52:54:00:00:06:01",
+    netdev: "user,ipv6=off",
+    slot: Some(0x10),
+};
+
+/// An SFTP server on the host, run by the test as the account it runs as,
+/// on a port of the loopback nobody else holds: the backup's target. Stopped
+/// when it is dropped.
+struct SftpTarget {
+    sshd: std::process::Child,
+    port: u16,
+    /// Its host key, as a `.pub` file has it.
+    host_key: String,
+    /// The private key it lets the machine in by.
+    client: PathBuf,
+    /// The directory the repositories are in.
+    directory: PathBuf,
+}
+
+impl SftpTarget {
+    fn serving(at: &Path) -> Self {
+        let keys = |name: &str| {
+            let key = at.join(name);
+            let made = Command::new("ssh-keygen")
+                .args(["-q", "-t", "ed25519", "-N", "", "-C", name, "-f"])
+                .arg(&key)
+                .status()
+                .expect("ssh-keygen runs");
+            assert!(made.success(), "ssh-keygen made no {name}");
+            key
+        };
+        let (host, client) = (keys("target-host"), keys("target-client"));
+        let directory = at.join("repositories");
+        std::fs::create_dir_all(&directory).expect("a directory for the repositories");
+        let authorized = at.join("authorized_keys");
+        std::fs::copy(client.with_extension("pub"), &authorized).expect("the client's key");
+        // A port nobody holds, as the kernel gives one: held for a moment,
+        // then given up for sshd to take.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .expect("a free port")
+            .port();
+        let config = at.join("sshd_config");
+        std::fs::write(
+            &config,
+            format!(
+                "Port {port}\nListenAddress 127.0.0.1\nHostKey {}\nAuthorizedKeysFile {}\n\
+                 PasswordAuthentication no\nKbdInteractiveAuthentication no\nPidFile {}\n\
+                 StrictModes no\nSubsystem sftp /usr/lib/openssh/sftp-server\n",
+                host.display(),
+                authorized.display(),
+                at.join("sshd.pid").display()
+            ),
+        )
+        .expect("sshd's configuration");
+        let sshd = Command::new("/usr/sbin/sshd")
+            .args(["-D", "-e", "-f"])
+            .arg(&config)
+            .stderr(std::fs::File::create(at.join("sshd.log")).expect("a log"))
+            .spawn()
+            .expect("sshd starts");
+        let host_key = std::fs::read_to_string(host.with_extension("pub"))
+            .expect("the host key")
+            .split_whitespace()
+            .take(2)
+            .collect::<Vec<_>>()
+            .join(" ");
+        Self {
+            sshd,
+            port,
+            host_key,
+            client,
+            directory,
+        }
+    }
+}
+
+impl Drop for SftpTarget {
+    fn drop(&mut self) {
+        let _ = self.sshd.kill();
+        let _ = self.sshd.wait();
+    }
+}
+
+/// The keeper's vault, made from the project's: the key the target lets it
+/// in by, read from its file whole, and the repository's key, typed.
+fn the_keeper_s_vault(at: &Path, target: &SftpTarget) {
+    let folder = at.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), folder],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(
+        &[
+            "vault".as_ref(),
+            "set".as_ref(),
+            "--file".as_ref(),
+            target.client.as_os_str(),
+            folder,
+            "backup-ssh".as_ref(),
+        ],
+        &[PASSPHRASE],
+    );
+    atomos_typed(
+        &[
+            "vault".as_ref(),
+            "set".as_ref(),
+            folder,
+            "backup-repository".as_ref(),
+        ],
+        &[PASSPHRASE, "the repository's own key"],
+    );
+}
+
+#[test]
+fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
+    // V6, step 2, on a booted machine: its pool's subvolumes snapshotted
+    // read-only, restic run over them into the machine's repository on the
+    // project's SFTP target -- checked by its host key, reached by a key
+    // from the vault, the repository's key from it too -- and the snapshots
+    // gone after, nothing stopped.
+    let at = workspace("built-backup");
+    let target = SftpTarget::serving(&at);
+    in_its_project(&at, BACKED_UP_CONFIGURATION);
+    let project = at.join(atomos_config::project::FILE);
+    let account = std::env::var("USER").expect("the account the test runs as");
+    std::fs::write(
+        &project,
+        std::fs::read_to_string(&project)
+            .expect("the project")
+            .replace("sftp://atomos@", &format!("sftp://{account}@"))
+            .replace(":2222/", &format!(":{}/", target.port))
+            .replace(
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplacedByTheTestBeforeItBuilds",
+                &target.host_key,
+            ),
+    )
+    .expect("the project, its target written in");
+    let configuration = at.join("keeper.atomos.yaml");
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(BACKED_UP_CONFIGURATION),
+        &configuration,
+    )
+    .expect("the machine's file");
+    the_keeper_s_vault(&at, &target);
+    let disk = built_answering(
+        &at,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
+    let own = revealed(&at, "passphrase_keeper");
+    let file = at.join("keeper.qcow2");
+    std::fs::write(&file, &disk).expect("a writable disk file");
+
+    let machine = Machine::boot_disk_credited(
+        &Firmware::find(),
+        tested(&file, &started_from(&at)),
+        &at,
+        2048,
+        &[BACKED_UP_CARD],
+        &[("atomos.vault", own.as_str())],
+    );
+    let said = plain(&machine.until(
+        &["TESTD summary", "Reached target multi-user.target"],
+        Duration::from_secs(300),
+    ));
+    it_handed_over(&said);
+    // Its timer waits for its date: the backup ran when its claim asked for
+    // it, and not before the daemon that asks was started -- which answers
+    // every claim first and says the answers after, so it is the daemon's
+    // start that the backup's is held to, not the lines it prints.
+    let started = said
+        .lines()
+        .position(|line| line.contains("Starting atomos-backup-data.service"));
+    let asking = said
+        .lines()
+        .position(|line| line.contains("Starting atomos-testd.service"));
+    assert!(
+        started
+            .zip(asking)
+            .is_some_and(|(started, asking)| started > asking),
+        "the backup started before anything asked for it, at boot:\n{}",
+        tail(&said)
+    );
+    for claim in [
+        "backup:ran/data",
+        "backup:scheduled/data",
+        "backup:target",
+        "backup:host_key",
+        "backup:key/data",
+        "backup:repository/data",
+    ] {
+        assert!(
+            reported(&said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(&said)
+        );
+    }
+    assert!(
+        said.contains("the repository holds") && said.contains("the pool data is backed up"),
+        "the backup did not say what the repository holds:\n{}",
+        tail(&said)
+    );
+    // And the repository is on the target, restic's: its config, and at
+    // least one snapshot of the machine.
+    let repository = target.directory.join("keeper");
+    assert!(
+        repository.join("config").is_file(),
+        "no repository at {}",
+        repository.display()
+    );
+    assert!(
+        std::fs::read_dir(repository.join("snapshots")).is_ok_and(|entries| entries.count() > 0),
+        "no snapshot in {}",
+        repository.display()
+    );
+    nothing_failed_to_start(&said, &[]);
+}
+
 #[test]
 fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Q-115, Q-120, Q-123 on a booted machine: the image carries the vault,

@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A machine's pools backed up (V6): restic and the SSH client installed, the
+//! target and its host key written down, each pool's unit given the vault's
+//! two keys by the keyring, its top level mounted for its snapshots -- and
+//! nothing of it where the vault does not open at boot.
+
+mod base;
+
+use atomos_engine::plan::{self, Auxiliary};
+use atomos_engine::run;
+use atomos_engine::store::Cache;
+use atomos_modulekit::{Rootfs, Sources};
+
+/// A machine with a pool, its vault opened at boot by `unlock`, backing up to
+/// an address of its own.
+fn source(unlock: &str) -> String {
+    format!(
+        "name: keeper\nvault:\n  unlock: {unlock}\nstorage:\n  pools:\n    - name: data\n      \
+         disks: 1\n      enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
+         mount: /srv\nbackup:\n  to: sftp://restic@192.0.2.10:2222/srv/restic\n  host_key: \
+         ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n  key: vault:backup-ssh\n  \
+         repository: vault:backup-repository\n  every: weekly\n"
+    )
+}
+
+fn built(source: &str) -> Rootfs {
+    let config = atomos_config::parse("keeper.yaml", source).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let mut image = base::image();
+    run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        &base::Nothing,
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    image
+}
+
+fn text(image: &Rootfs, path: &str) -> String {
+    String::from_utf8(
+        image
+            .read(path)
+            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
+            .to_vec(),
+    )
+    .expect("a text file")
+}
+
+#[test]
+fn a_pool_is_backed_up_by_a_unit_given_its_keys_on_its_top_level() {
+    let image = built(&source("passphrase"));
+    let settings = text(&image, "/etc/atomos/backup/settings");
+    for line in [
+        "to=sftp://restic@192.0.2.10:2222/srv/restic\n",
+        "user=restic\n",
+        "host=192.0.2.10\n",
+        "port=2222\n",
+        "directory=/srv/restic\n",
+        "machine=keeper\n",
+    ] {
+        assert!(settings.contains(line), "{line:?} in:\n{settings}");
+    }
+    // The host key, under the port it is reached on.
+    let known = text(&image, "/etc/atomos/backup/known_hosts");
+    assert!(
+        known.contains(
+            "[192.0.2.10]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n"
+        ),
+        "{known}"
+    );
+    // The two keys, the vault's entries the block names, and nothing else.
+    let table = text(&image, "/etc/atomos/credentials.d/backup");
+    assert!(
+        table.contains("give\tatomos-backup-data.service\tkey\tbackup-ssh\n"),
+        "{table}"
+    );
+    assert!(
+        table.contains("give\tatomos-backup-data.service\trepository\tbackup-repository\n"),
+        "{table}"
+    );
+    let unit = text(&image, "/etc/systemd/system/atomos-backup-data.service");
+    for line in [
+        "ExecStart=/usr/lib/atomos/backup-a-pool data\n",
+        "Type=oneshot\n",
+        "DynamicUser=yes\n",
+        "LoadCredential=key:/run/atomos-keyring/give\n",
+        "LoadCredential=repository:/run/atomos-keyring/give\n",
+        "ReadWritePaths=/run/atomos-pools/data\n",
+        "RequiresMountsFor=/run/atomos-pools/data\n",
+        "CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN CAP_FOWNER\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in:\n{unit}");
+    }
+    let timer = text(&image, "/etc/systemd/system/atomos-backup-data.timer");
+    assert!(timer.contains("OnCalendar=weekly\n"), "{timer}");
+    // The pool's top level, mounted by the storage module with its others.
+    let top = text(
+        &image,
+        "/etc/systemd/system/run-atomos\\x2dpools-data.mount",
+    );
+    assert!(
+        top.contains("Options=nodev,nosuid,subvolid=5,noexec\n"),
+        "{top}"
+    );
+    let program = text(&image, "/usr/lib/atomos/backup-a-pool");
+    assert!(program.starts_with("#!/bin/sh\n"), "{program}");
+    assert!(program.contains("btrfs subvolume snapshot -r"), "{program}");
+    assert!(program.contains("trap gone EXIT"), "{program}");
+}
+
+#[test]
+fn where_the_vault_does_not_open_at_boot_nothing_of_it_is_written() {
+    let image = built(&source("tpm"));
+    for path in [
+        "/etc/atomos/backup/settings",
+        "/etc/atomos/credentials.d/backup",
+        "/etc/systemd/system/atomos-backup-data.service",
+        "/usr/lib/atomos/backup-a-pool",
+        "/etc/systemd/system/run-atomos\\x2dpools-data.mount",
+    ] {
+        assert!(image.read(path).is_none(), "{path} is written");
+    }
+}

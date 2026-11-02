@@ -78,6 +78,10 @@ const HEALTH: &str = "health:";
 /// What looks at a pool.
 const BTRFS: &str = "/usr/bin/btrfs";
 
+/// The input a pool's top level is mounted under, for its backup's
+/// snapshots: `top:<pool>`.
+const TOP: &str = "top:";
+
 /// The module.
 #[derive(Debug)]
 pub struct Storage;
@@ -161,6 +165,9 @@ fn pools(config: &Config) -> Option<Step> {
     for pool in &storage.pools {
         if let Some(first) = mounted.iter().find(|one| std::ptr::eq(one.pool, pool)) {
             step = step.with(format!("{HEALTH}{}", pool.name.value), first.path.clone());
+        }
+        if crate::backup::runs(config) {
+            step = step.with(format!("{TOP}{}", pool.name.value), String::new());
         }
     }
     Some(step)
@@ -314,6 +321,9 @@ fn mount_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if let Some(pool) = key.strip_prefix(HEALTH) {
             looked_after(build.image, pool, path)?;
         }
+        if let Some(pool) = key.strip_prefix(TOP) {
+            top_level(build.image, pool)?;
+        }
     }
     if let Some(pool) = step.inputs.get(POSTGRES) {
         use atomos_config::schema::postgres;
@@ -416,6 +426,24 @@ fn looked_after(image: &mut atomos_modulekit::Rootfs, pool: &str, path: &str) ->
             description: &format!("Balance the pool {pool}'s emptiest chunks every month"),
             calendar: "*-*-08 03:00:00",
             spread: "1d",
+        },
+    )
+}
+
+/// A pool's top level, mounted where its backup takes its snapshots: every
+/// subvolume of it below, and a directory of atomos's beside them (V6). Not
+/// `noexec` alone: as every mount of a pool's, `nodev` and `nosuid` as well.
+fn top_level(image: &mut atomos_modulekit::Rootfs, pool: &str) -> Result<(), Error> {
+    systemd::mount(
+        image,
+        &Mount {
+            what: format!("/dev/disk/by-label/{pool}"),
+            path: format!("{}/{pool}", crate::backup::POOLS),
+            kind: "btrfs".to_owned(),
+            options: vec!["subvolid=5".to_owned(), "noexec".to_owned()],
+            because: format!(
+                "The top level of the pool {pool}, which its backup's snapshots are taken on"
+            ),
         },
     )
 }

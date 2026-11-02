@@ -117,14 +117,15 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
                       the machine makes a new host key at every boot",
         });
     }
-    // A backup is written down, and nothing runs it yet (V6, the backup
-    // phase).
-    if config.backup.is_some() {
+    // A backup is given its keys by the keyring, which opens the vault at
+    // boot -- one a TPM opens, not until the installer seals it (V6).
+    if config.backup.is_some() && !opens {
         out.push(Unbuilt {
             entry: &warnings::UNBUILT_BACKUP,
             about: "backup",
-            instead: "the target and the keys are checked and nothing is backed up: the \
-                      snapshot and the run are the backup phase's next step",
+            instead: "it is given its keys from the vault, which is not opened at boot: a TPM \
+                      opens what the installer seals to it, and the installer is not built -- \
+                      until then nothing is backed up",
         });
     }
     out
