@@ -79,6 +79,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `chrony.service` | enabled, under a hardening drop-in | [`time`](../modules/time.md) |
 | `dbus.service` | as Debian ships and enables it, on every image now | [`bus`](../modules/bus.md) |
 | `smartmontools.service` | enabled, under a hardening drop-in; skipped by its own condition on a virtual machine | [`health`](../modules/health.md) |
+| `atomos-memory-errors.timer` | enabled: the memory controllers' error counters checked every day | [`health`](../modules/health.md) |
 | `systemd-zram-setup@zram0.service`, `dev-zram0.swap` | made at boot by the generator from its file | [`memory`](../modules/memory.md) |
 | `fstrim.timer` | left as Debian enables it | [`apt`](../modules/apt.md) |
 | `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer`, `man-db.timer` | disabled: an image updates by being replaced | [`apt`](../modules/apt.md) |

@@ -15,6 +15,17 @@ level.
 skips a virtual machine, whose disks are the host's to watch, and that
 stays. The image is the same either way; where it runs decides.
 
+**And the memory's errors are counted every day**: `atomos-memory-errors`, a
+oneshot of atomos's started by a daily timer, reads every memory
+controller's count of corrected and uncorrected errors, which the kernel's
+EDAC keeps under `/sys/devices/system/edac/mc/`, and fails, naming each
+count that is not nought. The kernel reports every such error itself, and
+every machine check, in its log -- the journal -- at error level, decodes
+them, and takes a page out of use that keeps failing (`CONFIG_RAS_CEC`):
+what is left is that somebody hears of it. Not rasdaemon, which round 15
+decided on: on atomos it adds little to what the kernel does, for some 56 MB
+of Perl and SQLite on every image ([Q-294](../QUESTIONS.md#q-294--rasdaemon-where-the-kernel-reports-and-keeps-what-it-would)).
+
 ## Parameters
 
 None — not a field, and not conditional (§11b): a machine that does not say
@@ -22,7 +33,7 @@ its disk is failing is one nobody hears from until it has.
 
 | Target | What it writes |
 | --- | --- |
-| any | `smartmontools`, `/etc/smartd.conf`, `/etc/default/smartmontools`, a hardening drop-in for `smartmontools.service`, and the unit enabled for `multi-user.target` |
+| any | `smartmontools`, `/etc/smartd.conf`, `/etc/default/smartmontools`, a hardening drop-in for `smartmontools.service`, and the unit enabled for `multi-user.target`; `atomos-memory-errors.service` and its timer, enabled for `timers.target` |
 
 ## Prerequisites
 
@@ -49,6 +60,13 @@ and the journal is where everything goes.
 **A machine with no disk to watch keeps `smartd` waiting** (`-q never`, in
 `/etc/default/smartmontools`), rather than failing its unit: a machine of
 network-attached storage alone is not broken.
+
+**The memory's check runs under the baseline, granted nothing**: a user of
+the moment, no network, nothing writable; the counts are anybody's to read.
+Its timer is `daily` with an hour's spread, `Persistent=yes` as the scrub's
+is ([Q-293](../QUESTIONS.md#q-293--where-a-timers-record-of-its-last-start-outlives-a-boot)).
+A machine with no memory controller EDAC knows -- a virtual one -- has
+nothing to count, and passes.
 
 **Cost (3.4).** The self-tests are run by the disks themselves: a short one,
 a minute or two, every week; a long one, which reads the whole disk at the
@@ -86,7 +104,10 @@ What was read:
   `CAP_SYS_RAWIO`, and NVMe's administrative commands `CAP_SYS_ADMIN`
   ([`capabilities(7)`](https://manpages.debian.org/trixie/manpages/capabilities.7.en.html));
 - the owner's decision in round 15: SMART on real disks, not in virtual
-  machines.
+  machines;
+- the kernel's [EDAC documentation](https://docs.kernel.org/admin-guide/ras.html),
+  for what each memory controller counts and where, and Debian's kernel
+  configuration, for `CONFIG_RAS_CEC`.
 
 What was decided:
 
@@ -99,6 +120,7 @@ What was decided:
 | Stability | `ConditionVirtualization=no` kept | The owner's decision: a virtual machine's disks are the host's to watch |
 | Speed | The long self-test on the fifteenth, not at the month's turn | The pools' scrub reads every disk then; two whole reads at once would each take twice as long |
 | Speed | Debian's half hour between checks | A check is a few commands to each disk |
+| Stability | The memory's errors from the kernel's own counters, no rasdaemon | The kernel reports, decodes and offlines already ([Q-294](../QUESTIONS.md#q-294--rasdaemon-where-the-kernel-reports-and-keeps-what-it-would)); a failed unit and its claim are how somebody hears |
 
 ## Tests
 
@@ -118,6 +140,8 @@ under the drop-in: over the ceiling bare, under it confined.
 | `health:disks_watched` | On a virtual machine, `smartd` skipped by its unit's condition and not running; anywhere else running, and every disk `smartctl --scan` finds said by its current run as taken into its list | a drop-in that clears the condition and makes the start fail, taken away and `smartd` started again |
 | `health:disks_healthy` | No disk `smartctl` finds says it is failing, or a figure of it past its maker's threshold | none: each disk's own verdict on itself |
 | `hardening:confined/smartmontools.service` | `systemd-analyze security` under 2.5 | the drop-in lifted |
+| `health:memory_errors_watched` | `atomos-memory-errors.timer` active | stopping it |
+| `health:memory_errors` | The check started, run under its confinement to its end: every count nought | none: the controllers' own count |
 
 **Scenario (L3–L4).** The virtual machine's acceptance test
 (`a_virtual_machine_boots_from_the_disk_it_was_built_as`) boots **on a bench**:

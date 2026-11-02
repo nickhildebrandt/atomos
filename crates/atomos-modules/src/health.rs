@@ -25,6 +25,12 @@
 //!   whole disk, and two at once would each take twice as long.
 //! - **Nothing is mailed**: there is no mail on the machine, and the journal
 //!   is where everything it says goes.
+//! - **The memory controllers' error counters are checked every day**, by a
+//!   oneshot of atomos's own: every corrected and uncorrected error EDAC
+//!   counted, each a reason its unit fails, naming the controller. The
+//!   kernel reports each error itself, decodes a machine check, and takes a
+//!   page that keeps failing out (Q-294); what is left is that somebody hears
+//!   of it.
 //! - **`smartd` runs under the baseline**, in a drop-in over Debian's unit,
 //!   keeping of root's power what asking a disk takes -- ATA and SCSI
 //!   commands passed through, `NVMe`'s administrative ones -- and reaching the
@@ -36,7 +42,7 @@ use atomos_config::Config;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Capability, Daemon};
+use crate::systemd::{self, Capability, Daemon, Kind, Restart, Service, Timer};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -65,6 +71,18 @@ const STARTED_WITH: &str = "smartd_opts=\"-q never\"\n";
 /// What `smartd` reaches, to read: SCSI and SATA disks, `NVMe`'s controllers.
 const DISKS: &[&str] = &["block-sd r", "char-nvme r"];
 
+/// The check of the memory controllers' error counters, and its timer.
+pub const MEMORY_ERRORS: &str = "atomos-memory-errors";
+
+/// What the check runs: every count EDAC keeps, each controller's corrected
+/// and uncorrected errors, said where it is not nought -- and the check
+/// failed. A machine with no memory controller EDAC knows has nothing to
+/// count, and passes.
+const COUNTED: &str = "found=0; \
+     for count in /sys/devices/system/edac/mc/mc*/ce_count /sys/devices/system/edac/mc/mc*/ue_count; do \
+     [ -e \"$count\" ] || continue; errors=$(cat \"$count\"); \
+     [ \"$errors\" = 0 ] || { echo \"$count: $errors\"; found=1; }; done; exit $found";
+
 /// The module.
 #[derive(Debug)]
 pub struct Health;
@@ -90,7 +108,7 @@ impl Module for Health {
         // Not a field, and not conditional (§11b): a machine that does not
         // say its disk is failing is one nobody hears from until it has.
         Ok(vec![apt::installing(
-            Step::new(ID, "Watch the disks' health (smartmontools)"),
+            Step::new(ID, "Watch the hardware's health (smartmontools)"),
             [PACKAGE],
         )])
     }
@@ -146,5 +164,28 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             lifted: &[],
         },
     )?;
-    systemd::enable(build.image, UNIT, "multi-user.target")
+    systemd::enable(build.image, UNIT, "multi-user.target")?;
+    memory_errors_counted(build)
+}
+
+/// The memory controllers' error counters checked every day, by a oneshot
+/// under the baseline that reads what anybody may and is granted nothing.
+fn memory_errors_counted(build: &mut Build<'_>) -> Result<(), Error> {
+    let mut service = Service::new(
+        MEMORY_ERRORS,
+        "Check the memory controllers' error counters",
+    )
+    .running(&["/bin/sh", "-c", COUNTED]);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    systemd::install(build.image, &service)?;
+    systemd::timer(
+        build.image,
+        &Timer {
+            service: MEMORY_ERRORS,
+            description: "Check the memory controllers' error counters every day",
+            calendar: "daily",
+            spread: "1h",
+        },
+    )
 }

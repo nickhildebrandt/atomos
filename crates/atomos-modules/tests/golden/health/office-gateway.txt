@@ -6,6 +6,60 @@ smartd_opts="-q never"
 # Written by atomos: what smartd watches, and when each disk tests itself.
 # Changes here are replaced on the next build; change the configuration instead.
 DEVICESCAN -a -o on -S on -n standby,q -s (S/../../7/03|L/../15/./04)
+== /etc/systemd/system/atomos-memory-errors.service  file, 0644, 0:0
+# Written by atomos: the atomos-memory-errors service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Check the memory controllers' error counters
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c "found=0; for count in /sys/devices/system/edac/mc/mc*/ce_count /sys/devices/system/edac/mc/mc*/ue_count; do [ -e \"$$count\" ] || continue; errors=$$(cat \"$$count\"); [ \"$$errors\" = 0 ] || { echo \"$$count: $$errors\"; found=1; }; done; exit $$found"
+Restart=no
+DynamicUser=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-memory-errors.timer  file, 0644, 0:0
+# Written by atomos: when atomos-memory-errors runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Check the memory controllers' error counters every day
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=yes
+Unit=atomos-memory-errors.service
+
+[Install]
+WantedBy=timers.target
 == /etc/systemd/system/multi-user.target.wants/smartmontools.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
 == /etc/systemd/system/smartmontools.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of smartmontools.service (Q-091).
@@ -53,3 +107,4 @@ ReadWritePaths=
 DeviceAllow=
 DeviceAllow=block-sd r
 DeviceAllow=char-nvme r
+== /etc/systemd/system/timers.target.wants/atomos-memory-errors.timer  link to ../atomos-memory-errors.timer, 0777, 0:0

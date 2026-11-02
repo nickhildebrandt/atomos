@@ -5,9 +5,12 @@
 //! of them says it is failing; on a virtual machine `smartd` is left out, as
 //! the owner decided (round 15), whose disks are the host's to watch. That it
 //! runs under its ceiling is the hardening's claim, as for every daemon of
-//! Debian's atomos confines.
+//! Debian's atomos confines. And every memory controller's error counters
+//! are checked every day, and nought (Q-294).
 
-use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in_sections};
+use super::{
+    Breaker, Check, Expectation, Level, Origin, Section, dropped_in_sections, quoted, started,
+};
 
 /// `smartd`'s unit, as Debian names it.
 pub(super) const UNIT: &str = "smartmontools.service";
@@ -18,9 +21,49 @@ const SKIPPED: &str = "{ systemd-detect-virt --quiet && \
                        [ \"$(systemctl show --property=ConditionResult --value smartmontools.service)\" = no ] && \
                        [ \"$(systemctl show --property=ActiveState --value smartmontools.service)\" = inactive ]; }";
 
-/// What every image claims about its disks' health.
+/// The check of the memory controllers' error counters.
+const MEMORY_ERRORS: &str = "atomos-memory-errors";
+
+/// What every image claims about its hardware's health.
 pub(super) fn derive() -> Vec<Expectation> {
+    let timer = format!("{MEMORY_ERRORS}.timer");
     vec![
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!("systemctl stop {}", quoted(&timer)),
+                mends: started(&quoted(&timer)),
+            },
+            id: "health:memory_errors_watched".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("health"),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "systemctl".to_owned(),
+                    "is-active".to_owned(),
+                    "--quiet".to_owned(),
+                    timer,
+                ],
+            },
+        },
+        Expectation {
+            breaker: Breaker::Unbreakable(
+                "the memory controllers' own count of the errors they met, which nothing short \
+                 of failing memory raises",
+            ),
+            id: "health:memory_errors".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("health"),
+            // The check run once, under its confinement, to its end: every
+            // count nought, or no controller EDAC knows -- a virtual
+            // machine's.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "systemctl".to_owned(),
+                    "start".to_owned(),
+                    format!("{MEMORY_ERRORS}.service"),
+                ],
+            },
+        },
         Expectation {
             breaker: failed_to_start(),
             id: "health:disks_watched".to_owned(),

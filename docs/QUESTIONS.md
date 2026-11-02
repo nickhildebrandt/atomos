@@ -1227,3 +1227,44 @@ c. **The calendar alone**: a machine is up at most months' turns, and a
 **My recommendation: a.** One subvolume, mounted as the journal's is, and
 `Persistent=` then means what it says for every timer on the machine; the
 timers are written persistent now, which is c until it is answered.
+
+## Q-294 — rasdaemon, where the kernel reports and keeps what it would
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-11-02 |
+| **Area** | V5, [health and long operation](planning/health.md)'s step 3, [`health`](modules/health.md), [decided](planning/decided.md#health-and-long-operation) |
+| **Status** | open — built as recommended: the kernel's own counters checked, no rasdaemon |
+
+Round 15 decided on **rasdaemon** for memory and processor errors (EDAC,
+MCE), reported early. Debian's `rasdaemon` 0.8.3 depends on `perl`, Perl's
+modules and `sqlite3` -- its `ras-mc-ctl` is a Perl script -- some 56 MB
+installed on every image, where the base image has `perl-base` alone; and a
+machine holds its whole image in memory, as it boots it from its UKI. What
+it adds on atomos is little:
+
+- **The report is the kernel's already.** Debian's kernel has EDAC's drivers
+  and decodes a machine check itself: every corrected and uncorrected memory
+  error, every machine check, is in the kernel's log -- the journal -- at
+  error level, rasdaemon or not; EDAC counts each per memory controller under
+  `/sys/devices/system/edac/mc/`.
+- **A page that keeps failing is taken out by the kernel**: Debian's kernel
+  has `CONFIG_RAS_CEC`, the collector that offlines a page after repeated
+  corrected errors, which is rasdaemon's `PAGE_CE_ACTION` done in the kernel.
+- **Its record is lost at every boot**: rasdaemon keeps its events in a
+  database under `/var/lib/rasdaemon`, which on atomos does not outlive one.
+- **It needs `ProtectKernelTunables` lifted**: it turns the kernel's trace
+  events on by writing under `/sys/kernel/tracing`.
+
+a. **No rasdaemon: the kernel's counters checked.** A daily oneshot of
+   atomos's, `atomos-memory-errors`, reads every memory controller's count of
+   corrected and uncorrected errors and fails, naming it, where one is not
+   nought; the kernel's own lines are the report. Nothing installed, run as a
+   user of the moment with nothing granted.
+b. **rasdaemon as decided**, on top of a: its decoding and its database, for
+   some 56 MB and a lifted directive.
+c. **rasdaemon alone**, as decided, without a's check.
+
+**My recommendation: a.** The kernel reports, decodes and offlines; what is
+left is that somebody hears of it, which a failed unit and its claim are.
+Built so, b adds rasdaemon on top without changing a.

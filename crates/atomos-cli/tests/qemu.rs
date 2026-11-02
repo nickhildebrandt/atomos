@@ -999,8 +999,8 @@ fn smartd_watches_both(said: &str) {
 /// fail: its two filesystems somebody else made, its pool looked after (V5)
 /// -- scrubbed under its confinement, its devices' error counters nought --
 /// on a bench, its disks that answer SMART watched and healthy, smartd under
-/// its ceiling -- and its kiosk.
-const ANSWERED_ON_ITS_DISK: [&str; 14] = [
+/// its ceiling, its memory's error counters checked -- and its kiosk.
+const ANSWERED_ON_ITS_DISK: [&str; 16] = [
     "mounts:filesystem/srv/cache",
     "mounts:filesystem/var/lib/builds",
     "mounts:subvolume/var/lib/builds",
@@ -1011,6 +1011,8 @@ const ANSWERED_ON_ITS_DISK: [&str; 14] = [
     "storage:device_errors/data",
     "health:disks_watched",
     "health:disks_healthy",
+    "health:memory_errors_watched",
+    "health:memory_errors",
     "hardening:confined/smartmontools.service",
     "kiosk:shows",
     "kiosk:display",

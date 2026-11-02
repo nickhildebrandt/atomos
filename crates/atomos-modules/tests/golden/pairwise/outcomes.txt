@@ -1,50 +1,50 @@
 v0 target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=default users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
-  built: 15 steps, 115 claims, no warning
+  built: 15 steps, 117 claims, no warning
 v1 target=vm networks:uplink=dhcp networks:served=one networks:wlan=joined vault=hypervisor storage=one disk journal=kept time=servers dns=upstream users and ssh=a user apps=isolated containers and pods=a container postgres=a database kiosk=console drivers=audio wireguard=a network of its own domain and sites=a site firewall=out system=written dyndns=kept packages=two tests=a port
-  built: 37 steps, 358 claims, warns: pool-without-integrity (acknowledged), internal-certificate (acknowledged)
+  built: 37 steps, 360 claims, warns: pool-without-integrity (acknowledged), internal-certificate (acknowledged)
 v2 target=vm networks:uplink=pppoe networks:served=two networks:wlan=none vault=hypervisor storage=none journal=default time=servers dns=unchecked users and ssh=ssh apps=on a port containers and pods=a pod postgres=used by an app kiosk=console drivers=graphics wireguard=none domain and sites=a public site firewall=out system=default dyndns=kept packages=none tests=a port
-  built: 40 steps, 341 claims, warns: public-site (acknowledged), certificate-not-kept, dns-without-dnssec (acknowledged), databases-in-memory (acknowledged)
+  built: 40 steps, 343 claims, warns: public-site (acknowledged), certificate-not-kept, dns-without-dnssec (acknowledged), databases-in-memory (acknowledged)
 v3 target=installation networks:uplink=none networks:served=one networks:wlan=none vault=tpm storage=two disks journal=kept time=default dns=default users and ssh=ssh apps=with state containers and pods=a container on a port postgres=a database kiosk=none drivers=graphics wireguard=a network of its own domain and sites=none firewall=closed system=written dyndns=none packages=two tests=none
-  built: 34 steps, 268 claims, warns: unbuilt-storage-pools, unbuilt-vault-at-boot, unbuilt-ssh-host-key
+  built: 34 steps, 270 claims, warns: unbuilt-storage-pools, unbuilt-vault-at-boot, unbuilt-ssh-host-key
 v4 target=installation networks:uplink=dhcp networks:served=none networks:wlan=joined vault=passphrase storage=two disks journal=default time=servers dns=unchecked users and ssh=none apps=with state containers and pods=a container postgres=used by an app kiosk=none drivers=audio wireguard=none domain and sites=a site firewall=closed system=default dyndns=none packages=none tests=a port
-  built: 32 steps, 302 claims, warns: internal-certificate (acknowledged), dns-without-dnssec (acknowledged), unbuilt-storage-pools
+  built: 32 steps, 304 claims, warns: internal-certificate (acknowledged), dns-without-dnssec (acknowledged), unbuilt-storage-pools
 v5 target=installation networks:uplink=pppoe networks:served=none networks:wlan=joined vault=tpm storage=one disk journal=default time=default dns=upstream users and ssh=a user apps=on a port containers and pods=none postgres=none kiosk=console drivers=none wireguard=a network of its own domain and sites=a public site firewall=closed system=written dyndns=kept packages=two tests=none
-  built: 30 steps, 308 claims, warns: pool-without-integrity (acknowledged), public-site (acknowledged), unbuilt-storage-pools, unbuilt-vault-at-boot
+  built: 30 steps, 310 claims, warns: pool-without-integrity (acknowledged), public-site (acknowledged), unbuilt-storage-pools, unbuilt-vault-at-boot
 v6 target=network_boot networks:uplink=none networks:served=two networks:wlan=joined vault=passphrase storage=none journal=default time=default dns=default users and ssh=a user apps=isolated containers and pods=a pod postgres=a database kiosk=none drivers=audio wireguard=a network of its own domain and sites=a public site firewall=out system=default dyndns=none packages=two tests=none
-  built: 33 steps, 364 claims, warns: public-site (acknowledged), certificate-not-kept, databases-in-memory (acknowledged)
+  built: 33 steps, 366 claims, warns: public-site (acknowledged), certificate-not-kept, databases-in-memory (acknowledged)
 v7 target=network_boot networks:uplink=dhcp networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=upstream users and ssh=ssh apps=none containers and pods=a container on a port postgres=used by an app kiosk=console drivers=graphics wireguard=none domain and sites=none firewall=out system=written dyndns=kept packages=none tests=a port
-  built: 35 steps, 263 claims, warns: databases-in-memory (acknowledged)
+  built: 35 steps, 265 claims, warns: databases-in-memory (acknowledged)
 v8 target=network_boot networks:uplink=pppoe networks:served=one networks:wlan=none vault=passphrase storage=none journal=default time=servers dns=default users and ssh=none apps=on a port containers and pods=a container postgres=none kiosk=none drivers=none wireguard=none domain and sites=a site firewall=out system=default dyndns=kept packages=two tests=none
-  built: 29 steps, 247 claims, warns: internal-certificate (acknowledged)
+  built: 29 steps, 249 claims, warns: internal-certificate (acknowledged)
 v9 target=installation networks:uplink=dhcp networks:served=two networks:wlan=none vault=tpm storage=none journal=default time=servers dns=default users and ssh=none apps=none containers and pods=a pod postgres=none kiosk=console drivers=audio wireguard=a network of its own domain and sites=none firewall=closed system=written dyndns=none packages=none tests=a port
-  built: 29 steps, 263 claims, warns: unbuilt-vault-at-boot
+  built: 29 steps, 265 claims, warns: unbuilt-vault-at-boot
 v10 target=vm networks:uplink=none networks:served=none networks:wlan=none vault=hypervisor storage=one disk journal=kept time=default dns=default users and ssh=none apps=none containers and pods=a container postgres=used by an app kiosk=none drivers=none wireguard=none domain and sites=a public site firewall=closed system=default dyndns=none packages=none tests=none
-  built: 30 steps, 271 claims, warns: pool-without-integrity (acknowledged), public-site (acknowledged)
+  built: 30 steps, 273 claims, warns: pool-without-integrity (acknowledged), public-site (acknowledged)
 v11 target=installation networks:uplink=pppoe networks:served=two networks:wlan=none vault=tpm storage=two disks journal=kept time=default dns=upstream users and ssh=none apps=isolated containers and pods=none postgres=none kiosk=none drivers=graphics wireguard=none domain and sites=a site firewall=out system=default dyndns=none packages=none tests=a port
-  built: 26 steps, 245 claims, warns: internal-certificate (acknowledged), unbuilt-storage-pools, unbuilt-vault-at-boot
+  built: 26 steps, 247 claims, warns: internal-certificate (acknowledged), unbuilt-storage-pools, unbuilt-vault-at-boot
 v12 target=vm networks:uplink=pppoe networks:served=two networks:wlan=none vault=passphrase storage=one disk journal=kept time=default dns=unchecked users and ssh=a user apps=with state containers and pods=a container on a port postgres=none kiosk=console drivers=none wireguard=none domain and sites=none firewall=out system=default dyndns=kept packages=none tests=none
-  built: 31 steps, 283 claims, warns: pool-without-integrity (acknowledged), dns-without-dnssec (acknowledged)
+  built: 31 steps, 285 claims, warns: pool-without-integrity (acknowledged), dns-without-dnssec (acknowledged)
 v13 target=installation networks:uplink=none networks:served=none networks:wlan=joined vault=passphrase storage=two disks journal=kept time=servers dns=default users and ssh=none apps=on a port containers and pods=a container on a port postgres=a database kiosk=console drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=kept packages=none tests=a port
-  built: 32 steps, 289 claims, warns: unbuilt-storage-pools
+  built: 32 steps, 291 claims, warns: unbuilt-storage-pools
 v14 target=network_boot networks:uplink=pppoe networks:served=one networks:wlan=none vault=passphrase storage=none journal=default time=servers dns=unchecked users and ssh=none apps=none containers and pods=none postgres=a database kiosk=none drivers=audio wireguard=a network of its own domain and sites=a site firewall=closed system=written dyndns=none packages=two tests=none
-  built: 26 steps, 256 claims, warns: internal-certificate (acknowledged), dns-without-dnssec (acknowledged), databases-in-memory (acknowledged)
+  built: 26 steps, 258 claims, warns: internal-certificate (acknowledged), dns-without-dnssec (acknowledged), databases-in-memory (acknowledged)
 v15 target=installation networks:uplink=dhcp networks:served=none networks:wlan=none vault=tpm storage=none journal=default time=default dns=unchecked users and ssh=none apps=isolated containers and pods=a container postgres=used by an app kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=two tests=none
-  built: 26 steps, 200 claims, warns: dns-without-dnssec (acknowledged), databases-in-memory (acknowledged)
+  built: 26 steps, 202 claims, warns: dns-without-dnssec (acknowledged), databases-in-memory (acknowledged)
 v16 target=vm networks:uplink=none networks:served=none networks:wlan=joined vault=passphrase storage=one disk journal=default time=default dns=default users and ssh=ssh apps=none containers and pods=none postgres=none kiosk=none drivers=graphics wireguard=none domain and sites=a site firewall=closed system=default dyndns=none packages=none tests=none
-  built: 28 steps, 228 claims, warns: pool-without-integrity (acknowledged), internal-certificate (acknowledged)
+  built: 28 steps, 230 claims, warns: pool-without-integrity (acknowledged), internal-certificate (acknowledged)
 v17 target=installation networks:uplink=dhcp networks:served=none networks:wlan=none vault=passphrase storage=two disks journal=kept time=default dns=upstream users and ssh=a user apps=none containers and pods=a pod postgres=a database kiosk=none drivers=none wireguard=none domain and sites=a site firewall=closed system=default dyndns=none packages=none tests=none
-  built: 29 steps, 258 claims, warns: internal-certificate (acknowledged), unbuilt-storage-pools
+  built: 29 steps, 260 claims, warns: internal-certificate (acknowledged), unbuilt-storage-pools
 v18 target=installation networks:uplink=dhcp networks:served=none networks:wlan=none vault=passphrase storage=two disks journal=default time=default dns=default users and ssh=a user apps=on a port containers and pods=none postgres=used by an app kiosk=none drivers=none wireguard=a network of its own domain and sites=a public site firewall=closed system=default dyndns=none packages=none tests=none
-  built: 30 steps, 299 claims, warns: public-site (acknowledged), unbuilt-storage-pools
+  built: 30 steps, 301 claims, warns: public-site (acknowledged), unbuilt-storage-pools
 v19 target=vm networks:uplink=dhcp networks:served=none networks:wlan=none vault=hypervisor storage=one disk journal=default time=default dns=upstream users and ssh=none apps=with state containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
-  built: 20 steps, 187 claims, warns: pool-without-integrity (acknowledged)
+  built: 20 steps, 189 claims, warns: pool-without-integrity (acknowledged)
 v20 target=vm networks:uplink=none networks:served=two networks:wlan=none vault=passphrase storage=none journal=default time=default dns=default users and ssh=ssh apps=isolated containers and pods=a container postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
-  built: 28 steps, 197 claims, no warning
+  built: 28 steps, 199 claims, no warning
 v21 target=vm networks:uplink=none networks:served=one networks:wlan=none vault=passphrase storage=one disk journal=default time=default dns=default users and ssh=none apps=with state containers and pods=a pod postgres=used by an app kiosk=none drivers=none wireguard=none domain and sites=a public site firewall=closed system=default dyndns=none packages=none tests=none
-  built: 31 steps, 284 claims, warns: pool-without-integrity (acknowledged), public-site (acknowledged)
+  built: 31 steps, 286 claims, warns: pool-without-integrity (acknowledged), public-site (acknowledged)
 v22 target=vm networks:uplink=none networks:served=none networks:wlan=none vault=hypervisor storage=none journal=default time=default dns=default users and ssh=ssh apps=isolated containers and pods=a container on a port postgres=none kiosk=none drivers=audio wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
-  built: 28 steps, 178 claims, no warning
+  built: 28 steps, 180 claims, no warning
 v23 target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=default users and ssh=a user apps=none containers and pods=a container postgres=none kiosk=none drivers=graphics wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
-  built: 23 steps, 144 claims, no warning
+  built: 23 steps, 146 claims, no warning
 v24 target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=default users and ssh=none apps=on a port containers and pods=none postgres=none kiosk=none drivers=audio wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
-  built: 21 steps, 156 claims, no warning
+  built: 21 steps, 158 claims, no warning

@@ -66,8 +66,14 @@ scrub, both run by the disk itself.
 
 ### 3. Hardware errors: rasdaemon
 
-Memory and processor errors (EDAC, MCE) the kernel reports, recorded and said
-in the journal. **Cost:** a daemon that waits.
+**Built as [Q-294](../QUESTIONS.md#q-294--rasdaemon-where-the-kernel-reports-and-keeps-what-it-would)
+recommends** ([`health`](../modules/health.md)): memory and processor errors
+(EDAC, MCE) are in the journal as the kernel reports them, decoded, and a page
+that keeps failing is taken out by the kernel; atomos checks every memory
+controller's error counters every day, `atomos-memory-errors`, and claims them
+nought. rasdaemon itself, which round 15 decided on, would add some 56 MB of
+Perl and SQLite to every image for a database that does not outlive a boot:
+asked. **Cost:** a read of a few files a day.
 
 ### 4. A hardware watchdog
 
