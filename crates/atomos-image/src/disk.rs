@@ -68,6 +68,67 @@ pub fn esp_size(uki: u64, configuration: u64) -> u64 {
     room.max(SMALLEST_ESP).next_multiple_of(1 << 20)
 }
 
+/// A disk too small to be a disk of a pool (Q-070): what it holds, and what
+/// it would have to -- each in bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TooSmall {
+    /// What it holds.
+    pub holds: u64,
+    /// The ESP every disk of a pool carries (decision 0003).
+    pub esp: u64,
+    /// The least the pool's partition on it is.
+    pub pool: u64,
+    /// All it would have to hold: the partition table and its backup, the
+    /// ESP and the pool's partition, each where it is placed.
+    pub needs: u64,
+}
+
+impl std::fmt::Display for TooSmall {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mib = |bytes: u64| bytes.div_ceil(1 << 20);
+        write!(
+            formatter,
+            "it holds {} MiB, and a disk of a pool holds its partition table, an ESP of {} MiB \
+             and at least {} MiB for the pool: {} MiB in all",
+            self.holds / (1 << 20),
+            mib(self.esp),
+            mib(self.pool),
+            mib(self.needs)
+        )
+    }
+}
+
+/// Whether a disk of `bytes` holds what every disk of a pool does (Q-070,
+/// decision 0003): its partition table, an ESP for a UKI of `uki` bytes with
+/// `configuration` bytes beside it, and a partition of at least `pool` bytes
+/// for the pool -- laid out as [`place`] lays a disk out. Refused before
+/// anything is written to it, by whoever has the disk in front of it; a pure
+/// function of the sizes, so that a disk is not needed to know.
+///
+/// # Errors
+///
+/// [`TooSmall`], where it is.
+pub fn fits(bytes: u64, (uki, configuration): (u64, u64), pool: u64) -> Result<(), TooSmall> {
+    let esp = esp_size(uki, configuration);
+    let partition = Data {
+        name: String::new(),
+        bytes: pool,
+        guid: Guid::from_bytes([0; 16]),
+        filesystem: None,
+    };
+    let needs = place(esp, &[partition]).sectors * SECTOR;
+    if bytes >= needs {
+        Ok(())
+    } else {
+        Err(TooSmall {
+            holds: bytes,
+            esp,
+            pool,
+            needs,
+        })
+    }
+}
+
 /// Where the firmware looks for the program it starts.
 const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
 

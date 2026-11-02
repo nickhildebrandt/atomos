@@ -367,3 +367,35 @@ fn a_destination_that_cannot_be_written_says_it_was_the_disk_image() {
         .join(": ");
     assert!(why.contains("no space left"), "{said}: {why}");
 }
+
+#[test]
+fn a_disk_that_cannot_hold_its_esp_and_a_pool_is_refused_naming_what_it_would_need() {
+    // Q-070: every disk of a pool carries an ESP (decision 0003) and a
+    // partition of the pool, laid out as a disk is: five gibibytes of ESP
+    // for a UKI of today, and the pool's floor after it.
+    const MIB: u64 = 1 << 20;
+    let uki = 220 * MIB;
+    let pool = 128 * MIB;
+    let needs = disk::fits(0, (uki, 0), pool)
+        .expect_err("nothing fits on nothing")
+        .needs;
+    assert!(needs > SMALLEST_ESP + pool, "{needs}");
+    assert!(
+        needs < SMALLEST_ESP + pool + 4 * MIB,
+        "only the tables and alignment: {needs}"
+    );
+    // Exactly enough is enough, and a sector less is not.
+    assert_eq!(disk::fits(needs, (uki, 0), pool), Ok(()));
+    let refused = disk::fits(needs - 512, (uki, 0), pool).expect_err("a sector short");
+    assert_eq!(refused.esp, SMALLEST_ESP);
+    assert_eq!(refused.pool, pool);
+    let said = refused.to_string();
+    assert!(
+        said.contains("an ESP of 5120 MiB") && said.contains("at least 128 MiB for the pool"),
+        "{said}"
+    );
+    // A larger UKI asks for a larger ESP, and so a larger disk.
+    let larger = disk::fits(0, (2 * 1024 * MIB, 0), pool).expect_err("nothing");
+    assert_eq!(larger.esp, 9 * 1024 * MIB);
+    assert!(larger.needs > needs);
+}

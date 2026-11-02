@@ -147,7 +147,10 @@ UKI on it, and what a pool is for must have room after that: at least the
 installer's because only it has the disks in front of it — a build does not know
 them — and the refusal names the disk, its size and what it would have to hold.
 It is a pure function of the sizes, so it is tested without a disk and reused by
-the command-line path that does the same work without the installer.
+the command-line path that does the same work without the installer. **Built**:
+`atomos_image::disk::fits`, laid out as a disk is laid out -- the partition table
+and its backup, the ESP [Q-138](../QUESTIONS.md#settled) sizes, the pool's
+partition -- and what a disk holds and would have to said when it does not.
 
 **It checks that a wireless card works** when the image joins a wireless
 network (the owner, with Q-096). The configuration only says the machine has
