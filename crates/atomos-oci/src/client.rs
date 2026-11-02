@@ -766,12 +766,12 @@ mod tests {
     #[test]
     fn a_registry_that_does_not_answer_is_named_as_one_and_how_long_it_had() {
         let said = failure(
-            "fetching the manifest for library/debian:stable-slim",
+            "fetching the manifest for library/debian:trixie-slim",
             0,
             ureq::Error::Timeout(ureq::Timeout::Connect),
         )
         .to_string();
-        assert!(said.contains("library/debian:stable-slim"), "{said}");
+        assert!(said.contains("library/debian:trixie-slim"), "{said}");
         assert!(said.contains("10s while connecting"), "{said}");
         assert!(
             said.contains("firewall"),

@@ -530,11 +530,11 @@ fn a_tree_that_refuses_the_sources_file_says_which_file() {
 
 #[test]
 fn the_sources_name_the_release_the_image_actually_is() {
-    // Every build starts from `debian:stable-slim` (§12c), and `stable` is a
-    // moving alias: the day Debian releases the next one, the same tag is
-    // another release. So the codename is read out of the image rather than
-    // assumed -- here, the next stable -- and an image that says nothing about
-    // itself is one no package may be installed into.
+    // Every build starts from the one Debian this atomos builds on (§12c,
+    // decision 0044), and the module names the sources after the codename
+    // the image says rather than assume it -- here, the next Debian, which
+    // the build then refuses -- and an image that says nothing about itself
+    // is one no package may be installed into.
     use atomos_modulekit::rootfs::Entry;
 
     let mut image = base::image();

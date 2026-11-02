@@ -88,13 +88,9 @@ pub struct Built {
     /// last, each with the reason the configuration acknowledged it with
     /// where it did, and written into the record (§6a, decision 0042).
     pub warnings: Vec<Said>,
-    /// Which Debian release `stable` meant for this build, as the image says.
-    ///
-    /// A derived decision like the ones the configuration implies (§6a): the
-    /// base image is always `debian:stable-slim`, and the day Debian releases a
-    /// new stable the same build is a different release. Empty when the image
-    /// does not say, which a build that installed packages cannot reach —
-    /// the package module refuses an image without a codename.
+    /// The Debian release the image says it is: the one this atomos builds
+    /// on, [`atomos_config::debian::RELEASE`], as a build of any other is
+    /// refused (round 15's 3.5, decision 0044).
     pub release: String,
     /// How many paths the finished root filesystem holds.
     pub entries: usize,
@@ -152,6 +148,16 @@ pub enum Error {
         .0.iter().map(ToString::to_string).collect::<Vec<_>>().join(", nor ")
     )]
     Unknown(Vec<crate::index::Unknown>),
+
+    /// The image is another Debian than the one this atomos builds on, or
+    /// says none (round 15's 3.5, decision 0044).
+    #[error(
+        "the image is {}, and this atomos builds on Debian {} alone (decision 0044): a new Debian \
+         is a port, and the atomos that builds on it the one to build with",
+        if .0.is_empty() { "no Debian release its os-release names".to_owned() } else { format!("Debian {}", .0) },
+        atomos_config::debian::RELEASE
+    )]
+    Debian(String),
 
     /// A step installs packages and the sandbox it needs cannot be made.
     #[error("the build sandbox, which a step that installs packages needs")]
@@ -360,7 +366,7 @@ pub fn build(
     let packing = std::time::Instant::now();
     let (ingredients, release, packages) = progress::stage(watching, at.inventory, || {
         let ingredients = deliver::ingredients(&assembled.rootfs, &kernel, delivery.init)?;
-        let release = codename(&assembled.rootfs);
+        let release = debian(&assembled.rootfs)?;
         let packages = manifest::installed(&assembled.rootfs, &assembled.catalogue);
         Ok::<_, Error>((ingredients, release, packages))
     })?;
@@ -368,7 +374,7 @@ pub fn build(
     // archive that answered and indexes that could not be fetched are already
     // a warning of their own, and every package would otherwise be said to
     // be missing from indexes nobody has.
-    let told = about_the_tree(&packages, &release, !assembled.catalogue.is_empty());
+    let told = about_the_tree(&packages, seconds_now(), !assembled.catalogue.is_empty());
     let moved = about_the_accounts(config, &assembled.rootfs);
     assembled.warnings.extend(told.into_iter().chain(moved));
     let entries = assembled.rootfs.len();
@@ -597,7 +603,7 @@ fn the_record(
 /// What a person has to be told about the finished tree (§6a): packages the
 /// record names without a checksum, when the archive's indexes were read, and
 /// an image of another release than the accounts the check step knew.
-fn about_the_tree(packages: &[manifest::Package], release: &str, read: bool) -> Vec<Warning> {
+fn about_the_tree(packages: &[manifest::Package], now: i64, read: bool) -> Vec<Warning> {
     let mut told = Vec::new();
     // A package the indexes do not name -- a base image's, superseded since
     // -- is recorded without a checksum.
@@ -622,23 +628,14 @@ fn about_the_tree(packages: &[manifest::Package], release: &str, read: bool) -> 
             ),
         ));
     }
-    // The check step knew which accounts Debian makes from lists of one
-    // release; an image of another may make others (Q-090).
-    if !release.is_empty() && release != atomos_config::accounts::release() {
-        told.push(Warning::new(
-            &warnings::RELEASE_NOT_KNOWN,
-            format!(
-                "this image is Debian {release}, and the accounts the check step knows Debian \
-                 makes are {}'s: an account a package of {release} creates may have been \
-                 refused, and one it no longer creates let through to the build",
-                atomos_config::accounts::release()
-            ),
-        ));
+    // The one Debian this atomos builds on, as its support nears its end
+    // (round 15's 3.5): a pin with no end said is a trap nobody sees close.
+    if let Some(said) = atomos_config::debian::support_said(now) {
+        told.push(Warning::new(&warnings::DEBIAN_SUPPORT_ENDING, said));
     }
     told
 }
 
-/// The codename the image says it is, out of its own `os-release`.
 /// The declared accounts that do not have the id their names and the others'
 /// lead to, because an account the image already had -- the base image's, or
 /// one a package made -- held it (Q-125). Said from the finished tree, so that
@@ -686,6 +683,27 @@ fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
     told
 }
 
+/// The Debian the image is, out of its own `os-release`: the one this
+/// atomos builds on, or refused (round 15's 3.5, decision 0044).
+fn debian(rootfs: &Rootfs) -> Result<String, Error> {
+    let release = codename(rootfs);
+    if release == atomos_config::debian::RELEASE {
+        Ok(release)
+    } else {
+        Err(Error::Debian(release))
+    }
+}
+
+/// The seconds since 1970, now.
+fn seconds_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|since| i64::try_from(since.as_secs()).ok())
+        .unwrap_or_default()
+}
+
+/// The codename the image says it is, out of its own `os-release`.
 fn codename(rootfs: &Rootfs) -> String {
     rootfs
         .read("/usr/lib/os-release")
@@ -1596,7 +1614,7 @@ mod told {
     #[test]
     fn a_package_without_its_checksum_is_said_when_the_indexes_were_read() {
         let packages = [package("vim", Some("ab")), package("superseded", None)];
-        let told = about_the_tree(&packages, "trixie", true);
+        let told = about_the_tree(&packages, TODAY, true);
         assert_eq!(told.len(), 1, "{told:?}");
         assert_eq!(told[0].id(), "packages-without-checksum");
         assert!(
@@ -1605,17 +1623,34 @@ mod told {
             told[0].text
         );
         assert!(told[0].text.ends_with(": superseded"), "{}", told[0].text);
-        assert_eq!(about_the_tree(&packages, "trixie", false), Vec::new());
+        assert_eq!(about_the_tree(&packages, TODAY, false), Vec::new());
+    }
+
+    /// A day this atomos's Debian has years of support left on.
+    const TODAY: i64 = 1_793_577_600;
+
+    #[test]
+    fn the_end_of_the_debian_s_support_is_said_from_half_a_year_before() {
+        assert_eq!(about_the_tree(&[], TODAY, true), Vec::new());
+        let told = about_the_tree(
+            &[],
+            atomos_config::debian::ENDS.at - 10 * 24 * 60 * 60,
+            true,
+        );
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!(told[0].id(), "debian-support-ending");
+        assert!(told[0].text.contains("in 10 days"), "{}", told[0].text);
     }
 
     #[test]
-    fn an_image_of_another_release_than_the_accounts_is_said() {
-        let told = about_the_tree(&[], "forky", true);
-        assert_eq!(told.len(), 1, "{told:?}");
-        assert_eq!(told[0].id(), "release-not-known");
-        assert!(told[0].text.contains("Debian forky"), "{}", told[0].text);
-        assert!(told[0].text.contains("trixie's"), "{}", told[0].text);
-        assert_eq!(about_the_tree(&[], "", true), Vec::new());
+    fn an_image_of_another_debian_is_refused_naming_both() {
+        let refused = super::Error::Debian("forky".to_owned()).to_string();
+        assert!(
+            refused.contains("Debian forky") && refused.contains("Debian trixie"),
+            "{refused}"
+        );
+        let none = super::Error::Debian(String::new()).to_string();
+        assert!(none.contains("no Debian release"), "{none}");
     }
 
     #[test]

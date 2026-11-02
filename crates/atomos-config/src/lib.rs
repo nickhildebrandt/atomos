@@ -20,6 +20,7 @@ pub mod advisories;
 pub mod caveats;
 mod coherence;
 pub mod country;
+pub mod debian;
 pub mod decisions;
 pub mod error;
 pub mod expectations;

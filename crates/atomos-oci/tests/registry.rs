@@ -22,7 +22,7 @@ use atomos_oci::{Client, Reference};
 /// The base image atomos builds on. Not configurable (§11b): which
 /// distribution the image is built from is a decision the project made, and a
 /// field for it would be a field for a combination nobody has tested.
-const BASE: &str = "debian:stable-slim";
+const BASE: &str = "debian:trixie-slim";
 
 /// Walk from a tag to the manifest for this machine, once.
 ///

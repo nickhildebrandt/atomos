@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The one Debian this atomos builds on (round 15's 3.5, decision 0044):
+//! trixie, Debian 13, and no other -- the base image named after it, and an
+//! image that says it is another refused. Its point releases are no other
+//! Debian. The next is a port of its own, made on a branch, the whole suite
+//! green on it and every measurement taken again, and then a new atomos.
+//!
+//! And when its support ends, as Debian says it: its security team hands it
+//! over to Debian's LTS on [`HANDED_OVER`], and LTS ends on [`ENDS`]. From
+//! [`WARNED_DAYS`] before each, a build says so -- a pin with no end said
+//! would be a trap nobody sees close.
+
+/// The release, as its `os-release` says it in `VERSION_CODENAME`.
+pub const RELEASE: &str = "trixie";
+
+/// A day its support changes on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Day {
+    /// The date, as Debian says it.
+    pub date: &'static str,
+    /// The seconds since 1970 it begins at.
+    pub at: i64,
+    /// What happens on it.
+    pub what: &'static str,
+}
+
+/// Debian's security team hands trixie over to LTS, which covers fewer
+/// packages and architectures than the team did (wiki.debian.org/LTS).
+pub const HANDED_OVER: Day = Day {
+    date: "2028-08-09",
+    at: 1_849_392_000,
+    what: "Debian's security team hands it over to LTS, which keeps fewer of its packages",
+};
+
+/// LTS ends: no more security updates for trixie (wiki.debian.org/LTS).
+pub const ENDS: Day = Day {
+    date: "2030-06-30",
+    at: 1_909_008_000,
+    what: "Debian's LTS ends, and with it every security update",
+};
+
+/// How many days before each a build begins to say it.
+pub const WARNED_DAYS: i64 = 180;
+
+/// What a build at `now`, in seconds since 1970, says of trixie's support:
+/// nothing until [`WARNED_DAYS`] before a day, and that day once it is
+/// near or past -- the later one first that is.
+#[must_use]
+pub fn support_said(now: i64) -> Option<String> {
+    let warned = WARNED_DAYS * 24 * 60 * 60;
+    let day = [ENDS, HANDED_OVER]
+        .into_iter()
+        .find(|day| now >= day.at - warned)?;
+    Some(if now >= day.at {
+        format!(
+            "this atomos builds on Debian {RELEASE}, and on {} {}: the atomos that builds on \
+             the Debian after it is the one to build with",
+            day.date,
+            past(day.what)
+        )
+    } else {
+        let days = (day.at - now + 24 * 60 * 60 - 1) / (24 * 60 * 60);
+        format!(
+            "this atomos builds on Debian {RELEASE}, and on {} {}: in {}",
+            day.date,
+            day.what,
+            if days == 1 {
+                "a day".to_owned()
+            } else {
+                format!("{days} days")
+            }
+        )
+    })
+}
+
+/// What happened on a day, said once it has.
+fn past(what: &str) -> String {
+    what.replacen("hands it over", "handed it over", 1)
+        .replacen("LTS ends", "LTS ended", 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ENDS, HANDED_OVER, RELEASE, WARNED_DAYS, support_said};
+
+    /// The seconds since 1970 a date begins at, by the civil calendar.
+    fn at(year: i64, month: i64, day: i64) -> i64 {
+        let year = if month <= 2 { year - 1 } else { year };
+        let era = year.div_euclid(400);
+        let of_era = year - era * 400;
+        let of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
+        let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+        (era * 146_097 + of_era_days - 719_468) * 24 * 60 * 60
+    }
+
+    #[test]
+    fn each_day_begins_at_the_seconds_its_date_does() {
+        assert_eq!(at(2028, 8, 9), HANDED_OVER.at);
+        assert_eq!(at(2030, 6, 30), ENDS.at);
+        assert_eq!(
+            RELEASE,
+            crate::accounts::release(),
+            "the accounts' lists are trixie's"
+        );
+    }
+
+    #[test]
+    fn a_build_says_the_end_from_half_a_year_before_it_and_after() {
+        let day = 24 * 60 * 60;
+        assert_eq!(support_said(at(2026, 11, 2)), None);
+        assert_eq!(support_said(HANDED_OVER.at - WARNED_DAYS * day - 1), None);
+        let said = support_said(HANDED_OVER.at - WARNED_DAYS * day).expect("said");
+        assert!(
+            said.contains("2028-08-09") && said.contains("in 180 days"),
+            "{said}"
+        );
+        let said = support_said(HANDED_OVER.at + day).expect("said");
+        assert!(said.contains("handed it over"), "{said}");
+        let said = support_said(ENDS.at - day).expect("said");
+        assert!(
+            said.contains("2030-06-30") && said.contains("in a day"),
+            "{said}"
+        );
+        let said = support_said(ENDS.at).expect("said");
+        assert!(said.contains("LTS ended"), "{said}");
+    }
+}

@@ -268,7 +268,7 @@ impl Cache {
     /// about the base image: the plan is derived before the registry is asked,
     /// so that `atomos validate --plan` needs no network. The base comes in
     /// here instead, into **where** a result is kept: a layer is only ever
-    /// served on the base it was made on. When Debian rebuilds `stable-slim`
+    /// served on the base it was made on. When Debian rebuilds `trixie-slim`
     /// every step runs again, rather than laying the old packages over the new
     /// image.
     ///

@@ -89,7 +89,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`unbuilt-network-ports`](unbuilt-network-ports.md) | not built yet | A network without a port does not come up | yes |
 | [`unbuilt-vault-at-boot`](unbuilt-vault-at-boot.md) | not built yet | The vault is not opened at boot | yes |
 | [`unbuilt-ssh-host-key`](unbuilt-ssh-host-key.md) | not built yet | The SSH host key is not kept from one boot to the next | yes |
-| [`release-not-known`](release-not-known.md) | the build | The image is a Debian release the account check does not know | no |
+| [`debian-support-ending`](debian-support-ending.md) | the build | The Debian this atomos builds on nears the end of its security support | no |
 | [`no-rescue-shell`](no-rescue-shell.md) | the build | The initramfs carries no rescue shell | no |
 | [`indexes-unread`](indexes-unread.md) | the build | The archive's package indexes could not be read | no |
 | [`not-kept`](not-kept.md) | the build | Something built was not kept in the cache | no |

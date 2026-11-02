@@ -685,7 +685,7 @@ fn summary(
     if !built.release.is_empty() {
         summary.row([
             "Debian",
-            &format!("stable, which is {} for this build", built.release),
+            &format!("{}, the one this atomos builds on", built.release),
         ]);
     }
     match &built.upstream {

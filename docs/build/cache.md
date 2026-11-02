@@ -49,7 +49,7 @@ says and nothing about the base image — the plan is derived before the registr
 is asked, so that `atomos validate --plan` needs no network. The manifest's
 digest goes into **where** the result is kept instead: the file is named by the
 digest and the key together ([Q-078](../QUESTIONS.md)). When Debian rebuilds
-`stable-slim`, every step runs again, rather than laying what apt did on the old
+`trixie-slim`, every step runs again, rather than laying what apt did on the old
 image over the new one; the keys a plan prints stay what they were. The epoch of
 the code that folds the image's layers into one tree goes in beside the digest:
 the same manifest folded by changed code is another tree, and a step's result is

@@ -1928,13 +1928,20 @@ named and argued where it is added, never as a general door.
 good alternative — **as long as it comes from official Debian**. Where it comes
 from decides; whether its source is open does not.
 
-### Debian stable, and only stable
+### One atomos, one Debian
 
-Every image is built from **Debian stable**, and there is no field for another
-release. When Debian changes hard, atomos changes hard with it: compatibility is
-aligned with the stable stream, the break at a new Debian release is **accepted
-deliberately**, and no code is kept for a release that is no longer stable. A
+**One atomos version builds on exactly one Debian version** (round 15's 3.5,
+[decision 0044](docs/decisions/0044-one-debian-trixie.md)): trixie, Debian 13,
+by its name in one place (`atomos_config::debian`), the base image
+`debian:trixie-slim`, and an image that says it is another refused, naming
+both. There is no field for another release, and its point releases are no
+other Debian. A new Debian is a **prepared port**: a branch of its own, the
+whole suite green on it, every measurement taken again, and then a new atomos
+-- the break accepted deliberately, and no code kept for the Debian before. A
 compatibility layer for yesterday's Debian is a second system nobody tests.
+From half a year before Debian's support for it changes -- its security team
+handing it over to LTS, and LTS ending -- every build says so: a pin with no
+end said would be a trap nobody sees close.
 
 ### The display server is not ours to decide
 

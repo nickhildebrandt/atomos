@@ -23,7 +23,7 @@ from 1.0 on atomos keeps every field it once wrote meaning what it meant
 | `built` | When the build finished, RFC 3339 in UTC |
 | `image` | The UKI's size and SHA-256: the system itself, which every file the build wrote carries |
 | `outputs` | Every file written, one per format the configuration names — `uki`, `qcow2`, `vmdk`, `vhd`, `raw` — with its size and the SHA-256 `sha256sum` gives it, the holes of a sparse disk included. What says that this record is about those files ([the disks](../output/disks.md)) |
-| `base` | `debian:stable-slim`, the digest its manifest was served under, and the release `stable` meant |
+| `base` | `debian:trixie-slim`, the digest its manifest was served under, and the release the image says it is |
 | `archive` | What the archive packages came from was asked, whether this build got an answer, the state it was in, and — when the answer was an earlier one — when that was ([Q-079](../QUESTIONS.md)). `null` for a build that installs nothing |
 | `containers` | Each container image the image carries: its `reference` as the configuration names it, the `digest` of what that named when the build asked, and the digest of the image's own `manifest` for this machine ([Q-260](../QUESTIONS.md#settled)). Left out for a build that carries none |
 | `variables` | Every variable the configuration was rendered with: its name, where its value came from — a literal, a path, or the command with its arguments — and the value. An input like a package version, and the one way to tell later what a command answered on the day ([§15.7](../../CONTRIBUTING.md)) |

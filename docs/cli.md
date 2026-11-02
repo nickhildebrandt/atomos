@@ -410,7 +410,7 @@ Build examples/office/gateway.atomos.yaml · 43 steps
  ✓ [ 7/43] Open build cache in /home/nick/.cache/atomos                                        0.0 s
  ✓ [ 8/43] Derive build plan                                                                   0.0 s
  ✓ [ 9/43] Check build sandbox                                                                 0.0 s
- ✓ [10/43] Fetch base image debian:stable-slim                                                 3.6 s
+ ✓ [10/43] Fetch base image debian:trixie-slim                                                 3.6 s
  ✓ [11/43] Verify signed Debian archive release                                                0.1 s
  ✓ [12/43] Read package indexes                                                                5.5 s
  ✓ [13/43] Fetch rescue shell (busybox-static)                                                 0.2 s
@@ -447,7 +447,7 @@ Build examples/office/gateway.atomos.yaml · 43 steps
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
 │ Configuration    examples/office/gateway.atomos.yaml                                             │
 │ Base image       sha256:d405c1e1d9eecbf30022d23766a0eea235e7f499aa33e357dfd29271a839f82a         │
-│ Debian           stable, which is trixie for this build                                          │
+│ Debian           trixie, the one this atomos builds on                                           │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
 │ Steps            22 run, 0 from the cache                                                        │
@@ -627,9 +627,10 @@ then they are the operator's, made with OpenSSL.
 | `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
 
 **What it needs:** a network, once, for the base image and for the packages the
-configuration asks for. The base image is Debian's own, `debian:stable-slim`,
-and neither the distribution nor the release is configurable
-([§12c](../CONTRIBUTING.md)). The digest it was served under is printed and
+configuration asks for. The base image is Debian's own, `debian:trixie-slim`:
+the one Debian this atomos builds on, which neither the distribution nor the
+release is configurable from ([§12c](../CONTRIBUTING.md), [decision
+0044](decisions/0044-one-debian-trixie.md)). The digest it was served under is printed and
 recorded in the manifest, because a tag can be moved under a build and a digest
 cannot: it is what says, later, which image this one was built on.
 

@@ -89,7 +89,7 @@ What it needs:
 - **A sandbox.** A build with none stops with an error naming the packages,
   rather than installing nothing.
 - **An image that says which release it is.** Every base image is
-  `debian:stable-slim`, which does; the refusal is for a tree that does not.
+  `debian:trixie-slim`, which does; the refusal is for a tree that does not.
 - **The mirror, reachable from the build machine.** The build fetches from it;
   apt never does. A file it cannot fetch, or that is not the file the verified
   index names, stops the step, naming the file — before apt is started.

@@ -2,7 +2,8 @@
 
 //! A version-4 signature: what it says about itself, and whether a key made it.
 //!
-//! The cryptography is `ring`'s: RSA with PKCS #1 v1.5 padding and Ed25519.
+//! The cryptography is OpenSSL's (decision 0040): RSA with PKCS #1 v1.5
+//! padding and Ed25519.
 //! What is ours is what the signature covers -- the hash of the data, then of
 //! the signature's own hashed fields, then a trailer -- and the fields it is
 //! read for. A field marked critical that this does not understand makes the

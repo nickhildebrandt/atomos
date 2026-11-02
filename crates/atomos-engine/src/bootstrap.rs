@@ -25,15 +25,16 @@ use crate::store::Unstored;
 
 /// The image every build starts from.
 ///
-/// **Debian stable, and only stable** (§12c). Neither the distribution nor the
-/// release is a field: when Debian changes hard, atomos changes hard with it,
-/// and the break at a new release is accepted rather than carried as a second
-/// set of rules for yesterday's Debian. Which codename `stable` meant for one
-/// build is read back out of the image it produced, and printed.
+/// **The one Debian this atomos builds on** (§12c, round 15's 3.5, decision
+/// 0044): trixie, [`atomos_config::debian::RELEASE`], by its name and not as
+/// `stable`, which would be another Debian the day Debian releases one.
+/// Neither the distribution nor the release is a field; a new Debian is a
+/// port, and a new atomos. The codename is read back out of the image a
+/// build produced, and an image of another refused.
 ///
 /// The slim variant: what a minimal image leaves out is what §12c says we add
 /// back deliberately rather than inherit.
-pub const BASE_IMAGE: &str = "debian:stable-slim";
+pub const BASE_IMAGE: &str = "debian:trixie-slim";
 
 /// What can go wrong getting layer zero.
 #[derive(Debug, thiserror::Error)]
@@ -214,4 +215,15 @@ pub fn tree(rootfs: &Rootfs) -> Result<squashfs::Tree<'_>, Error> {
             .map_err(|error| Error::Unpackable(atomos_modulekit::said(&error)))?;
     }
     Ok(tree)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_base_image_is_the_one_debian_by_its_name() {
+        assert_eq!(
+            super::BASE_IMAGE,
+            format!("debian:{}-slim", atomos_config::debian::RELEASE)
+        );
+    }
 }

@@ -91,10 +91,14 @@ hardened Debian system that boots to a console.
 
 ## Which Debian, and how much of it
 
-**Debian stable, and nothing else** — there is no field for it. Every build
-starts from `debian:stable-slim`, and when Debian releases a new stable, the next
-build is the new stable: the break is accepted rather than softened with a
-compatibility layer for the release before (§12c). A configuration that still
+**One Debian, trixie, and nothing else** — there is no field for it. Every
+build starts from `debian:trixie-slim`, and an image that says it is another is
+refused (round 15's 3.5, [decision 0044](../decisions/0044-one-debian-trixie.md)):
+the next Debian is a port, made on a branch with the whole suite green on it,
+and a new atomos -- the break is accepted rather than softened with a
+compatibility layer for the release before (§12c). A build says so from half a
+year before Debian's security team hands trixie over to LTS, on 2028-08-09, and
+before LTS ends, on 2030-06-30 ([`debian-support-ending`](../warnings/debian-support-ending.md)). A configuration that still
 says `release:` is refused, because a field that is read and ignored is a
 configuration whose author believes something false.
 

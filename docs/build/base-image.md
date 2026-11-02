@@ -1,15 +1,17 @@
 # The base image
 
 Every build starts from a Debian root filesystem pulled from a registry, and
-**it is always `debian:stable-slim`** ([§12c](../../CONTRIBUTING.md)). Neither the
-distribution nor the release is configurable: when Debian changes hard, atomos
-changes with it, and a field for an older release would be a second set of rules
-nobody tests. Which codename `stable` meant is read back out of the image
+**it is always `debian:trixie-slim`** ([§12c](../../CONTRIBUTING.md), round
+15's 3.5, [decision 0044](../decisions/0044-one-debian-trixie.md)): the one Debian
+this atomos builds on, by its name -- not `stable`, which is another Debian the
+day Debian releases one. Neither the distribution nor the release is
+configurable, and a new Debian is a port and a new atomos. The codename is read
+back out of the image, and an image of another Debian is refused, naming both
 ([the schema](../schema/README.md#which-debian-and-how-much-of-it)).
 
 ## Naming it
 
-`debian:stable-slim` is three things
+`debian:trixie-slim` is three things
 written as one: a registry, a repository inside it, and a version, of which two
 are usually left out. `debian` means
 `registry-1.docker.io/library/debian:latest`, and every part of that expansion is
@@ -22,7 +24,7 @@ two places eventually.
 
 A **digest** pins content and a **tag** does not, which is why a build's
 manifest records the first. Nothing pins the base image between builds: what
-`stable-slim` means is asked every time, because Debian rebuilding it is how
+`trixie-slim` means is asked every time, because Debian rebuilding it is how
 security updates in the base arrive (§13).
 
 ## The conversation with a registry

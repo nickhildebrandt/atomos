@@ -170,7 +170,7 @@ fn every_stage_is_known_before_the_first_begins() {
         stages.names(),
         [
             "Check build sandbox",
-            "Fetch base image debian:stable-slim",
+            "Fetch base image debian:trixie-slim",
             "Verify signed Debian archive release",
             "Read package indexes",
             "Fetch rescue shell (busybox-static)",

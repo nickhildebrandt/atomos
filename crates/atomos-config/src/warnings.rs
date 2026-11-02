@@ -224,9 +224,10 @@ entries! {
     /// The SSH host key kept in the vault, which is not opened at boot.
     UNBUILT_SSH_HOST_KEY = "unbuilt-ssh-host-key", Unbuilt, true, false,
         "The SSH host key is not kept from one boot to the next";
-    /// The image is another Debian than the accounts the check step knows.
-    RELEASE_NOT_KNOWN = "release-not-known", Build, false, false,
-        "The image is a Debian release the account check does not know";
+    /// The Debian this atomos builds on nears the end of its support, or
+    /// passed it (round 15's 3.5, decision 0044).
+    DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, false, false,
+        "The Debian this atomos builds on nears the end of its security support";
     /// The initramfs carries no rescue shell (Q-094).
     NO_RESCUE_SHELL = "no-rescue-shell", Build, false, false,
         "The initramfs carries no rescue shell";
