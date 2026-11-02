@@ -201,7 +201,15 @@ fn main() -> ExitCode {
         asked::Command::Aired(on) => said("air", if on { "on" } else { "off" }, radios::aired(on)),
         // Each place it writes to full, and emptied again (Q-265).
         asked::Command::Full => full::fill_each(),
+        // Its wall clock, for the world to keep the same (Q-266).
+        asked::Command::Clock(None) => println!(
+            "TESTD clock {}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs())
+        ),
         asked::Command::Breaking
+        | asked::Command::Clock(Some(_))
         | asked::Command::Ask(_)
         | asked::Command::At(..)
         | asked::Command::Gone(_)

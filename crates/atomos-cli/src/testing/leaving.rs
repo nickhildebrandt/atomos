@@ -14,6 +14,8 @@ pub(crate) enum LeftOut {
     Breaking,
     /// Every disturbance.
     Disturbing,
+    /// A day and a half of its own passing, on the virtual clock (Q-266).
+    Time,
     /// Its cables pulled out and plugged back.
     Cables,
     /// Its provider hanging up, its line dead.
@@ -37,9 +39,10 @@ pub(crate) enum LeftOut {
 
 /// The words that leave out the breaking run or a disturbance, and what
 /// each leaves out.
-const DISTURBANCES: [(&str, LeftOut); 10] = [
+const DISTURBANCES: [(&str, LeftOut); 11] = [
     ("breaking", LeftOut::Breaking),
     ("disturbing", LeftOut::Disturbing),
+    ("time", LeftOut::Time),
     ("cables", LeftOut::Cables),
     ("provider", LeftOut::Provider),
     ("air", LeftOut::Air),

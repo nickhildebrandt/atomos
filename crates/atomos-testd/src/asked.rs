@@ -51,6 +51,11 @@ pub(crate) enum Command {
     /// stands for, taken off the air and put back -- a disturbance of a
     /// machine that joins a WLAN.
     Aired(bool),
+    /// `clock`: the machine's wall clock, said in seconds since the epoch;
+    /// `clock <seconds>`: the prober's set to it -- the world keeping the
+    /// time the machine does, after the long run on the virtual clock has
+    /// raced the machine's ahead of it (Q-266).
+    Clock(Option<i64>),
 }
 
 /// What of the world the prober serves that a disturbance takes away.
@@ -83,8 +88,10 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "break" => Some(Command::Breaking),
             "reboot" => Some(Command::Reboot),
             "full" => Some(Command::Full),
+            "clock" => Some(Command::Clock(None)),
             _ => None,
         },
+        Some(("clock", seconds)) => Some(Command::Clock(Some(seconds.parse().ok()?))),
         Some(("at", rest)) => {
             let (network, address) = rest.split_once(' ')?;
             if network.is_empty() || network.contains(char::is_whitespace) {
@@ -196,6 +203,8 @@ mod tests {
                 Some(Command::Aired(false)),
                 Some(Command::Aired(true)),
                 Some(Command::Full),
+                Some(Command::Clock(None)),
+                Some(Command::Clock(Some(1_793_750_000))),
             ]
         );
     }

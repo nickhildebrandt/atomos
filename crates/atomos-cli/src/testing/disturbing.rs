@@ -18,12 +18,17 @@ use atomos_output::{Output, Summary};
 
 use super::leaving::LeftOut;
 use super::plan::World;
-use super::qemu::Running;
+use super::qemu::{self, Running};
 use super::report;
 
 /// One thing done to a machine, in the order they are done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Disturbance {
+    /// The long run (Q-266): left alone for [`LIVED`] of the host's on the
+    /// virtual clock, which a machine's own time races ahead on while it
+    /// idles -- a day and a half of its own, every short period of it run
+    /// dozens of times.
+    Time,
     /// Every cable pulled out, and plugged back after [`PULLED`].
     Cables,
     /// Every provider it dials hanging up, its line dead for [`DEAD`] and
@@ -54,7 +59,8 @@ impl Disturbance {
     /// Every disturbance, in the order they are done: what the world does to
     /// the machine before what is done to the machine itself, whose boot
     /// asks once more whether it came back from them.
-    const ALL: [Self; 8] = [
+    const ALL: [Self; 9] = [
+        Self::Time,
         Self::Cables,
         Self::Provider,
         Self::Air,
@@ -83,6 +89,9 @@ impl Disturbance {
     /// `world`.
     fn applies(self, world: World) -> bool {
         match self {
+            // Only where its time races: on the real clock, an hour is an
+            // hour, and nothing of a year in it.
+            Self::Time => qemu::Clock::under_test() == qemu::Clock::Virtual,
             Self::Cables | Self::Disk | Self::Reset | Self::Reboot => true,
             Self::Provider => world.dials,
             Self::Air => world.aired,
@@ -94,6 +103,7 @@ impl Disturbance {
     /// The word that leaves it out.
     fn left_out_by(self) -> LeftOut {
         match self {
+            Self::Time => LeftOut::Time,
             Self::Cables => LeftOut::Cables,
             Self::Provider => LeftOut::Provider,
             Self::Air => LeftOut::Air,
@@ -108,6 +118,7 @@ impl Disturbance {
     /// Its step, as the route names it.
     fn step(self) -> &'static str {
         match self {
+            Self::Time => "Leave it a day and a half of its own, and ask every claim again",
             Self::Cables => "Pull every cable out and plug it back, and ask every claim again",
             Self::Provider => {
                 "Hang its provider up, leave the line dead a while, and ask every claim again"
@@ -126,6 +137,7 @@ impl Disturbance {
     /// What was done, as the summary says it.
     fn done(self) -> &'static str {
         match self {
+            Self::Time => "a day and a half of its own passed",
             Self::Cables => "every cable pulled out and plugged back",
             Self::Provider => "its provider hung up, its line dead",
             Self::Air => "its access points off the air",
@@ -141,6 +153,12 @@ impl Disturbance {
 /// How long a machine is given to answer every claim again after it was
 /// disturbed: it may be starting again, and its claims settling.
 const RECOVERING: Duration = Duration::from_mins(5);
+
+/// How long the long run leaves a machine to itself (Q-266): three
+/// quarters of the hour it is given, the rest its boot and its answers. On
+/// the virtual clock a machine's hour of idling passes in about two minutes
+/// (measurement 0061): some thirty of its hours, a day and a half.
+const LIVED: Duration = Duration::from_mins(45);
 
 /// How long its cables stay out: long enough that every link is seen down
 /// and what runs over it lets go.
@@ -219,6 +237,39 @@ pub(crate) fn disturbed(
     Ok(out)
 }
 
+/// The long run: `image` left to itself for [`LIVED`], and then asked every
+/// claim again -- the prober's clock set to the image's first, which raced
+/// ahead of it: on a network, the world keeps the time the machine serves,
+/// and a certificate the machine issued by its own is not yet valid by a
+/// clock a day and a half behind it, as the first long run found.
+fn lived(image: &mut Running, prober: Option<&mut Running>) -> Result<()> {
+    std::thread::sleep(LIVED);
+    if let Some(prober) = prober {
+        // Each daemon's line as the console has it: after the kernel's time
+        // and the daemon's name.
+        let said = image.told("clock", TOLD, |line| clock_said(line).is_some())?;
+        let seconds = clock_said(&said).unwrap_or_default();
+        let set = prober.told(&format!("clock {seconds}"), TOLD, |line| {
+            line.contains("TESTD probed clock ")
+        })?;
+        if let Some((_, why)) = set.split_once('\t') {
+            anyhow::bail!("the prober's clock was not set to the machine's: {why}");
+        }
+    }
+    image.tell("ask")
+}
+
+/// The seconds a machine's daemon said its clock is at, in a line of its
+/// console's: `[  168570.78] atomos-testd[687]: TESTD clock 1793745069`.
+fn clock_said(line: &str) -> Option<&str> {
+    let (_, seconds) = line.split_once("TESTD clock ")?;
+    let seconds = seconds.trim();
+    seconds.parse::<u64>().ok().map(|_| seconds)
+}
+
+/// How long a daemon has to answer what it is told about its clock.
+const TOLD: Duration = Duration::from_mins(1);
+
 /// One disturbance, and the rounds after it.
 fn once(
     what: Disturbance,
@@ -235,6 +286,7 @@ fn once(
         .map(|(_, provider)| provider.machine_at())
         .collect();
     match what {
+        Disturbance::Time => lived(image, machines.prober.as_deref_mut())?,
         Disturbance::Cables => {
             for card in 0..machines.cards {
                 image.cable(card, false)?;
@@ -507,6 +559,16 @@ pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
 #[cfg(test)]
 mod tests {
     use atomos_output::Summary;
+
+    #[test]
+    fn a_machine_s_clock_is_read_out_of_its_console_s_line() {
+        assert_eq!(
+            super::clock_said("[  168570.784151] atomos-testd[687]: TESTD clock 1793745069\r"),
+            Some("1793745069")
+        );
+        assert_eq!(super::clock_said("TESTD clock soon"), None);
+        assert_eq!(super::clock_said("TESTD probed clock 5"), None);
+    }
 
     use super::{Disturbance, Disturbed, LeftOut, World, summary};
 

@@ -476,6 +476,8 @@ back dns
 air off
 air on
 full
+clock
+clock 1793750000
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -559,6 +561,16 @@ it took -- or after a tab why it was not filled, and the last `TESTD full
 done`. A place that is not full in five minutes is said so, emptied, and not
 filled further. It is how [the disturbance](../cli.md#disturbing-it) fills a
 machine's disk.
+
+**`clock`** says the machine's wall clock, `TESTD clock 1793750000`, in
+seconds since the epoch; **`clock <seconds>`**, told the prober, sets the
+prober's to it and says `TESTD probed clock 1793750000`, or after a tab why it
+could not. The long run (Q-266, [the plan](../planning/the-long-run.md))
+races a machine's clock on the virtual one a day and a half ahead of the
+prober's, which keeps the real one; the world is set to the machine's time
+before it asks again, as a network keeps the time its machine serves -- a
+certificate the machine issued by its own is not yet valid by a clock behind
+it.
 
 `atomos test` gives the prober its line on every run, as that is how it asks
 the operator's own tests, and the machine under test its own wherever it is

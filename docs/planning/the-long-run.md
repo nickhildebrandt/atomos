@@ -61,6 +61,15 @@ a half of renewals, rotations and leases -- and these, of the run itself:
   the machine's clock long before the prober asks again -- the long run
   claims what the machine does with leases from a client of its own clock,
   not the prober's.
+- **Built: the disturbance `time`** ([`atomos test`](../cli.md#disturbing-it)),
+  on a machine on the virtual clock alone: left to itself for 45 minutes of
+  the host's, and asked every claim again. Before it is, **the prober's clock
+  is set to the machine's**, which raced ahead of it: a certificate the
+  machine issued by its own clock was not yet valid by the prober's, two
+  days behind it ([measurement 0078](../measurements/0078-the-first-long-run.md)),
+  where on a network the world keeps the time its machine serves. The
+  router of the `reached` fixture: two days of its own, its intermediate
+  renewed some fifty times, every claim held again.
 - One machine a night, the next of the configuration's pairwise variants,
   as the merge tier boots one a day.
 - In the long tier, as a test of its own; its time judged as every test's

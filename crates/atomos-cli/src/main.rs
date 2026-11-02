@@ -942,8 +942,8 @@ struct TestArguments {
     /// Leave out what the test does to the machine once every claim held
     /// (Q-187) -- `breaking`, the image booted again to break each claim and
     /// ask it, mend it and ask it again (Q-239); `disturbing`, all of it, or
-    /// one of `cables`, `provider`, `air`, `dhcp`, `dns`, `disk`, `reset` and
-    /// `reboot` -- or claims, which neither
+    /// one of `time`, `cables`, `provider`, `air`, `dhcp`, `dns`, `disk`,
+    /// `reset` and `reboot` -- or claims, which neither
     /// machine asks: one by its id (`tests:nightly-check`), or every claim
     /// whose id begins so where it ends in `:` or `/` (`sites:audited/`).
     /// Given again for each.

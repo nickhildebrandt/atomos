@@ -102,3 +102,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0075](0075-what-each-acceptance-test-holds.md) | Three merges ran three acceptance tests at a time, sized at nine gigabytes each, and missed the hour: what does each test hold at the most (Q-288)? |
 | [0076](0076-acceptance-tests-five-at-a-time.md) | The merge tier passed twenty seconds under its hour, four acceptance tests at a time: what do five give, three threads each? |
 | [0077](0077-a-test-on-the-virtual-clock.md) | Does `atomos test` work with a machine on QEMU's virtual clock, its prober beside it, and what does it cost (Q-266)? |
+| [0078](0078-the-first-long-run.md) | A machine on the virtual clock left to itself for 45 minutes, its periods short: how much of its own time passes, does what it renews renew, and does every claim hold after (Q-266)? |
