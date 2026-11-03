@@ -120,6 +120,11 @@ snapshot named, or the newest.
 
 ### 7. The test
 
+**Built** ([`testd`](../boot/testd.md#the-worlds-backup-target)): the
+prober stands for the target, and `atomos test` plays a backup and a restore
+through it, then breaks each claim and mends it
+(`atomos_test_plays_a_backup_and_its_restore_through_the_world_s_target`).
+
 `atomos test` plays it through whole: an SFTP target in the test world, a
 backup of the machine's pools, a restore of them into a pool made empty, and
 every claim asked again -- PostgreSQL's databases among them.

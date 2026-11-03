@@ -1029,7 +1029,42 @@ fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
         ));
         out.push((CERTIFICATES_AUTHORITY.to_owned(), authority));
     }
+    if let Some(known) = target_known(world)? {
+        out.push((KNOWN_HOSTS_IN_A_TEST.to_owned(), known));
+    }
     Ok(out)
+}
+
+/// Where a test image is told the host key of the world's SFTP target, which
+/// the backup's SSH reads after the one the configuration pins (V6).
+const KNOWN_HOSTS_IN_A_TEST: &str = "/etc/atomos/backup/known_hosts.test";
+
+/// The world's SFTP target's host key, for the name and port the machine
+/// backs up to, as `known_hosts` takes it -- where the machine backs up.
+///
+/// # Errors
+///
+/// [`Error::World`] where OpenSSL could not make the host key.
+fn target_known(world: &str) -> Result<Option<String>, Error> {
+    let Some(backup) = atomos_config::expectations::wire::world_read(world)
+        .ok()
+        .and_then(|world| world.backup)
+    else {
+        return Ok(None);
+    };
+    let Some((_, host, port, _)) = atomos_config::schema::backup::sftp_parts(&backup.to) else {
+        return Ok(None);
+    };
+    let (_, public) = crate::world::target_host_key()?;
+    let known = if port == 22 {
+        host.to_owned()
+    } else {
+        format!("[{host}]:{port}")
+    };
+    Ok(Some(format!(
+        "# Written by atomos for a test: the host key the world's backup target answers \
+         with.\n{known} {public}\n"
+    )))
 }
 
 /// The devices of the test's own, one on each network of the machine's own

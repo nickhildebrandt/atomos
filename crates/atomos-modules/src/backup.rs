@@ -56,6 +56,11 @@ pub const SETTINGS: &str = "/etc/atomos/backup/settings";
 /// The target's host key, as the SSH client checks it.
 pub const KNOWN_HOSTS: &str = "/etc/atomos/backup/known_hosts";
 
+/// Where a test image is told the host key the test world's target answers
+/// with, beside the one the configuration pins: read after it, and in an
+/// image that ships, not there (V6).
+pub const KNOWN_HOSTS_IN_A_TEST: &str = "/etc/atomos/backup/known_hosts.test";
+
 /// What backs one pool up, given the pool's name.
 pub const PROGRAM: &str = "/usr/lib/atomos/backup-a-pool";
 
@@ -103,7 +108,7 @@ done
 export RESTIC_REPOSITORY="sftp:$user@$host:$directory/$machine"
 export RESTIC_PASSWORD_FILE="$CREDENTIALS_DIRECTORY/repository"
 export RESTIC_CACHE_DIR="$CACHE_DIRECTORY"
-ssh="ssh -F /dev/null -p $port -i $CREDENTIALS_DIRECTORY/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/atomos/backup/known_hosts -o GlobalKnownHostsFile=/dev/null $user@$host -s sftp"
+ssh="ssh -F /dev/null -p $port -i $CREDENTIALS_DIRECTORY/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile=/etc/atomos/backup/known_hosts /etc/atomos/backup/known_hosts.test' -o GlobalKnownHostsFile=/dev/null $user@$host -s sftp"
 restic -o sftp.command="$ssh" cat config >/dev/null 2>&1 || restic -o sftp.command="$ssh" init
 restic -o sftp.command="$ssh" backup --quiet --host "$machine" --tag "pool=$pool" "$snapshots"
 held=$(restic -o sftp.command="$ssh" snapshots --json --host "$machine" | tr '{' '\n' | grep -c '"short_id"' || true)
@@ -153,7 +158,7 @@ trap gone EXIT
 export RESTIC_REPOSITORY="sftp:$user@$host:$directory/$machine"
 export RESTIC_PASSWORD_FILE="$CREDENTIALS_DIRECTORY/repository"
 export RESTIC_CACHE_DIR="$CACHE_DIRECTORY"
-ssh="ssh -F /dev/null -p $port -i $CREDENTIALS_DIRECTORY/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/atomos/backup/known_hosts -o GlobalKnownHostsFile=/dev/null $user@$host -s sftp"
+ssh="ssh -F /dev/null -p $port -i $CREDENTIALS_DIRECTORY/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile=/etc/atomos/backup/known_hosts /etc/atomos/backup/known_hosts.test' -o GlobalKnownHostsFile=/dev/null $user@$host -s sftp"
 for subvolume in "$top"/*; do
     name=${subvolume##*/}
     case "$name" in atomos-snapshots|atomos-restored) continue ;; esac

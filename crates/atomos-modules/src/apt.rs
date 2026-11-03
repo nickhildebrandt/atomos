@@ -471,6 +471,12 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
     // identity for the sandbox, which is not a machine. See
     // `crate::identity::forget_the_machine`.
     crate::identity::forget_the_machine(build.image)?;
+    // And a maintainer script that made SSH host keys -- `openssh-server`'s --
+    // made them for the sandbox too: the same in every image built from this
+    // configuration, which a host key may never be. Whatever runs an SSH
+    // server makes or is given its own (the ssh module; the test world's
+    // target, its own).
+    forget_the_sandbox_s_host_keys(build.image)?;
 
     for path in NOT_SHIPPED.iter().chain(CREATED_ON_THE_TARGET) {
         build
@@ -493,6 +499,23 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
     // something a package put there: the question nobody was asking until a
     // keymap disappeared.
     taken(build, &ours, &packages)
+}
+
+/// Take out every SSH host key a maintainer script made in the sandbox,
+/// both halves.
+fn forget_the_sandbox_s_host_keys(image: &mut atomos_modulekit::Rootfs) -> Result<(), Error> {
+    let made: Vec<String> = image
+        .entries()
+        .keys()
+        .filter(|path| path.starts_with("etc/ssh/ssh_host_"))
+        .map(|path| format!("/{path}"))
+        .collect();
+    for key in made {
+        image
+            .remove(&key)
+            .map_err(|source| Error::tree(ID, "taking the sandbox's host keys out", source))?;
+    }
+    Ok(())
 }
 
 /// Say how `apt` and `dpkg` behave here, and take the inherited answer away.

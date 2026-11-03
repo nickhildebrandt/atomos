@@ -4151,6 +4151,85 @@ const KEPT_TESTS: &[&str] = &[
 ];
 
 #[test]
+fn atomos_test_plays_a_backup_and_its_restore_through_the_world_s_target() {
+    // V6, step 7: `atomos test` stands for the target a machine backs up to
+    // -- the prober serving SFTP for its address, letting in the machine's
+    // key from the test's copy of the vault, answering with the world's host
+    // key, which the test image is told beside the one the configuration
+    // pins -- and the machine backs its pool up there and restores it beside
+    // itself, every file verified; then breaks each claim and mends it.
+    let at = workspace("atomos-test-backup");
+    in_its_project(&at, BACKED_UP_CONFIGURATION);
+    let configuration = at.join("keeper.atomos.yaml");
+    std::fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(BACKED_UP_CONFIGURATION),
+        &configuration,
+    )
+    .expect("the machine's file");
+    let key = at.join("machine-key");
+    let made = Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-C", "keeper", "-f"])
+        .arg(&key)
+        .status()
+        .expect("ssh-keygen runs");
+    assert!(made.success(), "ssh-keygen made no key");
+    let folder = at.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), folder],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(
+        &[
+            "vault".as_ref(),
+            "set".as_ref(),
+            "--file".as_ref(),
+            key.as_os_str(),
+            folder,
+            "backup-ssh".as_ref(),
+        ],
+        &[PASSPHRASE],
+    );
+    atomos_typed(
+        &[
+            "vault".as_ref(),
+            "set".as_ref(),
+            folder,
+            "backup-repository".as_ref(),
+        ],
+        &[PASSPHRASE, "the repository's own key"],
+    );
+    let (said, passed) = atomos_test_told(
+        &configuration,
+        &at,
+        &[
+            "--yes",
+            "--unbroken",
+            FIREWALL_ANSWERS,
+            "--leave-out",
+            "disturbing",
+        ],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(said.contains("Breaking passed"), "{said}");
+    for claim in [
+        "backup:ran/data",
+        "backup:restorable/data",
+        "backup:scheduled/data",
+        "backup:target",
+        "backup:host_key",
+        "backup:pools_private",
+        "backup:checkpointed",
+        "backup:postgres_whole",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} did not hold:\n{said}"
+        );
+    }
+}
+
+#[test]
 fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
     // Q-170 from the command line: a machine whose vault opens at boot,
     // tested as `atomos test` tests a configuration -- the vault's passphrase

@@ -825,6 +825,33 @@ still learning its address and keeping it. BIND's `nsupdate` and `dig`, and
 atomos-dyndns's own clients, hold both servers to what they are
 (`crates/atomos-testd/tests/provider.rs`).
 
+### The world's backup target
+
+Where the machine backs up (V6, [`backup`](../modules/backup.md)), the prober
+is its SFTP target too, on the side of its way out, at the address the world's
+zone gives the target's name -- or the one it is written as. `atomos test`
+hands it two files more: `backup`, made from the world file's `backup` line
+and the key the test's copy of the vault holds for the entry it names --
+read off the key's own header, the public half alone -- a line each, the
+fields apart by tabs:
+
+```
+target	nas.example.com	22	restic	/srv/restic
+allow	ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA...
+```
+
+and `backup-host-key`, the private half of the host key the world's target
+answers with, made from a seed of the world's and so the same at every run.
+The daemon makes the account the address names, without a password and not
+locked, the directory it writes, and runs Debian's `sshd` in the namespace,
+listening at the address alone, letting the account in by that key alone and
+serving it SFTP and nothing else (`ForceCommand internal-sftp`). A test image
+is told the world's host key beside the one its configuration pins, in
+`/etc/atomos/backup/known_hosts.test`, which the backup's SSH reads after its
+own; an image that ships has no such file. The machine's claims
+`backup:ran/<pool>` and `backup:restorable/<pool>` are then a backup and a
+restore played through against it.
+
 ## Related
 
 - [atomos-init](atomos-init.md) — what starts the machine this runs on

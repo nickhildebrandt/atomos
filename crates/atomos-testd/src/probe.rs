@@ -670,6 +670,9 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             [kind, way]
                 if kind == "vault" && matches!(way.as_str(), "hypervisor" | "passphrase") => {}
             [kind, _network, _account, _entry] if kind == "provider" => {}
+            // The target the machine backs up to (V6): what the prober stands
+            // for it with is handed apart, the key's public half among it.
+            [kind, _to, _key] if kind == "backup" => {}
             // A name an operator's test asks for: the world's zone, signed
             // by the machine that runs the test, has it.
             [kind, _name, _address] if kind == "name" => {}
@@ -711,8 +714,8 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                     "world, line {}: a line is `resolver` and an address, `clock` and a time \
                      server, `acme` and a site, `tunnel` and a network and its address, \
                      `provider` and its network, account and entry, `dyndns` and the domain's \
-                     provider, `name` and a name a test asks for, `radio` and a WLAN, or \
-                     `vault` and how it opens",
+                     provider, `backup` and its target, `name` and a name a test asks for, \
+                     `radio` and a WLAN, or `vault` and how it opens",
                     index + 1
                 ));
             }
@@ -751,6 +754,12 @@ pub(crate) struct Handed {
     /// What the provider of the machine's domain holds to, its secret among
     /// it (Q-135, Q-170): empty where the machine keeps no domain.
     pub(crate) provider: String,
+    /// The SFTP target the machine backs up to, as the prober stands for it
+    /// (V6): its host, port, account and directory, and the key it lets the
+    /// machine in by; empty where the machine backs up nowhere.
+    pub(crate) backup: String,
+    /// The host key it answers with, as OpenSSH writes the private half.
+    pub(crate) backup_host_key: String,
     /// The private halves of the SSH keys the build made the accounts, as
     /// the operator logs in with them (Q-159): an account and its key a
     /// line, the key escaped as the claims are; empty where it made none.
@@ -791,6 +800,8 @@ pub(crate) fn handed() -> Option<Handed> {
         authority: read("authority").unwrap_or_default(),
         devices: read("devices").unwrap_or_default(),
         provider: read("provider").unwrap_or_default(),
+        backup: read("backup").unwrap_or_default(),
+        backup_host_key: read("backup-host-key").unwrap_or_default(),
         logins: read("logins").unwrap_or_default(),
         postgres: read("postgres").unwrap_or_default(),
         left_out: read("left-out").unwrap_or_default(),
@@ -1348,6 +1359,31 @@ fn card(mac: &str) -> Result<String, String> {
     Err(format!("no card has the hardware address {mac}"))
 }
 
+/// The target's terms, as `atomos test` hands them (V6): `target`, the host,
+/// the port, the account and the directory, and `allow`, the key it lets the
+/// machine in by. None where it was handed none, or terms that are not.
+fn target_terms(text: &str) -> Option<(String, u16, String, String, String)> {
+    let mut target = None;
+    let mut allowed = None;
+    for line in text.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        match fields[..] {
+            ["target", host, port, user, directory] => {
+                target = Some((
+                    host.to_owned(),
+                    port.parse().ok()?,
+                    user.to_owned(),
+                    directory.to_owned(),
+                ));
+            }
+            ["allow", key] => allowed = Some(key.to_owned()),
+            _ => {}
+        }
+    }
+    let (host, port, user, directory) = target?;
+    Some((host, port, user, directory, allowed?))
+}
+
 /// What a DHCP client does with the address it is handed: put it on the card,
 /// and the router it is told of as the way out.
 const BOUND: &str = "#!/bin/sh\n\
@@ -1369,6 +1405,7 @@ impl Prober {
         claims: &[Claim],
         beyond: &Beyond,
         (clock, authority, provider, logins, clients): (&str, &str, &str, &str, &str),
+        (backup, backup_host_key): (&str, &str),
         devices: Vec<Device>,
     ) -> Result<Self, String> {
         std::fs::create_dir_all(RUN).map_err(|error| format!("{RUN}: {error}"))?;
@@ -1441,6 +1478,7 @@ impl Prober {
         prober.clocked(&beyond.clocks, clock)?;
         prober.acme(&beyond.acme, clock)?;
         prober.provide(provider, clock)?;
+        prober.backed_up(backup, backup_host_key)?;
         prober.taken();
         prober.joining(devices, &beyond.tunnels)?;
         prober.routed()?;
@@ -2257,6 +2295,95 @@ impl Prober {
             self.running.push(start(&within)?);
         }
         self.provided = Ok((directory, target));
+        Ok(())
+    }
+
+    /// The SFTP target the machine backs up to (V6), on the side of its way
+    /// out, at the address the world's zone gives its name or the one it is
+    /// written as: Debian's sshd, which lets in the account the address names
+    /// by the machine's key alone, and serves it SFTP and nothing else, into
+    /// the directory the address names.
+    fn backed_up(&mut self, handed: &str, host_key: &str) -> Result<(), String> {
+        let Some((host, port, user, directory, allowed)) = target_terms(handed) else {
+            return Ok(());
+        };
+        let Some((namespace, _)) = self.way_out() else {
+            return Err(
+                "the machine backs up to a target on the internet, and the prober is not its way \
+                 to it"
+                    .to_owned(),
+            );
+        };
+        let address: Ipv4Addr = match host.parse() {
+            Ok(address) => address,
+            Err(_) => std::fs::read_to_string(zone())
+                .map_err(|error| format!("the world's zone: {error}"))
+                .and_then(|text| crate::dns::Zone::read(&text))?
+                .address_of(&host)
+                .ok_or_else(|| format!("the world has no address for {host}"))?,
+        };
+        run(&[
+            "ip",
+            "-n",
+            &namespace,
+            "addr",
+            "replace",
+            &format!("{address}/32"),
+            "dev",
+            "lo",
+        ])?;
+        // The account, if it is not there yet, and the directory it writes.
+        let _ = run(&[
+            "useradd",
+            "--system",
+            "--no-create-home",
+            "--home-dir",
+            &directory,
+            "--shell",
+            "/usr/sbin/nologin",
+            &user,
+        ]);
+        // No password, and not locked: sshd without PAM refuses an account
+        // whose password is locked, `!`, a key or not.
+        run(&["usermod", "--password", "*", &user])?;
+        run(&["mkdir", "-p", &directory])?;
+        run(&["chown", &format!("{user}:"), &directory])?;
+        let held = Path::new(RUN).join("backup");
+        std::fs::create_dir_all(&held).map_err(|error| error.to_string())?;
+        std::fs::create_dir_all("/run/sshd").map_err(|error| error.to_string())?;
+        let written = |name: &str, contents: &str, mode: &str| {
+            let path = held.join(name);
+            std::fs::write(&path, contents)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+            run(&["chmod", mode, &path.to_string_lossy()]).map(|_| path)
+        };
+        let key = written("host_key", host_key, "0600")?;
+        let authorized = written("authorized_keys", &format!("{allowed}\n"), "0644")?;
+        let config = written(
+            "sshd_config",
+            &format!(
+                "Port {port}\nListenAddress {address}\nHostKey {}\nAuthorizedKeysFile {}\n\
+                 PasswordAuthentication no\nKbdInteractiveAuthentication no\n\
+                 PermitRootLogin no\nUsePAM no\nStrictModes no\nPidFile {}\n\
+                 Subsystem sftp internal-sftp\nForceCommand internal-sftp\n",
+                key.display(),
+                authorized.display(),
+                held.join("sshd.pid").display()
+            ),
+            "0644",
+        )?;
+        let config = config.to_string_lossy().into_owned();
+        self.running.push(start(&[
+            "ip",
+            "netns",
+            "exec",
+            &namespace,
+            "/usr/sbin/sshd",
+            "-D",
+            "-e",
+            "-f",
+            &config,
+        ])?);
         Ok(())
     }
 
@@ -4283,6 +4410,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
                     &handed.logins,
                     &handed.postgres,
                 ),
+                (&handed.backup, &handed.backup_host_key),
                 devices,
             )
         });

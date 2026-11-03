@@ -295,3 +295,33 @@ fn a_file_this_very_step_wrote_is_guarded_too() {
         "and it says so rather than naming a module that has not finished: {why}"
     );
 }
+
+#[test]
+fn a_host_key_a_package_s_script_makes_in_the_sandbox_is_taken_out() {
+    // openssh-server's script makes host keys as it is installed -- in the
+    // sandbox, the same in every image built: taken out after every install,
+    // whatever installed it, both halves.
+    let mut image = base::image();
+    image
+        .write("/etc/ssh/sshd_config", b"", 0o644)
+        .expect("the package's directory");
+    let sandbox = Overwriting {
+        path: "etc/ssh/ssh_host_ecdsa_key",
+        with: Entry::file("-----BEGIN OPENSSH PRIVATE KEY-----\n", 0o600),
+    };
+    apt::install(
+        &mut Build {
+            image: &mut image,
+            sources: &base::nothing_to_read(),
+            sandbox: &sandbox,
+            written: &Written::default(),
+            images: &atomos_modulekit::images::NoImages,
+            builds: &atomos_modulekit::builds::NoBuilds,
+        },
+        &Request {
+            packages: vec!["openssh-server".to_owned()],
+        },
+    )
+    .expect("installs");
+    assert!(image.read("/etc/ssh/ssh_host_ecdsa_key").is_none());
+}

@@ -204,7 +204,7 @@ done
 export RESTIC_REPOSITORY="sftp:$user@$host:$directory/$machine"
 export RESTIC_PASSWORD_FILE="$CREDENTIALS_DIRECTORY/repository"
 export RESTIC_CACHE_DIR="$CACHE_DIRECTORY"
-ssh="ssh -F /dev/null -p $port -i $CREDENTIALS_DIRECTORY/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/atomos/backup/known_hosts -o GlobalKnownHostsFile=/dev/null $user@$host -s sftp"
+ssh="ssh -F /dev/null -p $port -i $CREDENTIALS_DIRECTORY/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile=/etc/atomos/backup/known_hosts /etc/atomos/backup/known_hosts.test' -o GlobalKnownHostsFile=/dev/null $user@$host -s sftp"
 restic -o sftp.command="$ssh" cat config >/dev/null 2>&1 || restic -o sftp.command="$ssh" init
 restic -o sftp.command="$ssh" backup --quiet --host "$machine" --tag "pool=$pool" "$snapshots"
 held=$(restic -o sftp.command="$ssh" snapshots --json --host "$machine" | tr '{' '\n' | grep -c '"short_id"' || true)
@@ -227,7 +227,7 @@ trap gone EXIT
 export RESTIC_REPOSITORY="sftp:$user@$host:$directory/$machine"
 export RESTIC_PASSWORD_FILE="$CREDENTIALS_DIRECTORY/repository"
 export RESTIC_CACHE_DIR="$CACHE_DIRECTORY"
-ssh="ssh -F /dev/null -p $port -i $CREDENTIALS_DIRECTORY/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/atomos/backup/known_hosts -o GlobalKnownHostsFile=/dev/null $user@$host -s sftp"
+ssh="ssh -F /dev/null -p $port -i $CREDENTIALS_DIRECTORY/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o 'UserKnownHostsFile=/etc/atomos/backup/known_hosts /etc/atomos/backup/known_hosts.test' -o GlobalKnownHostsFile=/dev/null $user@$host -s sftp"
 for subvolume in "$top"/*; do
     name=${subvolume##*/}
     case "$name" in atomos-snapshots|atomos-restored) continue ;; esac

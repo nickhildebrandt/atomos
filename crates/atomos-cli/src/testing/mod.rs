@@ -212,6 +212,8 @@ struct Carried {
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135).
     keeper: Option<atomos_config::expectations::wire::Keeper>,
+    /// The SFTP target it backs up to, which the prober stands for (V6).
+    backup: Option<atomos_config::expectations::wire::BackedUp>,
     /// The networks of its own `WireGuard` makes, which the prober stands on
     /// as a device (Q-159, Q-251).
     tunnels: Vec<atomos_config::expectations::wire::Tunnel>,
@@ -692,11 +694,7 @@ fn tested(
     let devices = devices((asked.building.keys, asked.root), networks, asked.borrowed)?;
     let logins = logins(asked.building.keys)?;
     let clients = postgres_clients(&carried.claims, shadow.as_ref(), &display)?;
-    let provided = carried
-        .keeper
-        .as_ref()
-        .map(|keeper| provided(keeper, shadow.as_ref(), &display))
-        .transpose()?;
+    let (provided, backed) = stood_for(carried, shadow.as_ref(), &display)?;
     let boot = Boot {
         path,
         display: &display,
@@ -711,6 +709,7 @@ fn tested(
             logins: logins.as_deref(),
             clients: clients.as_deref(),
             provider: provided.as_ref(),
+            backed: backed.as_ref(),
             left_out: (!left_ids.is_empty()).then_some(left_ids.as_str()),
             unbroken: (!unbroken_ids.is_empty()).then_some(unbroken_ids.as_str()),
             ..Beside::default()
@@ -925,6 +924,9 @@ struct Beside<'a> {
     /// connects as (Q-264).
     clients: Option<&'a str>,
     provider: Option<&'a atomos_engine::world::Provided>,
+    /// The SFTP target the machine backs up to, which the prober stands for
+    /// (V6).
+    backed: Option<&'a atomos_engine::world::Backed>,
     /// The claims the run leaves out, an id a line -- handed to both
     /// machines.
     left_out: Option<&'a str>,
@@ -1059,6 +1061,53 @@ fn provided(
         keeper,
         secret.expose_secret(),
     )?)
+}
+
+/// What of the world the prober stands for with a secret of the test's copy
+/// of the vault's: the provider the domain is kept with, and the SFTP target
+/// the machine backs up to.
+fn stood_for(
+    carried: &Carried,
+    shadow: Option<&Shadow>,
+    display: &str,
+) -> Result<(
+    Option<atomos_engine::world::Provided>,
+    Option<atomos_engine::world::Backed>,
+)> {
+    let provided = carried
+        .keeper
+        .as_ref()
+        .map(|keeper| provided(keeper, shadow, display))
+        .transpose()?;
+    let backed = carried
+        .backup
+        .as_ref()
+        .map(|backup| backed(backup, shadow, display))
+        .transpose()?;
+    Ok((provided, backed))
+}
+
+/// The target `backup` names, as the prober stands for it, with the key the
+/// test's copy of the image's vault holds for the machine (V6).
+fn backed(
+    backup: &atomos_config::expectations::wire::BackedUp,
+    shadow: Option<&Shadow>,
+    display: &str,
+) -> Result<atomos_engine::world::Backed> {
+    let Some(shadow) = shadow else {
+        bail!(
+            "{display} backs up to {} with a key in a vault the test does not open: one a TPM \
+             opens, or an image fitted for a test already",
+            backup.to
+        );
+    };
+    let key = shadow.vault.get(&backup.key).with_context(|| {
+        format!(
+            "the key {display} backs up to {} with, {:?} in the vault",
+            backup.to, backup.key
+        )
+    })?;
+    Ok(atomos_engine::world::backed(backup, key.expose_secret())?)
 }
 
 /// The passphrase of each WLAN the image joins, as the test's copy of its
@@ -2768,6 +2817,7 @@ fn carried(path: &Path) -> Result<Carried> {
         providers: stood_in.providers,
         clocks: stood_in.clocks,
         keeper: stood_in.keeper,
+        backup: stood_in.backup,
         tunnels: stood_in.tunnels,
         names: stood_in
             .names
@@ -3018,6 +3068,14 @@ fn handed(
         .clocks
         .iter()
         .chain(keys.provider.iter().flat_map(|provided| &provided.hosts))
+        // A target by its name stands where the zone puts it; one by its
+        // address, there.
+        .chain(
+            keys.backed
+                .iter()
+                .map(|backed| &backed.host)
+                .filter(|host| host.parse::<std::net::Ipv4Addr>().is_err()),
+        )
         .chain(keys.besides.iter().flat_map(|besides| &besides.clocks))
         .cloned()
         .collect();
@@ -3052,6 +3110,12 @@ fn handed(
         keys.provider
             .map(|provided| ("provider", provided.terms.clone())),
     )
+    .chain(keys.backed.into_iter().flat_map(|backed| {
+        [
+            ("backup", backed.terms.clone()),
+            ("backup-host-key", backed.host_key.clone()),
+        ]
+    }))
     .chain(keys.left_out.map(|left| ("left-out", left.to_owned())))
     .chain(keys.unbroken.map(|ids| ("unbroken", ids.to_owned())))
     .chain(keys.unasked.then(|| {

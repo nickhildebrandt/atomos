@@ -210,6 +210,8 @@ pub struct World {
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135, Q-170).
     pub keeper: Option<Keeper>,
+    /// The SFTP target it backs up to, which the prober stands for (V6).
+    pub backup: Option<BackedUp>,
     /// The networks of its own `WireGuard` makes, which the prober stands on
     /// as a device does (Q-159, Q-251).
     pub tunnels: Vec<Tunnel>,
@@ -290,6 +292,17 @@ pub struct Keeper {
     pub entry: String,
     /// What the machine asks for its address, behind somebody else's NAT.
     pub address_from: Option<String>,
+}
+
+/// The target a machine backs up to, as the prober stands for it: its SFTP
+/// address, and the vault entry of the key the machine is let in by -- never
+/// the key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackedUp {
+    /// `sftp://user@host[:port]/directory`.
+    pub to: String,
+    /// The vault entry the machine's private key is in.
+    pub key: String,
 }
 
 /// A provider a network dials: the account it lets in, and the vault entry
@@ -373,6 +386,12 @@ pub fn world_read(text: &str) -> Result<World, String> {
                     account: account.clone(),
                     entry: entry.clone(),
                     address_from: (from != "-").then(|| from.clone()),
+                });
+            }
+            [kind, to, key] if kind == "backup" => {
+                read.backup = Some(BackedUp {
+                    to: to.clone(),
+                    key: key.clone(),
                 });
             }
             [kind, way] if kind == "vault" => {
@@ -487,6 +506,17 @@ pub fn world(config: &Config) -> String {
         }
     }
     kept_with(&mut out, config);
+    // The target the machine backs up to, where it backs up: its vault opens
+    // at boot to give it its keys.
+    let opens = config
+        .vault
+        .as_ref()
+        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
+    if let Some(backup) = config.backup.as_ref().filter(|_| opens)
+        && let Some((to, _)) = backup.sftp()
+    {
+        line(&mut out, &["backup", to, backup.key.value.entry()]);
+    }
     for test in &config.tests {
         if let Some(name) = &test.resolves {
             let address = test
@@ -1287,6 +1317,7 @@ mod tests {
                     .collect(),
                 acme: Vec::new(),
                 keeper: None,
+                backup: None,
                 tunnels: Vec::new(),
                 names: Vec::new(),
                 radios: Vec::new(),

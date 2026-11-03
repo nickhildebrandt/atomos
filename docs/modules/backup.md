@@ -114,6 +114,12 @@ asked and not before, the run said what the repository holds, and on the host
 the machine's repository is restic's -- its `config` and a snapshot. What it
 cost: [measurement 0080](../measurements/0080-the-first-backup.md).
 
+**And through `atomos test`**
+(`atomos_test_plays_a_backup_and_its_restore_through_the_world_s_target`):
+the prober stands for the target ([the world's backup target](../boot/testd.md#the-worlds-backup-target)),
+the machine backs its pool up there and restores it beside itself, and the
+breaking run breaks each claim and mends it.
+
 ## Pitfalls
 
 **A snapshot is the subvolume as it was at that moment**: what a service had

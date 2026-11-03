@@ -46,6 +46,9 @@ const SEED: &[u8; 32] = b"atomos test world: trust nowhere";
 /// The seed of the authority the world's clock is certified by.
 const CLOCK_SEED: &[u8; 32] = b"atomos test world: whose clock? ";
 
+/// The seed of the host key the world's SFTP target answers with (V6).
+const TARGET_SEED: &[u8; 32] = b"atomos test world: backed up to?";
+
 /// Where a server the world serves by a name it has no address for stands:
 /// the upper half of the range RFC 2544 sets aside for testing networks,
 /// from its first address on -- which nothing on the internet routes, and
@@ -766,6 +769,160 @@ fn name_of(kind: u16) -> &'static str {
     }
 }
 
+// --- the world's SFTP target -------------------------------------------
+
+/// The target a machine backs up to, as the prober stands for it (V6): the
+/// terms its daemon reads, the host key it answers with, and the host it is
+/// asked at.
+#[derive(Debug, Clone)]
+pub struct Backed {
+    /// A line each, the fields apart by tabs: `target`, the host, the port,
+    /// the account and the directory; `allow`, the key the machine is let in
+    /// by, as `authorized_keys` takes it.
+    pub terms: String,
+    /// The private host key, as OpenSSH writes it.
+    pub host_key: String,
+    /// The host, by name or address.
+    pub host: String,
+}
+
+/// What the target could not be stood for with.
+#[derive(Debug, thiserror::Error)]
+#[error("standing for the backup's target {to}: {why}")]
+pub struct Unbacked {
+    to: String,
+    why: &'static str,
+}
+
+/// The target `backup` names, as the prober stands for it, with `key`, the
+/// machine's private key the test's copy of its vault holds: the account
+/// the address names, let in by that key's public half alone.
+///
+/// # Errors
+///
+/// [`Unbacked`] for an address the check would have refused, a key that is
+/// not an OpenSSH one, or a host key OpenSSL could not make.
+pub fn backed(
+    backup: &atomos_config::expectations::wire::BackedUp,
+    key: &[u8],
+) -> Result<Backed, Unbacked> {
+    let refused = |why| Unbacked {
+        to: backup.to.clone(),
+        why,
+    };
+    let (user, host, port, directory) = atomos_config::schema::backup::sftp_parts(&backup.to)
+        .ok_or_else(|| refused("not an SFTP address"))?;
+    let allowed = public_of(key).ok_or_else(|| refused("its key is not an OpenSSH one"))?;
+    let (host_key, _) = target_host_key().map_err(|_| refused("OpenSSL made no host key"))?;
+    Ok(Backed {
+        terms: format!("target\t{host}\t{port}\t{user}\t{directory}\nallow\t{allowed}\n"),
+        host_key,
+        host: host.to_owned(),
+    })
+}
+
+/// The host key the world's SFTP target answers with, made from its seed and
+/// so the same at every run: as OpenSSH writes the private half, for the
+/// prober, and the public half as `known_hosts` takes it, `ssh-ed25519
+/// <base64>`, for a test image beside the host key its configuration pins.
+///
+/// # Errors
+///
+/// [`Error`] where OpenSSL could not make the key.
+pub fn target_host_key() -> Result<(String, String), Error> {
+    let key =
+        openssl::pkey::PKey::private_key_from_raw_bytes(TARGET_SEED, openssl::pkey::Id::ED25519)
+            .map_err(failed("making the world's target's host key"))?;
+    let public = key
+        .raw_public_key()
+        .map_err(failed("reading the target's public key"))?;
+    let private = key
+        .raw_private_key()
+        .map_err(failed("reading the target's private key"))?;
+    let mut blob = Vec::new();
+    ssh_string(&mut blob, b"ssh-ed25519");
+    ssh_string(&mut blob, &public);
+    // OpenSSH's own format, unencrypted: the key's public half plain, then
+    // the private section -- a check repeated, the type, both halves, a
+    // comment -- padded to a whole number of blocks of eight.
+    let mut section = Vec::new();
+    section.extend([0x61, 0x74, 0x6f, 0x6d, 0x61, 0x74, 0x6f, 0x6d]);
+    ssh_string(&mut section, b"ssh-ed25519");
+    ssh_string(&mut section, &public);
+    ssh_string(
+        &mut section,
+        &[private.as_slice(), public.as_slice()].concat(),
+    );
+    ssh_string(&mut section, b"atomos test world");
+    let mut pad = 1u8;
+    while section.len() % 8 != 0 {
+        section.push(pad);
+        pad += 1;
+    }
+    let mut body = b"openssh-key-v1\0".to_vec();
+    ssh_string(&mut body, b"none");
+    ssh_string(&mut body, b"none");
+    ssh_string(&mut body, b"");
+    body.extend(1u32.to_be_bytes());
+    ssh_string(&mut body, &blob);
+    ssh_string(&mut body, &section);
+    let encoded = openssl::base64::encode_block(&body);
+    let mut pem = String::from("-----BEGIN OPENSSH PRIVATE KEY-----\n");
+    for line in encoded.as_bytes().chunks(70) {
+        pem.push_str(&String::from_utf8_lossy(line));
+        pem.push('\n');
+    }
+    pem.push_str("-----END OPENSSH PRIVATE KEY-----\n");
+    Ok((
+        pem,
+        format!("ssh-ed25519 {}", openssl::base64::encode_block(&blob)),
+    ))
+}
+
+/// The public half of an OpenSSH private key, as `authorized_keys` takes it:
+/// read off the key's own header, which carries it plain, encrypted or not.
+#[must_use]
+pub fn public_of(private: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(private).ok()?;
+    let inner = text
+        .split("-----BEGIN OPENSSH PRIVATE KEY-----")
+        .nth(1)?
+        .split("-----END OPENSSH PRIVATE KEY-----")
+        .next()?;
+    let joined: String = inner.chars().filter(|c| !c.is_whitespace()).collect();
+    let body = openssl::base64::decode_block(&joined).ok()?;
+    let mut rest = body.strip_prefix(b"openssh-key-v1\0")?;
+    for _ in 0..3 {
+        rest = skip_string(rest)?;
+    }
+    let (count, after) = rest.split_first_chunk::<4>()?;
+    if u32::from_be_bytes(*count) != 1 {
+        return None;
+    }
+    let (blob, _) = read_string(after)?;
+    let (kind, _) = read_string(blob)?;
+    let kind = std::str::from_utf8(kind).ok()?;
+    Some(format!("{kind} {}", openssl::base64::encode_block(blob)))
+}
+
+/// A string as SSH writes one: its length, four bytes big-endian, and it.
+fn ssh_string(out: &mut Vec<u8>, bytes: &[u8]) {
+    out.extend(u32::try_from(bytes.len()).unwrap_or(u32::MAX).to_be_bytes());
+    out.extend(bytes);
+}
+
+/// The string at the start of `bytes`, and what follows it.
+fn read_string(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (length, rest) = bytes.split_first_chunk::<4>()?;
+    let length = usize::try_from(u32::from_be_bytes(*length)).ok()?;
+    (rest.len() >= length).then(|| rest.split_at(length))
+}
+
+/// What follows the string at the start of `bytes`.
+fn skip_string(bytes: &[u8]) -> Option<&[u8]> {
+    read_string(bytes).map(|(_, rest)| rest)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
@@ -1214,5 +1371,34 @@ mod tests {
         assert!(out.status.success(), "{said}\n{}", world.master);
         assert!(said.contains("Zone fully signed"), "{said}");
         assert!(said.contains("ED25519: KSKs: 1 active"), "{said}");
+    }
+
+    #[test]
+    fn the_world_s_target_lets_in_the_machine_s_key_and_answers_with_its_own() {
+        let (private, public) = super::target_host_key().expect("the host key");
+        assert!(private.starts_with("-----BEGIN OPENSSH PRIVATE KEY-----\n"));
+        // Its own public half, read back off its header.
+        assert_eq!(
+            super::public_of(private.as_bytes()).as_deref(),
+            Some(public.as_str())
+        );
+        assert!(
+            public.starts_with("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5"),
+            "{public}"
+        );
+        let backed = super::backed(
+            &atomos_config::expectations::wire::BackedUp {
+                to: "sftp://restic@nas.example.com:2222/srv/restic".to_owned(),
+                key: "backup-ssh".to_owned(),
+            },
+            private.as_bytes(),
+        )
+        .expect("stood for");
+        assert_eq!(
+            backed.terms,
+            format!("target\tnas.example.com\t2222\trestic\t/srv/restic\nallow\t{public}\n")
+        );
+        assert_eq!(backed.host, "nas.example.com");
+        assert!(super::public_of(b"not a key").is_none());
     }
 }
