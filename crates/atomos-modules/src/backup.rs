@@ -124,6 +124,51 @@ pub fn runs(config: &Config) -> bool {
             .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
 }
 
+/// What restores one pool, given the pool's name, and `--check` to restore it
+/// into a staging directory beside its subvolumes and verify it rather than
+/// into them.
+pub const RESTORES: &str = "/usr/lib/atomos/restore-a-pool";
+
+/// What restores a pool (Q-300): each subvolume of its top level given the
+/// files of the newest snapshot of it this machine's repository holds, and
+/// nothing else -- `--delete`, so that the subvolume is what it was. Its
+/// services are stopped first, by the operator or the installer, which starts
+/// it before them; `--check` restores into a directory of atomos's beside the
+/// subvolumes instead, has restic verify every file it wrote, and takes it
+/// away again: what the claims ask, touching nothing the machine runs on.
+const RESTORE: &str = r#"#!/bin/sh
+# Written by atomos: restores one pool's subvolumes from the newest backup of
+# them, with restic, from the target the configuration names (V6, Q-300).
+# Changes here are replaced on the next build; change the configuration instead.
+set -eu
+pool=$1
+check=${2:-}
+. /etc/atomos/backup/settings
+top="/run/atomos-pools/$pool"
+snapshots="$top/atomos-snapshots"
+staging="$top/atomos-restored"
+gone() { rm -rf "$staging"; }
+gone
+trap gone EXIT
+export RESTIC_REPOSITORY="sftp:$user@$host:$directory/$machine"
+export RESTIC_PASSWORD_FILE="$CREDENTIALS_DIRECTORY/repository"
+export RESTIC_CACHE_DIR="$CACHE_DIRECTORY"
+ssh="ssh -F /dev/null -p $port -i $CREDENTIALS_DIRECTORY/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/atomos/backup/known_hosts -o GlobalKnownHostsFile=/dev/null $user@$host -s sftp"
+for subvolume in "$top"/*; do
+    name=${subvolume##*/}
+    case "$name" in atomos-snapshots|atomos-restored) continue ;; esac
+    [ "$(stat -c %i "$subvolume")" = 256 ] || continue
+    if [ "$check" = --check ]; then
+        mkdir -p "$staging/$name"
+        restic -o sftp.command="$ssh" restore "latest:$snapshots/$name" --host "$machine" --tag "pool=$pool" --target "$staging/$name" --verify --quiet
+        echo "the subvolume $name of $pool restores from the newest backup, every file verified"
+    else
+        restic -o sftp.command="$ssh" restore "latest:$snapshots/$name" --host "$machine" --tag "pool=$pool" --target "$subvolume" --delete --overwrite always --quiet
+        echo "the subvolume $name of $pool is restored from the newest backup"
+    fi
+done
+"#;
+
 /// The module.
 #[derive(Debug)]
 pub struct Backup;
@@ -229,6 +274,7 @@ impl Module for Backup {
         build
             .image
             .write(PROGRAM, BACKS_UP.as_bytes(), 0o755)
+            .and_then(|()| build.image.write(RESTORES, RESTORE.as_bytes(), 0o755))
             .map_err(|error| Error::tree(ID, "the program that backs a pool up", error))?;
         let pools: Vec<&str> = input("pools")?.split(' ').collect();
         let mut table = String::from(
@@ -237,9 +283,14 @@ impl Module for Backup {
         );
         let (key, repository) = (input("key")?, input("repository")?);
         for pool in &pools {
-            let unit = format!("atomos-backup-{pool}.service");
-            let _ = writeln!(table, "give\t{unit}\t{KEY}\t{key}");
-            let _ = writeln!(table, "give\t{unit}\t{REPOSITORY}\t{repository}");
+            for unit in [
+                format!("atomos-backup-{pool}.service"),
+                format!("atomos-restore-{pool}.service"),
+                format!("atomos-restore-check-{pool}.service"),
+            ] {
+                let _ = writeln!(table, "give\t{unit}\t{KEY}\t{key}");
+                let _ = writeln!(table, "give\t{unit}\t{REPOSITORY}\t{repository}");
+            }
         }
         build
             .image
@@ -306,5 +357,53 @@ fn backed_up(
             calendar: every,
             spread: "1h",
         },
-    )
+    )?;
+    restored(build, pool)
+}
+
+/// The two units that restore one pool (Q-300): the restore itself, which
+/// nothing starts but the operator or the installer, and its check, which
+/// restores beside the subvolumes and verifies.
+fn restored(build: &mut Build<'_>, pool: &str) -> Result<(), Error> {
+    let top = format!("{POOLS}/{pool}");
+    for (name, description, argv) in [
+        (
+            format!("atomos-restore-{pool}"),
+            format!("Restore the pool {pool} from the newest backup"),
+            vec![RESTORES, pool],
+        ),
+        (
+            format!("atomos-restore-check-{pool}"),
+            format!("Restore the pool {pool} beside itself, and verify it"),
+            vec![RESTORES, pool, "--check"],
+        ),
+    ] {
+        let mut service = Service::new(&name, description)
+            .running(&argv)
+            .reaching(Network::Internet);
+        service.kind = Kind::Oneshot;
+        service.restart = Restart::Never;
+        // What restoring takes: the files' owners and modes as they were.
+        service.capabilities = vec![
+            Capability::Administer,
+            Capability::ActAsOwner,
+            Capability::OverridePermissions,
+            Capability::ChangeOwner,
+            Capability::KeepSetId,
+        ];
+        service.writable = vec![top.clone()];
+        service.directories.cache = vec![name.clone()];
+        service.mounts = vec![top.clone()];
+        service.credentials = vec![
+            (KEY.to_owned(), GIVE.to_owned()),
+            (REPOSITORY.to_owned(), GIVE.to_owned()),
+        ];
+        service.after = vec![
+            "network-online.target".to_owned(),
+            "atomos-keyring.service".to_owned(),
+        ];
+        service.wants = vec!["network-online.target".to_owned()];
+        systemd::install(build.image, &service)?;
+    }
+    Ok(())
 }

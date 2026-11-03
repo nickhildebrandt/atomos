@@ -16,6 +16,10 @@ machine=keeper
 # in by, and the repository's, the vault's entries the backup block names.
 give	atomos-backup-data.service	key	backup-ssh
 give	atomos-backup-data.service	repository	backup-repository
+give	atomos-restore-data.service	key	backup-ssh
+give	atomos-restore-data.service	repository	backup-repository
+give	atomos-restore-check-data.service	key	backup-ssh
+give	atomos-restore-check-data.service	repository	backup-repository
 == /etc/systemd/system/atomos-backup-data.service  file, 0644, 0:0
 # Written by atomos: the atomos-backup-data service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -77,6 +81,100 @@ Unit=atomos-backup-data.service
 
 [Install]
 WantedBy=timers.target
+== /etc/systemd/system/atomos-restore-check-data.service  file, 0644, 0:0
+# Written by atomos: the atomos-restore-check-data service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Restore the pool data beside itself, and verify it
+Wants=network-online.target
+After=network-online.target atomos-keyring.service
+RequiresMountsFor=/run/atomos-pools/data
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/atomos/restore-a-pool data --check
+Restart=no
+DynamicUser=yes
+LoadCredential=key:/run/atomos-keyring/give
+LoadCredential=repository:/run/atomos-keyring/give
+CacheDirectory=atomos-restore-check-data
+ReadWritePaths=/run/atomos-pools/data
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_SYS_ADMIN CAP_FOWNER CAP_FSETID
+AmbientCapabilities=CAP_CHOWN CAP_DAC_OVERRIDE CAP_SYS_ADMIN CAP_FOWNER CAP_FSETID
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-restore-data.service  file, 0644, 0:0
+# Written by atomos: the atomos-restore-data service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Restore the pool data from the newest backup
+Wants=network-online.target
+After=network-online.target atomos-keyring.service
+RequiresMountsFor=/run/atomos-pools/data
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/atomos/restore-a-pool data
+Restart=no
+DynamicUser=yes
+LoadCredential=key:/run/atomos-keyring/give
+LoadCredential=repository:/run/atomos-keyring/give
+CacheDirectory=atomos-restore-data
+ReadWritePaths=/run/atomos-pools/data
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_SYS_ADMIN CAP_FOWNER CAP_FSETID
+AmbientCapabilities=CAP_CHOWN CAP_DAC_OVERRIDE CAP_SYS_ADMIN CAP_FOWNER CAP_FSETID
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
 == /etc/systemd/system/timers.target.wants/atomos-backup-data.timer  link to ../atomos-backup-data.timer, 0777, 0:0
 == /usr/lib/atomos/backup-a-pool  file, 0755, 0:0
 #!/bin/sh
@@ -111,3 +209,35 @@ restic -o sftp.command="$ssh" cat config >/dev/null 2>&1 || restic -o sftp.comma
 restic -o sftp.command="$ssh" backup --quiet --host "$machine" --tag "pool=$pool" "$snapshots"
 held=$(restic -o sftp.command="$ssh" snapshots --json --host "$machine" | tr '{' '\n' | grep -c '"short_id"' || true)
 echo "the repository holds $held snapshots of $machine; the pool $pool is backed up"
+== /usr/lib/atomos/restore-a-pool  file, 0755, 0:0
+#!/bin/sh
+# Written by atomos: restores one pool's subvolumes from the newest backup of
+# them, with restic, from the target the configuration names (V6, Q-300).
+# Changes here are replaced on the next build; change the configuration instead.
+set -eu
+pool=$1
+check=${2:-}
+. /etc/atomos/backup/settings
+top="/run/atomos-pools/$pool"
+snapshots="$top/atomos-snapshots"
+staging="$top/atomos-restored"
+gone() { rm -rf "$staging"; }
+gone
+trap gone EXIT
+export RESTIC_REPOSITORY="sftp:$user@$host:$directory/$machine"
+export RESTIC_PASSWORD_FILE="$CREDENTIALS_DIRECTORY/repository"
+export RESTIC_CACHE_DIR="$CACHE_DIRECTORY"
+ssh="ssh -F /dev/null -p $port -i $CREDENTIALS_DIRECTORY/key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/atomos/backup/known_hosts -o GlobalKnownHostsFile=/dev/null $user@$host -s sftp"
+for subvolume in "$top"/*; do
+    name=${subvolume##*/}
+    case "$name" in atomos-snapshots|atomos-restored) continue ;; esac
+    [ "$(stat -c %i "$subvolume")" = 256 ] || continue
+    if [ "$check" = --check ]; then
+        mkdir -p "$staging/$name"
+        restic -o sftp.command="$ssh" restore "latest:$snapshots/$name" --host "$machine" --tag "pool=$pool" --target "$staging/$name" --verify --quiet
+        echo "the subvolume $name of $pool restores from the newest backup, every file verified"
+    else
+        restic -o sftp.command="$ssh" restore "latest:$snapshots/$name" --host "$machine" --tag "pool=$pool" --target "$subvolume" --delete --overwrite always --quiet
+        echo "the subvolume $name of $pool is restored from the newest backup"
+    fi
+done

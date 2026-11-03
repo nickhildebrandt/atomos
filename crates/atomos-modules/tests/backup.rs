@@ -110,6 +110,29 @@ fn a_pool_is_backed_up_by_a_unit_given_its_keys_on_its_top_level() {
     // In directories root's alone: below the top level a subvolume is
     // guarded by its own mode, not by those above where it is mounted.
     assert!(top.contains("DirectoryMode=0700\n"), "{top}");
+    // And its restore (Q-300): the restore itself, nothing starts but the
+    // operator or the installer, and its check, each given the two keys.
+    for unit in [
+        "atomos-restore-data.service",
+        "atomos-restore-check-data.service",
+    ] {
+        assert!(
+            table.contains(&format!("give\t{unit}\tkey\tbackup-ssh\n")),
+            "{table}"
+        );
+        let written = text(&image, &format!("/etc/systemd/system/{unit}"));
+        assert!(
+            written.contains("ExecStart=/usr/lib/atomos/restore-a-pool data"),
+            "{written}"
+        );
+        assert!(
+            !written.contains("WantedBy="),
+            "nothing starts it:\n{written}"
+        );
+    }
+    let restore = text(&image, "/usr/lib/atomos/restore-a-pool");
+    assert!(restore.contains("--delete --overwrite always"), "{restore}");
+    assert!(restore.contains("--verify"), "{restore}");
     let program = text(&image, "/usr/lib/atomos/backup-a-pool");
     assert!(program.starts_with("#!/bin/sh\n"), "{program}");
     assert!(program.contains("btrfs subvolume snapshot -r"), "{program}");

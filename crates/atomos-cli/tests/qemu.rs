@@ -2374,6 +2374,35 @@ fn the_keeper_s_vault(at: &Path, target: &SftpTarget) {
     );
 }
 
+/// What the keeper's backup said, and what its target holds: the newest
+/// backup restored beside the pool and verified, the repository's count said,
+/// and on the host the machine's repository restic's, a snapshot in it.
+fn the_backup_is_on_its_target_and_restores(said: &str, target: &SftpTarget) {
+    assert!(
+        said.contains("the subvolume srv of data restores from the newest backup"),
+        "the restore did not say it verified the subvolume:\n{}",
+        tail(said)
+    );
+    assert!(
+        said.contains("the repository holds") && said.contains("the pool data is backed up"),
+        "the backup did not say what the repository holds:\n{}",
+        tail(said)
+    );
+    // And the repository is on the target, restic's: its config, and at
+    // least one snapshot of the machine.
+    let repository = target.directory.join("keeper");
+    assert!(
+        repository.join("config").is_file(),
+        "no repository at {}",
+        repository.display()
+    );
+    assert!(
+        std::fs::read_dir(repository.join("snapshots")).is_ok_and(|entries| entries.count() > 0),
+        "no snapshot in {}",
+        repository.display()
+    );
+}
+
 #[test]
 fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
     // V6, step 2, on a booted machine: its pool's subvolumes snapshotted
@@ -2447,6 +2476,7 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
     );
     for claim in [
         "backup:ran/data",
+        "backup:restorable/data",
         "backup:scheduled/data",
         "backup:target",
         "backup:host_key",
@@ -2466,24 +2496,7 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
             tail(&said)
         );
     }
-    assert!(
-        said.contains("the repository holds") && said.contains("the pool data is backed up"),
-        "the backup did not say what the repository holds:\n{}",
-        tail(&said)
-    );
-    // And the repository is on the target, restic's: its config, and at
-    // least one snapshot of the machine.
-    let repository = target.directory.join("keeper");
-    assert!(
-        repository.join("config").is_file(),
-        "no repository at {}",
-        repository.display()
-    );
-    assert!(
-        std::fs::read_dir(repository.join("snapshots")).is_ok_and(|entries| entries.count() > 0),
-        "no snapshot in {}",
-        repository.display()
-    );
+    the_backup_is_on_its_target_and_restores(&said, &target);
     nothing_failed_to_start(&said, &[]);
 }
 

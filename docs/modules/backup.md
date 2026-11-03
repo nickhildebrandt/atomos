@@ -16,6 +16,16 @@ its two keys as it starts (decision 0033), and nothing else would. Where a TPM
 opens the vault -- not until the installer seals it -- nothing of the backup is
 written, the claims say it is not built, and `unbuilt-backup` warns.
 
+**And its restore** ([Q-300](../QUESTIONS.md#q-300--where-a-restore-runs-and-what-it-waits-for),
+built as recommended): `atomos-restore-<pool>.service` gives each subvolume of
+the pool the files of the newest backup of it, and nothing else -- `restic
+restore --delete`, so that the subvolume is what it was. Nothing starts it but
+the operator, with the services stopped, or the installer, before them, into a
+pool it made from the configuration. `atomos-restore-check-<pool>.service`
+restores the newest backup into a directory of atomos's beside the subvolumes
+instead, has restic verify every file it wrote, and takes it away again: what
+the claims ask, touching nothing the machine runs on.
+
 ## Parameters
 
 [`backup`](../schema/README.md) on the machine, naming a target of the
@@ -31,7 +41,7 @@ and its host key ([Q-297](../QUESTIONS.md#q-297--how-a-backup-is-written-in-the-
 
 | Target | What it writes |
 | --- | --- |
-| `installation`, `vm`, the vault opened at boot | `restic`, `openssh-client`, the settings and the host key, `/usr/lib/atomos/backup-a-pool`, its part of the keyring's table, and per pool `atomos-backup-<pool>.service` and its timer; the storage module mounts each pool's top level at `/run/atomos-pools/<pool>` |
+| `installation`, `vm`, the vault opened at boot | `restic`, `openssh-client`, the settings and the host key, `/usr/lib/atomos/backup-a-pool` and `restore-a-pool`, its part of the keyring's table, and per pool `atomos-backup-<pool>.service` and its timer, `atomos-restore-<pool>.service` and `atomos-restore-check-<pool>.service`; the storage module mounts each pool's top level at `/run/atomos-pools/<pool>` |
 | the vault opened by a TPM | Nothing |
 
 ## Prerequisites
@@ -82,7 +92,9 @@ snapshot and cleanup; and where a TPM opens the vault, none of it.
 **Derived claims**, per pool: `backup:scheduled/<pool>`, the timer active on
 the interval written (`TimersCalendar`, as systemd normalises it), broken by
 stopping it; `backup:ran/<pool>`, a backup started and run to its end under
-its confinement, broken by a drop-in that makes it fail; `backup:key/<pool>`
+its confinement, broken by a drop-in that makes it fail;
+`backup:restorable/<pool>`, the newest backup restored beside the pool and
+every file verified, broken the same way; `backup:key/<pool>`
 and `backup:repository/<pool>`, each credential given by the keyring, as it
 says in this boot's journal. Once: `backup:target` and `backup:host_key`, what
 the settings and `known_hosts` say, and `backup:pools_private`, the top levels'

@@ -110,6 +110,9 @@ shrank without a prune, at the critical level, and claimed.
 
 Where a restore runs, and what it waits for, is asked:
 [Q-300](../QUESTIONS.md#q-300--where-a-restore-runs-and-what-it-waits-for).
+**Built as it recommends** ([`backup`](../modules/backup.md)): a unit per pool
+on the machine, which the operator or the installer starts, and its check,
+which restores beside the pool, verifies every file, and is claimed.
 
 `atomos restore`: the pool's layout made from the configuration, as the
 installer makes it, and each subvolume's files restored into it from the

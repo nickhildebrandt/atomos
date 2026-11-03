@@ -38,7 +38,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .map(|pool| pool.name.value.as_str());
     let mut out: Vec<Expectation> = pools
         .flat_map(|pool| {
-            let mut each = vec![scheduled(backup, pool), ran(backup, pool)];
+            let mut each = vec![
+                scheduled(backup, pool),
+                ran(backup, pool),
+                restorable(backup, pool),
+            ];
             each.extend(given(backup, pool));
             each
         })
@@ -252,6 +256,27 @@ fn the_target(backup: &Backup) -> Vec<Expectation> {
         });
     }
     out
+}
+
+/// A pool's newest backup restored beside the pool and every file of it
+/// verified, under the restore's confinement, to its end (Q-300): what a
+/// restore is, touching nothing the machine runs on.
+fn restorable(backup: &Backup, pool: &str) -> Expectation {
+    let unit = format!("atomos-restore-check-{pool}.service");
+    Expectation {
+        // A restore that cannot run, as one its confinement stopped would.
+        breaker: super::dropped_in(
+            &unit,
+            super::Section::Service,
+            "ExecStart=\nExecStart=/bin/false",
+        ),
+        id: format!("backup:restorable/{pool}"),
+        level: Level::Three,
+        origin: Origin::declared("backup.to", backup.to.defined.line()),
+        check: Check::CommandSucceeds {
+            argv: vec!["systemctl".to_owned(), "start".to_owned(), unit],
+        },
+    }
 }
 
 /// The interval as systemd shows a timer's calendar back: normalised, as
