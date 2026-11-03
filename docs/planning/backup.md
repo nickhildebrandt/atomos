@@ -86,6 +86,9 @@ PostgreSQL recovers from at its start. Claimed with step 2's restore.
 
 ### 4. The targets
 
+How the atomos target keeps each machine to its own repository is asked:
+[Q-298](../QUESTIONS.md#q-298--how-the-atomos-backup-target-confines-each-machine-to-its-own).
+
 SFTP: the host key pinned from the configuration, the key from the vault.
 The atomos target: `restic-rest-server --append-only` on a machine that
 serves it, behind Caddy on 443, each machine reaching it with its client
@@ -94,6 +97,9 @@ target machine, and its disk.
 
 ### 5. Pruning apart
 
+Who prunes, with what key, and what an unexpected shrink is, is asked:
+[Q-299](../QUESTIONS.md#q-299--who-prunes-a-repository-and-what-an-unexpected-shrink-is).
+
 `restic forget --prune` run by the target machine, or a machine the project
 names for it, with credentials of its own; never by the machine that backs
 up, whose credentials cannot delete. After every backup and every prune the
@@ -101,6 +107,9 @@ repository's size and its number of snapshots in the journal; one that
 shrank without a prune, at the critical level, and claimed.
 
 ### 6. Restoring
+
+Where a restore runs, and what it waits for, is asked:
+[Q-300](../QUESTIONS.md#q-300--where-a-restore-runs-and-what-it-waits-for).
 
 `atomos restore`: the pool's layout made from the configuration, as the
 installer makes it, and each subvolume's files restored into it from the

@@ -1357,3 +1357,98 @@ c. **Everything in the project file**: which machine backs up where, as a
 networks are, and written once; the machine's own file says only that it
 backs up there, with its own keys -- and an atomos target needs no entry
 beyond its name.
+
+## Q-298 — How the atomos backup target confines each machine to its own
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-11-03 |
+| **Area** | V6, [the backup](planning/backup.md)'s step 4, [`backup`](modules/backup.md), [`caddy`](modules/caddy.md) |
+| **Status** | open — nothing built |
+
+Round 15: a second atomos machine as target, through `restic-rest-server
+--append-only` behind Caddy on 443, certificates only. rest-server keeps each
+machine to its own repository with `--private-repos`, which needs HTTP basic
+authentication -- a password per machine, which round 15 rules out. What
+confines a machine to its own repository, then, is Caddy's, which sees the
+client's certificate.
+
+a. **Caddy matches the certificate's name to the path**: each machine's
+   client certificate is for its name, issued from a client root of the
+   target's own, derived from the instance's root and never on any machine,
+   as PostgreSQL's clients' is (Q-285); Caddy lets a request through to
+   `rest-server --append-only --no-auth` on a socket only where the path's
+   first part is the name the certificate is for, and refuses any other. The
+   machine's certificate and key are given to it by its keyring.
+b. **rest-server's own TLS**, its `--private-repos` keyed by the
+   certificate: rest-server 0.13 reads no client certificate, so this would
+   be a patched rest-server, which round 15 rules out (Debian's, no build of
+   our own).
+c. **A password per machine after all**, from the vault, beside the
+   certificate.
+
+**My recommendation: a.** Caddy is already what holds a site to its
+clients' certificates (Q-180, Q-181); the path is the repository, and the
+name in a certificate only the instance's authority signs is the machine.
+
+## Q-299 — Who prunes a repository, and what an unexpected shrink is
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-11-03 |
+| **Area** | V6, [the backup](planning/backup.md)'s step 5 |
+| **Status** | open — nothing built |
+
+Round 15: pruning and forgetting run apart from backing up, with credentials
+of their own, never from the machine that backs up; each run logs the
+repository's size and its number of snapshots, and an unexpected shrink is an
+alarm. restic prunes only with a key of the repository's: whoever prunes holds
+one, and the machine that backs up must not be able to delete -- which an
+append-only REST target gives it, and an SFTP account does not.
+
+a. **The atomos target prunes, and an SFTP target is pruned by a machine the
+   project names**: each repository carries a second key, the pruner's, from
+   the project's vault and in no backing-up machine's; the backing-up machine
+   adds it as it makes the repository -- given it once, by its keyring, for
+   that -- and the pruner runs `restic forget --prune` daily on a retention
+   the project writes (`keep: {daily, weekly, monthly}`). An unexpected
+   shrink is one the backing-up machine sees between two of its runs -- fewer
+   of its snapshots than it left, and no prune between, which the pruner says
+   in the repository by a tag -- said at the critical level and claimed.
+b. **The pruner makes every repository**, its own key the first, and adds
+   each machine's: no machine ever holds the pruner's key; a machine's first
+   backup waits for its repository.
+c. **No pruning of atomos's**: the operator prunes, from somewhere of their
+   own.
+
+**My recommendation: b.** A machine that backs up never holds a key that
+deletes, not even once; the pruner -- the atomos target, or a machine named
+for an SFTP target -- makes the repositories it will prune, and the
+retention is the project's, written once.
+
+## Q-300 — Where a restore runs, and what it waits for
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-11-03 |
+| **Area** | V6, [the backup](planning/backup.md)'s step 6, [the installer](planning/the-installer.md) |
+| **Status** | open — nothing built |
+
+Round 15: restic restores files, not the subvolume structure; atomos rebuilds
+the pool's layout from the configuration, and restores into it. A restore
+writes into the subvolumes the machine's services keep their state in, which
+nothing may be writing meanwhile -- PostgreSQL least of all.
+
+a. **On the machine, by a unit of its own, before its services start**:
+   `atomos-restore-<pool>.service`, started once -- by the installer, which
+   makes the pool empty and asks for a restore, or by the operator from the
+   console with the services stopped -- restores the snapshot named, or the
+   newest, into each subvolume, then lets the services start.
+b. **On the build machine**: `atomos restore` fetches the files with restic
+   and writes them into the pool's disk image before it is written to the
+   machine.
+c. **By hand**, with restic, following the docs.
+
+**My recommendation: a.** The machine has its keys at boot and its pool in
+front of it; the installer's restore is a boot that runs the unit before the
+services, and the same unit restores a running machine from the console.
