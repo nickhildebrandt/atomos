@@ -105,3 +105,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0078](0078-the-first-long-run.md) | A machine on the virtual clock left to itself for 45 minutes, its periods short: how much of its own time passes, does what it renews renew, and does every claim hold after (Q-266)? |
 | [0079](0079-smartd-confined.md) | `smartd` under atomos's drop-in: how exposed is it, and does it still open the disks it is to watch (V5)? |
 | [0080](0080-the-first-backup.md) | A machine's first backup with restic over SFTP: how long from the unit's start to its end, and what it holds meanwhile (V6)? |
+| [0081](0081-a-minimal-gnome.md) | The owner's GNOME 48 list without recommends: what it pulls in, how large the image, how much memory idle and with applications open, and does it run without Xwayland (V8)? |

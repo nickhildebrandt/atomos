@@ -1335,7 +1335,7 @@ who hears it (Q-295):
 | --- | --- |
 | **Date** | 2026-11-02 |
 | **Area** | V6, [backup](planning/backup.md)'s step 1, [the schema](schema/README.md) |
-| **Status** | open — nothing built |
+| **Status** | open — built as recommended: targets once in the project's `backups`, the machine's `backup` naming one, or an SFTP address in a machine's file without a project |
 
 Round 15 decided what a backup is; how a configuration says it is open. A
 machine needs to name where it backs up, how it is let in there, the
@@ -1432,7 +1432,7 @@ retention is the project's, written once.
 | --- | --- |
 | **Date** | 2026-11-03 |
 | **Area** | V6, [the backup](planning/backup.md)'s step 6, [the installer](planning/the-installer.md) |
-| **Status** | open — nothing built |
+| **Status** | open — built as recommended: `atomos-restore-<pool>.service`, started by the operator or the installer, and `atomos-restore-check-<pool>.service`, which the claims start |
 
 Round 15: restic restores files, not the subvolume structure; atomos rebuilds
 the pool's layout from the configuration, and restores into it. A restore
@@ -1452,3 +1452,38 @@ c. **By hand**, with restic, following the docs.
 **My recommendation: a.** The machine has its keys at boot and its pool in
 front of it; the installer's restore is a boot that runs the unit before the
 services, and the same unit restores a running machine from the console.
+
+## Q-301 — Whether a desktop runs without Xwayland
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-11-03 |
+| **Area** | V8, [measurement 0081](measurements/0081-a-minimal-gnome.md) |
+| **Status** | open — nothing built |
+
+Round 15 promises a desktop with no X server, no Xwayland and no X11
+session, X libraries accepted. Measured on Debian 13's GNOME 48, three things
+hold Xwayland in: `gnome-session` depends on `xwayland`; GDM offers a Wayland
+session only where `/usr/bin/Xwayland` exists ("no session desktop files
+installed" without it, though the session's file is there); and the login
+screen's shell starts Xwayland at once -- a user's session starts it only
+when an X client asks -- and is given up as failed where it cannot. Running
+the shell with `--no-x11` keeps it from trying, but the login screen's
+session under GDM did not start the shell as the systemd user unit a drop-in
+reaches. Xwayland costs 4.8 MiB of packages.
+
+a. **Find the way to run every shell `--no-x11`** as the module is built --
+   the login screen's session and the user's -- and keep the promise as
+   written; GDM's check for `/usr/bin/Xwayland` answered by a program of
+   atomos's that says why it will not start, and a claim that no X server
+   runs. If it cannot be done without changing Debian's packages, b.
+b. **Ship Xwayland, and word the promise as it holds**: no X11 session and
+   no X server of its own; Xwayland runs for the login screen, and in a
+   user's session only when an X application asks.
+c. **Another login than GDM**: the session started directly for the one user
+   automatic login names, and no login screen -- which drops logging in.
+
+**My recommendation: a, falling back to b.** The promise is the owner's and
+worth keeping where it costs a drop-in and a stub; whether it holds is a
+claim on the running machine either way, and b is what the module ships if a
+cannot be made to hold.

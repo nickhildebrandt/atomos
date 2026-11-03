@@ -137,7 +137,13 @@ the tests and the documentation move with every package.
 
 - **First a measurement**: the hand-picked GNOME 48 list's closure, installed
   and squashfs size, the UKI against 4 GiB, memory idle and under load, and
-  whether anything pulls `xwayland`.
+  whether anything pulls `xwayland`. **Measured**
+  ([0081](../measurements/0081-a-minimal-gnome.md)): 1,320 MiB installed,
+  449 MiB packed, a UKI of 491 MiB; 1.2 GiB at the login screen, 1.7 GiB
+  with applications open. Xwayland is held in by `gnome-session`, GDM and
+  the login screen's shell ([Q-301](../QUESTIONS.md#q-301--whether-a-desktop-runs-without-xwayland)),
+  and each login's own `/tmp` needs the X11 and ICE socket directories
+  before GDM runs at all.
 - Then the module: Wayland only, GDM with autologin as an option, the
   read-only root's traps solved at build time, Mesa cut to the hardware, the
   home on a pool or acknowledged; printing kept. `gnome-kiosk` looked at for
