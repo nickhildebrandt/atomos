@@ -3161,8 +3161,14 @@ acceptance_tests() {
     # whose level moved, is said.
     local verdicts=""
     if [ ${#asked[@]} -gt 0 ] && have_python "the acceptance tests' times"; then
-        verdicts="$(printf '%s\n' "${asked[@]}" \
-            | python3 -I "$REPO_ROOT/ci/judge-times.py" "$history" "$TIER")"
+        # A judge that could not judge is a failure, not a run with no
+        # verdict: its times would be kept unjudged.
+        if ! verdicts="$(printf '%s\n' "${asked[@]}" \
+            | python3 -I "$REPO_ROOT/ci/judge-times.py" "$history" "$TIER")"; then
+            fail "$what: the tests' times could not be judged"
+            failed=$((failed + 1))
+            verdicts=""
+        fi
     fi
     local line verdict kept words
     for line in "${asked[@]}"; do

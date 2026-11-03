@@ -55,9 +55,16 @@ def read(path):
         with open(path, encoding="utf-8") as history:
             for line in history:
                 fields = line.rstrip("\n").split("\t")
-                if len(fields) == 6:
-                    when, tier, commit, seconds, result, test = fields
-                    out.append((when, tier, commit, float(seconds), result, test))
+                if len(fields) != 6:
+                    continue
+                when, tier, commit, seconds, result, test = fields
+                # A line a run wrote with no time in it says nothing of how
+                # long the test takes: it is passed over, not read as one.
+                try:
+                    taken = float(seconds)
+                except ValueError:
+                    continue
+                out.append((when, tier, commit, taken, result, test))
     except FileNotFoundError:
         pass
     return out
