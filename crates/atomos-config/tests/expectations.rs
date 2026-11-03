@@ -1649,55 +1649,35 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
                 - name: srv
                   mount: /srv
     "}));
+    // A timer active; a unit started where the pool's device is there.
+    let active = |what: &str| {
+        argv(&[
+            "systemctl",
+            "is-active",
+            "--quiet",
+            &format!("atomos-{what}-data.timer"),
+        ])
+    };
+    let runs = |what: &str| {
+        argv(&[
+            "sh",
+            "-c",
+            &format!(
+                "[ -e '/dev/disk/by-label/data' ] && systemctl start 'atomos-{what}-data.service'"
+            ),
+        ])
+    };
     for (id, argv_of) in [
-        (
-            "storage:scrubbed_monthly/data",
-            [
-                "systemctl",
-                "is-active",
-                "--quiet",
-                "atomos-scrub-data.timer",
-            ]
-            .as_slice(),
-        ),
-        (
-            "storage:scrubs/data",
-            ["systemctl", "start", "atomos-scrub-data.service"].as_slice(),
-        ),
-        (
-            "storage:balanced_monthly/data",
-            [
-                "systemctl",
-                "is-active",
-                "--quiet",
-                "atomos-balance-data.timer",
-            ]
-            .as_slice(),
-        ),
-        (
-            "storage:balances/data",
-            ["systemctl", "start", "atomos-balance-data.service"].as_slice(),
-        ),
-        (
-            "storage:errors_watched/data",
-            [
-                "systemctl",
-                "is-active",
-                "--quiet",
-                "atomos-device-errors-data.timer",
-            ]
-            .as_slice(),
-        ),
-        (
-            "storage:device_errors/data",
-            ["systemctl", "start", "atomos-device-errors-data.service"].as_slice(),
-        ),
+        ("storage:scrubbed_monthly/data", active("scrub")),
+        ("storage:scrubs/data", runs("scrub")),
+        ("storage:balanced_monthly/data", active("balance")),
+        ("storage:balances/data", runs("balance")),
+        ("storage:errors_watched/data", active("device-errors")),
+        ("storage:device_errors/data", runs("device-errors")),
     ] {
         assert_eq!(
             inside(&check_of(&expectations, id)),
-            &Check::CommandSucceeds {
-                argv: argv(argv_of)
-            },
+            &Check::CommandSucceeds { argv: argv_of },
             "{id}"
         );
         let claim = expectations.iter().find(|e| e.id == id).expect("claimed");

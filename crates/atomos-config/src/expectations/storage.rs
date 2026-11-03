@@ -27,7 +27,7 @@ const LABELLED: &str = "the label the pool's disks carry, which what is mounted 
 const COUNTED: &str = "the kernel's count of the errors each of the pool's devices met, which \
                        nothing short of a failing device raises";
 
-/// Four claims per pool and seven of its health, plus two per subvolume -- each where it is mounted,
+/// Four claims per pool and nine of its health, plus two per subvolume -- each where it is mounted,
 /// by its own `mount` or by the service that keeps its state on it.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(storage) = &config.storage else {
@@ -39,7 +39,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         let first = mounted.iter().find(|one| std::ptr::eq(one.pool, pool));
         out.extend(pool_claims(pool, first.map(|one| one.path.as_str())));
         if let Some(first) = first {
-            out.extend(health_claims(pool, &first.path));
+            out.extend(health_claims(pool));
+            out.extend(room_claims(pool, &first.path));
         }
     }
     out.extend(mounted.iter().flat_map(subvolume_claims));
@@ -171,29 +172,12 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
 /// counters' timers running, and each run once, under its own confinement, to
 /// its end -- the scrub over the whole pool, the balance over its emptiest
 /// chunks, the check finding every counter nought.
-fn health_claims(pool: &Pool, first: &str) -> Vec<Expectation> {
+fn health_claims(pool: &Pool) -> Vec<Expectation> {
     let name = &pool.name.value;
     let origin = Origin::declared("storage.pools.name", pool.name.defined.line());
-    let unit = |what: &str, suffix: &str| quoted(&format!("atomos-{what}-{name}.{suffix}"));
-    let active = |what: &str| Check::CommandSucceeds {
-        argv: vec![
-            "systemctl".to_owned(),
-            "is-active".to_owned(),
-            "--quiet".to_owned(),
-            format!("atomos-{what}-{name}.timer"),
-        ],
-    };
-    let runs = |what: &str| Check::CommandSucceeds {
-        argv: vec![
-            "systemctl".to_owned(),
-            "start".to_owned(),
-            format!("atomos-{what}-{name}.service"),
-        ],
-    };
-    let stopped = |what: &str| Breaker::Commands {
-        breaks: format!("systemctl stop {}", unit(what, "timer")),
-        mends: started(&unit(what, "timer")),
-    };
+    let active = |what: &str| timer_active(name, what);
+    let runs = |what: &str| service_runs(name, what);
+    let stopped = |what: &str| timer_stopped(name, what);
     vec![
         Expectation {
             breaker: stopped("scrub"),
@@ -213,38 +197,6 @@ fn health_claims(pool: &Pool, first: &str) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: runs("scrub"),
-        },
-        Expectation {
-            // Trim off for the pool, and on again as btrfs turns it on: the
-            // filesystem's own, so every mount of the pool has it or not.
-            breaker: Breaker::Commands {
-                breaks: format!("mount {} -o remount,nodiscard", quoted(first)),
-                mends: format!("mount {} -o remount,discard=async", quoted(first)),
-            },
-            id: format!("storage:trimmed/{name}"),
-            level: Level::Three,
-            origin: origin.clone(),
-            // Every device of the pool that takes a discard -- an SSD, or a
-            // virtual disk that passes it on -- has the pool trimmed:
-            // `discard` among the mount's options, which btrfs sets itself
-            // on such a disk. One that takes none has nothing to trim; and
-            // no device at all is a pool that is not there, as for its
-            // encryption, not one trimmed.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "disks=$(blkid -t LABEL={} -o device) && [ -n \"$disks\" ] || \
-                         {{ echo 'no device carries the pool'; exit 1; }}; for disk in $disks; do \
-                         [ \"$(lsblk -dno DISC-MAX \"$disk\" | tr -d ' ')\" != 0B ] || continue; \
-                         findmnt -no OPTIONS {} | tr , '\\n' | grep -q '^discard' || \
-                         {{ echo \"$disk takes a discard and the pool is not trimmed\"; exit 1; }}; done",
-                        quoted(name),
-                        quoted(first)
-                    ),
-                ],
-            },
         },
         Expectation {
             breaker: stopped("balance"),
@@ -332,4 +284,106 @@ fn visible(mount: &str, field: &str) -> String {
         "findmnt --noheadings --output {field} --mountpoint {} | tail -n 1",
         quoted(mount)
     )
+}
+
+/// A pool's trim and its room: the round 15 test that trim is active, and how
+/// full it is, checked every day and claimed under nine tenths (Q-296).
+fn room_claims(pool: &Pool, first: &str) -> Vec<Expectation> {
+    let name = &pool.name.value;
+    let origin = Origin::declared("storage.pools.name", pool.name.defined.line());
+    let active = |what: &str| timer_active(name, what);
+    let runs = |what: &str| service_runs(name, what);
+    let stopped = |what: &str| timer_stopped(name, what);
+    vec![
+        Expectation {
+            // Trim off for the pool, and on again as btrfs turns it on: the
+            // filesystem's own, so every mount of the pool has it or not.
+            breaker: Breaker::Commands {
+                breaks: format!("mount {} -o remount,nodiscard", quoted(first)),
+                mends: format!("mount {} -o remount,discard=async", quoted(first)),
+            },
+            id: format!("storage:trimmed/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            // Every device of the pool that takes a discard -- an SSD, or a
+            // virtual disk that passes it on -- has the pool trimmed:
+            // `discard` among the mount's options, which btrfs sets itself
+            // on such a disk. One that takes none has nothing to trim; and
+            // no device at all is a pool that is not there, as for its
+            // encryption, not one trimmed.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "disks=$(blkid -t LABEL={} -o device) && [ -n \"$disks\" ] || \
+                         {{ echo 'no device carries the pool'; exit 1; }}; for disk in $disks; do \
+                         [ \"$(lsblk -dno DISC-MAX \"$disk\" | tr -d ' ')\" != 0B ] || continue; \
+                         findmnt -no OPTIONS {} | tr , '\\n' | grep -q '^discard' || \
+                         {{ echo \"$disk takes a discard and the pool is not trimmed\"; exit 1; }}; done",
+                        quoted(name),
+                        quoted(first)
+                    ),
+                ],
+            },
+        },
+        Expectation {
+            breaker: stopped("pool-room"),
+            id: format!("storage:room_watched/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: active("pool-room"),
+        },
+        Expectation {
+            breaker: Breaker::Unbreakable(
+                "how full the pool is, which only writing to it changes: filled to break the \
+                 claim, everything on it would be refused its next write",
+            ),
+            id: format!("storage:room/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            // Under nine tenths of what it can hold, as the check that runs
+            // every day says, run once under its confinement (Q-296).
+            check: runs("pool-room"),
+        },
+    ]
+}
+
+/// A pool's timer of atomos's, `atomos-<what>-<pool>.timer`, active.
+fn timer_active(name: &str, what: &str) -> Check {
+    Check::CommandSucceeds {
+        argv: vec![
+            "systemctl".to_owned(),
+            "is-active".to_owned(),
+            "--quiet".to_owned(),
+            format!("atomos-{what}-{name}.timer"),
+        ],
+    }
+}
+
+/// A pool's service of atomos's started, and run to its end -- where the
+/// pool's device is there at all: without it the start would wait out the
+/// device's ten seconds, at every question of a daemon that asks again until
+/// the machine settles, for an answer that is no then as now.
+fn service_runs(name: &str, what: &str) -> Check {
+    Check::CommandSucceeds {
+        argv: vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "[ -e {} ] && systemctl start {}",
+                quoted(&format!("/dev/disk/by-label/{name}")),
+                quoted(&format!("atomos-{what}-{name}.service"))
+            ),
+        ],
+    }
+}
+
+/// A pool's timer stopped, and started again.
+fn timer_stopped(name: &str, what: &str) -> Breaker {
+    let timer = quoted(&format!("atomos-{what}-{name}.timer"));
+    Breaker::Commands {
+        breaks: format!("systemctl stop {timer}"),
+        mends: started(&timer),
+    }
 }

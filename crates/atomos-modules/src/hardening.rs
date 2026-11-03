@@ -228,6 +228,10 @@ const ALWAYS: &[(&str, &str)] = &[
     // how a stuck machine is reached -- and BPF for root alone, hardened.
     ("dev.tty.ldisc_autoload", "0"),
     ("kernel.kexec_load_disabled", "1"),
+    // A kernel that panics reboots ten seconds after, its message on the
+    // console, rather than staying where it stopped: Debian's stays, and a
+    // machine nobody sits at without a watchdog would stay with it (Q-296).
+    ("kernel.panic", "10"),
     ("kernel.sysrq", "0"),
     ("kernel.unprivileged_bpf_disabled", "1"),
     ("net.core.bpf_jit_harden", "2"),

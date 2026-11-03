@@ -979,6 +979,8 @@ fn reassigned(key: &str, value: &str) -> Breaker {
         "0" | "2" => "1",
         "1" => "0",
         "3" => "2",
+        // A number of seconds, or another count: none of it.
+        number if number.parse::<u32>().is_ok() => "0",
         _ => "core",
     };
     let assigned = |value: &str| format!("sysctl -q -w {}", quoted(&format!("{key}={value}")));

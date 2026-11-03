@@ -119,7 +119,9 @@ journal, a failed unit and a claim, and on a machine nobody sits at nobody
 reads the journal -- [Q-295](../QUESTIONS.md#q-295--who-hears-what-a-machine-says-about-itself)
 recommends one machine of the project collecting every machine's. **And
 four smaller gaps** ([Q-296](../QUESTIONS.md#q-296--what-else-long-unattended-operation-lacks)):
-a pool filling up, warned at 90 %; a kernel that panics, which hangs for good
-where there is no watchdog, rebooted after ten seconds; power lost, through a
+a pool filling up, warned at 90 % -- **built**, `atomos-pool-room-<pool>`
+([`storage`](../modules/storage.md)); a kernel that panics, which hangs for
+good where there is no watchdog, rebooted after ten seconds -- **built**,
+`kernel.panic=10` ([`hardening`](../modules/hardening.md)); power lost, through a
 UPS a configuration names, later; and the journal outliving a full pool,
 [Q-287](../QUESTIONS.md#q-287--how-the-journal-outlives-a-full-pool).

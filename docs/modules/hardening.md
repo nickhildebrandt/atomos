@@ -52,6 +52,7 @@ system's own answer belongs:
 | `kernel.core_pattern`, `fs.suid_dumpable` | `\|/bin/false`, `0` | A program that crashes leaves no copy of its memory behind — not a core file beside it, a file of its own with whatever secret it held (§12d); the kernel says it crashed, in the journal | both |
 | `dev.tty.ldisc_autoload` | `0` | No line discipline loaded because an account asked for one (KSPP) | yes |
 | `kernel.kexec_load_disabled` | `1` | No other kernel started on top of this one (KSPP) | yes |
+| `kernel.panic` | `10` | A kernel that panics reboots ten seconds after, its message on the console; Debian's stays where it stopped, and a machine without a watchdog with it (Q-296) | yes |
 | `kernel.sysrq` | `0` | No magic SysRq keys; a stuck machine is reached through the rescue shell (KSPP) | yes |
 | `kernel.unprivileged_bpf_disabled`, `net.core.bpf_jit_harden` | `1`, `2` | BPF for root alone, for good, and its compiled programs hardened (KSPP) | both |
 | `kernel.perf_event_paranoid` | `3` | No performance counters for an account that is not root — Debian's own value, said | yes |
@@ -223,7 +224,7 @@ Not taken, each with its reason:
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `source_route`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `sysrq`, `bpf/…`, `perf`, `protected/…`, `tiocsti`, `userfaultfd` | L3 | `sysctl -n <key>` on the running machine | The kernel is running with the value, not only a file asking for it. Thirty-two claims, one per key marked claimed above |
+| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `source_route`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `panic/reboots`, `sysrq`, `bpf/…`, `perf`, `protected/…`, `tiocsti`, `userfaultfd` | L3 | `sysctl -n <key>` on the running machine | The kernel is running with the value, not only a file asking for it. Thirty-three claims, one per key marked claimed above |
 | `hardening:redirects/accept/everywhere`, `redirects/send/everywhere`, `redirects/secure/everywhere` | L3 | `sysctl --all --pattern` over every interface's value says no `= 1` | No interface accepts, sends or trusts a redirect — `lo` and the card included, which `all` alone left at `1` |
 | `hardening:ip_forward` | L3 | `sysctl -n net.ipv4.ip_forward` is `1` with a provider network and `0` without | Forwarding follows the role — the negative half is the one that catches a router nobody asked for |
 | `hardening:modules/signed_only` | L2 | `/sys/module/module/parameters/sig_enforce` says `Y` | The kernel enforces module signatures |

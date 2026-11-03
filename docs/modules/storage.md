@@ -78,6 +78,14 @@ configuration's.
 of it below, and the backup's snapshots taken beside them, in a directory of
 atomos's, outside every subvolume.
 
+**And its room, every day** ([Q-296](../QUESTIONS.md#q-296--what-else-long-unattended-operation-lacks)):
+`atomos-pool-room-<pool>` reads what btrfs estimates is free, as the pool's
+profile spends it, against what its devices hold, says how full the pool is,
+and fails at nine tenths, said at the journal's warning level -- a pool fills
+slowly, and refuses every write once it is full. Claimed:
+`storage:room_watched/<pool>`, its timer active, and `storage:room/<pool>`, the
+check run once and under nine tenths.
+
 **The timers.** `atomos-scrub-<pool>.timer` is `OnCalendar=monthly` with
 `RandomizedDelaySec=1d`, so that a fleet built at once does not scrub at once;
 `atomos-balance-<pool>.timer` is on the eighth at three, spread over a day, a
@@ -171,9 +179,11 @@ its calendar, its spread, `Persistent=yes` and its link, and refuse a part
 that is not one line or holds a `%`; an **oracle**,
 `systemd_verifies_a_timer_and_the_oneshot_it_starts`, has
 `systemd-analyze verify` read one with its service. The acceptance test of a
-virtual machine's disk asks all seven of its pool; the gateway's, whose pool
-the installer makes, excuses the scrub and the check failing as each mount
-does, started where a claim asks whether they run.
+virtual machine's disk asks all seven of its pool; on the gateway's, whose pool
+the installer makes, no claim starts one: each asks for the pool's device
+first, and without it fails at once, rather than waiting out the device's ten
+seconds at every question of a daemon that asks again until the machine
+settles.
 
 **Derived claims** — `storage:exists`, `disks`, `integrity`, `encrypted` per
 pool and `storage:mounted`, `subvol` per mount — are described with

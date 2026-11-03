@@ -77,6 +77,7 @@ const ALWAYS: &[(&str, &str, &str)] = &[
     ("core_dumps/setuid", "fs.suid_dumpable", "0"),
     ("ldisc_autoload", "dev.tty.ldisc_autoload", "0"),
     ("kexec", "kernel.kexec_load_disabled", "1"),
+    ("panic/reboots", "kernel.panic", "10"),
     ("sysrq", "kernel.sysrq", "0"),
     ("bpf/unprivileged", "kernel.unprivileged_bpf_disabled", "1"),
     ("bpf/jit", "net.core.bpf_jit_harden", "2"),

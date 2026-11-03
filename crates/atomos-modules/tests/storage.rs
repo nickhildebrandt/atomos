@@ -186,7 +186,19 @@ fn every_pool_is_scrubbed_monthly_and_its_error_counters_checked_daily() {
     ] {
         assert!(balance.contains(line), "{line:?} in:\n{balance}");
     }
+    // How full it is, every day (Q-296): nine tenths, said at the warning
+    // level, and the check failed.
+    let room = text(
+        &image,
+        "/etc/systemd/system/atomos-pool-room-system.service",
+    );
+    assert!(
+        room.contains("filesystem usage -b /var/lib/postgresql"),
+        "{room}"
+    );
+    assert!(room.contains("-ge 90 ]"), "{room}");
     for (timer, calendar) in [
+        ("atomos-pool-room-system.timer", "OnCalendar=daily\n"),
         ("atomos-scrub-system.timer", "OnCalendar=monthly\n"),
         // A week after the scrub, which reads the pool too.
         (

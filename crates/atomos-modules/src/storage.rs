@@ -320,6 +320,7 @@ fn mount_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     for (key, path) in &step.inputs {
         if let Some(pool) = key.strip_prefix(HEALTH) {
             looked_after(build.image, pool, path)?;
+            room_watched(build.image, pool, path)?;
         }
         if let Some(pool) = key.strip_prefix(TOP) {
             top_level(build.image, pool)?;
@@ -448,6 +449,44 @@ fn top_level(image: &mut atomos_modulekit::Rootfs, pool: &str) -> Result<(), Err
             because: format!(
                 "The top level of the pool {pool}, which its backup's snapshots are taken on"
             ),
+        },
+    )
+}
+
+/// How full a pool may get before it is said: nine tenths of what it can
+/// hold (Q-296).
+pub const FULL: u32 = 90;
+
+/// A pool's room watched every day (Q-296): what btrfs estimates is free,
+/// as its profile spends it, against what its devices hold -- and the check
+/// failed, said at the journal's warning level, once nine tenths is used. A
+/// pool fills slowly, and refuses writes when it is full.
+fn room_watched(image: &mut atomos_modulekit::Rootfs, pool: &str, path: &str) -> Result<(), Error> {
+    use systemd::{Capability, Kind, Restart, Service, Timer};
+
+    let name = format!("atomos-pool-room-{pool}");
+    let script = format!(
+        "usage=$({BTRFS} filesystem usage -b {path}) && \
+         size=$(printf '%s\\n' \"$usage\" | awk '/Device size:/ {{ print $3; exit }}') && \
+         free=$(printf '%s\\n' \"$usage\" | awk '/Free \\(estimated\\):/ {{ print $3; exit }}') && \
+         used=$(( (size - free) * 100 / size )) && \
+         if [ \"$used\" -ge {FULL} ]; then echo \"<4>the pool {pool} is $used % full\"; exit 1; fi; \
+         echo \"the pool {pool} is $used % full\""
+    );
+    let mut service = Service::new(&name, format!("Check how full the pool {pool} is"))
+        .running(&["/bin/sh", "-c", &script]);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.capabilities = vec![Capability::Administer, Capability::OverridePermissions];
+    service.mounts = vec![path.to_owned()];
+    systemd::install(image, &service)?;
+    systemd::timer(
+        image,
+        &Timer {
+            service: &name,
+            description: &format!("Check how full the pool {pool} is every day"),
+            calendar: "daily",
+            spread: "1h",
         },
     )
 }

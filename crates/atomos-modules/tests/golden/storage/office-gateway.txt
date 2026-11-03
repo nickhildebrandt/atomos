@@ -111,6 +111,62 @@ Unit=atomos-device-errors-system.service
 
 [Install]
 WantedBy=timers.target
+== /etc/systemd/system/atomos-pool-room-system.service  file, 0644, 0:0
+# Written by atomos: the atomos-pool-room-system service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Check how full the pool system is
+RequiresMountsFor=/var/lib/postgresql
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c "usage=$$(/usr/bin/btrfs filesystem usage -b /var/lib/postgresql) && size=$$(printf \'%%s\\n\' \"$$usage\" | awk \'/Device size:/ { print $$3; exit }\') && free=$$(printf \'%%s\\n\' \"$$usage\" | awk \'/Free \\(estimated\\):/ { print $$3; exit }\') && used=$$(( (size - free) * 100 / size )) && if [ \"$$used\" -ge 90 ]; then echo \"<4>the pool system is $$used %% full\"; exit 1; fi; echo \"the pool system is $$used %% full\""
+Restart=no
+DynamicUser=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN
+AmbientCapabilities=CAP_DAC_OVERRIDE CAP_SYS_ADMIN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-pool-room-system.timer  file, 0644, 0:0
+# Written by atomos: when atomos-pool-room-system runs.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Check how full the pool system is every day
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=yes
+Unit=atomos-pool-room-system.service
+
+[Install]
+WantedBy=timers.target
 == /etc/systemd/system/atomos-scrub-system.service  file, 0644, 0:0
 # Written by atomos: the atomos-scrub-system service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -194,6 +250,7 @@ Options=nodev,nosuid,subvol=/srv
 WantedBy=local-fs.target
 == /etc/systemd/system/timers.target.wants/atomos-balance-system.timer  link to ../atomos-balance-system.timer, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-device-errors-system.timer  link to ../atomos-device-errors-system.timer, 0777, 0:0
+== /etc/systemd/system/timers.target.wants/atomos-pool-room-system.timer  link to ../atomos-pool-room-system.timer, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-scrub-system.timer  link to ../atomos-scrub-system.timer, 0777, 0:0
 == /etc/systemd/system/var-lib-postgresql.mount  file, 0644, 0:0
 # Written by atomos: the mount at /var/lib/postgresql.

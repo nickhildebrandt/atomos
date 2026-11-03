@@ -1309,7 +1309,7 @@ is itself something the collector sees.
 | --- | --- |
 | **Date** | 2026-11-02 |
 | **Area** | V5, [health and long operation](planning/health.md)'s last section |
-| **Status** | open — nothing built |
+| **Status** | open — 1 and 2 built as recommended: a pool's room checked daily, `kernel.panic=10` |
 
 Round 15 asked what else long unattended operation lacks, proposed. Besides
 who hears it (Q-295):
