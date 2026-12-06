@@ -1555,14 +1555,26 @@ impl Answering {
                     // Told apart by name only where the parent's is another.
                     let distinct = command_of(*parent) != item.command;
                     let settled = through || item.since.elapsed() >= FORK_FOLLOWED;
+                    // Whether the one new child can be nobody else's: the
+                    // parent has no start of its own under way -- one that
+                    // went through before had its child written down as the
+                    // parent's, which is kept -- or taking the parent's for
+                    // the caller's would change nothing, both being alike.
+                    let only = settled
+                        && new.len() == 1
+                        && (!starts.contains_key(parent) || self.credentials(*parent) == what);
                     let chosen = match (settled, new.as_slice(), named.as_slice()) {
                         // Before the call is through, only a child that bears
                         // the caller's name, which the parent's cannot.
                         (false, _, [child]) if distinct => Some(Some(*child)),
                         (false, _, _) | (true, [], _) => None,
-                        // Through: the one new child, or of several the one
-                        // with the caller's name -- else nobody can say.
-                        (true, [child], _) => Some(Some(*child)),
+                        // Through: the one new child where it can be nobody
+                        // else's -- not where the parent is starting one too,
+                        // and the caller's `clone` may have failed or its
+                        // child be gone already (provenance R3) -- or of
+                        // several the one with the caller's name; else nobody
+                        // can say.
+                        (true, [child], _) if only => Some(Some(*child)),
                         (true, _, [child]) if distinct => Some(Some(*child)),
                         (true, _, _) => Some(None),
                     };
