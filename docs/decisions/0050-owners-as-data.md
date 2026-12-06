@@ -264,7 +264,14 @@ set-user-ID: exception 4 goes.
   `setfacl` falls back to `chmod` where the mode says the same, and
   `systemd-tmpfiles` leaves the journal's ACL to the boot, which applies
   it on every start. Nothing is dropped quietly: the program is told, as
-  Q-023 has it, and Q-305 decides it so.
+  Q-023 has it, and Q-305 decides it so. And the build is told: each ACL
+  refused that says more than the file's mode -- a named user or group,
+  the mask, any default ACL -- is a notice naming the path and who wanted
+  it, the package whose maintainer script it was where dpkg's
+  `DPKG_MAINTSCRIPT_PACKAGE` says so, else the program. An ACL that says
+  only the mode, as coreutils' `install` and `cp` set on every file they
+  write before `chmod`, loses nothing and is said in the debug log only:
+  a build of `tcpdump` alone would otherwise say one per file.
 - **What a maintainer script never needs is refused** (`EPERM`), as
   Docker's default profile refuses it: mounting, a new namespace,
   `setns`, `bpf`, `perf_event_open`, `userfaultfd`, the keyrings, kernel

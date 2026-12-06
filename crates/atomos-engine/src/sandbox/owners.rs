@@ -1944,8 +1944,41 @@ impl Answering {
             }),
             "setxattr" | "lsetxattr" | "fsetxattr" | "removexattr" | "lremovexattr"
             | "fremovexattr" => Ok(match asked.string(a[1])? {
-                name if name == ATTRIBUTE => Answer::Failed(Errno::PERM),
-                name if ACLS.iter().any(|acl| name == *acl) => Answer::Failed(Errno::OPNOTSUPP),
+                attribute if attribute == ATTRIBUTE => Answer::Failed(Errno::PERM),
+                attribute if ACLS.iter().any(|acl| attribute == *acl) => {
+                    // Never in the image (Q-305), and said each time one would
+                    // have said more than the file's mode: a package that
+                    // wanted that is a package somebody may want to know
+                    // about. coreutils' `install` and `cp` set each file's
+                    // mode as an ACL first, and lose nothing when refused.
+                    let attribute = attribute.to_string_lossy();
+                    let value = if name.contains("set") {
+                        usize::try_from(a[3])
+                            .ok()
+                            .filter(|size| *size <= 4 + 8 * 64)
+                            .and_then(|size| asked.bytes(a[2], size).ok())
+                    } else {
+                        None
+                    };
+                    let nothing_lost =
+                        attribute == ACLS[0] && value.as_deref().is_none_or(only_the_mode);
+                    let path = if name.starts_with('f') {
+                        readlink(&format!("/proc/{tid}/fd/{}", a[0]))
+                    } else {
+                        asked.string(a[0]).map(|path| in_the_tree(tid, &path))
+                    };
+                    let said = acl_refused(
+                        &attribute,
+                        &path.unwrap_or_else(|_| "?".to_owned()),
+                        &by_whom(tid),
+                    );
+                    if nothing_lost {
+                        tracing::debug!("{said}, and it said no more than the mode");
+                    } else {
+                        super::notice(&said);
+                    }
+                    Answer::Failed(Errno::OPNOTSUPP)
+                }
                 _ => Answer::Continue,
             }),
             "listxattr" => asked.list(AT_FDCWD, Some(a[0]), 0, a[1], a[2]),
@@ -3121,6 +3154,83 @@ fn group_of_set_group_id(directory: &str) -> Option<u32> {
     Some(owner_of(directory).map_or(0, |(_, gid)| gid))
 }
 
+/// What is said of an access control list a program was refused: what kind,
+/// on what, and by whom.
+fn acl_refused(attribute: &str, path: &str, by: &str) -> String {
+    let kind = if attribute.ends_with("default") {
+        "a default access control list"
+    } else {
+        "an access control list"
+    };
+    format!(
+        "{by} was refused {kind} on /{path}: none goes into the image, whose filesystem \
+         cannot carry one (Q-305)"
+    )
+}
+
+/// Whether an access control list, as `setxattr` is handed it, says no more
+/// than a file's mode: its owner, group and others, and no named user or
+/// group, nor the mask that comes with them (acl(5); the kernel's
+/// `posix_acl_xattr` layout: a version of 2, then eight bytes an entry, the
+/// tag first). A removal says nothing at all.
+fn only_the_mode(value: &[u8]) -> bool {
+    const USER_OBJ: u16 = 0x01;
+    const GROUP_OBJ: u16 = 0x04;
+    const OTHER: u16 = 0x20;
+    let Some(entries) = value.strip_prefix(&2u32.to_le_bytes()) else {
+        return false;
+    };
+    let (whole, rest) = entries.as_chunks::<8>();
+    rest.is_empty()
+        && whole.iter().all(|entry| {
+            matches!(
+                u16::from_le_bytes([entry[0], entry[1]]),
+                USER_OBJ | GROUP_OBJ | OTHER
+            )
+        })
+}
+
+/// A path a program named, in the tree and without its leading slash: a
+/// relative one from where the program stands.
+fn in_the_tree(tid: u32, path: &OsStr) -> String {
+    let path = path.to_string_lossy();
+    if path.starts_with('/') {
+        return path.trim_start_matches('/').to_owned();
+    }
+    let here = readlink(&format!("/proc/{tid}/cwd")).unwrap_or_default();
+    if here.is_empty() {
+        path.into_owned()
+    } else {
+        format!("{here}/{path}")
+    }
+}
+
+/// Who a program is, as a notice names it: the package whose maintainer
+/// script it is, or runs under -- dpkg says so in the environment it
+/// starts the script with, which every program the script starts inherits
+/// -- or else the program.
+fn by_whom(tid: u32) -> String {
+    let environment = std::fs::read(format!("/proc/{tid}/environ")).unwrap_or_default();
+    let variable = |name: &str| {
+        environment.split(|byte| *byte == 0).find_map(|entry| {
+            entry
+                .strip_prefix(name.as_bytes())?
+                .strip_prefix(b"=")
+                .map(|value| String::from_utf8_lossy(value).into_owned())
+        })
+    };
+    match (
+        variable("DPKG_MAINTSCRIPT_PACKAGE"),
+        variable("DPKG_MAINTSCRIPT_NAME"),
+    ) {
+        (Some(package), Some(script)) => {
+            format!("package {package}, in its {script} ({})", command_of(tid))
+        }
+        (Some(package), None) => format!("package {package} ({})", command_of(tid)),
+        _ => format!("`{}`", command_of(tid)),
+    }
+}
+
 /// The path a descriptor stands for, in the tree, without its leading slash.
 fn readlink(place: &str) -> Result<String, Errno> {
     let target = std::fs::read_link(place).map_err(|_| Errno::NOENT)?;
@@ -3797,6 +3907,54 @@ fn statx_bytes(s: &rustix::fs::Statx) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn an_access_control_list_of_the_mode_alone_is_told_from_one_that_says_more() {
+        let acl = |entries: &[(u16, u16, u32)]| {
+            let mut value = 2u32.to_le_bytes().to_vec();
+            for (tag, permissions, id) in entries {
+                value.extend(tag.to_le_bytes());
+                value.extend(permissions.to_le_bytes());
+                value.extend(id.to_le_bytes());
+            }
+            value
+        };
+        let any = u32::MAX;
+        assert!(super::only_the_mode(&acl(&[
+            (1, 7, any),
+            (4, 5, any),
+            (0x20, 5, any)
+        ])));
+        // The journal's: group 4 named, and the mask that comes with it.
+        assert!(!super::only_the_mode(&acl(&[
+            (1, 7, any),
+            (4, 5, any),
+            (8, 5, 4),
+            (0x10, 5, any),
+            (0x20, 5, any)
+        ])));
+        assert!(!super::only_the_mode(b"\x01\0\0\0"), "another version");
+        assert!(!super::only_the_mode(&[2, 0, 0, 0, 1]), "not whole entries");
+    }
+
+    #[test]
+    fn a_refused_access_control_list_is_said_with_its_path_and_who() {
+        assert_eq!(
+            super::acl_refused(
+                "system.posix_acl_access",
+                "var/log/journal",
+                "package systemd, in its postinst (systemd-tmpfiles)"
+            ),
+            "package systemd, in its postinst (systemd-tmpfiles) was refused an access control \
+             list on /var/log/journal: none goes into the image, whose filesystem cannot carry \
+             one (Q-305)"
+        );
+        assert!(
+            super::acl_refused("system.posix_acl_default", "x", "`setfacl`")
+                .starts_with("`setfacl` was refused a default access control list on /x:")
+        );
+    }
+
     use super::{
         ByPath, CAP_CHOWN, CAP_SETUID, Capabilities, Credentials, FileCapabilities, Grants, Ids,
         KEEP, NEWEST_REVIEWED, SECBIT_KEEP_CAPS, SECBIT_NO_SETUID_FIXUP, SECBIT_NOROOT, SURFACE,

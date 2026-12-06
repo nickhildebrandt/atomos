@@ -42,6 +42,10 @@ fn main() -> ExitCode {
             }
         };
     }
+    // What the sandbox says of its own is logged, from a thread of its own,
+    // so whatever listens has to listen everywhere.
+    #[cfg(feature = "network")]
+    tracing::subscriber::set_global_default(Heard).expect("the only listener");
     run()
 }
 
@@ -491,6 +495,18 @@ my $get = syscall(191, $target, $acl_name, $buffer, 64) == -1 ? $! + 0 : 0;
 open(my $acl_said, ">", "/acl.said") or die "open: $!";
 print $acl_said "$set $get\n";
 close $acl_said;
+# The same, by a program a package's maintainer script runs: dpkg says which
+# in the environment, and the notice names the package.
+{
+    local $ENV{DPKG_MAINTSCRIPT_PACKAGE} = "acl-demo";
+    local $ENV{DPKG_MAINTSCRIPT_NAME} = "postinst";
+    my $script = fork() // die "fork: $!";
+    if ($script == 0) {
+        exec($^X, "-e", 'my ($p, $n, $v) = ("/acl.target", "system.posix_acl_default", "x");'
+            . ' syscall(188, $p, $n, $v, 1, 0); exit 0') or POSIX::_exit(1);
+    }
+    waitpid($script, 0);
+}
 # stat(2) of a file the sandbox answers for -- one owned by 50 -- into a
 # buffer in Perl's own code, which the program cannot write: EFAULT (14),
 # as the kernel answers, and Perl's code is left as it was.
@@ -761,7 +777,77 @@ fn who_the_answers_say(
         let found = said(file);
         (format!("{claim}: {found}"), found == *expected)
     }));
+    claims.push(acls_said());
     claims
+}
+
+/// Each access control list refused that says more than a file's mode is
+/// said, with its path and who wanted it (Q-305): a program, or the package
+/// whose maintainer script ran it.
+#[cfg(feature = "network")]
+fn acls_said() -> (String, bool) {
+    let heard = HEARD.lock().expect("what was heard").clone();
+    let refused: Vec<&String> = heard
+        .iter()
+        .filter(|line| line.contains("access control list"))
+        .collect();
+    // The journal's ACL names group 4: more than the mode, and said.
+    let by_a_program = refused
+        .iter()
+        .any(|line| line.starts_with("`perl` was refused an access control list on /acl.target"));
+    // What coreutils' `install` sets is the mode alone, and is not.
+    let only_what_says_more = !refused.iter().any(|line| line.contains("(install)"));
+    let by_a_package = refused.iter().any(|line| {
+        line.starts_with(
+            "package acl-demo, in its postinst (perl) was refused a default access control \
+             list on /acl.target",
+        )
+    });
+    (
+        format!("each access control list refused is said, with who wanted it: {refused:?}"),
+        by_a_program && by_a_package && only_what_says_more,
+    )
+}
+
+/// Every line logged at `info` or louder, in the order it was: what the
+/// sandbox said of its own among it.
+#[cfg(feature = "network")]
+static HEARD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// A listener for the log that keeps what it says at `info` and louder.
+#[cfg(feature = "network")]
+struct Heard;
+
+#[cfg(feature = "network")]
+impl tracing::Subscriber for Heard {
+    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+        *metadata.level() <= tracing::Level::INFO
+    }
+
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+
+    fn event(&self, event: &tracing::Event<'_>) {
+        use std::fmt::Write as _;
+        let mut message = String::new();
+        event.record(
+            &mut |field: &tracing::field::Field, value: &dyn std::fmt::Debug| {
+                if field.name() == "message" {
+                    let _ = write!(message, "{value:?}");
+                }
+            },
+        );
+        HEARD.lock().expect("what was heard").push(message);
+    }
+
+    fn enter(&self, _: &tracing::span::Id) {}
+
+    fn exit(&self, _: &tracing::span::Id) {}
 }
 
 /// What [`SCRIPT`] writes, what it shows, and what it must say.
