@@ -413,6 +413,24 @@ if ($starter == 0) {
     POSIX::_exit(0);
 }
 1 while waitpid(-1, 0) > 0;
+# The same, by a starter that then works in its own code for two seconds,
+# asking nothing -- to /proc it is not through its call -- before it ends.
+my $busy = fork() // die "fork: $!";
+if ($busy == 0) {
+    POSIX::setuid(51) or die "setuid: $!";
+    my $started = syscall(56, 0x8000 | 17, 0, 0, 0, 0);
+    if ($started == 0) {
+        sleep 3;
+        open(my $said, ">", "/busy.said") or POSIX::_exit(1);
+        print $said POSIX::getuid(), "\n";
+        close $said;
+        POSIX::_exit(0);
+    }
+    my $until = time + 2;
+    1 while time < $until;
+    POSIX::_exit(0);
+}
+1 while waitpid(-1, 0) > 0;
 mkdir "/shared" or die "mkdir: $!";
 chown 0, 45, "/shared" or die "chown: $!";
 chmod 02775, "/shared" or die "chmod: $!";
@@ -650,57 +668,12 @@ fn who_the_answers_say(
         }
         _ => "nothing".to_owned(),
     };
-    let (peer, beside) = (said("/peer.said"), said("/beside.said"));
-    let kept = said("/kept.said");
-    let acl = said("/acl.said");
-    let fault = said("/fault.said");
-    let (edge, lonely, nested) = (
-        said("/edge.said"),
-        said("/lonely.said"),
-        said("/nested.said"),
-    );
     let made = image.entry("/shared/made").map_or_else(
         || format!("nothing ({})", said("/made.said")),
         |entry| format!("{}:{}", entry.owner.uid, entry.owner.gid),
     );
-    vec![
+    let mut claims = vec![
         orphaned,
-        (
-            // 0 and 50: read up to the locked page and answered; 14: EFAULT.
-            format!(
-                "a path that ends just before a page the program cannot read is read, one in \
-                 that page is EFAULT: {edge}"
-            ),
-            edge == "0 50 14",
-        ),
-        (
-            format!("a socket with nobody at the other end is the kernel's answer: {lonely}"),
-            lonely == "0:4294967295:4294967295 0:4294967295:4294967295",
-        ),
-        (
-            format!("clone that makes a user namespace is refused, EPERM: {nested}"),
-            nested == "1",
-        ),
-        (
-            format!(
-                "an answer for a buffer the program cannot write is EFAULT, as the kernel's: \
-                 {fault}"
-            ),
-            fault == "14",
-        ),
-        (
-            // 95: EOPNOTSUPP, set and read, as squashfs, which keeps no ACL.
-            format!(
-                "a POSIX ACL is answered as the image's filesystem, which keeps none, \
-                 answers it: {acl}"
-            ),
-            acl == "95 95",
-        ),
-        (
-            // 1: kept; 16: SECBIT_KEEP_CAPS; 1: EPERM for Linux 6.14's bit.
-            format!("what was set of capabilities is what is read back: {kept}"),
-            kept == "1 16 1",
-        ),
         (
             format!(
                 "a file made without a name in a set-group-ID directory is its group's: {made}"
@@ -709,16 +682,67 @@ fn who_the_answers_say(
             // no unnamed file (Ubuntu 24.04's Linux 6.8), not the sandbox's.
             made == "47:45" || made == "nothing (O_TMPFILE: 95)",
         ),
-        (
-            format!("a socket's other end is who it became: {peer}"),
-            peer == "42:43",
-        ),
-        (
-            format!("a child started beside its starter is who its starter was: {beside}"),
-            beside == "44",
-        ),
-    ]
+    ];
+    claims.extend(ANSWERS.iter().map(|(file, claim, expected)| {
+        let found = said(file);
+        (format!("{claim}: {found}"), found == *expected)
+    }));
+    claims
 }
+
+/// What [`SCRIPT`] writes, what it shows, and what it must say.
+#[cfg(feature = "network")]
+const ANSWERS: &[(&str, &str, &str)] = &[
+    // 0 and 50: read up to the locked page and answered; 14: EFAULT.
+    (
+        "/edge.said",
+        "a path that ends just before a page the program cannot read is read, one in that \
+         page is EFAULT",
+        "0 50 14",
+    ),
+    (
+        "/lonely.said",
+        "a socket with nobody at the other end is the kernel's answer",
+        "0:4294967295:4294967295 0:4294967295:4294967295",
+    ),
+    (
+        "/busy.said",
+        "a child started beside a starter busy in its own code is who the starter was",
+        "51",
+    ),
+    (
+        "/nested.said",
+        "clone that makes a user namespace is refused, EPERM",
+        "1",
+    ),
+    (
+        "/fault.said",
+        "an answer for a buffer the program cannot write is EFAULT, as the kernel's",
+        "14",
+    ),
+    // 95: EOPNOTSUPP, set and read, as squashfs, which keeps no ACL.
+    (
+        "/acl.said",
+        "a POSIX ACL is answered as the image's filesystem, which keeps none, answers it",
+        "95 95",
+    ),
+    // 1: kept; 16: SECBIT_KEEP_CAPS; 1: EPERM for Linux 6.14's bit.
+    (
+        "/kept.said",
+        "what was set of capabilities is what is read back",
+        "1 16 1",
+    ),
+    (
+        "/peer.said",
+        "a socket's other end is who it became",
+        "42:43",
+    ),
+    (
+        "/beside.said",
+        "a child started beside its starter is who its starter was",
+        "44",
+    ),
+];
 
 /// The owners Debian's own packages give what they install, held to what
 /// Debian says rather than to what an earlier build happened to make.

@@ -1490,7 +1490,15 @@ impl Answering {
     /// thread let go on its call reads as running until it is through -- and
     /// for a second at most.
     fn settle_forks(&mut self) {
-        for mut item in std::mem::take(&mut self.forking) {
+        let pending = std::mem::take(&mut self.forking);
+        // Starts of one process at once -- its threads forking side by side --
+        // whose children cannot be told apart: each is found only once there
+        // are as many new children as starts.
+        let mut starts: HashMap<u32, usize> = HashMap::new();
+        for item in &pending {
+            *starts.entry(item.process).or_default() += 1;
+        }
+        for mut item in pending {
             let what = item.what.clone();
             // Ended -- gone, or a zombie, whose children the kernel gave the
             // namespace's init as it exited -- or through its call.
@@ -1506,23 +1514,47 @@ impl Answering {
             match &item.beside {
                 None => {
                     self.hand_down(item.process, &what);
-                    item.found |= children(item.process)
+                    let new = children(item.process)
                         .iter()
-                        .any(|child| !item.before.contains(child));
+                        .filter(|child| !item.before.contains(child))
+                        .count();
+                    item.found |= new >= starts.get(&item.process).copied().unwrap_or(1);
                 }
-                // Beside the caller, among its parent's children: only once
-                // the call is through, when the child is there, and only if
-                // exactly one is new -- a parent that started another at the
-                // same moment leaves which is the caller's unknowable.
-                Some((parent, known)) if through => {
-                    let new: Vec<u32> = children(*parent)
+                // Beside the caller, among its parent's children: the new one,
+                // written down as soon as it is there, on every pass, since a
+                // caller busy in its own code after the call is not "through"
+                // to /proc. Where the parent started another at the same
+                // moment, the one bearing the caller's name -- as a child
+                // `clone` started does until it runs another program -- and
+                // where that does not settle it, which is the caller's cannot
+                // be known.
+                // Found already: a later child of the parent is not this one.
+                Some(_) if item.found => {}
+                Some((parent, known)) => {
+                    let mut new: Vec<u32> = children(*parent)
                         .into_iter()
-                        .filter(|child| !known.contains(child) && !self.who.contains_key(child))
+                        .filter(|child| !known.contains(child))
                         .collect();
+                    if new.len() > 1 {
+                        new.retain(|child| command_of(*child) == item.command);
+                    }
                     match new.as_slice() {
-                        [] => {}
+                        [] if children(*parent).iter().all(|child| known.contains(child)) => {}
+                        [] => {
+                            self.report.broken.get_or_insert_with(|| {
+                                format!(
+                                    "{} (process {}) started a child beside itself while its \
+                                     parent started another, so which is its cannot be known \
+                                     (provenance R3): the run is invalid",
+                                    item.command, item.process
+                                )
+                            });
+                        }
                         [child] => {
-                            self.who.insert(*child, (started_of(*child), what.clone()));
+                            item.found = true;
+                            if !self.who.contains_key(child) {
+                                self.who.insert(*child, (started_of(*child), what.clone()));
+                            }
                         }
                         _ => {
                             self.report.broken.get_or_insert_with(|| {
@@ -1536,7 +1568,6 @@ impl Answering {
                         }
                     }
                 }
-                Some(_) => {}
             }
             // Ended not by `exit_group` but at a signal the kernel sent
             // (`SIGSEGV`), which the filter does not see, before the child it
@@ -1585,8 +1616,7 @@ impl Answering {
                 },
                 found: false,
                 what,
-                command: std::fs::read_to_string(format!("/proc/{tid}/comm"))
-                    .map_or_default(|name| name.trim_end().to_owned()),
+                command: command_of(tid),
                 call,
                 since: std::time::Instant::now(),
                 beside,
@@ -2870,6 +2900,12 @@ fn process_ended(pid: u32) -> bool {
     })
 }
 
+/// A process's name (`comm`), empty where it is gone.
+fn command_of(pid: u32) -> String {
+    std::fs::read_to_string(format!("/proc/{pid}/comm"))
+        .map_or_default(|name| name.trim_end().to_owned())
+}
+
 /// The starttime in what `/proc/<pid>/stat` says: after the command name,
 /// which can hold anything but ends at the last closing parenthesis, the
 /// twentieth field from there.
@@ -3089,9 +3125,10 @@ impl Asked<'_> {
     /// Reads the asker's memory at `address` into `buffer`, as the kernel's
     /// `copy_from_user` would: through `process_vm_readv`, which keeps to
     /// the pages' protection where `/proc/<pid>/mem` reads past it (Q-304).
-    /// Each page is a piece of its own, and the call never splits a piece,
-    /// so it stops at the first page the program cannot read with every
-    /// page before it read: how many bytes that is comes back.
+    /// It stops at the first page the program cannot read, with everything
+    /// before it read: how many bytes that is comes back. Each page is asked
+    /// as a piece of its own, which makes that stop a page's edge on every
+    /// kernel, whether it splits a piece or not.
     ///
     /// The process id could have been another process's by the time it was
     /// read: asked afterwards, the request is still the asker's, and so was
@@ -3179,7 +3216,8 @@ impl Asked<'_> {
     /// Writes an answer into the asker's memory, as the kernel's
     /// `copy_to_user` would: through `process_vm_writev`, which keeps to the
     /// pages' protection and answers `EFAULT` for a buffer the program
-    /// cannot write. One piece, which the call writes whole or not at all.
+    /// cannot write. A write cut short at such a page is `EFAULT` too, as
+    /// `copy_to_user`'s is, whatever it wrote before the page.
     ///
     /// The request is asked first whether it is still the asker's, since a
     /// write cannot be taken back. The asker waits in its call until it is
