@@ -301,6 +301,20 @@ fn install_of(
     Ok(image)
 }
 
+/// An error and everything it says caused it: a claim that failed says why
+/// down to what the programs printed, not only which step it was.
+#[cfg(feature = "network")]
+fn why(error: &dyn std::error::Error) -> String {
+    let mut said = error.to_string();
+    let mut cause = error.source();
+    while let Some(next) = cause {
+        said.push_str(": ");
+        said.push_str(&next.to_string());
+        cause = next.source();
+    }
+    said
+}
+
 /// The same request again, on the same tree, on the same day.
 ///
 /// §13 says packages are the exception to byte identity *because a mirror
@@ -345,7 +359,7 @@ fn what_scripts_decide(
                 found.is_none(),
             ));
         }
-        Err(error) => claims.push((format!("installing dbus: {error}"), false)),
+        Err(error) => claims.push((format!("installing dbus: {}", why(&error)), false)),
     }
 
     // A package that enables a *user* unit. §12a says whether a shipped unit
@@ -360,9 +374,119 @@ fn what_scripts_decide(
             tree.entry("/etc/systemd/user/sockets.target.wants/pipewire.socket")
                 .is_some(),
         )),
-        Err(error) => claims.push((format!("installing pipewire: {error}"), false)),
+        Err(error) => claims.push((format!("installing pipewire: {}", why(&error)), false)),
     }
     claims
+}
+
+/// The owners Debian's own packages give what they install, held to what
+/// Debian says rather than to what an earlier build happened to make.
+///
+/// The sandbox keeps owners as data and answers a program's questions about
+/// them (decision 0045): what is checked here is that the answers add up to
+/// the system the packages describe. Each is a different way a package sets
+/// an owner, and each was the same in images built when the kernel kept
+/// owners itself:
+///
+/// - `dbus`'s script gives its launch helper to the group it made and sets
+///   it set-user-ID afterwards (`dpkg-statoverride`): `root:messagebus 4754`;
+/// - `chrony`'s script makes `_chrony` and gives it the key file to read:
+///   `root:_chrony 0640`;
+/// - `man-db`'s script hands its cache to `man`, and `mandb` writes it as
+///   `man`: every directory in it is `man:man`;
+/// - `fping`'s script gives its program `cap_net_raw` with `setcap`, and
+///   makes it set-user-ID only where that fails: the image holds the
+///   capability in the form a machine's own root is given it (revision 2,
+///   no namespace's root in it), and the program is not set-user-ID.
+#[cfg(feature = "network")]
+fn what_owners_debian_gives(
+    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    sandbox: &dyn atomos_modulekit::Sandbox,
+) -> Vec<(String, bool)> {
+    let tree = match install_of(entries, sandbox, &["dbus", "chrony", "man-db", "fping"]) {
+        Ok(tree) => tree,
+        Err(error) => {
+            return vec![(
+                format!("installing dbus, chrony, man-db and fping: {}", why(&error)),
+                false,
+            )];
+        }
+    };
+    // An id by its name, from the image's own account files.
+    let id = |file: &str, name: &str| -> Option<u32> {
+        String::from_utf8_lossy(tree.read(file)?)
+            .lines()
+            .find_map(|line| {
+                let mut fields = line.split(':');
+                (fields.next() == Some(name))
+                    .then(|| fields.nth(1)?.parse().ok())
+                    .flatten()
+            })
+    };
+    let is = |path: &str, user: Option<u32>, group: Option<u32>, mode: u32| {
+        tree.entry(path).is_some_and(|entry| {
+            Some(entry.owner.uid) == user && Some(entry.owner.gid) == group && entry.mode == mode
+        })
+    };
+    let root = Some(0);
+    let man = (id("/etc/passwd", "man"), id("/etc/group", "man"));
+    let cache: Vec<_> = tree
+        .entries()
+        .iter()
+        .filter(|(path, entry)| {
+            (path.as_str() == "var/cache/man" || path.starts_with("var/cache/man/"))
+                && matches!(entry.content, atomos_modulekit::rootfs::Content::Directory)
+        })
+        .collect();
+    vec![
+        (
+            "dbus's launch helper is root:messagebus and set-user-ID (4754), as its script \
+             leaves it"
+                .to_owned(),
+            is(
+                "/usr/lib/dbus-1.0/dbus-daemon-launch-helper",
+                root,
+                id("/etc/group", "messagebus"),
+                0o4754,
+            ),
+        ),
+        (
+            "chrony's key file is root:_chrony 0640, for the account its script made".to_owned(),
+            is(
+                "/etc/chrony/chrony.keys",
+                root,
+                id("/etc/group", "_chrony"),
+                0o640,
+            ),
+        ),
+        (
+            // VFS_CAP_REVISION_2 with the effective flag, CAP_NET_RAW (13)
+            // permitted, nothing inheritable: what `setcap cap_net_raw+ep`
+            // writes for a machine's own root.
+            "fping holds cap_net_raw for the machine's root, and is not set-user-ID".to_owned(),
+            tree.entry("/usr/bin/fping").is_some_and(|entry| {
+                entry.mode == 0o755
+                    && entry.owner == atomos_modulekit::rootfs::Owner::ROOT
+                    && entry.xattrs.get("security.capability").map(Vec::as_slice)
+                        == Some(
+                            &[
+                                1, 0, 0, 2, 0, 0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                            ][..],
+                        )
+            }),
+        ),
+        (
+            format!(
+                "every directory of man-db's cache is man:man, written as man ({} of them)",
+                cache.len()
+            ),
+            man.0.is_some()
+                && cache.len() > 1
+                && cache
+                    .iter()
+                    .all(|(_, entry)| (Some(entry.owner.uid), Some(entry.owner.gid)) == man),
+        ),
+    ]
 }
 
 /// The real base image, because the question is whether apt is content with a
@@ -387,7 +511,12 @@ fn built_on_node(
         .and_then(|version| runtimes::pin("node", &version, &fetch, std::time::SystemTime::now()))
     {
         Ok(pin) => pin,
-        Err(error) => return vec![(format!("Node's newest release is pinned: {error}"), false)],
+        Err(error) => {
+            return vec![(
+                format!("Node's newest release is pinned: {}", why(&error)),
+                false,
+            )];
+        }
     };
     let source = work.join("project");
     let written = std::fs::create_dir_all(source.join("web")).and_then(|()| {
@@ -398,7 +527,10 @@ fn built_on_node(
         )
     });
     if let Err(error) = written {
-        return vec![(format!("the app's source is written: {error}"), false)];
+        return vec![(
+            format!("the app's source is written: {}", why(&error)),
+            false,
+        )];
     }
     let mut image = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
     let cache = atomos_engine::store::Cache::none();
@@ -471,7 +603,12 @@ fn built_with_rust(
         .and_then(|version| runtimes::pin("rust", &version, &fetch, std::time::SystemTime::now()))
     {
         Ok(pin) => pin,
-        Err(error) => return vec![(format!("Rust's newest stable is pinned: {error}"), false)],
+        Err(error) => {
+            return vec![(
+                format!("Rust's newest stable is pinned: {}", why(&error)),
+                false,
+            )];
+        }
     };
     let source = work.join("rusty");
     let written = std::fs::create_dir_all(source.join("hello/src"))
@@ -488,7 +625,10 @@ fn built_with_rust(
             )
         });
     if let Err(error) = written {
-        return vec![(format!("the app's source is written: {error}"), false)];
+        return vec![(
+            format!("the app's source is written: {}", why(&error)),
+            false,
+        )];
     }
     let mut image = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
     let cache = atomos_engine::store::Cache::none();
@@ -678,13 +818,21 @@ fn through_the_cache(
                         difference.is_none(),
                     )
                 }
-                Err(error) => (format!("installing without the cache: {error}"), false),
+                Err(error) => (
+                    format!("installing without the cache: {}", why(&error)),
+                    false,
+                ),
             },
         ],
         (first, second) => [first, second]
             .into_iter()
             .filter_map(Result::err)
-            .map(|error| (format!("installing through the cache: {error}"), false))
+            .map(|error| {
+                (
+                    format!("installing through the cache: {}", why(&error)),
+                    false,
+                )
+            })
             .collect(),
     };
     let _ = std::fs::remove_dir_all(&packages);
@@ -775,13 +923,6 @@ fn privileged_lost(
 
 #[cfg(feature = "network")]
 fn run() -> ExitCode {
-    if std::fs::read_to_string("/etc/subuid").is_err() {
-        // The shape the pipeline reports as a named skip, rather than a result
-        // line that counts as a run of nothing.
-        println!("skipped: /etc/subuid cannot be read, so no ids can be mapped");
-        return ExitCode::SUCCESS;
-    }
-
     let work = std::env::temp_dir().join(format!("atomos-apt-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&work);
     let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
@@ -828,7 +969,7 @@ fn run() -> ExitCode {
         Ok(tree) => tree,
         Err(error) => {
             let _ = std::fs::remove_dir_all(&work);
-            println!("FAILED: {error}");
+            println!("FAILED: {}", why(&error));
             return ExitCode::FAILURE;
         }
     };
@@ -838,11 +979,12 @@ fn run() -> ExitCode {
     let for_cache = base_entries.clone();
     let for_node = base_entries.clone();
     let for_rust = base_entries.clone();
+    let for_owners = base_entries.clone();
     let again = match install_again(base_entries, &given) {
         Ok(tree) => tree,
         Err(error) => {
             let _ = std::fs::remove_dir_all(&work);
-            println!("FAILED: the same request a second time: {error}");
+            println!("FAILED: the same request a second time: {}", why(&error));
             return ExitCode::FAILURE;
         }
     };
@@ -866,6 +1008,9 @@ fn run() -> ExitCode {
     }
 
     for (claim, ok) in what_scripts_decide(for_identity, for_user_units, &given) {
+        check(&claim, ok);
+    }
+    for (claim, ok) in what_owners_debian_gives(for_owners, &given) {
         check(&claim, ok);
     }
 

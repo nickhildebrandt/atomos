@@ -171,7 +171,7 @@ part of the grant and are checkable:
 
 | | |
 | --- | --- |
-| **Where** | Inside the build sandbox (§15.4), never in the builder's own process |
+| **Where** | Inside the build sandbox (§14, "The build sandbox"), never in the builder's own process |
 | **Which binary** | The one in the image being built. Never the host's, and never from a `PATH` |
 | **Network** | None. The build fetches from the configured mirror for them — the indexes it verified, and each package held to the hash they name — before they run |
 | **Environment** | Fixed by the module: non-interactive, no recommends, no prompts |
@@ -2345,14 +2345,34 @@ of the same configuration at once are not a case this has to serve.
 
 ### The build sandbox
 
-Namespaces are entered from inside the binary. The one thing that cannot be is
-mapping a *range* of subordinate uids, because that needs `CAP_SETUID` in the
-parent namespace and Linux only hands that out through a setuid binary.
+Namespaces are entered from inside the binary, and the sandbox maps exactly
+**one id** into its user namespace: the person building, as root. That needs
+no helper and no privilege, and works where `no_new_privs` is set -- in an
+agent's session, in a CI container with `no-new-privileges`, on a machine
+without `/etc/subuid`. Every other owner a package gives a file is kept as
+data, on the file itself, and the programs' own process answers the system
+calls that change or read an owner, or switch ids, as the kernel would have
+([decision 0045](docs/decisions/0045-owners-as-data.md), Q-302).
+`unshare(2)` is called directly; the shell-out to the `unshare` *command* that
+the design originally specified is gone with the rest.
 
-So the sandbox invokes **`newuidmap` and `newgidmap`, and nothing else**, under
-the fourth granted exception in §15. `unshare(2)` itself is called directly; the
-shell-out to the `unshare` *command* that the design originally specified is
-gone with the rest.
+**A build composes; it runs nothing.** What runs in the sandbox is what
+installing a package runs -- its maintainer scripts -- and what a step that
+builds from source runs to compile. No service is started in a build, and no
+container: a container image is fetched and checked by atomos itself, outside
+the sandbox, and runs on the finished machine (in k3s) or when a test boots
+the image, never while it is built. So nothing in a build needs a sandbox of
+its own inside this one -- Podman, bwrap, `unshare`, a second seccomp
+listener -- and none is offered: the kernel takes one listener at a time,
+and what the sandbox answers for owners is its own namespace's. A step that
+would need one is designed another way.
+
+The sandbox relies only on what Linux documents and keeps stable -- seccomp's
+user notification, pidfds, `openat2`, `statx`, the procfs files proc(5)
+describes -- and never on an error code or a behaviour no manual promises: the
+kernel changes those between releases, and a sandbox that depended on one
+would break with an update nobody here made. A call newer than the kernel the
+filter was reviewed against is refused (decision 0045).
 
 **Enforcement:** the `contract` stage fails on `async fn`, `.await`, or an async
 runtime dependency outside `atomos-oci` — `zbus` and its executor among them —
@@ -2462,23 +2482,12 @@ still finds it; the eighth place is one withdrawn:
    carries it — Debian's `busybox-static`, fetched and verified like any
    package (Q-094) — and the command line that opens it is part of the signed
    UKI.
-4. **The build sandbox may invoke `newuidmap` and `newgidmap`**, and nothing
-   else, and only while setting the sandbox up (§3, §14).
-
-   Assigning more than a single uid inside a build's user namespace requires
-   `CAP_SETUID` in the parent namespace, and on Linux that right can only be
-   exercised through a setuid binary. Reimplementing the syscall in Rust does
-   not avoid it: the kernel checks the calling process's capability whatever
-   language made the call.
-
-   The exception is granted because it serves the goal it appears to threaten —
-   building unprivileged. The alternatives are building as root or shipping our
-   own setuid binary, and both are worse against §12 than depending on two
-   distribution-maintained helpers that Podman, rootless Docker and Buildah all
-   already depend on. This is the well-worn path, not a shortcut.
-
-   It does not widen. Two binaries, sandbox setup only, and a build that cannot
-   find them fails with an error naming both.
+4. **Withdrawn** ([decision 0045](docs/decisions/0045-owners-as-data.md),
+   Q-302, 2026-12-06). The build sandbox invoked
+   `newuidmap` and `newgidmap` to map a range of ids into its namespace. It
+   maps one id now -- the person building, as root -- and keeps every other
+   owner as data; nothing set-user-ID is started, and `no_new_privs` changes
+   nothing. The number stays, so that the exceptions after it keep theirs.
 
 5. **The package module may invoke `apt` and `dpkg`** — and what they run,
    which is the maintainer scripts the packages carry — under the four

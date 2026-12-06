@@ -740,6 +740,7 @@ fn commands(packages: &[String]) -> Vec<Vec<String>> {
         APT_GET.to_owned(),
         "autoclean".to_owned(),
         "--quiet".to_owned(),
+        AS_ROOT.to_owned(),
     ];
     vec![installing_with(packages, &[]), tidy]
 }
@@ -753,6 +754,13 @@ fn asking(packages: &[String]) -> Vec<String> {
     // output otherwise, which here is the answer.
     installing_with(packages, &["--print-uris", "--quiet=2"])
 }
+
+/// apt stays root rather than dropping to its `_apt` account to fetch: the
+/// build fetches for it (§15.5), so the account would guard a download that
+/// never happens -- and the sandbox has no ids but root to become (owners.rs).
+/// An argument rather than a line of [`APT_SETTINGS`]: the machine's apt is
+/// none of the build's business.
+const AS_ROOT: &str = "--option=APT::Sandbox::User=root";
 
 /// `apt-get install` with this project's arguments, and `more` before the
 /// packages.
@@ -773,6 +781,7 @@ fn installing_with(packages: &[String], more: &[&str]) -> Vec<String> {
         // it. dpkg does this anyway when nobody can be asked; saying it is the
         // difference between a decision and a default nobody wrote down.
         "--option=Dpkg::Options::=--force-confold",
+        AS_ROOT,
     ]
     .iter()
     .chain(more)

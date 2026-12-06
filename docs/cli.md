@@ -634,9 +634,62 @@ release is configurable from ([§12c](../CONTRIBUTING.md), [decision
 recorded in the manifest, because a tag can be moved under a build and a digest
 cannot: it is what says, later, which image this one was built on.
 
-**What it needs, the first time it installs packages:** a user namespace and a
-range in `/etc/subuid`, which is what the [sandbox](build/sandbox.md) runs in.
-A machine without one is told so by name.
+**What it needs, the first time it installs packages:** a user namespace, and
+a kernel that hands a program's system calls over to be answered (Linux 5.6),
+which is what the [sandbox](build/sandbox.md) runs in. A machine without them
+is told so by name.
+
+**Ubuntu.** Ubuntu, from 24.04 on, lets an
+unconfined program make a user namespace but takes every capability in it
+away, unless the program's own AppArmor profile allows it with `userns`
+(`kernel.apparmor_restrict_unprivileged_userns = 1`). atomos ships that
+profile, [`packaging/apparmor/atomos`](../packaging/apparmor/atomos): it allows
+the user namespace and nothing else, and it covers atomos where a system-wide
+install puts it, `/usr/local/bin/atomos` or `/usr/bin/atomos`. Installed once,
+as root:
+
+```sh
+install -m 0644 packaging/apparmor/atomos /etc/apparmor.d/atomos
+apparmor_parser -r /etc/apparmor.d/atomos
+```
+
+It is the way Ubuntu supports, and the one its own packages take for programs
+with a sandbox of their own. A copy of atomos that anybody can write, under a
+home directory, is deliberately not covered: a profile that let any program of
+that name make user namespaces would undo the restriction for every user of
+the machine. Turning the restriction off for the whole machine
+(`sysctl kernel.apparmor_restrict_unprivileged_userns=0`) also works, and is
+not recommended for the same reason. A build on such a machine without the
+profile is refused before anything starts, and the refusal says this.
+
+**Other machines.** Debian (12 on), Ubuntu (22.04 on), Fedora, RHEL and its
+rebuilds (9 on) and Arch let every user make a user namespace as they come,
+and have the kernel the sandbox needs (Linux 5.6 or newer): nothing to do.
+RHEL 8's kernel (4.18) is too old, and a build there is refused by name.
+atomos builds on x86-64 machines; ARM is out of scope, as a build machine and
+as a target.
+SELinux's default policy lets an unconfined user make one, which is also why
+rootless Podman works there. What can stand in the way, and is said by name
+before a build starts, with the setting that does it:
+
+| What | Where | Said as |
+| --- | --- | --- |
+| `kernel.unprivileged_userns_clone = 0`, `user.max_user_namespaces = 0` | hardened kernels, some distributions' defaults | the setting, which is a `sysctl` |
+| AppArmor's restriction | Ubuntu 24.04 on | the profile above |
+| `kernel.yama.ptrace_scope = 3` | hardened machines | no process may read another's memory, which the sandbox does to read what a program asks; 1 and 2 are fine |
+| SELinux's `deny_ptrace` | where a site turns it on | the same, and `setsebool -P deny_ptrace off` |
+
+What can only be seen when it happens is named where a namespace is refused:
+a container whose seccomp profile refuses user namespaces (Docker's default
+one does, Podman's does not), an SELinux policy that refuses one to the
+program's domain (the audit log says so), an AppArmor profile atomos runs
+under that does not allow `userns`, and a sandbox around the build that
+already answers its programs' system calls (the kernel takes one at a time).
+Tested on Debian 13 (Linux 6.12), Ubuntu 24.04 with the restriction on
+(6.8, with the profile; refused with the way out without it) and Fedora 43
+with SELinux enforcing (6.17): the sandbox's tests and the networked package
+test pass on each, with no AppArmor or SELinux denial. RHEL 9 and Arch are what
+their documentation and their kernels say.
 
 **Where `atomos-init` comes from**, and `atomos-testd`, `atomos-keyring` and
 `atomos-dyndns` with it. They are this project's own programs, so they cannot

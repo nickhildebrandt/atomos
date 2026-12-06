@@ -81,15 +81,16 @@ on a filesystem that keeps extended attributes in the `user.` namespace — the
 one the build cache is on. A machine where it cannot be mounted says so at the
 first package step, naming both.
 
-## Two processes, because one cannot map itself
+## Two processes, and one id
 
-Being `root` inside a user namespace is free. Having **more than one id** in
-there is not: mapping a range needs `CAP_SETUID` in the parent namespace, and
-on Linux that right is only exercised through a setuid binary — `newuidmap` and
-`newgidmap`, which §15.4 grants and which rootless Podman, Docker and Buildah
-all depend on for the same reason.
+Being `root` inside a user namespace is free, and that is all the sandbox is
+given: **one id**, the person building, as root. Mapping a range of ids would
+need `CAP_SETUID` in the parent namespace, which only the set-user-ID
+`newuidmap` and `newgidmap` have -- and `no_new_privs`, which an agent's
+session and many CI containers set, takes it from them. Every other owner is
+kept as data instead ([below](#owners-kept-as-data), decision 0045).
 
-Those two map somebody *else's* process, so there have to be two:
+The build maps the sandbox's process from outside, so there are two:
 
 ```
   the build                          the sandbox
@@ -98,7 +99,7 @@ Those two map somebody *else's* process, so there have to be two:
   changed since the last run
   start the sandbox  ───────────▶    unshare(user, mount, uts, pid, ipc, net)
   wait                    ◀───────   "I am in a namespace of my own"
-  newuidmap, newgidmap
+  map one id: ours, as root
   "you are root now" ────────────▶   start the first process of the
                                      PID namespace, which:
                                        takes ownership of what was written
@@ -128,8 +129,83 @@ and the next — so a command with an argument that *is* `;;` is refused, naming
 its program, before the tree is written out, rather than split in two inside.
 
 The person building is `root` inside, which is what lets the build read the
-result back afterwards: every file the image says is root's belongs to them on
-the host. Everything else lands in the range `/etc/subuid` set aside.
+result back afterwards: every file in the tree belongs to them on the host.
+
+## Owners kept as data
+
+A package gives files to `man`, `postgres`, `_apt`; a namespace with one id
+has nobody to give them to. So the owner is written down instead: in the
+extended attribute `user.atomos.owner` (`uid:gid`, absent for root) on the
+file itself, which moves with a rename, is shared by hard links and dies with
+the inode -- and, for a link, a pipe, a socket or a device node, which cannot
+carry a user attribute, in a table by path kept beside the tree.
+
+The programs see owners, not the record. Their process loads a seccomp filter
+that hands every call touching an owner or an identity to a thread of its own,
+which answers as the kernel would have:
+
+- `chown` and its relatives, with the kernel's permission rules, clearing
+  set-user-ID and capabilities as `chown(2)` does;
+- the `stat` family, from the record;
+- the attribute calls, which never show the record;
+- `setuid` and its relatives, `setgroups`, `capset`, `capget`, the `prctl`
+  options that change capabilities and securebits, and the `get*id` calls,
+  followed per thread as capabilities(7) says the kernel follows them, all
+  five capability sets included -- and `execve` of a set-ID program or one
+  with file capabilities;
+- what a process that is somebody else makes (`open` with `O_CREAT`, through
+  a link that leads nowhere yet too, `mkdir`, `mknod`, `symlink`), which is
+  theirs; and `rename`, `link` and `unlink`, which the record follows;
+- `fork`, `clone` and the calls that send signals, so a child is who its
+  parent was when it started, even once the parent is killed.
+
+A path is looked up as the asking program would look it up -- from its root,
+its working directory and its descriptors, `/proc/self` being its own. What
+the filter cannot see is refused as a kernel without it would refuse:
+`io_uring`, and programs of another architecture. Reading the tree back, the
+record is the owner, and the attribute goes nowhere near the image.
+
+### A newer kernel's calls
+
+The filter knows the calls of the kernel it was reviewed against (Linux 6.12:
+the newest is `mseal`, numbered 462 on x86-64). Every call numbered after it
+is refused as a kernel without it would refuse it (`ENOSYS`), which every
+program has to fall back from, since it may run on an older kernel -- the
+same rule as Docker's default profile. A newer kernel's call that reads or
+writes owners or attributes therefore cannot pass unseen: Linux 6.13's
+`getxattrat`, `setxattrat`, `listxattrat` and `removexattrat` are four, and
+a program that tries them falls back to the calls that are answered.
+
+Reviewing a newer kernel is a short list: its new calls, each either watched
+(added to the filter's lists and answered) or left refused, and
+`NEWEST_REVIEWED` in `owners.rs` moved past them. A name the machine's
+libseccomp cannot number refuses the build rather than leaving a call
+unwatched, and a unit test holds every watched call below the line.
+
+A newer kernel's flag on a call already watched is a new call as much as a
+new number is, so it is refused the same way: a flag the reviewed kernel
+does not have is answered `EINVAL`, as that kernel would answer it
+(Linux 6.14's `AT_EXECVE_CHECK` on `execveat` is the first). Reviewing a
+kernel includes its new flags on the watched calls.
+
+### What holds it to the truth
+
+The emulation is checked against what Debian says, not against what an
+earlier build happened to make. The networked apt test installs packages that
+each set an owner a different way and checks the result: `dbus`'s launch
+helper is `root:messagebus 4754` (a script's `dpkg-statoverride`, set-user-ID
+after the owner), `chrony`'s key file is `root:_chrony 0640` (an account a
+script made), every directory of `man-db`'s cache is `man:man` (written by
+a process that became `man`), and `fping` holds `cap_net_raw+ep` (a file
+capability, as a namespace's own root reads it). The sandbox's own tests hold each call's answer
+to the kernel's rules one by one.
+
+### Ubuntu
+
+Ubuntu, from 24.04 on, takes every capability away inside a user namespace an
+unconfined program makes. atomos ships the AppArmor profile that allows it the
+namespace and nothing else, and refuses to start a build without it, saying so
+([the CLI's requirements](../cli.md)).
 
 ## What a program inside can reach
 

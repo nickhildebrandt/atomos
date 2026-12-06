@@ -34,6 +34,26 @@ const TESTS: &[(&str, Test)] = &[
     ("what goes in is what the program sees", goes_in),
     ("what the program did comes back", comes_back),
     (
+        "a program that becomes somebody else makes what it makes as them",
+        somebody_else,
+    ),
+    (
+        "a pipe outside the tree is given away like a file",
+        a_pipe_given_away,
+    ),
+    (
+        "who a process is when its parent becomes somebody else, and what it may do",
+        before_and_after,
+    ),
+    (
+        "/proc/self is the asking program's, not the sandbox's",
+        its_own_self,
+    ),
+    (
+        "a program in a root of its own is answered from there",
+        a_root_of_its_own,
+    ),
+    (
         "what the programs make has Debian's modes, whatever the builder's umask",
         whatever_the_umask,
     ),
@@ -140,10 +160,6 @@ fn main() -> ExitCode {
     // binary with no harness has no other way to say it did not run.
     if !Path::new(SHELL).exists() {
         println!("skipped: {SHELL} is not installed, and the sandbox needs something to run");
-        return ExitCode::SUCCESS;
-    }
-    if std::fs::read_to_string("/etc/subuid").is_err() {
-        println!("skipped: /etc/subuid cannot be read, so no ids can be mapped");
         return ExitCode::SUCCESS;
     }
     // What a sandbox says of its own is logged, from a thread of its own, so
@@ -331,6 +347,163 @@ fn comes_back(work: &Path) {
     assert!(
         produced.exists("/usr/bin/busybox"),
         "and what it did not touch is still there"
+    );
+}
+
+/// `su` as the programs do it: what the account makes is the account's --
+/// a directory, a file renamed into place the moment it is written, and what
+/// a process it leaves running makes after it is gone, ended or killed, and
+/// what it makes through a link that led nowhere -- and it is told it is the
+/// account.
+fn somebody_else(work: &Path) {
+    let produced = run(
+        work,
+        "set -e
+         echo 'u:x:42:43::/:/bin/sh' > /etc/passwd
+         echo 'g:x:43:' > /etc/group
+         mkdir /home
+         chown 42:43 /home
+         su -s /bin/sh u -c 'id -u > /home/id
+             mkdir /home/made
+             echo new > /home/new.tmp
+             mv /home/new.tmp /home/new
+             (sleep 0.5; touch /home/orphan) &
+             exit 0'
+         su -s /bin/sh u -c '(sleep 0.5; touch /home/killed) & kill -9 $$' || true
+         ln -s /home/led /home/leading
+         ln -s nowhere/x /home/astray
+         su -s /bin/sh u -c 'echo led > /home/leading
+             ! echo astray 2>/dev/null > /home/astray'
+         sleep 2
+         test \"$(stat -c %u:%g /home/killed)\" = 42:43
+         test \"$(stat -c %u:%g /home/made)\" = 42:43
+         test \"$(stat -c %u:%g /home/orphan)\" = 42:43
+         ! su -s /bin/sh u -c 'chown 0 /home/made' 2>/dev/null
+         test \"$(id -u)\" = 0",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+
+    for made in [
+        "/home/id",
+        "/home/made",
+        "/home/new",
+        "/home/orphan",
+        "/home/killed",
+        "/home/led",
+    ] {
+        assert_eq!(
+            produced.entry(made).map(|entry| entry.owner),
+            Some(Owner::user(42, 43)),
+            "{made} is the account's"
+        );
+    }
+    assert_eq!(produced.read("/home/id").expect("written"), b"42\n");
+}
+
+/// A process started before its parent became somebody else is still root;
+/// a link given away keeps its owner where it is renamed to, one removed
+/// takes its owner along, and one renamed over leaves its owner behind; a name that is no UTF-8 is a name; and somebody who
+/// owns nothing takes nothing from root.
+fn before_and_after(work: &Path) {
+    let produced = run(
+        work,
+        "set -e
+         echo 'u:x:42:43::/:/bin/sh' > /etc/passwd
+         echo 'g:x:43:' > /etc/group
+         mkdir /home
+         chown 42:43 /home
+         sh -c '(sleep 0.5; touch /home/early) & exec su -s /bin/sh u -c true'
+         sleep 1.5
+         test \"$(stat -c %u:%g /home/early)\" = 0:0
+         test \"$(id -G)\" = 0
+         ln -s x /home/link.new
+         chown -h 42:43 /home/link.new
+         mv /home/link.new /home/link
+         test \"$(stat -c %u:%g /home/link)\" = 42:43
+         ln -s y /home/again
+         chown -h 42:43 /home/again
+         rm /home/again
+         ln -s z /home/again
+         test \"$(stat -c %u:%g /home/again)\" = 0:0
+         ln -s w /home/over
+         chown -h 42:43 /home/over
+         ln -s v /home/over.tmp
+         mv /home/over.tmp /home/over
+         test \"$(stat -c %u:%g /home/over)\" = 0:0
+         su -s /bin/sh u -c 'touch \"$(printf /home/caf\\351)\"'
+         test \"$(stat -c %u \"$(printf /home/caf\\351)\")\" = 42
+         rm \"$(printf /home/caf\\351)\"
+         ! su -s /bin/sh u -c 'chown 0 /usr/bin/elevates' 2>/dev/null
+         test \"$(stat -c %a /usr/bin/elevates)\" = 4755",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+
+    for (path, owner) in [
+        ("/home/early", Owner::ROOT),
+        ("/home/link", Owner::user(42, 43)),
+        ("/home/again", Owner::ROOT),
+        ("/home/over", Owner::ROOT),
+    ] {
+        assert_eq!(
+            produced.entry(path).map(|entry| entry.owner),
+            Some(owner),
+            "{path}"
+        );
+    }
+}
+
+/// A pipe cannot carry an owner on itself, as a file can: it is given away
+/// all the same, where an image never has one.
+fn a_pipe_given_away(work: &Path) {
+    run(
+        work,
+        "set -e
+         mkfifo /dev/shm/pipe
+         chown 42:43 /dev/shm/pipe
+         test \"$(stat -c %u:%g /dev/shm/pipe)\" = 42:43
+         rm /dev/shm/pipe",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+}
+
+/// `/proc/self/fd/0` asked about by a program is the program's standard
+/// input -- the answering thread's own would be something else entirely.
+fn its_own_self(work: &Path) {
+    run(
+        work,
+        "set -e
+         test \"$(stat -L -c %F /proc/self/fd/0 < /etc/hostname)\" = 'regular file'
+         test \"$(echo | stat -L -c %F /proc/self/fd/0)\" = fifo
+         test \"$(stat -c %u /proc/self/)\" = 0",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+}
+
+/// A program that changed its root asks about paths in it -- an absolute
+/// link there leads to its root's file, not the tree's, and one that ends
+/// in a slash to a directory or nothing.
+fn a_root_of_its_own(work: &Path) {
+    let produced = run(
+        work,
+        "set -e
+         mkdir -p /jail/bin
+         cp /usr/bin/busybox /jail/bin/busybox
+         echo jailed > /jail/x
+         echo outside > /x
+         ln -s /x /jail/l
+         ln -s /x/ /jail/slashed
+         chroot /jail /bin/busybox sh -c 'busybox chown 7:8 /x
+             busybox stat -L -c %u:%g /l > /seen
+             ! busybox stat -L /slashed 2>/refused'
+         rm /jail/bin/busybox
+         test \"$(cat /jail/seen)\" = 7:8
+         test \"$(stat -c %u:%g /x)\" = 0:0",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+
+    assert_eq!(
+        produced.entry("/jail/x").map(|entry| entry.owner),
+        Some(Owner::user(7, 8))
     );
 }
 
@@ -1417,18 +1590,37 @@ fn only_what_changed(work: &Path) {
 }
 
 /// A run that fails leaves the image as it was, and the run after it starts
-/// from the image -- not from what the failed one left on disk.
+/// from the image -- not from what the failed one left on disk, nor from the
+/// owners it gave links. And a link the image already had, given away, is a
+/// change like any other.
 fn a_failed_run_changes_nothing(work: &Path) {
     let sandbox = sandbox_in(work);
     let mut tree = image();
     sandbox
-        .run(&mut tree, &shell("echo one > /first"), &path_only())
+        .run(
+            &mut tree,
+            &shell("echo one > /first && ln -s x /given && ln -s y /kept"),
+            &path_only(),
+        )
         .unwrap_or_else(|error| panic!("{error}"));
+    tree.take_changes();
+
+    sandbox
+        .run(&mut tree, &shell("chown -h 42:43 /given"), &path_only())
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        tree.entry("/given").map(|entry| entry.owner),
+        Some(Owner::user(42, 43)),
+        "a link of the image given away"
+    );
     tree.take_changes();
 
     let failed = sandbox.run(
         &mut tree,
-        &shell("echo two > /second && rm /first && exit 3"),
+        &shell(
+            "echo two > /second && rm /first && chown -h 0:0 /given \\
+             && chown -h 42:43 /kept && exit 3",
+        ),
         &path_only(),
     );
     assert!(failed.is_err());
@@ -1438,7 +1630,11 @@ fn a_failed_run_changes_nothing(work: &Path) {
     sandbox
         .run(
             &mut tree,
-            &shell("test -e /first && test ! -e /second && echo three > /third"),
+            &shell(
+                "test -e /first && test ! -e /second && echo three > /third \\
+                 && test \"$(stat -c %u:%g /given)\" = 42:43 \\
+                 && test \"$(stat -c %u:%g /kept)\" = 0:0",
+            ),
             &path_only(),
         )
         .unwrap_or_else(|error| panic!("{error}"));

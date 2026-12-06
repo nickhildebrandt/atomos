@@ -150,7 +150,7 @@ enum Command {
     /// Be the inside of a build sandbox. Not for people.
     ///
     /// The build starts a copy of this binary under this name, because only
-    /// our own code may run between `unshare` and `pivot_root` (§15.4, §15.5).
+    /// our own code may run between `unshare` and `pivot_root` (§14, §15.5).
     #[command(name = "__sandbox", hide = true)]
     Sandbox {
         /// The directory the build and the sandbox share.

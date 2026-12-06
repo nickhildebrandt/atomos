@@ -299,8 +299,12 @@ pub(super) fn belong(root: &Path, belongs: &Belongs) -> io::Result<()> {
     // filesystem records, and following one would give away the ownership
     // of whatever it points at.
     let at = at(&belongs.path);
-    std::os::unix::fs::lchown(&target, Some(belongs.owner.uid), Some(belongs.owner.gid))
-        .map_err(&at)?;
+    // The owner is written down rather than given (owners.rs); a
+    // link's goes in the table of links, which the first process keeps.
+    if target.symlink_metadata().map_err(&at)?.is_symlink() {
+        return Ok(());
+    }
+    super::owners::write(&target, belongs.owner.uid, belongs.owner.gid).map_err(&at)?;
 
     // And the mode *after* it. `chown(2)` clears set-user-ID and
     // set-group-ID on every file it touches -- the kernel asks for it
@@ -355,6 +359,19 @@ const OPAQUE: &str = "user.overlay.opaque";
 /// [`io::Error`] from the first path that could not be read, naming it -- or
 /// that is something an image cannot carry.
 pub fn read_upper(upper: &Path, lower: &Path) -> io::Result<Changes> {
+    read_upper_with(upper, lower, &super::owners::ByPath::new())
+}
+
+/// The same, with the owners of links as the programs left them.
+///
+/// # Errors
+///
+/// As [`read_upper`].
+pub fn read_upper_with(
+    upper: &Path,
+    lower: &Path,
+    links: &super::owners::ByPath,
+) -> io::Result<Changes> {
     // Every path first, and then read in path order -- the order the image
     // keeps them in -- so that of two names for one inode the file is the one
     // that sorts first, and the hard link never names something that comes
@@ -393,7 +410,7 @@ pub fn read_upper(upper: &Path, lower: &Path) -> io::Result<Changes> {
     // inode is the file -- decided in order afterwards.
     let found: Vec<(String, PathBuf)> = found.into_iter().collect();
     let read = on_every_core(&found, |(relative, path)| {
-        read_entry(path, relative).map_err(at(relative))
+        read_entry(path, relative, links).map_err(at(relative))
     });
     let mut inodes: BTreeMap<(u64, u64), String> = BTreeMap::new();
     let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
@@ -551,11 +568,23 @@ fn text(raw: std::ffi::OsString, within: &str, what: &str) -> io::Result<String>
 /// One thing on disk, as the image would hold it -- except a file with more
 /// than one name, whose contents wait for [`collect`] to say whether this name
 /// is the file or a link to it, and which comes with its inode.
-fn read_entry(path: &Path, relative: &str) -> io::Result<(Entry, Option<(u64, u64)>)> {
+fn read_entry(
+    path: &Path,
+    relative: &str,
+    links: &super::owners::ByPath,
+) -> io::Result<(Entry, Option<(u64, u64)>)> {
     use std::os::unix::fs::MetadataExt as _;
 
     let metadata = path.symlink_metadata()?;
-    let owner = Owner::user(metadata.uid(), metadata.gid());
+    // The owner written down, or the one on disk -- which, with
+    // one id in the namespace, is root.
+    let written = if metadata.is_symlink() {
+        links.get(relative).copied()
+    } else {
+        super::owners::written(path)?
+    };
+    let (uid, gid) = written.unwrap_or((metadata.uid(), metadata.gid()));
+    let owner = Owner::user(uid, gid);
     let mode = metadata.mode() & 0o7777;
 
     if metadata.is_symlink() {
@@ -624,7 +653,9 @@ fn read_entry(path: &Path, relative: &str) -> io::Result<(Entry, Option<(u64, u6
 /// the next run's lower layer.
 pub(super) fn carried(name: &str) -> bool {
     name == "security.capability"
-        || (name.starts_with("user.") && !name.starts_with("user.overlay."))
+        || (name.starts_with("user.")
+            && !name.starts_with("user.overlay.")
+            && name != super::owners::ATTRIBUTE)
 }
 
 /// Of these attributes, the ones an image carries.

@@ -26,15 +26,17 @@
 //! what changed, not what the image is -- and the kept tree is the image as of
 //! the last run, which [`Rootfs::mark`] lets this tell.
 //!
-//! ## Two processes, because one cannot map itself
+//! ## Two processes, and one id
 //!
 //! A build runs unprivileged, and inside a user namespace it can be `root`.
-//! Mapping more than a single id into that namespace needs `CAP_SETUID` in the
-//! *parent* namespace, which on Linux only a setuid binary has — `newuidmap`
-//! and `newgidmap`, which §15.4 grants and which Podman, rootless Docker and
-//! Buildah all depend on for the same reason.
+//! Decision 0045: the namespace maps exactly one id,
+//! the person building, as root -- which needs no helper and no privilege,
+//! and works where `no_new_privs` is set. Every other owner the programs give
+//! is kept as data and answered for ([`owners`]). Mapping a range instead
+//! needed `CAP_SETUID` in the parent namespace, which only the set-user-ID
+//! `newuidmap` and `newgidmap` have, and `no_new_privs` takes away.
 //!
-//! They map somebody *else's* process, so there have to be two:
+//! The build maps the sandbox's process from outside, so there are two:
 //!
 //! ```text
 //!   the build                          the sandbox
@@ -43,7 +45,7 @@
 //!   changed since the last run
 //!   start the sandbox  ───────────▶    unshare(user, mount, uts, pid, ipc)
 //!   wait                    ◀───────   "I am in a namespace of my own"
-//!   newuidmap, newgidmap
+//!   map one id: ours, as root
 //!   "you are root now" ────────────▶   start the first process of the
 //!                                      PID namespace, which:
 //!                                        takes ownership of what was written
@@ -64,6 +66,7 @@
 //! that prints is a channel that deadlocks when it prints enough.
 
 mod kept;
+pub mod owners;
 pub(crate) mod tree;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -77,7 +80,9 @@ use atomos_modulekit::rootfs::Mark;
 
 pub use kept::{Staged, fold, stage, sync};
 use tree::empty;
-pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
+pub use tree::{
+    Belongs, Changes, Manifest, materialise, read_upper, read_upper_with, take_ownership,
+};
 
 /// What the two halves call the files they share.
 ///
@@ -105,6 +110,13 @@ const LOCK: &str = "lock";
 /// Where the package cache is, when there is one: a path on the host, written
 /// down for the inside the way the manifest is.
 const PACKAGES: &str = "packages";
+/// The owners of the tree's links, kept from run to run beside it.
+const LINKS: &str = "links";
+/// The table as a run that succeeded left it, put in its place only then
+/// ([`replace_links`]): a run that failed changes no owner.
+const LINKS_RUN: &str = "links.run";
+/// What the programs' process answered about owners, read by the build.
+const OWNERS: &str = "owners";
 
 /// What the package cache holds, and where each part goes in the tree.
 ///
@@ -181,7 +193,8 @@ pub enum Error {
     /// A namespace could not be made, or could not be given ids.
     ///
     /// The common causes are worth naming: a kernel with unprivileged user
-    /// namespaces turned off, and a user with no range in `/etc/subuid`.
+    /// namespaces turned off, or without what answering for it needs
+    /// ([`owners::ready`]).
     #[error("the sandbox could not be set up: {why}")]
     Unavailable {
         /// What was missing, and what to do about it.
@@ -479,6 +492,12 @@ impl Sandbox {
             .map(|pipe| pipe.write_all(if mapped.is_ok() { b"g" } else { b"n" }));
         let status = child.wait().map_err(at)?;
         let heard = listening.heard();
+        // What the programs' process answered about owners, for a person
+        // measuring the sandbox's cost (decision 0045): which calls, how
+        // many, and how long they took.
+        if let Ok(answered) = std::fs::read_to_string(self.work.join(OWNERS)) {
+            tracing::debug!("owners answered: {}", answered.trim());
+        }
 
         mapped.map_err(|error| match error {
             Error::Unavailable { why } => Error::Unavailable {
@@ -866,9 +885,8 @@ fn map_the_ids(work: &Path, child: &mut std::process::Child) -> Result<(), Error
         if let Ok(Some(status)) = child.try_wait() {
             return Err(Error::Unavailable {
                 why: format!(
-                    "the sandbox stopped before it had a namespace of its own ({status}), for \
-                     which a kernel with unprivileged user namespaces turned off is the usual \
-                     reason"
+                    "the sandbox stopped before it had a namespace of its own ({status}): {}",
+                    refusing_namespaces()
                 ),
             });
         }
@@ -880,119 +898,24 @@ fn map_the_ids(work: &Path, child: &mut std::process::Child) -> Result<(), Error
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
 
-    let ranges = Ranges::of_this_user()?;
-    let pid = child.id().to_string();
-    for (program, range) in [("newuidmap", &ranges.uid), ("newgidmap", &ranges.gid)] {
-        // §15.4: these two, while the sandbox is set up, and nothing else.
-        let status = Command::new(program)
-            .arg(&pid)
-            .args(range.arguments())
-            .status()
-            .map_err(|error| Error::Unavailable {
-                why: format!(
-                    "{program} could not be run: {error}. It comes with the distribution's \
-                     uidmap package, and rootless Podman, Docker and Buildah all need it too"
-                ),
-            })?;
-        if !status.success() {
-            return Err(Error::Unavailable {
-                why: format!(
-                    "{program} refused: {status}. The usual reason is no range for this \
-                     user in /etc/subuid and /etc/subgid"
-                ),
-            });
-        }
-    }
-    Ok(())
-}
-
-/// One user's range of ids, as `/etc/subuid` grants it.
-#[derive(Debug, PartialEq, Eq)]
-struct Range {
-    /// The id this user has, which becomes `root` inside.
-    own: u32,
-    /// The first id of the range that becomes everything else.
-    first: u32,
-    /// How many there are.
-    count: u32,
-}
-
-impl Range {
-    /// The mapping, as `newuidmap` spells it: inside, outside, how many.
-    fn arguments(&self) -> Vec<String> {
-        vec![
-            // The person building is root inside. Every file the image says is
-            // root's is theirs on the host, which is what lets the build read
-            // the result back afterwards.
-            "0".to_owned(),
-            self.own.to_string(),
-            "1".to_owned(),
-            // And everybody else is somewhere in the range the distribution
-            // set aside for exactly this.
-            "1".to_owned(),
-            self.first.to_string(),
-            self.count.to_string(),
-        ]
-    }
-}
-
-/// What this user may map.
-#[derive(Debug)]
-struct Ranges {
-    uid: Range,
-    gid: Range,
-}
-
-impl Ranges {
-    /// Read from `/etc/subuid` and `/etc/subgid`, by name and by number.
-    fn of_this_user() -> Result<Self, Error> {
-        let uid = rustix::process::getuid().as_raw();
-        let gid = rustix::process::getgid().as_raw();
-        let name = user_name(uid);
-
-        Ok(Self {
-            uid: range("/etc/subuid", uid, name.as_deref())?,
-            gid: range("/etc/subgid", gid, name.as_deref())?,
+    // One id, ours, as root -- which needs nobody's help; every
+    // other owner is kept as data (owners.rs).
+    let pid = child.id();
+    let own = |what: &str, text: String| {
+        std::fs::write(format!("/proc/{pid}/{what}"), text).map_err(|error| Error::Unavailable {
+            why: format!("this sandbox could not be given its {what}: {error}"),
         })
-    }
-}
-
-/// This user's name, for the file that is usually written with names in it.
-fn user_name(uid: u32) -> Option<String> {
-    let passwd = std::fs::read_to_string("/etc/passwd").ok()?;
-    passwd
-        .lines()
-        .find(|line| line.split(':').nth(2) == Some(&uid.to_string()))
-        .and_then(|line| line.split(':').next())
-        .map(str::to_owned)
-}
-
-/// One line of `/etc/subuid`, as a range.
-fn range(path: &str, own: u32, name: Option<&str>) -> Result<Range, Error> {
-    let missing = || Error::Unavailable {
-        why: format!(
-            "{path} has no range for this user. A build needs one -- it is what lets a \
-             process that is not root give a file to root inside its own namespace -- and it \
-             is added with `usermod --add-subuids 100000-165535 <user>`"
-        ),
     };
-    let contents = std::fs::read_to_string(path).map_err(|_| missing())?;
-
-    for line in contents.lines() {
-        let mut parts = line.split(':');
-        let who = parts.next().unwrap_or_default();
-        if who != own.to_string() && Some(who) != name {
-            continue;
-        }
-        let (Some(first), Some(count)) = (parts.next(), parts.next()) else {
-            continue;
-        };
-        let (Ok(first), Ok(count)) = (first.parse(), count.parse()) else {
-            continue;
-        };
-        return Ok(Range { own, first, count });
-    }
-    Err(missing())
+    own("setgroups", "deny".to_owned())?;
+    own(
+        "uid_map",
+        format!("0 {} 1", rustix::process::getuid().as_raw()),
+    )?;
+    own(
+        "gid_map",
+        format!("0 {} 1", rustix::process::getgid().as_raw()),
+    )?;
+    Ok(())
 }
 
 /// The inside of the sandbox: everything between `unshare` and the result.
@@ -1066,8 +989,8 @@ fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
     )
     .map_err(|error| Error::Unavailable {
         why: format!(
-            "this process cannot have a namespace of its own: {error}. A kernel with \
-             unprivileged user namespaces turned off is the usual reason"
+            "this process cannot have a namespace of its own: {error}: {}",
+            refusing_namespaces()
         ),
     })?;
 
@@ -1111,6 +1034,45 @@ fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
             status: status.to_string(),
         })
     }
+}
+
+/// The owners kept by path beside the tree ([`owners::ByPath`]),
+/// none before the first run.
+fn kept_by_path(work: &Path) -> std::io::Result<owners::ByPath> {
+    match std::fs::read(work.join(LINKS)) {
+        Ok(bytes) => Ok(owners::decode_by_path(&bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(owners::ByPath::new()),
+        Err(error) => Err(error),
+    }
+}
+
+/// The owners the manifest gives the image's links, which cannot
+/// carry them on themselves, into the table kept beside the tree.
+fn links_of_the_image(work: &Path, base: &Path, manifest: &Manifest) -> std::io::Result<()> {
+    let mut links = kept_by_path(work)?;
+    for belonging in &manifest.entries {
+        if base
+            .join(&belonging.path)
+            .symlink_metadata()
+            .is_ok_and(|metadata| metadata.is_symlink())
+        {
+            let owner = (belonging.owner.uid, belonging.owner.gid);
+            if owner == (0, 0) {
+                links.remove(&belonging.path);
+            } else {
+                links.insert(belonging.path.clone(), owner);
+            }
+        }
+    }
+    let written = work.join(LINKS_RUN);
+    std::fs::write(&written, owners::encode_by_path(&links))?;
+    replace_links(work)
+}
+
+/// The table a run wrote, in place of the one kept: renamed over it, so it is
+/// the one or the other whatever stops the build in between.
+fn replace_links(work: &Path) -> std::io::Result<()> {
+    std::fs::rename(work.join(LINKS_RUN), work.join(LINKS))
 }
 
 /// The first process of the sandbox's PID namespace, which keeps the tree:
@@ -1164,6 +1126,7 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
         }
         Err(error) => return Err(at(error)),
     }
+    links_of_the_image(work, &base, &manifest).map_err(at)?;
 
     let result = std::fs::File::create(work.join(RESULT)).map_err(at)?;
     let queue = the_package_queue(work)?;
@@ -1219,9 +1182,17 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
     let upper = root.join(UPPER);
     if let Err(failed) = ran {
         let _ = discard(&root);
+        match std::fs::remove_file(work.join(LINKS_RUN)) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(at(error));
+            }
+            _ => {}
+        }
         return Err(failed);
     }
-    let changes = read_upper(&upper, &base).map_err(at)?;
+    replace_links(work).map_err(at)?;
+    let links = kept_by_path(work).map_err(at)?;
+    let changes = read_upper_with(&upper, &base, &links).map_err(at)?;
 
     // No module wrote any of it: it is what the packages left. Written as it
     // is encoded, so it is not held a second time, written down; its length
@@ -1317,6 +1288,10 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     } else {
         None
     };
+    // The owners of links, and where they and the report go.
+    let links = kept_by_path(work).map_err(at)?;
+    let mut links_file = std::fs::File::create(work.join(LINKS_RUN)).map_err(at)?;
+    let mut report_file = std::fs::File::create(work.join(OWNERS)).map_err(at)?;
 
     // A session of its own, with no terminal: the one the build was started
     // from would otherwise be every program's `/dev/tty`, to write to and read
@@ -1359,7 +1334,45 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
         path: "/dev".to_owned(),
         source,
     })?;
-    run_in_order(commands, &mut status_file, answer.as_ref())
+    let supervision = owners::Supervision::start(links).map_err(|source| Error::Io {
+        path: "the owners thread".to_owned(),
+        source,
+    })?;
+    supervision
+        .watch_this_thread()
+        .map_err(|source| Error::Io {
+            path: "the owners' filter".to_owned(),
+            source,
+        })?;
+    let ran = run_in_order(commands, &mut status_file, answer.as_ref());
+    let report = supervision.finish().map_err(|source| Error::Io {
+        path: "the owners thread".to_owned(),
+        source,
+    })?;
+    // The owners kept by path are the tree's as much as its files are: a
+    // table that cannot be written is a run that cannot be trusted. Written
+    // only for programs that succeeded, as only their changes are kept.
+    let kept = |source| Error::Io {
+        path: LINKS_RUN.to_owned(),
+        source,
+    };
+    if ran.is_ok() {
+        links_file
+            .write_all(&owners::encode_by_path(&report.by_path))
+            .map_err(kept)?;
+        links_file.sync_all().map_err(kept)?;
+    }
+    let total: u64 = report.answered.values().sum();
+    let _ = writeln!(
+        report_file,
+        "{total} answered in {} ms\nanswered: {:?}\nswitched: {:?}\nwalked: {}\nby path: {}",
+        report.nanos / 1_000_000,
+        report.answered,
+        report.switched,
+        report.walked,
+        report.by_path.len()
+    );
+    ran
 }
 
 /// Make the tree the root, with the build machine's root gone rather than
@@ -1536,7 +1549,7 @@ fn take_away_what_was_made(merged: &Path, made: &[String]) -> Result<(), Error> 
     for place in made.iter().rev() {
         let (parent, name) = parent_in_the_tree(merged, place)?;
         match rustix::fs::unlinkat(&parent, name, rustix::fs::AtFlags::REMOVEDIR) {
-            Ok(()) | Err(rustix::io::Errno::NOTEMPTY) => {}
+            Ok(()) | Err(rustix::io::Errno::NOTEMPTY | rustix::io::Errno::EXIST) => {}
             Err(error) => {
                 return Err(Error::Io {
                     path: merged.join(place).display().to_string(),
@@ -1643,7 +1656,7 @@ struct Mounted {
 fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Error> {
     let failed = |what: String| {
         move |error: rustix::io::Errno| Error::Unavailable {
-            why: format!("{what}: {error}"),
+            why: format!("{what}: {error}{}", denied(error)),
         }
     };
     // Nothing mounted from here on reaches back out to the build machine's
@@ -2082,24 +2095,17 @@ impl atomos_modulekit::Sandbox for Sandbox {
             .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error)))
     }
 
-    /// What can be checked without starting anything: a range of ids for this
-    /// user, the two programs that map them, and a kernel that has not turned
-    /// unprivileged user namespaces off. Each is the usual reason a first
-    /// package step fails on a new build machine.
+    /// What can be checked without starting anything: a kernel that hands a
+    /// program's system calls over to be answered, looks paths up with
+    /// `openat2` and lets one process read another's memory, and that has not
+    /// turned unprivileged user namespaces off. Each is the usual reason a
+    /// first package step fails on a new build machine.
     fn ready(&self) -> Result<(), atomos_modulekit::sandbox::Refusal> {
         let refused =
             |error: Error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error));
-        Ranges::of_this_user().map_err(refused)?;
-        for program in ["newuidmap", "newgidmap"] {
-            if !on_the_path(program) {
-                return Err(refused(Error::Unavailable {
-                    why: format!(
-                        "{program} is not installed, and it is what gives the sandbox its range \
-                         of ids (§15.4). Debian has it in the `uidmap` package"
-                    ),
-                }));
-            }
-        }
+        // One id and the owners kept as data (owners.rs) -- no
+        // range of ids, no helper to map one.
+        owners::ready().map_err(|why| refused(Error::Unavailable { why }))?;
         for (switch, means) in [
             (
                 "/proc/sys/kernel/unprivileged_userns_clone",
@@ -2119,14 +2125,185 @@ impl atomos_modulekit::Sandbox for Sandbox {
                 }));
             }
         }
+        let read = |path: &str| std::fs::read_to_string(path).ok();
+        if let Some(why) = restricted_by_apparmor(
+            read(APPARMOR_RESTRICTS).as_deref(),
+            read("/proc/self/attr/apparmor/current")
+                .or_else(|| read("/proc/self/attr/current"))
+                .as_deref(),
+        ) {
+            return Err(refused(Error::Unavailable { why }));
+        }
         Ok(())
     }
 }
 
-/// Whether a program is somewhere `PATH` names, which is where starting it
-/// would look.
-fn on_the_path(program: &str) -> bool {
-    std::env::var_os("PATH").is_some_and(|path| {
-        std::env::split_paths(&path).any(|directory| directory.join(program).is_file())
-    })
+/// What may be behind a mount refused inside the namespace: nothing to add
+/// for most errors, and for a refusal (`EPERM`, `EACCES`) what on this machine
+/// takes capabilities away there -- Ubuntu's `AppArmor` moves an unconfined
+/// program's namespace into a profile that refuses every mount.
+fn denied(error: rustix::io::Errno) -> String {
+    if matches!(error, rustix::io::Errno::PERM | rustix::io::Errno::ACCESS) {
+        format!("; {}", refusing_namespaces())
+    } else {
+        String::new()
+    }
+}
+
+/// What on this machine may be refusing a user namespace, said where making
+/// one failed: what the kernel and its security modules make of it here.
+fn refusing_namespaces() -> String {
+    let read = |path: &str| std::fs::read_to_string(path).ok();
+    refusers(
+        read("/sys/fs/selinux/enforce").as_deref(),
+        read("/proc/self/attr/apparmor/current")
+            .or_else(|| read("/proc/self/attr/current"))
+            .as_deref(),
+        ["/.dockerenv", "/run/.containerenv"]
+            .iter()
+            .any(|marker| Path::new(marker).exists()),
+        Path::new(APPARMOR_RESTRICTS).exists(),
+    )
+}
+
+/// The causes worth naming, given whether `SELinux` enforces, this process's
+/// own label, whether it runs in a container and whether the kernel has
+/// Ubuntu's switch: the usual one first, then those this machine makes
+/// possible, each with where to look.
+fn refusers(
+    enforcing: Option<&str>,
+    label: Option<&str>,
+    container: bool,
+    restricting: bool,
+) -> String {
+    let mut said =
+        String::from("a kernel with unprivileged user namespaces turned off is the usual reason");
+    if container {
+        said.push_str(
+            "; this runs in a container, whose seccomp profile may refuse user namespaces \
+             (Docker's default one does, Podman's does not)",
+        );
+    }
+    if enforcing.map(str::trim) == Some("1") {
+        said.push_str(
+            "; SELinux enforces here, and a policy that refuses this program's domain a user \
+             namespace says so in the audit log (`ausearch -m avc -ts recent`)",
+        );
+    }
+    let label = label.map(|label| label.trim_end_matches(['\n', '\0']).trim());
+    match label.map(|label| label.split(" (").next().unwrap_or(label)) {
+        // SELinux's own labels are contexts, user:role:type:level.
+        Some(profile) if profile.contains(':') => {}
+        Some("unconfined" | "unprivileged_userns") | None if restricting => said.push_str(
+            "; AppArmor may restrict them here (Ubuntu): the profile atomos ships allows it one \
+             (docs/cli.md, \"Ubuntu\")",
+        ),
+        Some("unconfined" | "unprivileged_userns") | None => {}
+        Some(profile) => {
+            said.push_str("; this process runs under the AppArmor profile ");
+            said.push_str(profile);
+            said.push_str(", which has to allow it `userns`");
+        }
+    }
+    said
+}
+
+/// Ubuntu's switch (on by default from 24.04): an unconfined
+/// program may make a user namespace, but `AppArmor` takes every capability in
+/// it away unless the program's own profile allows it with `userns`.
+const APPARMOR_RESTRICTS: &str = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
+
+/// Why `AppArmor` will not let this process have the sandbox, if it will not:
+/// given what the switch holds and this process's own `AppArmor` label.
+///
+/// A process under a profile of its own may have been given `userns` -- the
+/// profile atomos ships does exactly that -- and is let through; one that is
+/// unconfined, or already in the profile Ubuntu moves such processes into, is
+/// refused before anything starts, with the supported way out.
+fn restricted_by_apparmor(switch: Option<&str>, label: Option<&str>) -> Option<String> {
+    if switch.map(str::trim) != Some("1") {
+        return None;
+    }
+    let label = label.map_or("unconfined", |label| {
+        label.trim_end_matches(['\n', '\0']).trim()
+    });
+    let profile = label.split(" (").next().unwrap_or(label);
+    if profile != "unconfined" && profile != "unprivileged_userns" {
+        return None;
+    }
+    Some(format!(
+        "{APPARMOR_RESTRICTS} is 1 and atomos runs as {label:?}: AppArmor lets an unconfined \
+         program make a user namespace but takes every capability in it away, and the sandbox \
+         is one. The supported way is the AppArmor profile atomos ships, which allows it the \
+         user namespace and nothing else: install it as /etc/apparmor.d/atomos, with atomos at \
+         /usr/local/bin/atomos or /usr/bin/atomos, and load it with `apparmor_parser -r \
+         /etc/apparmor.d/atomos` as root (docs/cli.md, \"Ubuntu\")"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{refusers, restricted_by_apparmor};
+
+    #[test]
+    fn a_namespace_refused_names_what_on_this_machine_may_refuse_it() {
+        let plain = refusers(None, Some("unconfined\n"), false, false);
+        assert!(plain.starts_with("a kernel with unprivileged user namespaces turned off"));
+        assert!(
+            !plain.contains("SELinux") && !plain.contains("container"),
+            "{plain}"
+        );
+        let all = refusers(Some("1\n"), Some("snap.thing (enforce)\n"), true, true);
+        assert!(all.contains("Docker's default one does"), "{all}");
+        assert!(all.contains("ausearch -m avc"), "{all}");
+        assert!(all.contains("AppArmor profile snap.thing"), "{all}");
+        // An SELinux context is no AppArmor profile.
+        let selinux = refusers(
+            Some("1"),
+            Some("unconfined_u:unconfined_r:unconfined_t:s0"),
+            false,
+            false,
+        );
+        assert!(!selinux.contains("AppArmor"), "{selinux}");
+        // Ubuntu's switch, and atomos unconfined: the profile named.
+        let ubuntu = refusers(None, None, false, true);
+        assert!(ubuntu.contains("the profile atomos ships"), "{ubuntu}");
+        // And as this machine says it, where a mount is refused.
+        assert!(super::refusing_namespaces().starts_with("a kernel with unprivileged"));
+        assert!(super::denied(rustix::io::Errno::ACCESS).contains("a kernel with unprivileged"));
+        assert_eq!(super::denied(rustix::io::Errno::NOENT), "");
+    }
+
+    #[test]
+    fn apparmor_s_restriction_refuses_only_an_unconfined_atomos() {
+        // No switch (Debian, Fedora), or the switch off: nothing to say.
+        assert_eq!(restricted_by_apparmor(None, Some("unconfined\n")), None);
+        assert_eq!(
+            restricted_by_apparmor(Some("0\n"), Some("unconfined\n")),
+            None
+        );
+        // On, and atomos unconfined or already moved into Ubuntu's profile
+        // for such programs: refused, with the way out.
+        for label in [
+            "unconfined\n",
+            "unprivileged_userns (enforce)\n",
+            "unprivileged_userns\0",
+        ] {
+            let said = restricted_by_apparmor(Some("1\n"), Some(label)).expect(label);
+            assert!(said.contains("/etc/apparmor.d/atomos"), "{said}");
+            assert!(said.contains("apparmor_parser -r"), "{said}");
+        }
+        // No label to read is no AppArmor of its own for this process.
+        assert!(restricted_by_apparmor(Some("1"), None).is_some());
+        // Under a profile of its own -- the one atomos ships, or a site's --
+        // which may allow the namespace: let through.
+        assert_eq!(
+            restricted_by_apparmor(Some("1\n"), Some("atomos (unconfined)\n")),
+            None
+        );
+        assert_eq!(
+            restricted_by_apparmor(Some("1"), Some("claude-desktop (unconfined)")),
+            None
+        );
+    }
 }

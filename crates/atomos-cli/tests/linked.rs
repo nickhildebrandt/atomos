@@ -24,7 +24,9 @@ fn it_links_debian_s_libraries_and_no_others() {
         .collect();
     needed.sort_unstable();
     assert_eq!(loader, Some("ld-linux-x86-64.so.2"));
-    // The C library, compression three ways, the allocator, OpenSSL.
+    // The C library, compression three ways, the allocator, OpenSSL -- and
+    // libseccomp, through which the build sandbox answers for the kernel
+    // (decision 0045, proposed).
     assert_eq!(
         needed,
         [
@@ -34,6 +36,7 @@ fn it_links_debian_s_libraries_and_no_others() {
             "libjemalloc.so.2",
             "liblzma.so.5",
             "libm.so.6",
+            "libseccomp.so.2",
             "libssl.so.3",
             "libz.so.1",
             "libzstd.so.1"

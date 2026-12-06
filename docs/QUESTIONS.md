@@ -1487,3 +1487,48 @@ c. **Another login than GDM**: the session started directly for the one user
 worth keeping where it costs a drop-in and a stub; whether it holds is a
 claim on the running machine either way, and b is what the module ships if a
 cannot be made to hold.
+
+## Q-302 -- Whether a build keeps owners as data, and needs no newuidmap
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-12-06 |
+| **Area** | §14 "The build sandbox", §15 exception 4, [decision 0045](decisions/0045-owners-as-data.md) |
+| **Status** | **answered 2026-12-06 (voice): a**, on three conditions, all built -- see below |
+
+Since 2026-12 the Claude desktop app sets `no_new_privs`, which takes the
+privilege from the set-user-ID `newuidmap`: no build can run from an agent
+session. Leaving `no_new_privs` is escaping a safety control of the app, and
+not an option. The prototype maps one id and keeps every other owner as data,
+answered for through seccomp user notification (decision 0045): the same
+images, owner for owner and mode for mode, PostgreSQL included; every sandbox
+and apt test passing; about 3 s more a build.
+
+a. **Accept decision 0045**: exception 4 struck from §15, §14's paragraph
+   rewritten, the newuidmap code gone (it is, on the branch), `libseccomp`
+   linked, §3's check taught the one path; landed gate-green on a branch of
+   its own, about two to three days.
+b. **Keep newuidmap**, and run builds from a service outside the agent's
+   process tree (the gate runner of 2026-12-05): no rule changes, one more
+   moving part, and still `/etc/subuid` on every build machine.
+c. **Both**: owners as data where `newuidmap` cannot run, ranges where it
+   can -- two sandboxes to keep the same, which §12's "one way" argues
+   against.
+
+**My recommendation: a.** It is what makes atomos build where an AI works --
+in the app, in a CI container with `no-new-privileges`, on a machine without
+`/etc/subuid` -- with one id, nothing set-user-ID, and the record on the file
+itself, as rootless containers, containers/storage and QEMU keep it.
+
+**Answer (Nick, voice, 2026-12-06 afternoon): a**, built so that it causes
+no trouble later: no stopgaps, officially supported ways, easy to extend. Three
+conditions, each built before landing:
+
+1. A call newer than the kernel the filter was reviewed against is refused
+   (`ENOSYS`, as Docker's default profile does), so a new kernel cannot let
+   owners past it unseen.
+2. A permanent check against the truth: the networked apt test holds the
+   owners Debian's packaging gives (`dbus`, `chrony`, `man-db`).
+3. Ubuntu's AppArmor restriction on user namespaces (24.04 on) answered the
+   way Ubuntu supports: an AppArmor profile shipped with atomos, and a build
+   refused before it starts, saying how, where the profile is missing.

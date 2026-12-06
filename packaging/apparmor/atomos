@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# AppArmor profile for atomos (docs/cli.md, "Ubuntu").
+#
+# Ubuntu, from 24.04 on, lets an unconfined program make a
+# user namespace but takes every capability in it away, unless the program's
+# own profile allows it with `userns`. The build sandbox is a user namespace,
+# so atomos needs that one permission -- and this profile gives it nothing
+# else: it is unconfined in every other respect, the way Ubuntu's own profiles
+# for programs with a sandbox of their own are written.
+#
+# It names the root-owned places a system-wide atomos is installed to. A copy
+# anybody could write is not covered on purpose: a profile that let any
+# program named atomos make user namespaces would undo the restriction for
+# every user of the machine.
+#
+# Install, as root:
+#   install -m 0644 packaging/apparmor/atomos /etc/apparmor.d/atomos
+#   apparmor_parser -r /etc/apparmor.d/atomos
+
+abi <abi/4.0>,
+
+include <tunables/global>
+
+profile atomos /usr/{,local/}bin/atomos flags=(unconfined) {
+  userns,
+
+  # Site-specific additions and overrides.
+  include if exists <local/atomos>
+}
