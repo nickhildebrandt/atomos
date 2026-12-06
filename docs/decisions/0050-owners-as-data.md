@@ -106,7 +106,11 @@ set-user-ID: exception 4 goes.
   it the namespace and nothing else (`packaging/apparmor/atomos`, for
   `/usr/bin/atomos` and `/usr/local/bin/atomos`), the way Ubuntu's own
   packages solve it, and a build on such a machine without it is refused
-  before it starts, with the two commands that install it.
+  before it starts, with the two commands that install it. The programs
+  of a build do not keep that allowance: before they start, they change
+  to a child profile, `atomos-sandboxed`, with no `userns`, no `mount`
+  and fewer capabilities, so the profile is not a way into a namespace
+  for anything but `atomos` itself.
 - **A thread that stops answering fails the run**, loudly: the filter's
   thread never ends while the process lives, a question it could not
   answer marks the run as not to be trusted, and a thread that cannot read
@@ -222,22 +226,39 @@ set-user-ID: exception 4 goes.
   maintainer scripts Debian ships, not an adversary; the image is checked
   afterwards, not by the sandbox. A `chmod` by such a process is not
   refused either.
-- **What is followed only in part, knowingly**: a process killed by a
-  signal the kernel sends itself (`SIGSEGV`, `SIGPIPE`) within the moment
-  between starting a child and that child being written down leaves the
-  child root, if it never asked anything; a child started with
-  `clone`'s `CLONE_PARENT` is who the caller's parent is, the parent the
-  kernel gives it. A file made without a name
-  (`O_TMPFILE`) in a set-group-ID directory gets its maker's group, not the
-  directory's. What the kernel tells without a system call the filter
-  sees is the kernel's: the `Uid` lines of `/proc/<pid>/status`, a
-  socket's peer credentials, and `NoNewPrivs` -- which is set for every
-  program of a build, as atomos runs under it, while the answers say it is
-  not. POSIX ACLs that name an account are refused by the kernel
-  (`EINVAL`), as the id is none of the namespace's; an image carries none.
-  Securebits newer than the eight capabilities(7) names are the kernel's
-  alone. None is something Debian's packaging does; each is a sandbox test
-  the day it is.
+- **What is followed only in part, knowingly** (each a residual of
+  [the security analysis](../build/sandbox-security.md), with its test):
+  the `Uid` lines of `/proc/<pid>/status` and `NoNewPrivs` are the
+  kernel's, as the kernel tells them without a system call the filter sees
+  (R1). A path in a buffer the program made unreadable is still read where
+  the kernel would say `EFAULT`, until reads go through
+  `process_vm_readv` (R9, Q-304); an answer for a buffer it cannot write
+  is `EFAULT`, as the kernel's. A process killed by a signal the kernel sends itself
+  (`SIGSEGV`) as it starts a child is not followed: the run is refused
+  instead, naming provenance R3, since who the child is cannot be known.
+- **Emulated since 2026-12-06**: a socket's peer credentials
+  (`SO_PEERCRED`) are who the other end became; a child started with
+  `clone`'s `CLONE_PARENT` is who its starter was; a file made without a
+  name (`O_TMPFILE`) in a set-group-ID directory gets the directory's
+  group (where the build machine's overlayfs makes such a file at all:
+  Linux 6.8's does not, and answers `EOPNOTSUPP` itself); `PR_GET_KEEPCAPS` and `PR_GET_SECUREBITS` read back what was set,
+  and a securebit newer than the eight capabilities(7) names is refused
+  (`EPERM`), as Linux 6.12 refuses it.
+- **POSIX ACLs are answered as the image's filesystem answers them**:
+  squashfs keeps only `user.`, `trusted.` and `security.` attributes, so
+  no ACL can reach an image. Setting or reading one is answered
+  `EOPNOTSUPP`, as on any filesystem without ACLs, rather than the
+  `EINVAL` the kernel gives an ACL whose account is not in the namespace:
+  `setfacl` falls back to `chmod` where the mode says the same, and
+  `systemd-tmpfiles` leaves the journal's ACL to the boot, which applies
+  it on every start. Nothing is dropped quietly: the program is told, as
+  Q-023 has it, and Q-305 decides it so.
+- **What a maintainer script never needs is refused** (`EPERM`), as
+  Docker's default profile refuses it: mounting, a new namespace,
+  `setns`, `bpf`, `perf_event_open`, `userfaultfd`, the keyrings, kernel
+  modules, `kexec`, swap, accounting and quotas. `clone3` is answered
+  `ENOSYS`, so every C library starts its threads through `clone`, which
+  the filter can read.
 - **Where it cannot work**: a kernel older than 5.6; `kernel.yama.ptrace_scope
   = 3` (no process may read another's memory); a sandbox that already has a
   seccomp listener above it (the kernel answers `EBUSY`). Each is said at

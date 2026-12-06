@@ -46,6 +46,13 @@ use rustix::process::{Pid, PidfdFlags, PidfdGetfdFlags};
 /// The attribute a file's owner is written in, when it is not root.
 pub const ATTRIBUTE: &str = "user.atomos.owner";
 
+/// POSIX ACLs, as the kernel keeps them. The image's filesystem, squashfs,
+/// has no place for them (its attributes are `user.`, `trusted.` and
+/// `security.` alone), so the tree answers as a filesystem without ACLs does,
+/// `EOPNOTSUPP`: `setfacl` then sets an ACL the mode can say through `chmod`,
+/// and `systemd-tmpfiles` leaves the rest to the boot that applies it.
+const ACLS: [&str; 2] = ["system.posix_acl_access", "system.posix_acl_default"];
+
 const AT_FDCWD: i32 = -100;
 const AT_SYMLINK_NOFOLLOW: u64 = 0x100;
 const AT_SYMLINK_FOLLOW: u64 = 0x400;
@@ -137,7 +144,73 @@ const HIDING: &[&str] = &[
 /// tell a real owner. Refused as a kernel without `io_uring` would, which every
 /// program that uses it falls back from -- and Docker's default profile
 /// refuses them too.
-const UNSEEN: &[&str] = &["io_uring_setup", "io_uring_enter", "io_uring_register"];
+const UNSEEN: &[&str] = &[
+    "io_uring_setup",
+    "io_uring_enter",
+    "io_uring_register",
+    // A process started through `struct clone_args`: refused as Docker's
+    // default profile refuses it, because a filter cannot read a structure's
+    // flags. Every C library falls back to `clone`, whose flags it can read:
+    // a namespace is refused there ([`NAMESPACES`]), a process is watched
+    // there ([`CLONING`]), and a thread passes without a question.
+    "clone3",
+];
+
+/// What a maintainer script never needs and a container never allows: the
+/// kernel code that a namespace's root reaches and an unprivileged program
+/// otherwise cannot (docs/build/sandbox-security.md, R6). Refused with
+/// `EPERM`, as Docker's default profile and an unprivileged container refuse
+/// them, which a program that tries one is written to expect. The sandbox
+/// makes its own mounts before the filter is in place.
+const SURFACE: &[&str] = &[
+    // Mounting, in every spelling, and a root of another's.
+    "mount",
+    "umount2",
+    "pivot_root",
+    "open_tree",
+    "move_mount",
+    "fsopen",
+    "fsconfig",
+    "fsmount",
+    "fspick",
+    "mount_setattr",
+    // Another namespace to join.
+    "setns",
+    // Programs for the kernel, and the kernel's own interfaces to exploits.
+    "bpf",
+    "perf_event_open",
+    "userfaultfd",
+    // The kernel's keyrings, which are not the namespace's.
+    "keyctl",
+    "add_key",
+    "request_key",
+    // Loading code into the kernel, or another kernel.
+    "init_module",
+    "finit_module",
+    "delete_module",
+    "kexec_load",
+    "kexec_file_load",
+    // The machine's swap, accounting and quotas.
+    "swapon",
+    "swapoff",
+    "acct",
+    "quotactl",
+    "quotactl_fd",
+];
+
+/// The flags of `clone` and `unshare` that make a namespace: a sandbox in the
+/// sandbox, with capabilities of its own, is refused with `EPERM`
+/// ([`SURFACE`]). `CLONE_NEWTIME` is `unshare`'s alone.
+const NAMESPACES: [u64; 8] = [
+    0x80,        // CLONE_NEWTIME
+    0x2_0000,    // CLONE_NEWNS
+    0x200_0000,  // CLONE_NEWCGROUP
+    0x400_0000,  // CLONE_NEWUTS
+    0x800_0000,  // CLONE_NEWIPC
+    0x1000_0000, // CLONE_NEWUSER
+    0x2000_0000, // CLONE_NEWPID
+    0x4000_0000, // CLONE_NEWNET
+];
 
 /// The newest system call this filter was reviewed against: `mseal`, the last
 /// call Linux 6.12 has on x86-64 (no call came after it through 6.12).
@@ -164,7 +237,9 @@ const _: () = assert!(
 /// whether it may switch again. `prctl` only for what it says of
 /// capabilities and of gaining privileges ([`PRCTL_WATCHED`]).
 const CAPABLE: &[&str] = &["capset", "capget", "execve", "execveat"];
+const PR_GET_KEEPCAPS: u64 = 7;
 const PR_SET_KEEPCAPS: u64 = 8;
+const PR_GET_SECUREBITS: u64 = 27;
 const PR_CAPBSET_DROP: u64 = 24;
 const PR_SET_SECUREBITS: u64 = 28;
 const PR_SET_NO_NEW_PRIVS: u64 = 38;
@@ -175,8 +250,11 @@ const AMBIENT_LOWER: u64 = 3;
 const AMBIENT_CLEAR_ALL: u64 = 4;
 /// The `prctl` options the filter hands over: keeping capabilities past
 /// giving up root, dropping one from the bounding set, the securebits, no
-/// new privileges, and the ambient set.
-const PRCTL_WATCHED: [u64; 5] = [
+/// new privileges, and the ambient set -- and reading back the first two,
+/// which the kernel would answer from what it holds, not from what was set.
+const PRCTL_WATCHED: [u64; 7] = [
+    PR_GET_KEEPCAPS,
+    PR_GET_SECUREBITS,
     PR_SET_KEEPCAPS,
     PR_CAPBSET_DROP,
     PR_SET_SECUREBITS,
@@ -240,10 +318,17 @@ const ENDING: &[&str] = &["exit_group"];
 /// -- written down as soon as it is there, so a parent killed later leaves it
 /// who it was ([`Answering::forking`]). `clone` only for a process, not a
 /// thread ([`CLONING`]).
-const FORKING: &[&str] = &["fork", "vfork", "clone3"];
+const FORKING: &[&str] = &["fork", "vfork"];
 /// `clone`, watched for what it starts unless that is a thread.
 const CLONING: &str = "clone";
+/// `getsockopt`, watched only for `SO_PEERCRED` at `SOL_SOCKET`: who the
+/// other end of a socket is, which a daemon asks before it trusts a client
+/// (D-Bus, PostgreSQL's `peer`). Every other option passes unasked.
+const PEERING: &str = "getsockopt";
+const SOL_SOCKET: u64 = 1;
+const SO_PEERCRED: u64 = 17;
 const CLONE_THREAD: u64 = 0x1_0000;
+const CLONE_PARENT: u64 = 0x8000;
 /// The ones that send a signal, which may end a process without
 /// `exit_group`: its children are written down first ([`Answering::signalling`]).
 const SIGNALLING: &[&str] = &[
@@ -356,6 +441,16 @@ fn filter() -> io::Result<ScmpFilterContext> {
             )],
         )
         .map_err(|e| failed(CLONING, &e))?;
+    filter
+        .add_rule_conditional(
+            ScmpAction::Notify,
+            call(PEERING)?,
+            &[
+                libseccomp::ScmpArgCompare::new(1, libseccomp::ScmpCompareOp::Equal, SOL_SOCKET),
+                libseccomp::ScmpArgCompare::new(2, libseccomp::ScmpCompareOp::Equal, SO_PEERCRED),
+            ],
+        )
+        .map_err(|e| failed(PEERING, &e))?;
     for option in PRCTL_WATCHED {
         filter
             .add_rule_conditional(
@@ -374,6 +469,29 @@ fn filter() -> io::Result<ScmpFilterContext> {
             .add_rule(nosys, call(name)?)
             .map_err(|e| failed(name, &e))?;
     }
+    let eperm = ScmpAction::Errno(Errno::PERM.raw_os_error());
+    for name in SURFACE {
+        filter
+            .add_rule(eperm, call(name)?)
+            .map_err(|e| failed(name, &e))?;
+    }
+    // A refusal outranks a question: a `clone` that makes a namespace is
+    // refused, not asked about.
+    for flag in NAMESPACES {
+        for name in ["clone", "unshare"] {
+            filter
+                .add_rule_conditional(
+                    eperm,
+                    call(name)?,
+                    &[libseccomp::ScmpArgCompare::new(
+                        0,
+                        libseccomp::ScmpCompareOp::MaskedEqual(flag),
+                        flag,
+                    )],
+                )
+                .map_err(|e| failed(name, &e))?;
+        }
+    }
     refuse(&mut filter, NEWEST_REVIEWED + 1..=REFUSED_UP_TO)?;
     Ok(filter)
 }
@@ -385,6 +503,7 @@ fn answerable() -> impl Iterator<Item = &'static str> {
         .chain(CREATING_OPENS.iter().map(|(name, _)| *name))
         .chain(std::iter::once("prctl"))
         .chain(std::iter::once(CLONING))
+        .chain(std::iter::once(PEERING))
 }
 
 /// An owner as the attribute spells it.
@@ -557,9 +676,9 @@ pub struct Report {
     /// The owners of what cannot carry the attribute, as the programs left
     /// them.
     pub by_path: ByPath,
-    /// Why the thread stopped answering before it was told to, if it did:
-    /// every program asked after that was refused, and the run is not to be
-    /// trusted.
+    /// Why the run is not to be trusted, if it is not: the thread could no
+    /// longer answer (every program asked after that was refused), or what
+    /// the programs did cannot be followed (provenance R3).
     pub broken: Option<String>,
 }
 
@@ -644,7 +763,7 @@ impl Supervision {
     /// # Errors
     ///
     /// When the thread cannot be told, does not say within a minute, ended
-    /// by panicking, or stopped answering before it was told to.
+    /// by panicking, or found the run not to be trusted.
     pub fn finish(self) -> io::Result<Report> {
         drop(self.add);
         rustix::io::write(&self.wake, b"f")?;
@@ -654,7 +773,7 @@ impl Supervision {
             .map_err(|error| io::Error::other(format!("the owners thread did not say: {error}")))?;
         if let Some(why) = &report.broken {
             return Err(io::Error::other(format!(
-                "the owners thread stopped answering: {why}"
+                "the run is not to be trusted: {why}"
             )));
         }
         Ok(report)
@@ -766,8 +885,22 @@ struct Running {
 #[derive(Debug)]
 struct Forking {
     by: u32,
+    /// The process the asking thread is of: its children are the process's.
+    process: u32,
+    /// Whether the process ended through `exit_group`, which hands down to
+    /// its children itself -- rather than at a signal the kernel sent.
+    ended: bool,
+    /// Who the caller was as it asked: what its child is born as. Read then,
+    /// since a caller that has ended can no longer be asked.
+    what: Credentials,
+    /// Its name (`comm`), for the report should it end unseen.
+    command: String,
     call: i32,
     since: std::time::Instant,
+    /// `clone` with `CLONE_PARENT`: the child is the caller's parent's, so it
+    /// is found among that process's children -- the ones that were not
+    /// there when the caller asked.
+    beside: Option<(u32, Vec<u32>)>,
 }
 
 /// Something a process that is not root is making.
@@ -1346,12 +1479,44 @@ impl Answering {
     /// for a second at most.
     fn settle_forks(&mut self) {
         for item in std::mem::take(&mut self.forking) {
-            let what = self.credentials(item.by);
-            self.hand_down(item.by, &what);
-            let through = match in_call(item.by) {
-                Calling::Running => false,
-                Calling::Waiting(call) => call != i64::from(item.call),
-                Calling::Gone => true,
+            let what = item.what.clone();
+            match &item.beside {
+                None => self.hand_down(item.process, &what),
+                Some((parent, known)) => {
+                    for child in children(*parent) {
+                        if !known.contains(&child) && !self.who.contains_key(&child) {
+                            self.who.insert(child, (started_of(child), what.clone()));
+                        }
+                    }
+                }
+            }
+            let through = if process_ended(item.process) {
+                // Ended -- gone, or a zombie, whose children the kernel gave
+                // the namespace's init as it exited -- while it started a
+                // child, and not by `exit_group`: at a signal the kernel sent
+                // (`SIGSEGV`), which the filter does not see. Who a child it
+                // started is cannot be known: the run is not to be trusted,
+                // and says why (sandbox-security.md, R3). A child beside it is
+                // its parent's, and found there.
+                if !item.ended && item.beside.is_none() && what != Credentials::default() {
+                    self.report.broken.get_or_insert_with(|| {
+                        format!(
+                            "{} (process {}), which was {}:{}, ended at a signal from the \
+                             kernel while it started another, so who that one is cannot be \
+                             known (provenance R3): the run is invalid",
+                            item.command, item.process, what.uid.effective, what.gid.effective
+                        )
+                    });
+                }
+                true
+            } else {
+                match in_call(item.by) {
+                    Calling::Running => false,
+                    Calling::Waiting(call) => call != i64::from(item.call),
+                    // The thread ended and its process lives on: the child
+                    // is the process's, and was handed down above.
+                    Calling::Gone => true,
+                }
             };
             if !through && item.since.elapsed() < FORK_FOLLOWED {
                 self.forking.push(item);
@@ -1361,12 +1526,25 @@ impl Answering {
 
     /// `fork`, `vfork`, or `clone` of a process: its children are written
     /// down once it is there ([`Self::settle_forks`]).
-    fn forking(&mut self, tid: u32, call: i32) -> Answer {
+    fn forking(&mut self, tid: u32, call: i32, flags: u64) -> Answer {
         if !self.who.is_empty() {
+            // Beside the caller, a child of the caller's parent: who that is
+            // has children already, and the new one is the one that was not.
+            let what = self.credentials(tid);
+            let beside = (flags & CLONE_PARENT != 0)
+                .then(|| status_field(tgid_of(tid).unwrap_or(tid), "PPid:"))
+                .flatten()
+                .map(|parent| (parent, children(parent)));
             self.forking.push(Forking {
                 by: tid,
+                process: tgid_of(tid).unwrap_or(tid),
+                ended: false,
+                what,
+                command: std::fs::read_to_string(format!("/proc/{tid}/comm"))
+                    .map_or_default(|name| name.trim_end().to_owned()),
                 call,
                 since: std::time::Instant::now(),
+                beside,
             });
         }
         Answer::Continue
@@ -1394,6 +1572,15 @@ impl Answering {
         for process in targets {
             let what = self.credentials(process);
             self.hand_down(process, &what);
+            // A start it had finished is handed down now: its ending at this
+            // signal leaves nobody of unknown provenance.
+            for item in &mut self.forking {
+                if item.process == process
+                    && !matches!(in_call(item.by), Calling::Waiting(call) if call == i64::from(item.call))
+                {
+                    item.ended = true;
+                }
+            }
         }
         Answer::Continue
     }
@@ -1457,6 +1644,43 @@ impl Answering {
         // from switches later, and it may outlive it.
         self.who.insert(tid, (started, found.clone()));
         found
+    }
+
+    /// `getsockopt(SO_PEERCRED)`: the other end of the socket as it is now --
+    /// who it was when it connected, unless it switched since -- with its
+    /// ids as the answers give them, not the kernel's one. Root everywhere,
+    /// nobody having switched, is the kernel's own answer.
+    fn peer(
+        &mut self,
+        asked: &Asked<'_>,
+        socket: i32,
+        value: u64,
+        length: u64,
+    ) -> Result<Answer, Errno> {
+        let theirs = asked.base(socket)?;
+        let found = rustix::net::sockopt::socket_peercred(&theirs).map_err(|_| Errno::NOTCONN)?;
+        let Ok(peer) = u32::try_from(found.pid.as_raw_nonzero().get()) else {
+            return Ok(Answer::Continue);
+        };
+        let who = self.credentials(peer);
+        if who == Credentials::default() {
+            return Ok(Answer::Continue);
+        }
+        // `struct ucred` as the asker's PID namespace numbers the peer.
+        let pid = own_ids(peer).map_or(0, |(process, _)| process);
+        let mut ucred = Vec::with_capacity(12);
+        ucred.extend_from_slice(&pid.to_ne_bytes());
+        ucred.extend_from_slice(&who.uid.effective.to_ne_bytes());
+        ucred.extend_from_slice(&who.gid.effective.to_ne_bytes());
+        // As much of it as there is room for, and the room it took, as the
+        // kernel gives it (`sk_getsockopt`).
+        let room = asked.bytes(length, 4)?;
+        let room = i32::from_ne_bytes([room[0], room[1], room[2], room[3]]);
+        let room = usize::try_from(room).map_err(|_| Errno::INVAL)?;
+        let taken = room.min(ucred.len());
+        asked.put(value, &ucred[..taken])?;
+        asked.put(length, &u32::try_from(taken).unwrap_or(12).to_ne_bytes())?;
+        Ok(Answer::Value(0))
     }
 
     /// What a thread is from now on.
@@ -1602,16 +1826,16 @@ impl Answering {
                 Some(a[3] as u32),
                 &self.report.by_path,
             ),
-            "getxattr" | "lgetxattr" | "fgetxattr" => Ok(if asked.string(a[1])? == ATTRIBUTE {
-                Answer::Failed(Errno::NODATA)
-            } else {
-                Answer::Continue
+            "getxattr" | "lgetxattr" | "fgetxattr" => Ok(match asked.string(a[1])? {
+                name if name == ATTRIBUTE => Answer::Failed(Errno::NODATA),
+                name if ACLS.iter().any(|acl| name == *acl) => Answer::Failed(Errno::OPNOTSUPP),
+                _ => Answer::Continue,
             }),
             "setxattr" | "lsetxattr" | "fsetxattr" | "removexattr" | "lremovexattr"
-            | "fremovexattr" => Ok(if asked.string(a[1])? == ATTRIBUTE {
-                Answer::Failed(Errno::PERM)
-            } else {
-                Answer::Continue
+            | "fremovexattr" => Ok(match asked.string(a[1])? {
+                name if name == ATTRIBUTE => Answer::Failed(Errno::PERM),
+                name if ACLS.iter().any(|acl| name == *acl) => Answer::Failed(Errno::OPNOTSUPP),
+                _ => Answer::Continue,
             }),
             "listxattr" => asked.list(AT_FDCWD, Some(a[0]), 0, a[1], a[2]),
             "llistxattr" => asked.list(AT_FDCWD, Some(a[0]), AT_SYMLINK_NOFOLLOW, a[1], a[2]),
@@ -1769,21 +1993,9 @@ impl Answering {
             "unlinkat" => Ok(self.unlist(asked, fd(a[0]), a[1])),
             "link" => Ok(self.name_unnamed(asked, AT_FDCWD, a[0], 0)),
             "linkat" => Ok(self.name_unnamed(asked, fd(a[0]), a[1], a[4])),
-            "fork" | "vfork" | "clone" => {
-                Ok(self.forking(tid, i32::from(asked.request.data.syscall)))
-            }
-            "clone3" => {
-                // `struct clone_args` begins with its flags.
-                let flags = asked
-                    .bytes(a[0], 8)
-                    .ok()
-                    .and_then(|bytes| bytes.try_into().ok())
-                    .map_or(CLONE_THREAD, u64::from_ne_bytes);
-                if flags & CLONE_THREAD != 0 {
-                    return Ok(Answer::Continue);
-                }
-                Ok(self.forking(tid, i32::from(asked.request.data.syscall)))
-            }
+            "getsockopt" => self.peer(asked, only_fd(a[0])?, a[3], a[4]),
+            "fork" | "vfork" => Ok(self.forking(tid, i32::from(asked.request.data.syscall), 0)),
+            "clone" => Ok(self.forking(tid, i32::from(asked.request.data.syscall), a[0])),
             "kill" | "rt_sigqueueinfo" => Ok(self.signalling(asked, fd(a[0]), a[1])),
             "tgkill" | "rt_tgsigqueueinfo" => Ok(self.signalling(asked, fd(a[0]).max(1), a[2])),
             "tkill" => {
@@ -1809,6 +2021,12 @@ impl Answering {
                 if !self.who.is_empty() {
                     let what = self.credentials(tid);
                     self.hand_down(tid, &what);
+                    let process = tgid_of(tid).unwrap_or(tid);
+                    for item in &mut self.forking {
+                        if item.process == process {
+                            item.ended = true;
+                        }
+                    }
                 }
                 Ok(Answer::Continue)
             }
@@ -1825,6 +2043,18 @@ impl Answering {
         let mut old = self.credentials(tid);
         let mut new = old.clone();
         match a[0] {
+            PR_GET_KEEPCAPS | PR_GET_SECUREBITS => {
+                // Nobody switched: the kernel's own answer is everybody's.
+                if old == Credentials::default() {
+                    return Ok(Answer::Continue);
+                }
+                let secure = old.secure;
+                return Ok(Answer::Value(i64::from(if a[0] == PR_GET_KEEPCAPS {
+                    u32::from(secure & SECBIT_KEEP_CAPS != 0)
+                } else {
+                    secure
+                })));
+            }
             PR_SET_KEEPCAPS => {
                 // The kernel says whether the value is one it takes.
                 if a[1] > 1 {
@@ -1843,11 +2073,11 @@ impl Answering {
                 old.materialize(tid);
                 new.materialize(tid);
                 let wanted = u32::try_from(a[1]).map_err(|_| Errno::INVAL)?;
-                // Bits newer than the ones held here (Linux 6.14's
-                // SECBIT_EXEC_*) restrict scripts, not capabilities: the
-                // kernel alone decides on a call that sets any.
+                // Bits newer than the kernel this was reviewed against
+                // (Linux 6.14's SECBIT_EXEC_*) are refused as 6.12 refuses
+                // a bit it does not have (`cap_task_prctl`): EPERM.
                 if wanted & !SECBITS_ALL != 0 {
-                    return Ok(Answer::Continue);
+                    return Err(Errno::PERM);
                 }
                 // A locked bit stays as it is, a lock stays on, and only the
                 // bits there are (prctl(2): EPERM).
@@ -2341,7 +2571,10 @@ impl Answering {
             rustix::fs::statx(&object, "", AtFlags::EMPTY_PATH, StatxFlags::BASIC_STATS)
             && found.stx_nlink == 0
         {
-            self.own_new(&object, owner);
+            // Made in a set-group-ID directory, it is the directory's group's,
+            // as the kernel gives it when it makes the file (`inode_init_owner`).
+            let group = made_in(&object).unwrap_or(owner.1);
+            self.own_new(&object, (owner.0, group));
         }
         Answer::Continue
     }
@@ -2569,6 +2802,61 @@ fn started_of(pid: u32) -> u64 {
     starttime(&stat).unwrap_or(0)
 }
 
+/// Whether `length` bytes at `address` lie in mappings the process may
+/// write, one after another with no gap, as `/proc/<pid>/maps` lists them
+/// (in order of address: `start-end perms ...`, in hexadecimal).
+fn writable_in(maps: &str, address: u64, length: usize) -> bool {
+    let Some(end) = address.checked_add(length as u64) else {
+        return false;
+    };
+    let mut at = address;
+    if at == end {
+        return true;
+    }
+    for line in maps.lines() {
+        let mut fields = line.split_ascii_whitespace();
+        let (Some(range), Some(permissions)) = (fields.next(), fields.next()) else {
+            return false;
+        };
+        let Some((start, stop)) = range.split_once('-').and_then(|(start, stop)| {
+            Some((
+                u64::from_str_radix(start, 16).ok()?,
+                u64::from_str_radix(stop, 16).ok()?,
+            ))
+        }) else {
+            return false;
+        };
+        if stop <= at {
+            continue;
+        }
+        if start > at || permissions.as_bytes().get(1) != Some(&b'w') {
+            return false;
+        }
+        at = stop;
+        if at >= end {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether a process has ended: gone, or a zombie its parent has not yet
+/// waited for -- either way, its children are no longer its own. Each of
+/// its threads is asked: a leader that ended on its own (`pthread_exit`) is
+/// `Z` while the others run on, and the children are theirs.
+fn process_ended(pid: u32) -> bool {
+    let Ok(threads) = std::fs::read_dir(format!("/proc/{pid}/task")) else {
+        return true;
+    };
+    !threads.flatten().any(|thread| {
+        std::fs::read_to_string(thread.path().join("stat")).is_ok_and(|stat| {
+            stat.rsplit_once(')')
+                .and_then(|(_, rest)| rest.split_whitespace().next())
+                .is_some_and(|state| !matches!(state, "Z" | "X"))
+        })
+    })
+}
+
 /// The starttime in what `/proc/<pid>/stat` says: after the command name,
 /// which can hold anything but ends at the last closing parenthesis, the
 /// twentieth field from there.
@@ -2733,6 +3021,27 @@ fn children(tgid: u32) -> Vec<u32> {
         .collect()
 }
 
+/// The group an unnamed file (`O_TMPFILE`) takes from the directory it was
+/// made in, where that directory is set-group-ID. Its descriptor names it as
+/// `<directory>/#<inode> (deleted)`.
+fn made_in(unnamed: &OwnedFd) -> Option<u32> {
+    let named = readlink(&format!("/proc/self/fd/{}", unnamed.as_raw_fd())).ok()?;
+    let (directory, _) = named.strip_suffix(" (deleted)")?.rsplit_once("/#")?;
+    group_of_set_group_id(&format!("/{directory}"))
+}
+
+/// The group a set-group-ID directory gives what is made in it, from its
+/// record; none where it is not set-group-ID.
+fn group_of_set_group_id(directory: &str) -> Option<u32> {
+    let found =
+        rustix::fs::statx(CWD, directory, AtFlags::SYMLINK_NOFOLLOW, StatxFlags::MODE).ok()?;
+    if u32::from(found.stx_mode) & S_ISGID == 0 {
+        return None;
+    }
+    // A directory nobody gave away is root's, as it was in the image.
+    Some(owner_of(directory).map_or(0, |(_, gid)| gid))
+}
+
 /// The path a descriptor stands for, in the tree, without its leading slash.
 fn readlink(place: &str) -> Result<String, Errno> {
     let target = std::fs::read_link(place).map_err(|_| Errno::NOENT)?;
@@ -2826,8 +3135,18 @@ impl Asked<'_> {
         Ok(bytes)
     }
 
+    /// Writes an answer into the asker's memory, where the kernel would
+    /// have: `/proc/<pid>/mem` writes past a page's protection, so a buffer
+    /// the program cannot write is answered `EFAULT` first, as the kernel's
+    /// `copy_to_user` answers it.
     fn put(&self, address: u64, bytes: &[u8]) -> Result<(), Errno> {
-        self.memory()?
+        let memory = self.memory()?;
+        let maps = std::fs::read_to_string(format!("/proc/{}/maps", self.request.pid))
+            .map_err(|_| Errno::SRCH)?;
+        if !writable_in(&maps, address, bytes.len()) {
+            return Err(Errno::FAULT);
+        }
+        memory
             .write_all_at(bytes, address)
             .map_err(|_| Errno::FAULT)
     }
@@ -3358,9 +3677,9 @@ fn statx_bytes(s: &rustix::fs::Statx) -> Vec<u8> {
 mod tests {
     use super::{
         ByPath, CAP_CHOWN, CAP_SETUID, Capabilities, Credentials, FileCapabilities, Grants, Ids,
-        KEEP, NEWEST_REVIEWED, SECBIT_KEEP_CAPS, SECBIT_NO_SETUID_FIXUP, SECBIT_NOROOT, UNSEEN,
-        answerable, call, decode_by_path, encode_by_path, filter, flags_refused, memory_refused,
-        names, pidfd_of, read, refuse, spelled, split_leaf, starttime,
+        KEEP, NEWEST_REVIEWED, SECBIT_KEEP_CAPS, SECBIT_NO_SETUID_FIXUP, SECBIT_NOROOT, SURFACE,
+        UNSEEN, answerable, call, decode_by_path, encode_by_path, filter, flags_refused,
+        memory_refused, names, pidfd_of, read, refuse, spelled, split_leaf, starttime,
     };
     use libseccomp::{ScmpAction, ScmpFilterContext};
     use rustix::io::Errno;
@@ -3397,6 +3716,34 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_is_written_only_where_the_program_may_write() {
+        let maps = "\
+00400000-00401000 r-xp 00000000 08:01 1 /usr/bin/perl
+00600000-00601000 rw-p 00000000 00:00 0
+00601000-00602000 rw-p 00000000 00:00 0 [heap]
+00700000-00701000 r--p 00000000 00:00 0
+";
+        assert!(
+            super::writable_in(maps, 0x0060_0010, 16),
+            "inside one mapping"
+        );
+        assert!(
+            super::writable_in(maps, 0x0060_0ff8, 16),
+            "across two that meet"
+        );
+        assert!(!super::writable_in(maps, 0x0040_0000, 8), "code");
+        assert!(!super::writable_in(maps, 0x0070_0000, 8), "read-only data");
+        assert!(
+            !super::writable_in(maps, 0x0060_1ff8, 16),
+            "past the end, into a gap"
+        );
+        assert!(!super::writable_in(maps, 0x0050_0000, 8), "nothing mapped");
+        assert!(super::writable_in(maps, 0x0050_0000, 0), "nothing written");
+        assert!(!super::writable_in(maps, u64::MAX, 2), "an overflowing end");
+        assert!(!super::writable_in("garbage", 0x0060_0010, 1), "unreadable");
+    }
+
+    #[test]
     fn memory_is_refused_only_where_nobody_may_read_it() {
         // Yama's scopes up to 2 let an ancestor that is root in the
         // namespace in; 3 lets nobody.
@@ -3418,7 +3765,7 @@ mod tests {
     fn every_call_watched_is_one_reviewed_and_numbered() {
         // A watched call past the reviewed ones would be refused instead of
         // answered; a name libseccomp cannot number would not be watched.
-        for name in answerable().chain(UNSEEN.iter().copied()) {
+        for name in answerable().chain(UNSEEN.iter().chain(SURFACE).copied()) {
             let number = i32::from(call(name).expect(name));
             assert!(number <= NEWEST_REVIEWED, "{name} is {number}");
         }

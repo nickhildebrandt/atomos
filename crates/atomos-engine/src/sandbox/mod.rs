@@ -1344,6 +1344,13 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
             path: "the owners' filter".to_owned(),
             source,
         })?;
+    // Under the profile atomos ships, what it runs is not atomos: the
+    // programs run under the profile without `userns`, `mount` or the
+    // capabilities that reach the kernel's own code (sandbox-security.md, R5).
+    confine_the_programs(
+        Path::new("/proc/thread-self/attr/apparmor/current"),
+        Path::new("/proc/thread-self/attr/apparmor/exec"),
+    )?;
     let ran = run_in_order(commands, &mut status_file, answer.as_ref());
     let report = supervision.finish().map_err(|source| Error::Io {
         path: "the owners thread".to_owned(),
@@ -2241,9 +2248,69 @@ fn restricted_by_apparmor(switch: Option<&str>, label: Option<&str>) -> Option<S
     ))
 }
 
+/// The profile the programs of a build run under where `AppArmor` confines
+/// atomos with the profile it ships (packaging/apparmor/atomos).
+const SANDBOXED: &str = "atomos-sandboxed";
+
+/// Where this thread runs under atomos's own profile -- its label, read from
+/// `current` -- ask for every program it starts to run under [`SANDBOXED`],
+/// by writing `exec` (`aa_change_onexec`). Every child it forks inherits the
+/// request. Elsewhere nothing is asked: unconfined, or under a profile of
+/// somebody else's, the programs are what this thread is. A profile that
+/// cannot be changed to -- the one shipped before it had two -- refuses the
+/// build, saying how to install the current one.
+fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Error> {
+    let label = std::fs::read_to_string(current).unwrap_or_default();
+    let profile = label.trim_end_matches(['\n', '\0']).trim();
+    let profile = profile.split(" (").next().unwrap_or(profile);
+    if profile != "atomos" {
+        return Ok(());
+    }
+    std::fs::write(exec, format!("exec {SANDBOXED}")).map_err(|error| Error::Unavailable {
+        why: format!(
+            "atomos runs under its AppArmor profile, and the programs it runs could not be put \
+             under {SANDBOXED}: {error}. The profile installed is older than this atomos: \
+             install packaging/apparmor/atomos again as /etc/apparmor.d/atomos and load it with \
+             `apparmor_parser -r /etc/apparmor.d/atomos` as root (docs/cli.md, \"Ubuntu\")"
+        ),
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{refusers, restricted_by_apparmor};
+    use super::{confine_the_programs, refusers, restricted_by_apparmor};
+
+    #[test]
+    fn the_programs_are_put_under_the_sandboxed_profile_only_from_atomos_s_own() {
+        let dir = std::env::temp_dir().join(format!("atomos-confine-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a directory");
+        let (current, exec) = (dir.join("current"), dir.join("exec"));
+        for (label, asked) in [
+            ("unconfined\n", false),
+            ("claude-desktop (unconfined)\n", false),
+            ("atomos-sandboxed (enforce)\n", false),
+            ("atomos (unconfined)\n", true),
+            ("atomos\0", true),
+        ] {
+            let _ = std::fs::remove_file(&exec);
+            std::fs::write(&current, label).expect("a label");
+            confine_the_programs(&current, &exec).expect(label);
+            assert_eq!(
+                std::fs::read_to_string(&exec).ok().as_deref(),
+                asked.then_some("exec atomos-sandboxed"),
+                "{label:?}"
+            );
+        }
+        // No label to read is no confinement.
+        confine_the_programs(&dir.join("none"), &exec).expect("unconfined");
+        // A profile that cannot be changed to refuses the build, with the way.
+        std::fs::write(&current, "atomos (unconfined)\n").expect("a label");
+        let said = confine_the_programs(&current, &dir.join("no/such/exec"))
+            .expect_err("refused")
+            .to_string();
+        assert!(said.contains("apparmor_parser -r"), "{said}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_namespace_refused_names_what_on_this_machine_may_refuse_it() {

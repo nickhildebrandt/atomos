@@ -654,7 +654,15 @@ apparmor_parser -r /etc/apparmor.d/atomos
 ```
 
 It is the way Ubuntu supports, and the one its own packages take for programs
-with a sandbox of their own. A copy of atomos that anybody can write, under a
+with a sandbox of their own. The file holds a second profile,
+`atomos-sandboxed`, for what atomos runs in the sandbox: Debian's maintainer
+scripts. Before the first of them starts, atomos asks for them to run under
+it. That profile has no `userns`, no `mount`, and none of the capabilities
+that reach the kernel's own code. The permission is atomos's, then, and not
+the programs' it runs. Installing the profile still means any user who can
+run the installed atomos can make a user namespace through it, and atomos
+then runs Debian's scripts in it. The trade-off is weighed in [the sandbox's
+security analysis](build/sandbox-security.md) (R5). A copy of atomos that anybody can write, under a
 home directory, is deliberately not covered: a profile that let any program of
 that name make user namespaces would undo the restriction for every user of
 the machine. Turning the restriction off for the whole machine

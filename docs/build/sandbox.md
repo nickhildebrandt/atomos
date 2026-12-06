@@ -162,8 +162,26 @@ which answers as the kernel would have:
 A path is looked up as the asking program would look it up -- from its root,
 its working directory and its descriptors, `/proc/self` being its own. What
 the filter cannot see is refused as a kernel without it would refuse:
-`io_uring`, and programs of another architecture. Reading the tree back, the
-record is the owner, and the attribute goes nowhere near the image.
+`io_uring`, `clone3`, whose flags sit in a structure (every C library falls
+back to `clone`, whose flags the filter reads), and programs of another
+architecture. Reading the tree back, the record is the owner, and the
+attribute goes nowhere near the image.
+
+### What a maintainer script never needs
+
+A namespace's root reaches kernel code an unprivileged program cannot. The
+filter refuses with `EPERM`, as Docker's default profile and an unprivileged
+container refuse them, the calls a maintainer script never makes:
+- mounting in every spelling, and `pivot_root`;
+- `setns`, and `clone` or `unshare` with a flag that makes a namespace;
+- `bpf`, `perf_event_open` and `userfaultfd`;
+- the kernel's keyrings;
+- loading modules or another kernel;
+- swap, accounting and quotas.
+
+The sandbox makes its own mounts before the filter is in place. On Ubuntu,
+the programs run under an AppArmor profile of their own besides
+([the security analysis](sandbox-security.md), R5 and R6).
 
 ### A newer kernel's calls
 
@@ -413,6 +431,7 @@ about nine seconds of a fifty-second rebuild here, and a byte-identical image.
 
 ## Related
 
+- [What it protects, and from what](sandbox-security.md) — the security analysis: boundaries, residuals, and how each is handled
 - [decision 0034](../decisions/0034-apt-reaches-no-network.md) — why the programs reach no network, and what it costs
 - [What a module is](modules.md) — what runs outside the sandbox, which is everything else
 - [decision 0010](../decisions/0010-the-tree-is-data.md) — why the tree has to be materialised at all

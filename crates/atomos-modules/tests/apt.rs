@@ -379,6 +379,276 @@ fn what_scripts_decide(
     claims
 }
 
+/// The questions [`who_the_answers_say`] has Perl ask.
+#[cfg(feature = "network")]
+const SCRIPT: &str = r#"
+use strict; use warnings; use Socket; use POSIX ();
+my $path = "/run/peer.sock";
+socket(my $server, AF_UNIX, SOCK_STREAM, 0) or die "socket: $!";
+bind($server, pack_sockaddr_un($path)) or die "bind: $!";
+listen($server, 1) or die "listen: $!";
+my $client = fork() // die "fork: $!";
+if ($client == 0) {
+    POSIX::setgid(43) or die "setgid: $!";
+    POSIX::setuid(42) or die "setuid: $!";
+    socket(my $to, AF_UNIX, SOCK_STREAM, 0) or die "socket: $!";
+    connect($to, pack_sockaddr_un($path)) or die "connect: $!";
+    sleep 2;
+    POSIX::_exit(0);
+}
+accept(my $from, $server) or die "accept: $!";
+my $peer = getsockopt($from, SOL_SOCKET, SO_PEERCRED) or die "getsockopt: $!";
+my (undef, $uid, $gid) = unpack("iII", $peer);
+waitpid($client, 0);
+my $starter = fork() // die "fork: $!";
+if ($starter == 0) {
+    POSIX::setuid(44) or die "setuid: $!";
+    # clone(CLONE_PARENT | SIGCHLD): a child of this one's parent.
+    my $started = syscall(56, 0x8000 | 17, 0, 0, 0, 0);
+    if ($started == 0) {
+        open(my $said, ">", "/beside.said") or POSIX::_exit(1);
+        print $said POSIX::getuid(), "\n";
+        close $said;
+    }
+    POSIX::_exit(0);
+}
+1 while waitpid(-1, 0) > 0;
+mkdir "/shared" or die "mkdir: $!";
+chown 0, 45, "/shared" or die "chown: $!";
+chmod 02775, "/shared" or die "chmod: $!";
+my $maker = fork() // die "fork: $!";
+if ($maker == 0) {
+    my $failed = sub {
+        # Taken before open, which sets it again (Perl asks the new file
+        # whether it is a terminal).
+        my $error = $! + 0;
+        open(my $why, ">", "/made.said") or POSIX::_exit(1);
+        print $why "$_[0]: $error\n";
+        close $why;
+        POSIX::_exit(1);
+    };
+    POSIX::setgid(46) or $failed->("setgid");
+    POSIX::setuid(47) or $failed->("setuid");
+    # O_TMPFILE | O_WRONLY, then named with linkat(fd, "", ..., AT_EMPTY_PATH).
+    sysopen(my $made, "/shared", 020200000 | 1, 0640) or $failed->("O_TMPFILE");
+    # syscall takes strings as buffers it may write, so not as constants.
+    my ($empty, $name) = ("", "/shared/made");
+    syscall(265, fileno($made), $empty, -100, $name, 0x1000) == 0
+        or $failed->("linkat");
+    POSIX::_exit(0);
+}
+waitpid($maker, 0);
+# A child that ended without saying why: its status says something.
+if ($? != 0 && !-e "/made.said") {
+    open(my $status, ">", "/made.said") or die "open: $!";
+    print $status "ended with status $?\n";
+    close $status;
+}
+my $keeper = fork() // die "fork: $!";
+if ($keeper == 0) {
+    # prctl(PR_SET_KEEPCAPS, 1), then root given up: the bit is still set,
+    # and reading it back says so, as SECBIT_KEEP_CAPS (16).
+    syscall(157, 8, 1, 0, 0, 0) == 0 or die "keepcaps: $!";
+    POSIX::setuid(48) or die "setuid: $!";
+    my $keeps = syscall(157, 7, 0, 0, 0, 0);
+    my $bits = syscall(157, 27, 0, 0, 0, 0);
+    # A securebit newer than Linux 6.12 is refused as 6.12 refuses it.
+    my $newer = syscall(157, 28, 0x100, 0, 0, 0) == -1 ? $! + 0 : 0;
+    open(my $kept, ">", "/kept.said") or POSIX::_exit(1);
+    print $kept "$keeps $bits $newer\n";
+    close $kept;
+    POSIX::_exit(0);
+}
+waitpid($keeper, 0);
+# An ACL that names group 4 (adm), as systemd's tmpfiles sets on the journal:
+# version 2, then user::rwx, group::r-x, group:4:r-x, mask::r-x, other::r-x.
+my ($target, $acl_name) = ("/acl.target", "system.posix_acl_access");
+open(my $touched, ">", $target) or die "open: $!";
+close $touched;
+my $acl = pack("V", 2) . pack("vvV", 1, 7, 0xffffffff) . pack("vvV", 4, 5, 0xffffffff)
+    . pack("vvV", 8, 5, 4) . pack("vvV", 0x10, 5, 0xffffffff) . pack("vvV", 0x20, 5, 0xffffffff);
+my $set = syscall(188, $target, $acl_name, $acl, length($acl), 0) == -1 ? $! + 0 : 0;
+my $buffer = "\0" x 64;
+my $get = syscall(191, $target, $acl_name, $buffer, 64) == -1 ? $! + 0 : 0;
+open(my $acl_said, ">", "/acl.said") or die "open: $!";
+print $acl_said "$set $get\n";
+close $acl_said;
+# stat(2) of a file the sandbox answers for -- one owned by 50 -- into a
+# buffer in Perl's own code, which the program cannot write: EFAULT (14),
+# as the kernel answers, and Perl's code is left as it was.
+my $owned = "/owned.target";
+open(my $made_owned, ">", $owned) or die "open: $!";
+close $made_owned;
+chown 50, 50, $owned or die "chown: $!";
+open(my $maps, "<", "/proc/self/maps") or die "maps: $!";
+my ($code) = map { /^([0-9a-f]+)-\S+ r-xp/ ? do { no warnings "portable"; hex($1) } : () } <$maps>;
+close $maps;
+my $faulted = syscall(4, $owned, $code) == -1 ? $! + 0 : 0;
+open(my $fault_said, ">", "/fault.said") or die "open: $!";
+print $fault_said "$faulted\n";
+close $fault_said;
+open(my $said, ">", "/peer.said") or die "open: $!";
+print $said "$uid:$gid\n";
+close $said;
+unlink $path;
+"#;
+
+// A program that is somebody else starts a child and ends at once at a
+// signal from the kernel (SIGSEGV, a read of address 8), which the filter
+// does not see. Either the child is who its parent was, or the run is
+// refused as one whose provenance cannot be known (R3) -- never a child
+// that is silently root.
+#[cfg(feature = "network")]
+const CRASHING: &str = r#"
+use strict; use warnings; use POSIX ();
+my $parent = fork() // die "fork: $!";
+if ($parent == 0) {
+    POSIX::setuid(49) or die "setuid: $!";
+    my $child = fork() // die "fork: $!";
+    if ($child == 0) {
+        sleep 1;
+        open(my $said, ">", "/orphan.said") or POSIX::_exit(1);
+        print $said POSIX::getuid(), "\n";
+        close $said;
+        POSIX::_exit(0);
+    }
+    my $nothing = unpack("p", pack("J", 8));
+    POSIX::_exit(0);
+}
+waitpid($parent, 0);
+sleep 2;
+"#;
+
+/// Whether a child whose parent the kernel ended as it started it is its
+/// parent's, or the run is refused, and what was found.
+#[cfg(feature = "network")]
+fn provenance_kept(
+    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    sandbox: &dyn atomos_modulekit::Sandbox,
+) -> (bool, String) {
+    let mut crashed = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
+    let ran = sandbox.run(
+        &mut crashed,
+        &[vec![
+            "/usr/bin/perl".to_owned(),
+            "-e".to_owned(),
+            CRASHING.to_owned(),
+        ]],
+        &std::collections::BTreeMap::new(),
+    );
+    if let Err(error) = ran {
+        let said = why(&error);
+        return (said.contains("provenance R3"), format!("refused: {said}"));
+    }
+    let uid = match crashed.entry("/orphan.said").map(|entry| &entry.content) {
+        Some(atomos_modulekit::rootfs::Content::File(bytes)) => {
+            String::from_utf8_lossy(bytes).trim().to_owned()
+        }
+        _ => "nothing".to_owned(),
+    };
+    (uid == "49", format!("it is {uid}"))
+}
+
+/// What a program learns of who another is, where the kernel would tell it
+/// and the sandbox answers instead (decision 0050), asked by Debian's own
+/// Perl, which every Debian image has:
+///
+/// - a server that is root asks a client that became `42:43` who it is
+///   (`SO_PEERCRED`, as D-Bus and PostgreSQL's `peer` ask): `42:43`;
+/// - a process that became `44` starts a child beside itself, its own
+///   parent's (`clone` with `CLONE_PARENT`): the child is `44`, as the one
+///   that started it, not its parent's root;
+/// - a process that became `47:46` makes a file without a name (`O_TMPFILE`)
+///   in a set-group-ID directory of group `45`, and names it: `47:45`;
+/// - `stat` into a buffer the program cannot write is `EFAULT`, as the
+///   kernel's, and not written past the page's protection;
+/// - root sets a POSIX ACL that names a group, and reads it back: both are
+///   answered `EOPNOTSUPP`, as squashfs, which has no place for one, would.
+#[cfg(feature = "network")]
+fn who_the_answers_say(
+    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    sandbox: &dyn atomos_modulekit::Sandbox,
+) -> Vec<(String, bool)> {
+    let orphan = provenance_kept(entries.clone(), sandbox);
+    let mut image = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
+    let commands = vec![vec![
+        "/usr/bin/perl".to_owned(),
+        "-e".to_owned(),
+        SCRIPT.to_owned(),
+    ]];
+    let environment = std::collections::BTreeMap::from([(
+        "PATH".to_owned(),
+        "/usr/sbin:/usr/bin:/sbin:/bin".to_owned(),
+    )]);
+    let orphaned = (
+        format!(
+            "a child whose parent the kernel ended as it started it is its parent's, or the \
+             run is refused: {}",
+            orphan.1
+        ),
+        orphan.0,
+    );
+    if let Err(error) = sandbox.run(&mut image, &commands, &environment) {
+        return vec![
+            orphaned,
+            (format!("asking who is who: {}", why(&error)), false),
+        ];
+    }
+    let said = |path: &str| match image.entry(path).map(|entry| &entry.content) {
+        Some(atomos_modulekit::rootfs::Content::File(bytes)) => {
+            String::from_utf8_lossy(bytes).trim().to_owned()
+        }
+        _ => "nothing".to_owned(),
+    };
+    let (peer, beside) = (said("/peer.said"), said("/beside.said"));
+    let kept = said("/kept.said");
+    let acl = said("/acl.said");
+    let fault = said("/fault.said");
+    let made = image.entry("/shared/made").map_or_else(
+        || format!("nothing ({})", said("/made.said")),
+        |entry| format!("{}:{}", entry.owner.uid, entry.owner.gid),
+    );
+    vec![
+        orphaned,
+        (
+            format!(
+                "an answer for a buffer the program cannot write is EFAULT, as the kernel's: \
+                 {fault}"
+            ),
+            fault == "14",
+        ),
+        (
+            // 95: EOPNOTSUPP, set and read, as squashfs, which keeps no ACL.
+            format!(
+                "a POSIX ACL is answered as the image's filesystem, which keeps none, \
+                 answers it: {acl}"
+            ),
+            acl == "95 95",
+        ),
+        (
+            // 1: kept; 16: SECBIT_KEEP_CAPS; 1: EPERM for Linux 6.14's bit.
+            format!("what was set of capabilities is what is read back: {kept}"),
+            kept == "1 16 1",
+        ),
+        (
+            format!(
+                "a file made without a name in a set-group-ID directory is its group's: {made}"
+            ),
+            // 95, EOPNOTSUPP: the kernel's own answer where its overlayfs makes
+            // no unnamed file (Ubuntu 24.04's Linux 6.8), not the sandbox's.
+            made == "47:45" || made == "nothing (O_TMPFILE: 95)",
+        ),
+        (
+            format!("a socket's other end is who it became: {peer}"),
+            peer == "42:43",
+        ),
+        (
+            format!("a child started beside its starter is who its starter was: {beside}"),
+            beside == "44",
+        ),
+    ]
+}
+
 /// The owners Debian's own packages give what they install, held to what
 /// Debian says rather than to what an earlier build happened to make.
 ///
@@ -980,6 +1250,7 @@ fn run() -> ExitCode {
     let for_node = base_entries.clone();
     let for_rust = base_entries.clone();
     let for_owners = base_entries.clone();
+    let for_answers = base_entries.clone();
     let again = match install_again(base_entries, &given) {
         Ok(tree) => tree,
         Err(error) => {
@@ -1007,20 +1278,19 @@ fn run() -> ExitCode {
         check(claim, ok);
     }
 
-    for (claim, ok) in what_scripts_decide(for_identity, for_user_units, &given) {
-        check(&claim, ok);
-    }
-    for (claim, ok) in what_owners_debian_gives(for_owners, &given) {
+    for (claim, ok) in what_scripts_decide(for_identity, for_user_units, &given)
+        .into_iter()
+        .chain(what_owners_debian_gives(for_owners, &given))
+        .chain(who_the_answers_say(for_answers, &given))
+    {
         check(&claim, ok);
     }
 
-    for (claim, ok) in through_the_cache(for_cache, &work, (&archive, &supplies, &fetch)) {
-        check(&claim, ok);
-    }
-    for (claim, ok) in built_on_node(for_node, &given, &sandbox, &work) {
-        check(&claim, ok);
-    }
-    for (claim, ok) in built_with_rust(for_rust, &given, &sandbox, &work) {
+    for (claim, ok) in through_the_cache(for_cache, &work, (&archive, &supplies, &fetch))
+        .into_iter()
+        .chain(built_on_node(for_node, &given, &sandbox, &work))
+        .chain(built_with_rust(for_rust, &given, &sandbox, &work))
+    {
         check(&claim, ok);
     }
     // Last: every install above goes through it.

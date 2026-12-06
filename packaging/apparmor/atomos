@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# AppArmor profile for atomos (docs/cli.md, "Ubuntu").
+# AppArmor profiles for atomos (docs/cli.md, "Ubuntu";
+# docs/build/sandbox-security.md, R5).
 #
-# Ubuntu, from 24.04 on, lets an unconfined program make a
-# user namespace but takes every capability in it away, unless the program's
-# own profile allows it with `userns`. The build sandbox is a user namespace,
-# so atomos needs that one permission -- and this profile gives it nothing
-# else: it is unconfined in every other respect, the way Ubuntu's own profiles
+# Ubuntu, from 24.04 on, lets an unconfined program make a user namespace
+# but takes every capability in it away, unless the program's own profile
+# allows it with `userns`. The build sandbox is a user namespace, so atomos
+# needs that permission. The profile `atomos` gives it that and nothing else:
+# atomos is unconfined in every other respect, the way Ubuntu's own profiles
 # for programs with a sandbox of their own are written.
 #
-# It names the root-owned places a system-wide atomos is installed to. A copy
-# anybody could write is not covered on purpose: a profile that let any
-# program named atomos make user namespaces would undo the restriction for
-# every user of the machine.
+# What atomos runs in the sandbox -- Debian's maintainer scripts -- is not
+# atomos. Before the first of those programs starts, atomos asks for them to
+# run under `atomos-sandboxed` instead. That profile has no `userns`, so
+# nothing in a build can make a namespace through the permission atomos holds.
+# It has no `mount`, and none of the capabilities that reach kernel code a
+# namespace's root otherwise could. So the restriction Ubuntu makes for every
+# user is lifted for atomos's own code, not for what it runs.
+#
+# Only the root-owned places a system-wide atomos is installed to are named.
+# A copy anybody could write is not covered on purpose: a profile that let
+# any program named atomos make user namespaces would undo the restriction
+# for every user of the machine.
 #
 # Install, as root:
 #   install -m 0644 packaging/apparmor/atomos /etc/apparmor.d/atomos
@@ -27,4 +36,56 @@ profile atomos /usr/{,local/}bin/atomos flags=(unconfined) {
 
   # Site-specific additions and overrides.
   include if exists <local/atomos>
+}
+
+# The programs of a build, as atomos starts them in its sandbox.
+profile atomos-sandboxed flags=(attach_disconnected,mediate_deleted) {
+  # The tree is theirs to read, write and run, as it always was.
+  / r,
+  /** rwlkmix,
+
+  # The sandbox's own network, which has nothing in it, and its signals and
+  # sockets between its programs.
+  network,
+  unix,
+  signal,
+  ptrace,
+
+  # The capabilities owners and accounts need: in the sandbox they are
+  # answered for or confined to the tree.
+  capability chown,
+  capability dac_override,
+  capability dac_read_search,
+  capability fowner,
+  capability fsetid,
+  capability kill,
+  capability setgid,
+  capability setuid,
+  capability setpcap,
+  capability setfcap,
+  capability mknod,
+  capability sys_chroot,
+  capability net_bind_service,
+  capability audit_write,
+
+  # Never: another namespace, mounting, or the capabilities that reach the
+  # kernel's own code.
+  deny userns,
+  deny mount,
+  deny umount,
+  deny pivot_root,
+  deny capability sys_admin,
+  deny capability net_admin,
+  deny capability net_raw,
+  deny capability sys_module,
+  deny capability sys_rawio,
+  deny capability sys_time,
+  deny capability sys_boot,
+  deny capability bpf,
+  deny capability perfmon,
+  deny capability mac_admin,
+  deny capability mac_override,
+
+  # Site-specific additions.
+  include if exists <local/atomos-sandboxed>
 }

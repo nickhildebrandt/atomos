@@ -21,7 +21,7 @@ flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 # offers no other form (decision 0025): unpacked by Debian's liblzma, linked
 # dynamically (decision 0039).
 liblzma = "0.4.8"
-rustix = { version = "1.1.5", features = ["thread", "mount", "process", "fs", "rand", "system", "pipe", "event"] }
+rustix = { version = "1.1.5", features = ["thread", "mount", "process", "fs", "rand", "system", "pipe", "event", "net"] }
 # Ownership as data, through seccomp user notification (decision 0045).
 libseccomp = "0.4.0"
 serde = { version = "1.0.229", features = ["derive"] }

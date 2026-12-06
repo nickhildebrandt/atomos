@@ -57,6 +57,10 @@ const TESTS: &[(&str, Test)] = &[
         "what the programs make has Debian's modes, whatever the builder's umask",
         whatever_the_umask,
     ),
+    (
+        "the kernel's code a namespace's root would reach is refused, threads are not",
+        no_further_reach,
+    ),
     ("the machine it ran on does not", not_the_machine),
     ("nor does its name", not_the_machine_s_name),
     (
@@ -537,6 +541,47 @@ fn what_only_root_can_set(work: &Path) {
             .xattrs["user.atomos"],
         vec![1, 2, 3],
         "and an attribute only the inside could set is still there"
+    );
+}
+
+/// A namespace's root reaches kernel code an unprivileged program cannot:
+/// mounting, another namespace in the namespace. A maintainer script needs
+/// neither, and is refused both, with `EPERM`, as in a container
+/// (docs/build/sandbox-security.md, R6). A program that starts its threads
+/// through `clone3` is answered `ENOSYS` and starts them through `clone`,
+/// which still works: the `sh` here is not the only process.
+fn no_further_reach(work: &Path) {
+    let produced = run(
+        work,
+        "mkdir -p /mnt/t /said
+         busybox mount -t tmpfs none /mnt/t 2>/said/mount; echo \"status $?\" >>/said/mount
+         busybox unshare -U true 2>/said/user; echo \"status $?\" >>/said/user
+         busybox unshare -n true 2>/said/network; echo \"status $?\" >>/said/network
+         busybox unshare -m true 2>/said/mounts; echo \"status $?\" >>/said/mounts
+         busybox sh -c 'echo started' >/said/started & wait",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+
+    // busybox's mount words EPERM (and EACCES) its own way; unshare says strerror.
+    for (attempt, refusal) in [
+        ("mount", "permission denied (are you root?)"),
+        ("user", "Operation not permitted"),
+        ("network", "Operation not permitted"),
+        ("mounts", "Operation not permitted"),
+    ] {
+        let said = produced
+            .read(&format!("/said/{attempt}"))
+            .unwrap_or_else(|| panic!("/said/{attempt} written"));
+        let said = String::from_utf8_lossy(said);
+        assert!(
+            !said.ends_with("status 0\n") && said.contains(refusal),
+            "{attempt} is refused with EPERM; it said: {said}"
+        );
+    }
+    assert_eq!(
+        produced.read("/said/started").expect("written"),
+        b"started\n",
+        "a second process starts"
     );
 }
 
