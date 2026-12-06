@@ -4304,27 +4304,41 @@ pub(crate) fn findings(said: &str) -> String {
 
 /// What failed in `answers` asked again by `ask`, every `pause`, until it
 /// holds or `until` has passed -- and at least once, whenever `until` is.
+/// Each answer is handed to `tell` once, as soon as it is final: what did not
+/// fail at once, what holds when asked again, and at the end what still
+/// fails, as it last answered.
 fn settled<C>(
     answers: &mut [(C, Answer)],
     until: std::time::Instant,
     pause: Duration,
     ask: impl Fn(&C) -> Option<Answer>,
+    mut tell: impl FnMut(&C, &Answer),
 ) {
-    let failing = |answers: &[(C, Answer)]| {
-        answers
-            .iter()
-            .any(|(_, answer)| matches!(answer, Answer::Failed(_)))
-    };
+    let failed = |answer: &Answer| matches!(answer, Answer::Failed(_));
+    for (claim, answer) in answers.iter() {
+        if !failed(answer) {
+            tell(claim, answer);
+        }
+    }
+    let failing = |answers: &[(C, Answer)]| answers.iter().any(|(_, answer)| failed(answer));
     let mut asked_again = false;
     while (!asked_again || std::time::Instant::now() < until) && failing(answers) {
         asked_again = true;
         std::thread::sleep(pause);
         for (claim, answer) in answers.iter_mut() {
-            if matches!(answer, Answer::Failed(_))
+            if failed(answer)
                 && let Some(again) = ask(claim)
             {
                 *answer = again;
+                if !failed(answer) {
+                    tell(claim, answer);
+                }
             }
+        }
+    }
+    for (claim, answer) in answers.iter() {
+        if failed(answer) {
+            tell(claim, answer);
         }
     }
 }
@@ -4345,27 +4359,29 @@ fn asked_round(prober: &Prober, claims: &[Claim]) {
         .filter(|claim| !claim.operators())
         .filter_map(|claim| prober.answer(claim).map(|answer| (claim, answer)))
         .collect();
+    // Each line said as soon as the claim's answer is final, so that whoever
+    // watches sees every claim as it is answered.
     settled(
         &mut answers,
         started + SETTLING,
         Duration::from_secs(3),
         |claim| prober.answer(claim),
+        |claim, answer| {
+            let detail = answer.detail();
+            let separator = if detail.is_empty() { "" } else { "\t" };
+            println!(
+                "TESTD probed {} {} [{}]{separator}{detail}",
+                answer.word(),
+                claim.id,
+                claim.origin
+            );
+        },
     );
 
-    let mut failed = 0usize;
-    for (claim, answer) in &answers {
-        if matches!(answer, Answer::Failed(_)) {
-            failed += 1;
-        }
-        let detail = answer.detail();
-        let separator = if detail.is_empty() { "" } else { "\t" };
-        println!(
-            "TESTD probed {} {} [{}]{separator}{detail}",
-            answer.word(),
-            claim.id,
-            claim.origin
-        );
-    }
+    let failed = answers
+        .iter()
+        .filter(|(_, answer)| matches!(answer, Answer::Failed(_)))
+        .count();
     println!(
         "TESTD probed summary {} answered, {failed} failed",
         answers.len() - failed
@@ -4514,28 +4530,46 @@ mod tests {
         // asked again once the round is over even though its time has run
         // out -- and only what failed is.
         let asked = std::cell::RefCell::new(Vec::new());
+        let mut told = Vec::new();
         let mut answers = vec![
             ("held", Answer::Ok),
             ("late", Answer::Failed("not yet".to_owned())),
         ];
         let past = std::time::Instant::now();
-        settled(&mut answers, past, std::time::Duration::ZERO, |claim| {
-            asked.borrow_mut().push(*claim);
-            Some(Answer::Ok)
-        });
+        settled(
+            &mut answers,
+            past,
+            std::time::Duration::ZERO,
+            |claim| {
+                asked.borrow_mut().push(*claim);
+                Some(Answer::Ok)
+            },
+            |claim, answer| told.push((*claim, answer.clone())),
+        );
         assert_eq!(answers[1].1, Answer::Ok);
         assert_eq!(*asked.borrow(), ["late"]);
+        // Each told once, as soon as it was final: the one that held at once
+        // first.
+        assert_eq!(told, [("held", Answer::Ok), ("late", Answer::Ok)]);
 
         // One that keeps failing past its time is asked again once, and
         // reported as it last answered.
         asked.borrow_mut().clear();
+        told.clear();
         let mut answers = vec![("never", Answer::Failed("no".to_owned()))];
-        settled(&mut answers, past, std::time::Duration::ZERO, |claim| {
-            asked.borrow_mut().push(*claim);
-            Some(Answer::Failed("still no".to_owned()))
-        });
+        settled(
+            &mut answers,
+            past,
+            std::time::Duration::ZERO,
+            |claim| {
+                asked.borrow_mut().push(*claim);
+                Some(Answer::Failed("still no".to_owned()))
+            },
+            |claim, answer| told.push((*claim, answer.clone())),
+        );
         assert_eq!(answers[0].1, Answer::Failed("still no".to_owned()));
         assert_eq!(*asked.borrow(), ["never"]);
+        assert_eq!(told, [("never", Answer::Failed("still no".to_owned()))]);
     }
 
     #[test]

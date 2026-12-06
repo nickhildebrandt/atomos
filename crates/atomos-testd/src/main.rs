@@ -234,80 +234,115 @@ fn said(word: &str, id: &str, came: Result<(), String>) {
 
 /// Answer every claim, a line each and a summary -- asking again what the
 /// machine does, while it fails, until it has settled -- with a line for each
-/// line of the claims file that could not be read. Which claims held, and
-/// how many failed.
+/// line of the claims file that could not be read. Each claim's line is said
+/// as soon as its answer is final, so that whoever watches sees every claim
+/// as it is answered rather than all of them at the end. Which claims held,
+/// and how many failed.
 fn round(claims: &[claim::Claim], unreadable: &[claim::Unreadable]) -> (Vec<bool>, usize) {
-    let (mut answered, mut failed, mut elsewhere, mut unbuilt) = (0usize, 0usize, 0usize, 0usize);
-
     for bad in unreadable {
-        failed += 1;
         println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
     }
 
     let started = std::time::Instant::now();
-    // The operator's own tests are asked once, as the machine has come up:
-    // after what it does has settled -- a test asked of another machine of
-    // its project, once the networks they share answer it.
-    let mut answers: Vec<Option<answer::Answer>> = claims
-        .iter()
-        .map(|claim| (!claim.operators()).then(|| answer::about(claim)))
-        .collect();
     // What a file says does not change while the machine settles; what the
     // machine does may. Only those are asked again, and only while they fail.
-    let unsettled = |claim: &claim::Claim, answer: &Option<answer::Answer>| {
+    let unsettled = |claim: &claim::Claim, answer: &answer::Answer| {
         claim.live
             && matches!(
                 answer,
-                Some(answer::Answer::Failed(_) | answer::Answer::Unbuilt(_))
+                answer::Answer::Failed(_) | answer::Answer::Unbuilt(_)
             )
     };
-    while started.elapsed() < SETTLING
-        && claims
+    // The operator's own tests are asked once, as the machine has come up:
+    // after what it does has settled -- a test asked of another machine of
+    // its project, once the networks they share answer it. Every other claim
+    // is asked now, and said at once where nothing would change its answer.
+    let mut answers: Vec<Option<answer::Answer>> = vec![None; claims.len()];
+    let mut said = vec![false; claims.len()];
+    for (index, claim) in claims.iter().enumerate() {
+        if claim.operators() {
+            continue;
+        }
+        let answer = answer::about(claim);
+        if !unsettled(claim, &answer) {
+            tell(claim, &answer);
+            said[index] = true;
+        }
+        answers[index] = Some(answer);
+    }
+    let waiting = |answers: &[Option<answer::Answer>], said: &[bool]| {
+        claims
             .iter()
-            .zip(&answers)
-            .any(|(claim, answer)| unsettled(claim, answer))
-    {
+            .zip(answers)
+            .zip(said)
+            .any(|((claim, answer), said)| {
+                !said
+                    && answer
+                        .as_ref()
+                        .is_some_and(|answer| unsettled(claim, answer))
+            })
+    };
+    while started.elapsed() < SETTLING && waiting(&answers, &said) {
         std::thread::sleep(std::time::Duration::from_secs(1));
-        for (claim, answer) in claims.iter().zip(answers.iter_mut()) {
-            if unsettled(claim, answer) {
-                *answer = Some(answer::about(claim));
+        for (index, claim) in claims.iter().enumerate() {
+            if said[index] || answers[index].is_none() {
+                continue;
             }
+            let answer = answer::about(claim);
+            if !unsettled(claim, &answer) {
+                tell(claim, &answer);
+                said[index] = true;
+            }
+            answers[index] = Some(answer);
         }
     }
+    // What is left: the operator's own tests, asked now, and what did not
+    // settle in the time given, said as it last answered.
     let answers: Vec<answer::Answer> = claims
         .iter()
         .zip(answers)
-        .map(|(claim, answer)| answer.unwrap_or_else(|| answer::about(claim)))
+        .zip(&said)
+        .map(|((claim, answer), said)| {
+            let answer = answer.unwrap_or_else(|| answer::about(claim));
+            if !said {
+                tell(claim, &answer);
+            }
+            answer
+        })
         .collect();
 
     let held: Vec<bool> = answers
         .iter()
         .map(|answer| matches!(answer, answer::Answer::Ok))
         .collect();
-    for (claim, answer) in claims.iter().zip(answers) {
-        match answer {
-            answer::Answer::Ok => answered += 1,
-            answer::Answer::Failed(_) => failed += 1,
-            answer::Answer::Elsewhere(_) => elsewhere += 1,
-            answer::Answer::Unbuilt(_) => unbuilt += 1,
-        }
-        // The origin travels with the answer: a claim that failed is a line
-        // somebody wrote, and the first question is always which one (§6).
-        let detail = answer.detail();
-        let separator = if detail.is_empty() { "" } else { "\t" };
-        println!(
-            "TESTD {} {} [{}]{separator}{detail}",
-            answer.word(),
-            claim.id,
-            claim.origin
-        );
-    }
-
+    let count = |word: &str| {
+        answers
+            .iter()
+            .filter(|answer| answer.word() == word)
+            .count()
+    };
+    let failed = count("failed") + unreadable.len();
     println!(
-        "TESTD summary {answered} answered, {failed} failed, {elsewhere} elsewhere, {unbuilt} \
-         unbuilt"
+        "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt",
+        count("ok"),
+        count("elsewhere"),
+        count("unbuilt")
     );
     (held, failed)
+}
+
+/// One claim's answer, said as the daemon says it. The origin travels with
+/// the answer: a claim that failed is a line somebody wrote, and the first
+/// question is always which one (§6).
+fn tell(claim: &claim::Claim, answer: &answer::Answer) {
+    let detail = answer.detail();
+    let separator = if detail.is_empty() { "" } else { "\t" };
+    println!(
+        "TESTD {} {} [{}]{separator}{detail}",
+        answer.word(),
+        claim.id,
+        claim.origin
+    );
 }
 
 /// `serve-dhcp <own> <address> <prefix> <taken>`.
