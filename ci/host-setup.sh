@@ -21,7 +21,7 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # The answers Debian's packages would ask for take their defaults: tshark's
 # dumpcap stays root's, iperf3 runs no daemon.
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
+    libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev libseccomp-dev \
     libjemalloc-dev pkg-config \
     iperf3 netsniff-ng conntrack tcpdump tshark nghttp2-client hyperfine \
     linux-perf \

@@ -38,6 +38,7 @@ libraries Debian ships, as shared objects:**
 | jemalloc | `libjemalloc2` (`libjemalloc-dev`) | the linker, for `atomos` alone | `tikv-jemalloc-sys`'s bundled sources |
 | libcrypto, libssl | `libssl3t64` (`libssl-dev`) | `openssl` ([0040](0040-openssl-everywhere.md)) | `ring`, `rustls`, RustCrypto |
 | libdbus | `libdbus-1-3` (`libdbus-1-dev`) | `dbus` ([0041](0041-libdbus.md)) | `zbus`, in Rust |
+| libseccomp | `libseccomp2` (`libseccomp-dev`) | `libseccomp` ([0050](0050-owners-as-data.md)) | -- (new: the build sandbox's filter) |
 
 - **The build machine is Debian 13** (§2), with `ci/host-setup.sh`'s packages:
   `atomos` runs against the libraries it was linked with, and so does every
