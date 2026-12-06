@@ -421,7 +421,7 @@ mod builtins {
             Ok(output)
         }
 
-        let joiner_str = joiner.as_ref().map(StringInput::as_str).unwrap_or_default();
+        let joiner_str = joiner.as_ref().map_or_default(StringInput::as_str);
         ok!(crate::utils::assert_defined(value));
         let iter = ok!(crate::utils::try_iter(value)
             .map_err(|err| {

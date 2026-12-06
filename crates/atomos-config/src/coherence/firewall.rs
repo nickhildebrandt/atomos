@@ -770,15 +770,13 @@ fn pair(
             field: here.1.to_owned(),
             note: here.2,
         },
-        related: there
-            .map(|(location, field, note)| {
-                vec![Anchor {
-                    location,
-                    field: field.to_owned(),
-                    note,
-                }]
-            })
-            .unwrap_or_default(),
+        related: there.map_or_default(|(location, field, note)| {
+            vec![Anchor {
+                location,
+                field: field.to_owned(),
+                note,
+            }]
+        }),
         remedy: remedy.to_owned(),
     }
     .at()

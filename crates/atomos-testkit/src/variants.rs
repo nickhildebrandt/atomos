@@ -924,18 +924,18 @@ mod tests {
     fn every_pair_of_levels_not_apart_is_in_a_row_and_none_apart_is() {
         let levels: Vec<usize> = FACTORS.iter().map(|factor| factor.levels.len()).collect();
         let rows = pairwise::rows(&levels, &apart_by_index);
-        for a in 0..levels.len() {
-            for b in a + 1..levels.len() {
-                for x in 0..levels[a] {
-                    for y in 0..levels[b] {
+        for (a, first) in FACTORS.iter().enumerate() {
+            for (b, second) in FACTORS.iter().enumerate().skip(a + 1) {
+                for (x, one) in first.levels.iter().enumerate() {
+                    for (y, other) in second.levels.iter().enumerate() {
                         assert_eq!(
                             rows.iter().any(|row| row[a] == x && row[b] == y),
                             !apart_by_index((a, x, b, y)),
                             "{}={} beside {}={}",
-                            FACTORS[a].name,
-                            FACTORS[a].levels[x].0,
-                            FACTORS[b].name,
-                            FACTORS[b].levels[y].0
+                            first.name,
+                            one.0,
+                            second.name,
+                            other.0
                         );
                     }
                 }

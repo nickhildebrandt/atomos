@@ -258,13 +258,12 @@ fn baked(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         let firsts = step
             .inputs
             .get(&format!("image {reference}"))
-            .map(|firsts| {
+            .map_or_default(|firsts| {
                 firsts
                     .split(' ')
                     .filter_map(|first| first.parse::<u32>().ok())
                     .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+            });
         let ranges: Vec<Range> = firsts
             .into_iter()
             .map(|first| Range { first, size: IDS })
@@ -679,17 +678,12 @@ fn configured(step: &Step, image: &mut Rootfs) -> Result<(), Error> {
         GRAPHROOT_SHARE,
         "Podman's store of the containers it runs, in memory (atomos containers)",
     )?;
-    for unit in step
-        .inputs
-        .get("units")
-        .map(|units| {
-            units
-                .split(' ')
-                .filter(|unit| !unit.is_empty())
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default()
-    {
+    for unit in step.inputs.get("units").map_or_default(|units| {
+        units
+            .split(' ')
+            .filter(|unit| !unit.is_empty())
+            .collect::<Vec<_>>()
+    }) {
         systemd::harden(image, &hardened(unit))?;
     }
     Ok(())
@@ -904,8 +898,7 @@ impl Store {
         let known = self.images.entry(id).or_insert_with(|| Image {
             digest: documents
                 .first()
-                .map(|(digest, _)| digest.clone())
-                .unwrap_or_default(),
+                .map_or_default(|(digest, _)| digest.clone()),
             names: Vec::new(),
             layers: Vec::new(),
             created,
@@ -913,8 +906,7 @@ impl Store {
             documents: Vec::new(),
             manifest: documents
                 .last()
-                .map(|(digest, _)| digest.clone())
-                .unwrap_or_default(),
+                .map_or_default(|(digest, _)| digest.clone()),
         });
         if !known.names.contains(&name) {
             known.names.push(name);

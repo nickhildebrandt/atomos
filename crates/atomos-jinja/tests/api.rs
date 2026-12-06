@@ -668,7 +668,7 @@ fn values_are_asked_as_a_template_asks_them() {
         list.get_item(&Value::from(5))
             .is_ok_and(|item| item.is_undefined())
     );
-    let items: Vec<Value> = list.try_iter().map(Iterator::collect).unwrap_or_default();
+    let items: Vec<Value> = list.try_iter().map_or_default(Iterator::collect);
     assert_eq!(items, [Value::from("a"), Value::from("b")]);
     assert!(Value::from(5).try_iter().is_err());
     assert_eq!(Value::from("text").as_str(), Some("text"));
@@ -734,7 +734,7 @@ impl Object for Greeter {
         match method {
             "shout" => Ok(Value::from(format!(
                 "{}!",
-                args.first().map(ToString::to_string).unwrap_or_default()
+                args.first().map_or_default(ToString::to_string)
             ))),
             _ => Err(Error::from(ErrorKind::UnknownMethod)),
         }

@@ -382,8 +382,7 @@ impl App {
                 .artifact
                 .as_ref()
                 .and_then(|artifact| artifact.value.rsplit('/').next())
-                .map(|program| vec![format!("{}/{program}", self.artifact_path())])
-                .unwrap_or_default(),
+                .map_or_default(|program| vec![format!("{}/{program}", self.artifact_path())]),
             _ => Vec::new(),
         }
     }

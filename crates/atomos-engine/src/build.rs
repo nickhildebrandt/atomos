@@ -643,8 +643,7 @@ fn about_the_tree(packages: &[manifest::Package], now: i64, read: bool) -> Vec<W
 fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
     let passwd = rootfs
         .read("/etc/passwd")
-        .map(String::from_utf8_lossy)
-        .unwrap_or_default();
+        .map_or_default(String::from_utf8_lossy);
     let ids: Vec<(&str, u32)> = passwd
         .lines()
         .filter_map(|line| {

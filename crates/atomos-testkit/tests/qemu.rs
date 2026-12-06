@@ -62,8 +62,7 @@ impl Host {
         // test then boots a kernel nobody expected -- which is how a flake in
         // these tests was traced.
         let running = std::fs::read_to_string("/proc/sys/kernel/osrelease")
-            .map(|line| line.trim().to_owned())
-            .unwrap_or_default();
+            .map_or_default(|line| line.trim().to_owned());
 
         let usable = |release: &str| {
             Path::new("/boot")

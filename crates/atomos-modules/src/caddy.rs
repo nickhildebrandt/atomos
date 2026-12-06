@@ -215,8 +215,7 @@ impl Module for Caddy {
         let issuing: Vec<&str> = step
             .inputs
             .get(ISSUING)
-            .map(|apps| apps.split(' ').collect())
-            .unwrap_or_default();
+            .map_or_default(|apps| apps.split(' ').collect());
         given_the_ca(build.image, kept, &issuing)?;
         given_their_intermediates(build.image, &issuing)?;
         systemfile::install(

@@ -1120,8 +1120,7 @@ fn wired(disk: Disk<'_>, cards: &[Card<'_>]) -> Vec<String> {
                 "virtio-net-pci,netdev=card{index},romfile=,mac={},speed=1000,duplex=full{}",
                 card.mac,
                 card.slot
-                    .map(|slot| format!(",addr={slot:#04x}"))
-                    .unwrap_or_default()
+                    .map_or_default(|slot| format!(",addr={slot:#04x}"))
             ),
         ]);
     }

@@ -139,8 +139,7 @@ pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met
         version: ssl.version_str(),
         suite: ssl
             .current_cipher()
-            .map(|cipher| cipher.name().to_owned())
-            .unwrap_or_default(),
+            .map_or_default(|cipher| cipher.name().to_owned()),
         chain,
         verified,
         stream,

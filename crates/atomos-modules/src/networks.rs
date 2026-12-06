@@ -514,30 +514,24 @@ impl Module for Networks {
                 sites: step
                     .inputs
                     .get("sites")
-                    .map(|written| written.split(' ').map(str::to_owned).collect())
-                    .unwrap_or_default(),
+                    .map_or_default(|written| written.split(' ').map(str::to_owned).collect()),
                 tunnel: step.inputs.get("tunnel").cloned(),
                 neighbours: step
                     .inputs
                     .get("neighbours")
-                    .map(|told| told.lines().filter_map(neighbour).collect())
-                    .unwrap_or_default(),
-                reserved: step
-                    .inputs
-                    .get("reserved")
-                    .map(|written| {
-                        written
-                            .split(' ')
-                            .filter_map(|pair| {
-                                let (mac, address) = pair.split_once('=')?;
-                                Some(Reservation {
-                                    mac: mac.to_owned(),
-                                    address: address.to_owned(),
-                                })
+                    .map_or_default(|told| told.lines().filter_map(neighbour).collect()),
+                reserved: step.inputs.get("reserved").map_or_default(|written| {
+                    written
+                        .split(' ')
+                        .filter_map(|pair| {
+                            let (mac, address) = pair.split_once('=')?;
+                            Some(Reservation {
+                                mac: mac.to_owned(),
+                                address: address.to_owned(),
                             })
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                        })
+                        .collect()
+                }),
             },
         )
     }

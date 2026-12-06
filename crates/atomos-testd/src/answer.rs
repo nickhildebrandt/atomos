@@ -1636,8 +1636,7 @@ mod tests {
         // one and not in another: the answer is a comparison rather than a
         // table, so the test needs no fixture and is right in every season.
         let here = std::fs::read_link("/etc/localtime")
-            .map(|target| target.to_string_lossy().into_owned())
-            .unwrap_or_default();
+            .map_or_default(|target| target.to_string_lossy().into_owned());
         let mine = here.split("zoneinfo/").nth(1).unwrap_or("UTC").to_owned();
 
         assert_eq!(about(&claim("timezone", &[&mine])), Answer::Ok, "{mine}");

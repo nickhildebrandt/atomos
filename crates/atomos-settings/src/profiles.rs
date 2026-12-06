@@ -416,8 +416,7 @@ fn device_of(declared: &[Declared], settings: &Settings, port: &str) -> String {
         None => declared
             .iter()
             .find(on_it)
-            .map(|first| port_of(&first.name))
-            .unwrap_or_default(),
+            .map_or_default(|first| port_of(&first.name)),
     }
 }
 

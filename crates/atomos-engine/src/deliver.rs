@@ -768,8 +768,7 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
     for (index, network) in aired.iter().enumerate() {
         let given = network
             .port
-            .map(|port| format!("MACAddressPolicy=none\nMACAddress={port}\n"))
-            .unwrap_or_default();
+            .map_or_default(|port| format!("MACAddressPolicy=none\nMACAddress={port}\n"));
         out.push(file(
             &format!("/etc/systemd/network/05-atomos-test-radio-{index}.link"),
             0o644,
@@ -1079,9 +1078,8 @@ fn target_known(world: &str) -> Result<Option<String>, Error> {
 fn the_tests_devices(world: &str) -> Result<Option<String>, Error> {
     use std::fmt::Write as _;
 
-    let tunnels = atomos_config::expectations::wire::world_read(world)
-        .map(|world| world.tunnels)
-        .unwrap_or_default();
+    let tunnels =
+        atomos_config::expectations::wire::world_read(world).map_or_default(|world| world.tunnels);
     let mut out = String::new();
     for tunnel in tunnels {
         let Some(aside) = tunnel.aside else {

@@ -340,8 +340,7 @@ fn what_scripts_decide(
                     "a package that makes an identity does not leave one in the image{}",
                     found
                         .as_deref()
-                        .map(|found| format!(": it is {found}"))
-                        .unwrap_or_default()
+                        .map_or_default(|found| format!(": it is {found}"))
                 ),
                 found.is_none(),
             ));
@@ -674,8 +673,7 @@ fn through_the_cache(
                             "and the image is the one a build without the cache makes{}",
                             difference
                                 .as_deref()
-                                .map(|why| format!(": {why}"))
-                                .unwrap_or_default()
+                                .map_or_default(|why| format!(": {why}"))
                         ),
                         difference.is_none(),
                     )
