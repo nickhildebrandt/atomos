@@ -416,6 +416,56 @@ fn a_unit_that_cannot_be_written_says_which_unit() {
 }
 
 #[test]
+fn a_service_that_starts_nothing_is_given_no_start_line() {
+    // `Service::new` starts nothing, and says so by saying nothing: an
+    // `ExecStart=` with no command would be one systemd reads as a reset.
+    let unit = unit_of(&Service::new("thing", "A thing that runs"));
+    assert!(!unit.contains("ExecStart"), "{unit}");
+}
+
+#[test]
+fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
+    // Each `.wants` directory a file, which a base image would have to ship:
+    // nothing is linked through it, and each refusal names what it enables.
+    let blocked = || {
+        let mut rootfs = Rootfs::new();
+        for target in ["multi-user", "local-fs", "timers"] {
+            rootfs
+                .write(
+                    &format!("/etc/systemd/system/{target}.target.wants"),
+                    b"a file",
+                    0o644,
+                )
+                .expect("a file");
+        }
+        rootfs
+    };
+    let said = |error: atomos_modulekit::Error| error.to_string();
+    let error = systemd::install(
+        &mut blocked(),
+        &Service {
+            wanted_by: vec!["multi-user.target".to_owned()],
+            ..plain()
+        },
+    )
+    .expect_err("not enabled");
+    assert!(
+        said(error).contains("enabling thing.service for multi-user.target"),
+        "the service"
+    );
+    let error = systemd::mount(&mut blocked(), &mount_at("/srv")).expect_err("not enabled");
+    assert!(said(error).contains("enabling srv.mount"), "the mount");
+    let error = systemd::timer(&mut blocked(), &monthly()).expect_err("not enabled");
+    assert!(said(error).contains("enabling thing.timer"), "the timer");
+    let error = systemd::enable(&mut blocked(), "ssh.service", "multi-user.target")
+        .expect_err("not enabled");
+    assert!(
+        said(error).contains("enabling ssh.service for multi-user.target"),
+        "a package's unit"
+    );
+}
+
+#[test]
 fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     // Nothing produces one. A step arriving would mean the plan and the module
     // disagree about what the module does, and doing nothing quietly would

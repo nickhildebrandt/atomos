@@ -387,3 +387,24 @@ fn timer_stopped(name: &str, what: &str) -> Breaker {
         mends: started(&timer),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_pool_nothing_is_mounted_from_claims_no_health_and_no_room() {
+        // Read without the check step, which refuses such a pool: its health
+        // is asked through where it is mounted, and there is nowhere.
+        let config: crate::Config = serde_saphyr::from_str(
+            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
+             subvolumes: []\n",
+        )
+        .expect("read");
+        let ids: Vec<String> = super::derive(&config).into_iter().map(|e| e.id).collect();
+        assert!(ids.iter().any(|id| id == "storage:exists/data"), "{ids:?}");
+        assert!(
+            !ids.iter()
+                .any(|id| id == "storage:scrubs/data" || id == "storage:trimmed/data"),
+            "{ids:?}"
+        );
+    }
+}

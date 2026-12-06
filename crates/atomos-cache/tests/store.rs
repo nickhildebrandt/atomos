@@ -456,6 +456,7 @@ fn a_full_store_takes_nothing_that_is_not_one_of_its_entries() {
     fs::write(root.join("README"), vec![b'x'; 4_000]).expect("a file at the top");
     fs::create_dir_all(root.join("cd")).expect("a folder like the store's");
     fs::write(root.join("cd/0123"), vec![b'x'; 4_000]).expect("named like an entry");
+    fs::write(root.join("cd/notes.txt"), vec![b'x'; 4_000]).expect("in its place, not named so");
     std::os::unix::fs::symlink(elsewhere.join("ab"), root.join("ab")).expect("a link");
     std::thread::sleep(std::time::Duration::from_millis(20));
     let store = Store::with_ceiling(&root, 2_000).expect("a small cache");
@@ -469,10 +470,33 @@ fn a_full_store_takes_nothing_that_is_not_one_of_its_entries() {
         root.join("notes/old.txt"),
         root.join("README"),
         root.join("cd/0123"),
+        root.join("cd/notes.txt"),
         elsewhere.join("ab/cdef"),
     ] {
         assert!(theirs.exists(), "{} is not the store's", theirs.display());
     }
+}
+
+#[test]
+fn what_cannot_be_thrown_away_is_passed_over_for_the_next_oldest() {
+    // A package in a directory nobody may change goes on counting, and the
+    // store makes its room from what it can take instead.
+    use std::os::unix::fs::PermissionsExt;
+    let workspace = Workspace::new("kept-back");
+    let packages = workspace.0.join("packages");
+    fs::create_dir_all(&packages).expect("a directory of packages");
+    fs::write(packages.join("old_1.0_amd64.deb"), vec![b'p'; 1_000]).expect("a package");
+    fs::set_permissions(&packages, fs::Permissions::from_mode(0o500)).expect("closed");
+    let ceiling = Ceiling::new(2_500).counting(&packages, ".deb");
+    let store = Store::within(workspace.0.join("steps"), &ceiling).expect("a store");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    store.put(KEY, &vec![b's'; 1_000]).expect("written");
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    store.put(OTHER, &vec![b's'; 1_000]).expect("written");
+    let kept = packages.join("old_1.0_amd64.deb").exists();
+    fs::set_permissions(&packages, fs::Permissions::from_mode(0o700)).expect("open again");
+    assert!(kept, "the package could not go");
+    assert!(!holds(&store, KEY) && holds(&store, OTHER));
 }
 
 #[test]

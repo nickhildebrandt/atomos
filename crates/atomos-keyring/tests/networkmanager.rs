@@ -70,10 +70,7 @@ impl NetworkManager {
                         capabilities, 0,
                         "an agent with no capabilities beyond secrets"
                     );
-                    let sender = call
-                        .sender()
-                        .map(|name| name.to_string())
-                        .unwrap_or_default();
+                    let sender = call.sender().map_or_default(|name| name.to_string());
                     registered.borrow_mut().push((sender, identifier));
                     let _ = connection.send(call.method_return());
                     true

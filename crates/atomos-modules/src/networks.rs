@@ -461,11 +461,7 @@ impl Module for Networks {
             // here, so that NetworkManager never has to write into /etc --
             // which its confinement does not let it (Q-091). The base image's
             // file is no package's, and is replaced on purpose.
-            build
-                .image
-                .remove(RESOLVER)
-                .map_err(|source| Error::tree(ID, format!("replacing {RESOLVER}"), source))?;
-            return systemfile::link(
+            return systemfile::replace(
                 build.image,
                 &SystemLink {
                     path: RESOLVER.to_owned(),
@@ -514,30 +510,24 @@ impl Module for Networks {
                 sites: step
                     .inputs
                     .get("sites")
-                    .map(|written| written.split(' ').map(str::to_owned).collect())
-                    .unwrap_or_default(),
+                    .map_or_default(|written| written.split(' ').map(str::to_owned).collect()),
                 tunnel: step.inputs.get("tunnel").cloned(),
                 neighbours: step
                     .inputs
                     .get("neighbours")
-                    .map(|told| told.lines().filter_map(neighbour).collect())
-                    .unwrap_or_default(),
-                reserved: step
-                    .inputs
-                    .get("reserved")
-                    .map(|written| {
-                        written
-                            .split(' ')
-                            .filter_map(|pair| {
-                                let (mac, address) = pair.split_once('=')?;
-                                Some(Reservation {
-                                    mac: mac.to_owned(),
-                                    address: address.to_owned(),
-                                })
+                    .map_or_default(|told| told.lines().filter_map(neighbour).collect()),
+                reserved: step.inputs.get("reserved").map_or_default(|written| {
+                    written
+                        .split(' ')
+                        .filter_map(|pair| {
+                            let (mac, address) = pair.split_once('=')?;
+                            Some(Reservation {
+                                mac: mac.to_owned(),
+                                address: address.to_owned(),
                             })
-                            .collect()
-                    })
-                    .unwrap_or_default(),
+                        })
+                        .collect()
+                }),
             },
         )
     }

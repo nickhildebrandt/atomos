@@ -286,24 +286,31 @@ pub fn apply_from(
         kept,
         by_module,
     } = read(Reader { from, left: length })?;
-    let midway = |path: &str, why: &atomos_modulekit::rootfs::PathError| Error::Midway {
-        path: path.to_owned(),
-        why: why.to_string(),
-    };
     for path in gone.iter().rev() {
-        image
-            .remove(&absolute(path))
-            .map_err(|why| midway(path, &why))?;
+        midway(path, image.remove(&absolute(path)))?;
     }
     for (path, entry) in kept {
         // Restored rather than written: this is a state that already existed,
         // and the checks a module's write goes through are about deciding
         // where to write, which nothing is deciding here.
-        image
-            .restore(&absolute(&path), entry)
-            .map_err(|why| midway(&path, &why))?;
+        midway(&path, image.restore(&absolute(&path), entry))?;
     }
     Ok(by_module)
+}
+
+/// What the image made of one path of a layer being put back: refused, it is
+/// [`Error::Midway`], naming the path.
+fn midway<T>(
+    path: &str,
+    done: Result<T, atomos_modulekit::rootfs::PathError>,
+) -> Result<(), Error> {
+    match done {
+        Ok(_) => Ok(()),
+        Err(why) => Err(Error::Midway {
+            path: path.to_owned(),
+            why: why.to_string(),
+        }),
+    }
 }
 
 /// What a layer says, read without being put anywhere: the paths taken away,

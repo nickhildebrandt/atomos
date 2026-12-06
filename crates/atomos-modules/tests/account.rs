@@ -301,6 +301,38 @@ fn keys_for_an_account_that_is_not_there_or_has_no_home_are_refused() {
 }
 
 #[test]
+fn a_home_or_keys_the_tree_refuses_say_which_path() {
+    // A file where the home goes: a home is not made over it.
+    let mut rootfs = base::image();
+    rootfs
+        .write("/home/ada", b"somebody's file", 0o644)
+        .expect("a file");
+    let error = account::install(&mut rootfs, &Account::person("ada")).expect_err("no home");
+    assert!(error.to_string().contains("making /home/ada"), "{error}");
+
+    // A link where `.ssh` goes, and then where the keys go: neither followed.
+    let mut rootfs = base::image();
+    install(&mut rootfs, &Account::person("ada"));
+    rootfs.link("/home/ada/.ssh", "/root/.ssh").expect("a link");
+    let error = account::authorize(&mut rootfs, "ada", &["k".to_owned()]).expect_err("no .ssh");
+    assert!(
+        error.to_string().contains("making /home/ada/.ssh"),
+        "{error}"
+    );
+    rootfs.remove("/home/ada/.ssh").expect("taken away");
+    rootfs
+        .link("/home/ada/.ssh/authorized_keys", "/root/keys")
+        .expect("a link");
+    let error = account::authorize(&mut rootfs, "ada", &["k".to_owned()]).expect_err("no keys");
+    assert!(
+        error
+            .to_string()
+            .contains("writing /home/ada/.ssh/authorized_keys"),
+        "{error}"
+    );
+}
+
+#[test]
 fn an_account_can_have_its_home_somewhere_else() {
     // The rich face: a module whose service keeps state in one place asks for
     // it there, and gets the same permissions either way.

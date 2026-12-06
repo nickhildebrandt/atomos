@@ -323,6 +323,18 @@ fn something_that_is_not_a_directory_has_nothing_under_it() {
     assert_eq!(image.take_changes().len(), 3);
 }
 
+#[test]
+fn what_is_gone_and_never_was_there_is_no_change() {
+    // A whiteout over something this tree never had -- something the
+    // programs made and took away again -- takes nothing out.
+    let mut image = given(&[("etc", Entry::directory(0o755))]);
+    image
+        .undergo(&["etc/made-and-gone".to_owned()], Vec::new())
+        .expect("a tree");
+    assert!(image.take_changes().is_empty());
+    assert!(image.exists("/etc"));
+}
+
 /// A file with three names, `bin/a` the file and the others its names.
 fn names() -> Rootfs {
     let a_name = || Entry {

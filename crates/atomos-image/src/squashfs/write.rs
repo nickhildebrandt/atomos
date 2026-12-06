@@ -603,23 +603,22 @@ impl<'a> Writer<'a> {
             let Ok(target) = normalise(&written) else {
                 return refuse("is not a usable path");
             };
-            match self.layout.nodes.get(&target).map(|resolved| resolved.node) {
-                None => return refuse("is not in the image"),
+            let Some(resolved) = self.layout.nodes.get_mut(&target) else {
+                return refuse("is not in the image");
+            };
+            match resolved.node.map(|node| &node.content) {
                 // There only because something is beneath it.
-                Some(None) => return refuse("is a directory"),
-                Some(Some(node)) => match node.content {
-                    Content::File(_) => {}
-                    Content::HardLink(_) => return refuse("is itself a hard link"),
-                    _ => return refuse("is not a regular file"),
-                },
+                None => return refuse("is a directory"),
+                Some(Content::File(_)) => resolved.links += 1,
+                Some(Content::HardLink(_)) => return refuse("is itself a hard link"),
+                Some(_) => return refuse("is not a regular file"),
             }
-            if let Some(resolved) = self.layout.nodes.get_mut(&target) {
-                resolved.links += 1;
-            }
-            // From here on by the path the tree knows it by.
-            if let Some(resolved) = self.layout.nodes.get_mut(&link) {
-                resolved.links_to = Some(target);
-            }
+            // From here on by the path the tree knows it by. The link is one
+            // of the nodes it was read from above.
+            self.layout
+                .nodes
+                .entry(link)
+                .and_modify(|resolved| resolved.links_to = Some(target));
         }
         Ok(())
     }

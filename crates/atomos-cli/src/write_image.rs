@@ -420,9 +420,8 @@ fn described(sys: &Path, holds: u64) -> String {
 /// Where the disk under `sys` or any of its partitions is mounted, as
 /// `/proc/self/mountinfo` says.
 fn in_use(sys: &Path, mountinfo: &str) -> Vec<String> {
-    let mut numbers: Vec<String> = std::fs::read_to_string(sys.join("dev"))
-        .map(|dev| vec![dev.trim().to_owned()])
-        .unwrap_or_default();
+    let mut numbers: Vec<String> =
+        std::fs::read_to_string(sys.join("dev")).map_or_default(|dev| vec![dev.trim().to_owned()]);
     if let Ok(entries) = std::fs::read_dir(sys) {
         for entry in entries.flatten() {
             if entry.path().join("partition").exists()

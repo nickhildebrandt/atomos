@@ -1335,7 +1335,7 @@ fn mount_unit(
             &format!("{DIRECTORY}/local-fs.target.wants/{name}"),
             &format!("../{name}"),
         )
-        .map_err(|source| Error::tree(ID, format!("enabling {name}"), source))
+        .map_err(doing(format!("enabling {name}")))
 }
 
 /// Where a package's own units live.
@@ -1520,6 +1520,12 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     )
 }
 
+/// A refusal from the tree, as this module says it: with what it was doing,
+/// which names the unit.
+fn doing(what: String) -> impl FnOnce(atomos_modulekit::rootfs::PathError) -> Error {
+    move |source| Error::tree(ID, what, source)
+}
+
 /// Enable a unit the image already has.
 ///
 /// For the services that come with a package: the unit is the package's and
@@ -1537,7 +1543,7 @@ pub fn enable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<(), Error
     let link = format!("{DIRECTORY}/{target}.wants/{unit}");
     rootfs
         .link(&link, &format!("{PACKAGED}/{unit}"))
-        .map_err(|source| Error::tree(ID, format!("enabling {unit} for {target}"), source))
+        .map_err(doing(format!("enabling {unit} for {target}")))
 }
 
 /// Stop a unit the image already has from starting.
@@ -1562,7 +1568,7 @@ pub fn disable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<bool, Er
     rootfs
         .remove(&link)
         .map(|_| true)
-        .map_err(|source| Error::tree(ID, format!("disabling {unit} for {target}"), source))
+        .map_err(doing(format!("disabling {unit} for {target}")))
 }
 
 /// What a unit the image already has asks before it starts, said over again
@@ -2039,7 +2045,7 @@ pub fn install(rootfs: &mut Rootfs, service: &Service) -> Result<(), Error> {
         let link = format!("{DIRECTORY}/{target}.wants/{file}");
         rootfs
             .link(&link, &format!("../{file}"))
-            .map_err(|source| Error::tree(ID, format!("enabling {file} for {target}"), source))?;
+            .map_err(doing(format!("enabling {file} for {target}")))?;
     }
     Ok(())
 }
@@ -2115,7 +2121,7 @@ pub fn timer(rootfs: &mut Rootfs, timer: &Timer<'_>) -> Result<(), Error> {
             &format!("{DIRECTORY}/timers.target.wants/{name}"),
             &format!("../{name}"),
         )
-        .map_err(|source| Error::tree(ID, format!("enabling {name}"), source))
+        .map_err(doing(format!("enabling {name}")))
 }
 
 /// The module, for the registry.

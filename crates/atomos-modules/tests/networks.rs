@@ -307,6 +307,13 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         panic!("a step with no network in it should be refused");
     };
     assert!(error.to_string().contains("no network"), "{error}");
+    let Err(error) = atomos_modules::networks::Networks.run(
+        &Step::new("networks", "serve something").with("network", "lan"),
+        &mut build,
+    ) else {
+        panic!("a step with no address in it should be refused");
+    };
+    assert!(error.to_string().contains("no address"), "{error}");
 
     // And the backend's step without the one thing that decides what it writes.
     // A machine whose resolver file was picked by a default is a machine that

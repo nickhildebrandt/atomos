@@ -635,3 +635,24 @@ fn site_reachability(
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_built_app_that_names_no_program_claims_none() {
+        // Read without the check step, which refuses a build no preset makes:
+        // with no `start` and no Rust program, there is nothing under the
+        // artifact to claim, and nothing is guessed.
+        let config: crate::Config = serde_saphyr::from_str(
+            "name: gw\napps:\n  - name: wiki\n    description: d\n    command: [/usr/bin/wiki]\n    \
+             source: { path: wiki }\n    build: make\n    artifact: out\n    isolated: true\n",
+        )
+        .expect("read");
+        let ids: Vec<String> = super::built(&config.apps[0])
+            .into_iter()
+            .map(|e| e.id)
+            .collect();
+        assert!(ids.iter().any(|id| id == "apps:built/wiki"), "{ids:?}");
+        assert!(!ids.iter().any(|id| id == "apps:starts/wiki"), "{ids:?}");
+    }
+}

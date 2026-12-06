@@ -528,8 +528,7 @@ impl atomos_modulekit::Module for Says {
                 config
                     .description
                     .as_ref()
-                    .map(|d| d.value.clone())
-                    .unwrap_or_default(),
+                    .map_or_default(|d| d.value.clone()),
             ),
         ])
     }

@@ -76,7 +76,7 @@ pub use profiles::{
 
 /// A settings file refused, and where in it.
 #[derive(Debug, thiserror::Error)]
-#[error("{}{error}", position.map(|(line, column)| format!("{line}:{column}: ")).unwrap_or_default())]
+#[error("{}{error}", position.map_or_default(|(line, column)| format!("{line}:{column}: ")))]
 pub struct Refused {
     /// The line and column of what the refusal is about, when it is about one
     /// place. A file that does not parse says its own place in the error.

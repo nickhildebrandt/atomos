@@ -385,8 +385,7 @@ impl Provider {
         let size = usize::from(data.first().copied().unwrap_or_default());
         let (answered, name) = data
             .get(1..)
-            .map(|rest| rest.split_at(size.min(rest.len())))
-            .unwrap_or_default();
+            .map_or_default(|rest| rest.split_at(size.min(rest.len())));
         let expected = self
             .challenge
             .filter(|(challenged, _)| *challenged == id)
@@ -541,11 +540,7 @@ mod tests {
     }
 
     fn seen(provider: &Provider) -> Vec<String> {
-        provider
-            .seen
-            .lock()
-            .map(|seen| seen.clone())
-            .unwrap_or_default()
+        provider.seen.lock().map_or_default(|seen| seen.clone())
     }
 
     /// A frame as the machine sends it.

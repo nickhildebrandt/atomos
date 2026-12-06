@@ -413,6 +413,44 @@ fn a_disk_that_cannot_hold_its_esp_and_a_pool_is_refused_naming_what_it_would_ne
 }
 
 #[test]
+fn what_an_installed_disk_carries_beside_its_uki_is_on_its_esp() {
+    // Q-130: without mtools, which the test below asks: each file beside the
+    // UKI is among the ESP's pieces, its bytes as they were given.
+    let uki = vec![0xAB; 4096];
+    let (id, settings) = (b"0123456789abcdef0123456789abcdef\n", b"hostname: gw01\n");
+    let beside = [
+        atomos_image::fat::File {
+            path: "EFI/ATOMOS/MACHINE.ID",
+            contents: id,
+        },
+        atomos_image::fat::File {
+            path: "EFI/ATOMOS/SETTINGS.YML",
+            contents: settings,
+        },
+    ];
+    let laid = disk::lay_out(&Layout {
+        guid: guid(0),
+        esp: guid(1),
+        uki: &uki,
+        beside: &beside,
+        data: Vec::new(),
+        whole: None,
+    })
+    .expect("laid out");
+    let esp = disk::place(SMALLEST_ESP, &[]).esp;
+    let (first, last) = (esp.0 * 512, (esp.0 + esp.1) * 512);
+    for contents in [&id[..], &settings[..]] {
+        assert!(
+            laid.extents(&[]).iter().any(|extent| {
+                (first..last).contains(&extent.at) && extent.bytes.starts_with(contents)
+            }),
+            "{:?} is on the ESP",
+            String::from_utf8_lossy(contents)
+        );
+    }
+}
+
+#[test]
 #[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
 fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     // Q-130: an installed machine's disk carries its machine ID and the copy

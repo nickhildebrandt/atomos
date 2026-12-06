@@ -871,8 +871,7 @@ fn mounted(config: &Config) -> Vec<Mounted<'_>> {
     config
         .storage
         .as_ref()
-        .map(|storage| storage.mounted(&config.apps))
-        .unwrap_or_default()
+        .map_or_default(|storage| storage.mounted(&config.apps))
 }
 
 /// Two pools under one name: the label is how the installer and the settings

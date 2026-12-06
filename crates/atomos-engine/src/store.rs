@@ -364,9 +364,7 @@ impl Cache {
             record.push(b'\n');
         }
         let under = remembered_under(source);
-        store
-            .put(&under, &sealed(&under, &record))
-            .map_err(|error| atomos_modulekit::said(&error))
+        kept_in(store, &under, &sealed(&under, &record))
     }
 
     /// Where a registry last handed out tokens for a repository, for the next
@@ -401,9 +399,7 @@ impl Cache {
             return Ok(());
         };
         let under = token_source_under(registry, repository);
-        store
-            .put(&under, &sealed(&under, address.as_bytes()))
-            .map_err(|error| atomos_modulekit::said(&error))
+        kept_in(store, &under, &sealed(&under, address.as_bytes()))
     }
 
     /// Where a step's result is kept: its key, on this cache's base as the
@@ -486,9 +482,11 @@ impl Cache {
                     .to_owned(),
             );
         };
-        store
-            .put(&address, &sealed_layer(&address, image, changed, by_module))
-            .map_err(|error| atomos_modulekit::said(&error))
+        kept_in(
+            store,
+            &address,
+            &sealed_layer(&address, image, changed, by_module),
+        )
     }
 
     /// The base image as a tree, if it was folded before (Q-076).
@@ -542,12 +540,11 @@ impl Cache {
         };
         let everything: BTreeSet<String> = tree.entries().keys().cloned().collect();
         let under = base_key(digest);
-        store
-            .put(
-                &under,
-                &sealed_layer(&under, tree, &everything, &BTreeSet::new()),
-            )
-            .map_err(|error| atomos_modulekit::said(&error))
+        kept_in(
+            store,
+            &under,
+            &sealed_layer(&under, tree, &everything, &BTreeSet::new()),
+        )
     }
 
     /// What was read of a package index before, by the index's SHA-256, if
@@ -573,9 +570,7 @@ impl Cache {
             return Ok(());
         };
         let under = index_key(sha256);
-        store
-            .put(&under, &sealed(&under, table))
-            .map_err(|error| atomos_modulekit::said(&error))
+        kept_in(store, &under, &sealed(&under, table))
     }
 
     /// The rescue shell taken out of the package with this hash, if a build
@@ -601,9 +596,7 @@ impl Cache {
             return Ok(());
         };
         let under = rescue_key(sha256);
-        store
-            .put(&under, &sealed(&under, program))
-            .map_err(|error| atomos_modulekit::said(&error))
+        kept_in(store, &under, &sealed(&under, program))
     }
 
     /// The files of a runtime whose archive had this hash, by path below its
@@ -649,12 +642,11 @@ impl Cache {
         }
         let under = runtime_key(runtime, sha256);
         let everything: BTreeSet<String> = tree.entries().keys().cloned().collect();
-        store
-            .put(
-                &under,
-                &sealed_layer(&under, &tree, &everything, &BTreeSet::new()),
-            )
-            .map_err(|error| atomos_modulekit::said(&error))
+        kept_in(
+            store,
+            &under,
+            &sealed_layer(&under, &tree, &everything, &BTreeSet::new()),
+        )
     }
 
     /// What the registry served under a digest, if it is still here.
@@ -682,9 +674,7 @@ impl Cache {
         let Some(store) = &self.blobs else {
             return Ok(());
         };
-        store
-            .put(&hex(digest), bytes)
-            .map_err(|error| atomos_modulekit::said(&error))
+        kept_in(store, &hex(digest), bytes)
     }
 }
 
@@ -829,6 +819,13 @@ fn sealed_as(name: &str, length: usize, write: impl FnOnce(&mut Vec<u8>)) -> Vec
     let hash = noted(name, &bytes[NOTED..]);
     bytes[..NOTED].copy_from_slice(&hash);
     bytes
+}
+
+/// Put an entry in a store, or say what the store said.
+fn kept_in(store: &Store, under: &str, bytes: &[u8]) -> Result<(), String> {
+    store
+        .put(under, bytes)
+        .map_err(|error| atomos_modulekit::said(&error))
 }
 
 /// The layer in an entry, if it still matches the hash noted for it.
@@ -996,6 +993,69 @@ mod tests {
         let remembered = cache.remembered("the archive");
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(remembered, None);
+    }
+
+    #[test]
+    fn a_remembered_answer_whose_indexes_do_not_read_is_a_miss() {
+        // Sealed, so whole, and a time the clock holds: the indexes after it
+        // are not lines of text, or are lines no index is read out of.
+        let root = std::env::temp_dir().join(format!("atomos-unread-{}", std::process::id()));
+        let cache = Cache::at(&root).expect("a cache");
+        let under = remembered_under("the archive");
+        let remembered = |indexes: &[u8]| {
+            let mut record = vec![0u8; super::NOTED];
+            record.extend_from_slice(&0u64.to_le_bytes());
+            record.extend_from_slice(indexes);
+            cache
+                .steps
+                .as_ref()
+                .expect("a step store")
+                .put(&under, &sealed(&under, &record))
+                .expect("kept");
+            cache.remembered("the archive")
+        };
+        let (untext, unread) = (remembered(b"\xff\xfe\n"), remembered(b"no index\n"));
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(untext, None);
+        assert_eq!(unread, None);
+    }
+
+    #[test]
+    fn an_empty_entry_is_kept_and_served_as_one() {
+        // No piece to hash, and still a hash: its name and its length.
+        let root = std::env::temp_dir().join(format!("atomos-empty-entry-{}", std::process::id()));
+        let cache = Cache::at(&root).expect("a cache");
+        let digest = "e".repeat(64);
+        cache.keep_index_table(&digest, b"").expect("kept");
+        let served = cache.index_table(&digest);
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(served, Some(Vec::new()));
+        assert_ne!(super::noted("one", b""), super::noted("other", b""));
+    }
+
+    #[test]
+    fn a_runtime_whose_files_are_no_tree_is_not_kept() {
+        // A file below a file: refused by the tree, named, and nothing kept.
+        let root = std::env::temp_dir().join(format!("atomos-untree-{}", std::process::id()));
+        let cache = Cache::at(&root).expect("a cache");
+        let digest = "f".repeat(64);
+        let files = vec![
+            (
+                "bin".to_owned(),
+                atomos_modulekit::rootfs::Entry::file("a file", 0o755),
+            ),
+            (
+                "bin/bun".to_owned(),
+                atomos_modulekit::rootfs::Entry::file("bun", 0o755),
+            ),
+        ];
+        let said = cache
+            .keep_runtime("bun", &digest, &files)
+            .expect_err("refused");
+        let served = cache.runtime("bun", &digest);
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(said.contains("\"/bin/bun\""), "{said}");
+        assert_eq!(served, None);
     }
 
     #[test]

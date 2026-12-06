@@ -39,7 +39,7 @@ fn accounts_join_no_circle_of_groups(path: &str, config: &Config) -> Result<(), 
             .users
             .iter()
             .find(|user| user.name.value == name)
-            .map(|user| {
+            .map_or_default(|user| {
                 user.groups
                     .iter()
                     .map(|group| group.value.as_str())
@@ -48,7 +48,6 @@ fn accounts_join_no_circle_of_groups(path: &str, config: &Config) -> Result<(), 
                     })
                     .collect()
             })
-            .unwrap_or_default()
     };
     for user in &config.users {
         // Every account the groups lead to from this one, a step at a time.

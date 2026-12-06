@@ -1101,6 +1101,56 @@ mod tests {
     }
 
     #[test]
+    fn a_fetch_with_nowhere_to_put_the_file_or_no_address_is_refused_and_says_why() {
+        use std::os::unix::fs::PermissionsExt;
+        let catalogue = catalogue();
+        let fetch = |_: &str, _: u64| -> Result<Vec<u8>, String> { Ok(DEB.to_vec()) };
+        let supplies = Supplies {
+            catalogue: &catalogue,
+            fetch: &fetch,
+            images: None,
+            builds: None,
+        };
+        let refused = |sandbox: &dyn Sandbox, wanted: Wanted| {
+            Supplied {
+                sandbox,
+                supplies: Some(&supplies),
+            }
+            .fetch(&[wanted])
+            .expect_err("refused")
+            .to_string()
+        };
+        // A sandbox that keeps no packages has nowhere to fetch them to.
+        let said = refused(&Answering::default(), wanted());
+        assert!(said.contains("keeps no packages to fetch into"), "{said}");
+        // Where the packages would go is a file.
+        let at = directory("nowhere");
+        std::fs::remove_dir(at.join("archives")).expect("emptied");
+        std::fs::write(at.join("archives"), b"").expect("a file in its place");
+        let said = refused(&Keeping(at.clone()), wanted());
+        assert!(said.contains("archives: "), "{said}");
+        std::fs::remove_file(at.join("archives")).expect("taken away");
+        std::fs::create_dir(at.join("archives")).expect("a directory again");
+        // An address apt could not have meant.
+        let broken = Wanted {
+            url: "http://archive/debian/%zz".to_owned(),
+            ..wanted()
+        };
+        let said = refused(&Keeping(at.clone()), broken);
+        assert!(said.contains("is not an address"), "{said}");
+        // A directory nothing may be written into: the file it would have
+        // been is named.
+        let archives = at.join("archives");
+        std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o500))
+            .expect("closed");
+        let said = refused(&Keeping(at.clone()), wanted());
+        std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o700))
+            .expect("open again");
+        assert!(said.contains("libc6_2.41-12+deb13u4_amd64.deb: "), "{said}");
+        let _ = std::fs::remove_dir_all(at);
+    }
+
+    #[test]
     fn an_address_apt_quoted_is_the_one_the_index_names() {
         assert_eq!(
             unquoted("http://a/libc6_2.41-12%2bdeb13u4_amd64.deb").as_deref(),

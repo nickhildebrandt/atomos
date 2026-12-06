@@ -358,17 +358,15 @@ fn text_of(name: &str, whole: &Path, from: &str) -> Result<String, Error> {
         path: whole.display().to_string(),
         because,
     };
+    let failed = |error: std::io::Error| unreadable(error.to_string());
     let file = rustix::fs::open(
         whole,
         OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
         Mode::empty(),
     )
     .map(std::fs::File::from)
-    .map_err(|error| unreadable(std::io::Error::from(error).to_string()))?;
-    let is_a_file = file
-        .metadata()
-        .map_err(|error| unreadable(error.to_string()))?
-        .is_file();
+    .map_err(|error| failed(error.into()))?;
+    let is_a_file = file.metadata().map_err(failed)?.is_file();
     if !is_a_file {
         return Err(unreadable(
             "it is not a file but a device or a pipe, which gives for as long as it likes"
@@ -378,7 +376,7 @@ fn text_of(name: &str, whole: &Path, from: &str) -> Result<String, Error> {
     let mut bytes = Vec::new();
     file.take(LARGEST + 1)
         .read_to_end(&mut bytes)
-        .map_err(|error| unreadable(error.to_string()))?;
+        .map_err(failed)?;
     if bytes.len() as u64 > LARGEST {
         return Err(Error::TooMuch {
             name: name.to_owned(),
@@ -674,6 +672,36 @@ mod tests {
     use super::{Error, ran_within};
     use std::path::Path;
     use std::time::Duration;
+
+    #[test]
+    fn a_file_that_cannot_be_read_to_its_end_is_unreadable_and_says_why() {
+        // A regular file by what the system says of it, and one whose first
+        // byte is no byte: this process's memory at address zero.
+        let Err(error) = super::text_of("memory", Path::new("/proc/self/mem"), "/proc/self/mem")
+        else {
+            panic!("address zero is mapped by nobody");
+        };
+        assert!(
+            matches!(&error, Error::Unreadable { because, .. } if because.contains("error")),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_pipe_the_command_was_not_given_is_heard_as_nothing() {
+        let mut child = std::process::Command::new("/usr/bin/true")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("started");
+        let too_much = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let heard = super::read_both(&mut child, &too_much);
+        let _ = child.wait();
+        assert_eq!(
+            super::heard_by(&heard, None),
+            Some((Vec::new(), Vec::new()))
+        );
+    }
 
     #[test]
     fn a_command_that_does_not_finish_is_stopped_and_named() {

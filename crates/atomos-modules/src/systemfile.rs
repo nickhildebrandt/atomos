@@ -131,6 +131,20 @@ pub fn link(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
         .map_err(|source| Error::tree(ID, format!("linking {}", link.path), source))
 }
 
+/// Put a link in the place of what the image has there: what [`link`] does,
+/// for a path whose file is no package's and is replaced on purpose.
+///
+/// # Errors
+///
+/// [`Error::Tree`] naming the path, if the tree refuses taking away what is
+/// there or putting the link in its place.
+pub fn replace(rootfs: &mut Rootfs, link: &SystemLink) -> Result<(), Error> {
+    rootfs
+        .remove(&link.path)
+        .and_then(|_| rootfs.link(&link.path, &link.target))
+        .map_err(|source| Error::tree(ID, format!("linking {}", link.path), source))
+}
+
 /// The name the configuration and the build log use.
 pub const ID: &str = "system-file";
 

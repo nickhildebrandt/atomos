@@ -174,8 +174,7 @@ fn installed(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     let databases: Vec<&str> = step
         .inputs
         .get("databases")
-        .map(|names| names.lines().collect())
-        .unwrap_or_default();
+        .map_or_default(|names| names.lines().collect());
     let account = step.inputs.get("user").unwrap_or(name);
     let mut environment: std::collections::BTreeMap<String, String> =
         [("PORT", "port"), ("HOST", "host")]

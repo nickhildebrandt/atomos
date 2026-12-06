@@ -164,8 +164,7 @@ impl ureq::unversioned::resolver::Resolver for Remembering {
             "{}://{}",
             uri.scheme_str().unwrap_or_default(),
             uri.authority()
-                .map(ureq::http::uri::Authority::as_str)
-                .unwrap_or_default()
+                .map_or_default(ureq::http::uri::Authority::as_str)
         );
         let known = |known: &Self| {
             known

@@ -396,8 +396,7 @@ impl<'a> Fetching<'a> {
     pub fn unkept(&self) -> Vec<Unstored> {
         self.unkept
             .lock()
-            .map(|mut unkept| std::mem::take(&mut *unkept))
-            .unwrap_or_default()
+            .map_or_default(|mut unkept| std::mem::take(&mut *unkept))
     }
 }
 

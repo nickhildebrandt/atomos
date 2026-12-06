@@ -302,6 +302,42 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
 }
 
 #[test]
+fn a_link_the_tree_refuses_says_which_link() {
+    // `/etc` as a file, where the link would go below it: refused, named.
+    let mut rootfs = atomos_modulekit::Rootfs::new();
+    rootfs
+        .write("/etc", b"not a directory", 0o644)
+        .expect("a file");
+    let error = atomos_modules::systemfile::link(
+        &mut rootfs,
+        &atomos_modules::systemfile::SystemLink {
+            path: "/etc/resolv.conf".to_owned(),
+            target: "../run/resolv.conf".to_owned(),
+            because: "a test".to_owned(),
+        },
+    )
+    .expect_err("nothing can be linked");
+    assert!(
+        error.to_string().contains("linking /etc/resolv.conf"),
+        "{error}"
+    );
+    // And put in the place of what is there, by the same name.
+    let error = atomos_modules::systemfile::replace(
+        &mut rootfs,
+        &atomos_modules::systemfile::SystemLink {
+            path: "/etc/resolv.conf".to_owned(),
+            target: "../run/resolv.conf".to_owned(),
+            because: "a test".to_owned(),
+        },
+    )
+    .expect_err("nothing can be replaced");
+    assert!(
+        error.to_string().contains("linking /etc/resolv.conf"),
+        "{error}"
+    );
+}
+
+#[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::{Module as _, Step};
 

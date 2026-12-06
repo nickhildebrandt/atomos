@@ -232,11 +232,7 @@ impl Module for Users {
             .get("id")
             .and_then(|id| id.parse().ok())
             .ok_or_else(|| missing("id"))?;
-        let groups = step
-            .inputs
-            .get("groups")
-            .map(String::as_str)
-            .unwrap_or_default();
+        let groups = step.inputs.get("groups").map_or_default(String::as_str);
 
         let account = match kind.as_str() {
             // Six things decided in one call rather than assembled here (§12b):

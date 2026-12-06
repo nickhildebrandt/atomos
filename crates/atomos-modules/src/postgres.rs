@@ -227,13 +227,11 @@ impl Module for Postgres {
         let clients: Vec<Client<'_>> = step
             .inputs
             .get(CLIENTS)
-            .map(|lines| lines.lines().filter_map(client).collect())
-            .unwrap_or_default();
+            .map_or_default(|lines| lines.lines().filter_map(client).collect());
         let databases: Vec<&str> = step
             .inputs
             .get(DATABASES)
-            .map(|names| names.lines().collect())
-            .unwrap_or_default();
+            .map_or_default(|names| names.lines().collect());
         if databases.is_empty() {
             return Err(Error::Unsupported {
                 module: ID,
@@ -270,11 +268,9 @@ impl Module for Postgres {
                 path: DECLARED.to_owned(),
                 contents: declared(
                     &databases,
-                    &step
-                        .inputs
-                        .get(CONNECTORS)
-                        .map(|lines| lines.lines().filter_map(connector).collect::<Vec<_>>())
-                        .unwrap_or_default(),
+                    &step.inputs.get(CONNECTORS).map_or_default(|lines| {
+                        lines.lines().filter_map(connector).collect::<Vec<_>>()
+                    }),
                     &clients,
                 ),
                 because: "the databases postgres.databases declares, each with the role that \
@@ -527,9 +523,7 @@ fn issued(image: &mut Rootfs, names: &str) -> Result<(), Error> {
 
 /// A limit as the step holds it: its milliseconds, or nothing for none.
 fn limit(milliseconds: Option<u64>) -> String {
-    milliseconds
-        .map(|milliseconds| milliseconds.to_string())
-        .unwrap_or_default()
+    milliseconds.map_or_default(|milliseconds| milliseconds.to_string())
 }
 
 /// The settings the configuration gave, as the step holds them.
@@ -713,8 +707,7 @@ fn access(clients: &[Client<'_>]) -> String {
             .collect();
         for range in of
             .first()
-            .map(|client| client.ranges)
-            .unwrap_or_default()
+            .map_or_default(|client| client.ranges)
             .split(',')
             .filter(|range| !range.is_empty())
         {

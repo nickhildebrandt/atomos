@@ -514,6 +514,24 @@ fn what_a_build_hands_back_is_placed_as_it_is_or_refused_saying_why() {
             .contains("building shop: the build: exit 3"),
         "{failed}"
     );
+    // A build that hands back a file below a file: refused where it would
+    // be placed, and said.
+    let refused = built(
+        &step,
+        &Handing(Ok(vec![
+            ("index.js".to_owned(), Entry::file("serve()", 0o644)),
+            ("index.js/below".to_owned(), Entry::file("x", 0o644)),
+        ])),
+    )
+    .expect_err("refused");
+    assert!(refused.to_string().contains("index.js"), "{refused}");
+    // A source folder that is not there is the step's failure, named.
+    let mut sourceless = step.clone();
+    sourceless
+        .inputs
+        .insert("source".to_owned(), "nowhere".to_owned());
+    let failed = built(&sourceless, &Handing(Ok(Vec::new()))).expect_err("no source");
+    assert!(failed.to_string().contains("building shop: "), "{failed}");
     // A step without its pin is none the planner makes.
     let mut unpinned = step.clone();
     unpinned.inputs.remove("version");
@@ -981,4 +999,36 @@ fn a_rust_app_is_built_in_an_environment_of_its_own_and_runs_as_its_program() {
         "nothing compiles while it runs: {unit}"
     );
     let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn an_environment_apt_cannot_prepare_is_the_build_s_failure_as_apt_said_it() {
+    let at = shop_beside("unprepared");
+    let sources = atomos_modulekit::Sources::new(&at);
+    let step = atomos_modulekit::Step::new("apps", "Build app: shop on rust")
+        .with("name", "shop")
+        .with("build", "cargo build --release --offline")
+        .with("artifact", "target/release/shop")
+        .with("runtime", "rust")
+        .with("source", "shop")
+        .with("version", "1.80.0")
+        .with("digest", "d".repeat(64));
+    let failed = atomos_modulekit::Module::run(
+        &atomos_modules::apps::Apps,
+        &step,
+        &mut atomos_modulekit::Build {
+            image: &mut base::image(),
+            sources: &sources,
+            sandbox: &Refusing,
+            written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
+            builds: &Compiled,
+        },
+    )
+    .expect_err("apt refused");
+    let _ = std::fs::remove_dir_all(&at);
+    assert!(
+        atomos_modulekit::said(&failed).contains("Unable to locate package"),
+        "{failed}"
+    );
 }

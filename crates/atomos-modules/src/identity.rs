@@ -218,8 +218,7 @@ impl Module for Identity {
         let inherited: String = build
             .image
             .read(OS_RELEASE)
-            .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-            .unwrap_or_default();
+            .map_or_default(|bytes| String::from_utf8_lossy(bytes).into_owned());
 
         let described = step.inputs.get("description");
         let mut contents = String::with_capacity(inherited.len() + 128);

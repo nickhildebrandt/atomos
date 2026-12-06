@@ -704,8 +704,7 @@ pub(crate) fn suite_of(image: &Rootfs) -> Result<String, Error> {
     let os_release = image
         .read("/usr/lib/os-release")
         .or_else(|| image.read("/etc/os-release"))
-        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-        .unwrap_or_default();
+        .map_or_default(|bytes| String::from_utf8_lossy(bytes).into_owned());
 
     os_release
         .lines()

@@ -641,9 +641,10 @@ pub(crate) fn kept(xattrs: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u
 /// Asked how long each answer is before it is read, rather than read into a
 /// buffer that might be too small: nothing else is running against this tree,
 /// so the second call sees what the first one measured, and the alternative is
-/// a guess with a retry behind it.
+/// a guess with a retry behind it. Asked with the `_query` calls: since rustix
+/// 1.1.6 a buffer of no length is a read of nothing, not the question.
 fn attributes(path: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
-    let wanted = rustix::fs::listxattr(path, &mut [0u8; 0])?;
+    let wanted = rustix::fs::listxattr_query(path)?;
     if wanted == 0 {
         return Ok(BTreeMap::new());
     }
@@ -658,7 +659,7 @@ fn attributes(path: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
         .map(|name| String::from_utf8_lossy(name).into_owned())
         .filter(|name| carried(name));
     for name in kept {
-        let wanted = rustix::fs::getxattr(path, name.as_str(), &mut [0u8; 0])?;
+        let wanted = rustix::fs::getxattr_query(path, name.as_str())?;
         let mut value = vec![0u8; wanted];
         let length = rustix::fs::getxattr(path, name.as_str(), &mut value)?;
         value.truncate(length);
@@ -669,7 +670,29 @@ fn attributes(path: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
 
 #[cfg(test)]
 mod tests {
-    use super::carried;
+    use super::{attributes, carried};
+
+    #[test]
+    fn a_file_s_attributes_are_read_whole() {
+        // rustix 1.1.6 stopped taking a buffer of no length for the question
+        // how long an answer is, and every attribute read back came back
+        // empty -- a capability on a binary included -- without an error.
+        let path = std::env::temp_dir().join(format!("atomos-attributes-{}", std::process::id()));
+        std::fs::write(&path, b"x").expect("a file");
+        let set = rustix::fs::setxattr(
+            &path,
+            "user.atomos",
+            &[1u8, 2, 3],
+            rustix::fs::XattrFlags::empty(),
+        );
+        let read = attributes(&path);
+        let _ = std::fs::remove_file(&path);
+        if set.is_err() {
+            // A filesystem without user attributes has nothing to read back.
+            return;
+        }
+        assert_eq!(read.expect("read")["user.atomos"], [1, 2, 3]);
+    }
 
     #[test]
     fn an_image_carries_capabilities_and_user_attributes_and_nothing_of_the_host() {
@@ -697,8 +720,74 @@ mod inside {
     //! What runs only inside the sandbox, where a test's coverage cannot be
     //! written back out: asked here, of a directory of a test's own.
 
-    use super::empty;
+    use super::{Belongs, belong, empty, on_every_core};
+    use atomos_modulekit::rootfs::Owner;
+    use std::collections::BTreeMap;
     use std::fs;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    #[test]
+    #[should_panic(expected = "the second item")]
+    fn a_panic_on_one_core_is_the_caller_s_panic() {
+        // Not swallowed, and not turned into another: the work's own.
+        let _ = on_every_core(&[1, 2, 3], |item| {
+            assert_ne!(*item, 2, "the second item");
+        });
+    }
+
+    #[test]
+    fn a_path_given_no_mode_keeps_its_own_and_one_given_an_attribute_it_cannot_take_says_so() {
+        let at = std::env::temp_dir().join(format!("atomos-belong-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&at);
+        fs::create_dir_all(&at).expect("a directory");
+        fs::write(at.join("file"), b"x").expect("a file");
+        fs::set_permissions(at.join("file"), fs::Permissions::from_mode(0o640)).expect("a mode");
+        let given = |xattrs: BTreeMap<String, Vec<u8>>| Belongs {
+            path: "file".to_owned(),
+            owner: Owner::user(0, 0),
+            mode: None,
+            xattrs,
+        };
+        let kept = belong(&at, &given(BTreeMap::new()))
+            .and_then(|()| fs::metadata(at.join("file")))
+            .map(|metadata| metadata.permissions().mode() & 0o7777);
+        // A namespace no filesystem has: refused, and the path named.
+        let refused = belong(
+            &at,
+            &given(BTreeMap::from([("nonsense.atomos".to_owned(), vec![1])])),
+        );
+        let _ = fs::remove_dir_all(&at);
+        assert_eq!(kept.expect("given"), 0o640);
+        let said = refused.expect_err("no such namespace").to_string();
+        assert!(said.starts_with("/file: "), "{said}");
+    }
+
+    #[test]
+    fn emptying_stops_at_the_first_thing_it_cannot_take_away() {
+        let at = std::env::temp_dir().join(format!("atomos-unemptied-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&at);
+        // A file in a directory nobody may change, and then a directory in
+        // one: each refused, and said.
+        for inside in ["file", "directory"] {
+            fs::create_dir_all(at.join("shut")).expect("directories");
+            if inside == "file" {
+                fs::write(at.join("shut/file"), b"x").expect("a file");
+            } else {
+                fs::create_dir(at.join("shut/directory")).expect("a directory");
+            }
+            fs::set_permissions(at.join("shut"), fs::Permissions::from_mode(0o500)).expect("shut");
+            let emptied = empty(&at);
+            fs::set_permissions(at.join("shut"), fs::Permissions::from_mode(0o700))
+                .expect("open again");
+            let _ = fs::remove_dir_all(at.join("shut"));
+            assert_eq!(
+                emptied.expect_err(inside).kind(),
+                std::io::ErrorKind::PermissionDenied,
+                "{inside}"
+            );
+        }
+        let _ = fs::remove_dir_all(&at);
+    }
 
     #[test]
     fn emptying_takes_everything_and_follows_no_link_out() {

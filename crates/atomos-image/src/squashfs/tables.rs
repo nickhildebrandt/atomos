@@ -188,10 +188,8 @@ impl Xattrs {
         for attribute in &sorted {
             let (prefix, prefix_len) = prefix_of(&attribute.name)?;
             let name = &attribute.name[prefix_len..];
-            let name_len = u16::try_from(name.len())
-                .map_err(|_| format!("an attribute name of {} bytes", name.len()))?;
-            let value_len = u32::try_from(attribute.value.len())
-                .map_err(|_| format!("an attribute value of {} bytes", attribute.value.len()))?;
+            let name_len: u16 = held(name.len(), "the bytes of an attribute's name")?;
+            let value_len: u32 = held(attribute.value.len(), "the bytes of an attribute's value")?;
 
             self.pairs.extend_from_slice(&prefix.to_le_bytes());
             self.pairs.extend_from_slice(&name_len.to_le_bytes());
@@ -200,8 +198,7 @@ impl Xattrs {
             self.pairs.extend_from_slice(&attribute.value);
         }
 
-        let index = u32::try_from(self.sets.len())
-            .map_err(|_| "more attribute sets than the format can index".to_owned())?;
+        let index: u32 = held(self.sets.len(), "the attribute sets in one image")?;
         self.sets.push(Set {
             at,
             count: u32::try_from(sorted.len()).unwrap_or(u32::MAX),
@@ -247,6 +244,12 @@ impl Xattrs {
         }
         Ok((pairs.stream, stream_and_index(&ids, compressor)?))
     }
+}
+
+/// A count as the field the format keeps it in, or what it counts, said with
+/// it, where the field is too narrow to hold it.
+fn held<T: TryFrom<usize>>(count: usize, what: &str) -> Result<T, String> {
+    T::try_from(count).map_err(|_| format!("{what}: {count}, more than the format can hold"))
 }
 
 /// A metadata stream with the offsets of its blocks.
@@ -327,6 +330,25 @@ mod tests {
             both
         );
         assert_eq!(xattrs.count(), 2);
+    }
+
+    #[test]
+    fn an_attribute_name_longer_than_its_field_is_refused_and_said() {
+        // The name's length is kept in sixteen bits: one past that would be
+        // written as another length, and the rest of the table read wrong.
+        let mut xattrs = Xattrs::default();
+        let name = format!("user.{}", "n".repeat(65_536)).into_bytes();
+        let error = xattrs
+            .index_of(&[Attribute {
+                name,
+                value: Vec::new(),
+            }])
+            .expect_err("too long");
+        assert_eq!(
+            error,
+            "the bytes of an attribute's name: 65536, more than the format can hold"
+        );
+        assert!(xattrs.is_empty());
     }
 
     #[test]

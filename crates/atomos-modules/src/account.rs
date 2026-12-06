@@ -518,8 +518,7 @@ fn replace(rootfs: &mut Rootfs, path: &str, mode: u32, contents: &str) -> Result
 fn read(rootfs: &Rootfs, path: &str) -> String {
     rootfs
         .read(path)
-        .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-        .unwrap_or_default()
+        .map_or_default(|bytes| String::from_utf8_lossy(bytes).into_owned())
 }
 
 /// The `index`th field of the line whose first field is `name`.

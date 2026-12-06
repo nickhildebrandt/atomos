@@ -311,3 +311,25 @@ fn a_directory_in_the_tree_that_cannot_be_read_is_refused() {
         invalid.remedy
     );
 }
+
+#[test]
+fn a_directory_in_the_tree_that_can_be_listed_but_not_entered_is_refused() {
+    // Read without search: its names can be listed, but nothing in it can be
+    // looked at, and the file it names is the one the message names.
+    let ws = Workspace::new("tree-unsearchable");
+    let listed = ws.0.join("stuff/listed");
+    fs::create_dir_all(&listed).expect("create dirs");
+    fs::write(listed.join("inside"), "x").expect("write");
+    fs::set_permissions(&listed, fs::Permissions::from_mode(0o444)).expect("chmod");
+
+    let invalid = expect_invalid(&ws.config(
+        "name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
+         recursive: true\n    dot_files: false\n",
+    ));
+
+    // Put it back, or the workspace cannot be removed afterwards.
+    fs::set_permissions(&listed, fs::Permissions::from_mode(0o755)).expect("chmod back");
+
+    assert_eq!(invalid.problem, "something inside the tree cannot be read");
+    assert!(invalid.found.contains("listed/inside"), "{}", invalid.found);
+}

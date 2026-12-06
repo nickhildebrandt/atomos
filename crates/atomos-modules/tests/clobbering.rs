@@ -325,3 +325,113 @@ fn a_host_key_a_package_s_script_makes_in_the_sandbox_is_taken_out() {
     .expect("installs");
     assert!(image.read("/etc/ssh/ssh_host_ecdsa_key").is_none());
 }
+
+// --- a tree that refuses what the module puts right -------------------------
+
+/// A sandbox whose programs leave the tree as `leave` makes it.
+struct Leaving(fn(&mut Rootfs));
+
+impl Sandbox for Leaving {
+    fn run(
+        &self,
+        image: &mut Rootfs,
+        _: &[Vec<String>],
+        _: &BTreeMap<String, String>,
+    ) -> Result<(), Refusal> {
+        (self.0)(image);
+        Ok(())
+    }
+}
+
+/// Install one package into `image` with `sandbox`, and say why it failed.
+fn refused_in(image: &mut Rootfs, sandbox: &dyn Sandbox) -> String {
+    apt::install(
+        &mut Build {
+            image,
+            sources: &base::nothing_to_read(),
+            sandbox,
+            written: &Written::default(),
+            images: &atomos_modulekit::images::NoImages,
+            builds: &atomos_modulekit::builds::NoBuilds,
+        },
+        &Request {
+            packages: vec!["something".to_owned()],
+        },
+    )
+    .expect_err("refused")
+    .to_string()
+}
+
+#[test]
+fn what_the_module_takes_out_before_apt_runs_says_where_the_tree_refused() {
+    // A base image whose `/etc/dpkg` is a file: the inherited settings below
+    // it cannot be taken out, and nothing runs.
+    let mut image = base::image();
+    image.write("/etc/dpkg", b"a file", 0o644).expect("a file");
+    let said = refused_in(&mut image, &Leaving(|_| {}));
+    assert!(
+        said.contains("taking /etc/dpkg/dpkg.cfg.d/docker back out"),
+        "{said}"
+    );
+    // And one whose `/var/log` is: no log is made a log of nothing.
+    let mut image = base::image();
+    image.write("/var/log", b"a file", 0o644).expect("a file");
+    let said = refused_in(&mut image, &Leaving(|_| {}));
+    assert!(
+        said.contains("making /var/log/dpkg.log a log of nothing"),
+        "{said}"
+    );
+}
+
+#[test]
+fn what_the_module_takes_out_after_apt_ran_says_where_the_tree_refused() {
+    // The programs left `/var/log` a file: the login records below it cannot
+    // be taken out.
+    let said = refused_in(
+        &mut base::image(),
+        &Leaving(|image| {
+            image
+                .undergo(&[], vec![("var/log".to_owned(), Entry::file("x", 0o644))])
+                .expect("a tree");
+        }),
+    );
+    assert!(said.contains("taking /var/log/wtmp back out"), "{said}");
+}
+
+/// A link somewhere else, as a tree records one.
+fn a_link() -> Entry {
+    Entry {
+        content: atomos_modulekit::rootfs::Content::Symlink("/elsewhere".to_owned()),
+        ..Entry::file("", 0o777)
+    }
+}
+
+#[test]
+fn what_cannot_be_reached_in_a_tree_put_back_unchecked_stops_the_install() {
+    // A tree put back as a cached layer is -- restored, with no check of what
+    // is above each path -- with a link above what apt left: neither a host
+    // key nor a fetched package below it is taken out through the link.
+    let said = refused_in(
+        &mut base::image(),
+        &Leaving(|image| {
+            image
+                .restore("/etc/ssh/ssh_host_ed25519_key", Entry::file("k", 0o600))
+                .expect("restored");
+            image.restore("/etc/ssh", a_link()).expect("restored");
+        }),
+    );
+    assert!(
+        said.contains("taking the sandbox's host keys out"),
+        "{said}"
+    );
+    let said = refused_in(
+        &mut base::image(),
+        &Leaving(|image| {
+            image
+                .restore("/var/cache/apt/archives/a.deb", Entry::file("deb", 0o644))
+                .expect("restored");
+            image.restore("/var/cache/apt", a_link()).expect("restored");
+        }),
+    );
+    assert!(said.contains("emptying /var/cache/apt/archives"), "{said}");
+}

@@ -245,4 +245,26 @@ mod tests {
         let time = &config.time.expect("written").value;
         assert_eq!(time.servers.len(), 2);
     }
+
+    #[test]
+    fn a_clock_two_networks_are_named_by_is_asked_once() {
+        // Asked twice, one server would count twice in chrony's vote.
+        let mut config = crate::parse(
+            "t.yaml",
+            "name: desk\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n  \
+             - name: lab\n    role: consumer\n    address: dhcp\n  - name: guest\n    \
+             role: consumer\n    address: dhcp\n",
+        )
+        .expect("parses");
+        let named = |clock: Option<&str>| crate::project::NamedBy {
+            resolver: "10.0.0.1".to_owned(),
+            entered: crate::Location { line: 1, column: 1 },
+            also: Vec::new(),
+            clock: clock.map(str::to_owned),
+        };
+        config.networks[0].named_by = Some(named(Some("gw.example.com")));
+        config.networks[1].named_by = Some(named(Some("gw.example.com")));
+        config.networks[2].named_by = Some(named(None));
+        assert_eq!(super::routers(&config), ["gw.example.com"]);
+    }
 }

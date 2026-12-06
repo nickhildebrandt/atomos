@@ -559,6 +559,13 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "\"G1\" is not hexadecimal")]
+    fn a_guid_literal_with_a_digit_that_is_not_one_names_it() {
+        // A mistake in this file's constants, said where it is.
+        let _ = Guid::from_text("G12A7328-F81F-11D2-BA4B-00A0C93EC93B");
+    }
+
+    #[test]
     fn derived_bytes_become_a_well_formed_guid() {
         // Read the way the written form is read: the third group is bytes 7
         // and 6, in that order, and its first digit is the version.

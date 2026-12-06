@@ -362,7 +362,7 @@ fn unmarked(path: &Path) -> io::Result<()> {
 
 /// The names of the extended attributes on a path, not following a link.
 fn names(path: &Path) -> io::Result<Vec<String>> {
-    let wanted = rustix::fs::llistxattr(path, &mut [0u8; 0])?;
+    let wanted = rustix::fs::llistxattr_query(path)?;
     if wanted == 0 {
         return Ok(Vec::new());
     }

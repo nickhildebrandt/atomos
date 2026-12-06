@@ -883,7 +883,8 @@ fn escaped(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        CLOSE, Mark, OPEN, Printed, as_far_as_it_reads, held_to_what_was_meant, placed, starting_in,
+        CLOSE, Mark, OPEN, Parsed, Place, Printed, as_far_as_it_reads, held_to_what_was_meant,
+        placed, starting_in,
     };
 
     fn mark(number: usize) -> String {
@@ -1237,6 +1238,51 @@ mod tests {
         assert_eq!(starting_in(&marks, &(0..5)), 0..1);
         assert_eq!(starting_in(&marks, &(1..10)), 1..3);
         assert_eq!(starting_in(&marks, &(5..9)), 1..2);
+    }
+
+    #[test]
+    fn a_table_that_cannot_be_gone_through_is_refused_as_one() {
+        // No value a template makes is one, but the engine's values may be:
+        // a table that says it has entries and lists none is refused by
+        // name, not printed as an empty one.
+        #[derive(Debug)]
+        struct Closed;
+        impl atomos_jinja::Object for Closed {
+            fn enumerate(self: &std::sync::Arc<Self>) -> atomos_jinja::Enumerator {
+                atomos_jinja::Enumerator::NonEnumerable
+            }
+        }
+        let closed = atomos_jinja::Value::from_object(Closed);
+        assert_eq!(closed.kind(), atomos_jinja::ValueKind::Map);
+        let why = super::of(&closed, &mut super::Tally::default(), 0).expect_err("refused");
+        assert!(why.starts_with("a value that cannot be walked: "), "{why}");
+    }
+
+    #[test]
+    fn a_mark_that_runs_past_the_scalar_it_starts_in_is_not_placed_in_it() {
+        // A mark is whole in a scalar or in none: one the scalar ends inside
+        // is held to nothing, and placing it is refused rather than guessed.
+        let (read, broken) = as_far_as_it_reads("k: xy\n");
+        assert!(broken.is_none());
+        let marks = [Mark {
+            number: 0,
+            bytes: 3..9,
+            at: 3,
+            length: 6,
+            line: 1,
+            column: 4,
+        }];
+        let parsed = Parsed::of("k: xy\n", &read, &marks);
+        assert!(
+            matches!(parsed.places[..], [Place::Neither]),
+            "{:?}",
+            parsed.places
+        );
+        let why = parsed
+            .placement(parsed.places[0], &marks[0], &Printed::Nothing)
+            .err()
+            .expect("refused");
+        assert!(why.contains("where YAML has no value for it"), "{why}");
     }
 
     #[test]

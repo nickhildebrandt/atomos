@@ -378,8 +378,7 @@ fn declared(config: &Config) -> Vec<Declared> {
                     username: network
                         .pppoe
                         .as_ref()
-                        .map(|pppoe| pppoe.username.value.clone())
-                        .unwrap_or_default(),
+                        .map_or_default(|pppoe| pppoe.username.value.clone()),
                     authentication: network
                         .pppoe
                         .as_ref()
@@ -388,8 +387,7 @@ fn declared(config: &Config) -> Vec<Declared> {
                     entry: network
                         .pppoe
                         .as_ref()
-                        .map(|pppoe| pppoe.password.value.entry().to_owned())
-                        .unwrap_or_default(),
+                        .map_or_default(|pppoe| pppoe.password.value.entry().to_owned()),
                 },
                 (None, address) => Address::Manual(address.to_owned()),
             },

@@ -5,7 +5,7 @@
 # Raising this file is its own commit with its own justification. Never beta,
 # never nightly.
 [toolchain]
-channel = "1.99.1"
+channel = "1.100.1"
 components = ["rustfmt", "clippy", "llvm-tools-preview"]
 targets = ["x86_64-unknown-linux-musl"]
 profile = "minimal"

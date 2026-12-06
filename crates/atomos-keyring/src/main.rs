@@ -215,9 +215,7 @@ fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, usize)
         },
         other => return Err(Failure::Way(other.unwrap_or_default().to_owned())),
     };
-    let entries = Vault::names(&written)
-        .map(|names| names.len())
-        .unwrap_or_default();
+    let entries = Vault::names(&written).map_or_default(|names| names.len());
     Ok((vault, entries))
 }
 

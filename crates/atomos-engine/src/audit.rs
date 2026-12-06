@@ -169,7 +169,7 @@ pub enum Carries {
         "the finished image holds {package}, {what}{wanted}, and an atomos machine logs \
          everything to the journal, with no log daemon and no log rotation beside it. Take \
          {remedy} out of `packages`",
-        wanted = wanted_by.as_ref().map(|by| format!(", which {by} depends on")).unwrap_or_default(),
+        wanted = wanted_by.as_ref().map_or_default(|by| format!(", which {by} depends on")),
         remedy = wanted_by.as_deref().unwrap_or(package),
     )]
     OwnLog {

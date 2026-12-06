@@ -535,10 +535,11 @@ fn keep_what_links_name(out: &mut BTreeMap<String, Present>, layer: &[Entry]) {
                 ..file
             },
         );
+        // Every name in `rest` was read off `out` above, and nothing since has
+        // taken one away.
         for name in rest {
-            if let Some(link) = out.get_mut(&name) {
-                link.kind = Kind::HardLink(first.clone());
-            }
+            out.entry(name)
+                .and_modify(|link| link.kind = Kind::HardLink(first.clone()));
         }
     }
 }

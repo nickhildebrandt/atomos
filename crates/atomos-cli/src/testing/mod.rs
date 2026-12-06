@@ -3080,7 +3080,7 @@ fn handed(
         .cloned()
         .collect();
     let beside = |own: &str, theirs: fn(&Besides) -> &str| {
-        format!("{own}{}", keys.besides.map(theirs).unwrap_or_default())
+        format!("{own}{}", keys.besides.map_or_default(theirs))
     };
     let world =
         atomos_engine::world::signed_naming(std::time::SystemTime::now(), &served, &carried.names)

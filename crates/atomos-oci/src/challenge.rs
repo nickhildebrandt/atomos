@@ -203,6 +203,20 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_field_between_commas_is_no_parameter() {
+        // A trailing comma, or two in a row, leave a field with no name: it
+        // is nothing to pass back, not a parameter called "".
+        let challenge =
+            Challenge::parse(r#"Bearer realm="https://auth.example/token",,service="s","#)
+                .expect("a challenge");
+        assert_eq!(challenge.parameters.len(), 1);
+        assert_eq!(
+            challenge.token_url(),
+            "https://auth.example/token?service=s"
+        );
+    }
+
+    #[test]
     fn a_challenge_without_a_realm_is_not_one() {
         // There is nowhere to ask, so there is nothing to do with it.
         assert!(Challenge::parse(r#"Bearer service="registry.docker.io""#).is_none());

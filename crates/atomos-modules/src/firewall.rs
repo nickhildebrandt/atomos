@@ -929,9 +929,7 @@ fn arrival(config: &Config) -> String {
     let mut named: Vec<String> = Vec::new();
     for (wire, tunnel, ..) in &joined {
         for name in [format!("\"{wire}\""), format!("\"{tunnel}\"")] {
-            if !named.contains(&name) {
-                named.push(name);
-            }
+            once(&mut named, name);
         }
     }
     let mut out = format!("\t\tiifname != {{ {} }} {every}\n", named.join(", "));
@@ -1431,6 +1429,14 @@ fn narrowed_to(config: &Config, group: &Group) -> Vec<(String, String, Carriage)
     pairs
 }
 
+/// Put `item` at the end of `list` unless it is there already: each once, in
+/// the order it was first named.
+fn once<T: PartialEq>(list: &mut Vec<T>, item: T) {
+    if !list.contains(&item) {
+        list.push(item);
+    }
+}
+
 /// What a route carries: every TCP and UDP port and an echo (Q-255), or the
 /// ports it names by protocol, in the order it names them.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1457,9 +1463,7 @@ impl Carriage {
                 Protocol::Tcp => &mut carriage.tcp,
                 Protocol::Udp => &mut carriage.udp,
             };
-            if !ports.contains(&port.number) {
-                ports.push(port.number);
-            }
+            once(ports, port.number);
         }
         carriage
     }
@@ -1469,9 +1473,7 @@ impl Carriage {
         self.every |= other.every;
         for (mine, theirs) in [(&mut self.tcp, &other.tcp), (&mut self.udp, &other.udp)] {
             for port in theirs {
-                if !mine.contains(port) {
-                    mine.push(*port);
-                }
+                once(mine, *port);
             }
         }
     }
@@ -1779,10 +1781,32 @@ fn translation(config: &Config) -> String {
 
 #[cfg(test)]
 mod tests {
-    //! The one thing an integration test cannot reach: what happens when the
-    //! ruleset template and the context disagree.
+    //! What an integration test cannot reach: what happens when the ruleset
+    //! template and the context disagree, and ports two routes carry alike.
 
-    use super::{BASELINE, SLOTS, ruleset};
+    use super::{BASELINE, Carriage, SLOTS, ruleset};
+
+    #[test]
+    fn routes_carried_together_carry_each_port_once_in_the_order_first_named() {
+        let mut together = Carriage {
+            every: false,
+            tcp: vec![443, 80],
+            udp: Vec::new(),
+        };
+        together.join(&Carriage {
+            every: false,
+            tcp: vec![80, 8080],
+            udp: vec![53],
+        });
+        assert_eq!(
+            together,
+            Carriage {
+                every: false,
+                tcp: vec![443, 80, 8080],
+                udp: vec![53],
+            }
+        );
+    }
 
     #[test]
     fn a_slot_the_context_does_not_hold_stops_the_build_with_the_name_in_it() {

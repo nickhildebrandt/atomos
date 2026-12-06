@@ -2430,6 +2430,24 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
             .any(|id| id.starts_with("firewall:ceiling/printers")),
         "{ids:?}"
     );
+    // And one that raises one ceiling claims that one alone.
+    let concurrent = NARROWED.replace(
+        "      rate: 100/min\n",
+        "      rate: 100/min\n      connections:\n        concurrent: 20000\n",
+    );
+    let ids: Vec<String> = derive(&config(&concurrent))
+        .into_iter()
+        .map(|e| e.id)
+        .collect();
+    assert!(
+        ids.iter()
+            .any(|id| id == "firewall:ceiling/printers/concurrent"),
+        "{ids:?}"
+    );
+    assert!(
+        !ids.iter().any(|id| id == "firewall:ceiling/printers/new"),
+        "{ids:?}"
+    );
 }
 
 /// A gateway whose `private` to `external` has the entries `routes` lists.
