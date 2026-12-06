@@ -1146,7 +1146,7 @@ check_no_external_commands() {
     # visible diff here.
     local testing_path="crates/atomos-cli/src/testing/qemu.rs"
 
-    # The sandbox's owners (decision 0045, proposed) *name* execve: it is one
+    # The sandbox's owners (decision 0050) *name* execve: it is one
     # of the system calls its seccomp filter hands over to be answered, and a
     # name in a list is not a program started. It starts nothing, so it keeps
     # every ban about starting one and loses only the syscall names. One path,

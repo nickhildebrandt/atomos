@@ -1,7 +1,8 @@
 # 0025 — Each package checksummed, and an SPDX bill of materials
 
 **Date:** 2026-10-07
-**Status:** accepted (Q-084)
+**Status:** accepted (Q-084); its SPDX format superseded by
+[0046](0046-cyclonedx-only.md)
 **Paragraphs:** §4, §12, §13
 
 ## Context

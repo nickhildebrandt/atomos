@@ -145,7 +145,7 @@ to start it so: under GDM here it does not start the shell as the systemd
 user unit a drop-in reaches (`Could not check if unit
 gnome-session-wayland@gnome-login.target is active`). That is the desktop
 module's to find out, and the owner's to decide what is promised meanwhile:
-[Q-301](../QUESTIONS.md#q-301--whether-a-desktop-runs-without-xwayland).
+[Q-301](../QUESTIONS.md#settled).
 What X costs, in packages: `xwayland` and `xserver-common`, 4.8 MiB of the
 1,320.
 

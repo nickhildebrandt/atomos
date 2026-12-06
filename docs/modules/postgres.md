@@ -154,7 +154,7 @@ What the build writes for it, beside the rest:
   as an anchor, and the instance's root would let in whatever any of its
   intermediates vouches for -- its key derived from the instance's root's for
   it alone, and never on the machine
-  ([Q-285](../QUESTIONS.md#q-285--what-postgresql-trusts-a-clients-certificate-by)).
+  ([Q-285](../QUESTIONS.md#settled)).
 - **An access file line for each of its networks**: `hostssl`, the databases
   it uses, its role, the network's range, `cert` -- its certificate verified
   and its name the role's. A client is let in from its own networks' ranges,

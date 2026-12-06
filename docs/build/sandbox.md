@@ -88,7 +88,7 @@ given: **one id**, the person building, as root. Mapping a range of ids would
 need `CAP_SETUID` in the parent namespace, which only the set-user-ID
 `newuidmap` and `newgidmap` have -- and `no_new_privs`, which an agent's
 session and many CI containers set, takes it from them. Every other owner is
-kept as data instead ([below](#owners-kept-as-data), decision 0045).
+kept as data instead ([below](#owners-kept-as-data), decision 0050).
 
 The build maps the sandbox's process from outside, so there are two:
 

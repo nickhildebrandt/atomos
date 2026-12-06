@@ -315,7 +315,7 @@ fn podman_runs_an_image_from_the_store_the_build_writes() {
     // The host's Podman is the oracle, and rootless Podman maps its ranges
     // with the set-user-ID newuidmap -- which runs without its privilege
     // under no_new_privs. A test of Podman, not of the build, which needs
-    // neither (decision 0045): skipped, by name, where it cannot run.
+    // neither (decision 0050): skipped, by name, where it cannot run.
     if std::fs::read_to_string("/proc/self/status").is_ok_and(|status| {
         status
             .lines()

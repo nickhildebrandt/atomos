@@ -383,7 +383,7 @@ fn what_scripts_decide(
 /// Debian says rather than to what an earlier build happened to make.
 ///
 /// The sandbox keeps owners as data and answers a program's questions about
-/// them (decision 0045): what is checked here is that the answers add up to
+/// them (decision 0050): what is checked here is that the answers add up to
 /// the system the packages describe. Each is a different way a package sets
 /// an owner, and each was the same in images built when the kernel kept
 /// owners itself:

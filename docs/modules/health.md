@@ -42,7 +42,7 @@ every machine check, in its log -- the journal -- at error level, decodes
 them, and takes a page out of use that keeps failing (`CONFIG_RAS_CEC`):
 what is left is that somebody hears of it. Not rasdaemon, which round 15
 decided on: on atomos it adds little to what the kernel does, for some 56 MB
-of Perl and SQLite on every image ([Q-294](../QUESTIONS.md#q-294--rasdaemon-where-the-kernel-reports-and-keeps-what-it-would)).
+of Perl and SQLite on every image ([Q-294](../QUESTIONS.md#settled)).
 
 ## Parameters
 
@@ -82,7 +82,7 @@ network-attached storage alone is not broken.
 **The memory's check runs under the baseline, granted nothing**: a user of
 the moment, no network, nothing writable; the counts are anybody's to read.
 Its timer is `daily` with an hour's spread, `Persistent=yes` as the scrub's
-is ([Q-293](../QUESTIONS.md#q-293--where-a-timers-record-of-its-last-start-outlives-a-boot)).
+is ([Q-293](../QUESTIONS.md#settled)).
 A machine with no memory controller EDAC knows -- a virtual one -- has
 nothing to count, and passes.
 
@@ -141,7 +141,7 @@ What was decided:
 | Stability | The sensors read once a minute by a service, said when what is past changes | A timer would write two lines each time it ran; the shell's own `read` starts one program a minute, the `sleep` |
 | Stability | A high mark passed is a warning, a critical one critical, and the claim the critical alone | A memory module that was warm under load, its alarm latched, does not fail the machine |
 | Stability | The hardware watchdog, a minute | A machine busy for a moment is not reset; a hung one is back within two. Within what every chipset's watchdog counts to |
-| Stability | The memory's errors from the kernel's own counters, no rasdaemon | The kernel reports, decodes and offlines already ([Q-294](../QUESTIONS.md#q-294--rasdaemon-where-the-kernel-reports-and-keeps-what-it-would)); a failed unit and its claim are how somebody hears |
+| Stability | The memory's errors from the kernel's own counters, no rasdaemon | The kernel reports, decodes and offlines already ([Q-294](../QUESTIONS.md#settled)); a failed unit and its claim are how somebody hears |
 
 ## Tests
 

@@ -23,7 +23,7 @@ module writes its own, per pool:
 - **`atomos-scrub-<pool>.timer`**, monthly, randomised within a day so that a
   fleet does not scrub at once, persistent so that a month missed while off
   is made up at the next boot -- where systemd's record of the last start
-  outlives a boot, which is [Q-293](../QUESTIONS.md#q-293--where-a-timers-record-of-its-last-start-outlives-a-boot);
+  outlives a boot, which is [Q-293](../QUESTIONS.md#settled);
   its service runs `btrfs scrub start -B` on the
   pool's first mount, in the idle I/O class, and fails where the scrub found
   what it could not repair -- which systemd says in the journal, as the
@@ -66,7 +66,7 @@ scrub, both run by the disk itself.
 
 ### 3. Hardware errors: rasdaemon
 
-**Built as [Q-294](../QUESTIONS.md#q-294--rasdaemon-where-the-kernel-reports-and-keeps-what-it-would)
+**Built as [Q-294](../QUESTIONS.md#settled)
 recommends** ([`health`](../modules/health.md)): memory and processor errors
 (EDAC, MCE) are in the journal as the kernel reports them, decoded, and a page
 that keeps failing is taken out by the kernel; atomos checks every memory
@@ -116,12 +116,12 @@ Debian's own weekly `fstrim.timer` stays as Debian enables it
 
 Proposed, as the owner asked. **Who hears it**: everything above is in the
 journal, a failed unit and a claim, and on a machine nobody sits at nobody
-reads the journal -- [Q-295](../QUESTIONS.md#q-295--who-hears-what-a-machine-says-about-itself)
+reads the journal -- [Q-295](../QUESTIONS.md#settled)
 recommends one machine of the project collecting every machine's. **And
-four smaller gaps** ([Q-296](../QUESTIONS.md#q-296--what-else-long-unattended-operation-lacks)):
+four smaller gaps** ([Q-296](../QUESTIONS.md#settled)):
 a pool filling up, warned at 90 % -- **built**, `atomos-pool-room-<pool>`
 ([`storage`](../modules/storage.md)); a kernel that panics, which hangs for
 good where there is no watchdog, rebooted after ten seconds -- **built**,
 `kernel.panic=10` ([`hardening`](../modules/hardening.md)); power lost, through a
 UPS a configuration names, later; and the journal outliving a full pool,
-[Q-287](../QUESTIONS.md#q-287--how-the-journal-outlives-a-full-pool).
+[Q-287](../QUESTIONS.md#settled).

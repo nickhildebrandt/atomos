@@ -26,7 +26,7 @@ fn it_links_debian_s_libraries_and_no_others() {
     assert_eq!(loader, Some("ld-linux-x86-64.so.2"));
     // The C library, compression three ways, the allocator, OpenSSL -- and
     // libseccomp, through which the build sandbox answers for the kernel
-    // (decision 0045, proposed).
+    // (decision 0050).
     assert_eq!(
         needed,
         [

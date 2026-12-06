@@ -1,4 +1,4 @@
-# 0045 -- Owners as data: a build needs no newuidmap
+# 0050 -- Owners as data: a build needs no newuidmap
 
 **Date:** 2026-12-06 · **Status:** accepted 2026-12-06, by voice (Q-302),
 on three conditions, each built: a newer kernel's calls refused, a permanent

@@ -16,7 +16,7 @@ its two keys as it starts (decision 0033), and nothing else would. Where a TPM
 opens the vault -- not until the installer seals it -- nothing of the backup is
 written, the claims say it is not built, and `unbuilt-backup` warns.
 
-**And its restore** ([Q-300](../QUESTIONS.md#q-300--where-a-restore-runs-and-what-it-waits-for),
+**And its restore** ([Q-300](../QUESTIONS.md#settled),
 built as recommended): `atomos-restore-<pool>.service` gives each subvolume of
 the pool the files of the newest backup of it, and nothing else -- `restic
 restore --delete`, so that the subvolume is what it was. Nothing starts it but
@@ -30,7 +30,7 @@ the claims ask, touching nothing the machine runs on.
 
 [`backup`](../schema/README.md) on the machine, naming a target of the
 project's `backups` or, in a machine's file without a project, an SFTP address
-and its host key ([Q-297](../QUESTIONS.md#q-297--how-a-backup-is-written-in-the-configuration)):
+and its host key ([Q-297](../QUESTIONS.md#settled)):
 
 | Field | What it decides here |
 | --- | --- |

@@ -1232,7 +1232,7 @@ its level last moved, in the logarithm of its time, its spread a robust one and
 never below the machine's own. A run more than six spreads above its level,
 and a minute over it, fails the run; one more than three is said; three in a
 row above it that agree with each other move its level, and are said
-([Q-286](docs/QUESTIONS.md#q-286--how-a-tests-time-is-judged-against-its-own)).
+([Q-286](docs/QUESTIONS.md#settled)).
 Every stage says what it took, and a whole run too — a merge that took longer
 than the hour the suite is given fails; each run's times are kept under
 `target/test-times/<machine>/`, a line a run, by a key of the machine's id.
@@ -2352,7 +2352,7 @@ agent's session, in a CI container with `no-new-privileges`, on a machine
 without `/etc/subuid`. Every other owner a package gives a file is kept as
 data, on the file itself, and the programs' own process answers the system
 calls that change or read an owner, or switch ids, as the kernel would have
-([decision 0045](docs/decisions/0045-owners-as-data.md), Q-302).
+([decision 0050](docs/decisions/0050-owners-as-data.md), Q-302).
 `unshare(2)` is called directly; the shell-out to the `unshare` *command* that
 the design originally specified is gone with the rest.
 
@@ -2372,7 +2372,7 @@ user notification, pidfds, `openat2`, `statx`, the procfs files proc(5)
 describes -- and never on an error code or a behaviour no manual promises: the
 kernel changes those between releases, and a sandbox that depended on one
 would break with an update nobody here made. A call newer than the kernel the
-filter was reviewed against is refused (decision 0045).
+filter was reviewed against is refused (decision 0050).
 
 **Enforcement:** the `contract` stage fails on `async fn`, `.await`, or an async
 runtime dependency outside `atomos-oci` — `zbus` and its executor among them —
@@ -2482,7 +2482,7 @@ still finds it; the eighth place is one withdrawn:
    carries it — Debian's `busybox-static`, fetched and verified like any
    package (Q-094) — and the command line that opens it is part of the signed
    UKI.
-4. **Withdrawn** ([decision 0045](docs/decisions/0045-owners-as-data.md),
+4. **Withdrawn** ([decision 0050](docs/decisions/0050-owners-as-data.md),
    Q-302, 2026-12-06). The build sandbox invoked
    `newuidmap` and `newgidmap` to map a range of ids into its namespace. It
    maps one id now -- the person building, as root -- and keeps every other

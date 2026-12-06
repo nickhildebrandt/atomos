@@ -1,0 +1,237 @@
+# Roadmap to 1.0
+
+Every planned item, from round 15 ([V0 ... V12](round-15.md)), round 14's
+leftovers, the old status page, and [round 16](round-16.md), in one place.
+1.0 ships when every row is done (round 16): nothing is cut to meet a date.
+
+- **Days** are the builder's estimate of autonomous work; **done** is the
+  share finished, committed and merge-green on `main`.
+- An item that is dropped or changed keeps its row with the reason, so
+  nothing planned disappears.
+- The status page is generated from this file: the total is the
+  days-weighted share done, a milestone's bar likewise, and the end date is
+  the days left divided by the measured pace.
+
+Order (round 16, the builder's call): the foundation first, because every
+later block runs through its gates; then the language and releases every
+module is written against; then the cluster core and what stands on it;
+the installer and the build service; the rest as dependencies fall.
+Blocked items are interleaved while a block waits.
+
+## M0 -- Foundation: gates, tests, process
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M0.1 | `develop` branch, feature branches, worktrees, CONTRIBUTING synced | 0.5 | 50 | round 16 |
+| M0.2 | Rule registry: every checkable rule a gate, unmapped rules fail | 3 | 0 | round 16 principle 7 |
+| M0.3 | The sandbox's NoNewPrivs blocker resolved (tests need newuidmap) | 0.5 | 0 | 2026-12-05 finding |
+| M0.4 | Per-checkout acceptance workspaces and a memory reserve | 1 | 0 | round 16 |
+| M0.5 | Gate runner: merge tier in the background on develop, main fast-forwarded on green | 1 | 0 | round 16 |
+| M0.6 | Split the slowest acceptance tests, run in parallel, faster without dropping checks | 3 | 0 | round 16 |
+| M0.7 | Coverage measured once per run; one rule, 100 %, exceptions documented | 1 | 0 | round 16 |
+| M0.8 | Coverage gap closed to 100 % | 6 | 0 | round 16 |
+| M0.9 | Mutation testing over the whole workspace, 7 nightly shards | 1 | 0 | round 16 |
+| M0.10 | Every surviving mutant closed | 6 | 0 | round 16 |
+| M0.11 | Nightly long tier on main, made to pass | 2 | 0 | round 16 |
+| M0.12 | Build caching regression found and fixed; cache-hit gate with a time bound | 2 | 0 | round 16 (owner's finding) |
+| M0.13 | Booted-cluster snapshots for tests, readiness gates, one cold boot kept | 4 | 0 | analysis point 3 |
+| M0.14 | Fresh-agent review per block | 0.5 | 0 | round 16 |
+| M0.15 | Status page (German, Gantt, realistic date) and its phone artifact | 1 | 50 | round 16 |
+
+## M1 -- Bookkeeping and the brain
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M1.1 | Round 16 recorded: decisions 0045-0049, questions settled, this roadmap | 1 | 90 | round 16 |
+| M1.2 | decided.md's stale "Left:" entries, rows marked not built that are built, projects.md | 1 | 0 | V0 |
+| M1.3 | CONTRIBUTING: round 15's rules (3.1, 3.4, 3.5, the ninth exception) and round 16's | 1 | 0 | V0, round 16 |
+| M1.4 | Superseded docs and modules marked (Podman, Caddy, dnsmasq, apps, SPDX) | 1 | 0 | round 16 |
+| M1.5 | Architecture review of the crate structure, refactored where sensible | 4 | 0 | round 16 |
+
+## M2 -- Releases
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M2.1 | Host CLI static for musl, libraries vendored | 2 | 0 | 0045 |
+| M2.2 | Clean trixie chroot builder in a user namespace for the image programs | 3 | 0 | 0045 |
+| M2.3 | xtask crate: build everything, `dist` | 2 | 0 | 0045 |
+| M2.4 | Archive and one-command installer, README, JSON Schema in the release | 2 | 0 | 0045 |
+| M2.5 | Nightly releases to ~/atomos-releases, SemVer nightly tags | 1 | 0 | round 16 |
+| M2.6 | CycloneDX writer replaces SPDX (image, atomos, containers) | 2 | 0 | 0046 |
+
+## M3 -- The language and the command line
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M3.1 | Jinja out of the YAML, `${name}` substitution, Jinja in templates only | 2 | 0 | Q-270 |
+| M3.2 | JSON Schema of the configuration, published | 2 | 0 | Q-270 |
+| M3.3 | `atomos init` interactive, domain asked, project layout, git | 2 | 0 | Q-271, Q-278 |
+| M3.4 | Commands: render gone, settings check into validate, scan/failover names, vault verbs | 1.5 | 0 | round 16 |
+| M3.5 | Keys derived by the build (CA, WireGuard), rotation verb | 1.5 | 0 | round 16 |
+| M3.6 | Three finding tiers; the 37 warnings audited, merged, one tier each | 3 | 0 | round 16 |
+| M3.7 | Rulebook: services never programs, uniform structure rules, checked | 2 | 0 | round 16 |
+| M3.8 | Reference configuration with every field; multi-machine example | 2 | 0 | V1 |
+| M3.9 | Class rule 4 (nothing unique in a class image); rule 5 | 2 | 50 | V2 |
+| M3.10 | Display names per device | 1 | 0 | Q-273 |
+| M3.11 | Domain required wherever networks are served | 0.5 | 0 | Q-278 |
+| M3.12 | `SOURCE_DATE_EPOCH` image date | 1 | 0 | Q-277 |
+| M3.13 | Base image upgraded from verified indexes, cached per archive state | 1 | 0 | Q-284 |
+| M3.14 | Minimum requirements (boot and run) in every build's summary | 1.5 | 0 | Q-289 |
+| M3.15 | Bounded service areas | 2 | 0 | Q-229 |
+| M3.16 | Test kinds: trunks, scanner, own assertions, permutations | 4 | 60 | W12, old page |
+| M3.17 | Device certificates from the vault, a certificate per service | 2 | 30 | V3, old page |
+| M3.18 | Module scope widened: a far more complete OS-level surface | 8 | 0 | round 16 |
+
+## M4 -- Security
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M4.1 | Supply-chain policy: pins, signatures, trust roots in code, abort on failure | 3 | 30 | round 16 |
+| M4.2 | Quarantine for upstream versions, fast lane for security fixes | 1.5 | 0 | round 16 |
+| M4.3 | `atomos scan`: Debian CVEs from the tracker, OSV, NVD, KEV, EPSS | 4 | 0 | round 16 |
+| M4.4 | Scan: container images, RustSec, firmware | 3 | 0 | round 16 |
+| M4.5 | Scan: configuration findings and best practice, acknowledged grey | 2 | 0 | round 16 |
+| M4.6 | Risk in context, table, JSON, CycloneDX, VEX, exit codes | 3 | 0 | round 16 |
+| M4.7 | Pen test in the scan: attacker prober (ports, TLS, SSH, credentials) | 4 | 20 | round 16 |
+| M4.8 | ISO 27001 / IEC 62443 mapping, EU CRA, threat model, reporting process | 3 | 0 | round 16 |
+
+## M5 -- Cluster core
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M5.1 | k3s module, upstream binary verified, only where containers run | 4 | 0 | 0047 |
+| M5.2 | Podman module retired, its tests moved to k3s | 2 | 0 | 0047 |
+| M5.3 | Traefik ingress and cert-manager (ACME and the project CA); Caddy retired | 4 | 0 | 0047 |
+| M5.4 | Kea DHCP and Unbound DNS; dnsmasq retired | 4 | 0 | 0047 |
+| M5.5 | keepalived VIPs: routers and the cluster entry | 2 | 0 | 0047 |
+| M5.6 | Bonding; multi-WAN with priorities, failover and failback | 3 | 0 | Q-272 |
+| M5.7 | chrony with several sources; PTP-KVM in VMs | 1 | 50 | round 16 |
+| M5.8 | Site links following the VIP and the uplinks | 1.5 | 70 | Q-274 |
+| M5.9 | CloudNativePG; the native postgres module reworked | 5 | 0 | 0047 |
+| M5.10 | Rook/Ceph, three machines or more | 5 | 0 | 0047 |
+| M5.11 | Automatic tiers by machine count, growth migrates data | 4 | 0 | analysis point 2 |
+| M5.12 | Replication settings, spread, disruption budgets | 3 | 0 | round 16 |
+| M5.13 | NetworkPolicies from the firewall; Multus into atomos networks | 3 | 0 | round 16 |
+| M5.14 | Quorum and the witness image | 3 | 0 | round 16 |
+| M5.15 | UPS: every NUT model, wiring in the YAML, shutdown order, simulated | 4 | 0 | round 16 |
+| M5.16 | Risk score per machine, recommendations | 2 | 0 | round 16 |
+| M5.17 | `atomos failover`: single points of failure, real failover tests, JSON | 4 | 0 | round 16 |
+| M5.18 | Tuning to our environment, measured (pgbench, fio) | 3 | 0 | round 16 |
+| M5.19 | Upgrade paths: k3s, Ceph, PostgreSQL majors, Kanidm; tested | 5 | 0 | analysis point 4, V12 |
+| M5.20 | Data across versions: vault, journal, pools | 2 | 45 | V12 |
+
+## M6 -- Identity
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M6.1 | Kanidm built from source in the chroot, pinned | 2 | 0 | 0048 |
+| M6.2 | Kanidm servers, two for HA | 2 | 0 | 0048 |
+| M6.3 | Clients: unixd, PAM/NSS, offline cache bounded | 2 | 0 | 0048 |
+| M6.4 | OIDC for every application; Grafana roles from groups | 2 | 0 | 0048 |
+
+## M7 -- Observability and long operation
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M7.1 | OpenTelemetry Collector on every host, buffering | 2 | 0 | 0047 |
+| M7.2 | atomos's own metrics from its programs | 2 | 0 | round 16 |
+| M7.3 | Hardware health: SMART/NVMe, EDAC and machine checks, IPMI sensors | 2 | 50 | V5, Q-294 |
+| M7.4 | Services failed, crashed, restarted; coredumps | 1 | 0 | round 16 |
+| M7.5 | Logs: journal and pod logs, mTLS, clients filtered, retention in YAML | 3 | 0 | round 16 |
+| M7.6 | VictoriaMetrics, VictoriaLogs, Grafana with dashboards | 4 | 0 | round 16 |
+| M7.7 | Alerts with thresholds derived from the configuration | 2 | 0 | round 16 |
+| M7.8 | External targets; none for a kiosk | 1 | 0 | round 16 |
+| M7.9 | `atomos logs` | 1 | 0 | round 16 |
+| M7.10 | Kanidm security events as metrics | 1 | 0 | round 16 |
+| M7.11 | The journal outliving a full pool | 1.5 | 0 | Q-287 |
+| M7.12 | Timers' records across boots; pool room, kernel panic | 1 | 70 | V5, Q-293, Q-296 |
+
+## M8 -- The installer
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M8.1 | btrfs writer of several disks: raid1 at install | 3 | 0 | Q-290 |
+| M8.2 | The binding on the ESP | 1.5 | 0 | Q-291 |
+| M8.3 | The live medium carrying images and artifacts | 3 | 0 | Q-292 |
+| M8.4 | TPM vault at install; encryption of pools | 3 | 0 | V4, Q-131 |
+| M8.5 | Secure Boot keys, systemd-boot, enrolment, shim with MOK | 4 | 20 | V4, Q-163, R14 |
+| M8.6 | The interactive installer (screens), its steps 6 and 7 | 5 | 30 | V4 |
+| M8.7 | Pools for large artifacts (VM and container images) | 1.5 | 0 | round 16 |
+| M8.8 | Installer refuses below the boot memory | 0.5 | 0 | Q-289 |
+
+## M9 -- The build service and updates
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M9.1 | Slots, several versions on disk, automatic rollback, the version command | 4 | 0 | V7, master prompt 19 |
+| M9.2 | Build-service role, set up at install (project, TPM vault and key) | 3 | 0 | V11, round 16 |
+| M9.3 | `atomos publish`: Kanidm login, plan, confirm | 3 | 0 | round 16 |
+| M9.4 | The chain: trigger, build, test, scan, sign, publish; daily rescans | 3 | 0 | round 16 |
+| M9.5 | Machines pull and verify; waves, canary, maintenance windows, health gates | 5 | 0 | round 16 |
+| M9.6 | Transparency log; key revocation and rollover | 2 | 0 | analysis point 5 |
+| M9.7 | Local registry for container images | 2 | 0 | analysis point 6 |
+| M9.8 | Remote attestation | 3 | 0 | analysis point 7 |
+| M9.9 | Firmware updates via fwupd, a canary per model | 2 | 0 | analysis point 9 |
+| M9.10 | Restore drills | 2 | 0 | analysis point 8 |
+| M9.11 | Automatic rotation of certificates, keys, passwords | 3 | 30 | analysis point 12 |
+| M9.12 | PXE: Kea and UEFI HTTP boot | 3 | 0 | V11 |
+| M9.13 | Distributed building with a shared cache | 4 | 0 | round 16 |
+| M9.14 | The atomos CLI on a machine as a YAML switch | 0.5 | 0 | round 16 |
+
+## M10 -- Backup
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M10.1 | Backup host pools, snapshot, PostgreSQL checkpoint | 3 | 100 | V6 steps 1-3 |
+| M10.2 | Syntax to the uniform rules: "backup on" and a target | 1 | 0 | Q-297 |
+| M10.3 | The atomos target; its confinement; target-side snapshots | 2 | 30 | V6 step 4, Q-298 |
+| M10.4 | Pruning by the backing-up machine, shrink alarm | 1.5 | 0 | Q-299 |
+| M10.5 | CloudNativePG's continuous backup carried out by restic | 2 | 0 | round 16 |
+| M10.6 | Volumes in k3s backed up | 2 | 0 | round 16 |
+| M10.7 | `atomos restore`, from the admin or the build service | 1.5 | 50 | Q-300 |
+
+## M11 -- Virtual machines
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M11.1 | KubeVirt in k3s, verified images | 3 | 0 | round 16 |
+| M11.2 | atomos guests as machines of the project; user images | 3 | 0 | round 16 |
+| M11.3 | VM target optimized to the bone | 2 | 0 | round 16 |
+| M11.4 | Live migration in waves; restart elsewhere on failure | 2 | 0 | round 16 |
+
+## M12 -- Desktop, printing, Chromium
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M12.1 | Desktop: minimal GNOME, Wayland only, no Xorg; kiosk autologin | 4 | 10 | V8, Q-301 |
+| M12.2 | Printing: client and server, IPPS only | 3 | 0 | V9 (behind Traefik instead of Caddy) |
+| M12.3 | Chromium module, its JIT measured first | 4 | 0 | V10 |
+
+## M13 -- Modules as WebAssembly components
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M13.1 | WIT interface v1 on atomos-modulekit | 3 | 0 | 0049 |
+| M13.2 | wasmtime host, sandboxed, hash-pinned modules from `modules/` | 3 | 0 | 0049 |
+| M13.3 | atomos-module-sdk: template, harness, schema and doc generation | 4 | 0 | 0049 |
+| M13.4 | Built-in modules on the SDK | 5 | 0 | 0049 |
+
+## M14 -- Documentation
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M14.1 | `atomos docs`: Typst PDF of the project, the ISO/IEC mapping | 4 | 0 | analysis point 11 |
+| M14.2 | The brain complete: every module, the SDK, the API, interlinked | 3 | 40 | round 16 |
+
+## Dropped or changed
+
+| Was | Now | Why |
+| --- | --- | --- |
+| W8 apps: network, pnpm, sockets; Go and C toolchains (R14) | dropped | Apps are dropped; workloads are images in k3s (round 16) |
+| Q-276 `atomos-journal` for Caddy | dropped | Caddy is removed (0047) |
+| Podman, dnsmasq, Caddy modules | replaced (M5) | One tool per job in a cluster (0047) |
+| SPDX SBOM | replaced (M2.6) | CycloneDX only (0046) |
+| Container images baked into the image | changed (M8.7) | Large data lives on a pool, never in the UKI |
+| Wake-on-LAN | not taken | Unreliable (analysis point 10) |
+| Remote multi-project building | not taken | The owner's call (2026-12-05) |
+| `atomos render` | dropped | Nothing to render without Jinja |

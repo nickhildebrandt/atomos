@@ -2,7 +2,7 @@
 
 //! Owners the namespace cannot have, kept as data.
 //!
-//! Decision 0045 (round 16, the `no_new_privs` question). The sandbox maps
+//! Decision 0050 (round 16, the `no_new_privs` question). The sandbox maps
 //! exactly one id -- the person building, as root -- which needs no helper and no
 //! privilege. Every other owner a program gives a file is written down rather
 //! than given: the programs' system calls that change or read an owner are

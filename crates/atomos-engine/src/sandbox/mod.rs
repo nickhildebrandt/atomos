@@ -29,7 +29,7 @@
 //! ## Two processes, and one id
 //!
 //! A build runs unprivileged, and inside a user namespace it can be `root`.
-//! Decision 0045: the namespace maps exactly one id,
+//! Decision 0050: the namespace maps exactly one id,
 //! the person building, as root -- which needs no helper and no privilege,
 //! and works where `no_new_privs` is set. Every other owner the programs give
 //! is kept as data and answered for ([`owners`]). Mapping a range instead
@@ -493,7 +493,7 @@ impl Sandbox {
         let status = child.wait().map_err(at)?;
         let heard = listening.heard();
         // What the programs' process answered about owners, for a person
-        // measuring the sandbox's cost (decision 0045): which calls, how
+        // measuring the sandbox's cost (decision 0050): which calls, how
         // many, and how long they took.
         if let Ok(answered) = std::fs::read_to_string(self.work.join(OWNERS)) {
             tracing::debug!("owners answered: {}", answered.trim());

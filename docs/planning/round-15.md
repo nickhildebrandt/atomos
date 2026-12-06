@@ -141,7 +141,7 @@ the tests and the documentation move with every package.
   ([0081](../measurements/0081-a-minimal-gnome.md)): 1,320 MiB installed,
   449 MiB packed, a UKI of 491 MiB; 1.2 GiB at the login screen, 1.7 GiB
   with applications open. Xwayland is held in by `gnome-session`, GDM and
-  the login screen's shell ([Q-301](../QUESTIONS.md#q-301--whether-a-desktop-runs-without-xwayland)),
+  the login screen's shell ([Q-301](../QUESTIONS.md#settled)),
   and each login's own `/tmp` needs the X11 and ICE socket directories
   before GDM runs at all.
 - Then the module: Wayland only, GDM with autologin as an option, the

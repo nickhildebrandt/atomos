@@ -78,7 +78,7 @@ configuration's.
 of it below, and the backup's snapshots taken beside them, in a directory of
 atomos's, outside every subvolume.
 
-**And its room, every day** ([Q-296](../QUESTIONS.md#q-296--what-else-long-unattended-operation-lacks)):
+**And its room, every day** ([Q-296](../QUESTIONS.md#settled)):
 `atomos-pool-room-<pool>` reads what btrfs estimates is free, as the pool's
 profile spends it, against what its devices hold, says how full the pool is,
 and fails at nine tenths, said at the journal's warning level -- a pool fills
@@ -93,7 +93,7 @@ week after the scrub -- each reads the pool; `atomos-device-errors-<pool>.timer`
 is `daily` with an hour's spread. All three are `Persistent=yes`, so that a start missed while the machine was off is made up
 as it boots -- where systemd's record of the last start outlives a boot, which
 on atomos it does not yet, and a timer with no record waits for its date
-([Q-293](../QUESTIONS.md#q-293--where-a-timers-record-of-its-last-start-outlives-a-boot)).
+([Q-293](../QUESTIONS.md#settled)).
 
 ## Declared ports
 

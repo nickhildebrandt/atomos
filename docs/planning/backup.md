@@ -29,7 +29,7 @@ what reaches the target is a certificate or a key (round 15).
 
 **Built**, as Q-297 recommends. Where a project backs up, named once in its project file, and on each
 machine that it backs up there, in its own -- proposed as
-[Q-297](../QUESTIONS.md#q-297--how-a-backup-is-written-in-the-configuration)
+[Q-297](../QUESTIONS.md#settled)
 recommends, and built so unless the owner answers otherwise:
 
 ```text
@@ -87,7 +87,7 @@ PostgreSQL recovers from at its start. Claimed with step 2's restore.
 ### 4. The targets
 
 How the atomos target keeps each machine to its own repository is asked:
-[Q-298](../QUESTIONS.md#q-298--how-the-atomos-backup-target-confines-each-machine-to-its-own).
+[Q-298](../QUESTIONS.md#settled).
 
 SFTP: the host key pinned from the configuration, the key from the vault.
 The atomos target: `restic-rest-server --append-only` on a machine that
@@ -98,7 +98,7 @@ target machine, and its disk.
 ### 5. Pruning apart
 
 Who prunes, with what key, and what an unexpected shrink is, is asked:
-[Q-299](../QUESTIONS.md#q-299--who-prunes-a-repository-and-what-an-unexpected-shrink-is).
+[Q-299](../QUESTIONS.md#settled).
 
 `restic forget --prune` run by the target machine, or a machine the project
 names for it, with credentials of its own; never by the machine that backs
@@ -109,7 +109,7 @@ shrank without a prune, at the critical level, and claimed.
 ### 6. Restoring
 
 Where a restore runs, and what it waits for, is asked:
-[Q-300](../QUESTIONS.md#q-300--where-a-restore-runs-and-what-it-waits-for).
+[Q-300](../QUESTIONS.md#settled).
 **Built as it recommends** ([`backup`](../modules/backup.md)): a unit per pool
 on the machine, which the operator or the installer starts, and its check,
 which restores beside the pool, verifies every file, and is claimed.
