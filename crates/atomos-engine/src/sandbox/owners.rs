@@ -1494,9 +1494,18 @@ impl Answering {
         // Starts of one process at once -- its threads forking side by side --
         // whose children cannot be told apart: each is found only once there
         // are as many new children as starts.
-        let mut starts: HashMap<u32, usize> = HashMap::new();
+        // Per process: how many starts are pending, and the children it had
+        // when the first of them asked -- every child since is one of theirs.
+        let mut starts: HashMap<u32, (usize, std::time::Instant, Vec<u32>)> = HashMap::new();
         for item in &pending {
-            *starts.entry(item.process).or_default() += 1;
+            let entry = starts
+                .entry(item.process)
+                .or_insert_with(|| (0, item.since, item.before.clone()));
+            entry.0 += 1;
+            if item.since < entry.1 {
+                entry.1 = item.since;
+                entry.2.clone_from(&item.before);
+            }
         }
         for mut item in pending {
             let what = item.what.clone();
@@ -1514,11 +1523,14 @@ impl Answering {
             match &item.beside {
                 None => {
                     self.hand_down(item.process, &what);
+                    let (pending_starts, before) = starts
+                        .get(&item.process)
+                        .map_or((1, &item.before), |(count, _, first)| (*count, first));
                     let new = children(item.process)
                         .iter()
-                        .filter(|child| !item.before.contains(child))
+                        .filter(|child| !before.contains(child))
                         .count();
-                    item.found |= new >= starts.get(&item.process).copied().unwrap_or(1);
+                    item.found |= new >= pending_starts;
                 }
                 // Beside the caller, among its parent's children: the new one,
                 // written down as soon as it is there, on every pass, since a
@@ -1531,32 +1543,38 @@ impl Answering {
                 // Found already: a later child of the parent is not this one.
                 Some(_) if item.found => {}
                 Some((parent, known)) => {
-                    let mut new: Vec<u32> = children(*parent)
+                    let new: Vec<u32> = children(*parent)
                         .into_iter()
                         .filter(|child| !known.contains(child))
                         .collect();
-                    if new.len() > 1 {
-                        new.retain(|child| command_of(*child) == item.command);
-                    }
-                    match new.as_slice() {
-                        [] if children(*parent).iter().all(|child| known.contains(child)) => {}
-                        [] => {
-                            self.report.broken.get_or_insert_with(|| {
-                                format!(
-                                    "{} (process {}) started a child beside itself while its \
-                                     parent started another, so which is its cannot be known \
-                                     (provenance R3): the run is invalid",
-                                    item.command, item.process
-                                )
-                            });
-                        }
-                        [child] => {
+                    let named: Vec<u32> = new
+                        .iter()
+                        .copied()
+                        .filter(|child| command_of(*child) == item.command)
+                        .collect();
+                    // Told apart by name only where the parent's is another.
+                    let distinct = command_of(*parent) != item.command;
+                    let settled = through || item.since.elapsed() >= FORK_FOLLOWED;
+                    let chosen = match (settled, new.as_slice(), named.as_slice()) {
+                        // Before the call is through, only a child that bears
+                        // the caller's name, which the parent's cannot.
+                        (false, _, [child]) if distinct => Some(Some(*child)),
+                        (false, _, _) | (true, [], _) => None,
+                        // Through: the one new child, or of several the one
+                        // with the caller's name -- else nobody can say.
+                        (true, [child], _) => Some(Some(*child)),
+                        (true, _, [child]) if distinct => Some(Some(*child)),
+                        (true, _, _) => Some(None),
+                    };
+                    match chosen {
+                        None => {}
+                        Some(Some(child)) => {
                             item.found = true;
-                            if !self.who.contains_key(child) {
-                                self.who.insert(*child, (started_of(*child), what.clone()));
-                            }
+                            self.who
+                                .entry(child)
+                                .or_insert_with(|| (started_of(child), what.clone()));
                         }
-                        _ => {
+                        Some(None) => {
                             self.report.broken.get_or_insert_with(|| {
                                 format!(
                                     "{} (process {}) started a child beside itself while its \

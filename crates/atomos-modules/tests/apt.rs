@@ -582,6 +582,71 @@ waitpid($parent, 0);
 sleep 2;
 "#;
 
+// A parent starts a process that becomes 52 and starts a child beside
+// itself (CLONE_PARENT), and at once starts another of its own. Either the
+// first is 52 and the second root, or the run is refused because which is
+// whose cannot be known (R3) -- never one taken for the other.
+#[cfg(feature = "network")]
+const SIBLINGS: &str = r#"
+use strict; use warnings; use POSIX ();
+my $caller = fork() // die "fork: $!";
+if ($caller == 0) {
+    POSIX::setuid(52) or die "setuid: $!";
+    my $started = syscall(56, 0x8000 | 17, 0, 0, 0, 0);
+    if ($started == 0) {
+        sleep 2;
+        open(my $said, ">", "/caller.said") or POSIX::_exit(1);
+        print $said POSIX::getuid(), "\n";
+        close $said;
+        POSIX::_exit(0);
+    }
+    POSIX::_exit(0);
+}
+my $sibling = fork() // die "fork: $!";
+if ($sibling == 0) {
+    sleep 2;
+    open(my $said, ">", "/sibling.said") or POSIX::_exit(1);
+    print $said POSIX::getuid(), "\n";
+    close $said;
+    POSIX::_exit(0);
+}
+1 while waitpid(-1, 0) > 0;
+"#;
+
+/// Whether a child started beside its starter, while the parent started
+/// another, is told apart from it or the run refused, and what was found.
+#[cfg(feature = "network")]
+fn siblings_kept(
+    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    sandbox: &dyn atomos_modulekit::Sandbox,
+) -> (bool, String) {
+    let mut tree = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
+    let ran = sandbox.run(
+        &mut tree,
+        &[vec![
+            "/usr/bin/perl".to_owned(),
+            "-e".to_owned(),
+            SIBLINGS.to_owned(),
+        ]],
+        &std::collections::BTreeMap::new(),
+    );
+    if let Err(error) = ran {
+        let said = why(&error);
+        return (said.contains("provenance R3"), format!("refused: {said}"));
+    }
+    let said = |path: &str| match tree.entry(path).map(|entry| &entry.content) {
+        Some(atomos_modulekit::rootfs::Content::File(bytes)) => {
+            String::from_utf8_lossy(bytes).trim().to_owned()
+        }
+        _ => "nothing".to_owned(),
+    };
+    let (caller, sibling) = (said("/caller.said"), said("/sibling.said"));
+    (
+        caller == "52" && sibling == "0",
+        format!("the caller's child is {caller}, the parent's {sibling}"),
+    )
+}
+
 /// Whether a child whose parent the kernel ended as it started it is its
 /// parent's, or the run is refused, and what was found.
 #[cfg(feature = "network")]
@@ -638,6 +703,7 @@ fn who_the_answers_say(
     sandbox: &dyn atomos_modulekit::Sandbox,
 ) -> Vec<(String, bool)> {
     let orphan = provenance_kept(entries.clone(), sandbox);
+    let siblings = siblings_kept(entries.clone(), sandbox);
     let mut image = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
     let commands = vec![vec![
         "/usr/bin/perl".to_owned(),
@@ -674,6 +740,14 @@ fn who_the_answers_say(
     );
     let mut claims = vec![
         orphaned,
+        (
+            format!(
+                "a child beside its starter is told from one its parent started at once, or the \
+                 run is refused: {}",
+                siblings.1
+            ),
+            siblings.0,
+        ),
         (
             format!(
                 "a file made without a name in a set-group-ID directory is its group's: {made}"
