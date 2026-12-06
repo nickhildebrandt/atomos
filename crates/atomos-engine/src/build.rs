@@ -159,6 +159,10 @@ pub enum Error {
     )]
     Debian(String),
 
+    /// A stage went past its limit (decision 0051).
+    #[error("{0}")]
+    Overran(Box<crate::watchdog::Overran>),
+
     /// A step installs packages and the sandbox it needs cannot be made.
     #[error("the build sandbox, which a step that installs packages needs")]
     Sandbox(#[source] atomos_modulekit::sandbox::Refusal),
@@ -241,6 +245,10 @@ pub struct Delivery<'a> {
     /// The Secure Boot db key the UKI is signed with, where the operator has
     /// made one (Q-137, Q-164).
     pub signer: Option<&'a crate::secure_boot::Signer>,
+    /// What ends the build when its own process is stuck past a stage's limit
+    /// (decision 0051): the command line says why and exits. None leaves it
+    /// to run on, said in the log.
+    pub ends: Option<&'a crate::watchdog::Ends<'a>>,
 }
 
 impl std::fmt::Debug for Delivery<'_> {
@@ -337,14 +345,45 @@ pub fn build(
     delivery: Delivery<'_>,
     outputs: &mut dyn crate::outputs::Outputs,
 ) -> Result<Built, Error> {
-    let at = prepared.stages(config).at;
+    let stages = prepared.stages(config);
+    let (built, overran) = crate::watchdog::within(
+        &stages.bounds,
+        (delivery.progress, sandbox),
+        delivery.ends,
+        |watching| {
+            let delivery = Delivery {
+                progress: watching,
+                ..delivery
+            };
+            held(
+                (config, registry, sources),
+                (sandbox, cache),
+                (prepared, &stages.at),
+                delivery,
+                outputs,
+            )
+        },
+    );
+    // The stage's own failure is what ending its programs caused: the limit
+    // is why.
+    overran.map_or(built, |overran| Err(Error::Overran(Box::new(overran))))
+}
+
+/// [`build`], every stage held to its limit by whoever watches it.
+fn held(
+    (config, registry, sources): (&Config, &Registry, &Sources),
+    (sandbox, cache): (&dyn Sandbox, &Cache),
+    (prepared, at): (Prepared, &At),
+    delivery: Delivery<'_>,
+    outputs: &mut dyn crate::outputs::Outputs,
+) -> Result<Built, Error> {
     let watching = delivery.progress;
     let mut assembled = assembled(
         (config, registry, sources),
         sandbox,
         cache,
         prepared,
-        &at,
+        at,
         watching,
     )?;
     // Before anything is packed: the kernel travels in the UKI's own section,
@@ -354,7 +393,7 @@ pub fn build(
         deliver::take_the_kernel(&mut assembled.rootfs).map_err(Error::from)
     })?;
 
-    fit_out(config, &mut assembled.rootfs, &delivery, &at)?;
+    fit_out(config, &mut assembled.rootfs, &delivery, at)?;
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the vault is in, and nothing has been packed yet.
@@ -1002,15 +1041,48 @@ pub fn assemble(
 ) -> Result<Assembled, Error> {
     let material = Material::produced(&Material::wanted(config), given)?;
     let prepared = prepare(config, registry, sources, material)?;
-    let at = prepared.stages(config).at;
-    assembled(
-        (config, registry, sources),
-        sandbox,
-        cache,
-        prepared,
-        &at,
-        progress,
-    )
+    let stages = prepared.stages(config);
+    let (assembled, overran) =
+        crate::watchdog::within(&stages.bounds, (progress, sandbox), None, |watching| {
+            assembled(
+                (config, registry, sources),
+                sandbox,
+                cache,
+                prepared,
+                &stages.at,
+                watching,
+            )
+        });
+    overran.map_or(assembled, |overran| Err(Error::Overran(Box::new(overran))))
+}
+
+/// Say to whoever watches what each step that installs packages may take
+/// besides its own limit: what they weigh, what an earlier step installs
+/// counted there (decision 0051). `first` is the first step's stage.
+fn allowed(
+    plan: &plan::Plan,
+    catalogue: &crate::index::Catalogue,
+    progress: &dyn Progress,
+    first: usize,
+) {
+    let mut counted = std::collections::BTreeSet::new();
+    for (index, planned) in plan.steps.iter().enumerate() {
+        let installs = planned.step.installs.iter().map(String::as_str);
+        let weight = catalogue.weight(installs, crate::rescue::ARCHITECTURE, &mut counted);
+        if weight.packages > 0 {
+            let more = crate::watchdog::allowance(weight);
+            tracing::debug!(
+                "step {}: {} package(s), {} bytes fetched and {} KiB unpacked at most, may take \
+                 {more:.0?} besides its {}",
+                index + 1,
+                weight.packages,
+                weight.fetched,
+                weight.installed,
+                planned.step.limit
+            );
+            progress.allows(first + index, more);
+        }
+    }
 }
 
 /// [`assemble`], with the plan already derived and every stage's place known.
@@ -1070,6 +1142,7 @@ fn assembled(
         }
         Ok::<_, Error>(read)
     })?;
+    allowed(&plan, &catalogue, progress, at.steps);
     let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
         Ok::<_, Error>(rescue_shell(&catalogue, &cache, &fetch))
     })?;
@@ -1538,7 +1611,7 @@ mod unchecked {
             steps: installs
                 .iter()
                 .map(|installs| Planned {
-                    step: Step::new("m", "a step"),
+                    step: Step::new("m", "a step", atomos_modulekit::Limit::minutes(1)),
                     module: "m",
                     key: Key::root(),
                     installs: *installs,

@@ -1,0 +1,107 @@
+# 0082 — How long a step takes
+
+**Date:** 2026-12-06
+**Question:** Every step of a build is to declare its own time limit
+(decision 0051, Q-303), neither too tight nor too loose. How long do the
+steps take, so that each limit rests on a measurement?
+**Answer:** **Configuration written in the build's own process takes under
+a millisecond; a step that installs packages takes 2 to 17 seconds.** The
+slowest is the kernel with its microcode, 13.9 and 17.0 seconds. Sized as
+five times the slowest run, rounded up, never under 30 seconds, that gives
+two limits for the modules' steps -- 30 seconds and 2 minutes -- and a
+per-package allowance on top for the steps that install many, still to be
+calibrated.
+
+---
+
+## Method
+
+Fresh builds (`--fresh`, every step done again) of two of the examples, on
+the reference machine (16 cores, 60 GiB), with `-v`, whose log says how long
+each step ran (`run.rs`). A merge tier ran on the same machine meanwhile, so
+the times are those of a loaded host -- higher than on an idle one, which is
+the side a limit should err on.
+
+- `examples/ci`, machine `runner`: three builds.
+- `examples/office`, machine `gw01`: one build.
+- The minimal GNOME of [0081](0081-a-minimal-gnome.md): 761 packages,
+  1,320 MiB installed, the whole build 2 min 27 s with nothing cached.
+
+## Results
+
+| Step | Slowest |
+| --- | --- |
+| Install Linux kernel and microcode | 17.0 s |
+| Configure time synchronisation over NTS (chrony) | 11.9 s |
+| Install NetworkManager to manage the interfaces, and pppd to dial | 7.8 s |
+| Install packages: busybox, tcpdump, vim | 5.4 s |
+| Set keyboard layout | 5.2 s |
+| Install manual page viewer (man-db) | 4.9 s |
+| Configure DNS forwarding (dnsmasq) | 4.8 s |
+| Install OpenSSH server | 4.3 s |
+| Set system locale: de_DE.UTF-8 | 4.0 s |
+| Configure firewall (nftables) | 4.0 s |
+| Every other step that installs packages | 1.3–3.8 s |
+| Every step that writes configuration only | under 1 ms |
+
+## Limits
+
+- **Configuration written in the build's own process:** 30 seconds, the
+  floor.
+- **A step that installs packages:** 2 minutes besides what its packages
+  add -- five times 17.0 seconds is 85, rounded up.
+- **Container images baked in** (10 minutes) and **an app built by its own
+  toolchain** (30 minutes, a module that goes, M1.6) were not in these
+  builds; their limits are first estimates and are measured with the
+  acceptance tests that build them.
+- **The build's own phases** (`progress.rs`, `limits`): five times the
+  slowest measured, never under 30 seconds -- and where a phase downloads,
+  at least its bytes at one mebibyte a second, so that a slow line is not a
+  hang. A stalled download is caught sooner, by the download's own timeout.
+  The desktop's sizes (0081: 1,320 MiB installed, 449 MiB packed, a
+  492 MiB disk) are what the size-bound phases are sized for; their times
+  are measured with it next.
+
+| Phase | Slowest (gw01, ci) | What bounds it | Limit |
+| --- | --- | --- | --- |
+| Check build sandbox | 0.0 s | one sandbox started | 30 s |
+| Fetch base image | 2.3 s | about 30 MiB downloaded | 2 min |
+| Ask what each container image names | -- | one manifest each | 1 min |
+| Verify signed Debian archive release | 0.1 s | a few hundred KiB | 30 s |
+| Read package indexes | 2.1 s | about 10 MiB downloaded, 56 MiB read | 2 min |
+| Fetch rescue shell | 0.1 s | one package of about 1 MiB | 30 s |
+| Extract kernel for boot image | 0.0 s | | 30 s |
+| Install the vault | -- | a few files | 30 s |
+| Audit root filesystem | 0.0 s | every path read | 1 min |
+| Record installed packages | 0.0 s | the package database | 30 s |
+| Compress root filesystem | 3.4 s | the tree: 449 MiB packed for the desktop | 5 min |
+| Assemble initramfs and UKI | 0.9 s | the UKI: 491 MiB for the desktop | 2 min |
+| Write each output | 0.2 s | a disk of the image's size | 2 min |
+
+- **The per-package allowance** for a step that installs many packages
+  (`watchdog::allowance`): what the step fetches at a mebibyte a second,
+  and what it unpacks at 600 ms a mebibyte -- five times what the desktop
+  below took. The packages and their sizes are the closure the archive's
+  index gives for the names the step installs (`Catalogue::weight`), each
+  package counted at the first step that installs it.
+
+## The desktop
+
+The minimal GNOME of 0081 (list A) as a project of its own, built with
+`--fresh` twice: once without limits, once with them.
+
+| | Without limits | With limits |
+| --- | ---: | ---: |
+| The build | 222 s | 187 s |
+| Read package indexes | 2.0 s | 1.3 s (the table now with sizes and dependencies) |
+| The step that installs the desktop | 2 min 32 s | 2 min 08 s |
+| Its packages, by the index | 602 fetched | 596 |
+| Fetched | 259 MiB, in 23 s | 260 MiB |
+| Unpacked | 1,096 MiB | 1,094 MiB |
+| Its limit | -- | 2 min + 918 s = 17 min 18 s |
+| Compress root filesystem | 15.4 s | 10.3 s |
+| Assemble initramfs and UKI | 2.2 s | 0.1 s |
+
+Of the step's 153 seconds, 23 went to fetching; the other 130 planned,
+unpacked and configured 1,096 MiB: 119 ms a mebibyte, five times which is
+the allowance's 600. A warm build reads the kept index table in 0.1 s.

@@ -273,6 +273,7 @@ impl Module for Drivers {
             Step::new(
                 ID,
                 format!("Install and configure drivers: {}", names.join(", ")),
+                crate::limits::INSTALLS,
             ),
             packages(&categories),
         )

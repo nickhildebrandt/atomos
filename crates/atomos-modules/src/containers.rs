@@ -181,9 +181,12 @@ impl Module for Containers {
             return Ok(Vec::new());
         };
         let declared = at(&first.name);
-        let podman = apt::installing(Step::new(ID, "Install Podman"), PACKAGES)
-            .declared("containers", declared)
-            .with(PART, "podman");
+        let podman = apt::installing(
+            Step::new(ID, "Install Podman", crate::limits::INSTALLS),
+            PACKAGES,
+        )
+        .declared("containers", declared)
+        .with(PART, "podman");
         let mut steps = vec![
             podman,
             store(config).declared("containers", declared),
@@ -238,6 +241,7 @@ fn store(config: &Config) -> Step {
     let mut step = Step::new(
         ID,
         format!("Bake the container images: {}", references.join(", ")),
+        crate::limits::BAKES,
     )
     .reads_nothing()
     .writes(Place::under(STORE))
@@ -303,6 +307,7 @@ fn accounts(config: &Config) -> Option<Step> {
             "Give the containers that use a database their accounts: {}",
             names.join(", ")
         ),
+        crate::limits::WRITES,
     )
     .with(PART, "accounts");
     let step = account::DATABASES.iter().fold(step, |step, file| {
@@ -417,6 +422,7 @@ fn units(config: &Config) -> Result<Step, Error> {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
+        crate::limits::WRITES,
     )
     .reads_nothing()
     .writes(Place::path(STORAGE))

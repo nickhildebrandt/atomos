@@ -143,7 +143,11 @@ fn pools(config: &Config) -> Option<Step> {
         .chain(postgres.map(|_| atomos_config::schema::postgres::DIRECTORY))
         .collect();
     let mut step = apt::installing(
-        Step::new(ID, format!("Configure mounts: {}", paths.join(", "))),
+        Step::new(
+            ID,
+            format!("Configure mounts: {}", paths.join(", ")),
+            crate::limits::INSTALLS,
+        ),
         [PACKAGE],
     )
     .declared("storage.pools.name", at(&first.pool.name));
@@ -186,6 +190,7 @@ fn found(config: &Config) -> Option<Step> {
     let mut step = Step::new(
         ID,
         format!("Configure mounts by UUID and label: {}", paths.join(", ")),
+        crate::limits::WRITES,
     )
     .reads_nothing()
     .declared("mounts.path", at(&first.path));

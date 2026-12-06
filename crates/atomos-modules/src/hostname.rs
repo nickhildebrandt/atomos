@@ -60,7 +60,7 @@ impl Module for Hostname {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let name = config.hostname_or_default();
 
-        let mut step = Step::new(ID, format!("Set hostname: {name}"))
+        let mut step = Step::new(ID, format!("Set hostname: {name}"), crate::limits::WRITES)
             .reads_nothing()
             .writes(Place::path(PATH))
             .writes(Place::path(HOSTS))

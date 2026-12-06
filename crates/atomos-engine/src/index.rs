@@ -85,6 +85,25 @@ pub struct Entry {
     pub sha256: String,
     /// Where the `.deb` is.
     pub url: String,
+    /// The size of its `.deb`, in bytes; nought where the index does not say.
+    pub size: u64,
+    /// What it takes unpacked, in kibibytes (`Installed-Size`); nought where
+    /// the index does not say.
+    pub installed: u64,
+    /// The packages it needs installed first (`Pre-Depends`) or with it
+    /// (`Depends`): of each choice the first, by name, between commas.
+    depends: String,
+}
+
+/// What installing some packages takes: fetched, and unpacked.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Weight {
+    /// Packages.
+    pub packages: u64,
+    /// Bytes fetched, their `.deb` files.
+    pub fetched: u64,
+    /// Kibibytes unpacked.
+    pub installed: u64,
 }
 
 /// Every package the indexes name.
@@ -122,6 +141,48 @@ impl Catalogue {
             .filter(|((_, _, built_for), _)| built_for == architecture)
             .map(|((_, version, _), entry)| (version.as_str(), entry))
             .max_by(|(one, _), (other, _)| crate::version::compare(one, other))
+    }
+
+    /// What installing these packages takes at most, each with what it
+    /// needs, and what that needs: every package once, the newest of it --
+    /// for this architecture, or for all -- leaving out those `counted`
+    /// already, and counting these.
+    ///
+    /// At most: a package the image has already, from the base or a step
+    /// before, is counted as if it had not, unless it was counted before,
+    /// and of a choice the first is taken. A name no index has -- a virtual
+    /// package -- counts as nothing.
+    pub fn weight<'a>(
+        &self,
+        names: impl IntoIterator<Item = &'a str>,
+        architecture: &str,
+        counted: &mut BTreeSet<String>,
+    ) -> Weight {
+        let mut weight = Weight::default();
+        let mut next: Vec<String> = names.into_iter().map(str::to_owned).collect();
+        while let Some(name) = next.pop() {
+            if counted.contains(&name) {
+                continue;
+            }
+            let Some((_, entry)) = self
+                .newest(&name, architecture)
+                .or_else(|| self.newest(&name, "all"))
+            else {
+                continue;
+            };
+            weight.packages += 1;
+            weight.fetched += entry.size;
+            weight.installed += entry.installed;
+            next.extend(
+                entry
+                    .depends
+                    .split(',')
+                    .filter(|depends| !depends.is_empty() && !counted.contains(*depends))
+                    .map(str::to_owned),
+            );
+            counted.insert(name);
+        }
+        weight
     }
 
     /// Whether any index names a package of this name.
@@ -305,7 +366,8 @@ fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, String> {
 }
 
 /// What is kept of an index: a line a package, its name, version,
-/// architecture, checksum and file, between tabs.
+/// architecture, checksum, file, size, installed size and what it depends on,
+/// between tabs.
 fn derived(index: &[u8]) -> Result<Vec<u8>, String> {
     let text = std::str::from_utf8(index).map_err(|_| "an index that is not UTF-8".to_owned())?;
     let mut out = String::with_capacity(index.len() / 4);
@@ -336,12 +398,24 @@ fn derived(index: &[u8]) -> Result<Vec<u8>, String> {
         {
             return Err(format!("{name}: a field that is not one value"));
         }
+        let number = |field_name: &str| {
+            field(field_name).map_or(Ok(0), |value| {
+                value
+                    .parse::<u64>()
+                    .map_err(|_| format!("{name}: a {field_name} that is not a number"))
+            })
+        };
+        let (size, installed) = (number("Size")?, number("Installed-Size")?);
+        let depends = needed([field("Pre-Depends"), field("Depends")]);
         for value in [
             name,
             version,
             architecture,
             &sha256.to_ascii_lowercase(),
             file,
+            &size.to_string(),
+            &installed.to_string(),
+            &depends,
         ] {
             out.push_str(value);
             out.push('\t');
@@ -368,7 +442,20 @@ impl Catalogue {
             std::str::from_utf8(table).map_err(|_| "a kept index that is not text".to_owned())?;
         for line in text.lines() {
             let fields: Vec<&str> = line.split('\t').collect();
-            let [name, version, architecture, sha256, file] = fields.as_slice() else {
+            let [
+                name,
+                version,
+                architecture,
+                sha256,
+                file,
+                size,
+                installed,
+                depends,
+            ] = fields.as_slice()
+            else {
+                return Err("a kept index that is not one".to_owned());
+            };
+            let (Ok(size), Ok(installed)) = (size.parse(), installed.parse()) else {
                 return Err("a kept index that is not one".to_owned());
             };
             self.names.insert((*name).to_owned());
@@ -385,12 +472,34 @@ impl Catalogue {
                     Entry {
                         sha256: (*sha256).to_owned(),
                         url,
+                        size,
+                        installed,
+                        depends: (*depends).to_owned(),
                     },
                 );
             }
         }
         Ok(())
     }
+}
+
+/// The names relationship fields name, between commas: of each choice the
+/// first, without its version or architecture -- `libc6 (>= 2.38),
+/// default-dbus | dbus-x11, perl:any` is `libc6,default-dbus,perl`.
+fn needed<'a>(fields: impl IntoIterator<Item = Option<&'a str>>) -> String {
+    let mut names: Vec<&str> = Vec::new();
+    for relation in fields
+        .into_iter()
+        .flatten()
+        .flat_map(|field| field.split(','))
+    {
+        let first = relation.split('|').next().unwrap_or_default().trim();
+        let name = first.split([' ', '(', ':']).next().unwrap_or_default();
+        if !name.is_empty() && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.join(",")
 }
 
 /// The SHA-256 of `bytes`, in hex.
@@ -406,7 +515,9 @@ pub(crate) fn sha256(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Catalogue, Unknown, derived};
+    use std::collections::BTreeSet;
+
+    use super::{Catalogue, Unknown, Weight, derived, needed};
 
     #[test]
     fn several_names_as_near_are_all_said() {
@@ -486,6 +597,57 @@ mod tests {
     }
 
     #[test]
+    fn what_a_relationship_needs_is_the_first_of_each_choice_by_name() {
+        assert_eq!(
+            needed([
+                Some("dpkg (>= 1.15)"),
+                Some("libc6 (>= 2.38), default-dbus | dbus-x11, perl:any, libc6")
+            ]),
+            "dpkg,libc6,default-dbus,perl"
+        );
+        assert_eq!(needed([None, None]), "");
+    }
+
+    #[test]
+    fn what_packages_weigh_is_theirs_and_what_they_need_once() {
+        let index = b"Package: a\nVersion: 1\nArchitecture: amd64\nFilename: a.deb\nSize: 100\n\
+                      Installed-Size: 10\nDepends: b (>= 1), c | d\nPre-Depends: e\n\
+                      SHA256: 0000000000000000000000000000000000000000000000000000000000000001\n\n\
+                      Package: b\nVersion: 1\nArchitecture: all\nFilename: b.deb\nSize: 200\n\
+                      Installed-Size: 20\nDepends: a\n\
+                      SHA256: 0000000000000000000000000000000000000000000000000000000000000002\n\n\
+                      Package: c\nVersion: 1\nArchitecture: amd64\nFilename: c.deb\nSize: 400\n\
+                      Installed-Size: 40\n\
+                      SHA256: 0000000000000000000000000000000000000000000000000000000000000003\n\n\
+                      Package: d\nVersion: 1\nArchitecture: amd64\nFilename: d.deb\nSize: 800\n\
+                      Installed-Size: 80\n\
+                      SHA256: 0000000000000000000000000000000000000000000000000000000000000004\n";
+        let mut catalogue = Catalogue::default();
+        catalogue
+            .add(&derived(index).expect("an index"), "http://x")
+            .expect("a table");
+        let mut counted = BTreeSet::new();
+        // `e` is virtual: nothing; `d` is the second of a choice: not taken.
+        assert_eq!(
+            catalogue.weight(["a"], "amd64", &mut counted),
+            Weight {
+                packages: 3,
+                fetched: 700,
+                installed: 70
+            }
+        );
+        // Counted already: a later step that asks again adds nothing.
+        assert_eq!(
+            catalogue.weight(["c", "d"], "amd64", &mut counted),
+            Weight {
+                packages: 1,
+                fetched: 800,
+                installed: 80
+            }
+        );
+    }
+
+    #[test]
     fn an_index_that_is_not_one_is_refused() {
         assert!(derived(b"Package: a\nVersion: 1\n").is_err(), "no checksum");
         assert!(
@@ -495,5 +657,13 @@ mod tests {
         );
         assert!(derived(&[0xff, 0xfe]).is_err(), "not text");
         assert!(Catalogue::default().add(b"a\tb\n", "x").is_err());
+        assert!(
+            derived(
+                b"Package: a\nVersion: 1\nArchitecture: all\nFilename: f\nSize: big\n\
+                  SHA256: 0000000000000000000000000000000000000000000000000000000000000001\n"
+            )
+            .is_err(),
+            "a size that is not one"
+        );
     }
 }

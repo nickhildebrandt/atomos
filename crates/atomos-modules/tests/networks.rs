@@ -301,14 +301,24 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         builds: &atomos_modulekit::builds::NoBuilds,
     };
 
-    let Err(error) = atomos_modules::networks::Networks
-        .run(&Step::new("networks", "serve something"), &mut build)
-    else {
+    let Err(error) = atomos_modules::networks::Networks.run(
+        &Step::new(
+            "networks",
+            "serve something",
+            atomos_modulekit::Limit::minutes(1),
+        ),
+        &mut build,
+    ) else {
         panic!("a step with no network in it should be refused");
     };
     assert!(error.to_string().contains("no network"), "{error}");
     let Err(error) = atomos_modules::networks::Networks.run(
-        &Step::new("networks", "serve something").with("network", "lan"),
+        &Step::new(
+            "networks",
+            "serve something",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("network", "lan"),
         &mut build,
     ) else {
         panic!("a step with no address in it should be refused");
@@ -319,8 +329,12 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     // A machine whose resolver file was picked by a default is a machine that
     // asks somewhere nobody chose (Q-053), so it is refused rather than guessed.
     let Err(error) = atomos_modules::networks::Networks.run(
-        &Step::new("networks", "let NetworkManager own the interfaces")
-            .with("backend", "networkmanager"),
+        &Step::new(
+            "networks",
+            "let NetworkManager own the interfaces",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("backend", "networkmanager"),
         &mut build,
     ) else {
         panic!("a backend step with no resolution in it should be refused");
@@ -329,9 +343,13 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
     // Nor whether it dials, which decides what NetworkManager may open (Q-112).
     let Err(error) = atomos_modules::networks::Networks.run(
-        &Step::new("networks", "let NetworkManager own the interfaces")
-            .with("backend", "networkmanager")
-            .with("resolution", "whoever answers"),
+        &Step::new(
+            "networks",
+            "let NetworkManager own the interfaces",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("backend", "networkmanager")
+        .with("resolution", "whoever answers"),
         &mut build,
     ) else {
         panic!("a backend step that does not say whether it dials should be refused");
@@ -341,10 +359,14 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     // Nor whether a network is a WLAN, which decides whether its radios are
     // NetworkManager's at all (CIS 3.1.2).
     let Err(error) = atomos_modules::networks::Networks.run(
-        &Step::new("networks", "let NetworkManager own the interfaces")
-            .with("backend", "networkmanager")
-            .with("resolution", "whoever answers")
-            .with("dials", "nothing"),
+        &Step::new(
+            "networks",
+            "let NetworkManager own the interfaces",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("backend", "networkmanager")
+        .with("resolution", "whoever answers")
+        .with("dials", "nothing"),
         &mut build,
     ) else {
         panic!("a backend step that does not say whether there is a WLAN should be refused");
@@ -355,11 +377,15 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     // left out, a served network's resolver could be gone after a cable was
     // pulled (measurement 0058).
     let Err(error) = atomos_modules::networks::Networks.run(
-        &Step::new("networks", "let NetworkManager own the interfaces")
-            .with("backend", "networkmanager")
-            .with("resolution", "whoever answers")
-            .with("dials", "nothing")
-            .with("wireless", "none"),
+        &Step::new(
+            "networks",
+            "let NetworkManager own the interfaces",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("backend", "networkmanager")
+        .with("resolution", "whoever answers")
+        .with("dials", "nothing")
+        .with("wireless", "none"),
         &mut build,
     ) else {
         panic!("a backend step that does not say which addresses are written should be refused");
@@ -381,9 +407,14 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         builds: &atomos_modulekit::builds::NoBuilds,
     };
 
-    let Err(error) =
-        atomos_modules::dnsmasq::Dnsmasq.run(&Step::new("dnsmasq", "serve something"), &mut build)
-    else {
+    let Err(error) = atomos_modules::dnsmasq::Dnsmasq.run(
+        &Step::new(
+            "dnsmasq",
+            "serve something",
+            atomos_modulekit::Limit::minutes(1),
+        ),
+        &mut build,
+    ) else {
         panic!("a step for a module with no steps should be refused");
     };
     assert!(error.to_string().contains("contributes none"), "{error}");
@@ -1087,7 +1118,12 @@ fn a_binding_step_the_planner_did_not_make_is_refused_naming_the_file() {
     use atomos_modulekit::{Build, Module as _, Step};
     let run = |key: &str, value: &str| {
         let mut image = base::image();
-        let step = Step::new("networks", "bind the networks").with(key, value);
+        let step = Step::new(
+            "networks",
+            "bind the networks",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with(key, value);
         atomos_modules::networks::Networks
             .run(
                 &step,

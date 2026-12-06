@@ -124,6 +124,7 @@ impl Module for Users {
                         },
                         user.name.value
                     ),
+                    crate::limits::WRITES,
                 );
                 // The four account files it reads to choose its ids and
                 // writes its lines into, and a person's home.
@@ -196,6 +197,7 @@ impl Module for Users {
                             format!("{count} keys")
                         }
                     ),
+                    crate::limits::WRITES,
                 )
                 // Its ids and its home, from where creating the account
                 // wrote them.

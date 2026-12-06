@@ -209,7 +209,11 @@ impl Module for Backup {
             .map(|pool| pool.name.value.as_str())
             .collect();
         let step = apt::installing(
-            Step::new(ID, format!("Back up the pools: {}", pools.join(", "))),
+            Step::new(
+                ID,
+                format!("Back up the pools: {}", pools.join(", ")),
+                crate::limits::INSTALLS,
+            ),
             PACKAGES,
         )
         .declared("backup.to", at(&backup.to))

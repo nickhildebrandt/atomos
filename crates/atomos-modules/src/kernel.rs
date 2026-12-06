@@ -129,7 +129,11 @@ impl Module for Kernel {
         };
         Ok(vec![
             apt::installing(
-                Step::new(ID, "Install Linux kernel and microcode"),
+                Step::new(
+                    ID,
+                    "Install Linux kernel and microcode",
+                    crate::limits::INSTALLS,
+                ),
                 packages(hardware).iter().copied(),
             )
             .with("hardware", hardware),

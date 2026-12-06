@@ -36,6 +36,7 @@ pub mod kernel;
 pub mod keyboard;
 pub mod keyring;
 pub mod kiosk;
+pub mod limits;
 pub mod locale;
 pub mod manuals;
 pub mod memory;

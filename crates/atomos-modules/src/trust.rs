@@ -54,9 +54,12 @@ impl Module for TrustModule {
             return Ok(Vec::new());
         };
         Ok(vec![
-            apt::installing(Step::new(ID, "Trust the instance's root"), [PACKAGE])
-                .with("root", root)
-                .declared("trust", None),
+            apt::installing(
+                Step::new(ID, "Trust the instance's root", crate::limits::INSTALLS),
+                [PACKAGE],
+            )
+            .with("root", root)
+            .declared("trust", None),
         ])
     }
 

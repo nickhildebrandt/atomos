@@ -974,14 +974,18 @@ fn built_on_node(
     let mut image = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
     let cache = atomos_engine::store::Cache::none();
     let building = atomos_engine::builds::Building::new(&image, &cache, &fetch, sandbox);
-    let step = atomos_modulekit::Step::new("apps", "Build app: web on node")
-        .with("name", "web")
-        .with("build", "node build.js && npm --version > dist/npm")
-        .with("artifact", "dist")
-        .with("runtime", "node")
-        .with("source", "web")
-        .with("version", &pin.version)
-        .with("digest", &pin.digest);
+    let step = atomos_modulekit::Step::new(
+        "apps",
+        "Build app: web on node",
+        atomos_modulekit::Limit::minutes(1),
+    )
+    .with("name", "web")
+    .with("build", "node build.js && npm --version > dist/npm")
+    .with("artifact", "dist")
+    .with("runtime", "node")
+    .with("source", "web")
+    .with("version", &pin.version)
+    .with("digest", &pin.digest);
     let built = atomos_modulekit::Module::run(
         &atomos_modules::apps::Apps,
         &step,
@@ -1072,14 +1076,18 @@ fn built_with_rust(
     let mut image = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
     let cache = atomos_engine::store::Cache::none();
     let building = atomos_engine::builds::Building::new(&image, &cache, &fetch, sandbox);
-    let step = atomos_modulekit::Step::new("apps", "Build app: hello on rust")
-        .with("name", "hello")
-        .with("build", "cargo build --release --offline")
-        .with("artifact", "target/release/hello")
-        .with("runtime", "rust")
-        .with("source", "hello")
-        .with("version", &pin.version)
-        .with("digest", &pin.digest);
+    let step = atomos_modulekit::Step::new(
+        "apps",
+        "Build app: hello on rust",
+        atomos_modulekit::Limit::minutes(1),
+    )
+    .with("name", "hello")
+    .with("build", "cargo build --release --offline")
+    .with("artifact", "target/release/hello")
+    .with("runtime", "rust")
+    .with("source", "hello")
+    .with("version", &pin.version)
+    .with("digest", &pin.digest);
     let built = atomos_modulekit::Module::run(
         &atomos_modules::apps::Apps,
         &step,

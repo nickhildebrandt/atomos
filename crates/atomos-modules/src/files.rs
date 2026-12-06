@@ -68,31 +68,33 @@ impl Module for Files {
 
                 // The accounts, for who the copy belongs to, and the place it
                 // goes -- with everything below it, for a tree.
-                let step = Step::new(ID, format!("Copy file: {from} to {to}"))
-                    .reads(Place::path(account::PASSWD))
-                    .reads(Place::path(account::GROUP))
-                    .writes(if file.is_recursive() {
-                        Place::under(to)
-                    } else {
-                        Place::path(to)
-                    })
-                    .declared("files", at(&file.from))
-                    .with("from", from)
-                    .with("to", to)
-                    .with("owner", file.owner_or_default())
-                    .with("group", file.group_or_default())
-                    // The declared mode, or the word that says there is none:
-                    // a copy that keeps its source's mode and one that sets
-                    // 0644 are different work, and an empty value would make
-                    // them look alike.
-                    .with(
-                        "mode",
-                        file.declared_mode().map_or_else(
-                            || "from the source".to_owned(),
-                            |bits| format!("{bits:o}"),
-                        ),
-                    )
-                    .with("recursive", file.is_recursive().to_string());
+                let step = Step::new(
+                    ID,
+                    format!("Copy file: {from} to {to}"),
+                    crate::limits::WRITES,
+                )
+                .reads(Place::path(account::PASSWD))
+                .reads(Place::path(account::GROUP))
+                .writes(if file.is_recursive() {
+                    Place::under(to)
+                } else {
+                    Place::path(to)
+                })
+                .declared("files", at(&file.from))
+                .with("from", from)
+                .with("to", to)
+                .with("owner", file.owner_or_default())
+                .with("group", file.group_or_default())
+                // The declared mode, or the word that says there is none:
+                // a copy that keeps its source's mode and one that sets
+                // 0644 are different work, and an empty value would make
+                // them look alike.
+                .with(
+                    "mode",
+                    file.declared_mode()
+                        .map_or_else(|| "from the source".to_owned(), |bits| format!("{bits:o}")),
+                )
+                .with("recursive", file.is_recursive().to_string());
                 // Only when it says so, so that every other copy keeps its key.
                 let step = if file.replaces_atomos() {
                     step.with("replaces atomos", "true").taking_over(to)

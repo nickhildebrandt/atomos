@@ -220,8 +220,12 @@ fn a_step_that_names_something_that_is_not_a_category_is_refused() {
 
     let mut image = base::image();
     let Err(error) = atomos_modules::drivers::Drivers.run(
-        &Step::new("drivers", "install and configure the drivers for gpu")
-            .with("categories", "gpu"),
+        &Step::new(
+            "drivers",
+            "install and configure the drivers for gpu",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("categories", "gpu"),
         &mut Build {
             image: &mut image,
             sources: &base::nothing_to_read(),
@@ -242,7 +246,11 @@ fn a_step_with_nothing_in_it_says_so() {
 
     let mut image = base::image();
     let Err(error) = atomos_modules::drivers::Drivers.run(
-        &Step::new("drivers", "install and configure the drivers for nothing"),
+        &Step::new(
+            "drivers",
+            "install and configure the drivers for nothing",
+            atomos_modulekit::Limit::minutes(1),
+        ),
         &mut Build {
             image: &mut image,
             sources: &base::nothing_to_read(),
@@ -502,8 +510,12 @@ fn a_step_that_lost_its_country_falls_back_to_the_world_domain() {
     let mut image = base::image();
     atomos_modules::drivers::Drivers
         .run(
-            &Step::new("drivers", "install and configure the drivers for wifi")
-                .with("categories", "wifi"),
+            &Step::new(
+                "drivers",
+                "install and configure the drivers for wifi",
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .with("categories", "wifi"),
             &mut Build {
                 image: &mut image,
                 sources: &base::nothing_to_read(),

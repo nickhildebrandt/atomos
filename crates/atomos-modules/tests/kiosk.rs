@@ -259,9 +259,10 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         images: &atomos_modulekit::images::NoImages,
         builds: &atomos_modulekit::builds::NoBuilds,
     };
-    let Err(error) =
-        atomos_modules::kiosk::Kiosk.run(&Step::new("kiosk", "show nothing"), &mut build)
-    else {
+    let Err(error) = atomos_modules::kiosk::Kiosk.run(
+        &Step::new("kiosk", "show nothing", atomos_modulekit::Limit::minutes(1)),
+        &mut build,
+    ) else {
         panic!("a step that does not say what to show should be refused");
     };
     assert!(error.to_string().contains("no user"), "{error}");

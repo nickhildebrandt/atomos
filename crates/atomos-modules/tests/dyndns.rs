@@ -354,12 +354,16 @@ fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
         images: &atomos_modulekit::images::NoImages,
         builds: &atomos_modulekit::builds::NoBuilds,
     };
-    let step = Step::new(atomos_modules::dyndns::ID, "Keep a domain")
-        .with("protocol", "rfc2136")
-        .with("server", "ns1.example.net")
-        .with("account", "k")
-        .with("entry", "tsig")
-        .with("domain", "office.example.com");
+    let step = Step::new(
+        atomos_modules::dyndns::ID,
+        "Keep a domain",
+        atomos_modulekit::Limit::minutes(1),
+    )
+    .with("protocol", "rfc2136")
+    .with("server", "ns1.example.net")
+    .with("account", "k")
+    .with("entry", "tsig")
+    .with("domain", "office.example.com");
     let refused = atomos_modules::dyndns::Dyndns
         .run(&step, &mut build)
         .expect_err("nowhere to learn the address");

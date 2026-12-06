@@ -157,7 +157,11 @@ impl Module for Health {
         // Not a field, and not conditional (§11b): a machine that does not
         // say its disk is failing is one nobody hears from until it has.
         Ok(vec![apt::installing(
-            Step::new(ID, "Watch the hardware's health (smartmontools)"),
+            Step::new(
+                ID,
+                "Watch the hardware's health (smartmontools)",
+                crate::limits::INSTALLS,
+            ),
             [PACKAGE],
         )])
     }

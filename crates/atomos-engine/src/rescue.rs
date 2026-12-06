@@ -23,7 +23,7 @@ use crate::upstream::Fetch;
 pub const PACKAGE: &str = "busybox-static";
 
 /// The machines it is for.
-const ARCHITECTURE: &str = "amd64";
+pub(crate) const ARCHITECTURE: &str = "amd64";
 
 /// Where the program is in the package.
 const PROGRAM: &str = "usr/bin/busybox";

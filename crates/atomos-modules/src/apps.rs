@@ -68,23 +68,27 @@ impl Module for Apps {
                 let name = &service.name.value;
                 // The unit, its link, and a look at where a package would have
                 // put a unit of the same name.
-                let mut step = Step::new(ID, format!("Install service unit: {name}"))
-                    .reads(Place::path(format!("{}/{name}.service", systemd::PACKAGED)))
-                    .writes(Place::path(format!(
-                        "{}/{name}.service",
-                        systemd::DIRECTORY
-                    )))
-                    .writes(Place::path(format!(
-                        "{}/{TARGET}.wants/{name}.service",
-                        systemd::DIRECTORY
-                    )))
-                    .declared("apps", at(&service.name))
-                    .with("name", &service.name.value)
-                    .with("description", &service.description.value)
-                    // One word a line: no word has a line break in it.
-                    .with("command", service.argv().join("\n"))
-                    .with("isolated", service.isolated.value.to_string())
-                    .with("state", service.has_state().to_string());
+                let mut step = Step::new(
+                    ID,
+                    format!("Install service unit: {name}"),
+                    crate::limits::WRITES,
+                )
+                .reads(Place::path(format!("{}/{name}.service", systemd::PACKAGED)))
+                .writes(Place::path(format!(
+                    "{}/{name}.service",
+                    systemd::DIRECTORY
+                )))
+                .writes(Place::path(format!(
+                    "{}/{TARGET}.wants/{name}.service",
+                    systemd::DIRECTORY
+                )))
+                .declared("apps", at(&service.name))
+                .with("name", &service.name.value)
+                .with("description", &service.description.value)
+                // One word a line: no word has a line break in it.
+                .with("command", service.argv().join("\n"))
+                .with("isolated", service.isolated.value.to_string())
+                .with("state", service.has_state().to_string());
                 // Kept on a subvolume: the unit waits for it to be mounted
                 // where the state directory is (Q-093).
                 if service.subvolume.is_some() {
@@ -290,9 +294,13 @@ fn build_step(
         return Ok(None);
     };
     let name = &app.name.value;
-    let mut step = Step::new(ID, format!("Build app: {name} on {word}"))
-        .kept_with_its_project()
-        .writes(Place::under(app.artifact_path()));
+    let mut step = Step::new(
+        ID,
+        format!("Build app: {name} on {word}"),
+        crate::limits::BUILDS,
+    )
+    .kept_with_its_project()
+    .writes(Place::under(app.artifact_path()));
     if ships(word) {
         step = step.writes(Place::under(format!(
             "{}/{word}",

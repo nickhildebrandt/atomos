@@ -440,10 +440,16 @@ fn every_name_the_index_does_not_have_is_found_at_once_with_what_was_meant() {
     let listed = Step::new(
         "packages",
         "install base-file, nothing-like-it, zlib1, zlib1g",
+        atomos_modulekit::Limit::minutes(1),
     )
     .installs(["zlib1g", "zlib1", "base-file", "nothing-like-it"])
     .declared("packages", Location { line: 7, column: 5 });
-    let default = Step::new("ssh", "install the ssh server").installs(["zlib1", "openssh"]);
+    let default = Step::new(
+        "ssh",
+        "install the ssh server",
+        atomos_modulekit::Limit::minutes(1),
+    )
+    .installs(["zlib1", "openssh"]);
 
     let unknown = catalogue.unknown([&listed, &default]);
     let said: Vec<String> = unknown.iter().map(ToString::to_string).collect();
@@ -459,7 +465,12 @@ fn every_name_the_index_does_not_have_is_found_at_once_with_what_was_meant() {
         ]
     );
     assert_eq!(
-        catalogue.unknown([&Step::new("packages", "install zlib1g").installs(["zlib1g"])]),
+        catalogue.unknown([&Step::new(
+            "packages",
+            "install zlib1g",
+            atomos_modulekit::Limit::minutes(1)
+        )
+        .installs(["zlib1g"])]),
         []
     );
 }

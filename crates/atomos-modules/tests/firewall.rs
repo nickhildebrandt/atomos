@@ -338,17 +338,21 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
 /// on — an absent slot is a planner that changed, and an empty one is a machine
 /// with nothing open.
 fn closing() -> atomos_modulekit::Step {
-    atomos_modulekit::Step::new("firewall", "close everything")
-        .with("openings", "")
-        .with("named_limits", "")
-        .with("guards", "")
-        .with("sets", "")
-        .with("ceiling_sets", "")
-        .with("limits", "")
-        .with("ceilings", "")
-        .with("forwarding", "")
-        .with("translation", "")
-        .with("arrival", "")
+    atomos_modulekit::Step::new(
+        "firewall",
+        "close everything",
+        atomos_modulekit::Limit::minutes(1),
+    )
+    .with("openings", "")
+    .with("named_limits", "")
+    .with("guards", "")
+    .with("sets", "")
+    .with("ceiling_sets", "")
+    .with("limits", "")
+    .with("ceilings", "")
+    .with("forwarding", "")
+    .with("translation", "")
+    .with("arrival", "")
 }
 
 #[test]
@@ -362,7 +366,12 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
     let mut image = base::image();
     let sandbox = Recording::default();
     let Err(error) = atomos_modules::firewall::Firewall.run(
-        &Step::new("firewall", "close everything").with("openings", ""),
+        &Step::new(
+            "firewall",
+            "close everything",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("openings", ""),
         &mut Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
@@ -1620,9 +1629,14 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         builds: &atomos_modulekit::builds::NoBuilds,
     };
 
-    let Err(error) = atomos_modules::firewall::Firewall
-        .run(&Step::new("firewall", "close everything"), &mut build)
-    else {
+    let Err(error) = atomos_modules::firewall::Firewall.run(
+        &Step::new(
+            "firewall",
+            "close everything",
+            atomos_modulekit::Limit::minutes(1),
+        ),
+        &mut build,
+    ) else {
         panic!("a step that does not even say \"nothing\" should be refused");
     };
     assert!(error.to_string().contains("not even none"), "{error}");

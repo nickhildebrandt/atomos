@@ -12,6 +12,7 @@ pub mod build;
 pub mod builds;
 pub mod effects;
 pub mod images;
+pub mod limit;
 pub mod material;
 pub mod module;
 pub mod registry;
@@ -24,6 +25,7 @@ pub mod written;
 
 pub use build::Build;
 pub use effects::{Place, Places};
+pub use limit::Limit;
 pub use material::Generated;
 pub use module::{Error, Module};
 pub use registry::Registry;

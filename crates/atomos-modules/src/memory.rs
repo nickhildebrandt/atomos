@@ -202,6 +202,7 @@ impl Module for Memory {
             Step::new(
                 ID,
                 "Swap to compressed memory (zRAM, zstd), and bound every login",
+                crate::limits::INSTALLS,
             ),
             [PACKAGE, SESSIONS],
         )])

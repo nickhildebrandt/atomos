@@ -291,6 +291,7 @@ impl Module for Hardening {
                 } else {
                     "Harden kernel settings"
                 },
+                crate::limits::WRITES,
             )
             .reads_nothing()
             .writes(Place::path(SYSCTL))

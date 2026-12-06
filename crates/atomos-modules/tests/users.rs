@@ -247,13 +247,17 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
 
     let mut image = base::image();
     let Err(error) = atomos_modules::users::Users.run(
-        &Step::new("users", "create something")
-            .with("name", "nobody")
-            .with("kind", "cat")
-            .with("shell", "/bin/bash")
-            .with("id", "1000")
-            .with("groups", "")
-            .with("keys", ""),
+        &Step::new(
+            "users",
+            "create something",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("name", "nobody")
+        .with("kind", "cat")
+        .with("shell", "/bin/bash")
+        .with("id", "1000")
+        .with("groups", "")
+        .with("keys", ""),
         &mut Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),

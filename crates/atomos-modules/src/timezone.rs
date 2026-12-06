@@ -70,7 +70,7 @@ impl Module for Timezone {
             .timezone_or_default();
 
         Ok(vec![
-            Step::new(ID, format!("Set timezone: {zone}"))
+            Step::new(ID, format!("Set timezone: {zone}"), crate::limits::WRITES)
                 // The zone's file comes from the base image or a package, and
                 // is looked at before the link is made to it.
                 .reads(Place::path(format!("{ZONEINFO}/{zone}")))

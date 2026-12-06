@@ -15,8 +15,47 @@
 //! through `tracing`.
 
 use atomos_config::schema::Artefact;
+use atomos_modulekit::Limit;
 
 use crate::plan::Plan;
+use crate::watchdog::Bound;
+
+/// How long each of the build's own phases may take (decision 0051): five
+/// times the slowest measured, never under 30 seconds -- and where a phase
+/// downloads, at least its bytes at one mebibyte a second
+/// ([measurement 0082]).
+///
+/// [measurement 0082]: ../../../../docs/measurements/0082-how-long-a-step-takes.md
+mod limits {
+    use atomos_modulekit::Limit;
+
+    /// One sandbox started and asked a question: under a second.
+    pub(super) const SANDBOX: Limit = Limit::seconds(30);
+    /// The base image, about thirty mebibytes.
+    pub(super) const FETCH: Limit = Limit::minutes(2);
+    /// A manifest for each container image.
+    pub(super) const IMAGES: Limit = Limit::minutes(1);
+    /// The release file, a few hundred kilobytes.
+    pub(super) const RELEASE: Limit = Limit::seconds(30);
+    /// The indexes, about ten mebibytes compressed and fifty-six unpacked.
+    pub(super) const INDEXES: Limit = Limit::minutes(2);
+    /// One package of about a mebibyte.
+    pub(super) const RESCUE: Limit = Limit::seconds(30);
+    /// The kernel taken out of the tree.
+    pub(super) const KERNEL: Limit = Limit::seconds(30);
+    /// The vault, the keyring and `atomos-dyndns` written in.
+    pub(super) const VAULT: Limit = Limit::seconds(30);
+    /// Every path of the tree read once.
+    pub(super) const AUDIT: Limit = Limit::minutes(1);
+    /// The package database read.
+    pub(super) const INVENTORY: Limit = Limit::seconds(30);
+    /// The tree compressed: half a gibibyte for a desktop.
+    pub(super) const PACK: Limit = Limit::minutes(5);
+    /// The initramfs and the unified kernel image put together, and signed.
+    pub(super) const BOOT: Limit = Limit::minutes(2);
+    /// One file written: a disk image of the size of the image.
+    pub(super) const OUTPUT: Limit = Limit::minutes(2);
+}
 
 /// How a stage ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,6 +81,13 @@ pub trait Progress: Sync {
     fn ended(&self, stage: usize, how: Ended) {
         let _ = (stage, how);
     }
+
+    /// A stage that has not begun was found to have more to do than its
+    /// limit allows for, and may take `more` besides: a step that installs
+    /// packages, by what they weigh (decision 0051).
+    fn allows(&self, stage: usize, more: std::time::Duration) {
+        let _ = (stage, more);
+    }
 }
 
 /// Nobody watching.
@@ -55,6 +101,8 @@ impl Progress for Silent {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stages {
     names: Vec<String>,
+    /// Each stage's limit, in the same order.
+    pub(crate) bounds: Vec<Bound>,
     pub(crate) at: At,
 }
 
@@ -87,51 +135,60 @@ impl Stages {
     /// it `atomos-dyndns`, whose secret the keyring gives it, or not --
     /// written in these formats.
     pub(crate) fn of(plan: &Plan, (vaulted, dyndns): (bool, bool), artefacts: &[Artefact]) -> Self {
-        let mut names = Vec::new();
-        let mut next = |name: String| {
-            names.push(name);
-            names.len() - 1
-        };
+        let mut listed = Listed::default();
+        let mut next = |name: &str, limit| listed.phase(name.to_owned(), limit);
         let sandbox = plan
             .installs()
-            .then(|| next("Check build sandbox".to_owned()));
-        let fetch = next(format!("Fetch base image {}", crate::bootstrap::BASE_IMAGE));
+            .then(|| next("Check build sandbox", limits::SANDBOX));
+        let fetch = next(
+            &format!("Fetch base image {}", crate::bootstrap::BASE_IMAGE),
+            limits::FETCH,
+        );
         let images = (!plan.pulls().is_empty())
-            .then(|| next("Ask what each container image names".to_owned()));
-        let release = next("Verify signed Debian archive release".to_owned());
-        let indexes = next("Read package indexes".to_owned());
-        let rescue = next("Fetch rescue shell (busybox-static)".to_owned());
-        let steps = names.len();
-        names.extend(
-            plan.steps
-                .iter()
-                .map(|planned| planned.step.summary.clone()),
-        );
-        let mut next = |name: String| {
-            names.push(name);
-            names.len() - 1
-        };
-        let kernel = next("Extract kernel for boot image".to_owned());
+            .then(|| next("Ask what each container image names", limits::IMAGES));
+        let release = next("Verify signed Debian archive release", limits::RELEASE);
+        let indexes = next("Read package indexes", limits::INDEXES);
+        let rescue = next("Fetch rescue shell (busybox-static)", limits::RESCUE);
+        let steps = listed.names.len();
+        for planned in &plan.steps {
+            let step = &planned.step;
+            let from = step
+                .declared
+                .as_ref()
+                .map_or_default(|declared| format!(", from {declared}"));
+            listed.add(
+                step.summary.clone(),
+                format!("step {:?} (module {}{from})", step.summary, planned.module),
+                step.limit,
+            );
+        }
+        let mut next = |name: &str, limit| listed.phase(name.to_owned(), limit);
+        let kernel = next("Extract kernel for boot image", limits::KERNEL);
         let vault = vaulted.then(|| {
-            next(if dyndns {
-                "Install the vault, the keyring that opens it and atomos-dyndns".to_owned()
-            } else {
-                "Install the vault and the keyring that opens it".to_owned()
-            })
+            next(
+                if dyndns {
+                    "Install the vault, the keyring that opens it and atomos-dyndns"
+                } else {
+                    "Install the vault and the keyring that opens it"
+                },
+                limits::VAULT,
+            )
         });
-        let audit = next("Audit root filesystem for shipping".to_owned());
-        let inventory = next("Record installed packages".to_owned());
-        let pack = next("Compress root filesystem (squashfs, zstd)".to_owned());
-        let boot = next("Assemble initramfs and unified kernel image".to_owned());
-        let outputs = names.len();
-        names.extend(
-            artefacts
-                .iter()
-                .filter(|artefact| **artefact != Artefact::LiveInstaller)
-                .map(|artefact| format!("Write {}", artefact.described())),
-        );
+        let audit = next("Audit root filesystem for shipping", limits::AUDIT);
+        let inventory = next("Record installed packages", limits::INVENTORY);
+        let pack = next("Compress root filesystem (squashfs, zstd)", limits::PACK);
+        let boot = next("Assemble initramfs and unified kernel image", limits::BOOT);
+        let outputs = listed.names.len();
+        for artefact in artefacts
+            .iter()
+            .filter(|artefact| **artefact != Artefact::LiveInstaller)
+        {
+            listed.phase(format!("Write {}", artefact.described()), limits::OUTPUT);
+        }
+        let Listed { names, bounds } = listed;
         Self {
             names,
+            bounds,
             at: At {
                 sandbox,
                 fetch,
@@ -158,6 +215,28 @@ impl Stages {
     }
 }
 
+/// The stages, as [`Stages::of`] lists them.
+#[derive(Default)]
+struct Listed {
+    names: Vec<String>,
+    bounds: Vec<Bound>,
+}
+
+impl Listed {
+    /// One more stage, which a report calls `what`: its place.
+    fn add(&mut self, name: String, what: String, limit: Limit) -> usize {
+        self.bounds.push(Bound { what, limit });
+        self.names.push(name);
+        self.names.len() - 1
+    }
+
+    /// One more of the build's own phases.
+    fn phase(&mut self, name: String, limit: Limit) -> usize {
+        let what = format!("stage {name:?}");
+        self.add(name, what, limit)
+    }
+}
+
 /// A part of a build's progress whose stages are counted from `first`: the
 /// steps of the plan are its own count to the run, and a place among the
 /// stages to whoever watches.
@@ -173,6 +252,10 @@ impl Progress for Shifted<'_> {
 
     fn ended(&self, stage: usize, how: Ended) {
         self.to.ended(self.first + stage, how);
+    }
+
+    fn allows(&self, stage: usize, more: std::time::Duration) {
+        self.to.allows(self.first + stage, more);
     }
 }
 

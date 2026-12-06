@@ -435,9 +435,14 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         builds: &atomos_modulekit::builds::NoBuilds,
     };
 
-    let Err(error) = atomos_modules::packages::Packages
-        .run(&Step::new("packages", "install things"), &mut build)
-    else {
+    let Err(error) = atomos_modules::packages::Packages.run(
+        &Step::new(
+            "packages",
+            "install things",
+            atomos_modulekit::Limit::minutes(1),
+        ),
+        &mut build,
+    ) else {
         panic!("a step with no packages should be refused");
     };
     assert!(error.to_string().contains("no packages"), "{error}");
@@ -460,9 +465,14 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         builds: &atomos_modulekit::builds::NoBuilds,
     };
 
-    let Err(error) =
-        atomos_modules::apt::Apt.run(&Step::new("apt", "install something"), &mut build)
-    else {
+    let Err(error) = atomos_modules::apt::Apt.run(
+        &Step::new(
+            "apt",
+            "install something",
+            atomos_modulekit::Limit::minutes(1),
+        ),
+        &mut build,
+    ) else {
         panic!("a step for a module with no steps should be refused");
     };
     assert!(error.to_string().contains("contributes none"), "{error}");

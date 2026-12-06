@@ -269,9 +269,14 @@ fn a_step_with_nothing_to_mount_is_refused_rather_than_guessed_at() {
         images: &atomos_modulekit::images::NoImages,
         builds: &atomos_modulekit::builds::NoBuilds,
     };
-    let Err(error) =
-        atomos_modules::storage::Storage.run(&Step::new("storage", "mount nothing"), &mut build)
-    else {
+    let Err(error) = atomos_modules::storage::Storage.run(
+        &Step::new(
+            "storage",
+            "mount nothing",
+            atomos_modulekit::Limit::minutes(1),
+        ),
+        &mut build,
+    ) else {
         panic!("a step with nothing to mount should be refused");
     };
     assert!(error.to_string().contains("nothing to mount"), "{error}");

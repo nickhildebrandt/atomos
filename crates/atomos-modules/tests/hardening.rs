@@ -340,7 +340,11 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
     let mut image = base::image();
     let Err(error) = atomos_modules::hardening::Hardening.run(
-        &Step::new("hardening", "harden the kernel"),
+        &Step::new(
+            "hardening",
+            "harden the kernel",
+            atomos_modulekit::Limit::minutes(1),
+        ),
         &mut Build {
             image: &mut image,
             sources: &base::nothing_to_read(),
@@ -363,7 +367,12 @@ fn a_tree_that_refuses_the_write_says_which_file() {
     blocked.link("/etc", "usr/etc").expect("a link");
 
     let Err(error) = atomos_modules::hardening::Hardening.run(
-        &Step::new("hardening", "harden the kernel").with("forwards", "false"),
+        &Step::new(
+            "hardening",
+            "harden the kernel",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("forwards", "false"),
         &mut Build {
             image: &mut blocked,
             sources: &base::nothing_to_read(),

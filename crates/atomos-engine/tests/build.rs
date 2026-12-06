@@ -46,10 +46,14 @@ impl Module for Sentinel {
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
-            Step::new("sentinel", format!("mark the image {}", config.name.value))
-                .reads_nothing()
-                .writes(atomos_modulekit::Place::path("/etc/atomos-built-by"))
-                .with("name", &config.name.value),
+            Step::new(
+                "sentinel",
+                format!("mark the image {}", config.name.value),
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(atomos_modulekit::Place::path("/etc/atomos-built-by"))
+            .with("name", &config.name.value),
         ])
     }
 

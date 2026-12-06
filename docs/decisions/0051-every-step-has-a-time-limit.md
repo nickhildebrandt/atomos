@@ -1,0 +1,80 @@
+# 0051 -- Every step of a build has a time limit, its own
+
+**Date:** 2026-12-06 · **Status:** accepted 2026-12-06 (Q-303); being built
+(M15.9) · **Paragraphs:** §6, §11, §14 ("The build sandbox") · round 16
+
+## Context
+
+A build has no time limit anywhere. A maintainer script that waits for
+input that never comes, a fetch that stalls, or a program that loops holds
+the build until somebody notices, and the build service that publishes
+updates runs unattended. The owner decided (Q-303):
+
+- every step of the whole build has a timeout: the build's own phases, each
+  module's steps, plugins and theirs;
+- each step declares its limit itself. There is no global default to fall
+  back on, and a step without a limit is an error at check and at build;
+- the limit is neither too tight nor too loose. No step should take hours,
+  and a limit in hours is justified where it is set;
+- the abort names the step, the module or plugin, the package and the
+  script that ran last.
+
+## Decision
+
+**A limit is part of what a step is.** `atomos_modulekit::Step::new` takes
+one, so a module cannot make a step without it, and the compiler is the
+check for the modules built in. A plugin's manifest (decision 0049) names
+one for each step it declares; a manifest without is refused when the
+project is checked, before anything runs. The build's own phases -- fetch,
+verify, read the indexes, audit, pack, assemble, write each output -- carry
+theirs in the one list that names them (`progress::Stages`).
+
+**A limit is a type, not a number.** `Limit::seconds(n)` takes less than an
+hour, and a constant that says more does not compile. `Limit::long(duration,
+why)` is the only way to an hour or more, and `why` is kept: `atomos check`
+lists every long limit with its reason, so each is justified where it is set
+and visible where it is read.
+
+**Work that grows with what it is asked to do says by how much.** A step
+that installs packages adds, to the limit its module declares, an allowance
+for each package from the archive's signed index: its installed size at a
+measured rate. The limit is still the step's own, worked out from its
+inputs, not a default.
+
+**How limits are sized:** five times the slowest of three measured runs on
+the reference machine, rounded up, never under 30 seconds -- a slower build
+machine, a cold cache and a loaded host fit inside; a hang does not. The
+measurements are kept in `docs/measurements/`.
+
+**How a limit is enforced:** one watchdog thread for the build knows the
+running step and its deadline.
+- When a sandbox run is in progress, the watchdog finds the program running
+  as the deadline passes, from the processes in the sandbox -- `dpkg`'s
+  maintainer script names the package and the script
+  (`/var/lib/dpkg/info/<package>.postinst`) -- then ends every program of
+  the run by killing the namespace's first process. The sandbox clears its
+  tree as after any failed run.
+- Work in the build's own process cannot be interrupted safely. There the
+  watchdog ends the build with the same report and a failing exit status.
+  What it left is cleared by the next build, as after a killed one.
+- The report reads, for example: `step "Install Linux kernel and microcode"
+  (module kernel, from `kernel` at line 12) exceeded its limit of 2 min:
+  package linux-image-6.12.118+deb13-amd64, script postinst
+  (/var/lib/dpkg/info/linux-image-6.12.118+deb13-amd64.postinst) was
+  running`.
+
+## Consequences
+
+- Every `Step::new` call names a limit: 44 in the modules, and the tests.
+- No module needs a test of its own that its steps carry a limit below an
+  hour, or a long one with its reason: `Limit`'s constructors are `const`,
+  and a constant that breaks the rule does not compile. A sandbox test holds
+  that a program past its step's limit is ended and reported by name.
+- The watchdog is `atomos_engine::watchdog`: it watches what the build says
+  to its `Progress`, so every stage the route shows is held to its limit
+  and none is held twice. The sandbox hands it the helper of each run in
+  progress, under a lock and before the helper is reaped, so that an id it
+  kills by is never another process's.
+- The command line ends a build stuck in its own process with the report,
+  as an error, and exit status 1.
+- The plugin interface (decision 0049) gains the field before it is built.

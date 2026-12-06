@@ -273,15 +273,22 @@ impl Module for Ssh {
         // a step of its own the plan can put last, so that letting somebody
         // else in does not install the server again (Q-106).
         Ok(vec![
-            apt::installing(Step::new(ID, "Install OpenSSH server"), [PACKAGE])
-                .with("host_key", host_key(config))
-                .declared("ssh.users", Some(at(&ssh.users))),
-            Step::new(ID, format!("Allow SSH login: {}", allowed.join(", ")))
-                .reads_nothing()
-                .writes(Place::path(CONFIGURATION))
-                .with("users", allowed.join(&SEPARATOR.to_string()))
-                .with("host_key", host_key(config))
-                .declared("ssh.users", Some(at(&ssh.users))),
+            apt::installing(
+                Step::new(ID, "Install OpenSSH server", crate::limits::INSTALLS),
+                [PACKAGE],
+            )
+            .with("host_key", host_key(config))
+            .declared("ssh.users", Some(at(&ssh.users))),
+            Step::new(
+                ID,
+                format!("Allow SSH login: {}", allowed.join(", ")),
+                crate::limits::WRITES,
+            )
+            .reads_nothing()
+            .writes(Place::path(CONFIGURATION))
+            .with("users", allowed.join(&SEPARATOR.to_string()))
+            .with("host_key", host_key(config))
+            .declared("ssh.users", Some(at(&ssh.users))),
         ])
     }
 

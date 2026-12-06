@@ -412,6 +412,7 @@ pub(crate) fn build(
         running: Mutex::new(Vec::new()),
     };
     let mut placing = placing::Placing::default();
+    let ends = leg.ending(output, &display);
     let built = atomos_engine::build::build(
         (config, &registry, &sources),
         &sandbox,
@@ -423,6 +424,7 @@ pub(crate) fn build(
             variables: &read.variables.how,
             progress: &leg,
             signer: signer.as_ref(),
+            ends: Some(&ends),
         },
         &mut placing::Opening {
             named: &named,
@@ -458,18 +460,12 @@ pub(crate) fn build(
         })?,
         None => Vec::new(),
     };
-    // The record and the bill of materials made from it, written whole before
-    // the images take their places and put beside them with them, so that
-    // nothing said afterwards -- into a closed pipe, onto a full disk -- can
-    // leave a new image beside the last one's record (§13, Q-084).
-    route.run(recording, || {
-        placing.write(&named.record(), built.manifest.json().as_bytes())?;
-        placing.write(
-            &named.sbom(),
-            atomos_engine::sbom::cyclonedx(&built.manifest).as_bytes(),
-        )
-    })?;
-    route.run(placing_step, || placing.place())?;
+    placed_with_record(
+        &route,
+        (recording, placing_step),
+        placing,
+        (&named, &built.manifest),
+    )?;
     if afterwards == Afterwards::Told {
         told(
             output,
@@ -556,6 +552,26 @@ struct Done<'a> {
 
 /// Say what a build made: the summary and the material it kept. Its warnings
 /// are the command's to say, at the end of everything.
+/// The record and the bill of materials made from it, written whole before
+/// the images take their places and put beside them with them, so that
+/// nothing said afterwards -- into a closed pipe, onto a full disk -- can
+/// leave a new image beside the last one's record (§13, Q-084).
+fn placed_with_record(
+    route: &Route,
+    (recording, placing_step): (usize, usize),
+    mut placing: placing::Placing,
+    (named, manifest): (&placing::Named, &atomos_engine::manifest::Manifest),
+) -> Result<()> {
+    route.run(recording, || {
+        placing.write(&named.record(), manifest.json().as_bytes())?;
+        placing.write(
+            &named.sbom(),
+            atomos_engine::sbom::cyclonedx(manifest).as_bytes(),
+        )
+    })?;
+    route.run(placing_step, || placing.place())
+}
+
 fn told(output: &Output, done: &Done<'_>, route: &Route) {
     let Done {
         path,
@@ -591,6 +607,21 @@ struct Leg<'a> {
 }
 
 impl Leg<'_> {
+    /// What ends the build when a stage is stuck in this process past its
+    /// limit, which cannot be interrupted: said as a build that failed says
+    /// it, and the command exits (decision 0051).
+    fn ending<'b>(
+        &'b self,
+        output: &'b Output,
+        display: &'b str,
+    ) -> impl Fn(&atomos_engine::watchdog::Overran) + Sync + 'b {
+        move |overran| {
+            self.failed();
+            output.error(&format!("{display}: building the image: {overran}"));
+            std::process::exit(1);
+        }
+    }
+
     fn running(&self) -> std::sync::MutexGuard<'_, Vec<usize>> {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
     }

@@ -180,14 +180,18 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
     let shipped = Shipped::new("owner-image");
     shipped.file("thing", b"x\n", 0o644);
 
-    let step = Step::new("files", "copy thing to /var/lib/thing")
-        .with("from", "thing")
-        .with("to", "/var/lib/thing")
-        .with("owner", "_apt")
-        .with("group", "nogroup")
-        .with("mode", "from the source")
-        .with("recursive", "false")
-        .reading(Need::file("thing"));
+    let step = Step::new(
+        "files",
+        "copy thing to /var/lib/thing",
+        atomos_modulekit::Limit::minutes(1),
+    )
+    .with("from", "thing")
+    .with("to", "/var/lib/thing")
+    .with("owner", "_apt")
+    .with("group", "nogroup")
+    .with("mode", "from the source")
+    .with("recursive", "false")
+    .reading(Need::file("thing"));
 
     let mut image = base::image();
     atomos_modules::files::Files
@@ -411,14 +415,18 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     let shipped = Shipped::new("owner-missing");
     shipped.file("thing", b"x\n", 0o644);
 
-    let step = Step::new("files", "copy thing to /srv/thing")
-        .with("from", "thing")
-        .with("to", "/srv/thing")
-        .with("owner", "nobody-here")
-        .with("group", "root")
-        .with("mode", "from the source")
-        .with("recursive", "false")
-        .reading(Need::file("thing"));
+    let step = Step::new(
+        "files",
+        "copy thing to /srv/thing",
+        atomos_modulekit::Limit::minutes(1),
+    )
+    .with("from", "thing")
+    .with("to", "/srv/thing")
+    .with("owner", "nobody-here")
+    .with("group", "root")
+    .with("mode", "from the source")
+    .with("recursive", "false")
+    .reading(Need::file("thing"));
 
     let mut image = base::image();
     let Err(error) = atomos_modules::files::Files.run(
@@ -444,14 +452,18 @@ fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
 
     let shipped = Shipped::new("owner-packaged");
     shipped.file("thing", b"x\n", 0o644);
-    let step = Step::new("files", "copy thing to /srv/thing")
-        .with("from", "thing")
-        .with("to", "/srv/thing")
-        .with("owner", "postgres")
-        .with("group", "root")
-        .with("mode", "from the source")
-        .with("recursive", "false")
-        .reading(Need::file("thing"));
+    let step = Step::new(
+        "files",
+        "copy thing to /srv/thing",
+        atomos_modulekit::Limit::minutes(1),
+    )
+    .with("from", "thing")
+    .with("to", "/srv/thing")
+    .with("owner", "postgres")
+    .with("group", "root")
+    .with("mode", "from the source")
+    .with("recursive", "false")
+    .reading(Need::file("thing"));
 
     let mut image = base::image();
     let Err(error) = atomos_modules::files::Files.run(
@@ -526,14 +538,18 @@ fn a_copy_onto_a_file_a_module_writes_stops_the_build() {
 /// A copy step over `to`, the way the planner makes one, saying or not saying
 /// that it replaces what atomos writes there.
 fn a_copy_over(to: &str, replaces: bool) -> atomos_modulekit::Step {
-    let step = atomos_modulekit::Step::new("files", format!("copy thing to {to}"))
-        .with("from", "thing")
-        .with("to", to)
-        .with("owner", "root")
-        .with("group", "root")
-        .with("mode", "from the source")
-        .with("recursive", "false")
-        .reading(atomos_modulekit::Need::file("thing"));
+    let step = atomos_modulekit::Step::new(
+        "files",
+        format!("copy thing to {to}"),
+        atomos_modulekit::Limit::minutes(1),
+    )
+    .with("from", "thing")
+    .with("to", to)
+    .with("owner", "root")
+    .with("group", "root")
+    .with("mode", "from the source")
+    .with("recursive", "false")
+    .reading(atomos_modulekit::Need::file("thing"));
     if replaces {
         step.with("replaces atomos", "true").taking_over(to)
     } else {

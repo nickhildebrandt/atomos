@@ -91,7 +91,7 @@ impl Module for Journal {
         };
         // Not conditional: every machine logs, and this is where to.
         Ok(vec![
-            Step::new(ID, summary)
+            Step::new(ID, summary, crate::limits::WRITES)
                 .reads_nothing()
                 .writes(Place::path(NOT_TO_SYSLOG))
                 .writes(Place::path(CONFIGURATION))

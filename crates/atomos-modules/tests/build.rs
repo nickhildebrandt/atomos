@@ -285,7 +285,11 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     let mut workspace = Workspace::new();
     let module = atomos_modules::systemfile::SystemFileModule;
     let Err(error) = module.run(
-        &Step::new("system-file", "write something"),
+        &Step::new(
+            "system-file",
+            "write something",
+            atomos_modulekit::Limit::minutes(1),
+        ),
         &mut Build {
             image: workspace.rootfs(),
             sources: &base::nothing_to_read(),
@@ -344,7 +348,11 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     let mut workspace = Workspace::new();
     let module = atomos_modules::hostname::Hostname;
     let Err(error) = module.run(
-        &Step::new("hostname", "call the machine something"),
+        &Step::new(
+            "hostname",
+            "call the machine something",
+            atomos_modulekit::Limit::minutes(1),
+        ),
         &mut Build {
             image: workspace.rootfs(),
             sources: &base::nothing_to_read(),
@@ -627,7 +635,7 @@ fn a_service_step_without_what_it_needs_is_refused() {
 
     let mut workspace = Workspace::new();
     for missing in ["name", "command", "description"] {
-        let mut step = Step::new("apps", "run something")
+        let mut step = Step::new("apps", "run something", atomos_modulekit::Limit::minutes(1))
             .with("name", "thing")
             .with("command", "/usr/bin/thing")
             .with("description", "A thing");
@@ -766,10 +774,14 @@ fn a_user_step_without_what_it_needs_is_refused() {
         ("id", Some("person")),
         ("keys", None),
     ] {
-        let mut step = Step::new("users", "create the account ada")
-            .with("name", "ada")
-            .with("shell", "/bin/bash")
-            .with("id", "36398");
+        let mut step = Step::new(
+            "users",
+            "create the account ada",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("name", "ada")
+        .with("shell", "/bin/bash")
+        .with("id", "36398");
         if let Some(kind) = kind {
             step = step.with("kind", kind);
         }

@@ -67,7 +67,11 @@ impl Module for Packages {
 
         Ok(vec![
             apt::installing(
-                Step::new(ID, format!("Install packages: {}", names.join(", "))),
+                Step::new(
+                    ID,
+                    format!("Install packages: {}", names.join(", ")),
+                    crate::limits::INSTALLS,
+                ),
                 names.iter().copied(),
             )
             .with("packages", names.join(&SEPARATOR.to_string()))

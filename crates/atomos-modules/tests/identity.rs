@@ -146,9 +146,13 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
     let mut image = base::image();
     atomos_modules::identity::Identity
         .run(
-            &Step::new("identity", "say what this is")
-                .with("name", "gw")
-                .with("target", "installation"),
+            &Step::new(
+                "identity",
+                "say what this is",
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .with("name", "gw")
+            .with("target", "installation"),
             &mut Build {
                 image: &mut image,
                 sources: &base::nothing_to_read(),
@@ -304,7 +308,11 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
     let mut image = base::image();
     let Err(error) = atomos_modules::identity::Identity.run(
-        &Step::new("identity", "say what this is"),
+        &Step::new(
+            "identity",
+            "say what this is",
+            atomos_modulekit::Limit::minutes(1),
+        ),
         &mut Build {
             image: &mut image,
             sources: &base::nothing_to_read(),

@@ -39,6 +39,7 @@ pub mod store;
 pub mod upstream;
 pub mod variables;
 pub mod version;
+pub mod watchdog;
 pub mod world;
 pub mod zip;
 

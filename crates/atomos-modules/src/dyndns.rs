@@ -102,6 +102,7 @@ impl Module for Dyndns {
                 domain.value,
                 protocol.as_str()
             ),
+            crate::limits::WRITES,
         )
         .reads(Place::path(format!("{}/{UNIT}", systemd::PACKAGED)))
         .writes(Place::path(SETTINGS))
@@ -150,6 +151,7 @@ impl Module for Dyndns {
                     } else {
                         "Install the OpenSSL atomos-dyndns links"
                     },
+                    crate::limits::INSTALLS,
                 ),
                 packages.iter().copied(),
             )

@@ -105,6 +105,7 @@ impl Module for WireGuard {
                 Step::new(
                     ID,
                     format!("Configure WireGuard: {}", accesses(config).join(", ")),
+                    crate::limits::INSTALLS,
                 ),
                 packages.clone(),
             )

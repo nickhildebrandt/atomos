@@ -254,6 +254,10 @@ pub struct Sandbox {
     /// Which image the tree on disk is, and as of when -- or nothing, and it
     /// is written whole at the next run.
     kept: std::sync::Mutex<Option<Mark>>,
+    /// The helper of each run in progress, this sandbox's and its siblings',
+    /// until it has ended -- taken out before it is reaped: what a step past
+    /// its limit ends (decision 0051).
+    running: std::sync::Arc<std::sync::Mutex<std::collections::BTreeSet<u32>>>,
 }
 
 /// The argument the shipped binary answers to.
@@ -331,12 +335,21 @@ impl Sandbox {
             packages: None,
             held,
             kept: std::sync::Mutex::new(None),
+            running: std::sync::Arc::default(),
         };
         let cleared = sandbox.clear_what_is_left(&beside);
         // Released before a sandbox that failed is dropped: dropping one takes
         // this same lock.
         drop(door);
         cleared.map(|()| sandbox)
+    }
+
+    /// The helpers of the runs in progress, for a run to add its own to or
+    /// take it from.
+    fn running_now(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeSet<u32>> {
+        self.running
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Take away every directory beside this one that no build holds.
@@ -482,6 +495,8 @@ impl Sandbox {
                 why: format!("{} could not be started: {error}", self.helper.display()),
             })?;
         let listening = Said::listen(&mut child);
+        let helper = child.id();
+        self.running_now().insert(helper);
 
         let mapped = map_the_ids(&self.work, &mut child);
         // Whatever happened, the inside is waiting for a byte: a sandbox that
@@ -490,6 +505,16 @@ impl Sandbox {
             .stdin
             .as_mut()
             .map(|pipe| pipe.write_all(if mapped.is_ok() { b"g" } else { b"n" }));
+        // Ended, and not yet reaped: forgotten first, so that an id the set
+        // holds is never one the kernel has given to another process.
+        let ended = rustix::process::Pid::from_child(&child);
+        while rustix::process::waitid(
+            rustix::process::WaitId::Pid(ended),
+            rustix::process::WaitIdOptions::EXITED | rustix::process::WaitIdOptions::NOWAIT,
+        )
+        .is_err_and(|error| error == rustix::io::Errno::INTR)
+        {}
+        self.running_now().remove(&helper);
         let status = child.wait().map_err(at)?;
         let heard = listening.heard();
         // What the programs' process answered about owners, for a person
@@ -2053,7 +2078,11 @@ impl atomos_modulekit::Sandbox for Sandbox {
     ) -> Result<Box<dyn atomos_modulekit::Sandbox + Send>, atomos_modulekit::sandbox::Refusal> {
         let beside = self.work.parent().unwrap_or(&self.work).to_path_buf();
         Self::with_helper(beside, self.helper.clone(), self.sentinel.clone())
-            .map(|sandbox| Box::new(sandbox) as Box<dyn atomos_modulekit::Sandbox + Send>)
+            .map(|mut sandbox| {
+                // One step's: what ends it ends the sibling's runs as well.
+                sandbox.running = std::sync::Arc::clone(&self.running);
+                Box::new(sandbox) as Box<dyn atomos_modulekit::Sandbox + Send>
+            })
             .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error)))
     }
 
@@ -2089,6 +2118,11 @@ impl atomos_modulekit::Sandbox for Sandbox {
     /// one run to the next.
     fn kept_packages(&self) -> Option<std::path::PathBuf> {
         Some(self.packages())
+    }
+
+    fn running(&self, with: &mut dyn FnMut(&[u32])) {
+        let running = self.running_now();
+        with(&running.iter().copied().collect::<Vec<_>>());
     }
 
     fn ask(

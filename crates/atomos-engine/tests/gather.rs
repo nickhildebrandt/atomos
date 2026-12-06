@@ -31,7 +31,12 @@ impl Module for Reads {
     }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
-            Step::new("reads", "place what the configuration shipped").reading(self.0.clone()),
+            Step::new(
+                "reads",
+                "place what the configuration shipped",
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .reading(self.0.clone()),
         ])
     }
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
@@ -290,7 +295,12 @@ impl Module for AlsoReads {
     }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
-            Step::new("also-reads", "place it again, differently").reading(self.0.clone()),
+            Step::new(
+                "also-reads",
+                "place it again, differently",
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .reading(self.0.clone()),
         ])
     }
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {

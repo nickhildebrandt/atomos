@@ -474,7 +474,11 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
 
     let mut rootfs = Rootfs::new();
     let Err(error) = systemd::SystemdUnit.run(
-        &Step::new("systemd-unit", "write a unit"),
+        &Step::new(
+            "systemd-unit",
+            "write a unit",
+            atomos_modulekit::Limit::minutes(1),
+        ),
         &mut Build {
             image: &mut rootfs,
             sources: &Sources::new("/nonexistent"),

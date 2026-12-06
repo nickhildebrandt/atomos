@@ -34,9 +34,13 @@ impl Module for Users {
             .users
             .iter()
             .map(|user| {
-                let step = Step::new("users", format!("create {}", user.name.value))
-                    .with("name", &user.name.value)
-                    .with("shell", user.shell_or_default());
+                let step = Step::new(
+                    "users",
+                    format!("create {}", user.name.value),
+                    atomos_modulekit::Limit::minutes(1),
+                )
+                .with("name", &user.name.value)
+                .with("shell", user.shell_or_default());
                 // The machine's host key, where the build made one first.
                 match generated.public("host") {
                     Some(key) => step.with("host", key),
@@ -71,7 +75,12 @@ impl Module for Always {
     }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
-            Step::new("always", "do the one thing").with("id", self.id),
+            Step::new(
+                "always",
+                "do the one thing",
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .with("id", self.id),
         ])
     }
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
@@ -97,9 +106,13 @@ impl Module for Reads {
     }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
-            Step::new("reads", "place what the configuration shipped")
-                .reading(Need::file(self.order[0]))
-                .reading(Need::file(self.order[1])),
+            Step::new(
+                "reads",
+                "place what the configuration shipped",
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .reading(Need::file(self.order[0]))
+            .reading(Need::file(self.order[1])),
         ])
     }
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
@@ -365,8 +378,18 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
         }
         fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
             Ok(vec![
-                Step::new("twice", "the one thing").with("to", "/etc/motd"),
-                Step::new("twice", "the one thing again").with("to", "/etc/motd"),
+                Step::new(
+                    "twice",
+                    "the one thing",
+                    atomos_modulekit::Limit::minutes(1),
+                )
+                .with("to", "/etc/motd"),
+                Step::new(
+                    "twice",
+                    "the one thing again",
+                    atomos_modulekit::Limit::minutes(1),
+                )
+                .with("to", "/etc/motd"),
             ])
         }
         fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
@@ -462,7 +485,12 @@ fn the_same_inputs_from_two_modules_are_two_keys() {
     // handed the same words do different work, and one's layer served for the
     // other is a wrong image.
     let key = |module: &'static str| {
-        let step = Step::new(module, "do the one thing").with("name", "gw");
+        let step = Step::new(
+            module,
+            "do the one thing",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("name", "gw");
         atomos_engine::keys::derive(Key::root(), 1, &step, &[])
     };
     assert_ne!(key("hostname"), key("identity"));
@@ -497,7 +525,12 @@ impl Module for Touching {
         self.after
     }
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
-        let step = Step::new(self.id, format!("touch for {}", self.id)).reads_nothing();
+        let step = Step::new(
+            self.id,
+            format!("touch for {}", self.id),
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .reads_nothing();
         let step = self.reads.iter().fold(step, |step, path| {
             step.reads(atomos_modulekit::Place::path(path))
         });

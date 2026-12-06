@@ -55,7 +55,11 @@ impl Module for Keyring {
         };
         Ok(vec![
             apt::installing(
-                Step::new(ID, "Install the libraries atomos-keyring links"),
+                Step::new(
+                    ID,
+                    "Install the libraries atomos-keyring links",
+                    crate::limits::INSTALLS,
+                ),
                 LINKS.iter().copied(),
             )
             .declared("vault", at(vault))

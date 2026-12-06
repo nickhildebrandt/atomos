@@ -258,6 +258,7 @@ impl Module for Kiosk {
             Step::new(
                 ID,
                 format!("Configure kiosk session: {summary} as {account}"),
+                crate::limits::INSTALLS,
             ),
             packages.iter().copied(),
         )

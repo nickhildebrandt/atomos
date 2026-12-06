@@ -523,7 +523,12 @@ impl atomos_modulekit::Module for Says {
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<atomos_modulekit::Step>, atomos_modulekit::module::Error> {
         Ok(vec![
-            atomos_modulekit::Step::new("says", "say what this is").with(
+            atomos_modulekit::Step::new(
+                "says",
+                "say what this is",
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .with(
                 "description",
                 config
                     .description

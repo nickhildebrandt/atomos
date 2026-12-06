@@ -1,0 +1,644 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Every stage of a build within its limit (decision 0051, Q-303).
+//!
+//! Each stage -- a step of the plan, or one of the build's own phases --
+//! carries a [`Limit`] of its own ([`crate::progress::Stages`]). While a
+//! build runs, one thread watches the stages that have begun and not ended.
+//! When one is past its limit, the thread finds what was running -- a
+//! package's maintainer script names the package and the script -- and ends
+//! the sandbox's programs by killing the first process of each namespace
+//! they run in, which takes every process in it along. The run fails, the
+//! sandbox clears its tree as after any failed run, and the build answers
+//! [`Overran`] instead of the failure the kill caused.
+//!
+//! Work in the build's own process cannot be interrupted safely: a thread is
+//! not a process. When nothing of the stage runs in the sandbox, or the
+//! stage has not ended a while after its programs were, the build is ended
+//! by whoever started it ([`Ends`]): the command line says why and exits.
+
+use std::collections::BTreeMap;
+use std::sync::{Condvar, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use atomos_modulekit::{Limit, Sandbox};
+
+use crate::progress::{Ended, Progress};
+
+/// What a step that installs packages may take besides its own limit, for
+/// what they weigh: what it fetches at a mebibyte a second, and what it
+/// unpacks at a fifth of the rate measured -- a desktop's 602 packages,
+/// 1,096 MiB, planned, unpacked and configured in 130 seconds besides their
+/// fetching, 119 milliseconds a mebibyte (measurement 0082).
+#[must_use]
+pub fn allowance(weight: crate::index::Weight) -> Duration {
+    const FETCHED_PER_SECOND: u64 = 1 << 20;
+    const UNPACKED_MILLISECONDS_PER_MEBIBYTE: u64 = 600;
+    Duration::from_secs(weight.fetched.div_ceil(FETCHED_PER_SECOND))
+        + Duration::from_millis(
+            weight
+                .installed
+                .saturating_mul(UNPACKED_MILLISECONDS_PER_MEBIBYTE)
+                .div_ceil(1024),
+        )
+}
+
+/// How long a stage whose programs were ended has to end itself, before it
+/// counts as stuck in the build's own process: the sandbox reading back
+/// what the programs left, and clearing its tree, takes seconds.
+const GRACE: Duration = Duration::from_secs(30);
+
+/// Where a package's maintainer scripts are, inside the image.
+const SCRIPTS: &str = "/var/lib/dpkg/info/";
+
+/// The scripts dpkg runs for a package (deb-maintscripts(5)), and debconf's.
+const SCRIPT_KINDS: [&str; 6] = [
+    "preinst", "postinst", "prerm", "postrm", "config", "triggers",
+];
+
+/// The longest a program's command line is quoted in a report.
+const QUOTED: usize = 200;
+
+/// One stage's limit, and how a report names the stage.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bound {
+    /// The stage, as a report names it: `step "Install OpenSSH server"
+    /// (module ssh, from `ssh` at line 4, column 1)`.
+    pub what: String,
+    /// How long it may take.
+    pub limit: Limit,
+}
+
+/// What ends a build whose own process is stuck past a stage's limit.
+pub type Ends<'a> = dyn Fn(&Overran) + Sync + 'a;
+
+/// A stage that went past its limit, and what was running when it did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Overran {
+    /// The stage, as [`Bound::what`] names it.
+    pub what: String,
+    /// Its limit.
+    pub limit: Limit,
+    /// What was running.
+    pub running: Running,
+}
+
+/// What was running when a stage went past its limit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Running {
+    /// A package's maintainer script, in the sandbox.
+    Script {
+        /// The package, with its architecture where dpkg names one:
+        /// `libc6:amd64`.
+        package: String,
+        /// Which script: `postinst`.
+        script: String,
+        /// Where it is in the image.
+        path: String,
+    },
+    /// Another program, in the sandbox.
+    Program {
+        /// Its command line, shortened past two hundred characters.
+        command: String,
+        /// Its id, as the build's process sees it.
+        process: u32,
+    },
+    /// Nothing in the sandbox: the build's own work.
+    Itself,
+}
+
+impl std::fmt::Display for Overran {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self {
+            what,
+            limit,
+            running,
+        } = self;
+        write!(formatter, "{what} exceeded its limit of {limit}")?;
+        if let Some(why) = limit.why() {
+            write!(formatter, " ({why})")?;
+        }
+        match running {
+            Running::Script {
+                package,
+                script,
+                path,
+            } => write!(
+                formatter,
+                ": package {package}, script {script} ({path}) was running, and was ended"
+            ),
+            Running::Program { command, process } => write!(
+                formatter,
+                ": `{command}` (process {process}) was running, and was ended"
+            ),
+            Running::Itself => write!(
+                formatter,
+                ": the build's own work was running, which cannot be interrupted, so the build \
+                 ends"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for Overran {}
+
+/// Do `work`, saying to `progress` as it goes, with every stage held to its
+/// bound -- and answer what it answered, and the first stage that went past
+/// its limit, if one did.
+///
+/// `work` is handed the [`Progress`] to say to: the one given, watched.
+/// `bounds` has a bound for every stage it says begins.
+pub fn within<T>(
+    bounds: &[Bound],
+    (progress, sandbox): (&dyn Progress, &dyn Sandbox),
+    ends: Option<&Ends<'_>>,
+    work: impl FnOnce(&dyn Progress) -> T,
+) -> (T, Option<Overran>) {
+    let watch = Watch {
+        bounds,
+        to: progress,
+        state: Mutex::new(State::default()),
+        changed: Condvar::new(),
+    };
+    let done = std::thread::scope(|scope| {
+        scope.spawn(|| watch.keep(sandbox, ends));
+        let done = work(&watch);
+        watch.state().done = true;
+        watch.changed.notify_all();
+        done
+    });
+    let overran = watch.state().overran.take();
+    (done, overran)
+}
+
+/// The stages under way, and the thread that holds them to their limits.
+struct Watch<'a> {
+    bounds: &'a [Bound],
+    to: &'a dyn Progress,
+    state: Mutex<State>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct State {
+    /// Each stage under way, by its place, and when it has to have ended.
+    deadlines: BTreeMap<usize, Instant>,
+    /// What a stage may take besides its bound's limit.
+    more: BTreeMap<usize, Duration>,
+    /// The first stage that did not, once it has been dealt with.
+    overran: Option<Overran>,
+    /// The work is over: nothing more to watch.
+    done: bool,
+}
+
+impl Progress for Watch<'_> {
+    fn began(&self, stage: usize) {
+        if let Some(limit) = self.limit(stage) {
+            let deadline = Instant::now() + limit.duration();
+            self.state().deadlines.insert(stage, deadline);
+            self.changed.notify_all();
+        }
+        self.to.began(stage);
+    }
+
+    fn allows(&self, stage: usize, more: Duration) {
+        *self.state().more.entry(stage).or_default() += more;
+        self.to.allows(stage, more);
+    }
+
+    fn ended(&self, stage: usize, how: Ended) {
+        self.state().deadlines.remove(&stage);
+        self.changed.notify_all();
+        self.to.ended(stage, how);
+    }
+}
+
+impl Watch<'_> {
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A stage's limit, with what it was allowed besides.
+    fn limit(&self, stage: usize) -> Option<Limit> {
+        let more = self.state().more.get(&stage).copied().unwrap_or_default();
+        self.bounds.get(stage).map(|bound| bound.limit.and(more))
+    }
+
+    /// Wait for the first deadline to pass, or for the work to be over --
+    /// once a stage has gone past its limit, nothing more is watched: the
+    /// build ends with it.
+    fn keep(&self, sandbox: &dyn Sandbox, ends: Option<&Ends<'_>>) {
+        let mut held = self.state();
+        let stage = loop {
+            if held.done {
+                return;
+            }
+            let now = Instant::now();
+            match held.deadlines.iter().min_by_key(|(_, when)| **when) {
+                Some((due, when)) if *when <= now => break *due,
+                Some((_, when)) => {
+                    let wait = *when - now;
+                    held = self
+                        .changed
+                        .wait_timeout(held, wait)
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0;
+                }
+                None => {
+                    held = self
+                        .changed
+                        .wait(held)
+                        .unwrap_or_else(PoisonError::into_inner);
+                }
+            }
+        };
+        drop(held);
+
+        let what = self.bounds[stage].what.clone();
+        let limit = self.limit(stage).unwrap_or(self.bounds[stage].limit);
+        let mut running = Running::Itself;
+        let mut ended = false;
+        sandbox.running(&mut |helpers| {
+            running = found(helpers);
+            ended = end(helpers);
+        });
+        let overran = Overran {
+            what,
+            limit,
+            running,
+        };
+        tracing::error!("{overran}");
+        self.state().overran = Some(overran.clone());
+
+        // Its programs were ended: the stage fails, the work answers, and the
+        // build says why. A stage that does not is stuck in this process.
+        if ended {
+            let until = Instant::now() + GRACE;
+            let mut held = self.state();
+            while !held.done && held.deadlines.contains_key(&stage) {
+                let Some(left) = until.checked_duration_since(Instant::now()) else {
+                    break;
+                };
+                held = self
+                    .changed
+                    .wait_timeout(held, left)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0;
+            }
+            if held.done || !held.deadlines.contains_key(&stage) {
+                return;
+            }
+        }
+        if let Some(ends) = ends {
+            ends(&overran);
+        }
+    }
+}
+
+/// What the processes under these helpers are running, as a report says it:
+/// a maintainer script if one is running, or the program started last.
+fn found(helpers: &[u32]) -> Running {
+    let mut seen: Vec<(u64, u32, Vec<String>)> = Vec::new();
+    let mut next: Vec<u32> = helpers.to_vec();
+    while let Some(process) = next.pop() {
+        let children = children_of(process);
+        next.extend(&children);
+        // The helpers are this program; what runs inside is below them.
+        if helpers.contains(&process) {
+            continue;
+        }
+        if let (Some(started), Some(arguments)) = (started_at(process), arguments_of(process)) {
+            seen.push((started, process, arguments));
+        }
+    }
+    // The newest first: a script dpkg runs is below dpkg, and started after it.
+    seen.sort_by(|one, other| other.0.cmp(&one.0).then(other.1.cmp(&one.1)));
+    if let Some(script) = seen
+        .iter()
+        .find_map(|(_, _, arguments)| arguments.iter().find_map(|argument| script(argument)))
+    {
+        return script;
+    }
+    seen.first()
+        .map_or(Running::Itself, |(_, process, arguments)| {
+            let mut command = arguments.join(" ");
+            if let Some((cut, _)) = command.char_indices().nth(QUOTED) {
+                command.truncate(cut);
+                command.push_str("...");
+            }
+            Running::Program {
+                command,
+                process: *process,
+            }
+        })
+}
+
+/// The maintainer script an argument names, if it names one.
+fn script(argument: &str) -> Option<Running> {
+    let name = argument.strip_prefix(SCRIPTS)?;
+    let (package, script) = name.rsplit_once('.')?;
+    (!package.is_empty() && !package.contains('/') && SCRIPT_KINDS.contains(&script)).then(|| {
+        Running::Script {
+            package: package.to_owned(),
+            script: script.to_owned(),
+            path: argument.to_owned(),
+        }
+    })
+}
+
+/// End every program under these helpers: the first process of each
+/// namespace -- the helper's child -- and the kernel ends the rest of the
+/// namespace with it. Whether a run was in progress, to end.
+fn end(helpers: &[u32]) -> bool {
+    for helper in helpers {
+        for first in children_of(*helper) {
+            let Some(process) = i32::try_from(first)
+                .ok()
+                .and_then(rustix::process::Pid::from_raw)
+            else {
+                continue;
+            };
+            // Held by a descriptor first, and then asked again whose child it
+            // is: an id read from /proc may be another process's by now, if
+            // this one ended and was reaped in between; the descriptor cannot
+            // be. Gone already is as good as ended.
+            let Ok(held) =
+                rustix::process::pidfd_open(process, rustix::process::PidfdFlags::empty())
+            else {
+                continue;
+            };
+            if parent_of(first) == Some(*helper) {
+                let _ = rustix::process::pidfd_send_signal(&held, rustix::process::Signal::KILL);
+            }
+        }
+    }
+    !helpers.is_empty()
+}
+
+/// A process's parent (`proc_pid_stat(5)`, field 4).
+fn parent_of(process: u32) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
+    let (_, after) = stat.rsplit_once(')')?;
+    after.split_ascii_whitespace().nth(1)?.parse().ok()
+}
+
+/// A process's children, through every one of its threads.
+fn children_of(process: u32) -> Vec<u32> {
+    let Ok(threads) = std::fs::read_dir(format!("/proc/{process}/task")) else {
+        return Vec::new();
+    };
+    threads
+        .filter_map(Result::ok)
+        .filter_map(|thread| std::fs::read_to_string(thread.path().join("children")).ok())
+        .flat_map(|children| {
+            children
+                .split_ascii_whitespace()
+                .filter_map(|child| child.parse().ok())
+                .collect::<Vec<u32>>()
+        })
+        .collect()
+}
+
+/// When a process started, in clock ticks since boot (`proc_pid_stat(5)`,
+/// field 22).
+fn started_at(process: u32) -> Option<u64> {
+    let stat = std::fs::read_to_string(format!("/proc/{process}/stat")).ok()?;
+    // The command name is between parentheses and may hold anything, a space
+    // or a parenthesis among it: the fields that count start after the last.
+    let (_, after) = stat.rsplit_once(')')?;
+    after.split_ascii_whitespace().nth(19)?.parse().ok()
+}
+
+/// A process's command line, one argument each.
+fn arguments_of(process: u32) -> Option<Vec<String>> {
+    let line = std::fs::read(format!("/proc/{process}/cmdline")).ok()?;
+    let arguments: Vec<String> = line
+        .split(|byte| *byte == 0)
+        .filter(|argument| !argument.is_empty())
+        .map(|argument| String::from_utf8_lossy(argument).into_owned())
+        .collect();
+    (!arguments.is_empty()).then_some(arguments)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::process::{Command, Stdio};
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    use atomos_modulekit::sandbox::Refusal;
+    use atomos_modulekit::{Limit, Rootfs, Sandbox};
+
+    use super::{Bound, Overran, Running, script, within};
+    use crate::progress::{Ended, Progress, Silent};
+
+    /// A sandbox whose one run in progress is a child of this test: the
+    /// helper, whose children are what it runs.
+    struct Helper(Mutex<Vec<u32>>);
+
+    impl Sandbox for Helper {
+        fn run(
+            &self,
+            _: &mut Rootfs,
+            _: &[Vec<String>],
+            _: &BTreeMap<String, String>,
+        ) -> Result<(), Refusal> {
+            Ok(())
+        }
+
+        fn running(&self, with: &mut dyn FnMut(&[u32])) {
+            with(&self.0.lock().unwrap());
+        }
+    }
+
+    fn bound(what: &str, seconds: u64) -> Bound {
+        Bound {
+            what: what.to_owned(),
+            limit: Limit::seconds(seconds),
+        }
+    }
+
+    #[test]
+    fn a_desktop_is_allowed_what_it_weighs() {
+        // Measurement 0082's desktop step: 259 MiB fetched, 1,096 MiB
+        // unpacked, 153 seconds in all.
+        let more = super::allowance(crate::index::Weight {
+            packages: 602,
+            fetched: 259 << 20,
+            installed: 1096 << 10,
+        });
+        assert_eq!(more, Duration::from_millis(259_000 + 657_600));
+        let limit = Limit::minutes(2).and(more);
+        assert_eq!(limit.to_string(), "17 min 17 s");
+        assert_eq!(
+            super::allowance(crate::index::Weight::default()),
+            Duration::ZERO
+        );
+    }
+
+    #[test]
+    fn a_script_is_named_by_its_package_and_kind() {
+        assert_eq!(
+            script("/var/lib/dpkg/info/libc6:amd64.postinst"),
+            Some(Running::Script {
+                package: "libc6:amd64".to_owned(),
+                script: "postinst".to_owned(),
+                path: "/var/lib/dpkg/info/libc6:amd64.postinst".to_owned(),
+            })
+        );
+        for not in [
+            "/var/lib/dpkg/info/libc6.list",
+            "/var/lib/dpkg/info/.postinst",
+            "/var/lib/dpkg/info/a/b.postinst",
+            "/usr/bin/apt-get",
+            "var/lib/dpkg/info/libc6.postinst",
+        ] {
+            assert_eq!(script(not), None, "{not}");
+        }
+    }
+
+    #[test]
+    fn the_report_names_the_stage_its_limit_and_what_ran() {
+        let overran = Overran {
+            what: "step \"Install OpenSSH server\" (module ssh)".to_owned(),
+            limit: Limit::minutes(2),
+            running: Running::Script {
+                package: "openssh-server".to_owned(),
+                script: "postinst".to_owned(),
+                path: "/var/lib/dpkg/info/openssh-server.postinst".to_owned(),
+            },
+        };
+        assert_eq!(
+            overran.to_string(),
+            "step \"Install OpenSSH server\" (module ssh) exceeded its limit of 2 min: package \
+             openssh-server, script postinst (/var/lib/dpkg/info/openssh-server.postinst) was \
+             running, and was ended"
+        );
+        let long = Overran {
+            running: Running::Itself,
+            limit: Limit::long(7200, "a measured reason"),
+            ..overran
+        };
+        assert!(
+            long.to_string()
+                .ends_with("of 2 h 0 min (a measured reason): the build's own work was running, which cannot be interrupted, so the build ends"),
+            "{long}"
+        );
+    }
+
+    #[test]
+    fn stages_within_their_limits_are_left_alone() {
+        let bounds = [bound("one", 30), bound("two", 30)];
+        let sandbox = Helper(Mutex::new(Vec::new()));
+        let ((), overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
+            progress.began(0);
+            progress.ended(0, Ended::Ran);
+            progress.began(1);
+            progress.ended(1, Ended::Ran);
+        });
+        assert_eq!(overran, None);
+    }
+
+    /// Passes on what it hears, and says when it does.
+    struct Heard(Mutex<Vec<(usize, bool)>>);
+
+    impl Progress for Heard {
+        fn began(&self, stage: usize) {
+            self.0.lock().unwrap().push((stage, true));
+        }
+
+        fn ended(&self, stage: usize, _: Ended) {
+            self.0.lock().unwrap().push((stage, false));
+        }
+    }
+
+    #[test]
+    fn what_it_watches_is_passed_on() {
+        let bounds = [bound("one", 30)];
+        let heard = Heard(Mutex::new(Vec::new()));
+        let sandbox = Helper(Mutex::new(Vec::new()));
+        let ((), _) = within(&bounds, (&heard, &sandbox), None, |progress| {
+            progress.began(0);
+            progress.ended(0, Ended::Ran);
+        });
+        assert_eq!(*heard.0.lock().unwrap(), [(0, true), (0, false)]);
+    }
+
+    #[test]
+    fn a_stage_past_its_limit_has_its_programs_ended_and_named() {
+        // The helper: a shell, whose child stands for the namespace's first
+        // process, running under a maintainer script's name.
+        let mut helper = Command::new("sh")
+            .arg("-c")
+            .arg("bash -c 'exec -a /var/lib/dpkg/info/demo.postinst sleep 600'; echo ended")
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+        let sandbox = Helper(Mutex::new(vec![helper.id()]));
+        // The script, under its name, is there before the limit passes.
+        std::thread::sleep(Duration::from_millis(300));
+        let bounds = [bound("step \"Install demo\" (module demo)", 1)];
+        let started = Instant::now();
+        let (status, overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
+            progress.began(0);
+            // The stage's run: over when its helper is.
+            let status = helper.wait().unwrap();
+            sandbox.0.lock().unwrap().clear();
+            status
+        });
+        assert!(status.success(), "the helper itself goes on: {status}");
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "{:?}",
+            started.elapsed()
+        );
+        let overran = overran.expect("past its limit");
+        assert_eq!(
+            overran.running,
+            Running::Script {
+                package: "demo".to_owned(),
+                script: "postinst".to_owned(),
+                path: "/var/lib/dpkg/info/demo.postinst".to_owned(),
+            },
+            "{overran}"
+        );
+        assert_eq!(overran.what, "step \"Install demo\" (module demo)");
+    }
+
+    #[test]
+    fn what_a_stage_is_allowed_besides_is_in_its_limit() {
+        let bounds = [bound("step \"Install\"", 1)];
+        let sandbox = Helper(Mutex::new(Vec::new()));
+        let started = Instant::now();
+        let ((), overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
+            progress.allows(0, Duration::from_secs(1));
+            progress.began(0);
+            std::thread::sleep(Duration::from_millis(1500));
+            progress.ended(0, Ended::Ran);
+        });
+        assert_eq!(overran, None, "two seconds in all");
+        assert!(started.elapsed() >= Duration::from_millis(1500));
+    }
+
+    #[test]
+    fn a_stage_with_nothing_to_end_is_ended_by_the_build() {
+        let bounds = [bound("stage \"Compress\"", 1)];
+        let sandbox = Helper(Mutex::new(Vec::new()));
+        let told = Mutex::new(None);
+        let ends = |overran: &Overran| *told.lock().unwrap() = Some(overran.clone());
+        let started = Instant::now();
+        let ((), overran) = within(&bounds, (&Silent, &sandbox), Some(&ends), |progress| {
+            progress.began(0);
+            // Stuck, until the build is told to end.
+            while told.lock().unwrap().is_none() {
+                assert!(started.elapsed() < Duration::from_secs(20));
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        });
+        let overran = overran.expect("past its limit");
+        assert_eq!(overran.running, Running::Itself);
+        assert_eq!(told.lock().unwrap().as_ref(), Some(&overran));
+        assert!(started.elapsed() >= Duration::from_secs(1));
+    }
+}

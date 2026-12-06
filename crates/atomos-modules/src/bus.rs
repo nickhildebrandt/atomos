@@ -44,7 +44,7 @@ impl Module for Bus {
         // Not a field (§11b): a machine without the bus its services talk
         // over is not one this project builds.
         Ok(vec![apt::installing(
-            Step::new(ID, "Install the system bus (dbus)"),
+            Step::new(ID, "Install the system bus (dbus)", crate::limits::INSTALLS),
             [PACKAGE],
         )])
     }

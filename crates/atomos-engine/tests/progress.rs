@@ -51,9 +51,13 @@ impl Module for Writes {
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
         Ok(vec![
-            Step::new(self.0, format!("write {}", self.0))
-                .reads_nothing()
-                .writes(Place::path(format!("/etc/{}", self.0))),
+            Step::new(
+                self.0,
+                format!("write {}", self.0),
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(Place::path(format!("/etc/{}", self.0))),
         ])
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
@@ -123,7 +127,12 @@ impl Module for Installs {
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
         Ok(vec![
-            Step::new("installs", "install something").writes_anything(),
+            Step::new(
+                "installs",
+                "install something",
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .writes_anything(),
         ])
     }
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {

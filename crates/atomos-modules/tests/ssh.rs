@@ -586,7 +586,11 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
     let mut image = base::image();
     atomos_modules::ssh::Ssh
         .run(
-            &Step::new("ssh", "install the ssh server"),
+            &Step::new(
+                "ssh",
+                "install the ssh server",
+                atomos_modulekit::Limit::minutes(1),
+            ),
             &mut Build {
                 image: &mut image,
                 sources: &base::nothing_to_read(),

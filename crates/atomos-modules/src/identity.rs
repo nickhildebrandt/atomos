@@ -182,6 +182,7 @@ impl Module for Identity {
         let mut step = Step::new(
             ID,
             format!("Write OS identification: {}", config.name.value),
+            crate::limits::WRITES,
         )
         .reads(Place::path(OS_RELEASE))
         .reads(Place::path(DBUS_MACHINE_ID))

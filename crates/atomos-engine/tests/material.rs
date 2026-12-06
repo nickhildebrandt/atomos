@@ -279,6 +279,7 @@ fn what_a_build_is_handed_prints_its_init_by_size_and_no_key() {
         variables: &[],
         progress: &atomos_engine::progress::Silent,
         signer: None,
+        ends: None,
     };
     let printed = format!("{delivery:?}");
     assert!(printed.contains("4096 bytes"), "{printed}");

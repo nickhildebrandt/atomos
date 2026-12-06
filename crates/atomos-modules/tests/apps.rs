@@ -152,7 +152,7 @@ fn a_service_that_names_its_runtime_has_one_directive_lifted_and_says_why() {
     }
 
     // A runtime the schema could not have written is refused, not guessed.
-    let step = atomos_modulekit::Step::new("apps", "run app")
+    let step = atomos_modulekit::Step::new("apps", "run app", atomos_modulekit::Limit::minutes(1))
         .with("name", "app")
         .with("description", "x")
         .with("command", "/usr/bin/app")
@@ -455,14 +455,18 @@ fn what_a_build_hands_back_is_placed_as_it_is_or_refused_saying_why() {
 
     let at = shop_beside("handed");
     let sources = atomos_modulekit::Sources::new(&at);
-    let step = atomos_modulekit::Step::new("apps", "Build app: shop on bun")
-        .with("name", "shop")
-        .with("build", "bun build index.ts --outdir dist")
-        .with("artifact", "dist")
-        .with("runtime", "bun")
-        .with("source", "shop")
-        .with("version", "1.4.4")
-        .with("digest", "b".repeat(64));
+    let step = atomos_modulekit::Step::new(
+        "apps",
+        "Build app: shop on bun",
+        atomos_modulekit::Limit::minutes(1),
+    )
+    .with("name", "shop")
+    .with("build", "bun build index.ts --outdir dist")
+    .with("artifact", "dist")
+    .with("runtime", "bun")
+    .with("source", "shop")
+    .with("version", "1.4.4")
+    .with("digest", "b".repeat(64));
     let built = |step: &atomos_modulekit::Step, handing: &Handing| {
         let mut image = base::image();
         atomos_modulekit::Module::run(
@@ -1005,14 +1009,18 @@ fn a_rust_app_is_built_in_an_environment_of_its_own_and_runs_as_its_program() {
 fn an_environment_apt_cannot_prepare_is_the_build_s_failure_as_apt_said_it() {
     let at = shop_beside("unprepared");
     let sources = atomos_modulekit::Sources::new(&at);
-    let step = atomos_modulekit::Step::new("apps", "Build app: shop on rust")
-        .with("name", "shop")
-        .with("build", "cargo build --release --offline")
-        .with("artifact", "target/release/shop")
-        .with("runtime", "rust")
-        .with("source", "shop")
-        .with("version", "1.80.0")
-        .with("digest", "d".repeat(64));
+    let step = atomos_modulekit::Step::new(
+        "apps",
+        "Build app: shop on rust",
+        atomos_modulekit::Limit::minutes(1),
+    )
+    .with("name", "shop")
+    .with("build", "cargo build --release --offline")
+    .with("artifact", "target/release/shop")
+    .with("runtime", "rust")
+    .with("source", "shop")
+    .with("version", "1.80.0")
+    .with("digest", "d".repeat(64));
     let failed = atomos_modulekit::Module::run(
         &atomos_modules::apps::Apps,
         &step,

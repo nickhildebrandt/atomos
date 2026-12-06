@@ -54,6 +54,7 @@ impl Module for Nss {
             Step::new(
                 ID,
                 "Find the accounts systemd makes up by name (libnss-systemd)",
+                crate::limits::INSTALLS,
             ),
             [PACKAGE],
         )])

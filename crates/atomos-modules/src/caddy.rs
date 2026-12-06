@@ -171,7 +171,11 @@ impl Module for Caddy {
             return Ok(Vec::new());
         }
         let step = apt::installing(
-            Step::new(ID, format!("Serve {} through Caddy", names.join(", "))),
+            Step::new(
+                ID,
+                format!("Serve {} through Caddy", names.join(", ")),
+                crate::limits::INSTALLS,
+            ),
             [PACKAGE],
         )
         .with("caddyfile", caddyfile(config, domain));

@@ -165,6 +165,7 @@ impl Module for Postgres {
             Step::new(
                 ID,
                 format!("Serve PostgreSQL's databases: {}", names.join(", ")),
+                crate::limits::INSTALLS,
             ),
             [PACKAGE],
         )

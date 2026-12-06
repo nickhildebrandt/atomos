@@ -174,11 +174,15 @@ impl Module for Pulls {
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
         Ok(vec![
-            Step::new("pulls", "write the image")
-                .with("image", &self.reference)
-                .pulling(&self.reference)
-                .reads_nothing()
-                .writes(atomos_modulekit::Place::path("/etc/says")),
+            Step::new(
+                "pulls",
+                "write the image",
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .with("image", &self.reference)
+            .pulling(&self.reference)
+            .reads_nothing()
+            .writes(atomos_modulekit::Place::path("/etc/says")),
         ])
     }
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {

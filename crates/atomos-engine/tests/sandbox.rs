@@ -152,6 +152,10 @@ const TESTS: &[(&str, Test)] = &[
         "everything under /sys is read-only, and no terminal is the programs'",
         nothing_to_write_to_outside,
     ),
+    (
+        "a program past its stage's limit is ended, and named by package and script",
+        ended_past_its_limit,
+    ),
 ];
 
 fn main() -> ExitCode {
@@ -1785,4 +1789,69 @@ fn nothing_to_write_to_outside(work: &Path) {
     let writable = String::from_utf8_lossy(produced.read("/writable").expect("written"));
     assert_eq!(writable, "", "writable under /sys");
     assert!(!produced.exists("/terminal"), "a terminal was reached");
+}
+
+/// A maintainer script that hangs, run past its stage's limit: the watchdog
+/// ends it, names the package and the script, and the sandbox runs the next
+/// program as if the run had failed any other way (decision 0051).
+fn ended_past_its_limit(work: &Path) {
+    use atomos_engine::progress::Silent;
+    use atomos_engine::watchdog::{self, Bound, Running};
+
+    let sandbox = Sandbox::with_helper(
+        work,
+        std::env::current_exe().expect("this binary"),
+        SENTINEL,
+    )
+    .expect("a sandbox of its own");
+    let environment: BTreeMap<String, String> =
+        [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
+    let shell = |script: &str| {
+        vec![vec![
+            "/usr/bin/busybox".to_owned(),
+            "sh".to_owned(),
+            "-c".to_owned(),
+            script.to_owned(),
+        ]]
+    };
+    let hangs = shell(
+        "mkdir -p /var/lib/dpkg/info
+         printf '#!/bin/sh\\nbusybox sleep 600\\n' > /var/lib/dpkg/info/demo.postinst
+         chmod 755 /var/lib/dpkg/info/demo.postinst
+         /var/lib/dpkg/info/demo.postinst configure",
+    );
+    let mut image = image();
+    let bounds = [Bound {
+        what: "step \"Install demo\" (module demo)".to_owned(),
+        limit: atomos_modulekit::Limit::seconds(3),
+    }];
+    let started = std::time::Instant::now();
+    let (ran, overran) = watchdog::within(&bounds, (&Silent, &sandbox), None, |progress| {
+        progress.began(0);
+        sandbox.run(&mut image, &hangs, &environment)
+    });
+    let took = started.elapsed();
+    assert!(ran.is_err(), "a run whose programs were killed fails");
+    assert!(
+        took < std::time::Duration::from_secs(60),
+        "ended in {took:?}"
+    );
+    let overran = overran.expect("past its limit");
+    assert_eq!(
+        overran.running,
+        Running::Script {
+            package: "demo".to_owned(),
+            script: "postinst".to_owned(),
+            path: "/var/lib/dpkg/info/demo.postinst".to_owned(),
+        },
+        "{overran}"
+    );
+    assert!(
+        !image.exists("/var/lib/dpkg/info/demo.postinst"),
+        "a run that was ended changes nothing"
+    );
+    sandbox
+        .run(&mut image, &shell("touch /after"), &environment)
+        .unwrap_or_else(|error| panic!("the next run: {error}"));
+    assert!(image.exists("/after"), "the next run runs");
 }

@@ -92,6 +92,7 @@ fn backend(config: &Config) -> Step {
             } else {
                 "Install NetworkManager to manage the interfaces"
             },
+            crate::limits::INSTALLS,
         ),
         networkmanager::PACKAGES.iter().chain(extra).copied(),
     )
@@ -183,6 +184,7 @@ fn forwarding(block: &atomos_config::schema::Spanned<atomos_config::schema::Dns>
                 "Configure DNS forwarding (dnsmasq): {}",
                 resolvers.join(", ")
             ),
+            crate::limits::INSTALLS,
         ),
         dnsmasq::PACKAGES.iter().copied(),
     )
@@ -215,6 +217,7 @@ fn alone() -> Step {
         Step::new(
             ID,
             "Configure DNS for this machine's own names alone (dnsmasq): it has no way out",
+            crate::limits::INSTALLS,
         ),
         dnsmasq::PACKAGES.iter().copied(),
     )
@@ -327,6 +330,7 @@ impl Module for Networks {
                     let mut step = Step::new(
                         ID,
                         format!("Configure DHCP and DNS for network {}", network.name.value),
+                        crate::limits::WRITES,
                     )
                     .reads_nothing()
                     .writes(Place::path(dnsmasq::served_file(&network.name.value)))
@@ -409,6 +413,7 @@ impl Module for Networks {
                         Step::new(
                             ID,
                             format!("Bind networks to the interfaces of {}", machine.hostname),
+                            crate::limits::WRITES,
                         )
                         .reads_nothing(),
                         |step, file| {

@@ -290,7 +290,11 @@ fn a_step_that_is_not_ours_is_refused_rather_than_guessed_at() {
 
     let mut image = base::image();
     let Err(error) = atomos_modules::networkmanager::NetworkManager.run(
-        &Step::new("networkmanager", "bring up something"),
+        &Step::new(
+            "networkmanager",
+            "bring up something",
+            atomos_modulekit::Limit::minutes(1),
+        ),
         &mut Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),

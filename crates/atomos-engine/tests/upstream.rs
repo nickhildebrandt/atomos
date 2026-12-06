@@ -72,9 +72,13 @@ impl Module for Writes {
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
         Ok(vec![
-            Step::new(self.id, format!("write {}", self.id))
-                .reads_nothing()
-                .writes(atomos_modulekit::Place::path(format!("/etc/{}", self.id))),
+            Step::new(
+                self.id,
+                format!("write {}", self.id),
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(atomos_modulekit::Place::path(format!("/etc/{}", self.id))),
         ])
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {

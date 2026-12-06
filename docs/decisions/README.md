@@ -92,3 +92,4 @@ write two sentences.
 | [0048](0048-kanidm.md) | Kanidm is the one identity: stable, built from source on trixie, two servers, OIDC for every application; the project CA stays the root |
 | [0049](0049-modules-as-webassembly-components.md) | Modules are WebAssembly components against a versioned WIT interface, run by wasmtime; one SDK for built-in and third-party modules |
 | [0050](0050-owners-as-data.md) | A build keeps owners as data: one id mapped, seccomp user notification answers for root, no `newuidmap`; exception 4 withdrawn |
+| [0051](0051-every-step-has-a-time-limit.md) | Every step of a build has a time limit, its own: a type, no default, an hour or more only with its reason, enforced by a watchdog that names step, module, package and script |

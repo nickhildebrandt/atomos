@@ -122,7 +122,11 @@ fn a_step_that_does_not_say_its_tunnels_is_refused() {
     let mut image = base::image();
     let sandbox = Recording::default();
     let Err(error) = atomos_modules::wireguard::WireGuard.run(
-        &Step::new("wireguard", "configure it"),
+        &Step::new(
+            "wireguard",
+            "configure it",
+            atomos_modulekit::Limit::minutes(1),
+        ),
         &mut Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),

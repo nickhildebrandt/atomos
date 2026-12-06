@@ -132,6 +132,15 @@ pub trait Sandbox: Sync {
     fn fetch(&self, _: &[Wanted]) -> Result<(), Refusal> {
         Ok(())
     }
+
+    /// Hand `with` the processes its runs in progress started, and its
+    /// siblings' -- by their ids as this process sees them, none of which
+    /// ends and is forgotten until `with` returns, so that an id it is handed
+    /// is never another process's by then. What a step past its limit ends
+    /// (decision 0051); none for a sandbox that starts none.
+    fn running(&self, with: &mut dyn FnMut(&[u32])) {
+        with(&[]);
+    }
 }
 
 /// The sandbox a build has when it has none.

@@ -513,7 +513,7 @@ impl Module for Firewall {
         }
 
         Ok(vec![
-            apt::installing(Step::new(ID, summary), [PACKAGE])
+            apt::installing(Step::new(ID, summary, crate::limits::INSTALLS), [PACKAGE])
                 .with("arrival", arrival(config))
                 .with("openings", written(config, &openings))
                 .with("guards", guards(config, &openings))

@@ -293,6 +293,10 @@ impl Sandbox for Watched<'_> {
     fn fetch(&self, wanted: &[Wanted]) -> Result<(), Refusal> {
         self.supplied.fetch(wanted)
     }
+
+    fn running(&self, with: &mut dyn FnMut(&[u32])) {
+        self.supplied.running(with);
+    }
 }
 
 impl Sandbox for Supplied<'_> {
@@ -367,6 +371,10 @@ impl Sandbox for Supplied<'_> {
             tracing::debug!("fetched {url}: {} bytes", bytes.len());
         }
         Ok(())
+    }
+
+    fn running(&self, with: &mut dyn FnMut(&[u32])) {
+        self.sandbox.running(with);
     }
 }
 
@@ -869,6 +877,9 @@ mod tests {
         ) -> Result<Vec<u8>, Refusal> {
             Ok(format!("asked {}", command.join(" ")).into_bytes())
         }
+        fn running(&self, with: &mut dyn FnMut(&[u32])) {
+            with(&[41, 42]);
+        }
     }
 
     #[test]
@@ -914,6 +925,12 @@ mod tests {
                 .contains("reach no network themselves")
         );
         assert!(!fetching.used.load(Ordering::Relaxed));
+        // What the watchdog ends at a step's limit is the sandbox's own runs,
+        // through every wrapper (decision 0051): not the default of none,
+        // which would let a step run on past its limit.
+        let mut handed = Vec::new();
+        watched().running(&mut |helpers| handed.extend_from_slice(helpers));
+        assert_eq!(handed, [41, 42]);
     }
 
     #[test]
@@ -967,7 +984,7 @@ mod tests {
     fn catalogue() -> Catalogue {
         Catalogue::of(
             &format!(
-                "libc6\t2.41-12+deb13u4\tamd64\t{}\tpool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb\n",
+                "libc6\t2.41-12+deb13u4\tamd64\t{}\tpool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb\t0\t0\t\n",
                 sha256(DEB)
             ),
             "http://archive/debian",

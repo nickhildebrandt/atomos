@@ -165,11 +165,14 @@ impl Module for Time {
         // first, where it serves NTS (Q-243).
         let routers = atomos_config::schema::time::routers(config);
         Ok(vec![
-            apt::installing(Step::new(ID, summary), [PACKAGE, AUTHORITIES])
-                .with("served", served.join(" "))
-                .with("servers", servers.join(" "))
-                .with("routers", routers.join(" "))
-                .with("nts", nts.join(",")),
+            apt::installing(
+                Step::new(ID, summary, crate::limits::INSTALLS),
+                [PACKAGE, AUTHORITIES],
+            )
+            .with("served", served.join(" "))
+            .with("servers", servers.join(" "))
+            .with("routers", routers.join(" "))
+            .with("nts", nts.join(",")),
         ])
     }
 

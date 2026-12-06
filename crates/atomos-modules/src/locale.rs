@@ -85,13 +85,17 @@ impl Module for Locale {
 
         // A locale other than the one the C library carries is a package to
         // install, and so a program run; the one it carries is two files.
-        let step = Step::new(ID, format!("Set system locale: {locale}"));
+        let step = Step::new(
+            ID,
+            format!("Set system locale: {locale}"),
+            crate::limits::WRITES,
+        );
         let step = if locale == atomos_config::schema::DEFAULT_LOCALE {
             step.reads_nothing()
                 .writes(Place::path(LOCALE_CONF))
                 .writes(Place::path(DEFAULT_LOCALE))
         } else {
-            apt::installing(step, [PACKAGE])
+            apt::installing(step.limited(crate::limits::INSTALLS), [PACKAGE])
         };
         Ok(vec![
             step.with("locale", locale).declared(

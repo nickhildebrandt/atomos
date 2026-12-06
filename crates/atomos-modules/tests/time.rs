@@ -331,9 +331,23 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     };
 
     for step in [
-        Step::new("time", "keep the clock"),
-        Step::new("time", "keep the clock").with("served", ""),
-        Step::new("time", "keep the clock").with("servers", "ptbtime1.ptb.de"),
+        Step::new(
+            "time",
+            "keep the clock",
+            atomos_modulekit::Limit::minutes(1),
+        ),
+        Step::new(
+            "time",
+            "keep the clock",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("served", ""),
+        Step::new(
+            "time",
+            "keep the clock",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("servers", "ptbtime1.ptb.de"),
     ] {
         let Err(error) = atomos_modules::time::Time.run(&step, &mut build) else {
             panic!("a step that does not even say \"no networks\" should be refused");
@@ -358,10 +372,14 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
     };
 
     let Err(error) = atomos_modules::time::Time.run(
-        &Step::new("time", "keep the clock")
-            .with("served", "")
-            .with("servers", "ptbtime1.ptb.de")
-            .with("nts", "yes"),
+        &Step::new(
+            "time",
+            "keep the clock",
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .with("served", "")
+        .with("servers", "ptbtime1.ptb.de")
+        .with("nts", "yes"),
         &mut build,
     ) else {
         panic!("a machine whose clock could not be installed is not a machine");

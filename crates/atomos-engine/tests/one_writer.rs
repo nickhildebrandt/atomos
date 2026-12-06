@@ -50,10 +50,14 @@ impl Module for Touches {
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
         // Declared as a field of its own name, so a refusal can be seen to
         // say where the step that was refused was asked for.
-        let step = Step::new(self.id, format!("touch {}", self.path))
-            .reads_nothing()
-            .writes(Place::path(self.path))
-            .declared(self.id, atomos_config::Location { line: 3, column: 5 });
+        let step = Step::new(
+            self.id,
+            format!("touch {}", self.path),
+            atomos_modulekit::Limit::minutes(1),
+        )
+        .reads_nothing()
+        .writes(Place::path(self.path))
+        .declared(self.id, atomos_config::Location { line: 3, column: 5 });
         Ok(vec![if matches!(self.does, Does::TakeOver) {
             step.taking_over(self.path)
         } else {
@@ -162,9 +166,13 @@ impl Module for Yields {
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
         Ok(vec![
-            Step::new("yields", "write /etc/one")
-                .reads_nothing()
-                .writes(Place::path("/etc/one")),
+            Step::new(
+                "yields",
+                "write /etc/one",
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(Place::path("/etc/one")),
         ])
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
@@ -225,12 +233,16 @@ impl Module for Twice {
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
         Ok(vec![
-            Step::new("twice", "write it")
+            Step::new("twice", "write it", atomos_modulekit::Limit::minutes(1))
                 .writes(Place::path("/etc/one"))
                 .with("round", "1"),
-            Step::new("twice", "write it again")
-                .writes(Place::path("/etc/one"))
-                .with("round", "2"),
+            Step::new(
+                "twice",
+                "write it again",
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .writes(Place::path("/etc/one"))
+            .with("round", "2"),
         ])
     }
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
@@ -332,10 +344,14 @@ impl Module for InstallsAndWrites {
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
         Ok(vec![
-            Step::new("installs", "install, and write its own")
-                .reads_nothing()
-                .writes(Place::path("/etc/from-a-package"))
-                .writes(Place::path("/etc/ours")),
+            Step::new(
+                "installs",
+                "install, and write its own",
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(Place::path("/etc/from-a-package"))
+            .writes(Place::path("/etc/ours")),
         ])
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
@@ -486,9 +502,13 @@ impl Module for MakesItADirectory {
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
         Ok(vec![
-            Step::new("second", "make it a directory")
-                .reads_nothing()
-                .writes(Place::path("/etc/one")),
+            Step::new(
+                "second",
+                "make it a directory",
+                atomos_modulekit::Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(Place::path("/etc/one")),
         ])
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {

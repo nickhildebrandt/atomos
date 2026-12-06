@@ -65,7 +65,8 @@ fn crate_key(seed: &[u8]) -> Key {
     atomos_engine::keys::derive(
         Key::root(),
         1,
-        &Step::new("thing", "do it").with("seed", String::from_utf8_lossy(seed)),
+        &Step::new("thing", "do it", atomos_modulekit::Limit::minutes(1))
+            .with("seed", String::from_utf8_lossy(seed)),
         &[atomos_engine::keys::AuxInput {
             name: "seed".to_owned(),
             digest: digest(seed),
@@ -122,8 +123,17 @@ fn a_project_s_own_step_is_kept_with_the_project_and_only_there() {
     let cache = on_base(&workspace)
         .with_project(&project)
         .expect("the project's cache");
-    let own = atomos_modulekit::Step::new("apps", "Build app: shop on bun").kept_with_its_project();
-    let other = atomos_modulekit::Step::new("hostname", "Set hostname");
+    let own = atomos_modulekit::Step::new(
+        "apps",
+        "Build app: shop on bun",
+        atomos_modulekit::Limit::minutes(1),
+    )
+    .kept_with_its_project();
+    let other = atomos_modulekit::Step::new(
+        "hostname",
+        "Set hostname",
+        atomos_modulekit::Limit::minutes(1),
+    );
     let (image, changed) = stepped();
     cache
         .of(&own)
@@ -858,7 +868,11 @@ impl atomos_modulekit::Module for Writes {
         _: &atomos_config::Config,
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<atomos_modulekit::Step>, atomos_modulekit::Error> {
-        Ok(vec![atomos_modulekit::Step::new("writes", "write a file")])
+        Ok(vec![atomos_modulekit::Step::new(
+            "writes",
+            "write a file",
+            atomos_modulekit::Limit::minutes(1),
+        )])
     }
     fn run(
         &self,

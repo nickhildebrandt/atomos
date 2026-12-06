@@ -58,7 +58,11 @@ impl Module for Declares {
         _: &atomos_config::Config,
         _: &atomos_modulekit::Generated,
     ) -> Result<Vec<Step>, atomos_modulekit::Error> {
-        let step = Step::new("declares", "do what it says");
+        let step = Step::new(
+            "declares",
+            "do what it says",
+            atomos_modulekit::Limit::minutes(1),
+        );
         Ok(vec![if self.silent {
             step
         } else {
