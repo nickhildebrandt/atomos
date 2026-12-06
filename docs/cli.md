@@ -487,7 +487,7 @@ Build examples/office/gateway.atomos.yaml · 43 steps
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ uki     272.5 MiB (285754368 bytes)  gw.efi                                                      │
 │ record                               gw.manifest.json                                            │
-│ sbom                                 gw.spdx.json                                                │
+│ sbom                                 gw.cdx.json                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 note: warning[internal-certificate] is acknowledged: the office's laptops are given ca-root.crt by their management
@@ -536,7 +536,7 @@ image and which release, the state of the archive, every step with its key and
 whether it ran, and every package installed with the checksum of its `.deb` —
 what makes an image that cannot be rebuilt bit for bit explainable afterwards
 ([the manifest](build/manifest.md), §13). Beside it is the **bill of
-materials** made from it, SPDX 2.3 as JSON (§12).
+materials** made from it, CycloneDX 1.7 as JSON (§12, [decision 0046](decisions/0046-cyclonedx-only.md)).
 
 When a step that installs packages comes from the cache without the archive
 having been checked, or when the archive could not be asked, the build says so
@@ -613,7 +613,7 @@ then they are the operator's, made with OpenSSL.
 
 | Option | |
 | --- | --- |
-| `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `outputs` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — and the record and bill of materials beside them, `gw.manifest.json` and `gw.spdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes |
+| `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `outputs` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--cache-size <size>` | How much the cache may keep, all of it together: a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB; one that is not a size is refused, naming where it came from |

@@ -4,7 +4,7 @@
 //!
 //! One build writes a file per format the configuration names (Q-085) and a
 //! record and a bill of materials beside them, all named after one stem:
-//! `gw.efi`, `gw.qcow2`, `gw.manifest.json`, `gw.spdx.json`. The files a build
+//! `gw.efi`, `gw.qcow2`, `gw.manifest.json`, `gw.cdx.json`. The files a build
 //! replaces are somebody's last working ones: truncating them before the build
 //! has succeeded would leave nothing at all when it fails. So each is written
 //! as `<file>.partial` in the same directory -- the same filesystem, so the
@@ -55,7 +55,7 @@ impl Named {
 
     /// Its bill of materials.
     pub(crate) fn sbom(&self) -> PathBuf {
-        self.ending("spdx.json")
+        self.ending("cdx.json")
     }
 
     fn ending(&self, ending: &str) -> PathBuf {
@@ -229,7 +229,7 @@ mod tests {
             Path::new("out/gw.img")
         );
         assert_eq!(named.record(), Path::new("out/gw.manifest.json"));
-        assert_eq!(named.sbom(), Path::new("out/gw.spdx.json"));
+        assert_eq!(named.sbom(), Path::new("out/gw.cdx.json"));
         assert_eq!(Named::new(Some(Path::new("out/gw")), &several), named);
         // An ending that is not one of this build's formats is part of the
         // name.

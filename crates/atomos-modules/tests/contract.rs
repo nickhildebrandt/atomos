@@ -354,10 +354,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "containers",
-        oracle: Tests(&[
-            "podman_runs_an_image_from_the_store_the_build_writes",
-            "quadlet_makes_units_systemd_scores_under_their_ceiling",
-        ]),
+        oracle: Tests(&["quadlet_makes_units_systemd_scores_under_their_ceiling"]),
         scenario: Tests(&["a_machine_runs_its_containers_from_the_images_its_build_baked"]),
         // Each container, its pod and its site stopped, the address of its
         // network taken away, an image put in Podman's own store: each asked

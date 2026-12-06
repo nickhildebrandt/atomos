@@ -31,7 +31,7 @@ ureq = { version = "3.4.2", default-features = false }
 
 [dev-dependencies]
 # Property tests of the tar reader (§7: every parser boundary).
-proptest = { version = "1.8.0", default-features = false, features = ["std"] }
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 # The layers the tests read, written by a tar implementation that is not the
 # reader under test.
 tar = "0.4.46"

@@ -19,7 +19,7 @@ libc = "0.2.180"
 atomos-image = { version = "0.1.0", path = "../atomos-image" }
 # The kernel command line is a parser boundary (§7): fuzzed through the
 # library by the fuzz crate, and asked for its properties on every run.
-proptest = { version = "1.8.0", default-features = false, features = ["std"] }
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

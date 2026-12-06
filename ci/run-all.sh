@@ -2240,12 +2240,7 @@ stage_mechanism() {
         "atomos-modules:/usr/lib/postgresql/17/bin/initdb /usr/lib/postgresql/17/bin/postgres /usr/lib/postgresql/17/bin/psql:postgresql_reads_what_the_build_writes"
         # And what each app is given there, each app's role logged in (Q-214, Q-216).
         "atomos-modules:/usr/lib/postgresql/17/bin/initdb /usr/lib/postgresql/17/bin/postgres /usr/lib/postgresql/17/bin/psql:each_app_works_in_its_database"
-        # The store of container images the build writes, read by Podman as a
-        # store beside its own and run from -- rootless, its root, its
-        # configuration and its user namespace the test's own; BusyBox, linked
-        # statically, the program the image is (Q-177, Q-259).
-        "atomos-modules:podman newuidmap /bin/busybox:podman_runs_an_image_from_the_store"
-        # And the Quadlet files it writes, made into units by Podman's own
+        # The Quadlet files the containers module writes, made into units by Podman's own
         # generator, each scored with its drop-in, offline, under its ceiling
         # (Q-218).
         "atomos-modules:/usr/libexec/podman/quadlet systemd-analyze:quadlet_makes_units"
@@ -2324,8 +2319,6 @@ stage_mechanism() {
         "atomos-engine:sqv gpgv:every_verdict_on_a_detached_signature"
         # Debian's order of versions, which picks the rescue shell (Q-094).
         "atomos-engine:dpkg:dpkg_orders_versions_as_this_does"
-        # The bill of materials, read by SPDX's own tools (Q-084).
-        "atomos-engine:pyspdxtools:pyspdxtools_reads_the_sbom_as_valid_spdx"
         # Secure Boot's keys as OpenSSL makes them: a pair that is not one is
         # refused before anything is signed, and an image is signed once (Q-163).
         "atomos-engine:openssl:openssl_"

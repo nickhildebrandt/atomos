@@ -1,104 +1,119 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The software bill of materials: SPDX 2.3, as JSON (Q-084, §12).
+//! The software bill of materials: CycloneDX 1.7, as JSON (decision 0046,
+//! Q-084, §12).
 //!
 //! Made from the build's record and nothing else, so that the two cannot say
-//! different things: the image, and every package `dpkg` says it holds, each
-//! with its version, a package URL, and -- where the archive's signed index
-//! names it -- the SHA-256 of its `.deb` and where it is. SPDX because it is
-//! the ISO standard (ISO/IEC 5962), in line with §12's orientation on ISO
-//! 27001, and no recipient asks for another.
+//! different things: the image, every file a build wrote it into, every
+//! package `dpkg` says the image holds and the initramfs carries, and each
+//! container's image -- each with its version, a package URL, and, where it
+//! is known, its SHA-256 and where it came from. CycloneDX because it is the
+//! one format atomos writes a bill of materials in, for images, for itself
+//! and for a scan's findings alike (ECMA-424).
+//!
+//! The same image gives the same document: the serial number is made from
+//! the image's own hash, and nothing in it is read from a clock.
 
 use serde::Serialize;
 
 use crate::manifest::Manifest;
 
+/// The version of the specification the document is written to, and the
+/// schema the tests hold it to.
+pub const SPEC_VERSION: &str = "1.7";
+
 /// The document.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Document<'a> {
-    spdx_version: &'static str,
-    data_license: &'static str,
-    #[serde(rename = "SPDXID")]
-    spdx_id: &'static str,
-    name: &'a str,
-    #[serde(rename = "documentNamespace")]
-    namespace: String,
-    creation_info: CreationInfo,
-    packages: Vec<Package>,
-    relationships: Vec<Relationship>,
+struct Document {
+    bom_format: &'static str,
+    spec_version: &'static str,
+    serial_number: String,
+    version: u32,
+    metadata: Metadata,
+    components: Vec<Component>,
+    dependencies: Vec<Dependency>,
 }
 
 #[derive(Serialize)]
-struct CreationInfo {
-    created: String,
-    creators: Vec<String>,
+struct Metadata {
+    timestamp: String,
+    lifecycles: [Lifecycle; 1],
+    tools: Tools,
+    component: Component,
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Package {
-    #[serde(rename = "SPDXID")]
-    spdx_id: String,
+struct Lifecycle {
+    phase: &'static str,
+}
+
+#[derive(Serialize)]
+struct Tools {
+    components: [Component; 1],
+}
+
+#[derive(Serialize, Default)]
+struct Component {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    #[serde(rename = "bom-ref", skip_serializing_if = "String::is_empty")]
+    reference: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    supplier: Option<Supplier>,
     name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    version_info: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    supplier: Option<&'static str>,
-    download_location: String,
-    files_analyzed: bool,
+    version: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    checksums: Vec<Checksum>,
-    license_concluded: &'static str,
-    license_declared: &'static str,
-    copyright_text: &'static str,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    external_refs: Vec<ExternalRef>,
+    hashes: Vec<Hash>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    primary_package_purpose: Option<&'static str>,
+    purl: Option<String>,
+    #[serde(rename = "externalReferences", skip_serializing_if = "Vec::is_empty")]
+    external_references: Vec<ExternalReference>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    properties: Vec<Property>,
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Checksum {
-    algorithm: &'static str,
-    checksum_value: String,
+struct Supplier {
+    name: &'static str,
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ExternalRef {
-    #[serde(rename = "referenceCategory")]
-    category: &'static str,
-    #[serde(rename = "referenceType")]
+struct Hash {
+    alg: &'static str,
+    content: String,
+}
+
+#[derive(Serialize)]
+struct ExternalReference {
+    #[serde(rename = "type")]
     kind: &'static str,
-    #[serde(rename = "referenceLocator")]
-    locator: String,
+    url: String,
+}
+
+#[derive(Serialize)]
+struct Property {
+    name: &'static str,
+    value: &'static str,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Relationship {
-    spdx_element_id: String,
-    #[serde(rename = "relationshipType")]
-    kind: &'static str,
-    related_spdx_element: String,
+struct Dependency {
+    #[serde(rename = "ref")]
+    reference: String,
+    depends_on: Vec<String>,
 }
 
-/// What nobody has said: SPDX's word for it, rather than a guess.
-const NOASSERTION: &str = "NOASSERTION";
+/// The `bom-ref` of the image, which the document describes.
+const IMAGE: &str = "image";
 
 /// The SBOM of the build a record describes, as JSON.
 #[must_use]
-pub fn spdx(record: &Manifest) -> String {
-    let image = "SPDXRef-Image";
-    let mut packages = vec![a_file(
-        image,
-        record.configuration.clone(),
-        &record.image.sha256,
-        "OPERATING-SYSTEM",
-    )];
-    let mut relationships = vec![related("SPDXRef-DOCUMENT", "DESCRIBES", image)];
+pub fn cyclonedx(record: &Manifest) -> String {
+    let mut components = Vec::new();
+    let mut dependencies = Vec::new();
     // Every file the build wrote but the UKI itself, which is the image: each
     // a format that holds it (Q-085).
     for output in record
@@ -106,123 +121,134 @@ pub fn spdx(record: &Manifest) -> String {
         .iter()
         .filter(|output| output.format != "uki")
     {
-        let id = format!("SPDXRef-Output-{}", identifier(output.format));
-        packages.push(a_file(
-            &id,
-            format!("{} as {}", record.configuration, output.format),
-            &output.sha256,
-            "FILE",
-        ));
-        relationships.push(related("SPDXRef-DOCUMENT", "DESCRIBES", &id));
-        relationships.push(related(&id, "CONTAINS", image));
+        let reference = format!("output-{}", identifier(output.format));
+        components.push(Component {
+            kind: "file",
+            reference: reference.clone(),
+            name: format!("{} as {}", record.configuration, output.format),
+            hashes: sha256(&output.sha256),
+            ..Component::default()
+        });
+        dependencies.push(Dependency {
+            reference,
+            depends_on: vec![IMAGE.to_owned()],
+        });
     }
     // What the root filesystem has installed, and what the initramfs carries
-    // beside it: both are in the image.
-    for (number, package) in record.packages.iter().chain(&record.initramfs).enumerate() {
-        let id = format!("SPDXRef-Package-{number}-{}", identifier(&package.name));
-        packages.push(debians(&id, package, &record.base.release));
-        relationships.push(related(image, "CONTAINS", &id));
+    // beside it: both are in the image, and which one says where.
+    let mut contained = Vec::new();
+    let parts = record.packages.iter().map(|package| (package, None)).chain(
+        record
+            .initramfs
+            .iter()
+            .map(|package| (package, Some("initramfs"))),
+    );
+    for (number, (package, part)) in parts.enumerate() {
+        let reference = format!("package-{number}-{}", identifier(&package.name));
+        components.push(debians(&reference, package, &record.base.release, part));
+        contained.push(reference);
     }
-    // Each container's image, which the image carries in Podman's store
-    // (Q-142): named by its manifest's digest, its package URL OCI's.
+    // Each container's image, which the image carries (Q-142): named by its
+    // manifest's digest, its package URL OCI's.
     for (number, container) in record.containers.iter().enumerate() {
-        let id = format!(
-            "SPDXRef-Container-{number}-{}",
-            identifier(&container.reference)
-        );
-        packages.push(an_oci_image(&id, container));
-        relationships.push(related(image, "CONTAINS", &id));
+        let reference = format!("container-{number}-{}", identifier(&container.reference));
+        components.push(an_oci_image(&reference, container));
+        contained.push(reference);
     }
-    let document = Document {
-        spdx_version: "SPDX-2.3",
-        data_license: "CC0-1.0",
-        spdx_id: "SPDXRef-DOCUMENT",
-        name: &record.configuration,
-        // Unique to the image, as SPDX asks, and the same for the same image:
-        // its own hash names it. `.invalid` is a name nothing resolves.
-        namespace: format!(
-            "https://atomos.invalid/spdx/{}/{}",
-            encoded(&record.configuration),
-            record.image.sha256
-        ),
-        creation_info: CreationInfo {
-            created: record.built.clone(),
-            creators: vec![format!("Tool: atomos-{}", record.atomos)],
+    dependencies.insert(
+        0,
+        Dependency {
+            reference: IMAGE.to_owned(),
+            depends_on: contained,
         },
-        packages,
-        relationships,
+    );
+    let bom = Document {
+        bom_format: "CycloneDX",
+        spec_version: SPEC_VERSION,
+        serial_number: serial_number(&record.image.sha256),
+        version: 1,
+        metadata: Metadata {
+            timestamp: record.built.clone(),
+            lifecycles: [Lifecycle { phase: "build" }],
+            tools: Tools {
+                components: [Component {
+                    kind: "application",
+                    name: "atomos".to_owned(),
+                    version: Some(record.atomos.to_owned()),
+                    ..Component::default()
+                }],
+            },
+            component: Component {
+                kind: "operating-system",
+                reference: IMAGE.to_owned(),
+                name: record.configuration.clone(),
+                hashes: sha256(&record.image.sha256),
+                ..Component::default()
+            },
+        },
+        components,
+        dependencies,
     };
-    // Strings, numbers and booleans: nothing here can fail to serialise.
-    let mut text = serde_json::to_string_pretty(&document).unwrap_or_default();
+    // Strings, numbers and lists of them: nothing here can fail to serialise.
+    let mut text = serde_json::to_string_pretty(&bom).unwrap_or_default();
     text.push('\n');
     text
 }
 
-/// A file the build made: the image, or a disk it is written in.
-fn a_file(id: &str, name: String, sha256: &str, purpose: &'static str) -> Package {
-    Package {
-        spdx_id: id.to_owned(),
-        name,
-        version_info: None,
-        supplier: None,
-        download_location: NOASSERTION.to_owned(),
-        files_analyzed: false,
-        checksums: vec![Checksum {
-            algorithm: "SHA256",
-            checksum_value: sha256.to_owned(),
-        }],
-        license_concluded: NOASSERTION,
-        license_declared: NOASSERTION,
-        copyright_text: NOASSERTION,
-        external_refs: Vec::new(),
-        primary_package_purpose: Some(purpose),
-    }
+/// A SHA-256 as CycloneDX lists hashes. Where none is known, the caller
+/// lists none.
+fn sha256(hex: &str) -> Vec<Hash> {
+    vec![Hash {
+        alg: "SHA-256",
+        content: hex.to_owned(),
+    }]
 }
 
 /// One of Debian's packages, with its package URL and, where the archive's
 /// index named it, its checksum and where it is.
-fn debians(id: &str, package: &crate::manifest::Package, release: &str) -> Package {
-    Package {
-        spdx_id: id.to_owned(),
+fn debians(
+    reference: &str,
+    package: &crate::manifest::Package,
+    release: &str,
+    part: Option<&'static str>,
+) -> Component {
+    Component {
+        kind: "library",
+        reference: reference.to_owned(),
+        supplier: Some(Supplier { name: "Debian" }),
         name: package.name.clone(),
-        version_info: Some(package.version.clone()),
-        supplier: Some("Organization: Debian"),
-        download_location: package
+        version: Some(package.version.clone()),
+        hashes: package.sha256.as_deref().map_or_default(sha256),
+        purl: Some(format!(
+            "pkg:deb/debian/{}@{}?arch={}&distro={}",
+            encoded(&package.name),
+            encoded(&package.version),
+            encoded(&package.architecture),
+            encoded(release)
+        )),
+        external_references: package
             .url
-            .clone()
-            .unwrap_or_else(|| NOASSERTION.to_owned()),
-        files_analyzed: false,
-        checksums: package
-            .sha256
             .iter()
-            .map(|sha256| Checksum {
-                algorithm: "SHA256",
-                checksum_value: sha256.clone(),
+            .map(|url| ExternalReference {
+                kind: "distribution",
+                url: url.clone(),
             })
             .collect(),
-        license_concluded: NOASSERTION,
-        license_declared: NOASSERTION,
-        copyright_text: NOASSERTION,
-        external_refs: vec![ExternalRef {
-            category: "PACKAGE-MANAGER",
-            kind: "purl",
-            locator: format!(
-                "pkg:deb/debian/{}@{}?arch={}&distro={}",
-                encoded(&package.name),
-                encoded(&package.version),
-                encoded(&package.architecture),
-                encoded(release)
-            ),
-        }],
-        primary_package_purpose: None,
+        properties: part
+            .map(|value| Property {
+                name: "atomos:part",
+                value,
+            })
+            .into_iter()
+            .collect(),
     }
 }
 
 /// A container image, as its registry names it: by repository and by the
 /// digest of its manifest, which is also its checksum.
-fn an_oci_image(id: &str, container: &crate::manifest::ContainerImage) -> Package {
-    // The repository, as Podman names it, and its last part, which a package
-    // URL names an image by.
+fn an_oci_image(reference: &str, container: &crate::manifest::ContainerImage) -> Component {
+    // The repository, as the reference names it, and its last part, which a
+    // package URL names an image by.
     let repository = container
         .reference
         .split_once('@')
@@ -232,49 +258,59 @@ fn an_oci_image(id: &str, container: &crate::manifest::ContainerImage) -> Packag
         _ => repository,
     };
     let last = repository.rsplit('/').next().unwrap_or(repository);
-    Package {
-        spdx_id: id.to_owned(),
+    Component {
+        kind: "container",
+        reference: reference.to_owned(),
         name: container.reference.clone(),
-        version_info: Some(container.manifest.clone()),
-        supplier: None,
-        download_location: NOASSERTION.to_owned(),
-        files_analyzed: false,
-        checksums: container
+        version: Some(container.manifest.clone()),
+        hashes: container
             .manifest
             .strip_prefix("sha256:")
-            .map(|hex| Checksum {
-                algorithm: "SHA256",
-                checksum_value: hex.to_owned(),
-            })
-            .into_iter()
-            .collect(),
-        license_concluded: NOASSERTION,
-        license_declared: NOASSERTION,
-        copyright_text: NOASSERTION,
-        external_refs: vec![ExternalRef {
-            category: "PACKAGE-MANAGER",
-            kind: "purl",
-            locator: format!(
-                "pkg:oci/{}@{}?repository_url={}",
-                encoded(last),
-                encoded(&container.manifest),
-                encoded(repository)
-            ),
-        }],
-        primary_package_purpose: Some("CONTAINER"),
+            .map_or_default(sha256),
+        purl: Some(format!(
+            "pkg:oci/{}@{}?repository_url={}",
+            encoded(last),
+            encoded(&container.manifest),
+            encoded(repository)
+        )),
+        ..Component::default()
     }
 }
 
-/// One element's relation to another.
-fn related(from: &str, kind: &'static str, to: &str) -> Relationship {
-    Relationship {
-        spdx_element_id: from.to_owned(),
-        kind,
-        related_spdx_element: to.to_owned(),
+/// The document's serial number: a UUID made from the image's hash, so that
+/// the same image is always described under the same number (RFC 9562's
+/// version 8, whose bits are the maker's own).
+fn serial_number(sha256: &str) -> String {
+    let mut hex: Vec<u8> = sha256
+        .bytes()
+        .filter(u8::is_ascii_hexdigit)
+        .map(|byte| byte.to_ascii_lowercase())
+        .chain(std::iter::repeat(b'0'))
+        .take(32)
+        .collect();
+    // The version nibble, and the variant's two high bits (10xx).
+    hex[12] = b'8';
+    hex[16] = b"89ab"[usize::from(hex_value(hex[16]) & 0b11)];
+    let text = String::from_utf8_lossy(&hex);
+    format!(
+        "urn:uuid:{}-{}-{}-{}-{}",
+        &text[..8],
+        &text[8..12],
+        &text[12..16],
+        &text[16..20],
+        &text[20..]
+    )
+}
+
+/// The value of one lower-case hexadecimal digit.
+fn hex_value(digit: u8) -> u8 {
+    match digit {
+        b'0'..=b'9' => digit - b'0',
+        _ => digit - b'a' + 10,
     }
 }
 
-/// A name as an SPDX identifier may hold it: letters, digits, `.` and `-`.
+/// A name as a `bom-ref` holds it here: letters, digits, `.` and `-`.
 fn identifier(name: &str) -> String {
     name.chars()
         .map(|character| {
@@ -304,14 +340,36 @@ fn encoded(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{encoded, identifier};
+    use super::{encoded, identifier, serial_number};
 
     #[test]
-    fn what_a_package_is_called_survives_into_spdx_and_purl() {
+    fn what_a_package_is_called_survives_into_a_reference_and_a_purl() {
         assert_eq!(identifier("libstdc++6"), "libstdc--6");
         assert_eq!(identifier("python3.13"), "python3.13");
         assert_eq!(encoded("1:1.37.0-6+b9"), "1%3A1.37.0-6%2Bb9");
         assert_eq!(encoded("libstdc++6"), "libstdc%2B%2B6");
         assert_eq!(encoded("2.4~rc1"), "2.4~rc1");
+    }
+
+    #[test]
+    fn the_serial_number_is_a_uuid_of_version_8_made_from_the_image() {
+        assert_eq!(
+            serial_number(&"ab".repeat(32)),
+            "urn:uuid:abababab-abab-8bab-abab-abababababab"
+        );
+        // Every variant digit lands in 8..b, whatever the hash said there.
+        for (digit, variant) in [('0', '8'), ('7', 'b'), ('c', '8'), ('f', 'b')] {
+            let hash = format!("{}{digit}{}", "0".repeat(16), "0".repeat(47));
+            assert_eq!(
+                serial_number(&hash).chars().nth(9 + 19),
+                Some(variant),
+                "{digit}"
+            );
+        }
+        // A hash too short, or none, still gives a well-formed number.
+        assert_eq!(
+            serial_number(""),
+            "urn:uuid:00000000-0000-8000-8000-000000000000"
+        );
     }
 }

@@ -231,104 +231,202 @@ fn the_record_names_a_packages_checksum_where_the_index_does() {
 }
 
 #[test]
-fn the_sbom_is_spdx_with_the_image_and_every_package_in_it() {
+fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     let sbom: serde_json::Value =
-        serde_json::from_str(&atomos_engine::sbom::spdx(&record())).expect("JSON");
-    assert_eq!(sbom["spdxVersion"], "SPDX-2.3");
-    assert_eq!(sbom["dataLicense"], "CC0-1.0");
-    assert_eq!(sbom["creationInfo"]["created"], "2026-10-07T12:00:00Z");
+        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record())).expect("JSON");
+    assert_eq!(sbom["bomFormat"], "CycloneDX");
+    assert_eq!(sbom["specVersion"], atomos_engine::sbom::SPEC_VERSION);
+    assert_eq!(sbom["metadata"]["timestamp"], "2026-10-07T12:00:00Z");
     assert_eq!(
-        sbom["documentNamespace"],
-        format!(
-            "https://atomos.invalid/spdx/office-gateway/{}",
-            "ab".repeat(32)
-        )
+        sbom["serialNumber"], "urn:uuid:abababab-abab-8bab-abab-abababababab",
+        "made from the image's hash, so the same image is the same document"
     );
-    let packages = sbom["packages"].as_array().expect("packages");
+    let image = &sbom["metadata"]["component"];
+    assert_eq!(image["type"], "operating-system");
+    assert_eq!(image["name"], "office-gateway");
+    assert_eq!(image["hashes"][0]["content"], "ab".repeat(32));
+    assert_eq!(sbom["metadata"]["tools"]["components"][0]["name"], "atomos");
+    let components = sbom["components"].as_array().expect("components");
     assert_eq!(
-        packages.len(),
-        6,
-        "the image, the qcow2 that holds it, two packages installed, the one the initramfs \
+        components.len(),
+        5,
+        "the qcow2 that holds the image, two packages installed, the one the initramfs \
          carries and a container's image"
     );
-    let qcow2 = packages
+    let qcow2 = components
         .iter()
-        .find(|package| package["SPDXID"] == "SPDXRef-Output-qcow2")
+        .find(|component| component["bom-ref"] == "output-qcow2")
         .expect("the disk is in it");
-    assert_eq!(qcow2["checksums"][0]["checksumValue"], "ef".repeat(32));
-    assert!(
-        packages
-            .iter()
-            .any(|package| package["name"] == "busybox-static"),
-        "the rescue shell's package is in the image too"
-    );
-    assert_eq!(packages[0]["primaryPackagePurpose"], "OPERATING-SYSTEM");
-    let zlib = packages
+    assert_eq!(qcow2["type"], "file");
+    assert_eq!(qcow2["hashes"][0]["content"], "ef".repeat(32));
+    let busybox = components
         .iter()
-        .find(|package| package["name"] == "zlib1g")
+        .find(|component| component["name"] == "busybox-static")
+        .expect("the rescue shell's package is in the image too");
+    assert_eq!(busybox["properties"][0]["value"], "initramfs");
+    let zlib = components
+        .iter()
+        .find(|component| component["name"] == "zlib1g")
         .expect("listed");
+    assert_eq!(zlib["supplier"]["name"], "Debian");
     assert_eq!(
-        zlib["checksums"][0]["checksumValue"],
+        zlib["hashes"][0]["content"],
         "015be740d6236ad114582dea500c1d907f29e16d6db00566378b3e0bb4b6ac3a"
     );
     assert_eq!(
-        zlib["externalRefs"][0]["referenceLocator"],
+        zlib["purl"],
         "pkg:deb/debian/zlib1g@1%3A1.3.dfsg%2Breally1.3.1-1%2Bb1?arch=amd64&distro=trixie"
     );
-    let other = packages
+    assert_eq!(zlib["externalReferences"][0]["type"], "distribution");
+    assert!(zlib.get("properties").is_none(), "the root filesystem's");
+    let other = components
         .iter()
-        .find(|package| package["name"] == "libstdc++6")
+        .find(|component| component["name"] == "libstdc++6")
         .expect("listed");
-    assert_eq!(other["downloadLocation"], "NOASSERTION");
     assert!(
-        other.get("checksums").is_none(),
-        "no checksum said where none is known"
+        other.get("hashes").is_none() && other.get("externalReferences").is_none(),
+        "no checksum and no place said where none is known"
     );
     // A container's image, by the digest of its manifest, with OCI's
     // package URL (Q-142).
-    let whoami = packages
+    let whoami = components
         .iter()
-        .find(|package| package["primaryPackagePurpose"] == "CONTAINER")
+        .find(|component| component["type"] == "container")
         .expect("listed");
     assert_eq!(whoami["name"], "docker.io/traefik/whoami:v1.10");
-    assert_eq!(whoami["versionInfo"], format!("sha256:{}", "23".repeat(32)));
-    assert_eq!(whoami["checksums"][0]["checksumValue"], "23".repeat(32));
+    assert_eq!(whoami["version"], format!("sha256:{}", "23".repeat(32)));
+    assert_eq!(whoami["hashes"][0]["content"], "23".repeat(32));
     assert_eq!(
-        whoami["externalRefs"][0]["referenceLocator"],
+        whoami["purl"],
         format!(
             "pkg:oci/whoami@sha256%3A{}?repository_url=docker.io%2Ftraefik%2Fwhoami",
             "23".repeat(32)
         )
     );
+    // The image holds each package and the container's image; the disk
+    // holds the image. Every reference named is one the document has.
+    let dependencies = sbom["dependencies"].as_array().expect("dependencies");
+    assert_eq!(dependencies.len(), 2);
+    assert_eq!(dependencies[0]["ref"], "image");
     assert_eq!(
-        sbom["relationships"]
+        dependencies[0]["dependsOn"]
             .as_array()
-            .expect("relationships")
+            .expect("a list")
             .len(),
-        7,
-        "the document describes the image and the disk, the disk contains the image, and the \
-         image contains each package and the container's image"
+        4
     );
+    assert_eq!(dependencies[1]["ref"], "output-qcow2");
+    assert_eq!(dependencies[1]["dependsOn"], serde_json::json!(["image"]));
+    let known: Vec<&serde_json::Value> = components
+        .iter()
+        .map(|component| &component["bom-ref"])
+        .chain([&image["bom-ref"]])
+        .collect();
+    for named in dependencies
+        .iter()
+        .flat_map(|dependency| dependency["dependsOn"].as_array().expect("a list"))
+    {
+        assert!(known.contains(&named), "{named} is named and not there");
+    }
+}
+
+/// CycloneDX's own JSON schema, vendored (decision 0046): the four files, by
+/// the name the main one refers to the others by.
+const SCHEMAS: [(&str, &str); 4] = [
+    (
+        "bom-1.7.schema.json",
+        include_str!("cyclonedx/bom-1.7.schema.json"),
+    ),
+    (
+        "spdx.schema.json",
+        include_str!("cyclonedx/spdx.schema.json"),
+    ),
+    (
+        "jsf-0.82.schema.json",
+        include_str!("cyclonedx/jsf-0.82.schema.json"),
+    ),
+    (
+        "cryptography-defs.schema.json",
+        include_str!("cyclonedx/cryptography-defs.schema.json"),
+    ),
+];
+
+/// Hands the schema the files beside it, and nothing from anywhere else.
+struct Vendored;
+
+impl jsonschema::Retrieve for Vendored {
+    fn retrieve(
+        &self,
+        uri: &jsonschema::Uri<String>,
+    ) -> Result<serde_json::Value, Box<dyn std::error::Error + Send + Sync>> {
+        let wanted = uri.path().as_str().rsplit('/').next().unwrap_or_default();
+        let (_, text) = SCHEMAS
+            .iter()
+            .find(|(name, _)| *name == wanted)
+            .ok_or_else(|| format!("{uri} is not one of the vendored schemas"))?;
+        Ok(serde_json::from_str(text)?)
+    }
+}
+
+/// The validator for a document of the version the writer says it writes.
+fn cyclonedx_schema() -> jsonschema::Validator {
+    let sums = include_str!("cyclonedx/SHA256SUMS");
+    for (name, text) in SCHEMAS {
+        let line = sums
+            .lines()
+            .find(|line| line.ends_with(&format!("  {name}")))
+            .unwrap_or_else(|| panic!("SHA256SUMS has no line for {name}"));
+        let digest = openssl::sha::sha256(text.as_bytes());
+        let hex = digest.iter().fold(String::new(), |mut hex, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        });
+        assert!(
+            line.starts_with(&hex),
+            "{name} is not the file CycloneDX published"
+        );
+    }
+    assert_eq!(
+        SCHEMAS[0].0,
+        format!("bom-{}.schema.json", atomos_engine::sbom::SPEC_VERSION),
+        "the writer and the schema name one version"
+    );
+    let main: serde_json::Value = serde_json::from_str(SCHEMAS[0].1).expect("the schema is JSON");
+    jsonschema::options()
+        .with_retriever(Vendored)
+        .should_validate_formats(true)
+        .build(&main)
+        .expect("CycloneDX's schema compiles")
 }
 
 #[test]
-#[ignore = "an oracle: needs pyspdxtools, and the mechanism stage runs it"]
-fn pyspdxtools_reads_the_sbom_as_valid_spdx() {
-    let file = std::env::temp_dir().join(format!("atomos-sbom-{}.spdx.json", std::process::id()));
-    std::fs::write(&file, atomos_engine::sbom::spdx(&record())).expect("written");
-    let out = std::process::Command::new("pyspdxtools")
-        .arg("--infile")
-        .arg(&file)
-        .output()
-        .expect("pyspdxtools runs");
-    let _ = std::fs::remove_file(&file);
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(out.status.success(), "{said}");
-    assert!(!said.to_lowercase().contains("invalid"), "{said}");
+fn the_sbom_is_valid_cyclonedx() {
+    let schema = cyclonedx_schema();
+    let mut record = record();
+    // As built, and with nothing known of a package or a disk but its name.
+    let document: serde_json::Value =
+        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+    let errors: Vec<String> = schema
+        .iter_errors(&document)
+        .map(|error| format!("{} at {}", error, error.instance_path()))
+        .collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+    record.containers.clear();
+    record.outputs.clear();
+    for package in &mut record.packages {
+        package.sha256 = None;
+        package.url = None;
+    }
+    let bare: serde_json::Value =
+        serde_json::from_str(&atomos_engine::sbom::cyclonedx(&record)).expect("JSON");
+    assert!(schema.is_valid(&bare));
+    // And the schema is not one that takes anything: a document that breaks
+    // it is refused.
+    let mut broken = document;
+    broken["components"][0]["type"] = "software".into();
+    broken["serialNumber"] = "urn:uuid:not-one".into();
+    assert_eq!(schema.iter_errors(&broken).count(), 2);
 }
 
 #[test]

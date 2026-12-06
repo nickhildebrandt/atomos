@@ -27,7 +27,7 @@ atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
 # What the program is linked against, read by the reader the build checks
 # it with (tests/linked.rs, decision 0039).
 atomos-image = { version = "0.1.0", path = "../atomos-image" }
-proptest = { version = "1.8.0", default-features = false, features = ["std"] }
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 # The HTTP client atomos-dyndns asks with, given the world's authority to
 # trust (tests/provider.rs).
 ureq = { version = "3.4.2", default-features = false }

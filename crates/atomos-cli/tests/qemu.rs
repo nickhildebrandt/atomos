@@ -226,7 +226,7 @@ fn built_answering(
         .expect("the record is beside the image");
     every_file_is_the_one_the_record_names(&record, at, &said);
     the_record_is_of_this_build(&record, &said);
-    let sbom = std::fs::read_to_string(at.join("image.spdx.json"))
+    let sbom = std::fs::read_to_string(at.join("image.cdx.json"))
         .expect("the bill of materials is beside the image");
     the_sbom_is_the_records(&sbom, &record);
     // Out of the UKI, which a virtual machine's disk holds where no search
@@ -414,8 +414,9 @@ fn the_rescue_shell_runs(image: &[u8], at: &Path) {
 fn the_sbom_is_the_records(sbom: &str, record: &str) {
     let sbom: serde_json::Value = serde_json::from_str(sbom).expect("the SBOM is JSON");
     let record: serde_json::Value = serde_json::from_str(record).expect("the record is JSON");
-    assert_eq!(sbom["spdxVersion"], "SPDX-2.3");
-    let packages = sbom["packages"].as_array().expect("packages");
+    assert_eq!(sbom["bomFormat"], "CycloneDX");
+    assert_eq!(sbom["specVersion"], atomos_engine::sbom::SPEC_VERSION);
+    let packages = sbom["components"].as_array().expect("components");
     let recorded: Vec<&serde_json::Value> = record["packages"]
         .as_array()
         .expect("packages")
@@ -430,22 +431,22 @@ fn the_sbom_is_the_records(sbom: &str, record: &str) {
         .count();
     assert_eq!(
         packages.len(),
-        recorded.len() + 1 + disks,
-        "the image, every disk it is written in, and every package"
+        recorded.len() + disks,
+        "every disk the image is written in, and every package"
     );
     assert_eq!(
-        packages[0]["checksums"][0]["checksumValue"],
+        sbom["metadata"]["component"]["hashes"][0]["content"],
         record["image"]["sha256"]
     );
     for package in recorded {
         let listed = packages
             .iter()
             .find(|listed| {
-                listed["name"] == package["name"] && listed["versionInfo"] == package["version"]
+                listed["name"] == package["name"] && listed["version"] == package["version"]
             })
             .unwrap_or_else(|| panic!("{} is in the record and not the SBOM", package["name"]));
         assert_eq!(
-            listed["checksums"][0]["checksumValue"], package["sha256"],
+            listed["hashes"][0]["content"], package["sha256"],
             "{}",
             package["name"]
         );
@@ -1929,11 +1930,11 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     assert_eq!(record(&first), record(&second));
     let sbom = |at: &Path| {
         let mut sbom: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(at.join("image.spdx.json")).expect("an SBOM"),
+            &std::fs::read_to_string(at.join("image.cdx.json")).expect("an SBOM"),
         )
         .expect("the SBOM is JSON");
         // And the same moment, said in the bill of materials.
-        sbom["creationInfo"]["created"] = serde_json::Value::Null;
+        sbom["metadata"]["timestamp"] = serde_json::Value::Null;
         sbom
     };
     assert_eq!(sbom(&first), sbom(&second));
@@ -4028,10 +4029,10 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
             .filter(|name| name.starts_with("image."))
             .collect::<Vec<_>>(),
         [
+            "image.cdx.json",
             "image.efi",
             "image.manifest.json",
-            "image.qcow2",
-            "image.spdx.json"
+            "image.qcow2"
         ]
     );
     let kept = std::fs::read_dir(at.join("cache/tests"))

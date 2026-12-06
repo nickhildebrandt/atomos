@@ -2,7 +2,7 @@
 
 A build writes a record of itself beside the files it wrote, named like them:
 `gw.manifest.json` beside `gw.efi` and `gw.img` — and, made from that record,
-its **bill of materials**, `gw.spdx.json`. Two builds named differently in one
+its **bill of materials**, `gw.cdx.json`. Two builds named differently in one
 directory are two of each.
 
 §13 is why it exists. The same configuration a week later is a different image —
@@ -45,14 +45,20 @@ archive.
 
 ## The bill of materials
 
-SPDX 2.3, as JSON (§12, ISO/IEC 5962): the image by its SHA-256, every disk the
-build wrote it into by its own, each containing the image, and every package of
-the record with its version, a package URL
+CycloneDX 1.7, as JSON (§12, ECMA-424, [decision
+0046](../decisions/0046-cyclonedx-only.md)): the image as the document's
+subject, an operating system by its SHA-256; every disk the build wrote it into
+as a file by its own, which depends on the image; every package of the record
+with its version, a package URL
 (`pkg:deb/debian/<name>@<version>?arch=amd64&distro=<release>`), the SHA-256 of
-its `.deb` and where that is, supplied by Debian; licences are not asserted,
-because nothing here reads them. Made from the record, so the two cannot say
-different things, and checked by SPDX's own tools in the `mechanism` stage.
-The same image gives the same document but for when it was made.
+its `.deb` and where that is, supplied by Debian, the initramfs's marked as
+such; and each container image by the digest of its manifest, with OCI's
+package URL. Licences are not asserted, because nothing here reads them. Made
+from the record, so the two cannot say different things, and held to
+CycloneDX's own JSON schema, vendored with its checksums, by a unit test --
+which also refuses a broken one. The serial number is a UUID made from the
+image's hash, so the same image gives the same document but for when it was
+made.
 
 ## Related
 

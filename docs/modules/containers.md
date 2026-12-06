@@ -262,14 +262,12 @@ taking parts away ([the plan](../planning/containers.md)).
 | `postgres:connects/<name>/<database>`, `postgres:writes/…`, `postgres:reads/…` | L4, L3 | As an app's ([`postgres`](postgres.md)): the socket seen in the container, under its process's root, `/proc/<pid>/root/run/postgresql`, and the database reached there as the container's account -- its id, which the server's `peer` names its role. Root looks under the root: the account may not, as the container's process changed its ids to start |
 
 The module's tests: the store's unit tests (`src/containers.rs`), which hold
-what each record says and where, and its oracle,
-`podman_runs_an_image_from_the_store_the_build_writes`
-(`tests/containers.rs`): an image of two layers, the second taking a file
-away and emptying a directory, folded as a build folds one and written into a
-store in two ranges, which a rootless Podman -- with a root, a configuration
-and a user namespace of the test's own -- lists read-only under both names,
-and runs a container in each range from: the files as the image owns them,
-a hard link kept, nothing copied. The golden copies are
+what each record says and where; its oracle,
+`quadlet_makes_units_systemd_scores_under_their_ceiling`
+(`tests/containers.rs`), which hands the Quadlet files to Podman's own
+generator; and the virtual machine of
+`a_machine_runs_its_containers_from_the_images_its_build_baked`, which runs
+each container from the store the build wrote. The golden copies are
 `tests/golden/containers/`.
 
 ## Pitfalls

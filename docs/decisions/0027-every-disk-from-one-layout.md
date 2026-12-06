@@ -43,7 +43,7 @@ which nearly all is the ESP's empty space.
 
 **Files named after one stem.** `--output gw` — or `gw.efi`, whose ending is a
 format's and is taken off — gives `gw.efi`, `gw.qcow2`, `gw.img`, the record
-`gw.manifest.json` and `gw.spdx.json`. All are written as `.partial` files and
+`gw.manifest.json` and `gw.cdx.json`. All are written as `.partial` files and
 put in place together once the build is whole. The record's shape is `2`:
 `image` is the UKI whatever the target, and every file is under `outputs`.
 

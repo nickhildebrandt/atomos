@@ -1,6 +1,6 @@
 # 0046 -- CycloneDX, and nothing else
 
-**Date:** 2026-12-05 · **Status:** accepted, not built ·
+**Date:** 2026-12-05 · **Status:** accepted; the image's bill of materials built 2026-12-06 ·
 **Paragraphs:** §13 · [round 16](../planning/round-16.md#security);
 supersedes the format of [0025](0025-each-package-checksummed-and-an-sbom.md)
 
@@ -22,5 +22,27 @@ formats would be two ways to say one thing.
 
 ## Consequences
 
-- The SPDX writer and its tests go when the CycloneDX writer replaces them.
+- The SPDX writer, its tests and the `pyspdxtools` oracle are gone. The
+  image's bill of materials is CycloneDX 1.7, `<image>.cdx.json`, held by a
+  unit test to CycloneDX's own JSON schema, vendored with its checksums in
+  `crates/atomos-engine/tests/cyclonedx/`, so no tool outside the build is
+  needed to check it and no oracle is skipped where one is missing.
+- The serial number is a UUID (RFC 9562, version 8) made from the image's
+  hash: the same image is the same document, as 0025 had it for SPDX's
+  namespace.
 - Downstream tools that wanted SPDX convert; none of atomos's do.
+
+## The dependency: `jsonschema`
+
+A test-only dependency of `atomos-engine` (§4): it holds the bill of materials
+to CycloneDX's own schema, a draft-07 JSON Schema of four files.
+- **Why this one:** `jsonschema` is the widely used Rust validator. It covers
+  every draft and its formats, and is maintained.
+- **Configuration:** built without its default features, so it fetches nothing:
+  no HTTP, no files, no TLS. A retriever of the test's own hands it the vendored
+  files and refuses any other name.
+- **The alternative weighed:** `boon`. It brought more crates and a second
+  `base64`, which §4's rule against two versions of one crate refuses.
+- **What it took:** proptest moved to 1.12, which shares `getrandom` 0.4 with it.
+- **What dropping it would cost:** one test, and a validator of our own for a
+  schema of 6,000 lines. That would be the "half-fitting" code §4 warns of.

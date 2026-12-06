@@ -242,7 +242,7 @@ set-user-ID: exception 4 goes.
   = 3` (no process may read another's memory); a sandbox that already has a
   seccomp listener above it (the kernel answers `EBUSY`). Each is said at
   the start of a build, by name.
-- **Podman's oracle test** (`podman_runs_an_image_from_the_store_the_build_writes`)
-  runs the host's Podman, which needs `/etc/subuid` of its own -- a test
-  of Podman, not of the build; it skips with its reason where Podman cannot
-  run rootless.
+- **Podman's oracle test** ran the host's Podman, which needs `/etc/subuid`
+  of its own -- a test of Podman, not of the build. It is removed
+  (2026-12-06): the virtual machine that runs its containers from the store
+  a build writes shows the same, and k3s replaces Podman.

@@ -466,7 +466,7 @@ pub(crate) fn build(
         placing.write(&named.record(), built.manifest.json().as_bytes())?;
         placing.write(
             &named.sbom(),
-            atomos_engine::sbom::spdx(&built.manifest).as_bytes(),
+            atomos_engine::sbom::cyclonedx(&built.manifest).as_bytes(),
         )
     })?;
     route.run(placing_step, || placing.place())?;

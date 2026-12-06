@@ -28,7 +28,7 @@ thiserror = "2.0.21"
 # has no afl target: a file whose header parses goes on to derive a key with a
 # gigabyte of memory, which no fuzzer can do millions of times an hour, and the
 # reader is the crate's own rather than an export to reach from outside.
-proptest = { version = "1.8.0", default-features = false, features = ["std"] }
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

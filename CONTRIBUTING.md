@@ -840,7 +840,7 @@ asking is mandatory:
 | The archive's signature, as our own verifier reads it (Q-083) | `sqv`, the verifier apt runs, and `gpgv`, on Debian's own release files with random edits — never more lenient than either |
 | A DNS update signed with TSIG, and the answers believed ([decision 0038](docs/decisions/0038-the-dyndns-program.md)) | BIND's `nsupdate` — the update `atomos-dyndns` signs carries the MAC nsupdate's carries, byte for byte, and an answer nsupdate refuses is refused |
 | The provider of a domain the prober stands for in a test (Q-135) | BIND's `nsupdate` and `dig` against its zone server — an update nsupdate signs is taken and its answer signed so that nsupdate believes it, one another key signs is refused as BADSIG, and dig is answered the address — and `atomos-dyndns`'s own clients, dyndns2's over socat's TLS among them |
-| The bill of materials | `pyspdxtools`, SPDX's own tools — not packaged by Debian; `pipx install spdx-tools` puts it on a machine |
+| The bill of materials | CycloneDX's own JSON schema, vendored with its checksums ([decision 0046](docs/decisions/0046-cyclonedx-only.md)) — every document a build writes, and a broken one refused |
 | A template's answer, as the engine gives it ([decision 0030](docs/decisions/0030-the-template-engine-is-ours.md)) | Jinja2 itself — Debian's `python3-jinja2` — rendering every recorded case again, each answer the same or the difference named |
 
 The same rule applies to whatever comes next: if the target tool can be asked,
@@ -2134,7 +2134,7 @@ obligations**:
 
 - Every installed package lands in the build's manifest —
   `<image>.manifest.json`, beside the image — and in the SBOM,
-  `<image>.spdx.json` (SPDX 2.3), with its version
+  `<image>.cdx.json` (CycloneDX 1.7), with its version
   and checksum.
 - The build timestamp is recorded.
 - Any shipped image is therefore explainable after the fact, even though it is
