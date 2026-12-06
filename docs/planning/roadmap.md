@@ -24,7 +24,7 @@ Blocked items are interleaved while a block waits.
 | --- | --- | --- | --- | --- |
 | M0.1 | `develop` branch, feature branches, worktrees, CONTRIBUTING synced | 0.5 | 50 | round 16 |
 | M0.2 | Rule registry: every checkable rule a gate, unmapped rules fail | 3 | 0 | round 16 principle 7 |
-| M0.3 | The sandbox's NoNewPrivs blocker resolved (tests need newuidmap) | 0.5 | 0 | 2026-12-05 finding |
+| M0.3 | The sandbox's NoNewPrivs blocker resolved (tests need newuidmap) | 0.5 | 100 | 2026-12-05 finding |
 | M0.4 | Per-checkout acceptance workspaces and a memory reserve | 1 | 0 | round 16 |
 | M0.5 | Gate runner: merge tier in the background on develop, main fast-forwarded on green | 1 | 0 | round 16 |
 | M0.6 | Split the slowest acceptance tests, run in parallel, faster without dropping checks | 3 | 0 | round 16 |
@@ -37,16 +37,20 @@ Blocked items are interleaved while a block waits.
 | M0.13 | Booted-cluster snapshots for tests, readiness gates, one cold boot kept | 4 | 0 | analysis point 3 |
 | M0.14 | Fresh-agent review per block | 0.5 | 0 | round 16 |
 | M0.15 | Status page (German, Gantt, realistic date) and its phone artifact | 1 | 50 | round 16 |
+| M0.16 | Each test shown as it passes, never in waves; test runs parallelized further | 1 | 50 | 2026-12-06 |
+| M0.17 | Every test kind on both sides (atomos, and the images it builds) inventoried; hard gates that every component has its required kinds and each passes | 4 | 0 | owner's rule 2026-12-06 |
+| M0.18 | The codebase kept tidy: dead and outdated code removed whenever a decision changes | 1 | 0 | owner's rule 2026-12-06 |
 
 ## M1 -- Bookkeeping and the brain
 
 | ID | Item | Days | Done | Source |
 | --- | --- | --- | --- | --- |
-| M1.1 | Round 16 recorded: decisions 0045-0049, questions settled, this roadmap | 1 | 90 | round 16 |
+| M1.1 | Round 16 recorded: decisions 0045-0049, questions settled, this roadmap | 1 | 100 | round 16 |
 | M1.2 | decided.md's stale "Left:" entries, rows marked not built that are built, projects.md | 1 | 0 | V0 |
 | M1.3 | CONTRIBUTING: round 15's rules (3.1, 3.4, 3.5, the ninth exception) and round 16's | 1 | 0 | V0, round 16 |
 | M1.4 | Superseded docs and modules marked (Podman, Caddy, dnsmasq, apps, SPDX) | 1 | 0 | round 16 |
 | M1.5 | Architecture review of the crate structure, refactored where sensible | 4 | 0 | round 16 |
+| M1.6 | The apps module removed; building and testing other software is not atomos's | 1.5 | 0 | 2026-12-06 |
 
 ## M2 -- Releases
 
@@ -57,7 +61,7 @@ Blocked items are interleaved while a block waits.
 | M2.3 | xtask crate: build everything, `dist` | 2 | 0 | 0045 |
 | M2.4 | Archive and one-command installer, README, JSON Schema in the release | 2 | 0 | 0045 |
 | M2.5 | Nightly releases to ~/atomos-releases, SemVer nightly tags | 1 | 0 | round 16 |
-| M2.6 | CycloneDX writer replaces SPDX (image, atomos, containers) | 2 | 0 | 0046 |
+| M2.6 | CycloneDX writer replaces SPDX (image, atomos, containers) | 2 | 50 | 0046 |
 
 ## M3 -- The language and the command line
 
@@ -81,6 +85,8 @@ Blocked items are interleaved while a block waits.
 | M3.16 | Test kinds: trunks, scanner, own assertions, permutations | 4 | 60 | W12, old page |
 | M3.17 | Device certificates from the vault, a certificate per service | 2 | 30 | V3, old page |
 | M3.18 | Module scope widened: a far more complete OS-level surface | 8 | 0 | round 16 |
+| M3.19 | `--json` on every command: a versioned schema, documented exit codes | 3 | 0 | 2026-12-06 |
+| M3.20 | Everything interactive in the TUI, easy to navigate; every action also a command | 4 | 0 | 2026-12-06 |
 
 ## M4 -- Security
 
@@ -94,6 +100,8 @@ Blocked items are interleaved while a block waits.
 | M4.6 | Risk in context, table, JSON, CycloneDX, VEX, exit codes | 3 | 0 | round 16 |
 | M4.7 | Pen test in the scan: attacker prober (ports, TLS, SSH, credentials) | 4 | 20 | round 16 |
 | M4.8 | ISO 27001 / IEC 62443 mapping, EU CRA, threat model, reporting process | 3 | 0 | round 16 |
+| M4.9 | AppArmor enforcing on every image: Debian's profiles extended, profiles generated from the YAML, graded by role | 5 | 0 | 2026-12-06 |
+| M4.10 | Signed provenance per image (SLSA, in-toto) | 2 | 0 | 2026-12-06 |
 
 ## M5 -- Cluster core
 
@@ -119,6 +127,8 @@ Blocked items are interleaved while a block waits.
 | M5.18 | Tuning to our environment, measured (pgbench, fio) | 3 | 0 | round 16 |
 | M5.19 | Upgrade paths: k3s, Ceph, PostgreSQL majors, Kanidm; tested | 5 | 0 | analysis point 4, V12 |
 | M5.20 | Data across versions: vault, journal, pools | 2 | 45 | V12 |
+| M5.21 | Network roles (management, cluster, storage, replication, migration, public) over NICs, bonds and VLANs | 3 | 0 | 2026-12-06 |
+| M5.22 | Pod network against host network measured (throughput, p99 small writes, migration); the result decides | 1 | 0 | 2026-12-06 |
 
 ## M6 -- Identity
 
@@ -177,6 +187,7 @@ Blocked items are interleaved while a block waits.
 | M9.12 | PXE: Kea and UEFI HTTP boot | 3 | 0 | V11 |
 | M9.13 | Distributed building with a shared cache | 4 | 0 | round 16 |
 | M9.14 | The atomos CLI on a machine as a YAML switch | 0.5 | 0 | round 16 |
+| M9.15 | CVE watch: the SBOMs checked daily, rebuilt, tested and rolled out by the project's policy | 2 | 0 | 2026-12-06 |
 
 ## M10 -- Backup
 
@@ -198,6 +209,7 @@ Blocked items are interleaved while a block waits.
 | M11.2 | atomos guests as machines of the project; user images | 3 | 0 | round 16 |
 | M11.3 | VM target optimized to the bone | 2 | 0 | round 16 |
 | M11.4 | Live migration in waves; restart elsewhere on failure | 2 | 0 | round 16 |
+| M11.5 | atomos guests from the UKI as a containerDisk, data by virtiofs: prototype and measurements | 3 | 0 | 2026-12-06 |
 
 ## M12 -- Desktop, printing, Chromium
 
@@ -220,13 +232,42 @@ Blocked items are interleaved while a block waits.
 
 | ID | Item | Days | Done | Source |
 | --- | --- | --- | --- | --- |
-| M14.1 | `atomos docs`: Typst PDF of the project, the ISO/IEC mapping | 4 | 0 | analysis point 11 |
+| M14.1 | `atomos docs`: the project's state as JSON; its documentation generated (cover, contents, steps, checklists, records), Typst PDF, the ISO/IEC mapping | 5 | 0 | analysis point 11, 2026-12-06 |
 | M14.2 | The brain complete: every module, the SDK, the API, interlinked | 3 | 40 | round 16 |
+
+## M15 -- The build sandbox: emulation, integrity, speed
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M15.1 | Owners kept as data; a build needs no newuidmap (decision 0050) | 6 | 100 | Q-302 |
+| M15.2 | The emulation completed: SO_PEERCRED, CLONE_PARENT, O_TMPFILE in a set-group-ID directory, securebits, buffers the program cannot write or read (reads through `process_vm_readv`, Q-304) | 2 | 80 | 2026-12-06 |
+| M15.3 | No ACL in an image (Q-305): answered `EOPNOTSUPP`, each refused attempt logged with package and path, the journal's ACL tested after boot | 1 | 50 | Q-305 |
+| M15.4 | Provenance check: a build that meets a known residual is invalid, by name | 1 | 100 | 2026-12-06 |
+| M15.5 | Security analysis of the sandbox, every residual assessed | 2 | 100 | 2026-12-06 |
+| M15.6 | Integrity after every sandbox run: the packages' tar headers, statoverride, ids, no record attribute, the lower layer, two builds one result | 3 | 0 | 2026-12-06 |
+| M15.7 | Build time won back: the answers cost at most 1 % (about 9 % measured) | 3 | 0 | 2026-12-06 |
+| M15.8 | Ubuntu, Fedora, Arch and openSUSE Leap tested once in VMs; a release QA stage for them | 2 | 50 | 2026-12-06 |
+| M15.9 | A timeout for every step of a build, modules and plugins included: declared by the step, none missing, the abort naming step, module, package and last script | 3 | 0 | Q-303 |
+| M15.10 | The emulation efficient under a flood of calls and links, measured; the mechanism adapted if need be | 2 | 0 | Q-303 |
+| M15.11 | Every build's directory its own and bounded in space and inodes | 1 | 0 | Q-303 |
+| M15.12 | EROFS against squashfs, measured on real images (size, speed, memory, build time, verity, a writer in Rust): a recommendation (F3) | 3 | 0 | owner 2026-12-06 |
+
+## M16 -- Migration, status, a project that runs itself
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M16.1 | Migration rules: small, conditional, ordered and checked for conflicts; one framework for modules, atomos and plugins | 5 | 0 | 2026-12-06 |
+| M16.2 | A project's migration composed from the rules; a ledger per machine; every step since 1.0 chained | 4 | 0 | 2026-12-06 |
+| M16.3 | Every update rehearsed in the simulated project first, failures injected | 4 | 0 | 2026-12-06 |
+| M16.4 | Release QA: generated configurations in covering arrays, each upgraded from the last release | 4 | 0 | 2026-12-06 |
+| M16.5 | Hardware changes: the deploy held, the change reported, the assignment made remotely in the TUI | 3 | 0 | 2026-12-06 |
+| M16.6 | A project's status through the build service: publish, version per machine, what is held and why | 2 | 0 | 2026-12-06 |
 
 ## Dropped or changed
 
 | Was | Now | Why |
 | --- | --- | --- |
+| M15.3 ACLs kept as data and written into the image | No ACL in an image, answered `EOPNOTSUPP` (Q-305) | Squashfs, the image's filesystem, has no place for an ACL |
 | W8 apps: network, pnpm, sockets; Go and C toolchains (R14) | dropped | Apps are dropped; workloads are images in k3s (round 16) |
 | Q-276 `atomos-journal` for Caddy | dropped | Caddy is removed (0047) |
 | Podman, dnsmasq, Caddy modules | replaced (M5) | One tool per job in a cluster (0047) |
