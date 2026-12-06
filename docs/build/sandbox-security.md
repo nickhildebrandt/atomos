@@ -103,11 +103,18 @@ that may be hostile, and it is read as such:
   `ENAMETOOLONG`. A structure must have exactly its size, or it is refused
   with `EINVAL`, as the kernel refuses it. A count is checked before memory
   is reserved for it: `setgroups` reads at most 65,536 ids.
-- **Memory:** another process's memory is read through `/proc/<pid>/mem`.
-  Once the file is open, the request is checked to still be the asking
-  process's (`SECCOMP_IOCTL_NOTIF_ID_VALID`). The open file stays bound to
-  that process's memory, so a recycled pid cannot answer for another
-  program. The same check follows every other open under `/proc/<tid>`.
+- **Memory:** another process's memory is read with `process_vm_readv`
+  and written with `process_vm_writev`, which keep to its pages'
+  protection as the kernel's own copies do: a buffer the program cannot
+  read or write is `EFAULT`. A path is read in page-sized pieces, so one
+  that ends just before a page it cannot read still reads. After every
+  read the request is checked to still be the asking process's
+  (`SECCOMP_IOCTL_NOTIF_ID_VALID`), so a recycled pid cannot answer for
+  another program; before every write it is checked first, since a write
+  cannot be taken back, and the asker, waiting in its call, can vanish
+  only by `SIGKILL`, its id going to no other process until the
+  namespace's allocator has gone round all of them. The same check follows
+  every open under `/proc/<tid>`.
 - **Paths:** a path is followed as the asking process would follow it: from
   its working directory or descriptor, inside its root, never through a
   magic link. The fast path is `openat2` with `RESOLVE_NO_MAGICLINKS`.
@@ -115,7 +122,8 @@ that may be hostile, and it is read as such:
   is marked untrustworthy and fails. A failure that lasts is the same: a
   thousand failed reads, or two seconds of them.
 - **No unsafe code:** the thread is safe Rust. The listener is taken with
-  `pidfd_getfd`, and memory is written through `/proc/<pid>/mem`.
+  `pidfd_getfd`, and memory is reached through `nix`'s safe
+  `process_vm_readv` and `process_vm_writev`.
 
 **The race that remains:** between the thread reading a path and the kernel
 acting on it, a program can change its own memory. This is the known limit
@@ -143,19 +151,19 @@ sandbox run, each of these is checked, and a difference makes the build fail
 Each is something the sandbox does not do exactly as a kernel would. Each
 has a test that holds the behaviour and a decided handling. Exactly two are
 accepted for good (R1, R2). Any further one is discussed with the owner
-before it is accepted; R8 and R9 were, and are not (Q-303, Q-304).
+before it is accepted; R8 and R9 were, and are not (Q-303, Q-304): R9 is resolved, R8 in work.
 
 | | What | Effect | Handling |
 | --- | --- | --- | --- |
 | R1 | `/proc/<pid>/status` shows the kernel's ids (`Uid: 0`), and `NoNewPrivs: 1` | A program that reads its ids from there, not by asking, sees root | Accepted: nothing in Debian's packaging reads it. Tested |
 | R2 | File access is root's: a process that switched to an account can still read and write what that account could not | Permissive, like fakeroot; a script never relies on being refused | Accepted. The image is checked afterwards, not by the sandbox |
-| R3 | A child killed by a signal from the kernel itself (`SIGSEGV`) in the moment between starting and being written down stays root, if it never asked anything | A wrong owner on what it made, if it made anything | Detected: the caller's ids are read as it asks to start a child, and a caller that ended (gone, or a zombie) by no `exit_group` and no signal the filter saw refuses the run, naming provenance R3. Tested by a Perl program that crashes as it starts a child |
+| R3 | A child killed by a signal from the kernel itself (`SIGSEGV`) in the moment between starting and being written down stays root, if it never asked anything | A wrong owner on what it made, if it made anything | Detected: the caller's ids are read as it asks to start a child, and a caller that ended (gone, or a zombie) by no `exit_group` and no signal the filter saw refuses the run, naming provenance R3. It refuses only while the child is not yet found, and a child started beside the caller (`CLONE_PARENT`) is written down only once the call is through and exactly one is new: a parent that started another at the same moment refuses the run too. Tested by a Perl program that crashes as it starts a child |
 | R4 | `SO_PEERCRED`, `CLONE_PARENT`, `O_TMPFILE` in a set-group-ID directory, and the securebits newer than capabilities(7)'s eight | The kernel's answer, not the emulated one | Emulated: each answered from the kept ids, and each asked by Debian's Perl in the apt test. A securebit newer than the eight is refused with `EPERM`, as Linux 6.12 refuses it |
 | R5 | On Ubuntu, the shipped AppArmor profile allows `userns` to the installed `atomos`. Any local user can make a namespace through it | Ubuntu's restriction is lifted for one program, which runs code it did not write | The programs change to the child profile `atomos-sandboxed`, with no `userns`, no `mount` and narrowed capabilities, before they start. The profile is installed with `atomos`, and the trade-off is documented there (docs/cli.md). Tested on Ubuntu 24.04 (Linux 6.8): both profiles load, the sandbox's tests pass, and AppArmor denies nothing |
 | R6 | Capabilities over the sandbox's own namespaces reach kernel code that unprivileged code cannot | Kernel attack surface, as with any rootless container | Reduced: the filter refuses with `EPERM` what a maintainer script never needs (mounting, new namespaces, `bpf`, keyrings, modules, `kexec`, ...), as Docker's default profile does, and `clone3` with `ENOSYS`. Tested |
 | R7 | POSIX ACLs: the kernel would refuse one that names an account (`EINVAL`, the id is not in the namespace) | None now: no ACL can reach the image, since squashfs has no place for one | Resolved: setting and reading an ACL are answered `EOPNOTSUPP`, as a filesystem without ACLs answers them. `setfacl` falls back to `chmod` where the mode says the same; `systemd-tmpfiles` leaves the journal's ACL to the boot that applies it. Tested. Decided as Q-305; logging each refused attempt with package and path is in work |
 | R8 | A flood of questions, or of links and FIFOs kept by path, slows the build | The build slows; space and inodes are used up | Not accepted (Q-303). In work: the emulation kept efficient under that load, a timeout for every step that the step declares, and a bounded build directory for every build |
-| R9 | Answers go through `/proc/<pid>/mem`, which reaches past a page's protection | Writes: none now. Reads: a path in a buffer the program made unreadable (`PROT_NONE`) is read where the kernel would answer `EFAULT`; only a faulty program sees a difference | Writes emulated: each is checked against `/proc/<pid>/maps` first and answered `EFAULT` where the program may not write, tested with a `stat` into Perl's own code. Reads, in work (Q-304): through `process_vm_readv`, which keeps to the protection and answers `EFAULT` itself, page by page up to the terminating zero, the request checked as still valid after the read |
+| R9 | Answers went through `/proc/<pid>/mem`, which reaches past a page's protection | None now | Resolved (Q-304): reads and writes go through `process_vm_readv` and `process_vm_writev`, which answer `EFAULT` themselves. Tested: a `stat` into Perl's own code, a path ending just before a page it cannot read, and one in that page. Measured on the ci image, three builds each way: the answers took 5.5 s instead of 13.3 s, the build 62.8 s instead of 68.6 s |
 
 ## Related
 

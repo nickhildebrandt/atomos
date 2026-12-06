@@ -21,9 +21,13 @@ flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 # offers no other form (decision 0025): unpacked by Debian's liblzma, linked
 # dynamically (decision 0039).
 liblzma = "0.4.8"
-rustix = { version = "1.1.5", features = ["thread", "mount", "process", "fs", "rand", "system", "pipe", "event", "net"] }
-# Ownership as data, through seccomp user notification (decision 0045).
+rustix = { version = "1.1.5", features = ["thread", "mount", "process", "fs", "rand", "system", "pipe", "event"] }
+# Ownership as data, through seccomp user notification (decision 0050).
 libseccomp = "0.4.0"
+# What a program asks about is read and answered through process_vm_readv and
+# process_vm_writev, which keep to its pages' protection as the kernel does,
+# and a socket's peer is asked without rustix's NonZero pid (decision 0050).
+nix = { version = "0.31.4", default-features = false, features = ["uio", "process", "socket"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.145"
 # Every cache key, every package and output digest, every signature, the

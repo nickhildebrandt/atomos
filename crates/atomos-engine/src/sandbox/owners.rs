@@ -200,9 +200,13 @@ const SURFACE: &[&str] = &[
 
 /// The flags of `clone` and `unshare` that make a namespace: a sandbox in the
 /// sandbox, with capabilities of its own, is refused with `EPERM`
-/// ([`SURFACE`]). `CLONE_NEWTIME` is `unshare`'s alone.
+/// ([`SURFACE`]). `CLONE_NEWTIME` ([`NEWTIME`]) is `unshare`'s alone: in `clone`'s first
+/// argument the same bit is part of the exit signal (`CSIGNAL`), so the rule
+/// for it is `unshare`'s only.
+const NEWTIME: u64 = 0x80;
+
 const NAMESPACES: [u64; 8] = [
-    0x80,        // CLONE_NEWTIME
+    NEWTIME,
     0x2_0000,    // CLONE_NEWNS
     0x200_0000,  // CLONE_NEWCGROUP
     0x400_0000,  // CLONE_NEWUTS
@@ -479,6 +483,9 @@ fn filter() -> io::Result<ScmpFilterContext> {
     // refused, not asked about.
     for flag in NAMESPACES {
         for name in ["clone", "unshare"] {
+            if name == "clone" && flag == NEWTIME {
+                continue;
+            }
             filter
                 .add_rule_conditional(
                     eperm,
@@ -895,6 +902,11 @@ struct Forking {
     what: Credentials,
     /// Its name (`comm`), for the report should it end unseen.
     command: String,
+    /// The process's children when it asked: a child not among them is the
+    /// one it started.
+    before: Vec<u32>,
+    /// Whether that child has been found, and so written down.
+    found: bool,
     call: i32,
     since: std::time::Instant,
     /// `clone` with `CLONE_PARENT`: the child is the caller's parent's, so it
@@ -1478,46 +1490,73 @@ impl Answering {
     /// thread let go on its call reads as running until it is through -- and
     /// for a second at most.
     fn settle_forks(&mut self) {
-        for item in std::mem::take(&mut self.forking) {
+        for mut item in std::mem::take(&mut self.forking) {
             let what = item.what.clone();
-            match &item.beside {
-                None => self.hand_down(item.process, &what),
-                Some((parent, known)) => {
-                    for child in children(*parent) {
-                        if !known.contains(&child) && !self.who.contains_key(&child) {
-                            self.who.insert(child, (started_of(child), what.clone()));
-                        }
-                    }
-                }
-            }
-            let through = if process_ended(item.process) {
-                // Ended -- gone, or a zombie, whose children the kernel gave
-                // the namespace's init as it exited -- while it started a
-                // child, and not by `exit_group`: at a signal the kernel sent
-                // (`SIGSEGV`), which the filter does not see. Who a child it
-                // started is cannot be known: the run is not to be trusted,
-                // and says why (sandbox-security.md, R3). A child beside it is
-                // its parent's, and found there.
-                if !item.ended && item.beside.is_none() && what != Credentials::default() {
-                    self.report.broken.get_or_insert_with(|| {
-                        format!(
-                            "{} (process {}), which was {}:{}, ended at a signal from the \
-                             kernel while it started another, so who that one is cannot be \
-                             known (provenance R3): the run is invalid",
-                            item.command, item.process, what.uid.effective, what.gid.effective
-                        )
-                    });
-                }
-                true
-            } else {
-                match in_call(item.by) {
+            // Ended -- gone, or a zombie, whose children the kernel gave the
+            // namespace's init as it exited -- or through its call.
+            let ended = process_ended(item.process);
+            let through = ended
+                || match in_call(item.by) {
                     Calling::Running => false,
                     Calling::Waiting(call) => call != i64::from(item.call),
                     // The thread ended and its process lives on: the child
-                    // is the process's, and was handed down above.
+                    // is the process's, and is handed down below.
                     Calling::Gone => true,
+                };
+            match &item.beside {
+                None => {
+                    self.hand_down(item.process, &what);
+                    item.found |= children(item.process)
+                        .iter()
+                        .any(|child| !item.before.contains(child));
                 }
-            };
+                // Beside the caller, among its parent's children: only once
+                // the call is through, when the child is there, and only if
+                // exactly one is new -- a parent that started another at the
+                // same moment leaves which is the caller's unknowable.
+                Some((parent, known)) if through => {
+                    let new: Vec<u32> = children(*parent)
+                        .into_iter()
+                        .filter(|child| !known.contains(child) && !self.who.contains_key(child))
+                        .collect();
+                    match new.as_slice() {
+                        [] => {}
+                        [child] => {
+                            self.who.insert(*child, (started_of(*child), what.clone()));
+                        }
+                        _ => {
+                            self.report.broken.get_or_insert_with(|| {
+                                format!(
+                                    "{} (process {}) started a child beside itself while its \
+                                     parent started another, so which is its cannot be known \
+                                     (provenance R3): the run is invalid",
+                                    item.command, item.process
+                                )
+                            });
+                        }
+                    }
+                }
+                Some(_) => {}
+            }
+            // Ended not by `exit_group` but at a signal the kernel sent
+            // (`SIGSEGV`), which the filter does not see, before the child it
+            // started was found: who that one is cannot be known, so the run
+            // is not to be trusted, and says why (sandbox-security.md, R3).
+            if ended
+                && !item.ended
+                && !item.found
+                && item.beside.is_none()
+                && what != Credentials::default()
+            {
+                self.report.broken.get_or_insert_with(|| {
+                    format!(
+                        "{} (process {}), which was {}:{}, ended at a signal from the \
+                         kernel while it started another, so who that one is cannot be \
+                         known (provenance R3): the run is invalid",
+                        item.command, item.process, what.uid.effective, what.gid.effective
+                    )
+                });
+            }
             if !through && item.since.elapsed() < FORK_FOLLOWED {
                 self.forking.push(item);
             }
@@ -1539,6 +1578,12 @@ impl Answering {
                 by: tid,
                 process: tgid_of(tid).unwrap_or(tid),
                 ended: false,
+                before: if flags & CLONE_PARENT == 0 {
+                    children(tgid_of(tid).unwrap_or(tid))
+                } else {
+                    Vec::new()
+                },
+                found: false,
                 what,
                 command: std::fs::read_to_string(format!("/proc/{tid}/comm"))
                     .map_or_default(|name| name.trim_end().to_owned()),
@@ -1658,8 +1703,15 @@ impl Answering {
         length: u64,
     ) -> Result<Answer, Errno> {
         let theirs = asked.base(socket)?;
-        let found = rustix::net::sockopt::socket_peercred(&theirs).map_err(|_| Errno::NOTCONN)?;
-        let Ok(peer) = u32::try_from(found.pid.as_raw_nonzero().get()) else {
+        // Through nix, whose `ucred` takes the pid 0 the kernel gives a
+        // socket without a peer (rustix's would be undefined behaviour).
+        // A socket the kernel has an error for, or no peer of, it answers.
+        let Ok(found) =
+            nix::sys::socket::getsockopt(&theirs, nix::sys::socket::sockopt::PeerCredentials)
+        else {
+            return Ok(Answer::Continue);
+        };
+        let Some(peer) = u32::try_from(found.pid()).ok().filter(|pid| *pid != 0) else {
             return Ok(Answer::Continue);
         };
         let who = self.credentials(peer);
@@ -1758,7 +1810,6 @@ impl Answering {
             request,
             home: self.home,
             walked: std::cell::Cell::new(0),
-            memory: std::cell::OnceCell::new(),
         };
         let answer = self.answer(name, &asked).unwrap_or_else(Answer::Failed);
         self.report.walked += asked.walked.get();
@@ -2802,44 +2853,6 @@ fn started_of(pid: u32) -> u64 {
     starttime(&stat).unwrap_or(0)
 }
 
-/// Whether `length` bytes at `address` lie in mappings the process may
-/// write, one after another with no gap, as `/proc/<pid>/maps` lists them
-/// (in order of address: `start-end perms ...`, in hexadecimal).
-fn writable_in(maps: &str, address: u64, length: usize) -> bool {
-    let Some(end) = address.checked_add(length as u64) else {
-        return false;
-    };
-    let mut at = address;
-    if at == end {
-        return true;
-    }
-    for line in maps.lines() {
-        let mut fields = line.split_ascii_whitespace();
-        let (Some(range), Some(permissions)) = (fields.next(), fields.next()) else {
-            return false;
-        };
-        let Some((start, stop)) = range.split_once('-').and_then(|(start, stop)| {
-            Some((
-                u64::from_str_radix(start, 16).ok()?,
-                u64::from_str_radix(stop, 16).ok()?,
-            ))
-        }) else {
-            return false;
-        };
-        if stop <= at {
-            continue;
-        }
-        if start > at || permissions.as_bytes().get(1) != Some(&b'w') {
-            return false;
-        }
-        at = stop;
-        if at >= end {
-            return true;
-        }
-    }
-    false
-}
-
 /// Whether a process has ended: gone, or a zombie its parent has not yet
 /// waited for -- either way, its children are no longer its own. Each of
 /// its threads is asked: a leader that ended on its own (`pthread_exit`) is
@@ -3063,49 +3076,77 @@ struct Asked<'a> {
     home: Home,
     /// Lookups walked rather than left to the kernel.
     walked: std::cell::Cell<u64>,
-    /// The asker's memory, opened once for whatever the answer reads and
-    /// writes.
-    memory: std::cell::OnceCell<File>,
 }
 
 impl Asked<'_> {
-    fn memory(&self) -> Result<&File, Errno> {
-        if let Some(memory) = self.memory.get() {
-            return Ok(memory);
-        }
-        let memory = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(format!("/proc/{}/mem", self.request.pid))
-            .map_err(|_| Errno::SRCH)?;
-        // The pid could have been a different process by the time the file
-        // was opened: asked again, now that it is open, it is the one.
-        notify_id_valid(self.listener, self.request.id).map_err(|_| Errno::SRCH)?;
-        Ok(self.memory.get_or_init(|| memory))
+    /// The asker as `process_vm_readv` and `process_vm_writev` name it.
+    fn process(&self) -> Result<nix::unistd::Pid, Errno> {
+        i32::try_from(self.request.pid)
+            .map(nix::unistd::Pid::from_raw)
+            .map_err(|_| Errno::SRCH)
     }
 
-    fn string(&self, address: u64) -> Result<OsString, Errno> {
-        let memory = self.memory()?;
-        let mut bytes = Vec::new();
-        let mut chunk = [0u8; 256];
+    /// Reads the asker's memory at `address` into `buffer`, as the kernel's
+    /// `copy_from_user` would: through `process_vm_readv`, which keeps to
+    /// the pages' protection where `/proc/<pid>/mem` reads past it (Q-304).
+    /// Each page is a piece of its own, and the call never splits a piece,
+    /// so it stops at the first page the program cannot read with every
+    /// page before it read: how many bytes that is comes back.
+    ///
+    /// The process id could have been another process's by the time it was
+    /// read: asked afterwards, the request is still the asker's, and so was
+    /// what was read (`seccomp_unotify(2)`).
+    fn read_pages(&self, address: u64, buffer: &mut [u8]) -> Result<usize, Errno> {
+        const PAGE: u64 = 4096;
+        let end = address
+            .checked_add(buffer.len() as u64)
+            .ok_or(Errno::FAULT)?;
+        let mut pieces = Vec::new();
         let mut at = address;
-        loop {
-            let read = memory.read_at(&mut chunk, at).map_err(|_| Errno::FAULT)?;
-            if read == 0 {
-                return Err(Errno::FAULT);
-            }
-            let end = chunk[..read].iter().position(|byte| *byte == 0);
-            bytes.extend_from_slice(&chunk[..end.unwrap_or(read)]);
-            // PATH_MAX counts the terminating zero (`getname`).
-            if bytes.len() >= PATH_MAX {
-                return Err(Errno::NAMETOOLONG);
-            }
-            if end.is_some() {
-                break;
-            }
-            at += read as u64;
+        while at < end {
+            let next = (at / PAGE + 1).saturating_mul(PAGE).min(end);
+            pieces.push(nix::sys::uio::RemoteIoVec {
+                base: usize::try_from(at).map_err(|_| Errno::FAULT)?,
+                len: usize::try_from(next - at).map_err(|_| Errno::FAULT)?,
+            });
+            at = next;
         }
-        Ok(OsString::from_vec(bytes))
+        let read = match nix::sys::uio::process_vm_readv(
+            self.process()?,
+            &mut [std::io::IoSliceMut::new(buffer)],
+            &pieces,
+        ) {
+            Ok(read) => read,
+            Err(nix::errno::Errno::EFAULT) => 0,
+            Err(nix::errno::Errno::ESRCH) => return Err(Errno::SRCH),
+            Err(other) => return Err(Errno::from_raw_os_error(other as i32)),
+        };
+        self.still_asking()?;
+        Ok(read)
+    }
+
+    /// A path the asker gave, as `getname` reads it: up to its terminating
+    /// zero, `ENAMETOOLONG` without one within `PATH_MAX`, `EFAULT` where it
+    /// runs into a page the program cannot read. Read to the end of its
+    /// first page first, which holds nearly every path whole.
+    fn string(&self, address: u64) -> Result<OsString, Errno> {
+        let mut bytes = vec![0u8; PATH_MAX];
+        let first = usize::try_from(4096 - address % 4096)
+            .unwrap_or(PATH_MAX)
+            .min(PATH_MAX);
+        let mut read = self.read_pages(address, &mut bytes[..first])?;
+        if read == first && !bytes[..read].contains(&0) && first < PATH_MAX {
+            read += self.read_pages(address + first as u64, &mut bytes[first..])?;
+        }
+        match bytes[..read].iter().position(|byte| *byte == 0) {
+            Some(end) => {
+                bytes.truncate(end);
+                Ok(OsString::from_vec(bytes))
+            }
+            // PATH_MAX counts the terminating zero.
+            None if read == PATH_MAX => Err(Errno::NAMETOOLONG),
+            None => Err(Errno::FAULT),
+        }
     }
 
     /// What `struct __user_cap_header_struct` at `header` says: how many
@@ -3126,29 +3167,42 @@ impl Asked<'_> {
         Ok(Some((words, own)))
     }
 
+    /// `count` bytes of the asker's memory, all of them or `EFAULT`.
     fn bytes(&self, address: u64, count: usize) -> Result<Vec<u8>, Errno> {
-        let memory = self.memory()?;
         let mut bytes = vec![0u8; count];
-        memory
-            .read_exact_at(&mut bytes, address)
-            .map_err(|_| Errno::FAULT)?;
+        if self.read_pages(address, &mut bytes)? < count {
+            return Err(Errno::FAULT);
+        }
         Ok(bytes)
     }
 
-    /// Writes an answer into the asker's memory, where the kernel would
-    /// have: `/proc/<pid>/mem` writes past a page's protection, so a buffer
-    /// the program cannot write is answered `EFAULT` first, as the kernel's
-    /// `copy_to_user` answers it.
+    /// Writes an answer into the asker's memory, as the kernel's
+    /// `copy_to_user` would: through `process_vm_writev`, which keeps to the
+    /// pages' protection and answers `EFAULT` for a buffer the program
+    /// cannot write. One piece, which the call writes whole or not at all.
+    ///
+    /// The request is asked first whether it is still the asker's, since a
+    /// write cannot be taken back. The asker waits in its call until it is
+    /// answered, so it can vanish only by `SIGKILL`; and its id goes to no
+    /// other process until the PID namespace's allocator, which hands ids
+    /// out in turn, has gone round all of them -- not in the instant between
+    /// the question and the write.
     fn put(&self, address: u64, bytes: &[u8]) -> Result<(), Errno> {
-        let memory = self.memory()?;
-        let maps = std::fs::read_to_string(format!("/proc/{}/maps", self.request.pid))
-            .map_err(|_| Errno::SRCH)?;
-        if !writable_in(&maps, address, bytes.len()) {
-            return Err(Errno::FAULT);
+        self.still_asking()?;
+        let piece = nix::sys::uio::RemoteIoVec {
+            base: usize::try_from(address).map_err(|_| Errno::FAULT)?,
+            len: bytes.len(),
+        };
+        match nix::sys::uio::process_vm_writev(
+            self.process()?,
+            &[std::io::IoSlice::new(bytes)],
+            &[piece],
+        ) {
+            Ok(written) if written == bytes.len() => Ok(()),
+            Ok(_) | Err(nix::errno::Errno::EFAULT) => Err(Errno::FAULT),
+            Err(nix::errno::Errno::ESRCH) => Err(Errno::SRCH),
+            Err(other) => Err(Errno::from_raw_os_error(other as i32)),
         }
-        memory
-            .write_all_at(bytes, address)
-            .map_err(|_| Errno::FAULT)
     }
 
     /// The directory a request's path is relative to: the asker's working
@@ -3713,34 +3767,6 @@ mod tests {
         assert_eq!((mine.st_dev, mine.st_ino), (its.st_dev, its.st_ino));
         done.send(()).expect("told");
         holder.join().expect("the holder");
-    }
-
-    #[test]
-    fn an_answer_is_written_only_where_the_program_may_write() {
-        let maps = "\
-00400000-00401000 r-xp 00000000 08:01 1 /usr/bin/perl
-00600000-00601000 rw-p 00000000 00:00 0
-00601000-00602000 rw-p 00000000 00:00 0 [heap]
-00700000-00701000 r--p 00000000 00:00 0
-";
-        assert!(
-            super::writable_in(maps, 0x0060_0010, 16),
-            "inside one mapping"
-        );
-        assert!(
-            super::writable_in(maps, 0x0060_0ff8, 16),
-            "across two that meet"
-        );
-        assert!(!super::writable_in(maps, 0x0040_0000, 8), "code");
-        assert!(!super::writable_in(maps, 0x0070_0000, 8), "read-only data");
-        assert!(
-            !super::writable_in(maps, 0x0060_1ff8, 16),
-            "past the end, into a gap"
-        );
-        assert!(!super::writable_in(maps, 0x0050_0000, 8), "nothing mapped");
-        assert!(super::writable_in(maps, 0x0050_0000, 0), "nothing written");
-        assert!(!super::writable_in(maps, u64::MAX, 2), "an overflowing end");
-        assert!(!super::writable_in("garbage", 0x0060_0010, 1), "unreadable");
     }
 
     #[test]

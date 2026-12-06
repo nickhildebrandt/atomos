@@ -212,7 +212,22 @@ set-user-ID: exception 4 goes.
   linked statically (the release decision of 2026-12-05), `libseccomp` is
   linked statically with it. No `unsafe` outside `atomos-init`: the
   listener is taken through `pidfd_getfd`, memory through
-  `/proc/<pid>/mem`.
+  `process_vm_readv` and `process_vm_writev`.
+- **One more dependency, `nix`** (features `uio`, `process`, `socket`):
+  what a program asks about is read with `process_vm_readv` and answered
+  with `process_vm_writev`, which keep to its pages' protection as the
+  kernel's `copy_from_user` and `copy_to_user` do -- `/proc/<pid>/mem`
+  reaches past it -- so a buffer the program cannot read or write is
+  `EFAULT`, as the kernel's (Q-304); and a socket's peer is asked through
+  its `getsockopt`, whose `ucred` takes the pid 0 of a socket with no peer,
+  which `rustix`'s, a `NonZero`, cannot. Why `nix`: the safe wrapper the
+  Rust ecosystem uses for these calls, maintained and in wide use;
+  `rustix` has neither call, and calling `libc` ourselves would be
+  `unsafe` outside `atomos-init`. Besides crates the tree has, it brings
+  `memoffset` and, to build, `cfg_aliases`. Measured on the ci image, three
+  builds each way: the answers took 5.5 s instead of 13.3 s, as no request
+  opens `/proc/<pid>/mem` any longer. Dropping it would mean the `unsafe`
+  calls, or the protection given up again.
 - **§3's check learns one path**: `owners.rs` names `execve` -- a system
   call its filter hands over -- and starts nothing; it keeps every ban about
   starting a program and loses only the system calls' names.
@@ -230,10 +245,7 @@ set-user-ID: exception 4 goes.
   [the security analysis](../build/sandbox-security.md), with its test):
   the `Uid` lines of `/proc/<pid>/status` and `NoNewPrivs` are the
   kernel's, as the kernel tells them without a system call the filter sees
-  (R1). A path in a buffer the program made unreadable is still read where
-  the kernel would say `EFAULT`, until reads go through
-  `process_vm_readv` (R9, Q-304); an answer for a buffer it cannot write
-  is `EFAULT`, as the kernel's. A process killed by a signal the kernel sends itself
+  (R1). A process killed by a signal the kernel sends itself
   (`SIGSEGV`) as it starts a child is not followed: the run is refused
   instead, naming provenance R3, since who the child is cannot be known.
 - **Emulated since 2026-12-06**: a socket's peer credentials

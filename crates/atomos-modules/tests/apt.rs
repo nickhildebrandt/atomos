@@ -487,6 +487,51 @@ my $faulted = syscall(4, $owned, $code) == -1 ? $! + 0 : 0;
 open(my $fault_said, ">", "/fault.said") or die "open: $!";
 print $fault_said "$faulted\n";
 close $fault_said;
+# A path the program put at the very end of a page before one it cannot read
+# (PROT_NONE), and one in that page: the first is read and answered -- the
+# file is 50's -- the second is EFAULT (14), as the kernel's getname says.
+my $pages = syscall(9, 0, 8192, 3, 0x22, -1, 0);
+die "mmap: $!" if $pages == -1;
+my $edge_path = "$owned\0";
+my $at = $pages + 4096 - length($edge_path);
+open(my $put, ">", "/path.src") or die "open: $!";
+print $put $edge_path;
+close $put;
+open($put, "<", "/path.src") or die "open: $!";
+syscall(0, fileno($put), $at, length($edge_path)) == length($edge_path) or die "read: $!";
+close $put;
+syscall(10, $pages + 4096, 4096, 0) == 0 or die "mprotect: $!";
+my $stat = "\0" x 144;
+my $edge = syscall(4, $at, $stat) == -1 ? $! + 0 : 0;
+my $edge_uid = unpack("x28 L", $stat);
+my $locked = syscall(4, $pages + 4096, $stat) == -1 ? $! + 0 : 0;
+open(my $edge_said, ">", "/edge.said") or die "open: $!";
+print $edge_said "$edge $edge_uid $locked\n";
+close $edge_said;
+# Who is at the other end of a socket that has none: the kernel's answer,
+# pid 0 and ids -1, asked by somebody who switched (so the sandbox is asked).
+my $lonely = fork() // die "fork: $!";
+if ($lonely == 0) {
+    POSIX::setuid(42) or POSIX::_exit(1);
+    socket(my $unix, AF_UNIX, SOCK_STREAM, 0) or POSIX::_exit(1);
+    socket(my $tcp, AF_INET, SOCK_STREAM, 0) or POSIX::_exit(1);
+    my @said = map {
+        my $value = getsockopt($_, SOL_SOCKET, SO_PEERCRED);
+        defined $value ? join(":", unpack("iII", $value)) : "error " . ($! + 0)
+    } ($unix, $tcp);
+    open(my $lonely_said, ">", "/lonely.said") or POSIX::_exit(1);
+    print $lonely_said "@said\n";
+    close $lonely_said;
+    POSIX::_exit(0);
+}
+waitpid($lonely, 0);
+# clone with CLONE_NEWUSER | SIGCHLD: refused, EPERM (1), before it is asked.
+my $nested = syscall(56, 0x10000000 | 17, 0, 0, 0, 0);
+POSIX::_exit(0) if $nested == 0;
+my $nested_said = $nested == -1 ? $! + 0 : "started $nested";
+open(my $nest_said, ">", "/nested.said") or die "open: $!";
+print $nest_said "$nested_said\n";
+close $nest_said;
 open(my $said, ">", "/peer.said") or die "open: $!";
 print $said "$uid:$gid\n";
 close $said;
@@ -562,6 +607,11 @@ fn provenance_kept(
 ///   in a set-group-ID directory of group `45`, and names it: `47:45`;
 /// - `stat` into a buffer the program cannot write is `EFAULT`, as the
 ///   kernel's, and not written past the page's protection;
+/// - a path that ends just before a page the program cannot read is read,
+///   and one in that page is `EFAULT`;
+/// - `SO_PEERCRED` on a socket with nobody at the other end is the
+///   kernel's answer, pid 0;
+/// - `clone` with `CLONE_NEWUSER` is refused, `EPERM`;
 /// - root sets a POSIX ACL that names a group, and reads it back: both are
 ///   answered `EOPNOTSUPP`, as squashfs, which has no place for one, would.
 #[cfg(feature = "network")]
@@ -604,12 +654,33 @@ fn who_the_answers_say(
     let kept = said("/kept.said");
     let acl = said("/acl.said");
     let fault = said("/fault.said");
+    let (edge, lonely, nested) = (
+        said("/edge.said"),
+        said("/lonely.said"),
+        said("/nested.said"),
+    );
     let made = image.entry("/shared/made").map_or_else(
         || format!("nothing ({})", said("/made.said")),
         |entry| format!("{}:{}", entry.owner.uid, entry.owner.gid),
     );
     vec![
         orphaned,
+        (
+            // 0 and 50: read up to the locked page and answered; 14: EFAULT.
+            format!(
+                "a path that ends just before a page the program cannot read is read, one in \
+                 that page is EFAULT: {edge}"
+            ),
+            edge == "0 50 14",
+        ),
+        (
+            format!("a socket with nobody at the other end is the kernel's answer: {lonely}"),
+            lonely == "0:4294967295:4294967295 0:4294967295:4294967295",
+        ),
+        (
+            format!("clone that makes a user namespace is refused, EPERM: {nested}"),
+            nested == "1",
+        ),
         (
             format!(
                 "an answer for a buffer the program cannot write is EFAULT, as the kernel's: \
