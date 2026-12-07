@@ -1426,6 +1426,69 @@ fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
 }
 
 #[test]
+fn a_project_s_test_turned_round_is_asked_so_and_broken_as_it_can_be() {
+    use atomos_config::expectations::{Breaker, Check};
+
+    let machines = office_testing(
+        "tests:\n  - name: no-telnet\n    on: gw\n    port: tcp/23\n    from: desk\n    not: \
+         true\n  - name: no-files\n    resolves: files.office.example.com\n    from: desk\n    \
+         not: true\n  - name: not-there\n    resolves: files.office.example.com\n    address: \
+         192.168.10.9\n    from: desk\n    not: true\n  - name: untrusted\n    tls: \
+         wiki.office.example.com\n    from: desk\n    not: true\n  - name: queried\n    http: \
+         https://wiki.office.example.com?full\n    from: desk\n",
+        &[
+            ("gw", ROUTER),
+            ("files", SERVER),
+            ("desk", DESK),
+            ("kiosk", KIOSK),
+        ],
+    )
+    .expect("the office assembles");
+    let claims = atomos_config::expectations::derive(&machines[2]);
+    let claim = |id: &str| {
+        claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    let asked = |id: &str| {
+        let Check::CommandSucceeds { argv } = &claim(id).check else {
+            panic!("a command: {:?}", claim(id).check);
+        };
+        argv[3..].to_vec()
+    };
+    // A port to be closed: nothing here opens it, so nothing breaks it.
+    assert_eq!(
+        asked("tests:no-telnet"),
+        ["gw.office.example.com", "23", "10", "1"]
+    );
+    assert!(
+        matches!(claim("tests:no-telnet").breaker, Breaker::Unbreakable(..)),
+        "{:?}",
+        claim("tests:no-telnet").breaker
+    );
+    // A name not to be answered: pointed somewhere for a moment -- where
+    // the test says, or where nothing is.
+    for (id, at) in [
+        ("tests:no-files", "192.0.2.53"),
+        ("tests:not-there", "192.168.10.9"),
+    ] {
+        let Breaker::Commands { breaks, .. } = &claim(id).breaker else {
+            panic!("{id}: {:?}", claim(id).breaker);
+        };
+        assert!(breaks.contains(at), "{id}: {breaks}");
+    }
+    // A certificate not to be trusted: none the test could make trusted.
+    assert!(
+        matches!(claim("tests:untrusted").breaker, Breaker::Unbreakable(..)),
+        "{:?}",
+        claim("tests:untrusted").breaker
+    );
+    // A page asked by its query alone is asked at the root.
+    assert_eq!(asked("tests:queried")[2], "/?full");
+}
+
+#[test]
 fn a_test_asked_from_a_machine_is_refused_what_no_client_asks() {
     let files = [
         ("gw", ROUTER),

@@ -2394,6 +2394,14 @@ fn an_exposure_block_that_exposes_nothing_or_a_service_twice_is_refused() {
         site(SITED)
     ));
     assert!(invalid.problem.contains("twice"), "{}", invalid.problem);
+    // A block with no list at all says so of itself.
+    let invalid = expect_invalid(&format!("{}exposure: {{}}\n", site(SITED)));
+    assert_eq!(invalid.field, "exposure");
+    assert!(
+        invalid.problem.contains("the block exposes nothing"),
+        "{}",
+        invalid.problem
+    );
 }
 
 /// The wiki the internet reaches, and `wiki` too, and the books from `books`
@@ -2442,6 +2450,29 @@ fn a_site_may_be_served_with_a_certificate_of_let_s_encrypt_s() {
         site(&format!("{SITED}    certificate: public\n"))
     ));
     accepts(&site(&format!("{SITED}    certificate: internal\n")));
+    // Told an address nobody could read, the issuer is told nothing.
+    let long = format!("{}@office.example.com", "o".repeat(65));
+    for email in [
+        "ops",
+        "@office.example.com",
+        "ops@",
+        "\"o p\"@office.example.com",
+        long.as_str(),
+        "ops@office..example.com",
+    ] {
+        let invalid = expect_invalid(&format!(
+            "{}acme:\n  email: '{email}'\n",
+            site(&format!("{SITED}    certificate: public\n"))
+        ));
+        assert_eq!(invalid.field, "acme.email", "{email}");
+        assert!(
+            invalid
+                .problem
+                .contains("not an address an issuer can be told"),
+            "{email}: {}",
+            invalid.problem
+        );
+    }
 }
 
 #[test]

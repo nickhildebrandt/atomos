@@ -281,3 +281,26 @@ fn pointed_unless_turned(host: &str, turned: bool, why: &'static str) -> Breaker
         super::reaches::pointed(host, super::reaches::NOWHERE)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{asked, whole_name};
+    use crate::schema::Config;
+    use crate::schema::tests::Test;
+
+    #[test]
+    fn what_no_client_asks_is_no_claim_of_the_machine_that_asks() {
+        // Read as written, before the project refuses a file asked from a
+        // machine: only a port, a certificate, a page or a name is asked.
+        let config: Config = serde_saphyr::from_str("name: desk\n").expect("a configuration");
+        let test: Test =
+            serde_saphyr::from_str("name: t\nfile: /etc/hostname\nfrom: desk\n").expect("a test");
+        assert!(asked(&config, &test).is_none());
+    }
+
+    #[test]
+    fn a_machine_is_asked_by_its_name_alone_where_the_instance_has_no_domain() {
+        let config: Config = serde_saphyr::from_str("name: desk\n").expect("a configuration");
+        assert_eq!(whole_name(&config, "gw"), "gw");
+    }
+}

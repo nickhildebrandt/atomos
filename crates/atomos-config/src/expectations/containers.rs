@@ -561,3 +561,50 @@ pub(super) fn set_aside(config: &Config, network: &str) -> Option<String> {
         .find(|candidate| *candidate != machine && !held.contains(candidate))
         .map(|free| std::net::Ipv4Addr::from(free).to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{derive, set_aside};
+    use crate::schema::Config;
+
+    /// A container on `network`, declared as `networks` says, read as
+    /// written -- before level one refuses what it refuses.
+    fn read(networks: &str) -> Config {
+        serde_saphyr::from_str(&format!(
+            "name: gw\n{networks}containers:\n  - name: whoami\n    image: \
+             docker.io/traefik/whoami:v1.10\n    network: pods\n"
+        ))
+        .expect("a configuration")
+    }
+
+    #[test]
+    fn a_container_network_without_an_address_or_room_claims_no_more_than_it_has() {
+        // Undeclared: no bridge to claim. No address to parse: no resolver
+        // at it, and none for the container. No host address: none for the
+        // container either. And on none of them does the test stand.
+        for (networks, claimed) in [
+            ("", &[][..]),
+            (
+                "networks:\n  - name: pods\n    role: provider\n    address: dhcp\n",
+                &["containers:bridge/pods"][..],
+            ),
+            (
+                "networks:\n  - name: pods\n    role: provider\n    address: 10.88.0.0/31\n",
+                &["containers:resolver/whoami", "containers:bridge/pods"][..],
+            ),
+        ] {
+            let config = read(networks);
+            let ids: Vec<String> = derive(&config)
+                .into_iter()
+                .map(|claim| claim.id)
+                .filter(|id| {
+                    ["bridge/", "address/", "resolver/"]
+                        .iter()
+                        .any(|kind| id.contains(kind))
+                })
+                .collect();
+            assert_eq!(ids, claimed, "{networks:?}");
+            assert_eq!(set_aside(&config, "pods"), None, "{networks:?}");
+        }
+    }
+}

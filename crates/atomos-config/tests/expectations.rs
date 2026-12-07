@@ -6471,6 +6471,19 @@ fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
     );
     let elsewhere = claim("  - name: t\n    audit: shop.example.net\n    from: lan\n");
     assert!(matches!(elsewhere.breaker, Breaker::Unbreakable(..)));
+    // A site this file serves, as its own audit is: served for a moment
+    // with a certificate that ended in 2020.
+    let served = derive(&config(&format!(
+        "{BOXES}tests:\n  - name: t\n    audit: whoami.office.example.com\n    from: lan\n"
+    )))
+    .into_iter()
+    .find(|claim| claim.id == "tests:t")
+    .expect("claimed");
+    assert!(
+        matches!(&served.breaker, Breaker::Commands { breaks, .. }
+            if breaks.contains("-not_after 20200102000000Z")),
+        "{served:?}"
+    );
 }
 
 #[test]
@@ -7126,6 +7139,18 @@ fn a_container_s_root_is_claimed_read_only_unless_it_says_it_writes_there() {
             .iter()
             .all(|e| e.id != "containers:read_only/wikiweb"),
         "a writable root is claimed read-only"
+    );
+    // One that says it does not is claimed by that line.
+    let said = derive(&config(
+        &BOXES.replace("    pod: wiki\n", "    pod: wiki\n    writable: false\n"),
+    ));
+    let claim = said
+        .iter()
+        .find(|e| e.id == "containers:read_only/wikiweb")
+        .expect("claimed");
+    assert_eq!(
+        (claim.origin.field.as_str(), claim.origin.line),
+        ("containers.writable", Some(32))
     );
 }
 

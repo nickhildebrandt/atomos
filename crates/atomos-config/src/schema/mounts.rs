@@ -57,7 +57,9 @@ pub enum Found<'a> {
 
 impl Mount {
     /// What the filesystem is found by. A mount with both or neither is
-    /// refused when the file is read; the UUID is taken if both got through.
+    /// refused when the file is read; the UUID first is a defensive order
+    /// alone, for a mount read before that check, which no validated
+    /// configuration reaches.
     #[must_use]
     pub fn found(&self) -> Option<Found<'_>> {
         match (&self.uuid, &self.label) {

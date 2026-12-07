@@ -158,18 +158,17 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
         })
         .flatten()
         .collect();
-    if let Some(first) = runs.first() {
-        out.push(Expectation {
-            breaker: Breaker::OfItsKind,
-            id: "time:nts_given".to_owned(),
-            level: Level::One,
-            origin: Origin::declared("networks.role", first.role.defined.line()),
-            check: Check::FileContains {
-                path: "/etc/chrony/chrony.conf".to_owned(),
-                needle: "\nntsservercert /run/credentials/chrony.service/nts.pem\n".to_owned(),
-            },
-        });
-    }
+    // Served on a network it runs, as served_names says: one at least.
+    out.extend(runs.first().map(|first| Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "time:nts_given".to_owned(),
+        level: Level::One,
+        origin: Origin::declared("networks.role", first.role.defined.line()),
+        check: Check::FileContains {
+            path: "/etc/chrony/chrony.conf".to_owned(),
+            needle: "\nntsservercert /run/credentials/chrony.service/nts.pem\n".to_owned(),
+        },
+    }));
     out
 }
 
@@ -183,14 +182,11 @@ fn asked_first(config: &Config) -> Vec<Expectation> {
         let Some(runs) = network.named_by.as_ref() else {
             continue;
         };
+        // Each provider names the machine on one network alone, and by
+        // its own name: no clock is asked for twice.
         let Some(clock) = runs.clock.as_deref() else {
             continue;
         };
-        if out.iter().any(|claim| {
-            matches!(&claim.check, Check::FileContains { needle, .. } if needle.contains(clock))
-        }) {
-            continue;
-        }
         let mut origin = Origin::declared("machines.name", runs.entered.line);
         origin.in_project = true;
         out.push(Expectation {
@@ -280,10 +276,13 @@ fn source(config: &Config) -> Origin {
     let Some(time) = config.time.as_ref() else {
         return Origin::defaulted("time.servers");
     };
-    match time.value.servers.first() {
-        Some(server) => Origin::declared("time.servers", server.defined.line()),
-        None => Origin::declared("time.servers", time.defined.line()),
-    }
+    // The block's own line where it names none, which level one refuses.
+    let line = time
+        .value
+        .servers
+        .first()
+        .map_or(time.defined.line(), |server| server.defined.line());
+    Origin::declared("time.servers", line)
 }
 
 /// No source that has not proven who it is may set the clock, where the
