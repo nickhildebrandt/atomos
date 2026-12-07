@@ -404,6 +404,10 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
             Box::new(atomos_modules::containers::Containers),
         ),
         ("postgres", Box::new(atomos_modules::postgres::Postgres)),
+        ("trust", Box::new(atomos_modules::trust::TrustModule)),
+        ("keyring", Box::new(atomos_modules::keyring::Keyring)),
+        ("journal", Box::new(atomos_modules::journal::Journal)),
+        ("wireguard", Box::new(atomos_modules::wireguard::WireGuard)),
     ];
     let mut workspace = Workspace::new();
     for (id, module) in &modules {
@@ -412,8 +416,36 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
             panic!("{id} took a step with nothing in it");
         };
         assert!(error.to_string().contains(id), "{error}");
+        assert!(error.to_string().contains("the planner"), "{error}");
+    }
+    // What a step needs past its first input: identity's target after its
+    // name, and wireguard's wires and packages after its tunnels.
+    let partly =
+        |id: &'static str| Step::new(id, "do the thing", atomos_modulekit::Limit::minutes(1));
+    for (module, step, missing) in [
+        (
+            &atomos_modules::identity::Identity as &dyn atomos_modulekit::Module,
+            partly("identity").with("name", "gw"),
+            "no target",
+        ),
+        (
+            &atomos_modules::wireguard::WireGuard,
+            partly("wireguard").with("tunnels", ""),
+            "no wires to answer on",
+        ),
+        (
+            &atomos_modules::wireguard::WireGuard,
+            partly("wireguard").with("tunnels", "").with("proxied", ""),
+            "no packages",
+        ),
+    ] {
+        let Err(error) = run_alone(module, &step, workspace.rootfs()) else {
+            panic!("a step with {missing} taken");
+        };
         assert!(
-            error.to_string().contains("which the planner does not"),
+            error
+                .to_string()
+                .contains(&format!("a step with {missing} in it")),
             "{error}"
         );
     }

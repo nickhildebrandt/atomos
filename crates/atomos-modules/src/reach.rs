@@ -138,4 +138,26 @@ fn f() { apt::go(); networkmanager::own(); }
             ["apt", "networkmanager"]
         );
     }
+
+    #[test]
+    fn a_longer_name_ending_in_the_module_s_is_not_the_module() {
+        // `myapt::install` is no path through `apt`: only `apt::ID` names it,
+        // so it is ordered after and not reached.
+        let reached = reached_in(
+            "use crate::apt;
+fn a() { myapt::install(); }
+const B: &str = apt::ID;
+",
+        );
+        assert!(reached.is_empty(), "{reached:?}");
+    }
+
+    #[test]
+    fn a_group_the_source_ends_inside_names_what_it_has() {
+        let reached = reached_in("use crate::{apt, networkmanager");
+        assert_eq!(
+            reached.into_iter().collect::<Vec<_>>(),
+            ["apt", "networkmanager"]
+        );
+    }
 }
