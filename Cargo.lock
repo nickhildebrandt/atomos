@@ -202,6 +202,7 @@ name = "atomos-https"
 version = "0.1.0"
 dependencies = [
  "openssl",
+ "proptest",
  "ureq",
 ]
 

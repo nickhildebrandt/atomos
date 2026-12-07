@@ -14,5 +14,9 @@ openssl = "0.10.81"
 # HTTP, with no TLS of its own: the TLS step is this crate's.
 ureq = { version = "3.4.2", default-features = false }
 
+[dev-dependencies]
+# The answer's head held to any answer (M0.17).
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+
 [lints]
 workspace = true

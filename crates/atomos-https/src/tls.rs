@@ -168,14 +168,24 @@ pub fn headers(stream: &mut SslStream<TcpStream>, name: &str) -> Result<String, 
         .map_err(|error| format!("asking for /: {error}"))?;
     let mut read = Vec::new();
     let mut buffer = [0_u8; 4096];
-    while !read.windows(4).any(|end| end == b"\r\n\r\n") && read.len() < 65536 {
+    // Looked for in what each read added, and the three bytes before it,
+    // where the end can begin: not in the whole answer again every time.
+    let mut looked = 0;
+    while !read[looked..].windows(4).any(|end| end == b"\r\n\r\n") && read.len() < 65536 {
+        looked = read.len().saturating_sub(3);
         match stream.read(&mut buffer) {
             Ok(0) => break,
             Ok(count) => read.extend_from_slice(&buffer[..count]),
             Err(error) => return Err(format!("reading the answer to /: {error}")),
         }
     }
-    let text = String::from_utf8_lossy(&read);
+    head(&read)
+}
+
+/// The head of an HTTP answer -- the status line and the headers, each line
+/// ending in a newline alone -- from what was read of it.
+fn head(read: &[u8]) -> Result<String, String> {
+    let text = String::from_utf8_lossy(read);
     let head = text.split("\r\n\r\n").next().unwrap_or_default();
     if head.starts_with("HTTP/") {
         Ok(head.replace("\r\n", "\n"))
@@ -354,5 +364,20 @@ mod tests {
             })
             .is_err_and(|why| why.starts_with("OpenSSL's client: "))
         );
+    }
+
+    proptest::proptest! {
+        /// Whatever a server answers -- it is the one under test -- the head
+        /// is read or refused, and what is read is HTTP's.
+        #[test]
+        fn any_answer_is_read_or_refused(
+            answer in proptest::collection::vec(proptest::num::u8::ANY, 0..200),
+            http in proptest::bool::ANY,
+        ) {
+            let answer = if http { [b"HTTP/1.1 200 OK\r\n".as_slice(), &answer].concat() } else { answer };
+            if let Ok(head) = super::head(&answer) {
+                proptest::prop_assert!(head.starts_with("HTTP/"));
+            }
+        }
     }
 }
