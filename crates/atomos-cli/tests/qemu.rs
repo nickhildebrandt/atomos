@@ -4631,28 +4631,8 @@ fn a_machine_runs_its_containers_from_the_images_its_build_baked() {
         );
     }
     // And the build says what the images cost the machine: their share of
-    // the root, which it holds in memory -- built again from what the test's
-    // build kept, so nothing runs again.
-    let (cache, output) = (at.join("cache"), at.join("boxes"));
-    let (init, keyring) = (shipped("atomos-init"), shipped("atomos-keyring"));
-    let said = atomos_typed(
-        &[
-            "build".as_ref(),
-            named,
-            "--yes".as_ref(),
-            // Its files beside the configuration, in the test's own
-            // directory: left to itself, a build writes them where it runs.
-            "--output".as_ref(),
-            output.as_os_str(),
-            "--cache".as_ref(),
-            cache.as_os_str(),
-            "--init".as_ref(),
-            init.as_os_str(),
-            "--keyring".as_ref(),
-            keyring.as_os_str(),
-        ],
-        &[PASSPHRASE],
-    );
+    // the root, which it holds in memory -- in the summary of the build the
+    // test made, which `atomos test` says as `atomos build` does.
     let containers = report_line(&said, "Containers");
     assert!(
         containers.starts_with("1 image, ") && containers.ends_with(" held in memory"),
