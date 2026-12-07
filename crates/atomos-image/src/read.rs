@@ -589,9 +589,6 @@ const FAT32_LAST: u32 = 0x0FFF_FFF6;
 const VOLUME_LABEL: u8 = 0x08;
 const DIRECTORY: u8 = 0x10;
 
-/// A directory entry no longer in use.
-const DELETED: u8 = 0xE5;
-
 /// The most a directory holds: 65 536 entries of 32 bytes, which FAT says and
 /// which bounds the chain of one that loops.
 const DIRECTORY_LARGEST: u64 = 65_536 * 32;
@@ -644,14 +641,21 @@ impl<'a> Fat<'a> {
     }
 
     /// The clusters a file or directory is in, in order, as the table chains
-    /// them from its first: as many as it ends after, or `most`.
+    /// them from its first, which end within the `most` its size allows: a
+    /// chain that goes on past them -- a loop that comes back only later, or
+    /// a file longer than its length -- is no chain FAT makes.
     fn chain(&mut self, first: u32, most: u64) -> Result<Vec<u32>, String> {
         let mut clusters = Vec::new();
         let mut seen = std::collections::HashSet::new();
         let mut cluster = first;
         // Nought is an empty file's first cluster; anything above the last is
         // the end of a chain.
-        while (2..=FAT32_LAST).contains(&cluster) && (clusters.len() as u64) < most {
+        while (2..=FAT32_LAST).contains(&cluster) {
+            if clusters.len() as u64 == most {
+                return Err(format!(
+                    "a FAT chain that goes on past the {most} clusters its size allows"
+                ));
+            }
             if u64::from(cluster) - 2 >= self.clusters {
                 return Err(format!(
                     "a FAT chain through cluster {cluster}, past the volume"
@@ -696,9 +700,10 @@ impl<'a> Fat<'a> {
             .0
             .iter()
             .take_while(|entry| entry[0] != 0)
-            // Not a deleted entry, a piece of a long name or the volume's
-            // label -- which is eleven characters too, and may say "EFI".
-            .filter(|entry| entry[0] != DELETED && entry[11] & VOLUME_LABEL == 0)
+            // Not a piece of a long name or the volume's label -- which is
+            // eleven characters too, and may say "EFI". A deleted entry needs
+            // no test of its own: its first byte, 0xE5, begins no name asked.
+            .filter(|entry| entry[11] & VOLUME_LABEL == 0)
             .find(|entry| {
                 entry[..11].eq_ignore_ascii_case(name.as_bytes())
                     && (entry[11] & DIRECTORY != 0) == directory

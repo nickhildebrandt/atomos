@@ -877,7 +877,7 @@ fn a_fat_chain_reaches_the_volumes_last_cluster_and_no_further() {
 }
 
 #[test]
-fn a_directory_is_followed_as_far_as_a_directory_goes_and_a_file_as_far_as_its_length() {
+fn a_chain_ends_where_its_directory_or_its_file_does_or_is_refused() {
     let at = place("lengths");
     let uki = uki();
     // A directory may be 2 MiB, 512 clusters: a root whose chain comes back
@@ -895,9 +895,23 @@ fn a_directory_is_followed_as_far_as_a_directory_goes_and_a_file_as_far_as_its_l
         error.contains(&format!("comes back to cluster {}", volume.root)),
         "{error}"
     );
+    // One that comes back only after the 512 clusters a directory may have:
+    // refused as longer than any directory, not read as its first 512.
+    let raw = written(&at, Format::Raw, &uki);
+    let mut previous = volume.root;
+    for number in 100_000..100_600 {
+        volume.link(&raw, previous, number);
+        previous = number;
+    }
+    volume.link(&raw, previous, volume.root);
+    let error = refused(&raw);
+    assert!(
+        error.contains("goes on past the 512 clusters its size allows"),
+        "{error}"
+    );
 
-    // A boot file whose last cluster leads back to its first: the file ends
-    // where its length does, and its chain is not read further.
+    // A boot file whose last cluster leads back to its first: a chain longer
+    // than its length, which FAT does not make.
     let raw = written(&at, Format::Raw, &uki);
     let mut window = vec![0u8; 1 << 20];
     {
@@ -920,8 +934,14 @@ fn a_directory_is_followed_as_far_as_a_directory_goes_and_a_file_as_far_as_its_l
     }
     assert_eq!(volume.next(&raw, last), END, "the file's last cluster");
     volume.link(&raw, last, first);
-    let read = read::image(&raw).expect("read");
-    assert_eq!(differs(&read.uki, &uki), None);
+    let error = refused(&raw);
+    assert!(
+        error.contains(&format!(
+            "goes on past the {} clusters its size allows",
+            length.div_ceil(4096)
+        )),
+        "{error}"
+    );
     let _ = std::fs::remove_dir_all(&at);
 }
 
