@@ -2002,11 +2002,13 @@ fn the_same_build_again_is_its_cache_s(at: &Path, built: &[u8]) {
         took < AGAIN_WITHIN,
         "a build from its cache took {took:?}, over {AGAIN_WITHIN:?}:\n{said}"
     );
-    let first = if said.contains("image.qcow2") {
-        "qcow2"
-    } else {
-        "efi"
-    };
+    // The file [`built`] read: a virtual machine's qcow2, where the record
+    // names it first, and the UKI otherwise.
+    let first = record["outputs"]
+        .get(0)
+        .and_then(|written| written["format"].as_str())
+        .filter(|format| *format == "qcow2")
+        .unwrap_or("efi");
     assert!(
         std::fs::read(output(at, first)).expect("the image is where it was asked to be") == built,
         "the build from the cache made another image"
