@@ -185,6 +185,14 @@ mod tests {
             read_name(&round, 2),
             Err(Malformed("pointers that go round"))
         );
+        // The label types that are neither a length nor a pointer, 01 and 10
+        // in the top bits (RFC 6891 section 5): neither is read.
+        for reserved in [0x40u8, 0x80] {
+            assert_eq!(
+                read_name(&[reserved, 0], 0),
+                Err(Malformed("a label type that is not one"))
+            );
+        }
     }
 
     proptest::proptest! {
@@ -219,6 +227,18 @@ mod tests {
         // One answer said, none there.
         let mut message = vec![0u8; 12];
         message[7] = 1;
-        assert!(records(&message).is_err());
+        assert_eq!(records(&message), Err(Malformed("a name past the end")));
+        // One answer there, whose data is said to be longer than the rest:
+        // the root name, A, IN, a time to live, and four bytes said, two
+        // there.
+        message.extend_from_slice(&[0, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 10, 0]);
+        assert_eq!(
+            records(&message),
+            Err(Malformed("a record's data past the end"))
+        );
+        // And with all four: read.
+        message.extend_from_slice(&[0, 1]);
+        let [answers, _, _] = records(&message).expect("read");
+        assert_eq!(answers[0].data, 23..27);
     }
 }

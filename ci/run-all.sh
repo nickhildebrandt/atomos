@@ -2614,6 +2614,9 @@ CORE_PATHS=(
     # A reader of what comes from outside (M0.17): the frames of a PPPoE
     # server on the wire.
     "crates/atomos-pppoe/src/frame.rs"
+    # A reader of what comes from outside (M0.17): the DNS messages a
+    # dynamic-DNS provider's server answers with.
+    "crates/atomos-dyndns/src/wire.rs"
 )
 
 stage_coverage() {
