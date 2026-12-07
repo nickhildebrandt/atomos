@@ -914,7 +914,10 @@ fn declaring(major: u32) -> Service {
 
 #[cfg(test)]
 mod tests {
-    use super::{Client, Settings, access, client, cluster, configuration, declared, sharing};
+    use super::{
+        Client, Settings, access, client, cluster, configuration, declared, sharing,
+        take_away_what_the_package_brought,
+    };
 
     /// The settings where the configuration gives none.
     const DEFAULTS: Settings = Settings {
@@ -1068,5 +1071,71 @@ mod tests {
         ] {
             assert!(sql.contains(line), "{line:?} in:\n{sql}");
         }
+    }
+
+    #[test]
+    fn what_the_package_made_in_the_sandbox_is_taken_out_and_nothing_else() {
+        let mut image = atomos_modulekit::Rootfs::new();
+        for path in [
+            "/etc/postgresql/17/main/postgresql.conf",
+            "/var/lib/postgresql/17/main/PG_VERSION",
+            "/var/log/postgresql/postgresql-17-main.log",
+            "/etc/ssl/private/ssl-cert-snakeoil.key",
+            "/etc/ssl/certs/ssl-cert-snakeoil.pem",
+            "/etc/ssl/certs/ca-certificates.crt",
+            "/usr/share/ca-certificates/mozilla/ISRG_Root_X1.crt",
+        ] {
+            image.write(path, b"made", 0o644).expect("written");
+        }
+        // The snakeoil certificate by its hash, and another by its own.
+        image
+            .link("/etc/ssl/certs/0a1b2c3d.0", "ssl-cert-snakeoil.pem")
+            .expect("linked");
+        image
+            .link(
+                "/etc/ssl/certs/4042bcee.0",
+                "/usr/share/ca-certificates/mozilla/ISRG_Root_X1.crt",
+            )
+            .expect("linked");
+        take_away_what_the_package_brought(&mut image, 17).expect("taken out");
+        for gone in [
+            "/etc/postgresql/17",
+            "/var/lib/postgresql/17",
+            "/var/log/postgresql",
+            "/etc/ssl/private/ssl-cert-snakeoil.key",
+            "/etc/ssl/certs/ssl-cert-snakeoil.pem",
+            "/etc/ssl/certs/0a1b2c3d.0",
+        ] {
+            assert!(!image.exists(gone), "{gone} is still there");
+        }
+        for kept in [
+            "/etc/ssl/certs/ca-certificates.crt",
+            "/etc/ssl/certs/4042bcee.0",
+            "/usr/share/ca-certificates/mozilla/ISRG_Root_X1.crt",
+        ] {
+            assert!(image.exists(kept), "{kept} was taken out");
+        }
+        // Taken out of an image that has none of it: nothing to do.
+        take_away_what_the_package_brought(&mut image, 17).expect("nothing to take");
+    }
+
+    #[test]
+    fn a_size_the_planner_writes_is_the_size_the_module_reads() {
+        use atomos_modulekit::Module as _;
+
+        let config: atomos_config::Config = serde_saphyr::from_str(
+            "name: gw\npostgres:\n  memory: 512MiB\n  databases:\n    - name: notes\n",
+        )
+        .expect("a configuration");
+        let steps = super::Postgres
+            .steps(&config, &atomos_modulekit::Generated::default())
+            .expect("planned");
+        let step = steps
+            .iter()
+            .find(|step| step.inputs.contains_key(super::MEMORY))
+            .expect("the server's step");
+        assert_eq!(step.inputs[super::MEMORY], "size 524288");
+        let settings = Settings::of(step).expect("read back");
+        assert_eq!((settings.share, settings.size), (None, Some(524_288)));
     }
 }

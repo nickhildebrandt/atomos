@@ -1296,7 +1296,7 @@ mod tests {
     use atomos_modulekit::images::Pulled;
     use atomos_modulekit::rootfs::{Content, Entry, Owner};
 
-    use super::{Range, STORE, Store, base64, big_data_file, files, runs_as, short_name};
+    use super::{Range, STORE, Store, base64, big_data_file, files, quoted, runs_as, short_name};
 
     /// What an image's configuration folds to, its last eight digits other
     /// than a range's.
@@ -1636,6 +1636,27 @@ mod tests {
                     .contains(&format!("{what} is not as the check holds it to be")),
                 "{what}: {refused}"
             );
+        }
+    }
+
+    #[test]
+    fn a_string_is_written_as_json_reads_it_back() {
+        // serde_json, which writes none of the store, is the reader.
+        for text in [
+            "",
+            "docker.io/library/redis:7",
+            "a \"quoted\" name",
+            "back\\slash",
+            "line\nbreak\tand\u{1}control\u{1f}",
+            "\u{7f} and \u{e9} pass as they are",
+        ] {
+            let written = quoted(text);
+            assert_eq!(
+                serde_json::from_str::<String>(&written).expect("JSON"),
+                text,
+                "{written}"
+            );
+            assert!(written.bytes().all(|byte| byte >= 0x20), "{written:?}");
         }
     }
 }
