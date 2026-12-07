@@ -318,6 +318,12 @@ impl Sandbox for Supplied<'_> {
         self.sandbox.ask(image, command, environment)
     }
 
+    /// The sandbox's own, which is where [`Supplied::fetch`] puts what it
+    /// fetches.
+    fn kept_packages(&self) -> Option<std::path::PathBuf> {
+        self.sandbox.kept_packages()
+    }
+
     /// Each file fetched where the programs look for it, if it is not there
     /// already: only a file an index this build verified names, by its
     /// address, and held to the hash that index names -- what apt would have
@@ -1024,6 +1030,8 @@ mod tests {
             sandbox: &keeping,
             supplies: Some(&supplies),
         };
+        // Where the sandbox keeps them, which is where they are fetched to.
+        assert_eq!(watched.kept_packages(), Some(at.clone()));
         watched.fetch(&[wanted()]).expect("fetched");
         assert_eq!(
             std::fs::read(at.join("archives/libc6_2.41-12+deb13u4_amd64.deb")).expect("there"),
