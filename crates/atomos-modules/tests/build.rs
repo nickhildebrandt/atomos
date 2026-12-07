@@ -370,6 +370,135 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     );
 }
 
+/// What `module` makes of `step` alone, in `image`.
+fn run_alone(
+    module: &dyn atomos_modulekit::Module,
+    step: &atomos_modulekit::Step,
+    image: &mut Rootfs,
+) -> Result<(), atomos_modulekit::Error> {
+    module.run(
+        step,
+        &mut Build {
+            image,
+            sources: &base::nothing_to_read(),
+            sandbox: &base::Nothing,
+            written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
+            builds: &atomos_modulekit::builds::NoBuilds,
+        },
+    )
+}
+
+#[test]
+fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
+    use atomos_modulekit::Step;
+
+    let modules: Vec<(&str, Box<dyn atomos_modulekit::Module>)> = vec![
+        ("caddy", Box::new(atomos_modules::caddy::Caddy)),
+        ("files", Box::new(atomos_modules::files::Files)),
+        ("backup", Box::new(atomos_modules::backup::Backup)),
+        ("identity", Box::new(atomos_modules::identity::Identity)),
+        ("dyndns", Box::new(atomos_modules::dyndns::Dyndns)),
+        (
+            "containers",
+            Box::new(atomos_modules::containers::Containers),
+        ),
+        ("postgres", Box::new(atomos_modules::postgres::Postgres)),
+    ];
+    let mut workspace = Workspace::new();
+    for (id, module) in &modules {
+        let step = Step::new(id, "do the thing", atomos_modulekit::Limit::minutes(1));
+        let Err(error) = run_alone(module.as_ref(), &step, workspace.rootfs()) else {
+            panic!("{id} took a step with nothing in it");
+        };
+        assert!(error.to_string().contains(id), "{error}");
+        assert!(
+            error.to_string().contains("which the planner does not"),
+            "{error}"
+        );
+    }
+    // A backup's target that is no SFTP address, which the check refuses
+    // before a step is made.
+    let step = Step::new(
+        "backup",
+        "check the target",
+        atomos_modulekit::Limit::minutes(1),
+    )
+    .with("machine", "gw")
+    .with("to", "rest:https://backup.example.com/gw")
+    .with("host_key", "ssh-ed25519 AAAA");
+    let Err(error) = run_alone(&atomos_modules::backup::Backup, &step, workspace.rootfs()) else {
+        panic!("a REST target taken for SFTP");
+    };
+    assert!(
+        error.to_string().contains("is not an SFTP address"),
+        "{error}"
+    );
+}
+
+#[test]
+fn postgresql_s_settings_spoilt_are_refused_by_their_name() {
+    use atomos_modulekit::Step;
+
+    let mut workspace = Workspace::new();
+    // PostgreSQL's settings as the planner writes them, each spoilt in turn:
+    // refused by the setting's name, before anything is installed.
+    let database = || {
+        Step::new("postgres", "serve", atomos_modulekit::Limit::minutes(1))
+            .with("databases", "notes")
+    };
+    for (step, spoilt) in [
+        (database(), "memory"),
+        (database().with("memory", "share half"), "memory"),
+        (database().with("memory", "size much"), "memory"),
+        (database().with("memory", "all of it"), "memory"),
+        (
+            database()
+                .with("memory", "size 1024")
+                .with("connections", "many"),
+            "connections",
+        ),
+        (
+            database()
+                .with("memory", "size 1024")
+                .with("connections", "10")
+                .with("timeout", "soon"),
+            "timeout",
+        ),
+    ] {
+        let Err(error) = run_alone(
+            &atomos_modules::postgres::Postgres,
+            &step,
+            workspace.rootfs(),
+        ) else {
+            panic!("{spoilt}: a spoilt step taken");
+        };
+        assert!(
+            error.to_string().contains(&format!(
+                "a step whose {spoilt} is none the planner produces"
+            )),
+            "{error}"
+        );
+    }
+    // An image of a Debian whose PostgreSQL the module does not know.
+    workspace
+        .rootfs()
+        .write("/usr/lib/os-release", b"VERSION_CODENAME=forky\n", 0o644)
+        .expect("written");
+    let Err(error) = run_alone(
+        &atomos_modules::postgres::Postgres,
+        &database().with("memory", "size 1024"),
+        workspace.rootfs(),
+    ) else {
+        panic!("a Debian the module does not know");
+    };
+    assert!(
+        error.to_string().contains("the image is Debian forky")
+            && error.to_string().contains("trixie's, 17"),
+        "{error}"
+    );
+}
+
 #[test]
 fn a_module_that_fails_says_which_step_of_how_many() {
     // A build that says only "failed" leaves a person counting steps by hand.
