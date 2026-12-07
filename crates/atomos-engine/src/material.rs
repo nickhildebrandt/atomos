@@ -630,7 +630,7 @@ fn public_of(private: &[u8; 32]) -> Result<[u8; 32], openssl::error::ErrorStack>
 
 #[cfg(test)]
 mod tests {
-    use super::{WireGuardPair, clamped, public_of};
+    use super::{WireGuardPair, clamped, openssh, public_of};
 
     fn bytes(hex: &str) -> [u8; 32] {
         let mut out = [0u8; 32];
@@ -743,6 +743,109 @@ mod tests {
                 .testing(false)
                 .generated()
                 .tested()
+        );
+    }
+
+    #[test]
+    fn a_pair_shown_for_debugging_shows_its_public_half_and_never_its_private_one() {
+        let pair = super::made("nick@gw01").expect("a pair");
+        let shown = format!("{pair:?}");
+        assert_eq!(shown, format!("Pair {{ public: {:?}, .. }}", pair.public));
+        assert!(!shown.contains("PRIVATE"), "{shown}");
+    }
+
+    #[test]
+    fn a_public_line_carries_its_comment_only_where_there_is_one() {
+        let encoded = "AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        assert_eq!(
+            openssh::public(&[0; 32], ""),
+            format!("ssh-ed25519 {encoded}")
+        );
+        assert_eq!(
+            openssh::public(&[0; 32], "nick@gw01"),
+            format!("ssh-ed25519 {encoded} nick@gw01")
+        );
+    }
+
+    /// A string as SSH writes one: its length, four bytes, and it.
+    fn string(out: &mut Vec<u8>, bytes: &[u8]) {
+        out.extend(u32::try_from(bytes.len()).expect("short").to_be_bytes());
+        out.extend_from_slice(bytes);
+    }
+
+    /// An OpenSSH private key file of `count` keys of `kind`, enciphered by
+    /// `cipher`, whose private section holds `fields` fields and `comment`;
+    /// and the public line it has.
+    fn file(
+        cipher: &str,
+        count: u32,
+        (kind, fields): (&str, usize),
+        comment: &str,
+    ) -> (String, String) {
+        let mut blob = Vec::new();
+        string(&mut blob, kind.as_bytes());
+        string(&mut blob, b"the public material");
+        let mut section = vec![7; 8];
+        string(&mut section, kind.as_bytes());
+        for _ in 0..fields {
+            string(&mut section, b"a field");
+        }
+        string(&mut section, comment.as_bytes());
+        let mut body = b"openssh-key-v1\0".to_vec();
+        string(&mut body, cipher.as_bytes());
+        string(
+            &mut body,
+            if cipher == "none" { b"none" } else { b"bcrypt" },
+        );
+        string(&mut body, b"");
+        body.extend(count.to_be_bytes());
+        string(&mut body, &blob);
+        string(&mut body, &section);
+        (
+            format!(
+                "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n-----END OPENSSH PRIVATE KEY-----\n",
+                openssl::base64::encode_block(&body)
+            ),
+            format!("{kind} {}", openssl::base64::encode_block(&blob)),
+        )
+    }
+
+    #[test]
+    fn a_key_file_s_public_line_is_read_off_it_whatever_its_type() {
+        // Each type with as many fields before its comment as OpenSSH writes.
+        for typed in [
+            ("ssh-ed25519", 2),
+            ("ssh-rsa", 6),
+            ("ecdsa-sha2-nistp256", 3),
+            ("ecdsa-sha2-nistp384", 3),
+            ("ecdsa-sha2-nistp521", 3),
+        ] {
+            let (text, line) = file("none", 1, typed, "nick@gw01");
+            assert_eq!(
+                openssh::public_of(&text),
+                Ok(format!("{line} nick@gw01")),
+                "{typed:?}"
+            );
+        }
+        // No comment where it has none, where it is enciphered, or where
+        // its type is one whose fields this does not know.
+        for (cipher, typed) in [
+            ("none", ("ssh-ed25519", 2)),
+            ("aes256-ctr", ("ssh-ed25519", 2)),
+            ("none", ("ssh-dss", 4)),
+        ] {
+            let comment = if typed.0 == "ssh-ed25519" && cipher == "none" {
+                ""
+            } else {
+                "nick@gw01"
+            };
+            let (text, line) = file(cipher, 1, typed, comment);
+            assert_eq!(openssh::public_of(&text), Ok(line), "{cipher} {typed:?}");
+        }
+        let (two, _) = file("none", 2, ("ssh-ed25519", 2), "");
+        assert_eq!(
+            openssh::public_of(&two),
+            Err("it holds other than one key".to_owned())
         );
     }
 }

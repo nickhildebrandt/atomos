@@ -154,7 +154,9 @@ fn is_static(program: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{PROGRAM, is_static, program};
+    use super::{PROGRAM, is_static, program, shell};
+    use crate::index::Catalogue;
+    use crate::store::Cache;
 
     /// The smallest ELF header with program headers in it: one, of this kind.
     fn elf(kind: u32, machine: u16) -> Vec<u8> {
@@ -207,5 +209,127 @@ mod tests {
         assert!(program(&none).is_err_and(|why| why.contains("there is no")));
         let dynamic = package(&[(&link, b'0', &elf(3, 62))]);
         assert!(program(&dynamic).is_err_and(|why| why.contains("not a static")));
+    }
+
+    const ARCHIVE: &str = "http://archive/debian";
+    const FILE: &str = "pool/main/b/busybox/busybox-static_1.37.0-6_amd64.deb";
+
+    /// What a verified index says of `busybox-static`: its `.deb` is `deb`.
+    fn catalogue(deb: &[u8]) -> Catalogue {
+        Catalogue::of(
+            &format!(
+                "busybox-static\t1:1.37.0-6\tamd64\t{}\t{FILE}\t{}\t0\t\n",
+                crate::manifest::hex(&openssl::sha::sha256(deb)),
+                deb.len()
+            ),
+            ARCHIVE,
+        )
+        .expect("a kept table")
+    }
+
+    fn cache(name: &str) -> (std::path::PathBuf, Cache) {
+        let root =
+            std::env::temp_dir().join(format!("atomos-rescue-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let cache = Cache::at(&root).expect("a cache");
+        (root, cache)
+    }
+
+    #[test]
+    fn the_shell_is_fetched_once_held_to_its_checksum_and_then_taken_from_the_store() {
+        let busybox = elf(1, 62);
+        let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
+        let (root, cache) = cache("kept");
+        let url = format!("{ARCHIVE}/{FILE}");
+        let fetched = std::cell::RefCell::new(Vec::new());
+        let fetch = |asked: &str| {
+            fetched.borrow_mut().push(asked.to_owned());
+            Ok(deb.clone())
+        };
+        let (first, unkept) = shell(&catalogue(&deb), &cache, &fetch).expect("a shell");
+        assert_eq!(first.program, busybox);
+        assert_eq!(first.package.version, "1:1.37.0-6");
+        assert_eq!(first.package.url.as_deref(), Some(url.as_str()));
+        assert_eq!(unkept, None);
+        assert_eq!(*fetched.borrow(), std::slice::from_ref(&url));
+        // The next build: from the store, nothing fetched.
+        let nothing = |_: &str| Err("nothing is fetched".to_owned());
+        let (again, _) = shell(&catalogue(&deb), &cache, &nothing).expect("kept");
+        assert_eq!(again, first);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn no_shell_is_taken_that_the_index_does_not_name_as_it_is() {
+        let deb = package(&[(&format!("./{PROGRAM}"), b'0', &elf(1, 62))]);
+        let url = format!("{ARCHIVE}/{FILE}");
+        let refused = |catalogue: &Catalogue, served: &[u8]| {
+            shell(catalogue, &Cache::none(), &|_: &str| Ok(served.to_vec()))
+                .map(|_| ())
+                .unwrap_err()
+        };
+        assert_eq!(
+            refused(&Catalogue::default(), &deb),
+            "the archive's indexes name no busybox-static for amd64"
+        );
+        // Another file at its address than the one the index names.
+        let mut changed = deb.clone();
+        let last = changed.len() - 1;
+        changed[last] ^= 1;
+        assert_eq!(
+            refused(&catalogue(&deb), &changed),
+            format!("{url} is not the package the archive's index names")
+        );
+        let empty = package(&[("./usr/share/doc/busybox-static/copyright", b'0', b"text")]);
+        assert_eq!(
+            refused(&catalogue(&empty), &empty),
+            format!("{url}: there is no {PROGRAM} in it")
+        );
+        assert_eq!(
+            shell(&catalogue(&deb), &Cache::none(), &|_: &str| Err(
+                "the archive did not answer".to_owned()
+            ))
+            .map(|_| ()),
+            Err("the archive did not answer".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_store_that_cannot_keep_the_shell_costs_a_download_and_says_why() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let busybox = elf(1, 62);
+        let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
+        let (root, cache) = cache("unkept");
+        let writable = |mode| {
+            for entry in walk(&root) {
+                std::fs::set_permissions(&entry, std::fs::Permissions::from_mode(mode))
+                    .expect("a mode");
+            }
+        };
+        writable(0o555);
+        let shelled = shell(&catalogue(&deb), &cache, &|_: &str| Ok(deb.clone()));
+        writable(0o755);
+        let _ = std::fs::remove_dir_all(&root);
+        let (taken, unkept) = shelled.expect("a shell all the same");
+        assert_eq!(taken.program, busybox);
+        let unkept = unkept.expect("why it was not kept");
+        assert_eq!(unkept.summary, "the rescue shell");
+        // The store's own words: it may not write there.
+        assert!(unkept.why.contains("os error 13"), "{}", unkept.why);
+    }
+
+    /// Every directory under `root`, and it.
+    fn walk(root: &std::path::Path) -> Vec<std::path::PathBuf> {
+        let mut out = vec![root.to_path_buf()];
+        let mut at = 0;
+        while let Some(directory) = out.get(at).cloned() {
+            at += 1;
+            for entry in std::fs::read_dir(&directory).expect("readable").flatten() {
+                if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                    out.push(entry.path());
+                }
+            }
+        }
+        out
     }
 }

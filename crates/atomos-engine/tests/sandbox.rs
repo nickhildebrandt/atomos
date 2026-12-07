@@ -646,31 +646,19 @@ fn left_a_pipe(work: &Path) {
 fn builds_an_app(work: &Path) {
     use atomos_engine::builds::Building;
     use atomos_modulekit::builds::{Builds as _, Request};
-    use atomos_modulekit::material::Pinned;
 
     let cache = atomos_engine::store::Cache::at(work.join("cache")).expect("a cache");
-    let digest = "a".repeat(64);
-    cache
-        .keep_runtime(
-            "bun",
-            &digest,
-            &[
-                ("bin".to_owned(), Entry::directory(0o755)),
-                (
-                    "bin/bun".to_owned(),
-                    Entry::file(b"#!/bin/sh\necho bun $*\n".to_vec(), 0o755),
-                ),
-            ],
-        )
-        .expect("kept");
-    let pin = Pinned {
-        version: "1.4.4".to_owned(),
-        digest,
-    };
+    let pin = bun_kept_in(&cache);
     let fetch = |_: &str, _: u64| -> Result<Vec<u8>, String> { Err("offline".to_owned()) };
     let beside = sandbox_in(&work.join("sandboxes"));
     let building = Building::new(&image(), &cache, &fetch, &beside);
-    let (source, given) = (app_source(), libatomic());
+    let (mut source, given) = (app_source().to_vec(), libatomic());
+    source.push((
+        "current".to_owned(),
+        atomos_modulekit::sources::Source::Symlink {
+            target: "lib".to_owned(),
+        },
+    ));
     let request = |command: &'static str, artifact: &'static str| Request {
         runtime: ("bun", &pin),
         source: &source,
@@ -680,10 +668,14 @@ fn builds_an_app(work: &Path) {
         given: &given,
         prepare: None,
     };
+    // As a step's module is handed it.
     let made = building
+        .builds()
         .built(&request(
             "mkdir -p dist/assets\n\
              bun build index.ts > dist/index.js\n\
+             readlink /usr/local/bin/bunx > dist/runtime-link\n\
+             readlink current > dist/source-link\n\
              cp lib/a.ts dist/assets/\n\
              printf '%s %s %s' \"$HOME\" \"$CI\" \"$(pwd)\" > dist/env\n\
              cat /usr/lib/x86_64-linux-gnu/libatomic.so.1 > dist/given\n\
@@ -693,7 +685,18 @@ fn builds_an_app(work: &Path) {
         ))
         .expect("built");
     let paths: Vec<&str> = made.iter().map(|(path, _)| path.as_str()).collect();
-    assert_eq!(paths, ["assets", "assets/a.ts", "env", "given", "index.js"]);
+    assert_eq!(
+        paths,
+        [
+            "assets",
+            "assets/a.ts",
+            "env",
+            "given",
+            "index.js",
+            "runtime-link",
+            "source-link"
+        ]
+    );
     let read = |path: &str| {
         let (_, entry) = made.iter().find(|(at, _)| at == path).expect("there");
         match &entry.content {
@@ -709,6 +712,9 @@ fn builds_an_app(work: &Path) {
         "what the runtime needs, by its link"
     );
     assert_eq!(read("assets/a.ts"), "export {}\n");
+    // The runtime's links and the source's, each where it was.
+    assert_eq!(read("runtime-link"), "bun\n");
+    assert_eq!(read("source-link"), "lib\n");
     let (_, index) = made.iter().find(|(at, _)| at == "index.js").expect("there");
     assert_eq!(
         index.mode & 0o111,
@@ -737,8 +743,54 @@ fn builds_an_app(work: &Path) {
     tested_after_the_build(&building, &pin);
     prepared_before_the_source(&building, &pin);
     linked_into_the_artifact(&building, &pin);
-    // And a runtime atomos does not fetch is none.
-    assert!(building.runtime("deno", &pin).is_err());
+    runtimes_not_kept(&building);
+}
+
+/// A script standing for Bun, and a second name for it as Bun ships bunx,
+/// kept in `cache` as a runtime fetched once is; and its pin.
+fn bun_kept_in(cache: &atomos_engine::store::Cache) -> atomos_modulekit::material::Pinned {
+    let digest = "a".repeat(64);
+    cache
+        .keep_runtime(
+            "bun",
+            &digest,
+            &[
+                ("bin".to_owned(), Entry::directory(0o755)),
+                (
+                    "bin/bun".to_owned(),
+                    Entry::file(b"#!/bin/sh\necho bun $*\n".to_vec(), 0o755),
+                ),
+                (
+                    "bin/bunx".to_owned(),
+                    Entry {
+                        content: Content::Symlink("bun".to_owned()),
+                        ..Entry::file(Vec::new(), 0o777)
+                    },
+                ),
+            ],
+        )
+        .expect("kept");
+    atomos_modulekit::material::Pinned {
+        version: "1.4.4".to_owned(),
+        digest,
+    }
+}
+
+/// A runtime atomos does not fetch is none; one that is not in the cache is
+/// fetched, and offline is not there -- and with every runtime from the
+/// cache or from nowhere, there is nothing the build could not keep.
+fn runtimes_not_kept(building: &atomos_engine::builds::Building<'_>) {
+    use atomos_modulekit::builds::Builds as _;
+    use atomos_modulekit::material::Pinned;
+
+    let elsewhere = Pinned {
+        version: "1.4.5".to_owned(),
+        digest: "b".repeat(64),
+    };
+    assert!(building.runtime("deno", &elsewhere).is_err());
+    let unfetched = building.runtime("bun", &elsewhere).expect_err("offline");
+    assert!(unfetched.contains("offline"), "{unfetched}");
+    assert_eq!(building.unkept(), []);
 }
 
 /// An app's test, where the build is tested (Q-253): run after the build,
