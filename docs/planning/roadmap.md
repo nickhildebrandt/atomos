@@ -248,7 +248,7 @@ Blocked items are interleaved while a block waits.
 | M15.7 | Build time won back: the answers cost at most 1 % (about 9 % measured) | 3 | 0 | 2026-12-06 |
 | M15.8 | Ubuntu, Fedora, Arch and openSUSE Leap tested once in VMs; a release QA stage for them | 2 | 50 | 2026-12-06 |
 | M15.9 | A timeout for every step of a build, modules and plugins included: declared by the step, none missing, the abort naming step, module, package and last script. Left: `atomos check` listing long limits; the plugin manifest field, when plugins are built | 3 | 85 | Q-303 |
-| M15.10 | The emulation efficient under a flood of calls and links, measured; the mechanism adapted if need be. Done: measurement 0083, an answer from 14.7 to 8.4 microseconds. Left: answering on several threads; fewer `ioctl`s and allocations | 2 | 60 | Q-303 |
+| M15.10 | The emulation efficient under a flood of calls and links, measured; the mechanism adapted if need be. Done: measurement 0083, an answer from 14.7 to 8.4 microseconds. Left: answering on several threads, once a build that asks from many processes is there to measure it on (0083) | 2 | 80 | Q-303 |
 | M15.11 | Every build's directory its own and bounded in space and inodes | 1 | 0 | Q-303 |
 | M15.12 | EROFS against squashfs, measured on real images (size, speed, memory, build time, verity, a writer in Rust): a recommendation (F3) | 3 | 0 | owner 2026-12-06 |
 | M15.13 | Every download from one content-addressed cache, verified on every read, `--fresh` included (F5); the uncached path tested on its own; every future source through it | 1 | 0 | owner, 2026-12-07 |

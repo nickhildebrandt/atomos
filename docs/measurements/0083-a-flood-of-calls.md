@@ -72,11 +72,18 @@ atomos-init, and was not kept -- made no difference: 4.08 s against 3.99 s.
 
 ## What follows
 
-- What is left of an answer is the kernel's own work -- the notification,
-  the descriptor taken from the asker, the `statx` -- and the thread's
-  allocations; fewer `ioctl`s and allocations are next, each measured
-  here again.
+- What is left of an answer is calls into the kernel, each needed: the
+  question taken, the path read from the asker, the request asked twice
+  whether it is still the asker's (after reading, before writing), the
+  lookup, `statx`, the owner's attribute, the answer written, the
+  response. The thread's allocations are small beside them.
 - Eight processes are answered one after another. Answering on several
-  threads, with what they share behind locks, is the remedy, measured
-  here with the eight processes.
+  threads is weighed against what it costs the common case, one program
+  asking at a time (dpkg and its scripts): handing each question to a
+  worker costs a thread's wake-up, a few microseconds, on every answer;
+  several threads each waiting on the listeners leave one blocked in
+  `SECCOMP_IOCTL_NOTIF_RECV` when another took the question. It is built
+  when a build that asks from many processes at once -- parallel
+  compiles, R14's toolchains -- is there to measure it on, with the
+  single asker measured here not slower.
 - A flood that lasts is bounded by its step's limit (decision 0051).
