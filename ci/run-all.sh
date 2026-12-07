@@ -2611,6 +2611,9 @@ CORE_PATHS=(
     "crates/atomos-modulekit/src/registry.rs"
     "crates/atomos-modulekit/src/rootfs.rs"
     "crates/atomos-image/src/uki.rs"
+    # A reader of what comes from outside (M0.17): the frames of a PPPoE
+    # server on the wire.
+    "crates/atomos-pppoe/src/frame.rs"
 )
 
 stage_coverage() {
