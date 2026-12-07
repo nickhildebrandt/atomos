@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.efi binary
 *.squashfs binary
+# Fuzz seeds are bytes as a reader gets them: a carriage return kept.
+fuzz/corpus/** binary

@@ -96,6 +96,7 @@ dependencies = [
  "atomos-config",
  "atomos-dyndns",
  "atomos-engine",
+ "atomos-https",
  "atomos-image",
  "atomos-init",
  "atomos-jinja",

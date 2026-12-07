@@ -24,7 +24,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-config | yes | yes | yes | yes |
 | atomos-dyndns | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
-| atomos-https | yes | no -- one function of its own reads; the rest is ureq and OpenSSL, asked by its callers' tests | yes | no -- the answer's head is held by its property test |
+| atomos-https | yes | no -- one function of its own reads; the rest is ureq and OpenSSL, asked by its callers' tests | yes | yes |
 | atomos-image | yes | yes | yes | yes |
 | atomos-init | yes | yes | yes | yes |
 | atomos-installer | no -- not built yet (V4): it says so and fails | yes | no -- not built yet | no -- not built yet |

@@ -13,6 +13,7 @@ afl = "0.18.2"
 atomos-config = { path = "../crates/atomos-config" }
 atomos-dyndns = { path = "../crates/atomos-dyndns" }
 atomos-engine = { path = "../crates/atomos-engine" }
+atomos-https = { path = "../crates/atomos-https" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
@@ -104,6 +105,10 @@ path = "targets/read_image.rs"
 [[bin]]
 name = "read_pppoe_frame"
 path = "targets/read_pppoe_frame.rs"
+
+[[bin]]
+name = "read_https_head"
+path = "targets/read_https_head.rs"
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 

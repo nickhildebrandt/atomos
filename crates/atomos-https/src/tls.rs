@@ -183,8 +183,13 @@ pub fn headers(stream: &mut SslStream<TcpStream>, name: &str) -> Result<String, 
 }
 
 /// The head of an HTTP answer -- the status line and the headers, each line
-/// ending in a newline alone -- from what was read of it.
-fn head(read: &[u8]) -> Result<String, String> {
+/// ending in a newline alone -- from what was read of it. Public for the
+/// fuzz target `read_https_head`: the server under test may send anything.
+///
+/// # Errors
+///
+/// What was read is no HTTP answer.
+pub fn head(read: &[u8]) -> Result<String, String> {
     let text = String::from_utf8_lossy(read);
     let head = text.split("\r\n\r\n").next().unwrap_or_default();
     if head.starts_with("HTTP/") {
