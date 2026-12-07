@@ -404,14 +404,20 @@ impl Fingerprint {
     /// Two ticks of the coarsest clock Linux keeps file times by (100 Hz).
     pub const SETTLE: std::time::Duration = std::time::Duration::from_millis(20);
 
-    /// The tree at `tree`, every name under it.
+    /// The tree at `tree`: every name under it, and the tree itself, under
+    /// the empty name.
     ///
     /// # Errors
     ///
     /// What the kernel said where a name could not be read.
     pub fn of(tree: &Path) -> io::Result<Self> {
         use std::os::unix::fs::MetadataExt as _;
-        let mut stamps = BTreeMap::new();
+        let stamp = |metadata: &fs::Metadata| Stamp {
+            inode: metadata.ino(),
+            size: metadata.size(),
+            changed: (metadata.ctime(), metadata.ctime_nsec()),
+        };
+        let mut stamps = BTreeMap::from([(PathBuf::new(), stamp(&fs::symlink_metadata(tree)?))]);
         let mut directories = vec![tree.to_path_buf()];
         while let Some(directory) = directories.pop() {
             for entry in fs::read_dir(&directory)? {
@@ -423,25 +429,23 @@ impl Fingerprint {
                 let name = path
                     .strip_prefix(tree)
                     .map_or(path.clone(), Path::to_path_buf);
-                stamps.insert(
-                    name,
-                    Stamp {
-                        inode: metadata.ino(),
-                        size: metadata.size(),
-                        changed: (metadata.ctime(), metadata.ctime_nsec()),
-                    },
-                );
+                stamps.insert(name, stamp(&metadata));
             }
         }
         Ok(Self(stamps))
     }
 
     /// The first name, in order, that is not as it was: taken away, added,
-    /// or changed. Nothing for a tree that is as it was.
+    /// or changed -- and the tree itself last, which a change to a name in
+    /// it changes too, so that the name is what is said. Nothing for a tree
+    /// that is as it was.
     #[must_use]
     pub fn first_difference(&self, now: &Self) -> Option<String> {
         let names: BTreeSet<&PathBuf> = self.0.keys().chain(now.0.keys()).collect();
-        names.into_iter().find_map(|name| {
+        let (root, under): (Vec<_>, Vec<_>) = names
+            .into_iter()
+            .partition(|name| name.as_os_str().is_empty());
+        under.into_iter().chain(root).find_map(|name| {
             let shown = name.display();
             match (self.0.get(name), now.0.get(name)) {
                 (Some(_), None) => Some(format!("/{shown} was taken away")),
@@ -519,6 +523,15 @@ mod fingerprints {
                 std::fs::rename(at.join("other"), at.join("etc")).expect("renamed");
             }),
             Some("/etc was changed".to_owned())
+        );
+        // The tree itself, which no name in it says.
+        assert_eq!(
+            after("root", |at| {
+                use std::os::unix::fs::PermissionsExt as _;
+                std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o700))
+                    .expect("a mode");
+            }),
+            Some("/ was changed".to_owned())
         );
     }
 }

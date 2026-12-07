@@ -146,8 +146,9 @@ sandbox run, each of these is checked, and a difference makes the build fail
 - no file in the image carries `user.atomos.owner` (built:
   `Carries::OwnerRecord`);
 - the layer below is unchanged (built: a fingerprint of the kept tree --
-  each name's inode, size and change time -- before the programs run and
-  after, a difference failing the run and nothing of it kept);
+  the tree itself and each name in it, by inode, size and change time --
+  before the programs run and after, a difference failing the run as
+  `Error::LowerLayerChanged` and nothing of it kept);
 - two builds of the same input give the same bytes.
 
 ## Residuals

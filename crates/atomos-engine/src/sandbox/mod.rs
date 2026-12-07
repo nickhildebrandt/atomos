@@ -225,6 +225,18 @@ pub enum Error {
         status: String,
     },
 
+    /// The layer below the programs' tree changed while they ran. They
+    /// write to the layer above it, so they reached past what the sandbox
+    /// gives them, and nothing of the run is kept.
+    #[error(
+        "the layer below the programs changed while they ran: {difference}. They write to the \
+         layer above it, so what they did is not to be trusted, and nothing of it is kept"
+    )]
+    LowerLayerChanged {
+        /// The first name in it that is not as it was.
+        difference: String,
+    },
+
     /// A command with an argument the way in cannot carry: the separator
     /// itself, which the inside would take for the end of the command.
     #[error("{program}: an argument is `{separator}`, which the sandbox reads as the end of a command", separator = SEPARATOR)]
@@ -1230,13 +1242,7 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
     // tree is laid out anew at the next run, which a failed one always is.
     if let Some(difference) = below.first_difference(&Fingerprint::of(&base).map_err(at)?) {
         let _ = discard(&root);
-        return Err(Error::Unavailable {
-            why: format!(
-                "the layer below the programs changed while they ran: {difference}. They write \
-                 to the layer above it, so what they did is not to be trusted, and nothing of \
-                 it is kept"
-            ),
-        });
+        return Err(Error::LowerLayerChanged { difference });
     }
 
     // Programs that failed leave nothing to read back: what they changed goes,
