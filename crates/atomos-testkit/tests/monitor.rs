@@ -19,8 +19,13 @@ use atomos_testkit::{monitor, screen};
 /// all in by then.
 const QUIET: Duration = Duration::from_millis(200);
 
-/// A QMP of the test's own: each command it hears, in order, and its socket.
+/// A QMP of the test's own: each command it hears, in order, and its socket
+/// -- named through its directory's descriptor, which `_directory` holds open:
+/// a socket's address holds 107 bytes, and the directory's path is as long
+/// as TMPDIR makes it.
 struct Fake {
+    at: PathBuf,
+    _directory: std::fs::File,
     socket: PathBuf,
     heard: Receiver<String>,
 }
@@ -31,7 +36,11 @@ impl Fake {
         let at = std::env::temp_dir().join(format!("atomos-qmp-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&at);
         std::fs::create_dir_all(&at).expect("a directory");
-        let socket = at.join("qmp.sock");
+        let directory = std::fs::File::open(&at).expect("the directory");
+        let socket = PathBuf::from(format!(
+            "/proc/self/fd/{}/qmp.sock",
+            std::os::fd::AsRawFd::as_raw_fd(&directory)
+        ));
         let listener = UnixListener::bind(&socket).expect("bound");
         let (tell, heard) = mpsc::channel();
         std::thread::spawn(move || {
@@ -40,7 +49,12 @@ impl Fake {
                 answer(stream, &tell);
             }
         });
-        Self { socket, heard }
+        Self {
+            at,
+            _directory: directory,
+            socket,
+            heard,
+        }
     }
 
     /// The commands heard since the last time, past the negotiation.
@@ -57,9 +71,7 @@ impl Fake {
 
 impl Drop for Fake {
     fn drop(&mut self) {
-        if let Some(at) = self.socket.parent() {
-            let _ = std::fs::remove_dir_all(at);
-        }
+        let _ = std::fs::remove_dir_all(&self.at);
     }
 }
 

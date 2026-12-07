@@ -256,6 +256,21 @@ mod tests {
     }
 
     #[test]
+    fn a_country_goes_to_the_site_and_comments_and_a_stray_line_go_nowhere() {
+        let (project, machine) = split(
+            "# a comment\n  stray: before any block\n\nname: gw\nsystem:\n  timezone: UTC\n  \
+             country: DE\n",
+        );
+        assert_eq!(
+            project,
+            "name: gw\nsites:\n  - name: here\n    timezone: UTC\n    country: DE\nmachines:\n  \
+             - name: gw\n    instances: one\n"
+        );
+        // The system block's lines all went to the site: nothing stays.
+        assert_eq!(machine, "");
+    }
+
+    #[test]
     fn a_host_name_names_the_machine_and_a_tunnel_joins_its_network() {
         let (project, machine) = split(
             "name: office-gateway\nsystem:\n  hostname: gw01\nnetworks:\n  - name: vpn\n    \

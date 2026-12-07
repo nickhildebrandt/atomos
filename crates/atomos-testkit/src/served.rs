@@ -228,6 +228,14 @@ mod tests {
         let page = String::from_utf8(page).expect("text");
         assert!(page.contains("text/html; charset=utf-8"), "{page}");
         assert!(page.ends_with("<p>hello</p>"), "{page}");
+        // Anything else is bytes.
+        std::fs::write(directory.join("disk.raw"), b"bytes").expect("the disk");
+        let disk = asked(&served, "HEAD /disk.raw HTTP/1.1\r\n\r\n");
+        let disk = String::from_utf8(disk).expect("text");
+        assert!(
+            disk.contains("Content-Type: application/octet-stream\r\n"),
+            "{disk}"
+        );
 
         for elsewhere in [
             "GET /other.efi",
