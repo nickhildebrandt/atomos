@@ -2633,6 +2633,9 @@ CORE_PATHS=(
     # A reader of what comes from outside (M0.17): the archive's package
     # indexes, after the release file that names them is verified.
     "crates/atomos-engine/src/index.rs"
+    # A reader of what comes from outside (M0.17): a Debian package from the
+    # archive, for what each file it installs says of its owners (M15.6).
+    "crates/atomos-engine/src/deb.rs"
     # A reader of what comes from outside (M0.17): a registry's answers, the
     # whole conversation, held against a registry the tests stand up.
     "crates/atomos-oci/src/client.rs"

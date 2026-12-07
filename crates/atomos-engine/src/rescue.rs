@@ -87,11 +87,9 @@ pub fn shell(
     Ok((Shell { program, package }, unkept))
 }
 
-/// The program, out of a Debian package: an `ar` archive whose
-/// `data.tar.xz` holds it.
+/// The program, out of a Debian package (`crate::deb`).
 fn program(deb: &[u8]) -> Result<Vec<u8>, String> {
-    let data = member(deb, "data.tar.xz")?;
-    let mut archive = atomos_oci::tar::Reader::new(liblzma::read::XzDecoder::new(data));
+    let mut archive = crate::deb::contents(deb)?;
     while let Some(member) = archive
         .next_member()
         .map_err(|error| format!("its contents do not read: {error}"))?
@@ -116,32 +114,6 @@ fn program(deb: &[u8]) -> Result<Vec<u8>, String> {
         return Ok(program);
     }
     Err(format!("there is no {PROGRAM} in it"))
-}
-
-/// One member of an `ar` archive, by name.
-fn member<'a>(archive: &'a [u8], name: &str) -> Result<&'a [u8], String> {
-    let mut rest = archive
-        .strip_prefix(b"!<arch>\n")
-        .ok_or_else(|| "not a Debian package".to_owned())?;
-    while rest.len() >= 60 {
-        let (header, after) = rest.split_at(60);
-        let field = |range: std::ops::Range<usize>| {
-            std::str::from_utf8(&header[range]).map(|text| text.trim_end().trim_end_matches('/'))
-        };
-        let size: usize = field(48..58)
-            .ok()
-            .and_then(|size| size.parse().ok())
-            .ok_or_else(|| "a member whose size does not read".to_owned())?;
-        let contents = after
-            .get(..size)
-            .ok_or_else(|| "a member past the end of the package".to_owned())?;
-        if field(0..16) == Ok(name) {
-            return Ok(contents);
-        }
-        // Members start on even offsets.
-        rest = after.get(size + (size & 1)..).unwrap_or_default();
-    }
-    Err(format!("there is no {name} in it"))
 }
 
 /// Whether a program is a 64-bit x86 ELF that asks for no loader.
@@ -182,7 +154,7 @@ fn is_static(program: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{PROGRAM, is_static, member, program};
+    use super::{PROGRAM, is_static, program};
 
     /// The smallest ELF header with program headers in it: one, of this kind.
     fn elf(kind: u32, machine: u16) -> Vec<u8> {
@@ -210,46 +182,14 @@ mod tests {
         assert!(!is_static(&cut), "a table past the end");
     }
 
-    /// An `ar` member's header, as `dpkg-deb` writes one.
-    fn ar_header(name: &str, size: usize) -> String {
-        format!(
-            "{name:<16}{:<12}{:<6}{:<6}{:<8}{size:<10}`\n",
-            0, 0, 0, "100644"
-        )
-    }
-
-    /// A package whose `data.tar.xz` holds these members, as `dpkg-deb`
-    /// writes them: under `./`, in a POSIX tar.
+    /// A package whose `data.tar.xz` holds these members, executable and
+    /// root's, as `dpkg-deb` writes them.
     fn package(members: &[(&str, u8, &[u8])]) -> Vec<u8> {
-        use std::io::Write as _;
-        let mut tar = Vec::new();
-        for (name, flag, contents) in members {
-            let mut block = [0u8; 512];
-            block[..name.len()].copy_from_slice(name.as_bytes());
-            block[100..108].copy_from_slice(b"0000755\0");
-            block[124..136].copy_from_slice(format!("{:011o}\0", contents.len()).as_bytes());
-            block[156] = *flag;
-            block[257..265].copy_from_slice(b"ustar\x0000");
-            block[148..156].copy_from_slice(b"        ");
-            let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
-            block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
-            tar.extend_from_slice(&block);
-            tar.extend_from_slice(contents);
-            tar.resize(tar.len().div_ceil(512) * 512, 0);
-        }
-        tar.extend_from_slice(&[0u8; 1024]);
-        let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 6);
-        xz.write_all(&tar).expect("compressed");
-        let data = xz.finish().expect("compressed");
-        let mut deb = b"!<arch>\n".to_vec();
-        deb.extend_from_slice(ar_header("debian-binary", 4).as_bytes());
-        deb.extend_from_slice(b"2.0\n");
-        deb.extend_from_slice(ar_header("data.tar.xz", data.len()).as_bytes());
-        deb.extend_from_slice(&data);
-        if data.len() % 2 == 1 {
-            deb.push(b'\n');
-        }
-        deb
+        let written: Vec<crate::deb::tests::Written<'_>> = members
+            .iter()
+            .map(|(name, flag, contents)| (*name, *flag, 0o755, ("root", "root"), *contents))
+            .collect();
+        crate::deb::tests::package(&written)
     }
 
     #[test]
@@ -267,22 +207,5 @@ mod tests {
         assert!(program(&none).is_err_and(|why| why.contains("there is no")));
         let dynamic = package(&[(&link, b'0', &elf(3, 62))]);
         assert!(program(&dynamic).is_err_and(|why| why.contains("not a static")));
-    }
-
-    #[test]
-    fn a_member_is_found_by_its_name_and_nothing_past_the_end_is_read() {
-        let header = ar_header;
-        let mut archive = b"!<arch>\n".to_vec();
-        archive.extend_from_slice(header("debian-binary", 4).as_bytes());
-        archive.extend_from_slice(b"2.0\n");
-        archive.extend_from_slice(header("data.tar.xz", 3).as_bytes());
-        archive.extend_from_slice(b"abc\n");
-        assert_eq!(member(&archive, "data.tar.xz"), Ok(&b"abc"[..]));
-        assert!(member(&archive, "control.tar.xz").is_err());
-        assert!(member(b"not an archive", "data.tar.xz").is_err());
-        let mut short = b"!<arch>\n".to_vec();
-        short.extend_from_slice(header("data.tar.xz", 30).as_bytes());
-        short.extend_from_slice(b"abc");
-        assert!(member(&short, "data.tar.xz").is_err());
     }
 }

@@ -13,6 +13,7 @@ pub mod audit;
 pub mod bootstrap;
 pub mod build;
 pub mod builds;
+pub mod deb;
 pub mod deliver;
 mod der;
 pub mod images;

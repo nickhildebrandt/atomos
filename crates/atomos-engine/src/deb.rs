@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A Debian package, as the archive serves it: an `ar` archive whose
+//! `data.tar` member holds what it installs -- compressed by xz, as Debian's
+//! archive builds every package, or by gzip, or not at all, the other forms
+//! dpkg reads that are read here. A form that is not (zstd, bzip2, lzma) is
+//! refused by name.
+//!
+//! Read for what it says of each file -- its kind, its mode, its owner and
+//! group by name and by id -- which is what dpkg gives the file when it
+//! unpacks it, and what the integrity check after a sandbox run holds the
+//! image to (M15.6). The bytes are the archive's, held to the size and the
+//! sha256 a signed index names before they are read here; still read as
+//! somebody else's, with every length checked.
+
+use std::io::Read;
+
+use atomos_oci::tar::{Kind, Reader};
+
+/// One member of an `ar` archive: its name, without the slash GNU `ar`
+/// ends one with, and its contents.
+type Member<'a> = (&'a [u8], &'a [u8]);
+
+/// Every member of an `ar` archive, in order.
+fn members(archive: &[u8]) -> Result<Vec<Member<'_>>, String> {
+    let mut rest = archive
+        .strip_prefix(b"!<arch>\n")
+        .ok_or_else(|| "not a Debian package".to_owned())?;
+    let mut out = Vec::new();
+    while rest.len() >= 60 {
+        let (header, after) = rest.split_at(60);
+        let size: usize = std::str::from_utf8(&header[48..58])
+            .ok()
+            .and_then(|size| size.trim_end().parse().ok())
+            .ok_or_else(|| "a member whose size does not read".to_owned())?;
+        let contents = after
+            .get(..size)
+            .ok_or_else(|| "a member past the end of the package".to_owned())?;
+        let name = header[..16].trim_ascii_end();
+        out.push((name.strip_suffix(b"/").unwrap_or(name), contents));
+        // Members start on even offsets.
+        rest = after.get(size + (size & 1)..).unwrap_or_default();
+    }
+    Ok(out)
+}
+
+/// The tar of what `deb` installs, uncompressed as it is read.
+///
+/// # Errors
+///
+/// Why there is none to read: not a package, a member that does not read,
+/// no `data.tar` member, or one compressed in a form that is not read here.
+pub fn contents(deb: &[u8]) -> Result<Reader<Box<dyn Read + '_>>, String> {
+    let (name, data) = members(deb)?
+        .into_iter()
+        .find(|(name, _)| name.starts_with(b"data.tar"))
+        .ok_or_else(|| "there is no data.tar in it".to_owned())?;
+    let data: Box<dyn Read + '_> = match &name[b"data.tar".len()..] {
+        b".xz" => Box::new(liblzma::read::XzDecoder::new(data)),
+        b".gz" => Box::new(flate2::read::GzDecoder::new(data)),
+        b"" => Box::new(data),
+        _ => {
+            return Err(format!(
+                "its {} is compressed in a form atomos does not read: Debian's archive builds \
+                 data.tar.xz, and dpkg-deb also writes data.tar.gz and an uncompressed data.tar",
+                String::from_utf8_lossy(name)
+            ));
+        }
+    };
+    Ok(Reader::new(data))
+}
+
+/// What a package says of one file it installs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shipped {
+    /// Where it goes, as an image keys it: no leading `./` or `/`, and no
+    /// trailing slash on a directory.
+    pub path: String,
+    /// What kind of file it is.
+    pub kind: Kind,
+    /// Its permission bits, and the set-id and sticky bits.
+    pub mode: u32,
+    /// Its owner's name, empty where the archive gives none.
+    pub user: String,
+    /// Its group's name, the same way.
+    pub group: String,
+    /// Its owner's id, which dpkg goes by where no account has the name.
+    pub uid: u64,
+    /// Its group's id, the same way.
+    pub gid: u64,
+}
+
+/// Every file `deb` installs, in the order its `data.tar` holds them.
+///
+/// # Errors
+///
+/// As [`contents`], or contents that are not a tar.
+pub fn shipped(deb: &[u8]) -> Result<Vec<Shipped>, String> {
+    let mut archive = contents(deb)?;
+    let mut out = Vec::new();
+    while let Some(member) = archive
+        .next_member()
+        .map_err(|error| format!("its contents do not read: {error}"))?
+    {
+        let name = String::from_utf8_lossy(&member.name);
+        let path = name.trim_start_matches("./").trim_start_matches('/');
+        let path = path.trim_end_matches('/');
+        // The package's own root, `./`, is the image's: nothing of it.
+        if path.is_empty() || path == "." {
+            continue;
+        }
+        out.push(Shipped {
+            path: path.to_owned(),
+            kind: member.kind,
+            mode: member.mode,
+            user: String::from_utf8_lossy(&member.user).into_owned(),
+            group: String::from_utf8_lossy(&member.group).into_owned(),
+            uid: member.uid,
+            gid: member.gid,
+        });
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use atomos_oci::tar::Kind;
+
+    use super::{Shipped, members, shipped};
+
+    /// An `ar` member's header, as `dpkg-deb` writes one.
+    pub(crate) fn ar_header(name: &str, size: usize) -> String {
+        format!(
+            "{name:<16}{:<12}{:<6}{:<6}{:<8}{size:<10}`\n",
+            0, 0, 0, "100644"
+        )
+    }
+
+    /// One member of a package's data: its name, its flag, its mode, its
+    /// owner and group by name, and its contents.
+    pub(crate) type Written<'a> = (&'a str, u8, u32, (&'a str, &'a str), &'a [u8]);
+
+    /// These members in a POSIX tar, under `./`, as `dpkg-deb` writes them.
+    fn tar(members: &[Written<'_>]) -> Vec<u8> {
+        let mut tar = Vec::new();
+        for (name, flag, mode, (user, group), contents) in members {
+            let mut block = [0u8; 512];
+            block[..name.len()].copy_from_slice(name.as_bytes());
+            block[100..108].copy_from_slice(format!("{mode:07o}\0").as_bytes());
+            block[108..116].copy_from_slice(b"0000000\0");
+            block[116..124].copy_from_slice(b"0000000\0");
+            block[124..136].copy_from_slice(format!("{:011o}\0", contents.len()).as_bytes());
+            block[156] = *flag;
+            block[257..265].copy_from_slice(b"ustar\x0000");
+            block[265..265 + user.len()].copy_from_slice(user.as_bytes());
+            block[297..297 + group.len()].copy_from_slice(group.as_bytes());
+            block[148..156].copy_from_slice(b"        ");
+            let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
+            block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+            tar.extend_from_slice(&block);
+            tar.extend_from_slice(contents);
+            tar.resize(tar.len().div_ceil(512) * 512, 0);
+        }
+        tar.extend_from_slice(&[0u8; 1024]);
+        tar
+    }
+
+    /// A package of one data member, `name`, holding `data`.
+    fn deb(name: &str, data: &[u8]) -> Vec<u8> {
+        let mut deb = b"!<arch>\n".to_vec();
+        deb.extend_from_slice(ar_header("debian-binary", 4).as_bytes());
+        deb.extend_from_slice(b"2.0\n");
+        deb.extend_from_slice(ar_header(name, data.len()).as_bytes());
+        deb.extend_from_slice(data);
+        if data.len() % 2 == 1 {
+            deb.push(b'\n');
+        }
+        deb
+    }
+
+    /// A package whose `data.tar.xz` holds these members, as Debian's
+    /// archive builds one.
+    pub(crate) fn package(members: &[Written<'_>]) -> Vec<u8> {
+        use std::io::Write as _;
+        let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 6);
+        xz.write_all(&tar(members)).expect("compressed");
+        deb("data.tar.xz", &xz.finish().expect("compressed"))
+    }
+
+    /// What every form of the tests' package says it installs.
+    const INSTALLED: &[Written<'_>] = &[
+        ("./", b'5', 0o755, ("root", "root"), b""),
+        ("./usr/", b'5', 0o755, ("root", "root"), b""),
+        (
+            "./usr/lib/dbus-1.0/dbus-daemon-launch-helper",
+            b'0',
+            0o4754,
+            ("root", "messagebus"),
+            b"x",
+        ),
+        ("./usr/bin/dbus", b'2', 0o777, ("root", "root"), b""),
+    ];
+
+    fn installed() -> Vec<Shipped> {
+        let one = |path: &str, kind, mode, group: &str| Shipped {
+            path: path.to_owned(),
+            kind,
+            mode,
+            user: "root".to_owned(),
+            group: group.to_owned(),
+            uid: 0,
+            gid: 0,
+        };
+        vec![
+            one("usr", Kind::Directory, 0o755, "root"),
+            one(
+                "usr/lib/dbus-1.0/dbus-daemon-launch-helper",
+                Kind::Regular,
+                0o4754,
+                "messagebus",
+            ),
+            one("usr/bin/dbus", Kind::Symlink, 0o777, "root"),
+        ]
+    }
+
+    #[test]
+    fn each_member_is_read_by_its_name_and_nothing_past_the_end() {
+        let header = ar_header;
+        let mut archive = b"!<arch>\n".to_vec();
+        archive.extend_from_slice(header("debian-binary", 4).as_bytes());
+        archive.extend_from_slice(b"2.0\n");
+        archive.extend_from_slice(header("data.tar.xz/", 3).as_bytes());
+        archive.extend_from_slice(b"abc\n");
+        assert_eq!(
+            members(&archive),
+            Ok(vec![
+                (&b"debian-binary"[..], &b"2.0\n"[..]),
+                (&b"data.tar.xz"[..], &b"abc"[..])
+            ]),
+            "the odd member padded, GNU ar's slash taken off"
+        );
+        assert!(members(b"not an archive").is_err_and(|why| why.contains("not a Debian")));
+        let mut short = b"!<arch>\n".to_vec();
+        short.extend_from_slice(header("data.tar.xz", 30).as_bytes());
+        short.extend_from_slice(b"abc");
+        assert!(members(&short).is_err_and(|why| why.contains("past the end")));
+        let mut unreadable = b"!<arch>\n".to_vec();
+        let mut bad = header("data.tar.xz", 3);
+        bad.replace_range(48..58, "three     ");
+        unreadable.extend_from_slice(bad.as_bytes());
+        assert!(members(&unreadable).is_err_and(|why| why.contains("size")));
+    }
+
+    #[test]
+    fn what_a_package_installs_is_each_file_with_its_mode_and_owners() {
+        assert_eq!(shipped(&package(INSTALLED)), Ok(installed()));
+        assert!(shipped(b"!<arch>\n").is_err_and(|why| why.contains("no data.tar")));
+        assert!(
+            shipped(&deb("data.tar.xz", b"xxxx")).is_err_and(|why| why.contains("do not read"))
+        );
+    }
+
+    #[test]
+    fn a_package_compressed_by_gzip_or_not_at_all_says_the_same() {
+        use std::io::Write as _;
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        gz.write_all(&tar(INSTALLED)).expect("compressed");
+        let gz = gz.finish().expect("compressed");
+        assert_eq!(shipped(&deb("data.tar.gz", &gz)), Ok(installed()));
+        assert_eq!(shipped(&deb("data.tar", &tar(INSTALLED))), Ok(installed()));
+    }
+
+    #[test]
+    fn what_dpkg_deb_builds_reads_alike_in_every_form_it_is_read_in() {
+        // The fuzz target's seeds: one package, built by `dpkg-deb
+        // --root-owner-group` with -Zxz, -Zgzip, -Znone and -Zzstd.
+        let seed = |form: &str| {
+            let path = format!(
+                "{}/../../fuzz/corpus/read_deb/seed-{form}.deb",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            shipped(&std::fs::read(&path).expect("the seed"))
+        };
+        let xz = seed("xz").expect("read");
+        let helper = xz
+            .iter()
+            .find(|file| file.path == "usr/lib/demo/helper")
+            .expect("the helper");
+        assert_eq!(
+            (
+                helper.kind,
+                helper.mode,
+                helper.user.as_str(),
+                helper.group.as_str()
+            ),
+            (Kind::Regular, 0o4754, "root", "root")
+        );
+        assert!(
+            xz.iter()
+                .any(|file| file.path == "usr/bin/demo" && file.kind == Kind::Symlink)
+        );
+        assert_eq!(seed("gzip"), Ok(xz.clone()));
+        assert_eq!(seed("none"), Ok(xz));
+        assert!(seed("zstd").is_err_and(|why| why.contains("data.tar.zst")));
+    }
+
+    #[test]
+    fn a_form_that_is_not_read_is_refused_by_its_name() {
+        for name in ["data.tar.zst", "data.tar.bz2", "data.tar.lzma"] {
+            let Err(why) = shipped(&deb(name, b"anything")) else {
+                panic!("{name} read");
+            };
+            assert!(
+                why.contains(name) && why.contains("does not read"),
+                "{name}: {why}"
+            );
+        }
+    }
+}

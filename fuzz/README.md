@@ -10,6 +10,7 @@ parser boundary):
 | `read_registry_answer` | An image index or manifest, under the media type it claims | A registry |
 | `read_layer` | A layer: gzip, then tar, then folded | A registry |
 | `read_tar` | A tar archive, before its compression: every member and its contents | A registry's layers, Debian's packages |
+| `read_deb` | A Debian package: the `ar` archive, its `data.tar` in each form, and each file's kind, mode and owners | Debian's archive, through the package cache |
 | `read_names` | An image reference, a digest, a token challenge | A configuration, a registry |
 | `read_settings` | The settings file | The installer, on the target |
 | `apply_layer` | A step's result as the cache keeps it | A disk |
