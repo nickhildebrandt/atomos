@@ -679,3 +679,114 @@ fn what_is_no_uki_has_no_stub_to_give() {
         let _ = stub_of(&whole[..length]);
     }
 }
+
+// --- Authenticode (Q-137) ---------------------------------------------------
+
+/// A stub whose optional header has the sixteen data directories a linker
+/// writes, the certificate table's among them and empty.
+fn signable(sections: u16) -> Vec<u8> {
+    let mut stub = Stub::new(sections, 3).bytes;
+    put32(&mut stub, OPTIONAL + 108, 16);
+    stub
+}
+
+#[test]
+fn a_signature_covers_all_but_the_checksum_and_the_certificate_entry() {
+    use atomos_image::authenticode::unsigned;
+    let image = signable(2);
+    let covered: Vec<u8> = unsigned(image.clone())
+        .expect("signable")
+        .covered()
+        .flatten()
+        .copied()
+        .collect();
+    // Every byte but those twelve, the file being a multiple of eight.
+    assert_eq!(covered.len(), image.len() - 12);
+    let changed = |at: usize| {
+        let mut other = image.clone();
+        other[at] ^= 0xff;
+        unsigned(other)
+            .expect("signable")
+            .covered()
+            .flatten()
+            .copied()
+            .collect::<Vec<u8>>()
+            != covered
+    };
+    // The checksum is not covered; the certificate entry is not either,
+    // and any byte written there says the image is signed already.
+    assert!(!changed(OPTIONAL + 64), "the checksum is not covered");
+    assert!(changed(SECTION_TABLE + 1), "a header is: a section's name");
+    assert!(changed(image.len() - 1), "and a section's byte is");
+}
+
+#[test]
+fn what_follows_the_sections_is_covered_padded_and_the_table_after_it() {
+    use atomos_image::authenticode::unsigned;
+    let mut image = signable(1);
+    let sections_end = image.len();
+    image.extend_from_slice(b"tail");
+    let unsigned = unsigned(image).expect("signable");
+    let last = unsigned.covered().last().expect("a range").to_vec();
+    assert_eq!(last, b"tail\0\0\0\0", "padded to eight");
+    let signature = b"a DER SignedData, in the real thing";
+    let signed = unsigned.signed(signature).expect("fits");
+    let at = sections_end + 8;
+    assert_eq!(signed.len() % 8, 0);
+    let entry = OPTIONAL + 112 + 32;
+    assert_eq!(get32(&signed, entry) as usize, at, "where the table is");
+    let length = 8 + signature.len();
+    assert_eq!(
+        get32(&signed, entry + 4) as usize,
+        length.next_multiple_of(8)
+    );
+    assert_eq!(get32(&signed, at) as usize, length);
+    assert_eq!(
+        (get16(&signed, at + 4), get16(&signed, at + 6)),
+        (0x0200, 0x0002)
+    );
+    assert_eq!(&signed[at + 8..at + 8 + signature.len()], signature);
+    // Signed once, whole: a second signature is refused.
+    assert!(matches!(
+        atomos_image::authenticode::unsigned(signed),
+        Err(atomos_image::authenticode::Error::Signed)
+    ));
+}
+
+#[test]
+fn an_image_whose_headers_do_not_describe_it_is_no_image_to_sign() {
+    use atomos_image::authenticode::{Error as Refused, unsigned};
+    let image = signable(1);
+    let altered = |at: usize, value: u32| {
+        let mut other = image.clone();
+        put32(&mut other, at, value);
+        other
+    };
+    let mut cut = image.clone();
+    cut.truncate(0x3E);
+    let mut magic = image.clone();
+    put16(&mut magic, OPTIONAL, 0x999);
+    for (case, said) in [
+        (b"not an image".to_vec(), "no DOS header"),
+        (cut, "cut short at byte 60"),
+        (altered(0x3C, 0x40), "no PE signature"),
+        (magic, "an optional header of kind 0x999"),
+        (altered(OPTIONAL + 108, 4), "no data-directory entry"),
+        (
+            altered(OPTIONAL + 60, 0x10_0000),
+            "headers that do not hold the section table",
+        ),
+        (
+            altered(SECTION_TABLE + 20, 0x10_0000),
+            "section 0 runs past the file",
+        ),
+    ] {
+        match unsigned(case) {
+            Err(Refused::NotAnImage(why)) => assert!(why.contains(said), "{said}: {why}"),
+            other => panic!("{said}: {other:?}"),
+        }
+    }
+    // A section with nothing in the file is no range of it.
+    let empty = altered(SECTION_TABLE + 16, 0);
+    assert!(unsigned(empty).is_ok());
+}

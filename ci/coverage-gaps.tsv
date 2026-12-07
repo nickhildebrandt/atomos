@@ -71,7 +71,7 @@ crates/atomos-engine/src/world.rs	17
 crates/atomos-engine/src/zip.rs	20
 crates/atomos-https/src/lib.rs	8
 crates/atomos-https/src/tls.rs	3
-crates/atomos-image/src/authenticode.rs	100
+crates/atomos-image/src/authenticode.rs	4
 crates/atomos-image/src/btrfs.rs	6
 crates/atomos-image/src/elf.rs	1
 crates/atomos-image/src/sparse.rs	4
