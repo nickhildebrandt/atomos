@@ -335,8 +335,14 @@ fn a_source_past_sixteen_mebibytes_is_refused() {
 fn a_power_past_what_an_integer_holds_is_refused() {
     // Past a 32-bit exponent only nought, one and minus one have a power an
     // integer holds; Python would work out four gigabits of digits.
-    assert_eq!(rendered("{{ 1 ** 4294967296 }}", Value::from(())), "1");
-    assert_eq!(rendered("{{ (-1) ** 4294967297 }}", Value::from(())), "-1");
+    for (template, said) in [
+        ("{{ 0 ** 4294967296 }}", "0"),
+        ("{{ 1 ** 4294967296 }}", "1"),
+        ("{{ (-1) ** 4294967296 }}", "1"),
+        ("{{ (-1) ** 4294967297 }}", "-1"),
+    ] {
+        assert_eq!(rendered(template, Value::from(())), said, "{template}");
+    }
     let error = refused("{{ 2 ** 4294967296 }}", Value::from(()));
     assert_eq!(error.kind(), ErrorKind::InvalidOperation);
     assert!(error.to_string().contains("**"), "{error}");

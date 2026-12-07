@@ -469,47 +469,47 @@ impl<'a> Parser<'a> {
                     ok!(self.link(&mut links));
                     ok!(self.stream.next());
 
-                    let mut start = None;
-                    let mut end = None;
-                    let mut step = None;
-                    let mut is_slice = false;
-
-                    if !matches_token!(self, Token::Colon) {
-                        start = Some(ok!(self.parse_expr()));
-                    }
-                    if skip_token!(self, Token::Colon) {
-                        is_slice = true;
-                        if !matches_token!(self, Token::BracketClose | Token::Colon) {
-                            end = Some(ok!(self.parse_expr()));
-                        }
-                        if skip_token!(self, Token::Colon)
-                            && !matches_token!(self, Token::BracketClose)
-                        {
-                            step = Some(ok!(self.parse_expr()));
-                        }
-                    }
-                    expect_token!(self, Token::BracketClose, "`]`");
-
-                    if is_slice {
-                        expr = ast::Expr::Slice(Spanned::new(
-                            ast::Slice {
-                                expr,
-                                start,
-                                end,
-                                step,
-                            },
-                            self.stream.expand_span(span),
-                        ));
+                    // An item where no colon follows the first expression; a
+                    // slice, whose every part may be left out, where one does.
+                    let start = if matches_token!(self, Token::Colon) {
+                        None
                     } else {
-                        expr = ast::Expr::GetItem(Spanned::new(
-                            ast::GetItem {
-                                expr,
-                                subscript_expr: ok!(start.ok_or_else(|| {
-                                    syntax_error(Cow::Borrowed("empty subscript"))
-                                })),
-                            },
-                            self.stream.expand_span(span),
-                        ));
+                        Some(ok!(self.parse_expr()))
+                    };
+                    match start {
+                        Some(subscript_expr) if !matches_token!(self, Token::Colon) => {
+                            expect_token!(self, Token::BracketClose, "`]`");
+                            expr = ast::Expr::GetItem(Spanned::new(
+                                ast::GetItem {
+                                    expr,
+                                    subscript_expr,
+                                },
+                                self.stream.expand_span(span),
+                            ));
+                        }
+                        start => {
+                            ok!(self.stream.next());
+                            let mut end = None;
+                            let mut step = None;
+                            if !matches_token!(self, Token::BracketClose | Token::Colon) {
+                                end = Some(ok!(self.parse_expr()));
+                            }
+                            if skip_token!(self, Token::Colon)
+                                && !matches_token!(self, Token::BracketClose)
+                            {
+                                step = Some(ok!(self.parse_expr()));
+                            }
+                            expect_token!(self, Token::BracketClose, "`]`");
+                            expr = ast::Expr::Slice(Spanned::new(
+                                ast::Slice {
+                                    expr,
+                                    start,
+                                    end,
+                                    step,
+                                },
+                                self.stream.expand_span(span),
+                            ));
+                        }
                     }
                 }
                 Some((Token::ParenOpen, _)) => {
@@ -745,24 +745,8 @@ impl<'a> Parser<'a> {
             {
                 Ok(const_val!(val))
             }
-            Token::Str(_) | Token::String(_) => {
-                // Strings written next to each other are one, as in Python.
-                let mut buf = String::new();
-                match token {
-                    Token::Str(s) => buf.push_str(s),
-                    Token::String(s) => buf.push_str(&s),
-                    _ => {}
-                }
-                loop {
-                    match ok!(self.stream.current()) {
-                        Some((Token::Str(s), _)) => buf.push_str(s),
-                        Some((Token::String(s), _)) => buf.push_str(s),
-                        _ => break,
-                    }
-                    ok!(self.stream.next());
-                }
-                Ok(const_val!(buf))
-            }
+            Token::Str(first) => Ok(const_val!(ok!(self.adjacent_strings(first)))),
+            Token::String(first) => Ok(const_val!(ok!(self.adjacent_strings(&first)))),
             Token::Int(val) => Ok(const_val!(val)),
             Token::Int128(val) => Ok(const_val!(*val)),
             Token::Float(val) => Ok(const_val!(val)),
@@ -814,6 +798,21 @@ impl<'a> Parser<'a> {
             ast::Map { keys, values },
             self.stream.expand_span(span),
         )))
+    }
+
+    /// `first` and the strings written right after it, as one: as in
+    /// Python, strings next to each other are one.
+    fn adjacent_strings(&mut self, first: &str) -> Result<String, Error> {
+        let mut buf = first.to_owned();
+        loop {
+            match ok!(self.stream.current()) {
+                Some((Token::Str(s), _)) => buf.push_str(s),
+                Some((Token::String(s), _)) => buf.push_str(s),
+                _ => break,
+            }
+            ok!(self.stream.next());
+        }
+        Ok(buf)
     }
 
     fn parse_tuple_or_expression(&mut self, span: Span) -> Result<ast::Expr<'a>, Error> {

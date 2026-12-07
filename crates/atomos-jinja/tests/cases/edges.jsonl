@@ -1069,3 +1069,20 @@
 {"t": "{{ joiner(',') }}", "out": "<Joiner object>", "j2": "<jinja2.utils.Joiner object at 0x>", "why": "python-objects"}
 {"t": "{{ joiner(',').nosuch is defined }}", "out": "False"}
 {"t": "{{ namespace({1: 2, 'a': 3}).a }}", "out": "3"}
+{"t": "{{ \"it's\"|tojson }}", "out": "\"it\\u0027s\""}
+{"t": "{{ 'a\\\\b'|tojson }}", "out": "\"a\\\\b\""}
+{"t": "{{ {('k' * 30): 1}|tojson }}", "out": "{\"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\": 1}"}
+{"t": "{{ '%c'|format(340282366920938463463374607431768211455) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{% set + = 1 %}", "err": "syntax error: unexpected `+`, expected identifier (in case:1)"}
+{"t": "{% set - = 1 %}", "err": "syntax error: unexpected `-`, expected identifier (in case:1)"}
+{"t": "{% set ( = 1 %}", "err": "syntax error: unexpected `=`, expected identifier (in case:1)"}
+{"t": "{{ {{ }}", "err": "syntax error: unexpected `}`, expected `:` (in case:1)"}
+{"t": "{% if {% %}", "err": "syntax error: unexpected `%` (in case:1)"}
+{"t": "{{ x[] }}", "err": "syntax error: unexpected `]` (in case:1)"}
+{"t": "{{ {}[] is defined }}", "err": "syntax error: unexpected `]` (in case:1)", "j2": "False", "why": "refused-strictly"}
+{"t": "{{ 1e999999 }}", "out": "inf"}
+{"t": "{{ 1   ", "err": "syntax error: unexpected end of input, expected end of variable block (in case:1)"}
+{"t": "{{ 'a' 'b\\n' }}", "out": "ab\n"}
+{"t": "{{ 'a' 'b' \"c\\t\" }}", "out": "abc\t"}
+{"t": "{% set x = 1, %}{{ x }}", "out": "[1]", "j2": "(1,)", "why": "tuple-is-list"}
+{"t": "{% set x = 1, 2 %}{{ x }}", "out": "[1, 2]", "j2": "(1, 2)", "why": "tuple-is-list"}
