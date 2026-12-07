@@ -516,6 +516,13 @@ mod fingerprints {
                 .expect("added")),
             Some("/usr/bin was changed".to_owned())
         );
+        // Added at the top, where the directory it changes is the tree's,
+        // which is said last: the name is.
+        assert_eq!(
+            after("added-at-the-top", |at| std::fs::write(at.join("new"), b"")
+                .expect("added")),
+            Some("/new was added".to_owned())
+        );
         // Replaced by a file of the same name and size: another inode.
         assert_eq!(
             after("replaced", |at| {
@@ -533,5 +540,128 @@ mod fingerprints {
             }),
             Some("/ was changed".to_owned())
         );
+    }
+}
+
+#[cfg(test)]
+mod records {
+    use super::Staged;
+
+    #[test]
+    fn a_record_of_what_was_staged_reads_back_and_nothing_else_reads_as_one() {
+        let staged = Staged {
+            gone: vec!["etc/old".to_owned()],
+            links: vec![("usr/bin/vi".to_owned(), "usr/bin/vim".to_owned())],
+        };
+        let bytes = staged.encode();
+        assert_eq!(Staged::decode(&bytes).expect("its own record"), staged);
+        let refused = |bytes: &[u8]| {
+            let error = Staged::decode(bytes).expect_err("not a record");
+            (error.kind(), error.to_string())
+        };
+        let unreadable = (
+            std::io::ErrorKind::InvalidData,
+            "a record of what was staged that is not one".to_owned(),
+        );
+        // A byte past its end, its end cut off, and a path not in UTF-8.
+        assert_eq!(refused(&[bytes.as_slice(), &[0]].concat()), unreadable);
+        assert_eq!(refused(&bytes[..bytes.len() - 1]), unreadable);
+        let mut foreign = Staged {
+            gone: vec!["x".to_owned()],
+            links: Vec::new(),
+        }
+        .encode();
+        foreign[16] = 0xff;
+        assert_eq!(refused(&foreign), unreadable);
+        // A count past what any slice could hold.
+        assert_eq!(refused(&u64::MAX.to_le_bytes()), unreadable);
+    }
+}
+
+#[cfg(test)]
+mod paths {
+    use std::path::PathBuf;
+
+    use super::{directory, only, remove, within};
+
+    fn tree(name: &str) -> PathBuf {
+        let at = std::env::temp_dir().join(format!("atomos-kept-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(at.join("tree/usr")).expect("a tree");
+        std::fs::create_dir_all(at.join("outside")).expect("a directory outside it");
+        std::fs::write(at.join("outside/file"), b"the build machine's").expect("a file");
+        at
+    }
+
+    /// A name longer than any a file system takes, which the kernel refuses
+    /// rather than finds absent.
+    fn too_long() -> String {
+        "n".repeat(300)
+    }
+
+    #[test]
+    fn nothing_is_done_through_a_link_or_a_file_on_the_way_into_the_tree() {
+        let at = tree("on-the-way");
+        let root = at.join("tree");
+        std::os::unix::fs::symlink(at.join("outside"), root.join("run")).expect("a link");
+        std::fs::write(root.join("etc"), b"a file").expect("a file");
+        for through in ["run/file", "etc/hosts", "usr/../run/file"] {
+            let error = within(&root, through).expect_err("refused");
+            assert_eq!(error.kind(), std::io::ErrorKind::Other, "{through}");
+            assert!(
+                error
+                    .to_string()
+                    .starts_with("something that is not a directory is on the way"),
+                "{through}: {error}"
+            );
+        }
+        // Nor taken away: below a link the tree has nothing.
+        remove(&root, "run/file").expect("nothing to do");
+        assert_eq!(
+            std::fs::read(at.join("outside/file")).expect("still there"),
+            b"the build machine's"
+        );
+        assert_eq!(
+            within(&root, "usr/bin").expect("on directories"),
+            root.join("usr/bin")
+        );
+        let _ = std::fs::remove_dir_all(&at);
+    }
+
+    #[test]
+    fn a_name_the_kernel_refuses_is_an_error_and_not_something_absent() {
+        let at = tree("refused");
+        let root = at.join("tree");
+        let long = too_long();
+        let refused = Some(std::io::ErrorKind::InvalidFilename);
+        // On the way to it, at it, and where a directory is to be made.
+        let on_the_way = within(&root, &format!("{long}/x")).err();
+        assert_eq!(on_the_way.map(|error| error.kind()), refused);
+        assert_eq!(
+            remove(&root, &long).err().map(|error| error.kind()),
+            refused
+        );
+        let made = directory(&root.join(&long)).err();
+        assert_eq!(made.map(|error| error.kind()), refused);
+        let _ = std::fs::remove_dir_all(&at);
+    }
+
+    #[test]
+    fn a_directory_is_made_in_place_of_a_file_and_keeps_only_the_attributes_it_should() {
+        let at = tree("attributes");
+        let made = at.join("tree/usr/share");
+        std::fs::write(&made, b"a file where a directory belongs").expect("a file");
+        directory(&made).expect("made");
+        assert!(made.is_dir());
+        let set = |name: &str| {
+            rustix::fs::lsetxattr(&made, name, b"x", rustix::fs::XattrFlags::empty())
+                .expect("a file system with user attributes");
+        };
+        set("user.wanted");
+        set("user.unwanted");
+        let wanted = std::collections::BTreeMap::from([("user.wanted".to_owned(), b"x".to_vec())]);
+        only(&made, &wanted).expect("attributes set");
+        assert_eq!(super::names(&made).expect("listed"), ["user.wanted"]);
+        let _ = std::fs::remove_dir_all(&at);
     }
 }

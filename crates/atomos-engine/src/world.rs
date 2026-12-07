@@ -884,11 +884,9 @@ pub fn target_host_key() -> Result<(String, String), Error> {
 #[must_use]
 pub fn public_of(private: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(private).ok()?;
-    let inner = text
-        .split("-----BEGIN OPENSSH PRIVATE KEY-----")
-        .nth(1)?
-        .split("-----END OPENSSH PRIVATE KEY-----")
-        .next()?;
+    // Between its two lines: a key cut off before its end is no key.
+    let (_, after) = text.split_once("-----BEGIN OPENSSH PRIVATE KEY-----")?;
+    let (inner, _) = after.split_once("-----END OPENSSH PRIVATE KEY-----")?;
     let joined: String = inner.chars().filter(|c| !c.is_whitespace()).collect();
     let body = openssl::base64::decode_block(&joined).ok()?;
     let mut rest = body.strip_prefix(b"openssh-key-v1\0")?;
@@ -1400,5 +1398,64 @@ mod tests {
         );
         assert_eq!(backed.host, "nas.example.com");
         assert!(super::public_of(b"not a key").is_none());
+    }
+
+    #[test]
+    fn a_target_is_not_stood_for_at_an_address_or_with_a_key_it_cannot_take() {
+        let (private, _) = super::target_host_key().expect("the host key");
+        let backed = |to: &str, key: &[u8]| {
+            super::backed(
+                &atomos_config::expectations::wire::BackedUp {
+                    to: to.to_owned(),
+                    key: "backup-ssh".to_owned(),
+                },
+                key,
+            )
+            .map(|_| ())
+            .map_err(|refused| (refused.to, refused.why))
+        };
+        assert_eq!(
+            backed("https://nas.example.com/restic", private.as_bytes()),
+            Err((
+                "https://nas.example.com/restic".to_owned(),
+                "not an SFTP address"
+            ))
+        );
+        assert_eq!(
+            backed("sftp://restic@nas.example.com/srv/restic", b"not a key"),
+            Err((
+                "sftp://restic@nas.example.com/srv/restic".to_owned(),
+                "its key is not an OpenSSH one"
+            ))
+        );
+    }
+
+    #[test]
+    fn a_private_key_cut_short_or_holding_two_keys_has_no_public_half_read_off_it() {
+        let (private, public) = super::target_host_key().expect("the host key");
+        // Its END line gone: cut off, whatever stood before it.
+        let cut = private.replace("-----END OPENSSH PRIVATE KEY-----", "");
+        assert_eq!(super::public_of(cut.as_bytes()), None);
+        // A file of the format holding two keys, which no file OpenSSH
+        // writes does: whose public half would be the one?
+        let mut body = b"openssh-key-v1\0".to_vec();
+        for plain in [&b"none"[..], b"none", b""] {
+            super::ssh_string(&mut body, plain);
+        }
+        let blob =
+            openssl::base64::decode_block(public.split_once(' ').expect("a kind and its key").1)
+                .expect("base64");
+        let headed = |count: u32| {
+            let mut whole = body.clone();
+            whole.extend(count.to_be_bytes());
+            super::ssh_string(&mut whole, &blob);
+            format!(
+                "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n-----END OPENSSH PRIVATE KEY-----\n",
+                openssl::base64::encode_block(&whole)
+            )
+        };
+        assert_eq!(super::public_of(headed(2).as_bytes()), None);
+        // And the same header, one key in it, is read: the count was all.
+        assert_eq!(super::public_of(headed(1).as_bytes()), Some(public));
     }
 }

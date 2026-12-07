@@ -32,6 +32,18 @@ sign --local-user "$subkey!" --digest-algo SHA1 --allow-weak-digest-algos > "$he
 sign --local-user "$fingerprint!" --digest-algo SHA256 > "$here/test-by-primary.txt"
 sign --local-user "$subkey!" --digest-algo SHA256 --default-sig-expire 1d > "$here/test-expires.txt"
 
+# Release files as an archive writes them, signed well and wrong in their
+# dates as Debian's never are: dated a day after they were signed, not dated
+# at all, and good until a date that does not read.
+release() {
+    printf 'Origin: atomos\nSuite: test\n%sSHA256:\n %s 0 main/binary-amd64/Packages\n' \
+        "$1" e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 |
+        "${gpg[@]}" --clearsign --local-user "$subkey!" --digest-algo SHA256
+}
+release $'Date: Fri, 02 Jan 2026 00:00:00 UTC\n' > "$here/test-release-ahead.txt"
+release '' > "$here/test-release-undated.txt"
+release $'Date: Thu, 01 Jan 2026 00:00:00 UTC\nValid-Until: soon\n' > "$here/test-release-unread.txt"
+
 # The primary, half an hour on, no longer signing: its newest self-signature
 # says so, and that is the one that counts.
 "${gpg[@]}" --expert --faked-system-time "20260101T003000!" --command-fd 0 --edit-key "$fingerprint" <<EOF

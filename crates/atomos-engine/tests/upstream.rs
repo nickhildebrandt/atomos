@@ -242,6 +242,8 @@ struct TestArchive {
     asked: AtomicUsize,
     /// Why it cannot say what to ask, when it cannot.
     unable: Option<&'static str>,
+    /// The fixture of the keys it is signed with.
+    keyring: &'static str,
 }
 
 impl Module for &'static TestArchive {
@@ -271,7 +273,7 @@ impl Module for &'static TestArchive {
             asking: match self.unable {
                 Some(why) => Err(why.to_owned()),
                 None => Ok(Archive {
-                    keyring: openpgp("debian-archive-keyring.pgp"),
+                    keyring: openpgp(self.keyring),
                     releases: vec![Release {
                         url: "test://archive/dists/trixie/InRelease".to_owned(),
                         indexes: vec!["main/binary-amd64/Packages".to_owned()],
@@ -303,6 +305,7 @@ fn archive() -> &'static TestArchive {
     Box::leak(Box::new(TestArchive {
         asked: AtomicUsize::new(0),
         unable: None,
+        keyring: "debian-archive-keyring.pgp",
     }))
 }
 
@@ -466,6 +469,40 @@ fn a_release_file_past_its_valid_until_is_no_answer() {
 }
 
 #[test]
+fn a_release_file_signed_well_and_dated_wrong_is_no_answer() {
+    // Signed by the crafted test key at its making, read a minute after:
+    // dated a day on, not dated, and good until a date that does not read.
+    let signer = Box::leak(Box::new(TestArchive {
+        asked: AtomicUsize::new(0),
+        unable: None,
+        keyring: "test-signer.pgp",
+    }));
+    let a_minute_on = moment(1_767_225_660);
+    for (file, said) in [
+        (
+            "test-release-ahead.txt",
+            "is dated 2026-01-02 00:00 UTC, which has not come yet",
+        ),
+        ("test-release-undated.txt", "has no date that reads as one"),
+        (
+            "test-release-unread.txt",
+            "says it is good until a date that does not read",
+        ),
+    ] {
+        let asked = ask_at(
+            &registry_of(signer),
+            &Cache::none(),
+            &Served::File(file),
+            a_minute_on,
+        )
+        .0;
+        assert_eq!(asked.state(), None, "{file}");
+        let warning = asked.warning().expect("said").text;
+        assert!(warning.contains(said), "{file}: {warning}");
+    }
+}
+
+#[test]
 fn a_release_file_past_what_one_is_is_no_answer_and_not_read() {
     let large = vec![b'x'; usize::try_from(upstream::LARGEST_RELEASE).expect("small") + 1];
     let asked = ask(
@@ -487,6 +524,7 @@ fn an_archive_that_cannot_say_what_to_ask_is_unknown_and_says_what_that_costs() 
     let unable = Box::leak(Box::new(TestArchive {
         asked: AtomicUsize::new(0),
         unable: Some("the base image has no keyring"),
+        keyring: "debian-archive-keyring.pgp",
     }));
     let asked = ask(&registry_of(unable), &Cache::none(), &MORNING_FILE).0;
     assert_eq!(asked.state(), None);

@@ -1,0 +1,15 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: atomos
+Suite: test
+Date: Fri, 02 Jan 2026 00:00:00 UTC
+SHA256:
+ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0 main/binary-amd64/Packages
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYIAB0WIQQBtEvZ7yUrfIiViEEGVxBwkoZozgUCaVW5AAAKCRAGVxBwkoZo
+zgtuAQCHN7zp72K6zGBedIf4Zm0Xd3l0D1m2Q3Px8ohCjtRzGwD+IQVO1hn2BZ4o
+u9ocCQx4aAgibqURmp0/4l6OfR+OvAE=
+=Olkd
+-----END PGP SIGNATURE-----
