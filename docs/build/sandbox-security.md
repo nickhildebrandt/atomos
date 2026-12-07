@@ -159,7 +159,10 @@ sandbox run, each of these is checked, and a difference makes the build fail
   the tree itself and each name in it, by inode, size and change time --
   before the programs run and after, a difference failing the run as
   `Error::LowerLayerChanged` and nothing of it kept);
-- two builds of the same input give the same bytes.
+- two builds of the same input give the same bytes (built: the effect
+  stage's `the_same_configuration_built_twice_is_the_same_image`, the
+  office gateway with its packages and apps built twice, each in a cache
+  of its own so that every step runs again, one image byte for byte).
 
 ## Residuals
 
