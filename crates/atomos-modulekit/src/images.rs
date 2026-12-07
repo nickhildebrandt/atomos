@@ -66,3 +66,19 @@ impl Images for NoImages {
         ))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Images, NoImages};
+
+    #[test]
+    fn a_build_that_fetches_no_image_says_which_it_was_asked_for() {
+        let said = NoImages
+            .pulled("docker.io/library/redis:7")
+            .expect_err("none");
+        assert!(
+            said.starts_with("docker.io/library/redis:7: this build fetches no container image"),
+            "{said}"
+        );
+    }
+}

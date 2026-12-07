@@ -93,6 +93,7 @@ fn a_write_covers_the_directories_on_the_way_to_it() {
     assert!(!keys.covers(""), "but not the root");
     assert!(!keys.covers("home/grace"));
     assert!(Places::Everything.covers("anything/at/all"));
+    assert!(Places::Everything.holds("anything/at/all"));
     assert!(!Places::nothing().holds("etc"));
 }
 

@@ -114,9 +114,6 @@ crates/atomos-keyring/src/periods.rs	3
 crates/atomos-keyring/src/watch.rs	13
 crates/atomos-modulekit/src/build.rs	7
 crates/atomos-modulekit/src/builds.rs	23
-crates/atomos-modulekit/src/effects.rs	1
-crates/atomos-modulekit/src/images.rs	5
-crates/atomos-modulekit/src/sandbox.rs	11
 crates/atomos-modules/src/backup.rs	10
 crates/atomos-modules/src/caddy.rs	11
 crates/atomos-modules/src/containers.rs	42
@@ -134,7 +131,7 @@ crates/atomos-modules/src/ssh.rs	6
 crates/atomos-modules/src/storage.rs	7
 crates/atomos-modules/src/trust.rs	4
 crates/atomos-modules/src/wireguard.rs	2
-crates/atomos-oci/src/archive.rs	52
+crates/atomos-oci/src/archive.rs	3
 crates/atomos-oci/src/client/conversation.rs	5
 crates/atomos-output/src/board.rs	7
 crates/atomos-output/src/lib.rs	14

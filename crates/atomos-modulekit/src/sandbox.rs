@@ -176,3 +176,41 @@ impl Sandbox for Refusing {
         ))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use super::{Refusal, Refusing, Sandbox};
+    use crate::rootfs::Rootfs;
+
+    /// A sandbox that runs everything it is given, and says nothing more of
+    /// itself than a sandbox has to.
+    struct Willing;
+
+    impl Sandbox for Willing {
+        fn run(
+            &self,
+            _: &mut Rootfs,
+            _: &[Vec<String>],
+            _: &BTreeMap<String, String>,
+        ) -> Result<(), Refusal> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_sandbox_that_says_nothing_more_is_ready_fetches_nothing_and_has_no_sibling() {
+        assert!(Willing.ready().is_ok());
+        assert!(Willing.fetch(&[]).is_ok());
+        let mut started = None;
+        Willing.running(&mut |ids| started = Some(ids.to_vec()));
+        assert_eq!(started, Some(Vec::new()));
+        let Err(Refusal(said)) = Willing.sibling() else {
+            panic!("a sibling of a sandbox that makes none");
+        };
+        assert!(said.contains("makes no other beside it"), "{said}");
+        // The one a build has when it has none refuses even to be ready.
+        assert!(Refusing.ready().is_err());
+    }
+}

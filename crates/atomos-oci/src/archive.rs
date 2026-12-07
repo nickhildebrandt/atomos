@@ -126,3 +126,76 @@ fn said(error: &ureq::Error, limit: u64) -> String {
         other => other.to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpListener;
+
+    use super::{Archive, Error, fetch, said};
+
+    /// An archive of the test's own on the loopback, answering one request
+    /// with `answer` whole: its address.
+    fn answering(answer: &'static [u8]) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let at = listener.local_addr().expect("its address");
+        std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut asked = [0u8; 1024];
+                let _ = stream.read(&mut asked);
+                let _ = stream.write_all(answer);
+            }
+        });
+        format!("http://{at}/dists/trixie/InRelease")
+    }
+
+    #[test]
+    fn the_file_is_fetched_and_what_is_not_it_is_refused_or_unfetched() {
+        let fetched = Archive::default()
+            .fetch(
+                &answering(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello"),
+                64,
+            )
+            .expect("fetched");
+        assert_eq!(fetched, b"hello");
+        let missing = fetch(
+            &answering(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"),
+            64,
+        );
+        assert!(
+            matches!(missing, Err(Error::Refused { status: 404, .. })),
+            "{missing:?}"
+        );
+        let long = fetch(
+            &answering(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n0123456789"),
+            4,
+        );
+        assert!(
+            matches!(&long, Err(Error::Unfetched { why, .. }) if why == "longer than the 4 bytes it may be"),
+            "{long:?}"
+        );
+        // Nobody there: no answer at all.
+        let nobody = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let at = nobody.local_addr().expect("its address");
+        drop(nobody);
+        assert!(matches!(
+            fetch(&format!("http://{at}/"), 64),
+            Err(Error::Unfetched { .. })
+        ));
+    }
+
+    #[test]
+    fn a_timeout_names_the_part_that_stopped_and_how_long_it_was_given() {
+        use ureq::{Error as Said, Timeout};
+        for (error, begins) in [
+            (Said::Timeout(Timeout::Resolve), "no name lookup in "),
+            (Said::Timeout(Timeout::Connect), "no connection in "),
+            (Said::Timeout(Timeout::SendRequest), "no connection in "),
+            (Said::Timeout(Timeout::RecvResponse), "no answer in "),
+            (Said::Timeout(Timeout::RecvBody), "not all of it in "),
+        ] {
+            let words = said(&error, 1024);
+            assert!(words.starts_with(begins), "{error:?}: {words}");
+        }
+    }
+}
