@@ -1109,6 +1109,13 @@ const IDLE: &str = "10m";
 
 /// The rules that count what arrives, above the state check.
 ///
+/// Each a client's own, and an opening's: the test's prober relies on it,
+/// asking a network's ports beside the other networks' and beside a scan
+/// from the same network (`Asker`, in atomos-testd). A limit here not keyed
+/// on the sender, or one on all of a sender's new connections, would let
+/// those asks drop one another, and a closed port's claim hold for the wrong
+/// reason: a change of that kind is one to the prober as well.
+///
 /// **Above**, for the reason the forward chain's limits are: below it almost
 /// every packet has already been accepted as part of an established
 /// conversation — and for a service without connections, conntrack calls the

@@ -4357,6 +4357,12 @@ fn settled<C>(
 /// together, and a probe dropped by one shared with a probe beside it would
 /// be a route that held for the wrong reason. Those, and DHCP, whose client
 /// takes the wire's address, are asked by nobody beside.
+///
+/// That rests on the firewall's guards (`guards` in the firewall module)
+/// staying a client's own and an opening's: a limit on all of a sender's new
+/// connections to the machine would let the scan from a network drop what
+/// that network's client asks beside it -- a closed port held for the wrong
+/// reason -- and would have to be met here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Asker<'a> {
     Client(&'a str),
