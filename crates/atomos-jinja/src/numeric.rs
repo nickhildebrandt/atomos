@@ -286,6 +286,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_base_s_own_prefix_is_read_as_python_reads_it_and_another_s_is_not() {
+        // int("0o17", 8), int("0B101", 2), int("0x_ff", 16), as Python
+        // answers them; a prefix of another base is a digit it refuses.
+        assert_eq!(parse_int("0o17", 8), Some(15));
+        assert_eq!(parse_int("0B101", 2), Some(5));
+        assert_eq!(parse_int("0x_ff", 16), Some(255));
+        assert_eq!(parse_int("-0o7", 8), Some(-7));
+        assert_eq!(parse_int("0b1", 8), None);
+        assert_eq!(parse_int("0o7", 2), None);
+    }
+
+    #[test]
     fn the_bounds_are_the_powers_of_two_they_say() {
         assert_eq!(PAST_I128, 2f64.powi(127));
         assert_eq!(PAST_U128, 2f64.powi(128));

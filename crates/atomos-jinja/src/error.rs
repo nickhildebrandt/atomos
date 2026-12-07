@@ -242,3 +242,25 @@ impl From<fmt::Error> for Error {
         Error::new(ErrorKind::WriteFailure, "formatting failed")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, ErrorKind};
+
+    #[test]
+    fn an_error_says_its_kind_and_only_what_it_has() {
+        assert_eq!(
+            format!("{:?}", Error::from(ErrorKind::SyntaxError)),
+            "Error { kind: SyntaxError }"
+        );
+        let caused = Error::new(ErrorKind::InvalidOperation, "dividing by nought")
+            .with_source(std::io::Error::other("the cause"));
+        let said = format!("{caused:?}");
+        assert!(
+            said.starts_with("Error { kind: InvalidOperation, detail: \"dividing by nought\"")
+                && said.contains("source: Custom")
+                && said.contains("the cause"),
+            "{said}"
+        );
+    }
+}

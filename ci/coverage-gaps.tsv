@@ -82,11 +82,9 @@ crates/atomos-jinja/src/compiler/instructions.rs	1
 crates/atomos-jinja/src/compiler/lexer.rs	5
 crates/atomos-jinja/src/compiler/parser.rs	7
 crates/atomos-jinja/src/compiler/tokens.rs	6
-crates/atomos-jinja/src/error.rs	2
 crates/atomos-jinja/src/filters.rs	24
 crates/atomos-jinja/src/functions.rs	8
 crates/atomos-jinja/src/json.rs	6
-crates/atomos-jinja/src/numeric.rs	2
 crates/atomos-jinja/src/output.rs	1
 crates/atomos-jinja/src/printf.rs	4
 crates/atomos-jinja/src/textwrap.rs	1
