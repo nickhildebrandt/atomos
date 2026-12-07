@@ -46,7 +46,7 @@ Blocked items are interleaved while a block waits.
 | ID | Item | Days | Done | Source |
 | --- | --- | --- | --- | --- |
 | M1.1 | Round 16 recorded: decisions 0045-0049, questions settled, this roadmap | 1 | 100 | round 16 |
-| M1.2 | decided.md's stale "Left:" entries, rows marked not built that are built, projects.md | 1 | 0 | V0 |
+| M1.2 | decided.md's stale "Left:" entries, rows marked not built that are built, projects.md. Done: three stale entries (WireGuard's peers and prober, the image's half of the CA with client certificates, PPPoE and `build --test`); projects.md says atomos reads a project file, its example declares both gateways | 1 | 100 | V0 |
 | M1.3 | CONTRIBUTING: round 15's rules (3.1, 3.4, 3.5, the ninth exception) and round 16's | 1 | 0 | V0, round 16 |
 | M1.4 | Superseded docs and modules marked (Podman, Caddy, dnsmasq, apps, SPDX) | 1 | 0 | round 16 |
 | M1.5 | Architecture review of the crate structure, refactored where sensible | 4 | 0 | round 16 |

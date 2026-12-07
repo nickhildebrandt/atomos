@@ -35,8 +35,10 @@ office/
 
 ## The project file
 
-The blocks below are the design, not yet read by atomos, so they are shown
-as text rather than checked as configurations.
+atomos reads a project file as below. The blocks here are shown as text
+rather than checked as configurations because the machines' own files they
+name are not beside them; [`examples/office`](../../examples/office/atomos.project.yaml)
+is a project that is built and tested.
 
 ```text
 name: office
@@ -73,6 +75,9 @@ machines:
   - name: gw-berlin
     file: gateway.atomos.yaml
     site: berlin
+    instances: one
+  - name: gw-hamburg
+    site: hamburg
     instances: one
   - name: files
     site: berlin

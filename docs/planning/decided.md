@@ -178,8 +178,9 @@ to a new vault is the updater's.
 the server key's command, a network of the VPN's own and a network with a
 wire joined beside it ([`wireguard`](../modules/wireguard.md)); the exposure
 block, with the sites it exposes through Caddy
-([the schema](../schema/README.md#what-the-internet-reaches)). **Left:** the
-peers' files and the prober as a peer — the rest of [the plan](wireguard.md).
+([the schema](../schema/README.md#what-the-internet-reaches)); and the rest
+of [the plan](wireguard.md): the file each generated peer is handed (Q-158)
+and the prober as a peer, which makes the handshake a test asks for.
 
 **1a, 2a, 3a**, as recommended. What they are was settled before: WireGuard
 joins a network and never creates one (Q-017); exposure is one global block,
@@ -253,8 +254,9 @@ gone ([round 14](#client-certificates)).
 
 **Built:** `atomos vault ca`, step 1 of [the reverse proxy's
 plan](reverse-proxy.md) ([decision 0036](../decisions/0036-rcgen.md)); its
-lifetimes are Q-162. **Left:** the image's half, with Caddy, and the client
-certificates in step 4.
+lifetimes are Q-162; the image's half, Caddy serving each site with what
+the keyring issues (step 3), and client certificates per site (step 6,
+Q-180). **Left:** certificates atomos makes for devices from the vault.
 
 **Way a: a root and two intermediates**, made once by `atomos vault ca
 <configuration>`:
@@ -466,7 +468,8 @@ prober](../boot/testd.md#as-the-prober), the world's resolvers on the public
 network among it, `ssh-audit` from every network SSH answers on — and
 [`atomos test <image>`](../cli.md#atomos-test-file), under the ninth
 exception of §15 — a trunk among the wires; `testssl.sh` against every site
-(W5). **Left:** PPPoE and `atomos build --test`.
+(W5); a provider dialed by PPPoE, [`atomos-pppoe`](../../crates/atomos-pppoe/src/lib.rs),
+and `atomos build --test` (Q-185).
 
 **1a, 2 as described, 3a** — the first piece of "unit test your operating
 system".
