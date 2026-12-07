@@ -280,6 +280,7 @@ dependencies = [
  "atomos-vault",
  "flate2",
  "secrecy",
+ "serde-saphyr",
  "serde_json",
  "syn 3.0.6",
  "tar",

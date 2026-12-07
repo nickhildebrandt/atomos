@@ -66,7 +66,7 @@ pub use atomos_config::schema::containers::STORE;
 use atomos_config::schema::containers::{self, IDS, Placed};
 use atomos_config::schema::networks::{parse_cidr, subnet};
 use atomos_config::schema::postgres::{self, SOCKET};
-use atomos_config::schema::{Network, at};
+use atomos_config::schema::{Network, Runs, at};
 use atomos_modulekit::images::Pulled;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, PathError};
 use atomos_modulekit::{Build, Error, Generated, Module, Place, Rootfs, Step};
@@ -476,13 +476,13 @@ fn files(config: &Config) -> Result<Vec<(String, String)>, Error> {
         out.push((format!("{QUADLET}/{name}.network"), network_file(network)?));
     }
     let placed = config.placed();
-    for pod in &config.pods {
-        let place = placed
-            .iter()
-            .find(|placed| placed.served.name.value == pod.name.value)
-            .ok_or_else(|| unchecked(&format!("the pod {:?}", pod.name.value)))?;
+    // Every pod has its place, in the order the configuration names them.
+    for place in placed
+        .iter()
+        .filter(|placed| placed.served.runs == Runs::Pod)
+    {
         out.push((
-            format!("{QUADLET}/{}.pod", pod.name.value),
+            format!("{QUADLET}/{}.pod", place.served.name.value),
             pod_file(config, place)?,
         ));
     }
@@ -1296,7 +1296,7 @@ mod tests {
     use atomos_modulekit::images::Pulled;
     use atomos_modulekit::rootfs::{Content, Entry, Owner};
 
-    use super::{Range, STORE, Store, base64, big_data_file, runs_as, short_name};
+    use super::{Range, STORE, Store, base64, big_data_file, files, runs_as, short_name};
 
     /// What an image's configuration folds to, its last eight digits other
     /// than a range's.
@@ -1601,5 +1601,41 @@ mod tests {
         pulled.user = "70000".to_owned();
         let said = runs_as(&pulled).expect_err("past the range");
         assert!(said.contains("70000") && said.contains("65536"), "{said}");
+    }
+
+    /// A configuration as the schema reads it, which nothing has checked.
+    fn unchecked(yaml: &str) -> atomos_config::Config {
+        serde_saphyr::from_str(&format!("name: gw\n{yaml}")).expect("a configuration")
+    }
+
+    #[test]
+    fn a_configuration_the_check_refuses_is_refused_and_not_written() {
+        for (yaml, what) in [
+            // A container on a network the configuration does not have.
+            (
+                "containers:\n  - name: whoami\n    image: docker.io/traefik/whoami:v1.10\n    \
+                 network: pods\n",
+                "the network \"pods\"",
+            ),
+            // A container network whose address is none.
+            (
+                "networks:\n  - name: pods\n    role: provider\n    address: nowhere\ncontainers:\n  - name: \
+                 whoami\n    image: docker.io/traefik/whoami:v1.10\n    network: pods\n",
+                "the address of \"pods\"",
+            ),
+            // A container in no pod and on no network.
+            (
+                "containers:\n  - name: whoami\n    image: docker.io/traefik/whoami:v1.10\n",
+                "the place of \"whoami\"",
+            ),
+        ] {
+            let refused = files(&unchecked(yaml)).expect_err(what);
+            assert!(
+                refused
+                    .to_string()
+                    .contains(&format!("{what} is not as the check holds it to be")),
+                "{what}: {refused}"
+            );
+        }
     }
 }
