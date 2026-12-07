@@ -16,7 +16,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_pppoe::{Concentrator, Proof, Terms};
 use atomos_testkit::qemu::{
@@ -1960,6 +1960,56 @@ fn the_same_configuration_built_twice_is_the_same_image() {
         other.len(),
         one.iter().zip(&other).position(|(a, b)| a != b),
         one.iter().zip(&other).rposition(|(a, b)| a != b)
+    );
+    the_same_build_again_is_its_cache_s(&second, &other);
+}
+
+/// How long a build may take whose every step is in its cache (round 16): the
+/// flagship's took 1.4 s here, and one step run again takes longer than this.
+const AGAIN_WITHIN: Duration = Duration::from_mins(1);
+
+/// The flagship built once more where it was just built, as a person builds
+/// again (round 16): every step from the cache, within [`AGAIN_WITHIN`], into
+/// the image it was the first time -- a cache that serves a wrong layer makes
+/// another.
+fn the_same_build_again_is_its_cache_s(at: &Path, built: &[u8]) {
+    let started = Instant::now();
+    let out = atomos_build(at, CONFIGURATION, None)
+        .output()
+        .expect("atomos runs");
+    let took = started.elapsed();
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "the build again failed:\n{said}");
+    let record: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(at.join("image.manifest.json")).expect("a record"),
+    )
+    .expect("the record is JSON");
+    let steps = record["steps"].as_array().expect("a list of steps");
+    assert_eq!(
+        report_line(&said, "Steps"),
+        format!("0 run, {} from the cache", steps.len()),
+        "every step of the plan, each one from the cache"
+    );
+    assert!(
+        steps.iter().all(|step| step["from_cache"] == true),
+        "the record says the same: {steps:?}"
+    );
+    assert!(
+        took < AGAIN_WITHIN,
+        "a build from its cache took {took:?}, over {AGAIN_WITHIN:?}:\n{said}"
+    );
+    let first = if said.contains("image.qcow2") {
+        "qcow2"
+    } else {
+        "efi"
+    };
+    assert!(
+        std::fs::read(output(at, first)).expect("the image is where it was asked to be") == built,
+        "the build from the cache made another image"
     );
 }
 

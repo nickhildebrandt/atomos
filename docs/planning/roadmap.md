@@ -33,7 +33,7 @@ Blocked items are interleaved while a block waits.
 | M0.9 | Mutation testing over the whole workspace, 7 nightly shards | 1 | 0 | round 16 |
 | M0.10 | Every surviving mutant closed | 6 | 0 | round 16 |
 | M0.11 | Nightly long tier on main, made to pass | 2 | 0 | round 16 |
-| M0.12 | Build caching regression found and fixed; cache-hit gate with a time bound | 2 | 0 | round 16 (owner's finding) |
+| M0.12 | Build caching regression found and fixed; cache-hit gate with a time bound. Done: the gate (the flagship built again where it was built: every step from the cache, within a minute, the same bytes); on develop the regression is not reproduced (2026-12-07: `ci` 16 of 16 steps from the cache in 4.3 s, the office gateway 28 of 28 in 1.4 s). Left: how the owner built when he saw it (F10) | 2 | 80 | round 16 (owner's finding) |
 | M0.13 | Booted-cluster snapshots for tests, readiness gates, one cold boot kept | 4 | 0 | analysis point 3 |
 | M0.14 | Fresh-agent review per block | 0.5 | 0 | round 16 |
 | M0.15 | Status page (German, Gantt, realistic date) and its phone artifact | 1 | 50 | round 16 |

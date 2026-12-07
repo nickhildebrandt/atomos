@@ -174,6 +174,13 @@ again. Neither changes what the build produces: a build from a full cache and a
 build from an empty one produce the same image, and that is the property the
 tests are about.
 
+And a build done again is its cache's (round 16): the `effect` stage's
+`the_same_configuration_built_twice_is_the_same_image` builds the office
+gateway once more where it was just built, and holds that every step came from
+the cache -- as the summary and the record say -- within a minute (it takes
+1.4 s), into the image byte for byte. A cache that misses is a regression a
+merge does not pass, not a slowness somebody notices weeks later.
+
 ## Two stores, not one
 
 `steps/` holds what steps produced. `blobs/` holds what the registry served,
