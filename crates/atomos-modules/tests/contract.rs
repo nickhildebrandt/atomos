@@ -13,6 +13,7 @@
 //! journal, came with the radio fixture and the kept machine's power lost, and
 //! a module added now comes with all of it.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// What a module has of one part of the contract.
@@ -88,7 +89,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "dnsmasq",
-        claims: Claimed::Ids(&["dns:", "services:dhcp"]),
+        claims: Claimed::Ids(&["dns:", "services:dhcp", "services:resolver/"]),
         oracle: Tests(&["dnsmasq_reads_every_file_this_build_writes_for_it"]),
         scenario: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
         faults: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
@@ -132,7 +133,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "kernel",
-        claims: Claimed::Ids(&["base:microcode"]),
+        claims: Claimed::Ids(&["base:microcode", "base:firmware"]),
         oracle: Not("it installs packages and writes nothing of its own"),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(RUNS_NOTHING),
@@ -257,7 +258,12 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "firewall",
-        claims: Claimed::Ids(&["firewall:", "traffic:"]),
+        claims: Claimed::Ids(&[
+            "firewall:",
+            "traffic:",
+            "services:resolver_closed/",
+            "services:ntp_closed/",
+        ]),
         oracle: Tests(&[
             "nftables_accepts_every_ruleset_this_module_writes",
             "every_claim_about_the_ruleset_is_answered_by_nftables_itself",
@@ -283,7 +289,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "time",
-        claims: Claimed::Ids(&["time:"]),
+        claims: Claimed::Ids(&["time:", "services:ntp/"]),
         oracle: Tests(&[
             "chronyd_reads_the_file_this_build_writes_for_it",
             "chrony_keeps_time_only_from_a_server_that_proves_who_it_is",
@@ -494,25 +500,14 @@ fn every_module_has_its_row_and_every_test_a_row_names_is_there() {
     );
 }
 
-/// The derivation's source, where every claim's id is written: the
-/// expectations of `atomos-config`.
-fn derivation() -> String {
-    let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-config/src/expectations");
-    let mut found = String::new();
-    for entry in std::fs::read_dir(at).expect("the expectations").flatten() {
-        if entry.path().extension().is_some_and(|kind| kind == "rs") {
-            found.push_str(&std::fs::read_to_string(entry.path()).expect("readable"));
-        }
-    }
-    found
-}
-
 #[test]
 fn every_module_names_the_claims_it_makes_and_each_is_made() {
     // A module that changes the machine says what of it is asked on the
     // running machine (M0.17): one beginning of a claim's id at least, each
-    // one the derivation writes -- or why it asks nothing of its own.
-    let derivation = derivation();
+    // one the derivation writes or a configuration derives -- or why it
+    // asks nothing of its own.
+    let written = derivation_strings();
+    let derived = derived_ids();
     let mut unmade = Vec::new();
     for row in ROWS {
         match row.claims {
@@ -524,7 +519,9 @@ fn every_module_names_the_claims_it_makes_and_each_is_made() {
                         "{}: {beginning} is no claim's id",
                         row.id
                     );
-                    if !derivation.contains(&format!("\"{beginning}")) {
+                    let made = written.iter().any(|string| string.starts_with(beginning))
+                        || derived.keys().any(|id| id.starts_with(beginning));
+                    if !made {
                         unmade.push(format!("{}: {beginning}", row.id));
                     }
                 }
@@ -552,15 +549,9 @@ const NO_MODULE_S: &[(&str, &str)] = &[
     ),
 ];
 
-#[test]
-fn every_claim_the_derivation_makes_is_a_module_s_or_said_whose() {
-    // The other way round: a claim no module names is one nobody answers
-    // for when it changes (M0.17). Every id the derivation writes -- up to
-    // the first part it fills in -- begins as a module names it, or is one
-    // of the few that are nobody's module's.
-    let derivation = derivation_outside_tests();
-    let named: Vec<&str> = ROWS
-        .iter()
+/// The beginnings the rows name, and those of the claims no module makes.
+fn named_beginnings() -> Vec<&'static str> {
+    ROWS.iter()
         .filter_map(|row| match row.claims {
             Claimed::Ids(beginnings) => Some(beginnings),
             Claimed::Not(_) => None,
@@ -568,24 +559,57 @@ fn every_claim_the_derivation_makes_is_a_module_s_or_said_whose() {
         .flatten()
         .copied()
         .chain(NO_MODULE_S.iter().map(|(beginning, _)| *beginning))
-        .collect();
-    let mut unowned = Vec::new();
-    for at in ["id: \"", "id: format!(\""] {
-        for (index, _) in derivation.match_indices(at) {
-            let written = &derivation[index + at.len()..];
-            let end = written.find(['"', '{']).unwrap_or(written.len());
-            let id = &written[..end];
-            let filled = written[end..].starts_with('{');
-            let owned = named.iter().any(|beginning| {
-                id.starts_with(beginning) || (filled && beginning.starts_with(id))
-            });
-            if !owned && !id.is_empty() {
-                unowned.push(id.to_owned());
-            }
+        .collect()
+}
+
+/// Strings in the derivation shaped as a claim's id that are not one.
+const NOT_CLAIMS: &[(&str, &str)] = &[(
+    "group:adm:r-x",
+    "an entry of an access control list, as `getfacl` writes it",
+)];
+
+#[test]
+fn every_claim_the_derivation_makes_is_a_module_s_or_said_whose() {
+    // The other way round: a claim no module names is one nobody answers
+    // for when it changes (M0.17). Every string the derivation writes in
+    // the shape of an id -- an area, a colon, and a facet or a part filled
+    // in -- begins as a module names it, or is one of the few that are
+    // nobody's module's. Read as Rust, not as text: an id handed to a
+    // helper, chosen in a `match` or written in a macro is a string all
+    // the same, and the tests' made-up ids are not the derivation's. An id
+    // whose facet is filled in at once (`apps:{}/...`) is matched by its
+    // area here; the claims every variant derives hold its whole id.
+    let named = named_beginnings();
+    let mut unowned = BTreeSet::new();
+    for written in derivation_strings() {
+        let Some((id, filled)) = id_beginning(&written) else {
+            continue;
+        };
+        let owned = named
+            .iter()
+            .any(|beginning| id.starts_with(beginning) || (filled && beginning.starts_with(id)));
+        if !owned && !NOT_CLAIMS.iter().any(|(not, _)| *not == written) {
+            unowned.insert(written);
         }
     }
-    unowned.sort();
-    unowned.dedup();
+    assert!(
+        unowned.is_empty(),
+        "claims no module names, nor NO_MODULE_S:\n{}",
+        unowned.into_iter().collect::<Vec<_>>().join("\n")
+    );
+}
+
+#[test]
+fn every_claim_a_configuration_derives_is_a_module_s_or_said_whose() {
+    // What the reading of the source cannot see, the derivation says: each
+    // claim every variant, fixture and example derives, by its whole id,
+    // begins as a module names it.
+    let named = named_beginnings();
+    let unowned: Vec<String> = derived_ids()
+        .into_iter()
+        .filter(|(id, _)| !named.iter().any(|beginning| id.starts_with(beginning)))
+        .map(|(id, from)| format!("{id} (from {from})"))
+        .collect();
     assert!(
         unowned.is_empty(),
         "claims no module names, nor NO_MODULE_S:\n{}",
@@ -593,17 +617,166 @@ fn every_claim_the_derivation_makes_is_a_module_s_or_said_whose() {
     );
 }
 
-/// The derivation's source without its tests, whose ids are made up.
-fn derivation_outside_tests() -> String {
-    derivation()
-        .split("#[cfg(test)]")
-        .enumerate()
-        .map(|(index, part)| {
-            if index == 0 {
-                part
-            } else {
-                part.split_once("\n}\n").map_or("", |(_, after)| after)
+/// Every claim's id the configurations derive, and the first configuration
+/// that derives it.
+fn derived_ids() -> BTreeMap<String, String> {
+    let mut ids = BTreeMap::new();
+    for (from, config) in every_configuration() {
+        for claim in atomos_config::expectations::derive(&config) {
+            ids.entry(claim.id).or_insert_with(|| from.clone());
+        }
+    }
+    ids
+}
+
+/// A string's beginning as a claim's id, up to its first filled-in part,
+/// and whether one follows: `None` for a string not shaped as an id.
+fn id_beginning(written: &str) -> Option<(&str, bool)> {
+    let (area, rest) = written.split_once(':')?;
+    let mut letters = area.chars();
+    let shaped = letters
+        .next()
+        .is_some_and(|first| first.is_ascii_lowercase())
+        && letters
+            .all(|letter| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == '_')
+        && rest.chars().next().is_some_and(|first| {
+            first.is_ascii_lowercase() || first.is_ascii_digit() || first == '_' || first == '{'
+        });
+    if !shaped {
+        return None;
+    }
+    let end = written.find('{').unwrap_or(written.len());
+    Some((&written[..end], end < written.len()))
+}
+
+/// Every string literal in the derivation's source, outside its tests and
+/// its documentation, macro arguments included.
+fn derivation_strings() -> Vec<String> {
+    use syn::visit::Visit;
+
+    struct Strings(Vec<String>);
+    impl<'ast> Visit<'ast> for Strings {
+        // Documentation and `cfg`: neither writes a claim.
+        fn visit_attribute(&mut self, _: &'ast syn::Attribute) {}
+        fn visit_item_mod(&mut self, module: &'ast syn::ItemMod) {
+            let tests = module.attrs.iter().any(|attribute| {
+                attribute.path().is_ident("cfg")
+                    && attribute
+                        .parse_args::<syn::Ident>()
+                        .is_ok_and(|what| what == "test")
+            });
+            if !tests {
+                syn::visit::visit_item_mod(self, module);
             }
+        }
+        fn visit_lit_str(&mut self, literal: &'ast syn::LitStr) {
+            self.0.push(literal.value());
+        }
+        // A macro's arguments are tokens to syn, not expressions.
+        fn visit_macro(&mut self, called: &'ast syn::Macro) {
+            let tokens = syn::buffer::TokenBuffer::new2(called.tokens.clone());
+            strings_in(tokens.begin(), &mut self.0);
+        }
+    }
+
+    let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-config/src/expectations");
+    let mut strings = Strings(Vec::new());
+    for entry in std::fs::read_dir(at).expect("the expectations").flatten() {
+        if entry.path().extension().is_some_and(|kind| kind == "rs") {
+            let source = std::fs::read_to_string(entry.path()).expect("readable");
+            let file = syn::parse_file(&source)
+                .unwrap_or_else(|error| panic!("{}: {error}", entry.path().display()));
+            strings.visit_file(&file);
+        }
+    }
+    strings.0
+}
+
+/// The string literals among tokens, in groups too.
+fn strings_in(mut cursor: syn::buffer::Cursor<'_>, found: &mut Vec<String>) {
+    while !cursor.eof() {
+        if let Some((inner, _, _, after)) = cursor.any_group() {
+            strings_in(inner, found);
+            cursor = after;
+        } else if let Some((literal, after)) = cursor.literal() {
+            if let syn::Lit::Str(text) = syn::Lit::new(literal) {
+                found.push(text.value());
+            }
+            cursor = after;
+        } else if let Some((_, after)) = cursor.token_tree() {
+            cursor = after;
+        } else {
+            break;
+        }
+    }
+}
+
+/// Every configuration there is to derive claims from, by where it is
+/// from: the pairwise variants, the single machines the CLI's tests
+/// build, and every machine of each example and fixture project.
+fn every_configuration() -> Vec<(String, atomos_config::Config)> {
+    let mut found: Vec<(String, atomos_config::Config)> = atomos_testkit::variants::rows()
+        .into_iter()
+        .map(|variant| {
+            let config = atomos_config::parse("variant.yaml", &variant.source)
+                .unwrap_or_else(|error| panic!("{}: {error}", variant.levels));
+            (variant.levels, config)
         })
+        .collect();
+    assert_ne!(found.len(), 0, "no pairwise variant");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for parent in [
+        root.join("examples"),
+        root.join("crates/atomos-cli/tests/fixtures"),
+    ] {
+        let mut entries: Vec<_> = std::fs::read_dir(&parent)
+            .expect("a directory of configurations")
+            .flatten()
+            .map(|entry| entry.path())
+            .collect();
+        entries.sort();
+        let before = found.len();
+        for path in entries {
+            let shown = path.display().to_string();
+            if path.join(atomos_config::project::FILE).is_file() {
+                found.extend(machines_of(&path));
+            } else if shown.ends_with(".atomos.yaml") {
+                let source = std::fs::read_to_string(&path).expect("readable");
+                let config = atomos_config::parse(&shown, &source)
+                    .unwrap_or_else(|error| panic!("{shown}: {error}"));
+                found.push((shown, config));
+            }
+        }
+        assert_ne!(
+            found.len(),
+            before,
+            "no configuration in {}",
+            parent.display()
+        );
+    }
+    found
+}
+
+/// Every machine of a project, assembled as `atomos validate` assembles it.
+fn machines_of(directory: &Path) -> Vec<(String, atomos_config::Config)> {
+    use atomos_config::project;
+    let read = |path: &Path| std::fs::read_to_string(path).expect("readable");
+    let shown = format!("{}/{}", directory.display(), project::FILE);
+    let read_project =
+        project::read(&shown, &read(&directory.join(project::FILE))).expect("the project reads");
+    let machines = read_project
+        .machines
+        .iter()
+        .map(|entry| {
+            let path = directory.join(entry.file());
+            let machine = project::machine(&path.display().to_string(), &read(&path), entry)
+                .expect("the machine reads");
+            (entry, path.display().to_string(), machine)
+        })
+        .collect();
+    project::assemble_every(&read_project, &shown, machines)
+        .unwrap_or_else(|error| panic!("{shown} assembles: {error}"))
+        .into_iter()
+        .map(|(_, path, config)| (path, config))
         .collect()
 }

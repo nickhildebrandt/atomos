@@ -293,3 +293,30 @@ default pulls in `miniz` through C, and there is no reason to take C for a
 decompressor that is fast enough in Rust for the one gigabyte a build reads.
 
 **C:** none.
+
+## `syn`
+
+**What it does:** parses Rust source into its syntax tree, and walks it.
+
+**Why this one:** it is the parser every procedural macro in the workspace
+already compiles in (`serde_derive`, `thiserror-impl`, `clap_derive`), so
+the version is the workspace's own and nothing new is fetched. A
+development dependency of `atomos-modules`, it lets the module contract's
+reverse check (M0.17) read every string the claims' derivation writes. That
+covers the strings in helpers, in `match` arms and in macro arguments. It
+tells a test module and documentation from code exactly, where a text
+search took an id from a helper's parameter for none, and a `#[cfg(test)]`
+module's closing brace for the end of the tests.
+
+**Alternative considered:** a lexer of our own in the test, written for
+comments, escapes, raw strings and character literals. It would be the
+"half-fitting" code §4 warns of: right until the first raw string in a
+place it did not expect.
+
+**What dropping it would cost:** that check falls back to searching the
+text, with the escape hatches it had.
+
+**Default features are off:** `full`, `parsing` and `visit` are all it
+reads with. `printing` and `proc-macro` are for writing macros.
+
+**C:** none.
