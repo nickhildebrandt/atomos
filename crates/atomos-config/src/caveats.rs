@@ -594,6 +594,7 @@ mod tests {
         // Q-250: by the key the build made it, by the operator's own, or by
         // both -- each said as it is.
         let own = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse root@desk";
+        let other = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAnotherKeyDoNotUse root@laptop";
         for (keys, by) in [
             ("[generate]", "by the key the build made for it:"),
             (
@@ -601,8 +602,16 @@ mod tests {
                 "by the key written for it:",
             ),
             (
+                &format!("[\"{own}\", \"{other}\"]"),
+                "by the 2 keys written for it:",
+            ),
+            (
                 &format!("[generate, \"{own}\"]"),
                 "by the key the build made for it and the one written for it:",
+            ),
+            (
+                &format!("[generate, \"{own}\", \"{other}\"]"),
+                "by the key the build made for it and the 2 written for it:",
             ),
         ] {
             let said = super::derive(&rooted(&format!("    - name: root\n      keys: {keys}\n")));

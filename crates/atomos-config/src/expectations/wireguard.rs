@@ -366,3 +366,25 @@ pub(super) fn wg(device: &str, what: &str) -> Vec<String> {
 pub(super) fn again(device: &str) -> String {
     format!("nmcli connection up {}", quoted(device))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{nobody_s, set_aside};
+    use crate::schema::Config;
+
+    #[test]
+    fn a_network_with_no_host_addresses_has_nobody_s_and_none_set_aside() {
+        // Read as written, before the file's checks refuse a provider with
+        // no room: a /31 and a /32 hold no host address to count.
+        for address in ["10.99.0.0/31", "255.255.255.255/32"] {
+            let config: Config = serde_saphyr::from_str(&format!(
+                "name: gw\nnetworks:\n  - name: vpn\n    role: provider\n    vlan: 10\n    \
+                 address: {address}\nwireguard:\n  - network: vpn\n    peers: []\n"
+            ))
+            .expect("a configuration");
+            let access = &config.wireguard[0];
+            assert_eq!(nobody_s(&config, access), None, "{address}");
+            assert_eq!(set_aside(&config, access), None, "{address}");
+        }
+    }
+}

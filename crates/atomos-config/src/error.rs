@@ -155,3 +155,43 @@ impl fmt::Display for Opt {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Anchor, ConfigError, Contradiction, Location};
+    use std::fmt::{self, Write as _};
+
+    #[test]
+    fn a_parse_error_the_parser_could_not_place_is_said_without_a_place() {
+        let error = ConfigError::Parse {
+            path: "gw.yaml".to_owned(),
+            location: None,
+            message: "not YAML".to_owned(),
+        };
+        assert_eq!(error.to_string(), "gw.yaml: not YAML");
+    }
+
+    #[test]
+    fn a_contradiction_stops_where_what_it_is_written_to_fails() {
+        // A writer that takes nothing: the first write's error is the whole
+        // rendering's.
+        struct Refusing;
+        impl fmt::Write for Refusing {
+            fn write_str(&mut self, _: &str) -> fmt::Result {
+                Err(fmt::Error)
+            }
+        }
+        let contradiction = Contradiction {
+            path: "gw.yaml".to_owned(),
+            problem: "two things".to_owned(),
+            primary: Anchor {
+                location: Location { line: 1, column: 1 },
+                field: "name".to_owned(),
+                note: "one".to_owned(),
+            },
+            related: Vec::new(),
+            remedy: "say one".to_owned(),
+        };
+        assert_eq!(write!(Refusing, "{contradiction}"), Err(fmt::Error));
+    }
+}

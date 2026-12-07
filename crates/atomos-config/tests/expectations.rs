@@ -5622,6 +5622,40 @@ fn a_device_whose_pair_the_build_makes_is_claimed_joined_as_it_and_out_where_who
 }
 
 #[test]
+fn a_tunnel_network_with_no_free_address_asks_nobody_s_unanswered() {
+    // Beside a wire, the machine and its one peer fill a /30: no address
+    // is left that nobody holds, and so nothing is asked of one.
+    let claims = derive(&config(indoc! {"
+        name: gw
+        networks:
+          - name: uplink
+            role: consumer
+            address: dhcp
+            public: true
+          - name: vpn
+            role: provider
+            vlan: 10
+            address: 10.99.0.1/30
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
+        wireguard:
+          - network: vpn
+            peers:
+              - name: phone
+                address: 10.99.0.2
+                key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    "}));
+    let ids: BTreeSet<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+    assert!(ids.contains("wireguard:answered_for/vpn/phone"), "{ids:?}");
+    assert!(
+        !ids.contains("wireguard:answers_for_peers_alone/vpn"),
+        "{ids:?}"
+    );
+}
+
+#[test]
 fn wireguard_under_a_vault_a_tpm_opens_is_said_to_be_not_built() {
     // An installation whose vault the installer seals to its TPM: nothing
     // gives the interface its key until the installer is built.
@@ -6701,6 +6735,27 @@ fn postgres_is_asked_of_its_socket_and_each_database_of_its_owner() {
     ] {
         claim(id);
     }
+}
+
+#[test]
+fn a_network_two_postgresql_clients_reach_the_server_from_is_named_once() {
+    // Q-264: the certificate is for the machine's name on each network a
+    // client reaches it from, once however many clients are there.
+    let declared = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
+                    provider\n    vlan: 10\n    address: 192.168.10.1/24\n    subdomain: lan\n  \
+                    - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  \
+                    upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n\
+                    postgres:\n  databases:\n    - name: wiki\n  clients:\n    - name: \
+                    reporting\n      reachable_from: [lan]\n      databases:\n        - name: \
+                    wiki\n    - name: audit\n      reachable_from: [lan]\n      databases:\n        \
+                    - name: wiki\n";
+    assert_eq!(
+        atomos_config::schema::postgres::served_names(&config(declared)),
+        Some(vec![
+            "gw.office.example.com".to_owned(),
+            "gw.lan.office.example.com".to_owned()
+        ])
+    );
 }
 
 #[test]

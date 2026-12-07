@@ -999,6 +999,9 @@ fn a_person_is_not_named_like_an_account_every_image_has() {
         assert_eq!(invalid.field, "users.name");
         assert!(invalid.remedy.contains(said), "{}", invalid.remedy);
     }
+    // An account a package makes is not one every image has: not refused
+    // as one.
+    accepts("name: gw\nusers:\n  - name: postgres\n");
 }
 
 // --- networks, the parts that are new ----------------------------------
@@ -3243,6 +3246,16 @@ fn a_file_copied_where_a_mount_covers_it_is_refused() {
         "{:?}",
         refused.related
     );
+    // A path that only begins with the mount's name is beside it, not in it.
+    accepts(indoc! {"
+        name: gw
+        files:
+          - from: ./motd
+            to: /srv/cache-old/motd
+        mounts:
+          - path: /srv/cache
+            uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
+    "});
 }
 
 #[test]
@@ -3403,6 +3416,12 @@ fn accounts_that_join_each_other_s_groups_are_refused() {
     let c = expect_contradiction(source);
     assert!(c.problem.contains("leads back to its own"), "{}", c.problem);
     accepts(&source.replace("    groups: [app]\n", ""));
+    // Two ways to one group is no circle.
+    accepts(
+        "name: gw\nusers:\n  - name: app\n    service: true\n    groups: [web, cache]\n  \
+         - name: web\n    service: true\n    groups: [base]\n  - name: cache\n    service: \
+         true\n    groups: [base]\n  - name: base\n    service: true\n",
+    );
 }
 
 // --- the vault (Q-123) ---------------------------------------------------

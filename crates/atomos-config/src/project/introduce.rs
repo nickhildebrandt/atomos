@@ -129,7 +129,8 @@ pub(super) fn introduce(
     machines: &mut [(&Entry, String, Config)],
 ) -> Result<(), ConfigError> {
     let mut told: Vec<(usize, usize, Vec<Neighbour>)> = Vec::new();
-    let mut named: Vec<(usize, String, NamedBy)> = Vec::new();
+    // Each machine told who names it, at the attachment it is named on.
+    let mut named: Vec<(usize, usize, NamedBy)> = Vec::new();
     for (index, (runs, _, provider)) in machines.iter().enumerate() {
         for (attached, network) in provider.networks.iter().enumerate() {
             if network.role.value != Role::Provider {
@@ -139,13 +140,14 @@ pub(super) fn introduce(
             // Every other machine on it, and whether it is a single one --
             // which the router answers by name; a class's devices it
             // answers by their leases alone.
-            let neighbours: Vec<(usize, bool, Neighbour)> = machines
+            let neighbours: Vec<(usize, usize, bool, Neighbour)> = machines
                 .iter()
                 .enumerate()
                 .filter(|(other, _)| *other != index)
                 .filter_map(|(other, (entry, _, machine))| {
                     let single = entry.instances.value == Instances::One;
-                    Some((other, single, neighbour(entry, machine, on)?))
+                    let (there, told) = neighbour(entry, machine, on)?;
+                    Some((other, there, single, told))
                 })
                 .collect();
             answered_once(project_path, machines, index, on)?;
@@ -157,7 +159,7 @@ pub(super) fn introduce(
             let clock = crate::schema::time::served_names(provider)
                 .and(crate::expectations::time::reached(provider))
                 .and_then(|_| crate::schema::time::served_name(provider, network));
-            for (other, ..) in &neighbours {
+            for (other, there, ..) in &neighbours {
                 match named
                     .iter_mut()
                     .find(|(told, _, by)| *told == *other && by.entered == at(&runs.name))
@@ -165,7 +167,7 @@ pub(super) fn introduce(
                     Some((_, _, by)) => by.also.push(on.to_owned()),
                     None => named.push((
                         *other,
-                        on.to_owned(),
+                        *there,
                         NamedBy {
                             resolver: resolver.to_owned(),
                             entered: at(&runs.name),
@@ -177,7 +179,7 @@ pub(super) fn introduce(
             }
             let neighbours: Vec<Neighbour> = neighbours
                 .into_iter()
-                .filter(|(_, single, _)| *single)
+                .filter(|(_, _, single, _)| *single)
                 .map(|(.., told)| told)
                 .collect();
             if !neighbours.is_empty() {
@@ -188,15 +190,8 @@ pub(super) fn introduce(
     for (index, attached, neighbours) in told {
         machines[index].2.networks[attached].neighbours = neighbours;
     }
-    for (index, on, runs) in named {
-        if let Some(network) = machines[index]
-            .2
-            .networks
-            .iter_mut()
-            .find(|network| network.name.value == on)
-        {
-            network.named_by = Some(runs);
-        }
+    for (index, attached, runs) in named {
+        machines[index].2.networks[attached].named_by = Some(runs);
     }
     ways_out(machines)?;
     trusted(machines);
@@ -279,12 +274,11 @@ fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), ConfigError
             .networks
             .iter()
             .any(|network| network.way_out.is_none() && network.marked_public().is_some());
+        // A way out written beside a public network is two public ones,
+        // which each machine's own checks refused before this.
         match (written, public, candidates.as_slice()) {
             (Some(network), _, [only]) => {
                 return Err(said_twice(path, network, &machine.networks[*only]));
-            }
-            (Some(network), true, _) => {
-                return Err(said_twice(path, network, network));
             }
             (None, false, [only]) => derived.push((index, *only)),
             (None, false, [first, ..]) => {
@@ -417,24 +411,29 @@ fn trusted(machines: &mut [(&Entry, String, Config)]) {
     }
 }
 
-/// `machine` as the provider of `network` answers it, where it is on it.
-fn neighbour(entry: &Entry, machine: &Config, network: &str) -> Option<Neighbour> {
-    let attachment = machine
+/// `machine` as the provider of `network` answers it, where it is on it:
+/// which of its attachments that is, and what the provider is told.
+fn neighbour(entry: &Entry, machine: &Config, network: &str) -> Option<(usize, Neighbour)> {
+    let (there, attachment) = machine
         .networks
         .iter()
-        .find(|attachment| attachment.name.value == network)?;
+        .enumerate()
+        .find(|(_, attachment)| attachment.name.value == network)?;
     let address = match attachment.address.value.as_str() {
         "dhcp" | "pppoe" => None,
         written => Some(written.split('/').next().unwrap_or(written).to_owned()),
     };
-    Some(Neighbour {
-        name: machine.hostname_or_default().to_owned(),
-        address,
-        sites: sites(machine, network)
-            .map(|(name, ..)| name.to_owned())
-            .collect(),
-        entered: at(&entry.name),
-    })
+    Some((
+        there,
+        Neighbour {
+            name: machine.hostname_or_default().to_owned(),
+            address,
+            sites: sites(machine, network)
+                .map(|(name, ..)| name.to_owned())
+                .collect(),
+            entered: at(&entry.name),
+        },
+    ))
 }
 
 /// The sites `machine` serves to `network`, each with where it is named and

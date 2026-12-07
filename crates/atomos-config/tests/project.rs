@@ -1138,6 +1138,21 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
         panic!("a way out said twice");
     };
     assert!(twice.problem.contains("already knows"), "{}", twice.problem);
+    // Nor beside the public network it is on: two public networks.
+    let Err(ConfigError::Contradiction(public)) = routed(
+        "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n  - name: lan\n    \
+         role: consumer\n    address: dhcp\n    way_out: true\n  - name: guests\n    role: \
+         consumer\n    address: dhcp\n",
+    ) else {
+        panic!("a way out beside a public network");
+    };
+    assert!(
+        public
+            .problem
+            .contains("two networks are marked as the public one"),
+        "{}",
+        public.problem
+    );
     // And never on a network it provides, or on a public one.
     for (desk, why) in [
         (
@@ -1617,7 +1632,7 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
 fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
     use atomos_config::expectations::Check;
 
-    let machines = two_sites(
+    let mut machines = two_sites(
         LINKED,
         &router("lan-ber", "uplink-ber", "dhcp"),
         &router(
@@ -1683,6 +1698,19 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
         "{:?}",
         claims.iter().map(|claim| &claim.id).collect::<Vec<_>>()
     );
+    // The tunnel is moved for a moment to a port nothing else of the
+    // machine's answers on: past an access's, the next free one.
+    machines[0].wireguard =
+        serde_saphyr::from_str("- network: lan-ber\n  port: 51821\n  peers: []\n").expect("one");
+    let claims = atomos_config::expectations::derive(&machines[0]);
+    let listens = claims
+        .iter()
+        .find(|claim| claim.id == "links:listens/ber-ham")
+        .expect("the claim");
+    let atomos_config::expectations::Breaker::Commands { breaks, .. } = &listens.breaker else {
+        panic!("{listens:?}");
+    };
+    assert_eq!(breaks, "wg set 'ber-ham' listen-port 51822");
 }
 
 #[test]

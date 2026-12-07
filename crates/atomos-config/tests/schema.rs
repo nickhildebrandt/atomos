@@ -172,6 +172,9 @@ fn the_entry_that_says_most_about_an_address_decides_it_and_a_tie_denies() {
         ("https://unlisted.org/", false),
         // The query is no part of what an entry says.
         ("https://intranet.example.com/admin/?page=2", false),
+        // What is no address at all goes nowhere.
+        ("intranet.example.com/lobby", false),
+        ("https://kiosk@intranet.example.com/lobby", false),
     ] {
         assert_eq!(listed.allows(address), allowed, "{address}");
     }

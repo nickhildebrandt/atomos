@@ -256,3 +256,29 @@ fn given((field, line): (&str, u64)) -> Expectation {
         },
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::derive;
+    use crate::schema::Config;
+
+    #[test]
+    fn an_address_from_nowhere_is_claimed_neither_asked_nor_learned() {
+        // Read as written, before the file's checks refuse a dyndns block
+        // with neither a public network nor somewhere to ask.
+        let config: Config = serde_saphyr::from_str(
+            "name: gw\ndomain: office.example.com\ndyndns:\n  protocol: dyndns2\n  server: \
+             https://dyndns.example.net/nic/update\n  username: office\n  password: \
+             vault:dyndns\n",
+        )
+        .expect("a configuration");
+        let ids: Vec<String> = derive(&config).into_iter().map(|claim| claim.id).collect();
+        assert!(ids.iter().any(|id| id == "dyndns:reads/server"), "{ids:?}");
+        assert!(
+            ids.iter().all(|id| !id.ends_with("/address_from")
+                && !id.ends_with("/interface")
+                && !id.starts_with("dyndns:learns/")),
+            "{ids:?}"
+        );
+    }
+}

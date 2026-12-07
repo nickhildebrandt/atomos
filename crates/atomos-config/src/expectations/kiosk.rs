@@ -328,3 +328,24 @@ fn stopped() -> Breaker {
         mends: format!("systemctl start {UNIT}.service"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::derive;
+    use crate::schema::Config;
+
+    #[test]
+    fn a_kiosk_with_no_account_or_nothing_to_show_claims_no_more_than_it_has() {
+        // Read as written, before the file's checks refuse either.
+        let read = |kiosk: &str| -> Vec<String> {
+            let config: Config = serde_saphyr::from_str(&format!("name: lobby\nkiosk:\n{kiosk}"))
+                .expect("a configuration");
+            derive(&config).into_iter().map(|claim| claim.id).collect()
+        };
+        assert_eq!(
+            read("  url: https://intranet.example.com/\n"),
+            Vec::<String>::new()
+        );
+        assert_eq!(read("  user: kiosk\n"), ["kiosk:running"]);
+    }
+}

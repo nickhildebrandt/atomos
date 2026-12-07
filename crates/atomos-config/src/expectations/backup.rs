@@ -298,3 +298,31 @@ fn unbuilt(claim: Check) -> Check {
         claim: Box::new(claim),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{KNOWN_HOSTS, the_target};
+    use crate::expectations::Check;
+    use crate::schema::backup::Backup;
+
+    #[test]
+    fn a_target_not_yet_found_is_claimed_by_its_name_and_no_host_key() {
+        // Read as written, before the project finds the target it names.
+        let backup: Backup =
+            serde_saphyr::from_str("to: nas\nkey: vault:backup-ssh\nrepository: vault:repo\n")
+                .expect("a backup");
+        let claims = the_target(&backup);
+        assert!(claims.iter().any(|claim| claim.check
+            == Check::FileContains {
+                path: super::SETTINGS.to_owned(),
+                needle: "to=nas\n".to_owned(),
+            }));
+        assert!(
+            claims.iter().all(|claim| !matches!(
+                &claim.check,
+                Check::FileContains { path, .. } if path == KNOWN_HOSTS
+            )),
+            "{claims:?}"
+        );
+    }
+}
