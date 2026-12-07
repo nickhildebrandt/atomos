@@ -192,3 +192,110 @@ pub enum Error {
     #[error("no signature on it holds: {0}")]
     Unsigned(String),
 }
+
+#[cfg(test)]
+mod tests {
+    use super::signature::tests::{MADE, signature};
+    use super::{Error, Keyring, Kind, Signature, judged, seconds, signatures};
+
+    /// A packet of `tag`, in the new format, `body` short enough for one
+    /// octet of length.
+    fn packet(tag: u8, body: &[u8]) -> Vec<u8> {
+        let mut out = vec![0xc0 | tag, u8::try_from(body.len()).expect("short")];
+        out.extend_from_slice(body);
+        out
+    }
+
+    fn malformed(why: &str) -> Result<Vec<Signature>, Error> {
+        Err(Error::Malformed(why.to_owned()))
+    }
+
+    #[test]
+    fn a_signature_block_holds_one_to_sixteen_signatures_and_nothing_else() {
+        let one = packet(2, &signature(0x01, &MADE));
+        assert_eq!(signatures(&one).expect("one").len(), 1);
+        assert_eq!(
+            signatures(&one.repeat(16)).expect("sixteen").len(),
+            16,
+            "Debian's carry three"
+        );
+        assert_eq!(
+            signatures(&one.repeat(17)),
+            malformed("17 signatures, where one to 16 are read")
+        );
+        assert_eq!(
+            signatures(&[]),
+            malformed("0 signatures, where one to 16 are read")
+        );
+        // A version this does not read is left out -- and alone, is none.
+        let mut v3 = signature(0x01, &MADE);
+        v3[0] = 3;
+        assert_eq!(
+            signatures(&[packet(2, &v3), one.clone()].concat())
+                .expect("the one read")
+                .len(),
+            1
+        );
+        assert_eq!(
+            signatures(&packet(2, &v3)),
+            malformed("0 signatures, where one to 16 are read")
+        );
+        // A key packet where only signatures go.
+        assert_eq!(
+            signatures(&[one.clone(), packet(6, &[4])].concat()),
+            malformed("a packet of type 6 where only signatures go")
+        );
+        // A digest nobody names: a signature somebody changed.
+        let mut unnamed = signature(0x01, &MADE);
+        unnamed[3] = 136;
+        assert_eq!(
+            signatures(&[one, packet(2, &unnamed)].concat()),
+            malformed("a signature over a digest OpenPGP does not name")
+        );
+    }
+
+    #[test]
+    fn a_signature_is_said_by_whom_it_says_made_it_or_as_saying_nothing() {
+        let said = |hashed: &[u8]| {
+            let signature = Signature::read(&signature(0x01, hashed)).expect("a signature");
+            judged(
+                &Keyring::default(),
+                &[signature],
+                (Kind::Text, "a clear-signed message"),
+                b"",
+                10,
+            )
+        };
+        assert_eq!(
+            said(&MADE),
+            Err(Error::Unsigned(
+                "a signature that does not say who made it: not a key the image trusts to sign now"
+                    .to_owned()
+            ))
+        );
+        // By its key ID alone, as older signers say it.
+        let mut by_id = MADE.to_vec();
+        by_id.extend_from_slice(&[9, 16, 0xde, 0xad, 0xbe, 0xef, 0, 0, 0, 1]);
+        assert_eq!(
+            said(&by_id),
+            Err(Error::Unsigned(
+                "DEADBEEF00000001: not a key the image trusts to sign now".to_owned()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_clock_is_what_32_bits_of_seconds_since_1970_hold() {
+        let at = |seconds: u64| std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
+        assert_eq!(seconds(at(0)), Ok(0));
+        assert_eq!(seconds(at(u64::from(u32::MAX))), Ok(u32::MAX));
+        let outside = Err(Error::Malformed(
+            "a clock outside what OpenPGP can say".to_owned(),
+        ));
+        assert_eq!(seconds(at(1 << 32)), outside);
+        assert_eq!(
+            seconds(std::time::UNIX_EPOCH - std::time::Duration::from_secs(1)),
+            outside
+        );
+    }
+}

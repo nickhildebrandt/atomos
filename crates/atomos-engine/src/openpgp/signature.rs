@@ -122,6 +122,9 @@ pub(super) struct Signature {
     /// The bytes the trailer hashes: from the version to the end of the
     /// hashed subpackets.
     hashed: Vec<u8>,
+    /// The trailer itself: 0x04, 0xff, and the length of that hashed part
+    /// (RFC 9580, 5.2.4) -- six bytes and a length of two, which four hold.
+    trailer: [u8; 6],
     /// The first two bytes of the digest, which a signature carries as a
     /// quick check.
     left: [u8; 2],
@@ -188,11 +191,11 @@ impl Signature {
         let algorithm = reader.u8()?;
         let digest = reader.u8()?;
         let hash = Hash::of(digest);
-        let hashed_length = usize::from(reader.u16()?);
-        let hashed_area = reader.take(hashed_length)?;
+        let hashed_length = reader.u16()?;
+        let hashed_area = reader.take(usize::from(hashed_length))?;
         let unhashed_length = usize::from(reader.u16()?);
         let unhashed_area = reader.take(unhashed_length)?;
-        let left = reader.take(2)?;
+        let left = reader.array()?;
         let value = match algorithm {
             1 => Value::Rsa(reader.mpi()?.to_vec()),
             22 => {
@@ -216,8 +219,12 @@ impl Signature {
             kind,
             hash,
             digest_named: Hash::named(digest),
-            hashed: body[..6 + hashed_length].to_vec(),
-            left: [left[0], left[1]],
+            hashed: body[..6 + usize::from(hashed_length)].to_vec(),
+            trailer: {
+                let [a, b, c, d] = (6 + u32::from(hashed_length)).to_be_bytes();
+                [0x04, 0xff, a, b, c, d]
+            },
+            left,
             value,
             created: 0,
             expires: None,
@@ -268,8 +275,7 @@ impl Signature {
             9 => self.key_expires = Some(reader.u32()?),
             27 => self.key_flags = Some(reader.u8()?),
             16 => {
-                let id = reader.take(8)?;
-                self.issuer_id = Some(id.try_into().map_err(|_| short("key ID"))?);
+                self.issuer_id = Some(reader.array()?);
                 return Ok(());
             }
             33 => {
@@ -277,9 +283,7 @@ impl Signature {
                     // A version-6 fingerprint names a key this does not read.
                     return Ok(());
                 }
-                let fingerprint = reader.take(20)?;
-                self.issuer_fingerprint =
-                    Some(fingerprint.try_into().map_err(|_| short("fingerprint"))?);
+                self.issuer_fingerprint = Some(reader.array()?);
             }
             32 => {
                 self.embedded = Some(Box::new(Self::read(data)?));
@@ -312,11 +316,7 @@ impl Signature {
             message.extend_from_slice(part);
         }
         message.extend_from_slice(&self.hashed);
-        message.extend_from_slice(&[0x04, 0xff]);
-        let Ok(length) = u32::try_from(self.hashed.len()) else {
-            return false;
-        };
-        message.extend_from_slice(&length.to_be_bytes());
+        message.extend_from_slice(&self.trailer);
 
         let Ok(digest) = openssl::hash::hash(hash.digest(), &message) else {
             return false;
@@ -406,10 +406,6 @@ fn ed25519_verifies(
     openssl::sign::Verifier::new_without_digest(&key)?.verify_oneshot(signature, digest)
 }
 
-fn short(what: &str) -> Error {
-    Error::Malformed(format!("a {what} that is too short"))
-}
-
 /// One field of a signature's hashed or unhashed area.
 struct Field<'a> {
     /// Whether a reader that does not understand it must not trust the
@@ -441,11 +437,11 @@ fn subpackets(area: &[u8]) -> Result<Vec<Field<'_>>, Error> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Kind, Signature, subpackets};
+pub(super) mod tests {
+    use super::{Error, Kind, PublicKey, Signature, Value, subpackets};
 
     /// A version-4 signature with these hashed fields and an RSA value.
-    fn signature(kind: u8, hashed: &[u8]) -> Vec<u8> {
+    pub(in crate::openpgp) fn signature(kind: u8, hashed: &[u8]) -> Vec<u8> {
         let mut body = vec![4, kind, 1, 8];
         body.extend_from_slice(&u16::try_from(hashed.len()).expect("short").to_be_bytes());
         body.extend_from_slice(hashed);
@@ -456,7 +452,7 @@ mod tests {
     }
 
     /// The hashed field saying when it was made.
-    const MADE: [u8; 6] = [5, 2, 0, 0, 0, 7];
+    pub(in crate::openpgp) const MADE: [u8; 6] = [5, 2, 0, 0, 0, 7];
 
     #[test]
     fn what_a_signature_says_about_itself_is_read() {
@@ -519,5 +515,189 @@ mod tests {
         hashed.extend_from_slice(&[2, 0x94, 0]);
         let read = Signature::read(&signature(0x01, &hashed)).expect("readable");
         assert!(!read.understood);
+    }
+
+    #[test]
+    fn what_a_signature_cannot_hold_is_refused_and_what_it_need_not_say_is_passed_over() {
+        let mut after = signature(0x01, &MADE);
+        after.push(0);
+        assert_eq!(
+            Signature::read(&after),
+            Err(Error::Malformed(
+                "a signature with bytes after its value".to_owned()
+            ))
+        );
+        // A creation time of five bytes.
+        let mut long = MADE.to_vec();
+        long[0] = 6;
+        long.push(0);
+        assert_eq!(
+            Signature::read(&signature(0x01, &long)),
+            Err(Error::Malformed(
+                "a signature field 2 longer than what it holds".to_owned()
+            ))
+        );
+        // A version-6 fingerprint names a key this does not read: no issuer.
+        let mut v6 = MADE.to_vec();
+        v6.extend_from_slice(&[34, 33, 6]);
+        v6.extend_from_slice(&[0x11; 32]);
+        let read = Signature::read(&signature(0x01, &v6)).expect("readable");
+        assert_eq!(read.issuer_fingerprint, None);
+        // An algorithm this does not check: read past, verifying as nothing.
+        let mut other = signature(0x01, &MADE);
+        other[2] = 99;
+        assert_eq!(
+            Signature::read(&other).expect("readable").value,
+            Value::Unchecked
+        );
+    }
+
+    #[test]
+    fn nothing_in_the_unhashed_area_says_when_a_signature_was_made() {
+        // Nobody signed it: a creation time there is anybody's.
+        let mut body = signature(0x01, &MADE);
+        let at = 6 + MADE.len();
+        body.splice(at..at + 2, [0, 6, 5, 2, 0, 0, 0, 99]);
+        let read = Signature::read(&body).expect("readable");
+        assert_eq!(read.created, 7);
+    }
+
+    /// A multiprecision integer as an encoder writes it.
+    fn mpi(bytes: &[u8]) -> Vec<u8> {
+        let start = bytes
+            .iter()
+            .position(|&byte| byte != 0)
+            .unwrap_or(bytes.len());
+        let bytes = &bytes[start..];
+        let bits = bytes
+            .first()
+            .map_or(0, |top| 8 * bytes.len() - top.leading_zeros() as usize);
+        let mut out = u16::try_from(bits).expect("short").to_be_bytes().to_vec();
+        out.extend_from_slice(bytes);
+        out
+    }
+
+    /// A text signature over `data` by `algorithm`, as a signer makes one:
+    /// its hashed part, the SHA-256 digest's first two bytes, and the value
+    /// `sign` makes -- encoded -- of the message and that digest.
+    fn made_over(
+        (algorithm, digest): (u8, u8),
+        hashed: &[u8],
+        data: &[u8],
+        sign: impl FnOnce(&[u8], &[u8]) -> Vec<u8>,
+    ) -> Signature {
+        let mut body = vec![4, 0x01, algorithm, digest];
+        body.extend_from_slice(&u16::try_from(hashed.len()).expect("short").to_be_bytes());
+        body.extend_from_slice(hashed);
+        let mut message = data.to_vec();
+        message.extend_from_slice(&body);
+        message.extend_from_slice(&[0x04, 0xff]);
+        message.extend_from_slice(&u32::try_from(body.len()).expect("short").to_be_bytes());
+        let digest = openssl::sha::sha256(&message);
+        body.extend_from_slice(&[0, 0]);
+        body.extend_from_slice(&digest[..2]);
+        body.extend(sign(&message, &digest));
+        Signature::read(&body).expect("readable")
+    }
+
+    fn rsa(bits: u32) -> (PublicKey, openssl::pkey::PKey<openssl::pkey::Private>) {
+        let key = openssl::rsa::Rsa::generate(bits).expect("a key");
+        let public = PublicKey::Rsa {
+            n: key.n().to_vec(),
+            e: key.e().to_vec(),
+        };
+        (public, openssl::pkey::PKey::from_rsa(key).expect("a key"))
+    }
+
+    fn rsa_signs(key: &openssl::pkey::PKey<openssl::pkey::Private>, message: &[u8]) -> Vec<u8> {
+        let mut signer = openssl::sign::Signer::new(openssl::hash::MessageDigest::sha256(), key)
+            .expect("a signer");
+        signer
+            .set_rsa_padding(openssl::rsa::Padding::PKCS1)
+            .expect("PKCS #1");
+        mpi(&signer.sign_oneshot_to_vec(message).expect("signed"))
+    }
+
+    fn ed25519() -> (PublicKey, openssl::pkey::PKey<openssl::pkey::Private>) {
+        let key = openssl::pkey::PKey::generate_ed25519().expect("a key");
+        let point = key.raw_public_key().expect("its point");
+        (PublicKey::Ed25519(point.try_into().expect("32 bytes")), key)
+    }
+
+    /// `r` and `s` of an Ed25519 signature over `digest`.
+    fn ed25519_signs(
+        key: &openssl::pkey::PKey<openssl::pkey::Private>,
+        digest: &[u8],
+    ) -> (Vec<u8>, Vec<u8>) {
+        let value = openssl::sign::Signer::new_without_digest(key)
+            .expect("a signer")
+            .sign_oneshot_to_vec(digest)
+            .expect("signed");
+        let (r, s) = value.split_at(32);
+        (r.to_vec(), s.to_vec())
+    }
+
+    #[test]
+    fn a_good_signature_holds_by_its_own_key_alone_and_over_its_own_data_alone() {
+        let data: &[u8] = b"Origin: atomos\r\n";
+        let (rsa_key, rsa_private) = rsa(2048);
+        let (ed_key, ed_private) = ed25519();
+        let by_rsa = made_over((1, 8), &MADE, data, |message, _| {
+            rsa_signs(&rsa_private, message)
+        });
+        let by_ed = made_over((22, 8), &MADE, data, |_, digest| {
+            let (r, s) = ed25519_signs(&ed_private, digest);
+            [mpi(&r), mpi(&s)].concat()
+        });
+        assert!(by_rsa.made_by(&rsa_key, &[data]));
+        assert!(by_ed.made_by(&ed_key, &[data]));
+        assert!(!by_rsa.made_by(&rsa_key, &[b"Origin: evil\r\n"]));
+        // A key of the other algorithm, and one this does not check.
+        assert!(!by_rsa.made_by(&ed_key, &[data]));
+        assert!(!by_ed.made_by(&rsa_key, &[data]));
+        assert!(!by_ed.made_by(&PublicKey::Unchecked, &[data]));
+    }
+
+    #[test]
+    fn a_signature_that_would_hold_holds_nothing_when_its_key_or_its_form_cannot_vouch() {
+        let data: &[u8] = b"Origin: atomos\r\n";
+        // An RSA key of 1024 bits, its signature good as arithmetic.
+        let (short_key, short_private) = rsa(1024);
+        let by_short = made_over((1, 8), &MADE, data, |message, _| {
+            rsa_signs(&short_private, message)
+        });
+        assert!(!by_short.made_by(&short_key, &[data]), "under 2048 bits");
+        // A value longer than the key's modulus, which no key of it makes.
+        let (rsa_key, _) = rsa(2048);
+        let too_long = made_over((1, 8), &MADE, data, |_, _| mpi(&[0xff; 257]));
+        assert!(!too_long.made_by(&rsa_key, &[data]));
+        // An Ed25519 half longer than 32 bytes, likewise.
+        let (ed_key, ed_private) = ed25519();
+        let wide = made_over((22, 8), &MADE, data, |_, digest| {
+            let (_, s) = ed25519_signs(&ed_private, digest);
+            [mpi(&[0xff; 33]), mpi(&s)].concat()
+        });
+        assert!(!wide.made_by(&ed_key, &[data]));
+        // Over SHA-1, and with a critical field this does not understand:
+        // each made well, and neither good.
+        let sha1 = made_over((22, 2), &MADE, data, |_, digest| {
+            let (r, s) = ed25519_signs(&ed_private, digest);
+            [mpi(&r), mpi(&s)].concat()
+        });
+        assert!(!sha1.made_by(&ed_key, &[data]));
+        let mut critical = MADE.to_vec();
+        critical.extend_from_slice(&[2, 0x94, 0]);
+        let not_understood = made_over((22, 8), &critical, data, |_, digest| {
+            let (r, s) = ed25519_signs(&ed_private, digest);
+            [mpi(&r), mpi(&s)].concat()
+        });
+        assert!(!not_understood.made_by(&ed_key, &[data]));
+        // The same, the field not critical: good.
+        critical[MADE.len() + 1] = 0x14;
+        let understood = made_over((22, 8), &critical, data, |_, digest| {
+            let (r, s) = ed25519_signs(&ed_private, digest);
+            [mpi(&r), mpi(&s)].concat()
+        });
+        assert!(understood.made_by(&ed_key, &[data]));
     }
 }

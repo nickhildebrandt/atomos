@@ -31,6 +31,11 @@ sign --local-user "$subkey!" --digest-algo SHA256 > "$here/test-signed.txt"
 sign --local-user "$subkey!" --digest-algo SHA1 --allow-weak-digest-algos > "$here/test-sha1.txt"
 sign --local-user "$fingerprint!" --digest-algo SHA256 > "$here/test-by-primary.txt"
 sign --local-user "$subkey!" --digest-algo SHA256 --default-sig-expire 1d > "$here/test-expires.txt"
+sign --local-user "$subkey!" --digest-algo SHA384 > "$here/test-sha384.txt"
+sign --local-user "$subkey!" --digest-algo SHA512 > "$here/test-sha512.txt"
+# Nothing signed at all: a message of no lines.
+printf '' | "${gpg[@]}" --clearsign --local-user "$subkey!" --digest-algo SHA256 \
+    > "$here/test-empty.txt"
 
 # Release files as an archive writes them, signed well and wrong in their
 # dates as Debian's never are: dated a day after they were signed, not dated
@@ -115,3 +120,11 @@ while i < len(data):
     out += body
 open(sys.argv[2], 'wb').write(out)
 PY
+
+# The primary itself revoked, by the certificate GnuPG wrote when it made the
+# key -- dated then, its armour line marked with a colon against taking it in
+# by mistake -- taken in: nothing of it signs, its subkey included.
+sed 's/^:-----BEGIN/-----BEGIN/' "$GNUPGHOME/openpgp-revocs.d/$fingerprint.rev" \
+    > "$home/revocation.asc"
+"${gpg[@]}" --import "$home/revocation.asc"
+"${gpg[@]}" --export > "$here/test-primary-revoked.pgp"

@@ -1,0 +1,14 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Origin: atomos
+Label: a test
+- -- a line with dashes
+end
+-----BEGIN PGP SIGNATURE-----
+
+iHUEARYKAB0WIQQ6lMNmvH/5Yzz8nDZhmtAYXN1NSQUCaVW5AAAKCRBhmtAYXN1N
+SYncAP0VZdAC2xkzmoDBRAhRq/eZ+ryNgVA6rVZxIkISDJmEmQEAjFTqz4/FSNno
+XMiQU3B5yxCLIBfBjow3Xt/ENmkKtw0=
+=m7dw
+-----END PGP SIGNATURE-----

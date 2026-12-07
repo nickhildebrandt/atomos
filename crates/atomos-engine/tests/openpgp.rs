@@ -369,6 +369,90 @@ fn before_a_key_was_made_it_signs_nothing() {
     ));
 }
 
+#[test]
+fn signatures_over_sha384_and_sha512_hold_as_one_over_sha256_does() {
+    let signer = crafted("test-signer.pgp");
+    let by_sha256 = verify(&signer, &fixture("test-signed.txt"), made(HOUR / 4)).expect("good");
+    for file in ["test-sha384.txt", "test-sha512.txt"] {
+        let verified = verify(&signer, &fixture(file), made(HOUR / 4)).expect(file);
+        assert_eq!(
+            verified, by_sha256,
+            "{file}: the same text, by the same key"
+        );
+    }
+}
+
+#[test]
+fn a_message_of_no_lines_is_the_empty_text() {
+    let verified = verify(
+        &crafted("test-signer.pgp"),
+        &fixture("test-empty.txt"),
+        made(HOUR / 4),
+    )
+    .expect("signed");
+    assert_eq!(verified.text, "", "not a line of nothing");
+}
+
+#[test]
+fn a_revoked_primary_signs_nothing_and_its_subkey_nothing_either() {
+    let signed = fixture("test-signed.txt");
+    verify(&crafted("test-signer.pgp"), &signed, made(HOUR / 4)).expect("before it was revoked");
+    let Err(Error::Unsigned(why)) = verify(
+        &crafted("test-primary-revoked.pgp"),
+        &signed,
+        made(HOUR / 4),
+    ) else {
+        panic!("signed by a subkey of a revoked key");
+    };
+    assert!(
+        why.ends_with("not a key the image trusts to sign now"),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_message_that_cannot_be_one_is_refused_for_what_it_is() {
+    let signer = crafted("test-signer.pgp");
+    let text = String::from_utf8(fixture("test-signed.txt")).expect("text");
+    let refused = |message: &[u8], then: SystemTime| match verify(&signer, message, then) {
+        Err(Error::Malformed(why)) => why,
+        other => panic!("{other:?}"),
+    };
+    let then = made(HOUR / 4);
+    assert_eq!(
+        refused(&vec![b'\n'; (16 << 20) + 1], then),
+        format!(
+            "a signed message of {} bytes, past the {} this reads",
+            (16 << 20) + 1,
+            16 << 20
+        )
+    );
+    assert_eq!(
+        refused(&[text.as_bytes(), b"\xff"].concat(), then),
+        "a signed message that is not UTF-8"
+    );
+    // A header naming one digest over a signature made with another.
+    assert_eq!(
+        refused(
+            text.replace("Hash: SHA256", "Hash: SHA512").as_bytes(),
+            then
+        ),
+        "a signature made with SHA256 under a header that names SHA512"
+    );
+    let (head, _) = text.split_once("\n\n").expect("headers, then the text");
+    assert_eq!(
+        refused(head.as_bytes(), then),
+        "a signed message that ends in its headers"
+    );
+    let (unsigned, _) = text
+        .split_once("-----BEGIN PGP SIGNATURE-----")
+        .expect("a signature");
+    assert_eq!(
+        refused(unsigned.as_bytes(), then),
+        "a signed message with no signature"
+    );
+}
+
 // --- the oracles ------------------------------------------------------------
 
 /// What `sqv` -- the verifier apt runs -- says of a message: whether it holds,
