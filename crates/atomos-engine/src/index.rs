@@ -148,10 +148,11 @@ impl Catalogue {
     /// for this architecture, or for all -- leaving out those `counted`
     /// already, and counting these.
     ///
-    /// At most: a package the image has already, from the base or a step
-    /// before, is counted as if it had not, unless it was counted before,
-    /// and of a choice the first is taken. A name no index has -- a virtual
-    /// package -- counts as nothing.
+    /// At most, nearly: a package the image has already, from the base or a
+    /// step before, is counted as if it had not, unless it was counted
+    /// before; and of a choice the first the archive has is taken, which may
+    /// be the larger. A choice of virtual packages only -- which an index
+    /// names only as what another provides -- counts as nothing.
     pub fn weight<'a>(
         &self,
         names: impl IntoIterator<Item = &'a str>,
@@ -173,11 +174,18 @@ impl Catalogue {
             weight.packages += 1;
             weight.fetched += entry.size;
             weight.installed += entry.installed;
+            // Of a choice, the first the archive has: a virtual package is
+            // provided by another, which an index names only as itself.
             next.extend(
                 entry
                     .depends
                     .split(',')
-                    .filter(|depends| !depends.is_empty() && !counted.contains(*depends))
+                    .filter_map(|choice| {
+                        choice
+                            .split('|')
+                            .find(|name| self.names.contains(*name) || counted.contains(*name))
+                    })
+                    .filter(|name| !counted.contains(*name))
                     .map(str::to_owned),
             );
             counted.insert(name);
@@ -483,23 +491,28 @@ impl Catalogue {
     }
 }
 
-/// The names relationship fields name, between commas: of each choice the
-/// first, without its version or architecture -- `libc6 (>= 2.38),
-/// default-dbus | dbus-x11, perl:any` is `libc6,default-dbus,perl`.
+/// What relationship fields name, between commas, each choice's names
+/// between bars, without their versions or architectures -- `libc6 (>=
+/// 2.38), default-dbus | dbus-x11, perl:any` is
+/// `libc6,default-dbus|dbus-x11,perl`.
 fn needed<'a>(fields: impl IntoIterator<Item = Option<&'a str>>) -> String {
-    let mut names: Vec<&str> = Vec::new();
+    let mut needs: Vec<String> = Vec::new();
     for relation in fields
         .into_iter()
         .flatten()
         .flat_map(|field| field.split(','))
     {
-        let first = relation.split('|').next().unwrap_or_default().trim();
-        let name = first.split([' ', '(', ':']).next().unwrap_or_default();
-        if !name.is_empty() && !names.contains(&name) {
-            names.push(name);
+        let choice = relation
+            .split('|')
+            .map(|one| one.trim().split([' ', '(', ':']).next().unwrap_or_default())
+            .filter(|name| !name.is_empty())
+            .collect::<Vec<_>>()
+            .join("|");
+        if !choice.is_empty() && !needs.contains(&choice) {
+            needs.push(choice);
         }
     }
-    names.join(",")
+    needs.join(",")
 }
 
 /// The SHA-256 of `bytes`, in hex.
@@ -603,7 +616,7 @@ mod tests {
                 Some("dpkg (>= 1.15)"),
                 Some("libc6 (>= 2.38), default-dbus | dbus-x11, perl:any, libc6")
             ]),
-            "dpkg,libc6,default-dbus,perl"
+            "dpkg,libc6,default-dbus|dbus-x11,perl"
         );
         assert_eq!(needed([None, None]), "");
     }
@@ -643,6 +656,28 @@ mod tests {
                 packages: 1,
                 fetched: 800,
                 installed: 80
+            }
+        );
+    }
+
+    #[test]
+    fn of_a_choice_the_first_the_archive_has_is_weighed() {
+        let index = b"Package: f\nVersion: 1\nArchitecture: amd64\nFilename: f.deb\nSize: 1\n\
+                      Installed-Size: 1\nDepends: virtual-thing | d\n\
+                      SHA256: 0000000000000000000000000000000000000000000000000000000000000001\n\n\
+                      Package: d\nVersion: 1\nArchitecture: amd64\nFilename: d.deb\nSize: 800\n\
+                      Installed-Size: 80\n\
+                      SHA256: 0000000000000000000000000000000000000000000000000000000000000004\n";
+        let mut catalogue = Catalogue::default();
+        catalogue
+            .add(&derived(index).expect("an index"), "http://x")
+            .expect("a table");
+        assert_eq!(
+            catalogue.weight(["f"], "amd64", &mut BTreeSet::new()),
+            Weight {
+                packages: 2,
+                fetched: 801,
+                installed: 81
             }
         );
     }
