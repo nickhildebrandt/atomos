@@ -5,12 +5,17 @@ Acknowledgeable: No: it is about one build, not about the configuration.
 
 ## What it says
 
-The archive's package indexes could not be read for this build.
+The archive's package indexes could not be read for this build, which
+installs no packages.
 
 ## Why it warns
 
 The record names the packages without their checksums, and the rescue shell
 could not be found in them.
+
+A build that installs packages does not warn: it stops. Its programs reach
+no network, and are given only what an index the build verified names
+(§15.5), so without the indexes none of its packages could be installed.
 
 ## What to do
 

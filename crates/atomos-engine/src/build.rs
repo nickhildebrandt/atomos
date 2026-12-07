@@ -167,6 +167,15 @@ pub enum Error {
     #[error("the build sandbox, which a step that installs packages needs")]
     Sandbox(#[source] atomos_modulekit::sandbox::Refusal),
 
+    /// The archive's indexes could not be read, and a step installs
+    /// packages, which come only from what a verified index names.
+    #[error(
+        "the archive's package indexes could not be read ({0}), and a step installs packages: \
+         the programs reach no network, and are given only what an index this build verified \
+         names (§15.5). Build again once the archive can be reached"
+    )]
+    IndexesUnread(String),
+
     /// The archive's indexes could not be put where apt reads them.
     #[error("the package indexes this build verified could not be put where apt reads them: {0}")]
     Indexes(String),
@@ -1136,7 +1145,7 @@ fn assembled(
     let established = heard.established;
     unkept.extend(heard.unkept);
     let (catalogue, unread, index_unkept) = progress::stage(progress, at.indexes, || {
-        let read = catalogue(&heard.indexes, &cache, &fetch, &plan)?;
+        let read = catalogue((&heard.indexes, &upstream), &cache, &fetch, &plan)?;
         if let Some(established) = &established {
             given_to_apt(established, sandbox, &heard.indexes, &fetch)?;
         }
@@ -1350,8 +1359,11 @@ fn given_to_apt(
     }
 }
 
+/// What the archive's indexes say of each package -- `indexes`, of the
+/// archive as it was asked -- and whether every package the plan names is
+/// one of them.
 fn catalogue(
-    indexes: &[crate::index::Index],
+    (indexes, asked): (&[crate::index::Index], &upstream::Asked),
     cache: &Cache,
     fetch: upstream::Fetch<'_>,
     plan: &plan::Plan,
@@ -1365,21 +1377,18 @@ fn catalogue(
 > {
     let (catalogue, unkept) = match crate::index::read(indexes, cache, fetch) {
         Ok(read) => read,
-        Err(why) => {
-            return Ok((
-                crate::index::Catalogue::default(),
-                Some(Warning::new(
-                    &warnings::INDEXES_UNREAD,
-                    format!(
-                        "the archive's package indexes could not be read ({why}): the record \
-                         names no package's checksum"
-                    ),
-                )),
-                Vec::new(),
-            ));
-        }
+        Err(why) => return unread(why, plan.installs()),
     };
     if catalogue.is_empty() {
+        // Nothing to install from is the same end for a plan that installs,
+        // by whichever way it came about.
+        if plan.installs() {
+            let unasked = match asked {
+                upstream::Asked::Unknown { why, .. } => Some(why.as_str()),
+                _ => None,
+            };
+            return unread(nothing_named(indexes.is_empty(), unasked), true);
+        }
         return Ok((catalogue, None, unkept));
     }
     let unknown = catalogue.unknown(plan.steps.iter().map(|planned| &planned.step));
@@ -1387,6 +1396,79 @@ fn catalogue(
         Ok((catalogue, None, unkept))
     } else {
         Err(Error::Unknown(unknown))
+    }
+}
+
+/// Why indexes that were read named no package: there were none, because
+/// the archive could not be asked or no module names one, or they named
+/// none.
+fn nothing_named(no_indexes: bool, unasked: Option<&str>) -> String {
+    match (no_indexes, unasked) {
+        (false, _) => "they name no package".to_owned(),
+        (true, Some(why)) => {
+            format!("the archive could not be asked, and no earlier build's answer is kept: {why}")
+        }
+        (true, None) => "no module names an archive to read them from".to_owned(),
+    }
+}
+
+/// What indexes that could not be read come to: for a plan that installs
+/// packages, the end of the build, which could install none of them
+/// (§15.5); for one that installs none, a record without checksums and no
+/// rescue shell, said as a warning.
+fn unread(
+    why: String,
+    installs: bool,
+) -> Result<
+    (
+        crate::index::Catalogue,
+        Option<Warning>,
+        Vec<crate::store::Unstored>,
+    ),
+    Error,
+> {
+    if installs {
+        return Err(Error::IndexesUnread(why));
+    }
+    Ok((
+        crate::index::Catalogue::default(),
+        Some(Warning::new(
+            &warnings::INDEXES_UNREAD,
+            format!(
+                "the archive's package indexes could not be read ({why}): the record names no \
+                 package's checksum, and no rescue shell was found in them"
+            ),
+        )),
+        Vec::new(),
+    ))
+}
+
+#[cfg(test)]
+mod unread_indexes {
+    #[test]
+    fn indexes_not_read_end_a_build_that_installs_and_are_said_of_one_that_does_not() {
+        let Err(error) = super::unread("the mirror timed out".to_owned(), true) else {
+            panic!("a build that installs went on without its indexes");
+        };
+        let said = error.to_string();
+        assert!(
+            said.contains("the mirror timed out") && said.contains("a step installs packages"),
+            "{said}"
+        );
+        let (catalogue, warning, unkept) =
+            super::unread("the mirror timed out".to_owned(), false).expect("a warning");
+        assert!(catalogue.is_empty() && unkept.is_empty());
+        let warning = warning.expect("said");
+        assert_eq!(warning.id(), "indexes-unread");
+        // And why there was nothing to read, each way it comes about.
+        assert_eq!(super::nothing_named(false, None), "they name no package");
+        assert!(super::nothing_named(true, Some("refused")).ends_with("is kept: refused"));
+        assert!(super::nothing_named(true, None).starts_with("no module names an archive"));
+        assert!(
+            warning.text.contains("the mirror timed out"),
+            "{}",
+            warning.text
+        );
     }
 }
 
