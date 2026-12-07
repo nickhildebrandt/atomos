@@ -3907,9 +3907,11 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     let config = assembled(&gateway);
     let claims =
         atomos_config::expectations::wire::write(&atomos_config::expectations::derive(&config));
+    // The SSH module's own claim, not the operator's test of the same port,
+    // which a merge leaves out below.
     let line = claims
         .lines()
-        .find(|line| line.contains("\tport-open\tprivate\ttcp/22\t"))
+        .find(|line| line.starts_with("ssh:") && line.contains("\tport-open\tprivate\ttcp/22\t"))
         .expect("a claim that SSH answers on the private network");
     let id = line.split('\t').next().expect("an id");
     let untrue = line.replace("\ttcp/22\t", "\ttcp/23\t");
@@ -3928,6 +3930,10 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     if !long_tier() {
         leaving.extend(["--leave-out", "tests:", "--leave-out", FIREWALL_ANSWERS]);
     }
+    assert!(
+        !leaving.iter().any(|selector| id.starts_with(selector)),
+        "the untrue claim, {id}, is one the run asks"
+    );
     let (said, passed) = atomos_test_told(&tampered_at, &at, &leaving, &[]);
     assert!(!passed, "a claim that does not hold passed:\n{said}");
     assert!(said.contains("Test FAILED"), "{said}");
