@@ -2499,7 +2499,10 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // NetworkManager starts. With a credential that does not open it, the
     // machine stops and says why -- never a way around it.
     let at = workspace("built-vaulted");
-    let configuration = vaulted(&at, |fixture| fixture);
+    // With the operator's own tests, which `atomos test` asks below: one
+    // project and one build for both, so that the test's build is the
+    // cache's.
+    let configuration = vaulted(&at, |fixture| fixture + OPERATORS_TESTS_OF_THE_WIKI);
     let (disk, own) = vaulted_built(&at, &configuration);
     assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
     the_sensor_is_handed_its_file(&at);
@@ -2593,29 +2596,31 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // boots two more.
     drop(machine);
 
-    the_vaulted_machine_as_atomos_test_tests_it(&at);
+    the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
 }
 
-/// The vaulted fixture as `atomos test` tests it, booted twice -- the second
-/// time to break what it claims (Q-239): the tunnel beside the office's wire,
+/// The operator's own tests of the vaulted machine's site (Q-186): its
+/// certificate, trusted as a device given the instance's root trusts it;
+/// its page, over TLS, which answers that nothing is published; its port,
+/// which speaks TLS; and what an auditor finds of it, nothing.
+const OPERATORS_TESTS_OF_THE_WIKI: &str = "\ntests:\n  - name: the-wiki-is-trusted\n    tls: \
+                                           wiki.office.example.com\n    from: office\n  - \
+                                           name: the-wiki-answers\n    http: \
+                                           https://wiki.office.example.com/\n    status: \
+                                           404\n    from: office\n  - name: \
+                                           the-wiki-is-encrypted\n    encrypted: tcp/443\n    \
+                                           from: office\n  - name: the-wiki-holds-up\n    \
+                                           audit: wiki.office.example.com\n    from: office\n";
+
+/// The vaulted configuration built above as `atomos test` tests it -- its
+/// build the cache's -- booted twice, the second time to break what it
+/// claims (Q-239): the tunnel beside the office's wire,
 /// the program that keeps its domain and the record it keeps, the session
 /// and the keyring, each mended again -- and the sensor on the network of its
 /// own `WireGuard` makes, which the prober joins as, with the file the build
 /// made it (Q-159), and the provider of its domain, which the prober stands
 /// for (Q-135).
-fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
-    // With the operator's own tests of the site (Q-186): its certificate,
-    // trusted as a device given the instance's root trusts it; its page,
-    // over TLS, which answers that nothing is published; its port, which
-    // speaks TLS; and what an auditor finds of it, nothing.
-    let beside = vaulted(&at.join("beside"), |fixture| {
-        fixture
-            + "\ntests:\n  - name: the-wiki-is-trusted\n    tls: wiki.office.example.com\n    \
-               from: office\n  - name: the-wiki-answers\n    http: \
-               https://wiki.office.example.com/\n    status: 404\n    from: office\n  - name: \
-               the-wiki-is-encrypted\n    encrypted: tcp/443\n    from: office\n  - name: \
-               the-wiki-holds-up\n    audit: wiki.office.example.com\n    from: office\n"
-    });
+fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configuration: &Path) {
     // Its cables and the world's resolvers are the containers' router's to
     // disturb: a session's keepalive outlasts ten seconds of cable, and a
     // resolver gone is the same to both. What only this machine is -- its
@@ -2624,7 +2629,7 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
     // reboot, each a round more of the prober's audits, are the long tier's
     // here, the vault copy's and the radio's in a merge (Q-189).
     let (said, passed) = atomos_test_told(
-        &beside,
+        configuration,
         at,
         &[
             "--yes",
