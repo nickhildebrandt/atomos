@@ -944,7 +944,11 @@ Two rules govern them, and the second is the one that gets forgotten:
   lowered as soon as fewer are, until the list is empty -- but where a test
   reaches the file by its timing, which its entry says, `varies:` and why. The core -- planner, cache-key derivation, composer
   expansion, configuration validation, unit rendering, UKI section layout --
-  is on neither list.
+  is on neither list. A line is covered by a test that claims something of
+  what it does, never by rewriting it out of sight: an arm folded into one
+  line with another runs untested. A state that cannot occur is made
+  unrepresentable, or where it stands says why it cannot; one a raw read can
+  still produce is tested.
 - **A mutant of the core that survives is a missing test** (round 14).
   `cargo-mutants` changes the core a little at a time — an operator turned
   round, a function made to return its default — and a change the tests do not

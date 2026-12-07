@@ -589,7 +589,24 @@ pub(crate) mod tests {
         assert_eq!(format!("{:?}", OpenSsl::default()), "OpenSsl { .. }");
         let said = super::refused(&openssl::error::ErrorStack::get()).to_string();
         assert!(said.contains("OpenSSL's TLS client: "), "{said}");
-        // The machine's own agent, made as every caller makes it.
-        let _ = super::agent(ureq::config::Config::default());
+    }
+
+    #[test]
+    fn the_machine_s_own_agent_trusts_the_machine_s_store_alone() {
+        // A server whose root is a test's: refused by the agent every caller
+        // makes, which knows no root the machine's store does not hold.
+        let at = directory("store");
+        certificates(&at, "127.0.0.1");
+        let server = Server::start(&at, &[]);
+        let config = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(10)))
+            .build();
+        let refused = super::agent(config)
+            .get(&format!("https://127.0.0.1:{}/", server.port))
+            .call()
+            .expect_err("refused")
+            .to_string();
+        assert!(refused.contains("certificate verify failed"), "{refused}");
+        let _ = std::fs::remove_dir_all(&at);
     }
 }
