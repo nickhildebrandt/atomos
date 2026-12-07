@@ -5,8 +5,9 @@
 //! with a breaker, its virtual-machine scenario, its fault injections and its
 //! page. The golden cases are `golden.rs`'s to hold, the breakers
 //! `atomos-config`'s `breakers.rs`'s; this holds the rest. Each module has a
-//! row naming the tests that are its oracle, its scenario and its fault
-//! injections -- every one a test that is there -- or saying why it has none.
+//! row naming the claims it makes -- each one the derivation makes -- and
+//! the tests that are its oracle, its scenario and its fault injections --
+//! every one a test that is there -- or saying why it has none.
 //! A part a module did not have yet used to be written as such; the last of
 //! them, the drivers' scenario and fault and the faults of storage and the
 //! journal, came with the radio fixture and the kept machine's power lost, and
@@ -25,11 +26,22 @@ enum Part {
 
 use Part::{Not, Tests};
 
-/// One module's row: its id, and its oracle -- the program that reads what
+/// What a module claims of the machine it is part of (M0.17): the claims'
+/// ids, each the beginning of one the derivation makes, or none and why.
+#[derive(Debug)]
+enum Claimed {
+    /// The beginnings of its claims' ids.
+    Ids(&'static [&'static str]),
+    /// None, and why none is needed.
+    Not(&'static str),
+}
+
+/// One module's row: its id, the claims it makes, and its oracle -- the program that reads what
 /// it writes, asked -- its virtual-machine scenario, and its fault
 /// injections, a machine's world taken away and the recovery asked.
 struct Row {
     id: &'static str,
+    claims: Claimed,
     oracle: Part,
     scenario: Part,
     faults: Part,
@@ -55,30 +67,35 @@ const BROKEN: &[&str] = &[
 const ROWS: &[Row] = &[
     Row {
         id: "system-file",
+        claims: Claimed::Not(BASE),
         oracle: Not(BASE),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(BASE),
     },
     Row {
         id: "account",
+        claims: Claimed::Not(BASE),
         oracle: Not(BASE),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(BASE),
     },
     Row {
         id: "apt",
+        claims: Claimed::Not(BASE),
         oracle: Not(BASE),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(BASE),
     },
     Row {
         id: "dnsmasq",
+        claims: Claimed::Ids(&["dns:", "services:dhcp"]),
         oracle: Tests(&["dnsmasq_reads_every_file_this_build_writes_for_it"]),
         scenario: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
         faults: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
     },
     Row {
         id: "drivers",
+        claims: Claimed::Ids(&["drivers:"]),
         oracle: Tests(&[
             "every_package_a_category_names_is_a_package_debian_has",
             "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
@@ -90,6 +107,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "systemd-unit",
+        claims: Claimed::Not(BASE),
         oracle: Tests(&[
             "systemd_reads_every_word_the_way_it_was_written",
             "systemd_reads_every_unit_shape_without_a_complaint",
@@ -100,42 +118,49 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "hostname",
+        claims: Claimed::Ids(&["system:hostname", "system:fqdn"]),
         oracle: Not("one name on a line, which no program has a grammar for"),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(RUNS_NOTHING),
     },
     Row {
         id: "identity",
+        claims: Claimed::Ids(&["identity:", "target:", "boot:machine_id_kept"]),
         oracle: Tests(&["a_description_a_shell_would_read_differently_is_written_as_it_was_meant"]),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(RUNS_NOTHING),
     },
     Row {
         id: "kernel",
+        claims: Claimed::Ids(&["base:microcode"]),
         oracle: Not("it installs packages and writes nothing of its own"),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(RUNS_NOTHING),
     },
     Row {
         id: "timezone",
+        claims: Claimed::Ids(&["system:timezone"]),
         oracle: Tests(&["the_c_library_reads_the_zone_the_link_names"]),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(RUNS_NOTHING),
     },
     Row {
         id: "keyboard",
+        claims: Claimed::Ids(&["system:keyboard"]),
         oracle: Tests(&["the_console_compiles_the_keymap_the_file_names"]),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(RUNS_NOTHING),
     },
     Row {
         id: "locale",
+        claims: Claimed::Ids(&["system:locale"]),
         oracle: Tests(&["the_c_library_compiles_and_reads_the_locale_the_files_name"]),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(RUNS_NOTHING),
     },
     Row {
         id: "hardening",
+        claims: Claimed::Ids(&["hardening:"]),
         oracle: Tests(&[
             "modprobe_reads_the_blocklist_the_way_it_is_meant",
             "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
@@ -145,6 +170,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "apps",
+        claims: Claimed::Ids(&["apps:"]),
         oracle: Tests(&["systemd_reads_every_unit_shape_without_a_complaint"]),
         scenario: Tests(&[
             "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
@@ -153,6 +179,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "users",
+        claims: Claimed::Ids(&["users:"]),
         oracle: Tests(&["shadow_s_own_checkers_find_nothing_wrong_with_the_accounts"]),
         scenario: Tests(&[
             "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
@@ -161,6 +188,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "packages",
+        claims: Claimed::Ids(&["packages:"]),
         oracle: Not(
             "the packages a configuration names, which apt finds or refuses as the image is built",
         ),
@@ -169,24 +197,28 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "manuals",
+        claims: Claimed::Ids(&["manuals:"]),
         oracle: Not("it writes nothing of its own"),
         scenario: Tests(EVERY_IMAGE),
         faults: Tests(BROKEN),
     },
     Row {
         id: "bus",
+        claims: Claimed::Ids(&["bus:"]),
         oracle: Not("it installs Debian's daemon and writes nothing of its own"),
         scenario: Tests(EVERY_IMAGE),
         faults: Tests(BROKEN),
     },
     Row {
         id: "nss",
+        claims: Claimed::Ids(&["nss:"]),
         oracle: Not("it installs Debian's package and writes nothing of its own"),
         scenario: Tests(EVERY_IMAGE),
         faults: Tests(BROKEN),
     },
     Row {
         id: "trust",
+        claims: Claimed::Ids(&["trust:"]),
         oracle: Tests(&[
             "update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_claim_asks",
         ]),
@@ -195,18 +227,21 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "memory",
+        claims: Claimed::Ids(&["memory:"]),
         oracle: Tests(&["systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory"]),
         scenario: Tests(&["a_login_that_fills_memory_takes_itself_down_and_nothing_else"]),
         faults: Tests(&["a_login_that_fills_memory_takes_itself_down_and_nothing_else"]),
     },
     Row {
         id: "networkmanager",
+        claims: Claimed::Ids(&["networks:backend"]),
         oracle: Tests(&["networkmanager_reads_the_settings_this_build_writes_for_it"]),
         scenario: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
         faults: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
     },
     Row {
         id: "networks",
+        claims: Claimed::Ids(&["networks:"]),
         oracle: Tests(&[
             "dnsmasq_reads_every_file_this_build_writes_for_it",
             "nmcli_reads_every_profile_as_written",
@@ -222,6 +257,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "firewall",
+        claims: Claimed::Ids(&["firewall:", "traffic:"]),
         oracle: Tests(&[
             "nftables_accepts_every_ruleset_this_module_writes",
             "every_claim_about_the_ruleset_is_answered_by_nftables_itself",
@@ -231,12 +267,14 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "ssh",
+        claims: Claimed::Ids(&["ssh:"]),
         oracle: Tests(&["sshd_reads_the_file_this_build_writes_for_it"]),
         scenario: Tests(&["a_machine_keeps_the_host_key_its_first_boot_made"]),
         faults: Tests(&["a_machine_keeps_the_host_key_its_first_boot_made"]),
     },
     Row {
         id: "wireguard",
+        claims: Claimed::Ids(&["wireguard:"]),
         oracle: Tests(&["nmcli_reads_every_profile_as_written"]),
         scenario: Tests(&["a_prober_asks_a_gateway_what_only_its_networks_can_answer"]),
         // The vaulted machine's breaking run: each tunnel's key, its port and
@@ -245,6 +283,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "time",
+        claims: Claimed::Ids(&["time:"]),
         oracle: Tests(&[
             "chronyd_reads_the_file_this_build_writes_for_it",
             "chrony_keeps_time_only_from_a_server_that_proves_who_it_is",
@@ -259,12 +298,14 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "files",
+        claims: Claimed::Ids(&["files:", "links:"]),
         oracle: Not("it copies what the configuration names, as it is"),
         scenario: Tests(&["every_claim_the_flagship_makes_fails_when_broken"]),
         faults: Not(RUNS_NOTHING),
     },
     Row {
         id: "kiosk",
+        claims: Claimed::Ids(&["kiosk:"]),
         oracle: Tests(&["the_browser_s_policy_is_json_and_takes_away_what_a_kiosk_has_no_use_for"]),
         scenario: Tests(&[
             "a_kiosk_boots_over_the_network_into_the_page_it_shows",
@@ -274,6 +315,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "storage",
+        claims: Claimed::Ids(&["storage:", "mounts:"]),
         oracle: Tests(&["systemd_verifies_every_mount_under_the_name_it_insists_on"]),
         scenario: Tests(&["a_virtual_machine_boots_from_the_disk_it_was_built_as"]),
         // Its power lost with the pool mounted -- the reset button -- and
@@ -282,6 +324,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "backup",
+        claims: Claimed::Ids(&["backup:"]),
         // What it writes is read by the programs that use it, in the
         // scenario: the settings and the program by the shell that runs it,
         // the host key by ssh against a real SFTP server, the repository by
@@ -297,6 +340,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "health",
+        claims: Claimed::Ids(&["health:"]),
         // What smartd runs under, scored by systemd against Debian's unit;
         // the configuration is read by smartd itself on the machine, which
         // says each disk it took from it.
@@ -308,6 +352,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "journal",
+        claims: Claimed::Ids(&["journal:"]),
         oracle: Tests(&["journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them"]),
         scenario: Tests(EVERY_IMAGE),
         // Its power lost while it writes to the pool it is kept on, and
@@ -316,6 +361,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "dyndns",
+        claims: Claimed::Ids(&["dyndns:"]),
         oracle: Tests(&["what_the_build_writes_is_what_the_program_reads_and_says"]),
         scenario: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
         // Its breaking run: another address kept at the provider, and the
@@ -324,6 +370,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "caddy",
+        claims: Claimed::Ids(&["sites:"]),
         oracle: Tests(&[
             "caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim",
             "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
@@ -342,6 +389,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "postgres",
+        claims: Claimed::Ids(&["postgres:"]),
         oracle: Tests(&[
             "postgresql_reads_what_the_build_writes_and_declares_each_database",
             "each_app_works_in_its_database_as_it_is_given",
@@ -354,6 +402,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "containers",
+        claims: Claimed::Ids(&["containers:", "pods:"]),
         oracle: Tests(&["quadlet_makes_units_systemd_scores_under_their_ceiling"]),
         scenario: Tests(&["a_machine_runs_its_containers_from_the_images_its_build_baked"]),
         // Each container, its pod and its site stopped, the address of its
@@ -363,6 +412,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "keyring",
+        claims: Claimed::Ids(&["vault:"]),
         oracle: Tests(&[
             "debian_says_the_keyring_s_libraries_come_with_the_packages_its_module_installs",
         ]),
@@ -441,5 +491,50 @@ fn every_module_has_its_row_and_every_test_a_row_names_is_there() {
         missing.is_empty(),
         "tests the contract names that are not there:\n{}",
         missing.join("\n")
+    );
+}
+
+/// The derivation's source, where every claim's id is written: the
+/// expectations of `atomos-config`.
+fn derivation() -> String {
+    let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-config/src/expectations");
+    let mut found = String::new();
+    for entry in std::fs::read_dir(at).expect("the expectations").flatten() {
+        if entry.path().extension().is_some_and(|kind| kind == "rs") {
+            found.push_str(&std::fs::read_to_string(entry.path()).expect("readable"));
+        }
+    }
+    found
+}
+
+#[test]
+fn every_module_names_the_claims_it_makes_and_each_is_made() {
+    // A module that changes the machine says what of it is asked on the
+    // running machine (M0.17): one beginning of a claim's id at least, each
+    // one the derivation writes -- or why it asks nothing of its own.
+    let derivation = derivation();
+    let mut unmade = Vec::new();
+    for row in ROWS {
+        match row.claims {
+            Claimed::Ids(beginnings) => {
+                assert_ne!(beginnings.len(), 0, "{} names no claim", row.id);
+                for beginning in beginnings {
+                    assert!(
+                        beginning.contains(':'),
+                        "{}: {beginning} is no claim's id",
+                        row.id
+                    );
+                    if !derivation.contains(&format!("\"{beginning}")) {
+                        unmade.push(format!("{}: {beginning}", row.id));
+                    }
+                }
+            }
+            Claimed::Not(why) => assert_ne!(why, "", "{}: why no claim", row.id),
+        }
+    }
+    assert!(
+        unmade.is_empty(),
+        "claims the contract names that no derivation makes:\n{}",
+        unmade.join("\n")
     );
 }
