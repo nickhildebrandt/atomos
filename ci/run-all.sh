@@ -203,10 +203,18 @@ have_workspace() { [ -f "$REPO_ROOT/Cargo.toml" ]; }
 # opens with `{` inside a multi-line string and closes it later still nets to
 # nothing, which is what a counted depth needs.
 production_code() {
+    # A file whose first attribute is `#![cfg(test)]` is test code whole: a
+    # module of tests kept in a file of its own beside what it tests.
     awk '
     {
         code = $0
         sub(/\/\/.*/, "", code)
+        if (!seen && code ~ /^[[:space:]]*#!\[cfg\(test\)\][[:space:]]*$/) whole = 1
+        if (code !~ /^[[:space:]]*$/) seen = 1
+        if (whole) {
+            print ""
+            next
+        }
         if (pending && code ~ /^[[:space:]]*(pub(\([^)]*\))?[[:space:]]+)?mod[[:space:]]+[A-Za-z0-9_]+[[:space:]]*\{/) {
             intest = 1; depth = 0; pending = 0
         } else if (code !~ /^[[:space:]]*(#\[.*)?$/) {
@@ -2625,6 +2633,9 @@ CORE_PATHS=(
     # A reader of what comes from outside (M0.17): the archive's package
     # indexes, after the release file that names them is verified.
     "crates/atomos-engine/src/index.rs"
+    # A reader of what comes from outside (M0.17): a registry's answers, the
+    # whole conversation, held against a registry the tests stand up.
+    "crates/atomos-oci/src/client.rs"
 )
 
 stage_coverage() {

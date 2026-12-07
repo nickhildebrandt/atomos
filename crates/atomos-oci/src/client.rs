@@ -117,7 +117,16 @@ pub(crate) fn archive_agent() -> ureq::Agent {
 
 /// The client, asking over HTTPS alone where `https_only` says so.
 fn configured(https_only: bool) -> ureq::Agent {
-    let config = ureq::Agent::config_builder()
+    // Over OpenSSL, with the machine's own trust store, not a bundle compiled
+    // into this binary: a vendored list ages on its own schedule; the
+    // operator's store is what they maintain and what every other tool on
+    // the machine already honours (Q-237).
+    atomos_https::agent_resolving(config(https_only), Remembering::default())
+}
+
+/// This crate's patience, and HTTPS alone where `https_only` says so.
+fn config(https_only: bool) -> ureq::config::Config {
+    ureq::Agent::config_builder()
         .https_only(https_only)
         .timeout_resolve(Some(RESOLVE))
         .timeout_connect(Some(CONNECT))
@@ -125,12 +134,7 @@ fn configured(https_only: bool) -> ureq::Agent {
         .timeout_recv_response(Some(ANSWER))
         .user_agent(concat!("atomos/", env!("CARGO_PKG_VERSION")))
         .http_status_as_error(false)
-        .build();
-    // Over OpenSSL, with the machine's own trust store, not a bundle compiled
-    // into this binary: a vendored list ages on its own schedule; the
-    // operator's store is what they maintain and what every other tool on
-    // the machine already honours (Q-237).
-    atomos_https::agent_resolving(config, Remembering::default())
+        .build()
 }
 
 /// The machine's resolver, asked once for each host and port for as long as
@@ -590,11 +594,8 @@ impl Client {
                 .map_err(failed)?,
             Method::Head => Vec::new(),
         };
-        tracing::debug!(
-            "{verb} {url}: {status}, {} bytes in {:.1?}",
-            body.len(),
-            started.elapsed()
-        );
+        let (length_read, took) = (body.len(), started.elapsed());
+        tracing::debug!("{verb} {url}: {status}, {length_read} bytes in {took:.1?}");
         Ok(Answer {
             status,
             body,
@@ -704,10 +705,14 @@ fn render(bytes: &[u8]) -> String {
 }
 
 #[cfg(test)]
+mod conversation;
+
+#[cfg(test)]
 mod tests {
     //! The bounds a conversation with a registry runs under, and what a person
-    //! is told when one of them is reached. The conversation itself is in the
-    //! network tests.
+    //! is told when one of them is reached. The conversation itself is in
+    //! `conversation`, with a registry of the test's own, and in the network
+    //! tests, with real ones.
 
     use std::time::Duration;
 
