@@ -2725,10 +2725,7 @@ stage_coverage() {
 
     # One build and one run of the fixed tests, its lines exported. A test
     # that fails fails the measurement, and is said by name rather than as a
-    # line uncovered that nobody can find in the code. The run is
-    # --workspace: it cleans every member, so no test binary of an earlier
-    # build is left in the target for the report to read -- which is what
-    # gives `cargo llvm-cov -p <crate>` its uncovered lines that are comments.
+    # line uncovered that nobody can find in the code.
     #
     # The export is lcov rather than the JSON summary. The summary reports
     # one line per *monomorphised instantiation*, so a generic helper called
@@ -2752,129 +2749,15 @@ stage_coverage() {
     rm -f "$measured"
 
     # One rule (the owner's decision of 2026-12-05): every line of every
-    # crate's own source covered, a #[cfg(test)] module's aside. Two lists
+    # crate's own source covered, an item marked #[cfg(test)] aside. Two lists
     # say otherwise: the exceptions, code only a running machine reaches,
     # each with what it is, why and how it is covered instead; and the gaps,
     # what each file was measured short of 100 % by when the rule came in --
     # a number that only goes down, until the list is empty (M0.8). A core
     # path is in neither.
     local said
-    said="$(python3 - "$lcov" "$REPO_ROOT" "$COVERAGE_GAPS" "$COVERAGE_EXCEPTIONS" \
-        "${ATOMOS_COVERAGE_GAPS:-}" "${CORE_PATHS[@]}" <<'PYEOF'
-import os
-import sys
-
-lcov_path, root, gaps_path, exceptions_path, write = sys.argv[1:6]
-core = set(sys.argv[6:])
-root = root.rstrip("/") + "/"
-
-
-def in_tests(path):
-    # Lines inside a #[cfg(test)] module are not what is measured: they are
-    # what measures it. An unreached panic arm in a test's `else` is exactly
-    # the line the rule should not demand.
-    try:
-        lines = open(path, encoding="utf-8").read().splitlines()
-    except (OSError, UnicodeDecodeError):
-        return set()
-    marked, index = set(), 0
-    while index < len(lines):
-        if "#[cfg(test)]" in lines[index]:
-            depth, started, cursor = 0, False, index
-            while cursor < len(lines):
-                depth += lines[cursor].count("{") - lines[cursor].count("}")
-                started = started or "{" in lines[cursor]
-                marked.add(cursor + 1)
-                if started and depth <= 0:
-                    break
-                cursor += 1
-            index = cursor + 1
-            continue
-        index += 1
-    return marked
-
-
-def listed(path):
-    # `<path>\t<lines>` or `<path>\t<what, why, how instead>`, # for a remark.
-    entries = {}
-    for number, line in enumerate(open(path, encoding="utf-8"), 1):
-        line = line.rstrip("\n")
-        if not line or line.startswith("#"):
-            continue
-        name, _, rest = line.partition("\t")
-        if not rest.strip():
-            print(f"FAIL\t{os.path.basename(path)}:{number}: {name} says nothing after its tab")
-            continue
-        if name in entries:
-            print(f"FAIL\t{os.path.basename(path)}:{number}: {name} is listed twice")
-        entries[name] = rest.strip()
-    return entries
-
-
-uncovered, current, marked = {}, None, set()
-for line in open(lcov_path, encoding="utf-8"):
-    if line.startswith("SF:"):
-        current = line[3:].strip()
-        relative = current[len(root):] if current.startswith(root) else None
-        # A crate's own source: crates/<crate>/src/... -- not its tests,
-        # not the fuzz targets, not a dependency's.
-        parts = relative.split("/") if relative else []
-        current = relative if len(parts) > 3 and parts[0] == "crates" and parts[2] == "src" else None
-        marked = in_tests(root + current) if current else set()
-        if current:
-            uncovered.setdefault(current, 0)
-    elif line.startswith("DA:") and current:
-        number, count = line[3:].strip().split(",")[:2]
-        if int(number) not in marked and count == "0":
-            uncovered[current] += 1
-
-gaps = listed(gaps_path)
-exceptions = listed(exceptions_path)
-
-if write == "write":
-    with open(gaps_path, "w", encoding="utf-8") as out:
-        out.write(
-            "# Each file measured short of 100 % line coverage, and the uncovered\n"
-            "# lines it may keep -- only ever fewer (CONTRIBUTING.md 7, M0.8).\n"
-            "# Written by ATOMOS_COVERAGE_GAPS=write ci/run-all.sh coverage.\n"
-        )
-        for name in sorted(uncovered):
-            if uncovered[name] and name not in exceptions and name not in core:
-                out.write(f"{name}\t{uncovered[name]}\n")
-    gaps = listed(gaps_path)
-
-for name in sorted(core & (set(gaps) | set(exceptions))):
-    print(f"FAIL\tthe core path {name} is listed short of 100 %: the core is covered whole")
-for name, why in sorted(exceptions.items()):
-    if not os.path.isfile(root + name):
-        print(f"FAIL\tthe exception {name} is no file")
-for name, allowed in sorted(gaps.items()):
-    if not allowed.isdigit():
-        print(f"FAIL\tthe gap of {name} is no number of lines: {allowed}")
-        continue
-    if name not in uncovered:
-        print(f"FAIL\tthe gap {name} is no file the run measured: take it out")
-        continue
-    if uncovered[name] > int(allowed):
-        print(f"FAIL\t{name} has {uncovered[name]} uncovered lines, {allowed} allowed: cover them")
-    elif uncovered[name] < int(allowed):
-        # A note rather than a failure: a line a test reaches only by its
-        # timing -- a watchdog's, a log's -- is covered in one run and not
-        # in the next, and the list holds the higher of the two.
-        print(f"NOTE\t{name} has {uncovered[name]} uncovered lines, the list allows {allowed}: "
-              "lower it where they were covered for good")
-missing = 0
-for name, count in sorted(uncovered.items()):
-    if count and name not in gaps and name not in exceptions:
-        print(f"FAIL\t{name} has {count} uncovered lines, and is in neither list: cover them")
-    if name not in exceptions:
-        missing += count
-measured = sum(1 for name in uncovered if name not in exceptions)
-whole = sum(1 for name in uncovered if name not in exceptions and not uncovered[name])
-print(f"NOTE\t{whole} of {measured} files covered whole; {missing} lines short in all, "
-      f"{len(gaps)} file(s) on the list of gaps, {len(exceptions)} excepted")
-PYEOF
-)"
+    said="$(python3 -I "$REPO_ROOT/ci/coverage.py" "$lcov" "$REPO_ROOT" "$COVERAGE_GAPS" \
+        "$COVERAGE_EXCEPTIONS" "${ATOMOS_COVERAGE_GAPS:-}" "${CORE_PATHS[@]}")"
     rm -f "$lcov"
     local kind text
     while IFS=$'\t' read -r kind text; do

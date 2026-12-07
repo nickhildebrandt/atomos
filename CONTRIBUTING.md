@@ -933,15 +933,16 @@ Two rules govern them, and the second is the one that gets forgotten:
   reproduces it from the outside.
 - **Every line is covered, 100 %** (the owner's decision of 2026-12-05,
   replacing 80 % for the workspace and 100 % for the core): every line of a
-  crate's own source, a `#[cfg(test)]` module's aside, run by fixed tests --
+  crate's own source, an item marked `#[cfg(test)]` aside, run by fixed tests --
   a line only a property test reaches is covered in one run and not the
   next. Two lists say otherwise, and the `coverage` stage holds each to the
   line: `ci/coverage-exceptions.tsv`, code only a running machine reaches
   (atomos-init and its like), each with what it is, why, and how it is
-  covered instead -- any other exception is the owner's to approve; and
-  `ci/coverage-gaps.tsv`, each file measured short when the rule came in with
-  the uncovered lines it may keep, a number that is only ever lowered, until
-  the list is empty. The core -- planner, cache-key derivation, composer
+  covered instead -- any other exception is the owner's to approve, and one
+  that comes out whole is taken off; and `ci/coverage-gaps.tsv`, each file
+  measured short when the rule came in with the uncovered lines it may keep,
+  lowered as soon as fewer are, until the list is empty -- but where a test
+  reaches the file by its timing, which its entry says, `varies:` and why. The core -- planner, cache-key derivation, composer
   expansion, configuration validation, unit rendering, UKI section layout --
   is on neither list.
 - **A mutant of the core that survives is a missing test** (round 14).

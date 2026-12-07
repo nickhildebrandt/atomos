@@ -1,5 +1,6 @@
 # Each file measured short of 100 % line coverage, and the uncovered
-# lines it may keep -- only ever fewer (CONTRIBUTING.md 7, M0.8).
+# lines it may keep -- only ever fewer (CONTRIBUTING.md 7, M0.8). A third
+# column, `varies: <why>`, for a file a test reaches by its timing.
 # Written by ATOMOS_COVERAGE_GAPS=write ci/run-all.sh coverage.
 crates/atomos-cli/src/build.rs	411
 crates/atomos-cli/src/init.rs	9
@@ -92,7 +93,7 @@ crates/atomos-engine/src/sbom.rs	1
 crates/atomos-engine/src/secure_boot.rs	116
 crates/atomos-engine/src/upstream.rs	15
 crates/atomos-engine/src/version.rs	1
-crates/atomos-engine/src/watchdog.rs	26
+crates/atomos-engine/src/watchdog.rs	26	varies: what a stage past its limit is ended by depends on when its programs are looked at
 crates/atomos-engine/src/world.rs	17
 crates/atomos-engine/src/zip.rs	20
 crates/atomos-https/src/lib.rs	25
@@ -105,7 +106,7 @@ crates/atomos-image/src/vmdk.rs	4
 crates/atomos-jinja/src/compiler/ast.rs	2
 crates/atomos-jinja/src/compiler/codegen.rs	11
 crates/atomos-jinja/src/compiler/instructions.rs	1
-crates/atomos-jinja/src/compiler/lexer.rs	7
+crates/atomos-jinja/src/compiler/lexer.rs	5
 crates/atomos-jinja/src/compiler/parser.rs	7
 crates/atomos-jinja/src/compiler/tokens.rs	6
 crates/atomos-jinja/src/error.rs	2
@@ -164,7 +165,7 @@ crates/atomos-oci/src/archive.rs	52
 crates/atomos-oci/src/client/conversation.rs	5
 crates/atomos-output/src/board.rs	7
 crates/atomos-output/src/lib.rs	14
-crates/atomos-output/src/log.rs	4
+crates/atomos-output/src/log.rs	4	varies: tracing asks a callsite its interest once per process, from whichever test thread logs there first
 crates/atomos-output/src/look.rs	1
 crates/atomos-output/src/route.rs	12
 crates/atomos-output/src/summary.rs	2
