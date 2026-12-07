@@ -9,7 +9,7 @@
 
 use serde_saphyr::Spanned;
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::schema::{Config, System};
 
 /// The `system` block, declared or entirely defaulted.
@@ -250,6 +250,7 @@ fn locale(system: &System) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::Unbreakable(
+                Why::SetAtStart,
                 "the daemon's own environment, which systemd gave it at boot from the configured \
                  locale: no command changes it for a process that is running",
             ),

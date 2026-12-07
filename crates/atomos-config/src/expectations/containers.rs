@@ -8,7 +8,7 @@
 //! site from the networks it names and from no other. Its unit is held under
 //! its ceiling where the hardening's claims are derived.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Port, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Port, Why, quoted};
 use crate::schema::containers::{Container, IDS, Placed, podman_name};
 use crate::schema::{Config, Runs, Served};
 
@@ -143,6 +143,7 @@ fn of_the_container(config: &Config, container: &Container) -> Vec<Expectation> 
         // with, which takes what it prints.
         Expectation {
             breaker: Breaker::Unbreakable(
+                Why::SetAtStart,
                 "the log driver a container was started with: another is another start",
             ),
             id: format!("containers:journal/{name}"),
@@ -164,6 +165,7 @@ fn of_the_container(config: &Config, container: &Container) -> Vec<Expectation> 
         // reads and does not write.
         Expectation {
             breaker: Breaker::Unbreakable(
+                Why::Data,
                 "the store is the image's own, under /usr: a container from an image of \
                  another store is another container's unit, and nothing short of rewriting it \
                  makes one",
@@ -186,6 +188,7 @@ fn of_the_container(config: &Config, container: &Container) -> Vec<Expectation> 
     if let Some(pod) = &container.pod {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
+                Why::SetAtStart,
                 "a container's pod is the namespaces it was started in: another is another start",
             ),
             id: format!("containers:in_pod/{name}"),
@@ -256,6 +259,7 @@ fn pod_runs(pod: &crate::schema::containers::Pod, units: &[String]) -> Expectati
 fn ids_of(name: &str, found: &str, first: u32, origin: Origin) -> Expectation {
     Expectation {
         breaker: Breaker::Unbreakable(
+            Why::Data,
             "the store's copy of the image is written in this range: a container in another \
              would find its files nobody's, and Podman would not start it from them",
         ),
@@ -297,6 +301,7 @@ fn placed(config: &Config, place: &Placed<'_>) -> Vec<Expectation> {
     if let (Some(address), Some(hardware)) = (place.address_text(), place.hardware_text()) {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
+                Why::SetAtStart,
                 "the address is the container's network namespace's, given when it starts: \
                  another is another start",
             ),
@@ -316,6 +321,7 @@ fn placed(config: &Config, place: &Placed<'_>) -> Vec<Expectation> {
     if let Some(machine) = machine_on(config, &place.network.value) {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
+                Why::SetAtStart,
                 "the resolver is written into the container's own files when it starts",
             ),
             id: format!("containers:resolver/{name}"),

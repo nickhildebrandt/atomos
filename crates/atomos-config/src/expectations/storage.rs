@@ -13,7 +13,7 @@
 //! that "we thought this pool was encrypted" is a question a test can answer.
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, answers, covered, dropped_in, quoted,
+    Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,
     started,
 };
 use crate::schema::{Config, Mounted, Pool};
@@ -47,13 +47,59 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// Whether the pool keeps its data mirrored or not, as asked: from its first
+/// mounted subvolume, where it has one.
+fn integrity(pool: &Pool, first: Option<&str>) -> Option<Expectation> {
+    let name = &pool.name.value;
+    // Integrity, from whichever side was asked for. A mirrored profile reports
+    // as RAID1 or RAID10; an unmirrored one as single or DUP.
+    let integrity_origin = if pool.enforce_integrity.defined.line() > 0 {
+        Origin::declared(
+            "storage.pools.enforce_integrity",
+            pool.enforce_integrity.defined.line(),
+        )
+    } else {
+        Origin::defaulted("storage.pools.enforce_integrity")
+    };
+    // `btrfs filesystem df` needs a mount point rather than a label, so the
+    // pool's first mounted subvolume stands in for the pool -- and the check
+    // step refuses a pool with none, which would have no mount point to ask.
+    first.map(|first| {
+        Expectation {
+            breaker: Breaker::Unbreakable(
+                Why::Data,
+                "how the pool keeps its data, mirrored or not: converted to break the claim, \
+                 every block would be written again",
+            ),
+            id: format!("storage:integrity/{name}"),
+            level: Level::Three,
+            origin: integrity_origin,
+            // Mirrored, asked for as such: `RAID1` is also the start of RAID10
+            // and RAID1C3, all of them mirrored. Not "anything but single",
+            // which a DUP profile -- two copies on one disk -- would have
+            // passed.
+            check: Check::CommandOutputContains {
+                argv: ["btrfs", "filesystem", "df", first]
+                    .map(str::to_owned)
+                    .to_vec(),
+                needle: if pool.enforce_integrity.value {
+                    "Data, RAID1"
+                } else {
+                    "Data, single"
+                }
+                .to_owned(),
+            },
+        }
+    })
+}
+
 fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
     let name = &pool.name.value;
     let origin = Origin::declared("storage.pools.name", pool.name.defined.line());
 
     let mut out = vec![
         Expectation {
-            breaker: Breaker::Unbreakable(LABELLED),
+            breaker: Breaker::Unbreakable(Why::StoodOn, LABELLED),
             id: format!("storage:exists/{name}"),
             level: Level::Two,
             origin: origin.clone(),
@@ -70,6 +116,7 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::Unbreakable(
+                Why::Data,
                 "how many disks the pool spans: one taken out of it to break the claim, the pool \
                  would be rewritten without it",
             ),
@@ -93,48 +140,11 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
         },
     ];
 
-    // Integrity, from whichever side was asked for. A mirrored profile reports
-    // as RAID1 or RAID10; an unmirrored one as single or DUP.
-    let integrity_origin = if pool.enforce_integrity.defined.line() > 0 {
-        Origin::declared(
-            "storage.pools.enforce_integrity",
-            pool.enforce_integrity.defined.line(),
-        )
-    } else {
-        Origin::defaulted("storage.pools.enforce_integrity")
-    };
-    // `btrfs filesystem df` needs a mount point rather than a label, so the
-    // pool's first mounted subvolume stands in for the pool -- and the check
-    // step refuses a pool with none, which would have no mount point to ask.
-    out.extend(first.map(|first| {
-        Expectation {
-            breaker: Breaker::Unbreakable(
-                "how the pool keeps its data, mirrored or not: converted to break the claim, \
-                 every block would be written again",
-            ),
-            id: format!("storage:integrity/{name}"),
-            level: Level::Three,
-            origin: integrity_origin,
-            // Mirrored, asked for as such: `RAID1` is also the start of RAID10
-            // and RAID1C3, all of them mirrored. Not "anything but single",
-            // which a DUP profile -- two copies on one disk -- would have
-            // passed.
-            check: Check::CommandOutputContains {
-                argv: ["btrfs", "filesystem", "df", first]
-                    .map(str::to_owned)
-                    .to_vec(),
-                needle: if pool.enforce_integrity.value {
-                    "Data, RAID1"
-                } else {
-                    "Data, single"
-                }
-                .to_owned(),
-            },
-        }
-    }));
+    out.extend(integrity(pool, first));
 
     out.push(Expectation {
         breaker: Breaker::Unbreakable(
+            Why::Data,
             "whether the pool's disks are encrypted, which only making the pool again changes",
         ),
         id: format!("storage:encrypted/{name}"),
@@ -225,7 +235,7 @@ fn health_claims(pool: &Pool) -> Vec<Expectation> {
             check: active("device-errors"),
         },
         Expectation {
-            breaker: Breaker::Unbreakable(COUNTED),
+            breaker: Breaker::Unbreakable(Why::Hardware, COUNTED),
             id: format!("storage:device_errors/{name}"),
             level: Level::Three,
             origin,
@@ -336,6 +346,7 @@ fn room_claims(pool: &Pool, first: &str) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::Unbreakable(
+                Why::Data,
                 "how full the pool is, which only writing to it changes: filled to break the \
                  claim, everything on it would be refused its next write",
             ),

@@ -5,7 +5,7 @@
 //! -- not the file that asks for it (round 14, the system's defaults) -- and
 //! every login bounded, asked from inside a login (Q-229).
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Why};
 
 /// The device the generator makes.
 const DEVICE: &str = "/dev/zram0";
@@ -40,7 +40,7 @@ pub(super) fn derive() -> Vec<Expectation> {
             },
         },
         Expectation {
-            breaker: Breaker::Unbreakable(MADE_AT_BOOT),
+            breaker: Breaker::Unbreakable(Why::SetAtStart, MADE_AT_BOOT),
             id: "memory:zram/zstd".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("memory"),
@@ -51,7 +51,7 @@ pub(super) fn derive() -> Vec<Expectation> {
             },
         },
         Expectation {
-            breaker: Breaker::Unbreakable(MADE_AT_BOOT),
+            breaker: Breaker::Unbreakable(Why::SetAtStart, MADE_AT_BOOT),
             id: "memory:zram/half".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("memory"),
@@ -66,7 +66,7 @@ pub(super) fn derive() -> Vec<Expectation> {
             },
         },
         Expectation {
-            breaker: Breaker::Unbreakable(LAID_AT_BOOT),
+            breaker: Breaker::Unbreakable(Why::SetAtStart, LAID_AT_BOOT),
             id: "memory:upper".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("memory"),

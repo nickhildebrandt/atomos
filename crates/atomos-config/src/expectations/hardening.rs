@@ -23,7 +23,9 @@
 //! fault whoever put it there, and a machine that has to look for it is worth
 //! more than a rule that says nobody should.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, quoted, reassigned};
+use super::{
+    Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted, reassigned,
+};
 use crate::schema::{Config, Role};
 
 /// Settings that hold on every image, whatever it is for.
@@ -337,6 +339,7 @@ fn confinement(config: &Config) -> Vec<Expectation> {
         out.push(Expectation {
             breaker: if unit == KEYRING {
                 Breaker::Unbreakable(
+                    Why::StoodOn,
                     "the keyring holding the vault open: stopped to break the claim, it would \
                      want the vault's passphrase again to start, and nothing on the machine has \
                      it",
@@ -645,6 +648,7 @@ const LATCHES: &[&str] = &[
 fn set(key: &str, value: &str) -> Breaker {
     if LATCHES.contains(&key) {
         return Breaker::Unbreakable(
+            Why::OneWay,
             "a latch the kernel keeps once set: cleared to break the claim, it would not set \
              again without a reboot",
         );
@@ -670,6 +674,7 @@ fn modules() -> Vec<Expectation> {
     let mut out = vec![
         Expectation {
             breaker: Breaker::Unbreakable(
+                Why::OneWay,
                 "the kernel enforces signatures from the boot on, and nothing turns that off \
                  while it runs",
             ),
@@ -683,6 +688,7 @@ fn modules() -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::Unbreakable(
+                Why::OneWay,
                 "lockdown only rises: raised to break the claim, it could not be lowered again \
                  without a reboot",
             ),
@@ -751,6 +757,7 @@ fn modules() -> Vec<Expectation> {
 fn command_line() -> Vec<Expectation> {
     let claim = |facet: &str, level, check| Expectation {
         breaker: Breaker::Unbreakable(
+            Why::SetAtStart,
             "a word of the kernel's command line, read once as it boots: only another boot \
              changes it",
         ),
@@ -865,6 +872,7 @@ fn command_line() -> Vec<Expectation> {
 fn ia32() -> Expectation {
     Expectation {
         breaker: Breaker::Unbreakable(
+            Why::SetAtStart,
             "a word of the kernel's command line, read once as it boots: only another boot \
              changes it",
         ),

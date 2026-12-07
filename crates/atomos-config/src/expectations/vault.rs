@@ -9,7 +9,7 @@
 //! so a configuration that says `tpm` claims nothing here, and its summary says
 //! the vault is not opened at boot.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in};
+use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
 use crate::schema::Config;
 use crate::schema::vault::{CARRIED, PROGRAM, RUNTIME_MOUNT, RUNTIME_SUBVOLUME};
 
@@ -44,7 +44,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     };
     let mut claims = vec![
         Expectation {
-            breaker: Breaker::Unbreakable(SAID_ONCE),
+            breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
             id: format!("vault:held_open/{}", way.as_str()),
             // The keyring says so once the vault opened, and not before: what
             // waits for it waits for an open vault.
@@ -101,7 +101,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if let Some(pool) = config.runtime_vault_pool() {
         let origin = || Origin::declared("storage.pools", pool.name.defined.line());
         claims.push(Expectation {
-            breaker: Breaker::Unbreakable(SAID_ONCE),
+            breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
             id: "vault:runtime_kept".to_owned(),
             level: Level::Three,
             origin: origin(),
@@ -124,7 +124,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     if let Some((field, line)) = secret {
         claims.push(Expectation {
-            breaker: Breaker::Unbreakable(SAID_ONCE),
+            breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
             id: "vault:known_to_networkmanager".to_owned(),
             level: Level::Three,
             origin: Origin::declared(field, line),

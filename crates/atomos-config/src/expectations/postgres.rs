@@ -12,7 +12,7 @@
 //! database is, is what PostgreSQL says of it, and not what a file the build
 //! wrote says it should be.
 
-use super::{Breaker, Check, Expectation, Level, Origin, PathKind, Speaks, TlsFrom, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, PathKind, Speaks, TlsFrom, Why, quoted};
 use crate::schema::containers::Container;
 use crate::schema::units::Memory;
 use crate::schema::{App, Config, Port, UsedDatabase, postgres};
@@ -98,6 +98,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if config.postgres_pool().is_some() {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
+                Why::StoodOn,
                 "the data area's mount, which the server holds open: taken away, it would \
                  take the server with it",
             ),

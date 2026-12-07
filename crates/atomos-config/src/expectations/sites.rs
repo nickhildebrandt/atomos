@@ -13,7 +13,7 @@
 //! `openssl` is on every machine: `ca-certificates` depends on it, which the
 //! clock's NTS needs (`time`).
 
-use super::{Breaker, Check, Expectation, Level, Origin, SiteFrom, Speaks, TlsFrom};
+use super::{Breaker, Check, Expectation, Level, Origin, SiteFrom, Speaks, TlsFrom, Why};
 use crate::schema::sites::{ISSUER_CERTIFICATE, ISSUER_KEY};
 use crate::schema::{Certificate, Config, Runs, Served};
 
@@ -660,6 +660,7 @@ fn kept(config: &Config) -> Vec<Expectation> {
                 }
             } else {
                 Breaker::Unbreakable(
+                    Why::StoodOn,
                     "which subvolume is mounted there is the mount itself: another would move \
                      the certificates from under Caddy",
                 )

@@ -1683,7 +1683,7 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
         let claim = expectations.iter().find(|e| e.id == id).expect("claimed");
         assert_eq!(claim.origin.field, "storage.pools.name", "{id}");
         match (id, &claim.breaker) {
-            ("storage:device_errors/data", Breaker::Unbreakable(_)) => {}
+            ("storage:device_errors/data", Breaker::Unbreakable(..)) => {}
             ("storage:scrubs/data" | "storage:balances/data", Breaker::Commands { breaks, .. }) => {
                 assert!(breaks.contains("ExecStart=/bin/false"), "{breaks}");
             }
@@ -3045,7 +3045,7 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
     assert_eq!(mends, &format!("echo {content} > {path}"));
     // The rest are read once, as the kernel boots.
     for id in claimed.iter().filter(|id| **id != kfence.id) {
-        assert!(matches!(find(id).breaker, Breaker::Unbreakable(_)), "{id}");
+        assert!(matches!(find(id).breaker, Breaker::Unbreakable(..)), "{id}");
     }
 }
 
@@ -6334,7 +6334,7 @@ fn an_operators_page_is_asked_as_a_browser_asks_it() {
         matches!(&otherwise.check, Check::Page(asked) if !asked.answered && asked.seconds == 10),
         "{otherwise:?}"
     );
-    assert!(matches!(otherwise.breaker, Breaker::Unbreakable(_)));
+    assert!(matches!(otherwise.breaker, Breaker::Unbreakable(..)));
 }
 
 #[test]
@@ -6370,7 +6370,7 @@ fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
         }
     );
     // Turned round, nothing here makes a clock answer that is not to.
-    assert!(matches!(clock.breaker, Breaker::Unbreakable(_)));
+    assert!(matches!(clock.breaker, Breaker::Unbreakable(..)));
     let leased = claim("  - name: t\n    dhcp: 192.168.10.0/24\n    from: lan\n");
     assert_eq!(
         leased.check,
@@ -6418,7 +6418,7 @@ fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
             answered: false
         }
     );
-    assert!(matches!(clear.breaker, Breaker::Unbreakable(_)));
+    assert!(matches!(clear.breaker, Breaker::Unbreakable(..)));
     // An SSH server's audit broken as its own claim's is: a weak MAC
     // offered first; a site this file does not serve, not at all.
     let ssh = claim("  - name: t\n    audit: ssh\n    network: lan\n    from: dmz\n");
@@ -6436,7 +6436,7 @@ fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
         "{ssh:?}"
     );
     let elsewhere = claim("  - name: t\n    audit: shop.example.net\n    from: lan\n");
-    assert!(matches!(elsewhere.breaker, Breaker::Unbreakable(_)));
+    assert!(matches!(elsewhere.breaker, Breaker::Unbreakable(..)));
 }
 
 #[test]
@@ -6465,7 +6465,7 @@ fn an_operators_command_runs_as_written_and_runs_out_of_time_failing_either_way(
     ));
     let check = test_claim("  - name: check\n    command: [/bin/true]\n", "check");
     assert_eq!(check.origin.field, "tests.command");
-    assert!(matches!(check.breaker, Breaker::Unbreakable(_)));
+    assert!(matches!(check.breaker, Breaker::Unbreakable(..)));
 }
 
 #[test]
@@ -6568,7 +6568,7 @@ fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
             ..
         }
     ));
-    assert!(matches!(turned.breaker, Breaker::Unbreakable(_)));
+    assert!(matches!(turned.breaker, Breaker::Unbreakable(..)));
     for (block, field) in [
         (
             "  - name: t\n    latency: tcp/22\n    from: lan\n",
@@ -6969,7 +6969,7 @@ fn an_operators_query_is_asked_as_the_server_s_superuser_in_its_database() {
         argv.contains(&"--dbname=notes".to_owned()) && argv.ends_with(&["select true".to_owned()])
     );
     assert_eq!(&argv[4..6], ["timeout", "10"]);
-    assert!(matches!(truth.breaker, Breaker::Unbreakable(_)));
+    assert!(matches!(truth.breaker, Breaker::Unbreakable(..)));
     let held = claim(
         "  - name: q\n    postgres: select current_database()\n    database: notes\n    \
          contains: notes\n    not: true\n",
@@ -7559,7 +7559,7 @@ fn a_running_service_is_broken_by_stopping_it_and_a_pod_mended_with_its_containe
             .clone()
     };
     assert!(
-        matches!(breaker("atomos-keyring.service"), Breaker::Unbreakable(_)),
+        matches!(breaker("atomos-keyring.service"), Breaker::Unbreakable(..)),
         "{:?}",
         breaker("atomos-keyring.service")
     );

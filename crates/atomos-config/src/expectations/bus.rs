@@ -3,13 +3,14 @@
 //! The claims about the system bus every image has (Q-165): its daemon runs,
 //! and it answers -- asked over the bus itself, as every service on it asks.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Why};
 
 /// What every image claims about its bus.
 pub(super) fn derive() -> Vec<Expectation> {
     vec![
         Expectation {
             breaker: Breaker::Unbreakable(
+                Why::StoodOn,
                 "the bus every service on the machine talks over: stopped to break the claim, \
                  NetworkManager, logind and the keyring would lose it with it",
             ),

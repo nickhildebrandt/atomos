@@ -14,7 +14,7 @@
 //! not answered, a certificate served and not trusted, a page answered
 //! otherwise, a name not answered so.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::schema::firewall::parse_port;
 use crate::schema::tests::{Kind, Test};
 use crate::schema::{Config, Spanned};
@@ -152,6 +152,7 @@ fn port(config: &Config, test: &Test, written: &Spanned<String>) -> Option<Made>
         (PORT, vec![host, number.to_string(), seconds, flag]),
         if test.negated() {
             Breaker::Unbreakable(
+                Why::TurnedRound,
                 "a port that is to be closed to this machine, which nothing here can open \
                  without serving it itself",
             )
@@ -275,7 +276,7 @@ fn page(url: &str) -> Option<(&str, &str, String)> {
 /// `why`.
 fn pointed_unless_turned(host: &str, turned: bool, why: &'static str) -> Breaker {
     if turned {
-        Breaker::Unbreakable(why)
+        Breaker::Unbreakable(Why::TurnedRound, why)
     } else {
         super::reaches::pointed(host, super::reaches::NOWHERE)
     }

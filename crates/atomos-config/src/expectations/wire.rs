@@ -179,7 +179,7 @@ pub fn breakers(expectations: &[Expectation]) -> String {
             Breaker::Commands { breaks, mends } => {
                 vec![expectation.id.as_str(), "commands", breaks, mends]
             }
-            Breaker::Unbreakable(why) => vec![expectation.id.as_str(), "unbreakable", why],
+            Breaker::Unbreakable(_, why) => vec![expectation.id.as_str(), "unbreakable", why],
         };
         out.push_str(
             &fields

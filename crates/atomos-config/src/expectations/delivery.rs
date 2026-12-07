@@ -9,7 +9,7 @@
 //! wrote. Whether first-boot work is remembered is not the target's but the
 //! pools' (Q-114), and claimed with the storage.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::schema::{Artefact, Config, Target};
 
 /// One claim per artefact, the recorded target, and a virtual machine's
@@ -72,6 +72,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if target == Target::Vm {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
+                Why::SetAtStart,
                 "the command line the kernel was started with, which nothing changes while it \
                  runs",
             ),
@@ -110,6 +111,7 @@ fn partitions(config: &Config) -> Vec<Expectation> {
             let number = index + 2;
             Some(Expectation {
                 breaker: Breaker::Unbreakable(
+                    Why::Data,
                     "the partition its pool is on: made smaller to break the claim, it would \
                      take the pool's data with it",
                 ),

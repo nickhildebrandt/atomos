@@ -19,8 +19,14 @@ For each claim, one of three:
   property untrue on a running machine, and one that makes it true again. The
   module that makes the claim writes both beside it: whoever knows why a
   hostname is `gw` knows what makes it something else.
-- **Unbreakable, and why** — a property nothing on a running machine changes,
-  said in one sentence, which a reviewer reads.
+- **Unbreakable, and why** — a property nothing on a running machine changes
+  without harm, said in one sentence, which a reviewer reads, and of one of a
+  fixed list of kinds (`atomos_config::expectations::Why`, M0.17): set as
+  something started, moved by the kernel one way only, said in this boot's
+  journal, the hardware's own word, stood on by other services, where data
+  lies, an operator's own test, a claim turned round, or shown able to fail
+  elsewhere. A claim of another kind does not compile; a new kind is a
+  variant a reviewer reads.
 
 ## How a run asks
 

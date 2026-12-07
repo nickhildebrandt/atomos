@@ -7,7 +7,7 @@
 //! its keys, nothing of it is written, and each claim is said to be not
 //! built.
 
-use super::{Breaker, Check, Expectation, Level, Origin, quoted, started};
+use super::{Breaker, Check, Expectation, Level, Origin, Why, quoted, started};
 use crate::schema::Config;
 use crate::schema::backup::{Backup, Every};
 
@@ -119,6 +119,7 @@ fn given(backup: &Backup, pool: &str) -> Vec<Expectation> {
     .into_iter()
     .map(|(field, name, reference)| Expectation {
         breaker: Breaker::Unbreakable(
+            Why::Said,
             "what the keyring said as it gave the unit the vault's entry: a line of this \
              boot's journal, which nothing on a running machine takes back",
         ),
@@ -158,6 +159,7 @@ fn the_databases(backup: &Backup) -> Vec<Expectation> {
     vec![
         Expectation {
             breaker: Breaker::Unbreakable(
+                Why::Said,
                 "what systemd said of this boot's checkpoint as it finished: a line of the \
                  journal, which nothing on a running machine takes back",
             ),
@@ -177,6 +179,7 @@ fn the_databases(backup: &Backup) -> Vec<Expectation> {
         },
         Expectation {
             breaker: Breaker::Unbreakable(
+                Why::Data,
                 "where the server keeps its write-ahead log and its tablespaces, which only \
                  making its cluster again moves",
             ),

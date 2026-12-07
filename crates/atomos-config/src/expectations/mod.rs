@@ -975,8 +975,42 @@ pub enum Breaker {
         /// What makes it true again.
         mends: String,
     },
-    /// None, and why: a property nothing on a running machine changes.
-    Unbreakable(&'static str),
+    /// None: a property nothing on a running machine changes without harm,
+    /// of one of the kinds [`Why`] lists, and said of this claim in a
+    /// sentence a reviewer reads.
+    Unbreakable(Why, &'static str),
+}
+
+/// The kinds of property a claim may be left unbroken for (M0.17): a fixed
+/// list, so that a claim without a breaker is one of these or does not
+/// compile, and a new kind is a variant here, which a reviewer reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Why {
+    /// Set as the kernel, a daemon, a device or a container started: only
+    /// another start changes it.
+    SetAtStart,
+    /// A setting the kernel moves one way only: broken, it stays so until
+    /// the machine starts again.
+    OneWay,
+    /// Said in this boot's journal, which keeps it until the machine starts
+    /// again.
+    Said,
+    /// What the hardware says of itself, which nothing short of the hardware
+    /// failing changes.
+    Hardware,
+    /// What other services stand on: broken, it would take them with it.
+    StoodOn,
+    /// Where data lies or how it is kept: broken, the data would be written
+    /// again or lost.
+    Data,
+    /// An operator's own test, whose breaking nothing here knows to be
+    /// harmless.
+    Operators,
+    /// A claim that something is not so, which nothing here can make so
+    /// without doing it itself.
+    TurnedRound,
+    /// Shown able to fail by tests of its own, not on a running machine.
+    Elsewhere,
 }
 
 /// A breaker for a kernel setting held at `value`: another value, and back

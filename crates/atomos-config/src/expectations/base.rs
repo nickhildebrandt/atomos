@@ -21,7 +21,7 @@
 //! given. That the update reaches the kernel early is proved where it can be:
 //! the delivery step's own test finds both files at the start of the initrd.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::schema::{Config, Target};
 
 /// Every image, whatever it is for — and the firmware, for a real machine.
@@ -39,6 +39,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         installed("microcode/amd", "amd64-microcode"),
         Expectation {
             breaker: Breaker::Unbreakable(
+                Why::Hardware,
                 "the kernel's own report of what the processor runs, which nothing on a running \
                  machine changes",
             ),

@@ -21,7 +21,7 @@
 //! port number itself is protected by nothing, because a number is not a
 //! service — a user is free to run their own on 53.
 
-use super::{BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Member, Origin};
+use super::{BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Member, Origin, Why};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 
@@ -79,6 +79,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if let Some(first) = config.hosts_networks().next() {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
+                Why::Elsewhere,
                 "what crossed the wires is the run's capture, read once every round is over: \
                  the reading is shown to find plaintext by its own tests, with frames made \
                  for them",

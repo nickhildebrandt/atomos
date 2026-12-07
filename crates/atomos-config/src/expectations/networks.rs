@@ -12,8 +12,8 @@
 //! the check that the vault reference stayed a reference all the way through.
 
 use super::{
-    BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Origin, answers, as_nmcli_prints, quoted,
-    unreachable,
+    BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints,
+    quoted, unreachable,
 };
 use crate::schema::networks::{mask, parse_cidr, pppoe_port, pppoe_vlan};
 use crate::schema::{Authentication, Config, Network, Role};
@@ -118,6 +118,7 @@ fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> 
     let name = &network.name.value;
     Some(Expectation {
         breaker: Breaker::Unbreakable(
+            Why::Said,
             "what the keyring said in this boot's journal when it handed the secret over, which \
              the journal keeps until the machine starts again",
         ),
@@ -351,6 +352,7 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
             }
         } else {
             Breaker::Unbreakable(
+                Why::Hardware,
                 "the slot the card sits in, which nothing on a running machine moves",
             )
         },

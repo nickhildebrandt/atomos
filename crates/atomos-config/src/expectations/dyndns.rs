@@ -16,7 +16,7 @@
 //! That the service runs, and under its ceiling, is the hardening's claim
 //! (`hardening:confined/atomos-dyndns.service`).
 
-use super::{Breaker, Check, Expectation, Level, Origin, covered, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Why, covered, quoted};
 use crate::schema::Config;
 use crate::schema::dyndns::{CREDENTIAL, Dyndns, Protocol, SETTINGS, UNIT};
 
@@ -162,6 +162,7 @@ fn kept(domain: &str, line: u64) -> Expectation {
 fn said(id: &str, (field, line): (&str, u64), needle: String) -> Expectation {
     Expectation {
         breaker: Breaker::Unbreakable(
+            Why::Said,
             "what the program said in this boot's journal when it started, which the journal \
              keeps until the machine starts again",
         ),

@@ -16,7 +16,7 @@
 
 use super::{
     BROKEN_DNSMASQ, Breaker, CertFrom, Check, Expectation, Level, NameFrom, Origin, PageFrom,
-    PathKind,
+    PathKind, Why,
 };
 use crate::schema::tests::{Kind, Test};
 use crate::schema::{Config, Spanned, firewall::parse_port};
@@ -67,7 +67,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             argv.defined.line(),
             Level::Three,
             command(&argv.value, test.timeout_seconds(), not),
-            Breaker::Unbreakable(AN_OPERATORS_COMMAND),
+            Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
         ),
         Kind::File(file, contains) => {
             let contains = contains.map(|needle| needle.value.as_str());
@@ -113,6 +113,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             Level::Three,
             running(&process.value, not),
             Breaker::Unbreakable(
+                Why::Operators,
                 "a process of the operator's, which nothing here knows how to stop and start",
             ),
         ),
@@ -122,6 +123,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             Level::Three,
             set_to(&key.value, value.map(|value| value.value.as_str()), not),
             Breaker::Unbreakable(
+                Why::Operators,
                 "a kernel setting of the operator's, whose other values nothing here can say \
                  are harmless",
             ),
@@ -132,6 +134,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             Level::Three,
             loaded(&module.value, not),
             Breaker::Unbreakable(
+                Why::Operators,
                 "a module of the operator's, which may be built into the kernel and so not \
                  taken out",
             ),
@@ -141,14 +144,20 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             account.defined.line(),
             Level::Two,
             turned(&["getent", "passwd", &account.value], not),
-            Breaker::Unbreakable("an account of the operator's, which a service may be running as"),
+            Breaker::Unbreakable(
+                Why::Operators,
+                "an account of the operator's, which a service may be running as",
+            ),
         ),
         Kind::Group(group) => (
             "tests.group",
             group.defined.line(),
             Level::Two,
             turned(&["getent", "group", &group.value], not),
-            Breaker::Unbreakable("a group of the operator's, which an account may be in"),
+            Breaker::Unbreakable(
+                Why::Operators,
+                "a group of the operator's, which an account may be in",
+            ),
         ),
         Kind::Package(package, version) => (
             "tests.package",
@@ -164,6 +173,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 not,
             ),
             Breaker::Unbreakable(
+                Why::Operators,
                 "a package of Debian's, which taken out takes what depends on it with it",
             ),
         ),
@@ -178,6 +188,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             ),
             if not {
                 Breaker::Unbreakable(
+                    Why::TurnedRound,
                     "a link that is not to be there, which nothing here knows where to point",
                 )
             } else {
@@ -197,6 +208,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             Level::Three,
             listening(&port.value, not)?,
             Breaker::Unbreakable(
+                Why::Operators,
                 "a port of the operator's, which nothing here knows what stops listening on",
             ),
         ),
@@ -210,6 +222,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 not,
             ),
             Breaker::Unbreakable(
+                Why::Operators,
                 "the machine's memory, which nothing here takes away without taking what runs",
             ),
         ),
@@ -223,6 +236,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 not,
             ),
             Breaker::Unbreakable(
+                Why::Operators,
                 "a filesystem filled is a disturbance of its own (Q-265), not a test's breaker",
             ),
         ),
@@ -238,6 +252,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 not,
             ),
             Breaker::Unbreakable(
+                Why::Operators,
                 "a query of the operator's: it says what is asked, and nothing says how to make \
                  that untrue",
             ),
@@ -514,11 +529,13 @@ fn secured(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Option<Ma
                 (false, "ssh") => super::ssh::audit_broken(),
                 (false, name) => {
                     super::sites::audit_broken(config, name).unwrap_or(Breaker::Unbreakable(
+                        Why::Operators,
                         "a site this configuration does not serve, which nothing here knows how \
                          to make weaker",
                     ))
                 }
                 (true, _) => Breaker::Unbreakable(
+                    Why::Operators,
                     "an audit that is to find something, which nothing here can make the \
                      machine weaker for",
                 ),
@@ -557,7 +574,7 @@ fn secured(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Option<Ma
 /// says.
 fn unless_turned(not: bool, why: &'static str) -> Breaker {
     if not {
-        Breaker::Unbreakable(why)
+        Breaker::Unbreakable(Why::TurnedRound, why)
     } else {
         Breaker::OfItsKind
     }

@@ -15,7 +15,7 @@
 //! given and what the filesystem leaves -- on a machine with little memory,
 //! less than 64 MiB -- so the number it says is not the number it was told.
 
-use super::{Breaker, Check, Expectation, Level, Origin, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Why, quoted};
 use crate::schema::Config;
 use crate::schema::journal::Journal;
 use crate::schema::journal::{DIRECTORY, SUBVOLUME, for_journald};
@@ -113,7 +113,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             check: in_effect("ForwardToSyslog", "test \"$value\" != yes"),
         },
         Expectation {
-            breaker: Breaker::Unbreakable(SAID_AT_BOOT),
+            breaker: Breaker::Unbreakable(Why::Said, SAID_AT_BOOT),
             id: "journal:read_whole".to_owned(),
             // journald names a file of its configuration only to say a line
             // of it was not read: an unknown key, a value it could not parse.
@@ -173,7 +173,7 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
         // Nowhere but in memory: journald never says it moved the journal
         // anywhere.
         out.push(Expectation {
-            breaker: Breaker::Unbreakable(SAID_AT_BOOT),
+            breaker: Breaker::Unbreakable(Why::Said, SAID_AT_BOOT),
             id: "journal:kept".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("storage.pools"),
@@ -199,7 +199,7 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
 
     let on_the_pool = Origin::declared("storage.pools.name", pool.name.defined.line());
     out.push(Expectation {
-        breaker: Breaker::Unbreakable(SAID_AT_BOOT),
+        breaker: Breaker::Unbreakable(Why::Said, SAID_AT_BOOT),
         id: "journal:kept".to_owned(),
         level: Level::Three,
         origin: on_the_pool.clone(),
@@ -235,6 +235,7 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
                 }
             } else {
                 Breaker::Unbreakable(
+                    Why::StoodOn,
                     "which subvolume is mounted there is the mount itself: another would move \
                      the journal from under journald",
                 )

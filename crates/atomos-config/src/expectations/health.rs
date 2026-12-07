@@ -11,7 +11,7 @@
 //! temperatures and fans are watched against their limits, and within them.
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, dropped_in_sections, quoted, started,
+    Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in_sections, quoted, started,
 };
 
 /// `smartd`'s unit, as Debian names it.
@@ -63,7 +63,7 @@ fn sensors() -> [Expectation; 2] {
             },
         },
         Expectation {
-            breaker: Breaker::Unbreakable(
+            breaker: Breaker::Unbreakable(Why::Hardware,
                 "the machine's own sensors, which nothing on it changes short of the machine \
                  running too hot or a fan stopping",
             ),
@@ -150,6 +150,7 @@ fn memory() -> [Expectation; 2] {
         },
         Expectation {
             breaker: Breaker::Unbreakable(
+                Why::Hardware,
                 "the memory controllers' own count of the errors they met, which nothing short \
                  of failing memory raises",
             ),
@@ -202,7 +203,7 @@ fn disks() -> [Expectation; 2] {
             },
         },
         Expectation {
-            breaker: Breaker::Unbreakable(
+            breaker: Breaker::Unbreakable(Why::Hardware,
                 "each disk's own verdict on itself, which nothing on the machine changes short \
                  of the disk failing",
             ),
