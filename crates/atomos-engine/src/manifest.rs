@@ -337,7 +337,7 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Hashing, TOGETHER, hex};
+    use super::{Hashing, TOGETHER, digest, hex, now};
     use std::io::Write as _;
 
     #[test]
@@ -350,9 +350,24 @@ mod tests {
         hashing.write_all(b"a header").expect("written");
         hashing.write_all(&large).expect("written");
         let _ = hashing.write(b"a tail").expect("written");
-        let digest = hashing.sha256();
+        hashing.flush().expect("flushed");
+        let hashed = hashing.sha256();
 
-        assert_eq!(digest, hex(&openssl::sha::sha256(&out)));
+        assert_eq!(hashed, hex(&openssl::sha::sha256(&out)));
+        assert_eq!(hashed, digest(&out));
         assert_eq!(out.len(), 8 + large.len() + 6);
+    }
+
+    #[test]
+    fn a_digest_is_sha256_as_hexadecimal_and_a_build_is_dated_in_utc() {
+        // FIPS 180-2's first example.
+        assert_eq!(
+            digest(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        let built = now();
+        assert_eq!(built.len(), "2026-12-07T21:30:00Z".len(), "{built}");
+        assert!(built.ends_with('Z'), "{built}");
+        assert!(crate::moment::of_day(&built[..10]).is_some(), "{built}");
     }
 }

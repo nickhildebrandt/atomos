@@ -271,3 +271,69 @@ pub(crate) fn stage<T, E>(
     progress.ended(at, Ended::Ran);
     Ok(done)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    use super::{Ended, Progress, Shifted, stage};
+
+    /// A watcher that writes down what it hears.
+    #[derive(Default)]
+    struct Heard(Mutex<Vec<String>>);
+
+    impl Heard {
+        fn taken(&self) -> Vec<String> {
+            std::mem::take(&mut self.0.lock().expect("not poisoned"))
+        }
+    }
+
+    impl Progress for Heard {
+        fn began(&self, stage: usize) {
+            self.0
+                .lock()
+                .expect("not poisoned")
+                .push(format!("began {stage}"));
+        }
+
+        fn ended(&self, stage: usize, how: Ended) {
+            self.0
+                .lock()
+                .expect("not poisoned")
+                .push(format!("ended {stage} {how:?}"));
+        }
+
+        fn allows(&self, stage: usize, more: Duration) {
+            self.0
+                .lock()
+                .expect("not poisoned")
+                .push(format!("allows {stage} {}s", more.as_secs()));
+        }
+    }
+
+    #[test]
+    fn a_shifted_part_says_each_stage_at_its_place_among_all() {
+        let heard = Heard::default();
+        let shifted = Shifted {
+            first: 5,
+            to: &heard,
+        };
+        shifted.began(1);
+        shifted.allows(1, Duration::from_secs(30));
+        shifted.ended(1, Ended::FromTheCache);
+        assert_eq!(
+            heard.taken(),
+            ["began 6", "allows 6 30s", "ended 6 FromTheCache"]
+        );
+    }
+
+    #[test]
+    fn a_stage_that_fails_began_and_never_ended() {
+        let heard = Heard::default();
+        assert_eq!(stage(&heard, 3, || Ok::<_, ()>(42)), Ok(42));
+        assert_eq!(heard.taken(), ["began 3", "ended 3 Ran"]);
+        assert_eq!(stage(&heard, 4, || Err::<(), _>("refused")), Err("refused"));
+        assert_eq!(heard.taken(), ["began 4"]);
+    }
+}
