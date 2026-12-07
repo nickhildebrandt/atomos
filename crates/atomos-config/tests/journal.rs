@@ -114,6 +114,33 @@ fn a_machine_without_a_pool_keeps_its_journal_nowhere_but_in_memory() {
 }
 
 #[test]
+fn the_journal_is_readable_by_adm_wherever_it_is_kept() {
+    // tmpfiles sets the ACL on the journal in memory and on the pool alike;
+    // each machine is asked about the one it has (Q-305).
+    for (config, path) in [
+        ("name: gw\n", "/run/log/journal"),
+        (WITH_A_POOL, "/var/log/journal"),
+    ] {
+        let claims = claims(config);
+        let readable = claim(&claims, "journal:readable_by_adm");
+        assert_eq!(
+            readable.check,
+            Check::FileAcl {
+                path: path.to_owned(),
+                entry: "group:adm:r-x".to_owned(),
+            }
+        );
+        assert_eq!(
+            claims
+                .iter()
+                .filter(|claim| claim.id == "journal:readable_by_adm")
+                .count(),
+            1
+        );
+    }
+}
+
+#[test]
 fn a_machine_with_a_pool_keeps_it_there_in_its_own_subvolume() {
     let claims = claims(WITH_A_POOL);
     let kept = claim(&claims, "journal:kept");

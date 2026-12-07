@@ -26,6 +26,9 @@ use crate::schema::journal::{DIRECTORY, SUBVOLUME, for_journald};
 /// are not in the image, and nothing makes them.
 const LOGIN_RECORDS: &[&str] = &["/var/log/wtmp.db"];
 
+/// Where journald keeps the journal in memory, on a machine with no pool.
+const VOLATILE_DIRECTORY: &str = "/run/log/journal";
+
 /// Where the logs a program keeps of its own would be.
 const LOGS: &str = "/var/log";
 
@@ -177,6 +180,18 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
             check: Check::CommandOutputExcludes {
                 argv: journald_said(),
                 needle: "System Journal (".to_owned(),
+            },
+        });
+        // Readable by `adm` there too: tmpfiles sets the same ACL on the
+        // journal in memory, which a tmpfs carries (Q-305).
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: "journal:readable_by_adm".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("storage.pools"),
+            check: Check::FileAcl {
+                path: VOLATILE_DIRECTORY.to_owned(),
+                entry: "group:adm:r-x".to_owned(),
             },
         });
         return out;
