@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What `atomos test <image>` reads an image it is handed with (§7: every
+//! parser boundary; M0.17): the format -- a UKI, raw, a fixed VHD, qcow2, a
+//! stream-optimised VMDK -- then the GPT for the ESP, then FAT32 for the boot
+//! file. The image may be anyone's: each reading ends in the UKI or in an
+//! error, never in a panic, a loop or an allocation the file asked for.
+
+use std::io::Cursor;
+use std::path::Path;
+
+use atomos_image::read;
+
+/// One run: the bytes as an image file.
+fn exercise(data: &[u8]) {
+    let _ = read::from_reader(Cursor::new(data), data.len() as u64, Path::new("input"));
+}
+
+/// Under AFL — `cargo afl build` sets this — the loop is AFL's.
+#[cfg(fuzzing)]
+fn main() {
+    afl::fuzz!(|data: &[u8]| {
+        exercise(data);
+    });
+}
+
+/// Without it, one input from stdin: how a crash gets reproduced.
+#[cfg(not(fuzzing))]
+fn main() {
+    use std::io::Read as _;
+    let mut data = Vec::new();
+    if std::io::stdin().read_to_end(&mut data).is_err() {
+        eprintln!("read_image: could not read the input from stdin");
+        std::process::exit(3);
+    }
+    exercise(&data);
+}

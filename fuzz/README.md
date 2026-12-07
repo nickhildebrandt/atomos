@@ -19,6 +19,7 @@ parser boundary):
 | `read_dns_answer` | What a DNS server answers `atomos-dyndns`: the SOA a zone is found by, and the signed answer to an update | The zone's primary server, over a network anybody between can write to |
 | `render_template` | A template, compiled and rendered against a value of every kind | Whoever writes one: a configuration, a module, a file it ships |
 | `read_zip` | A zip archive: its central directory, each entry's header, a deflated or stored entry and its CRC-32 | A runtime's release, Bun's, from the internet |
+| `read_image` | An image file as `atomos test` reads it: a UKI, a raw disk, a fixed VHD, a qcow2, a stream-optimised VMDK; then the GPT for the ESP, and FAT32 for the boot file. Its seeds are a small disk in the two formats that hold one in less than its size | Whoever hands `atomos test` an image |
 
 The vault's file is not among them: a vault whose header parses goes on to
 derive a key with a gigabyte of memory, which no fuzzer can do millions of times

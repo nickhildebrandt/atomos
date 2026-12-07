@@ -22,4 +22,5 @@ zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"]
 workspace = true
 
 [dev-dependencies]
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }

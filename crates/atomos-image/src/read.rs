@@ -20,7 +20,6 @@
 //! allocated larger than the format's largest disk needs, no grain inflates
 //! past a grain, and a chain of clusters that loops ends as an error.
 
-use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
@@ -84,12 +83,30 @@ pub fn image(path: &Path) -> Result<Image, Error> {
         path: path.to_owned(),
         source,
     };
+    let file = std::fs::File::open(path).map_err(io)?;
+    let length = file.metadata().map_err(io)?.len();
+    from_reader(file, length, path)
+}
+
+/// Read what `source` holds, `length` bytes of it, as [`image`] reads a
+/// file; `path` is what an error calls it.
+///
+/// # Errors
+///
+/// As [`image`].
+pub fn from_reader<'r, R: Read + Seek + 'r>(
+    mut file: R,
+    length: u64,
+    path: &Path,
+) -> Result<Image, Error> {
+    let io = |source| Error::Io {
+        path: path.to_owned(),
+        source,
+    };
     let unreadable = |why: String| Error::Unreadable {
         path: path.to_owned(),
         why,
     };
-    let mut file = File::open(path).map_err(io)?;
-    let length = file.metadata().map_err(io)?.len();
     let mut start = [0u8; 4];
     file.read_exact(&mut start).map_err(io)?;
     file.seek(SeekFrom::Start(0)).map_err(io)?;
@@ -102,7 +119,7 @@ pub fn image(path: &Path) -> Result<Image, Error> {
             uki,
         });
     }
-    let (format, mut disk): (Format, Box<dyn Disk>) = if start == QCOW2_MAGIC {
+    let (format, mut disk): (Format, Box<dyn Disk + 'r>) = if start == QCOW2_MAGIC {
         (
             Format::Qcow2,
             Box::new(Qcow2::open(file).map_err(unreadable)?),
@@ -170,19 +187,24 @@ trait Disk {
 }
 
 /// Read `into` from `file` at `at`, saying what was being read where it fails.
-fn read_file_at(file: &mut File, at: u64, into: &mut [u8], what: &str) -> Result<(), String> {
+fn read_file_at<R: Read + Seek>(
+    file: &mut R,
+    at: u64,
+    into: &mut [u8],
+    what: &str,
+) -> Result<(), String> {
     file.seek(SeekFrom::Start(at))
         .and_then(|_| file.read_exact(into))
         .map_err(|error| format!("{what}: {error}"))
 }
 
 /// A raw disk, or the disk in a fixed VHD, which is a raw one with a footer.
-struct Raw {
-    file: File,
+struct Raw<R> {
+    file: R,
     size: u64,
 }
 
-impl Disk for Raw {
+impl<R: Read + Seek> Disk for Raw<R> {
     fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), String> {
         within(at, into.len(), self.size, "the disk")?;
         read_file_at(&mut self.file, at, into, "the disk")
@@ -194,7 +216,7 @@ const FIXED_VHD: u32 = 2;
 
 /// The type of VHD the file is, where it is one: a footer of 512 bytes at its
 /// end, saying `conectix`, and the type at byte 60.
-fn vhd(file: &mut File, length: u64) -> std::io::Result<Option<u32>> {
+fn vhd<R: Read + Seek>(file: &mut R, length: u64) -> std::io::Result<Option<u32>> {
     if length < SECTOR {
         return Ok(None);
     }
@@ -219,8 +241,8 @@ const QCOW2_COMPRESSED: u64 = 1 << 62;
 const QCOW2_DIRTY: u64 = 1;
 
 /// A qcow2 disk: its clusters, found through two levels of tables.
-struct Qcow2 {
-    file: File,
+struct Qcow2<R> {
+    file: R,
     cluster_bits: u32,
     size: u64,
     /// The first level: where each second-level table is.
@@ -230,8 +252,8 @@ struct Qcow2 {
     l2: Option<(usize, Vec<u64>)>,
 }
 
-impl Qcow2 {
-    fn open(mut file: File) -> Result<Self, String> {
+impl<R: Read + Seek> Qcow2<R> {
+    fn open(mut file: R) -> Result<Self, String> {
         let mut header = [0u8; 80];
         read_file_at(&mut file, 0, &mut header, "the qcow2 header")?;
         let be32 = |at: usize| u32::from_be_bytes(field(&header, at));
@@ -320,7 +342,7 @@ impl Qcow2 {
     }
 }
 
-impl Disk for Qcow2 {
+impl<R: Read + Seek> Disk for Qcow2<R> {
     fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), String> {
         within(at, into.len(), self.size, "the disk")?;
         let cluster_size = 1u64 << self.cluster_bits;
@@ -359,8 +381,8 @@ const VMDK_LARGEST_GRAIN: u64 = 1 << 20;
 
 /// A stream-optimised VMDK: grains of compressed data, found through the
 /// directory and the tables its footer points at.
-struct Vmdk {
-    file: File,
+struct Vmdk<R> {
+    file: R,
     size: u64,
     grain: usize,
     per_table: u64,
@@ -372,8 +394,8 @@ struct Vmdk {
     cached: Option<(u64, Vec<u8>)>,
 }
 
-impl Vmdk {
-    fn open(mut file: File, length: u64) -> Result<Self, String> {
+impl<R: Read + Seek> Vmdk<R> {
+    fn open(mut file: R, length: u64) -> Result<Self, String> {
         let mut header = [0u8; 512];
         read_file_at(&mut file, 0, &mut header, "the VMDK header")?;
         let le32 = |header: &[u8; 512], at: usize| u32::from_le_bytes(field(header, at));
@@ -392,13 +414,16 @@ impl Vmdk {
                 return Err("a VMDK whose footer is not where the format puts it".to_owned());
             }
         }
-        let grain = le64(&header, 20) * SECTOR;
+        // In sectors, as the header counts them: compared before they are
+        // made bytes, which a count of the file's choosing could overflow.
+        let sectors = le64(&header, 20);
         let per_table = u64::from(le32(&header, 44));
-        if grain == 0 || grain > VMDK_LARGEST_GRAIN || per_table == 0 {
+        if sectors == 0 || sectors > VMDK_LARGEST_GRAIN / SECTOR || per_table == 0 {
             return Err(format!(
-                "a VMDK with grains of {grain} bytes and tables of {per_table}"
+                "a VMDK with grains of {sectors} sectors and tables of {per_table}"
             ));
         }
+        let grain = sectors * SECTOR;
         let size = le64(&header, 12).saturating_mul(SECTOR);
         let directory_bytes = size.div_ceil(grain * per_table).saturating_mul(4);
         if directory_bytes > LARGEST_TABLE {
@@ -481,7 +506,7 @@ impl Vmdk {
     }
 }
 
-impl Disk for Vmdk {
+impl<R: Read + Seek> Disk for Vmdk<R> {
     fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), String> {
         within(at, into.len(), self.size, "the disk")?;
         let grain = self.grain as u64;
@@ -511,7 +536,9 @@ struct Partition<'a> {
 impl Partition<'_> {
     fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), String> {
         within(at, into.len(), self.size, "the EFI System Partition")?;
-        self.disk.read_at(self.at + at, into)
+        // Where the partition says it starts is the file's to say: a start
+        // past any disk is a read past this one, which the disk refuses.
+        self.disk.read_at(self.at.saturating_add(at), into)
     }
 }
 
@@ -535,7 +562,10 @@ fn esp(disk: &mut dyn Disk) -> Result<Partition<'_>, String> {
     let esp = Kind::EfiSystem.guid().bytes();
     let mut entry = vec![0u8; size as usize];
     for index in 0..u64::from(count) {
-        disk.read_at(entries_at + index * u64::from(size), &mut entry)?;
+        disk.read_at(
+            entries_at.saturating_add(index * u64::from(size)),
+            &mut entry,
+        )?;
         if entry[..16] == esp {
             let first = u64::from_le_bytes(field(&entry, 32));
             let last = u64::from_le_bytes(field(&entry, 40));
@@ -545,7 +575,7 @@ fn esp(disk: &mut dyn Disk) -> Result<Partition<'_>, String> {
             return Ok(Partition {
                 disk,
                 at: first.saturating_mul(SECTOR),
-                size: (last - first + 1).saturating_mul(SECTOR),
+                size: (last - first).saturating_add(1).saturating_mul(SECTOR),
             });
         }
     }

@@ -270,6 +270,135 @@ fn what_a_file_says_of_itself_does_not_make_the_reader_allocate_or_go_round() {
     let _ = std::fs::remove_dir_all(&at);
 }
 
+#[test]
+fn what_a_file_counts_in_does_not_overflow_what_the_reader_counts_in() {
+    // Found by the fuzz target `read_image`; with overflow checks on, as the
+    // release build has them, each was a panic rather than an error.
+    let at = place("counted");
+    let uki = uki();
+
+    // Grains of 2^64 - 1 sectors: in the footer, which a stream-optimised
+    // file's directory is found by.
+    let vmdk = written(&at, Format::Vmdk, &uki);
+    let footer = std::fs::metadata(&vmdk).expect("there").len() - 2 * 512;
+    patch(&vmdk, footer + 20, &u64::MAX.to_le_bytes());
+    assert!(refused(&vmdk).contains(&format!("grains of {} sectors", u64::MAX)));
+
+    // An ESP that ends at the last sector a GPT can name -- its size one
+    // sector more than a count holds -- and one that starts there, past any
+    // disk. Each is refused for what it then reads.
+    for (first, last, why) in [
+        (0, u64::MAX, "sectors of 0 bytes"),
+        (u64::MAX, u64::MAX, "past the end of the disk"),
+    ] {
+        let raw = written(&at, Format::Raw, &uki);
+        let header: [u8; 92] = peek(&raw, 512);
+        let entries = u64::from_le_bytes(header[72..80].try_into().expect("eight")) * 512;
+        let size = u64::from(u32::from_le_bytes(header[84..88].try_into().expect("four")));
+        let esp = atomos_image::gpt::Kind::EfiSystem.guid().bytes();
+        let entry = (0..128)
+            .map(|index| entries + index * size)
+            .find(|entry| peek::<16>(&raw, *entry) == esp)
+            .expect("an ESP");
+        patch(&raw, entry + 32, &first.to_le_bytes());
+        patch(&raw, entry + 40, &last.to_le_bytes());
+        let error = refused(&raw);
+        assert!(error.contains(why), "{error}");
+    }
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+/// A small disk -- a UKI of a few kilobytes, a data partition of one
+/// mebibyte -- as qcow2 and as VMDK, written once: what each case below
+/// changes a copy of. The two formats that hold a disk in less than the disk,
+/// so that a copy per case is cheap; a raw disk is the ESP's five gibibytes.
+fn small_disks() -> &'static [(Format, Vec<u8>)] {
+    static DISKS: std::sync::OnceLock<Vec<(Format, Vec<u8>)>> = std::sync::OnceLock::new();
+    DISKS.get_or_init(|| {
+        let at = place("small");
+        let mut uki = vec![7u8; 3000];
+        uki[..2].copy_from_slice(b"MZ");
+        let layout = Layout {
+            guid: guid(0),
+            esp: guid(1),
+            uki: &uki,
+            beside: &[],
+            data: vec![Data {
+                name: "data".to_owned(),
+                bytes: 1 << 20,
+                guid: guid(2),
+                filesystem: None,
+            }],
+            whole: None,
+        };
+        let laid = disk::lay_out(&layout).expect("laid out");
+        let extents = laid.extents(&layout.data);
+        let disk = Disk {
+            sectors: laid.sectors(),
+            extents: &extents,
+        };
+        let written: Vec<(Format, Vec<u8>)> = [Format::Qcow2, Format::Vmdk]
+            .into_iter()
+            .map(|format| {
+                let path = at.join(format!("small.{format:?}"));
+                let mut file = File::create(&path).expect("a writable file");
+                match format {
+                    Format::Qcow2 => drop(qcow2::write(&disk, &mut file).expect("written")),
+                    _ => drop(vmdk::write(&disk, "small.vmdk", 7, &mut file).expect("written")),
+                }
+                (format, std::fs::read(&path).expect("read"))
+            })
+            .collect();
+        let _ = std::fs::remove_dir_all(&at);
+        for (format, bytes) in &written {
+            let read = read_bytes(bytes).unwrap_or_else(|error| panic!("{format:?}: {error}"));
+            assert_eq!(read.uki, uki, "{format:?}: the disk as written is read");
+        }
+        written
+    })
+}
+
+/// [`read::from_reader`] over bytes in memory, which it calls `input`.
+fn read_bytes(bytes: &[u8]) -> Result<read::Image, read::Error> {
+    read::from_reader(
+        std::io::Cursor::new(bytes),
+        bytes.len() as u64,
+        Path::new("input"),
+    )
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(512))]
+
+    /// Whatever is changed in a disk -- bytes overwritten, most of them in
+    /// the first pages where the headers, the GPT and the tables are, and
+    /// the file cut short -- the reader ends in the UKI or in an error that
+    /// names the file, and never in a panic. The fuzz target `read_image`
+    /// goes further; this runs with every test.
+    #[test]
+    fn no_change_to_a_disk_makes_the_reader_panic(
+        which in 0usize..2,
+        changes in proptest::collection::vec(
+            (proptest::num::usize::ANY, proptest::bool::ANY, proptest::num::u8::ANY),
+            1..24,
+        ),
+        cut in proptest::option::of(proptest::num::usize::ANY),
+    ) {
+        let (_, written) = &small_disks()[which];
+        let mut bytes = written.clone();
+        for (at, in_head, byte) in changes {
+            let span = if in_head { bytes.len().min(16 << 10) } else { bytes.len() };
+            bytes[at % span] = byte;
+        }
+        if let Some(cut) = cut {
+            bytes.truncate(cut % (bytes.len() + 1));
+        }
+        if let Err(error) = read_bytes(&bytes) {
+            proptest::prop_assert!(error.to_string().starts_with("input"), "{error}");
+        }
+    }
+}
+
 // --- the oracle --------------------------------------------------------
 
 #[test]

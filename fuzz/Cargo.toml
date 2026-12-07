@@ -94,6 +94,11 @@ path = "targets/render_template.rs"
 
 # `cargo afl build` sets this; ordinary cargo does not, and rustc has no way to
 # know the cfg is ours rather than a typo.
+
+[[bin]]
+name = "read_image"
+path = "targets/read_image.rs"
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 
