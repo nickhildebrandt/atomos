@@ -1755,19 +1755,24 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // address on both by it, and its way out on the one it calls public, and
     // the router resolves through itself.
     let router_at = workspace("built-router");
-    build_for(
-        &router_at,
-        ROUTER_CONFIGURATION,
-        &settings_binding(
-            "router",
-            &PRIVATE_CARDS,
-            &[("uplink", UPLINK_CARD), ("private", "trunk")],
-            &[("guests", "trunk")],
-        ),
-    );
-    // The client binds its networks itself, to the slots its cards are in.
     let client_at = workspace("built-client");
-    built(&client_at, CLIENT_CONFIGURATION, true, None);
+    // Both built at once: each in a workspace and a cache of its own.
+    std::thread::scope(|both| {
+        both.spawn(|| {
+            build_for(
+                &router_at,
+                ROUTER_CONFIGURATION,
+                &settings_binding(
+                    "router",
+                    &PRIVATE_CARDS,
+                    &[("uplink", UPLINK_CARD), ("private", "trunk")],
+                    &[("guests", "trunk")],
+                ),
+            );
+        });
+        // The client binds its networks itself, to the slots its cards are in.
+        built(&client_at, CLIENT_CONFIGURATION, true, None);
+    });
 
     let firmware = Firmware::find();
     let listening: Vec<String> = (0..2).map(|index| wire(&router_at, index, true)).collect();
