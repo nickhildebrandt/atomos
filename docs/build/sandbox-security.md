@@ -141,8 +141,10 @@ sandbox run, each of these is checked, and a difference makes the build fail
 - every file a package installed has the owner and mode its `.deb`'s tar
   header gives, or the one `dpkg-statoverride` records;
 - every owner an image's file carries is an account or group the image
-  defines;
-- no file in the image carries `user.atomos.owner`;
+  defines, Podman's store excepted, whose files are a container's ids
+  (built: the finished image's audit, `Carries::Unowned`);
+- no file in the image carries `user.atomos.owner` (built:
+  `Carries::OwnerRecord`);
 - the layer below is unchanged;
 - two builds of the same input give the same bytes.
 

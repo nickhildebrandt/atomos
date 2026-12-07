@@ -9,7 +9,7 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Six rules
+//! ## Seven rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the `ssh`
@@ -58,11 +58,20 @@
 //! boots. A module writes its unit before every package is in, and a `files:`
 //! copy may bring the program after it; here everything is in.
 //!
+//! **An owner the image does not define** (M15.6). Every file belongs to root
+//! or to an account and a group `/etc/passwd` and `/etc/group` define: an id
+//! nobody has is given to whoever is made with it later, an account a package
+//! adds in an update among them. The build sandbox keeps owners as data
+//! (decision 0050), and this is the check that what it kept is whom the image
+//! knows -- and that its record of them, `user.atomos.owner`, stayed in its
+//! own tree. The one place owners are not accounts is Podman's store, whose
+//! files are a container's own ids moved into a range of the machine's.
+//!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
 
 use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::Content;
+use atomos_modulekit::rootfs::{Content, Owner};
 
 /// What the beginning of a private key looks like, whoever wrote it.
 ///
@@ -196,6 +205,38 @@ pub enum Carries {
         why: &'static str,
     },
 
+    /// A file that belongs to an id the image gives nobody.
+    #[error(
+        "{path:?} in the finished image belongs to {what} {id}, which the image's /etc/{table} \
+         does not define: the account or group made with that id later would be given it. A \
+         file belongs to root or to an account or group the image defines -- a package's own, \
+         made by its scripts, or one `users` declares"
+    )]
+    Unowned {
+        /// The path, as the image keys it.
+        path: String,
+        /// `user` or `group`.
+        what: &'static str,
+        /// The id.
+        id: u32,
+        /// `passwd` or `group`.
+        table: &'static str,
+    },
+
+    /// The build sandbox's record of an owner, left on a file.
+    #[error(
+        "{path:?} in the finished image carries {attribute}, the build sandbox's record of the \
+         file's owner, which belongs to the sandbox's own tree and never to an image: the owner \
+         it records may not be the one the image gives the file. This is a fault in atomos, \
+         not in the configuration"
+    )]
+    OwnerRecord {
+        /// The path, as the image keys it.
+        path: String,
+        /// The attribute's name.
+        attribute: &'static str,
+    },
+
     /// An identity the build machine or its sandbox decided.
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
@@ -260,6 +301,7 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
             });
         }
     }
+    every_owner_is_defined(image)?;
     no_unit_in_a_packaged_ones_place(image)?;
     no_log_of_its_own(image)?;
     every_service_starts_what_the_image_has(image)
@@ -302,6 +344,67 @@ fn first_holding_a_private_key(image: &Rootfs) -> Option<&String> {
                 .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
         })
     })
+}
+
+/// Where Podman keeps the images a machine runs. Their files belong to a
+/// container's own ids, moved into a range of the machine's that no account
+/// is (`containers`), and the store's own records -- each layer's `uidmap` --
+/// say which: the one place an image's owners are not its accounts.
+const CONTAINER_STORE: &str = "var/lib/containers/storage/";
+
+/// The ids a table of the image's -- `etc/passwd`, `etc/group` -- defines:
+/// the third field of each line.
+fn defined(image: &Rootfs, table: &str) -> std::collections::BTreeSet<u32> {
+    // From the entries as they are: an audit is not a step, and what it reads
+    // is no step's input.
+    let text = match image.entries().get(table).map(|entry| &entry.content) {
+        Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents)),
+        _ => None,
+    };
+    text.map_or_default(|text| {
+        text.lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split(':').nth(2)?.parse().ok())
+            .collect()
+    })
+}
+
+/// The integrity rules after the build's runs (M15.6): every owner a file
+/// carries is root or an account or group the image defines, and no file
+/// carries the sandbox's record of an owner -- which the sandbox keeps in
+/// its own tree, and which on an image would be an owner never applied.
+fn every_owner_is_defined(image: &Rootfs) -> Result<(), Carries> {
+    let users = defined(image, "etc/passwd");
+    let groups = defined(image, "etc/group");
+    for (path, entry) in image.entries() {
+        if entry.xattrs.contains_key(crate::sandbox::owners::ATTRIBUTE) {
+            return Err(Carries::OwnerRecord {
+                path: format!("/{path}"),
+                attribute: crate::sandbox::owners::ATTRIBUTE,
+            });
+        }
+        if path.starts_with(CONTAINER_STORE) {
+            continue;
+        }
+        let Owner { uid, gid } = entry.owner;
+        if uid != 0 && !users.contains(&uid) {
+            return Err(Carries::Unowned {
+                path: format!("/{path}"),
+                what: "user",
+                id: uid,
+                table: "passwd",
+            });
+        }
+        if gid != 0 && !groups.contains(&gid) {
+            return Err(Carries::Unowned {
+                path: format!("/{path}"),
+                what: "group",
+                id: gid,
+                table: "group",
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Where systemd reads the units written for this machine, and where the units

@@ -9,7 +9,7 @@
 
 use atomos_engine::audit;
 use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::Entry;
+use atomos_modulekit::rootfs::{Entry, Owner};
 
 /// A tree with one file in it.
 fn holding(path: &str, contents: &str) -> Rootfs {
@@ -664,4 +664,96 @@ fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
         ]),
         None
     );
+}
+
+/// A tree whose accounts are root and `messagebus` (100, group 101), with
+/// `entry` at `path`.
+fn accounted(path: &str, entry: Entry) -> Rootfs {
+    let mut entries = std::collections::BTreeMap::new();
+    entries.insert("etc".to_owned(), Entry::directory(0o755));
+    entries.insert(
+        "etc/passwd".to_owned(),
+        Entry::file(
+            "root:x:0:0:root:/root:/bin/sh\nmessagebus:x:100:101::/nonexistent:/usr/sbin/nologin\n",
+            0o644,
+        ),
+    );
+    entries.insert(
+        "etc/group".to_owned(),
+        Entry::file("root:x:0:\nmessagebus:x:101:\n", 0o644),
+    );
+    let mut above = String::new();
+    for part in path
+        .split('/')
+        .collect::<Vec<_>>()
+        .split_last()
+        .map_or(&[][..], |(_, a)| a)
+    {
+        if !above.is_empty() {
+            above.push('/');
+        }
+        above.push_str(part);
+        entries
+            .entry(above.clone())
+            .or_insert_with(|| Entry::directory(0o755));
+    }
+    entries.insert(path.to_owned(), entry);
+    Rootfs::seeded(entries).expect("a tree the image can hold")
+}
+
+#[test]
+fn every_owner_is_root_or_an_account_and_a_group_the_image_defines() {
+    // M15.6: an owner the image does not define is given to whichever
+    // account is made with that id later.
+    let file = || Entry::file("x", 0o644);
+    for owner in [Owner::ROOT, Owner::user(100, 101), Owner::user(0, 101)] {
+        let image = accounted("usr/lib/dbus", file().owned_by(owner));
+        let audited = audit::fit_to_ship(&image);
+        assert!(audited.is_ok(), "{owner:?}: {audited:?}");
+    }
+    for (owner, what, id) in [
+        (Owner::user(1000, 101), "user", 1000),
+        (Owner::user(100, 4242), "group", 4242),
+        // The group's id taken for a user's: each table is its own.
+        (Owner::user(101, 101), "user", 101),
+    ] {
+        let image = accounted("usr/lib/dbus", file().owned_by(owner));
+        let Err(carries) = audit::fit_to_ship(&image) else {
+            panic!("{owner:?} is nobody here");
+        };
+        assert!(
+            matches!(&carries, audit::Carries::Unowned { path, what: said, id: number, .. }
+                if path == "/usr/lib/dbus" && *said == what && *number == id),
+            "{carries:?}"
+        );
+        assert!(carries.to_string().contains("/etc/"), "{carries}");
+    }
+    // A container's files in Podman's store are its own ids, moved into a
+    // range no account is.
+    let stored = accounted(
+        "var/lib/containers/storage/overlay/a/diff/etc/shadow",
+        file().owned_by(Owner::user(1_048_576, 1_048_618)),
+    );
+    assert!(audit::fit_to_ship(&stored).is_ok());
+}
+
+#[test]
+fn no_file_carries_the_sandbox_s_record_of_its_owner() {
+    let image = accounted(
+        "usr/bin/labelled",
+        Entry::file("x", 0o755).with_xattr("user.atomos.owner", b"42:42".to_vec()),
+    );
+    let Err(carries) = audit::fit_to_ship(&image) else {
+        panic!("the record was shipped");
+    };
+    assert!(
+        matches!(&carries, audit::Carries::OwnerRecord { path, .. } if path == "/usr/bin/labelled"),
+        "{carries:?}"
+    );
+    // Not even in the container store.
+    let stored = accounted(
+        "var/lib/containers/storage/x",
+        Entry::file("x", 0o644).with_xattr("user.atomos.owner", b"0:0".to_vec()),
+    );
+    assert!(audit::fit_to_ship(&stored).is_err());
 }
