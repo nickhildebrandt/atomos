@@ -34,6 +34,7 @@ use common::Bus;
 const EXTERNAL: &str = "0f4e3c2a-1b2c-8d3e-9f40-112233445566";
 const OFFICE: &str = "0f4e3c2a-1b2c-8d3e-9f40-aabbccddeeff";
 const BROKEN: &str = "0f4e3c2a-1b2c-8d3e-9f40-000000000000";
+const GONE: &str = "0f4e3c2a-1b2c-8d3e-9f40-0000000000ff";
 
 /// Where the keyring is asked, and what.
 const AGENT: &str = "/org/freedesktop/NetworkManager/SecretAgent";
@@ -115,12 +116,14 @@ fn vault() -> Arc<Vault> {
     Arc::new(vault)
 }
 
-/// The table beside the profiles of a machine with those three.
+/// The table beside the profiles of a machine with those three -- and one
+/// whose entry the vault does not hold.
 fn table() -> Table {
     secrets::read(&format!(
         "{EXTERNAL}\texternal\tpppoe\tpassword\tisp\n\
          {OFFICE}\toffice\t802-11-wireless-security\tpsk\toffice-wlan\n\
-         {BROKEN}\tbroken\tpppoe\tpassword\tbinary\n"
+         {BROKEN}\tbroken\tpppoe\tpassword\tbinary\n\
+         {GONE}\tgone\tpppoe\tpassword\tno-such-entry\n"
     ))
     .expect("a table")
 }
@@ -214,23 +217,47 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
         no_secrets
     );
     assert_eq!(
+        ask(&nm, &agent_name, GONE, "pppoe").expect_err("no entry in the vault"),
+        no_secrets
+    );
+    assert_eq!(
         ask(&nm, &agent_name, BROKEN, "pppoe").expect_err("not text"),
         "org.freedesktop.NetworkManager.SecretAgent.Failed"
     );
+    // A connection with no uuid names no profile: nothing; a question that
+    // is not the interface's is refused.
+    let no_uuid: Settings<'_> = HashMap::from([(
+        "connection",
+        HashMap::from([(
+            "id",
+            Variant(Box::new("a profile".to_owned()) as Box<dyn RefArg>),
+        )]),
+    )]);
+    let path = dbus::Path::new("/org/freedesktop/NetworkManager/Settings/1").expect("a path");
+    let proxy = nm.with_proxy(agent_name.as_str(), AGENT, PATIENCE);
+    let unnamed: Result<(Secrets,), dbus::Error> = proxy.method_call(
+        AGENT_INTERFACE,
+        "GetSecrets",
+        (no_uuid, &path, "pppoe", Vec::<String>::new(), 1_u32),
+    );
+    assert_eq!(unnamed.expect_err("no uuid").name(), Some(no_secrets));
+    let failed = "org.freedesktop.NetworkManager.SecretAgent.Failed";
+    let malformed: Result<(Secrets,), dbus::Error> =
+        proxy.method_call(AGENT_INTERFACE, "GetSecrets", ("pppoe",));
+    assert_eq!(
+        malformed.expect_err("not its arguments").name(),
+        Some(failed)
+    );
+    let unknown: Result<(), dbus::Error> = proxy.method_call(AGENT_INTERFACE, "Forget", ());
+    assert_eq!(unknown.expect_err("no such method").name(), Some(failed));
 
     // Saving and deleting are refused; cancelling has nothing to cancel.
-    let path = dbus::Path::new("/org/freedesktop/NetworkManager/Settings/1").expect("a path");
     let empty: Settings<'_> = HashMap::new();
-    let proxy = nm.with_proxy(agent_name.as_str(), AGENT, PATIENCE);
     for method in ["SaveSecrets", "DeleteSecrets"] {
         let refused: Result<(), dbus::Error> =
             proxy.method_call(AGENT_INTERFACE, method, (&empty, &path));
         let error = refused.expect_err(method);
-        assert_eq!(
-            error.name(),
-            Some("org.freedesktop.NetworkManager.SecretAgent.Failed"),
-            "{method}: {error}"
-        );
+        assert_eq!(error.name(), Some(failed), "{method}: {error}");
     }
     let cancelled: Result<(), dbus::Error> =
         proxy.method_call(AGENT_INTERFACE, "CancelGetSecrets", (&path, "pppoe"));

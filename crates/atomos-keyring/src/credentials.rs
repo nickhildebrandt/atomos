@@ -124,13 +124,12 @@ impl Table {
         self.keeps.contains(&(unit.to_owned(), entry.to_owned()))
     }
 
-    /// Whether the table gives or keeps nothing.
+    /// Whether the table gives or keeps nothing. Every certificate it
+    /// issues and every client intermediate is given to a unit, so a table
+    /// that gives nothing issues nothing either.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.gives.is_empty()
-            && self.keeps.is_empty()
-            && self.issues.is_empty()
-            && self.clients.is_empty()
+        self.gives.is_empty() && self.keeps.is_empty()
     }
 
     /// The apps whose client intermediate to issue, each once: what the
@@ -341,6 +340,21 @@ mod tests {
             table.entries_given().collect::<Vec<_>>(),
             ["ssh_host_ed25519_key"]
         );
+    }
+
+    #[test]
+    fn a_table_is_empty_only_where_it_gives_and_keeps_nothing() {
+        let mut table = Table::default();
+        assert!(table.is_empty());
+        table
+            .read("comments", "# Written by atomos: nothing.\n\n")
+            .expect("a table");
+        assert!(table.is_empty());
+        table
+            .read("wifi", "keep\tNetworkManager.service\twifi_home\n")
+            .expect("a table");
+        assert!(!table.is_empty());
+        assert_eq!(table.entries_given().count(), 0);
     }
 
     #[test]

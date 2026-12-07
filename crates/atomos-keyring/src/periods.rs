@@ -88,4 +88,48 @@ mod tests {
         assert!(super::SHORT_WORD.ends_with(&format!("{}=short", super::VARIABLE)));
         assert_eq!(Periods::SHIPPED.lasts, 365 * 24 * 60 * 60);
     }
+
+    /// Where the test, run again as its own process, says which periods it
+    /// expects of its environment.
+    const EXPECTED: &str = "ATOMOS_TEST_PERIODS_EXPECTED";
+
+    /// The keyring reads its own process's environment, which a test does
+    /// not change in place (`set_var` is unsafe): the test runs itself again
+    /// with the environment each case gives, and the run checks it.
+    #[test]
+    fn the_running_keyring_reads_its_own_environment() {
+        if let Some(expected) = std::env::var_os(EXPECTED) {
+            let expected = if expected == "short" {
+                Periods::SHORT
+            } else {
+                Periods::SHIPPED
+            };
+            assert_eq!(Periods::running(), expected);
+            return;
+        }
+        let name = "periods::tests::the_running_keyring_reads_its_own_environment";
+        for (said, expected) in [
+            (Some("short"), "short"),
+            (Some("long"), "shipped"),
+            (None, "shipped"),
+        ] {
+            let mut again = std::process::Command::new(std::env::current_exe().expect("a test"));
+            again
+                .args(["--exact", name, "--test-threads=1"])
+                .env(EXPECTED, expected)
+                .env_remove(super::VARIABLE);
+            if let Some(said) = said {
+                again.env(super::VARIABLE, said);
+            }
+            let ran = again.output().expect("the test again");
+            let stdout = String::from_utf8_lossy(&ran.stdout);
+            // Passed, and as the one test it names: a filter that matched
+            // nothing would pass too.
+            assert!(
+                ran.status.success() && stdout.contains("1 passed"),
+                "{said:?}: {stdout}{}",
+                String::from_utf8_lossy(&ran.stderr)
+            );
+        }
+    }
 }

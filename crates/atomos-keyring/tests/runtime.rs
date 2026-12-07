@@ -146,6 +146,147 @@ fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
 }
 
 #[test]
+fn what_is_not_kept_is_not_held_and_says_where() {
+    let at = directory("not-kept");
+    let file = at.join(kept::FILE);
+    let vault = a_vault();
+    let secret = SecretBox::new(Box::new(b"a secret".to_vec()));
+    let open = |place: Place, marks: Option<std::path::PathBuf>| {
+        Kept::open(place, vault.runtime_key().expect("a key"), &vault, marks)
+    };
+
+    // A name no entry can have, in memory and in a file: refused, naming
+    // where it would have been kept.
+    let mut in_memory = open(Place::Memory, None).expect("in memory");
+    assert_eq!(in_memory.place(), &Place::Memory);
+    let refused = in_memory.keep("no/name", &secret).expect_err("no name");
+    assert!(
+        matches!(&refused, kept::Failure::Vault { path, .. } if path.as_os_str() == "memory"),
+        "{refused}"
+    );
+    let mut in_file = open(Place::File(file.clone()), None).expect("made");
+    assert_eq!(in_file.place(), &Place::File(file.clone()));
+    let refused = in_file.keep("no/name", &secret).expect_err("no name");
+    assert!(
+        matches!(&refused, kept::Failure::Vault { path, .. } if *path == file),
+        "{refused}"
+    );
+    assert!(in_file.is_empty() && in_memory.is_empty());
+    // What it shows of itself is where it is, never what it holds.
+    in_memory.keep("token", &secret).expect("kept");
+    let shown = format!("{in_memory:?}");
+    assert!(shown.starts_with("Kept { place: Memory"), "{shown}");
+    assert!(!shown.contains("a secret"), "{shown}");
+
+    // Its file gone from under it: not written, so not held in memory either.
+    std::fs::remove_dir_all(&at).expect("gone");
+    let refused = in_file.keep("token", &secret).expect_err("not written");
+    assert!(
+        matches!(&refused, kept::Failure::File { path, .. } if *path == file),
+        "{refused}"
+    );
+    assert!(!in_file.holds("token"));
+
+    // A file it cannot read, and marks it cannot make: refused, not made
+    // afresh over it.
+    std::fs::create_dir_all(&file).expect("a directory where the file is");
+    let refused = open(Place::File(file.clone()), None).expect_err("unreadable");
+    assert!(
+        matches!(&refused, kept::Failure::File { path, .. } if *path == file),
+        "{refused}"
+    );
+    let marks = at.join("marks");
+    std::fs::write(&marks, b"").expect("a file where the marks are");
+    let mut marked = open(Place::Memory, Some(marks.clone())).expect("in memory");
+    let refused = marked.keep("token", &secret).expect_err("no marks");
+    assert!(
+        matches!(&refused, kept::Failure::File { path, .. } if *path == marks.join("token")),
+        "{refused}"
+    );
+    let _ = std::fs::remove_dir_all(at);
+}
+
+#[test]
+fn what_cannot_be_kept_is_refused_and_says_why() {
+    use std::io::{Read as _, Write as _};
+
+    let at = directory("keep-refused");
+    let pool = at.join("pool");
+    std::fs::create_dir_all(&pool).expect("a pool");
+    let vault = Arc::new(a_vault());
+    let kept = Arc::new(Mutex::new(
+        Kept::open(
+            Place::File(pool.join(kept::FILE)),
+            vault.runtime_key().expect("a key"),
+            &vault,
+            None,
+        )
+        .expect("a runtime vault"),
+    ));
+    let serving = |name: &str, unit_of: fn(u32) -> Option<String>| {
+        let socket = at.join(name);
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let keeper = Keeper {
+            table: table(),
+            vault: Arc::clone(&vault),
+            kept: Arc::clone(&kept),
+            unit_of,
+        };
+        std::thread::spawn(move || keep::serve(&listener, &keeper));
+        socket
+    };
+    // What the keyring answers a request as written, not as `hand_over`
+    // writes one.
+    let answered = |socket: &Path, request: &[u8]| {
+        let mut stream = UnixStream::connect(socket).expect("connected");
+        stream
+            .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .expect("a timeout");
+        stream.write_all(request).expect("written");
+        stream
+            .shutdown(std::net::Shutdown::Write)
+            .expect("all written");
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).expect("an answer");
+        answer
+    };
+
+    // No line with a name, or one that is no text: refused.
+    let keeping = serving("keep", the_keeper);
+    let answer = answered(&keeping, b"ssh_host_ed25519_key");
+    assert!(
+        answer.starts_with("refused: ") && answer.contains("handed over no name"),
+        "{answer}"
+    );
+    let answer = answered(&keeping, b"\xff\xfe\nthe host key");
+    assert!(answer.contains("a name that is no text"), "{answer}");
+    // From a process in no unit: refused before anything it hands over is
+    // read -- so asked with nothing, which leaves nothing unread to reset
+    // the connection before the answer.
+    let nowhere = serving("nowhere", |_| None);
+    let answer = answered(&nowhere, b"");
+    assert!(
+        answer.contains("is in no unit the kernel names"),
+        "{answer}"
+    );
+
+    // The pool gone from under its file: not kept, and not held in memory
+    // as though it were.
+    std::fs::remove_dir_all(&pool).expect("gone");
+    let refused = keep::hand_over(&keeping, "ssh_host_ed25519_key", b"the host key")
+        .expect("the keyring answered")
+        .expect_err("refused");
+    assert!(refused.contains("the runtime vault at"), "{refused}");
+    assert!(
+        !kept
+            .lock()
+            .expect("not poisoned")
+            .holds("ssh_host_ed25519_key")
+    );
+    let _ = std::fs::remove_dir_all(at);
+}
+
+#[test]
 fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
     let at = directory("both-halves");
     let file = at.join(kept::FILE);
@@ -191,8 +332,18 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     let giving = |user: u32, unit_of: fn(u32) -> Option<String>| {
         let _ = std::fs::remove_file(&socket);
         let listener = UnixListener::bind(&socket).expect("bound");
+        // Besides what the others are given: an entry in neither half of
+        // the vault, and a server's certificate, which nothing issued here.
+        let mut table = table();
+        table
+            .read(
+                "give",
+                "give\tssh.service\tgone\tno_such_entry\n\
+                 issue\tssh.service\tnts.pem\tnts.key\tgw.office.example.com\n",
+            )
+            .expect("a table");
         let giver = Giver {
-            table: table(),
+            table,
             vault: Arc::clone(&vault),
             kept: Arc::clone(&kept),
             issued: Arc::new(RwLock::new(Issued::default())),
@@ -215,6 +366,12 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     );
     // Another credential, which the table does not give: nothing.
     assert_eq!(asked_as_systemd(&socket, "ssh.service", "other"), b"");
+    // One it gives from an entry in neither half of the vault, and a
+    // server's certificate the keyring did not issue: nothing either, never
+    // something in their place.
+    assert_eq!(asked_as_systemd(&socket, "ssh.service", "gone"), b"");
+    assert_eq!(asked_as_systemd(&socket, "ssh.service", "nts.pem"), b"");
+    assert_eq!(asked_as_systemd(&socket, "ssh.service", "nts.key"), b"");
 
     // A unit the table gives nothing, asking from within itself: nothing --
     // and naming its end for ssh.service, nothing either: the name is the
@@ -470,6 +627,23 @@ fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
         .expect_err("no root to issue from");
     assert!(why.contains("`atomos vault ca`"), "{why}");
     assert!(issue::issues(SERVERS_KEY) && !issue::issues("api_token"));
+    // A root, and a clock before 1970: no time to issue from, said so.
+    let mut rooted = a_vault();
+    let root = atomos_vault::authority::Root::made(
+        "gw",
+        "office.example.com",
+        std::time::SystemTime::now(),
+    )
+    .expect("a root");
+    rooted
+        .put(
+            atomos_vault::authority::ENTRY,
+            &root.entry().expect("written"),
+        )
+        .expect("put");
+    let before = std::time::SystemTime::UNIX_EPOCH - std::time::Duration::from_secs(1);
+    let why = issue::issued(&asking, &rooted, before).expect_err("no time to issue at");
+    assert!(why.contains("before 1970"), "{why}");
 }
 
 #[test]

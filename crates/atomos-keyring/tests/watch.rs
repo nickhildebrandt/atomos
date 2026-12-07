@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime};
 
 use atomos_keyring::credentials::Table;
 use atomos_keyring::issue::{self, Issued};
+use atomos_keyring::periods::Periods;
 use atomos_keyring::watch::Watch;
 use atomos_vault::authority::{ENTRY, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
 use atomos_vault::{Cost, Vault};
@@ -258,4 +259,72 @@ fn a_machine_given_nothing_of_the_ca_s_is_not_watched() {
     ));
     let mut watch = Watch::new(table, vault, issued, None);
     assert_eq!(watch.look(after(made, 3_700)), Vec::<String>::new());
+}
+
+#[test]
+fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
+    let bus = Bus::start("watch-short");
+    let made = SystemTime::now();
+    let (vault, _) = vault(made);
+    let lasting = |vault: &Vault| {
+        Arc::new(RwLock::new(
+            issue::issued_lasting(&table(), vault, made, Periods::SHORT.lasts).expect("issued"),
+        ))
+    };
+    let minutes = |minutes: u64| made + Duration::from_secs(minutes * 60);
+    let again = "<5>atomos-keyring: issued the internal CA's servers' intermediate again";
+
+    // An intermediate that ends an hour after it is issued: kept by the long
+    // run's periods, nothing ten minutes in -- by an image's, which issue
+    // again a month before the end, it is due at once.
+    let issued = lasting(&vault);
+    let first = issued.read().expect("read").ends().expect("ends");
+    let mut watch = Watch::new(
+        table(),
+        Arc::clone(&vault),
+        Arc::clone(&issued),
+        Some(bus.address.clone()),
+    )
+    .keeping(Periods::SHORT);
+    assert_eq!(watch.look(minutes(10)), Vec::<String>::new());
+    let mut shipped = Watch::new(
+        table(),
+        Arc::clone(&vault),
+        lasting(&vault),
+        Some(bus.address.clone()),
+    );
+    let said = shipped.look(minutes(10));
+    assert!(said[0].starts_with(again), "{said:?}");
+
+    // Five minutes before it ends, the long run's issue again too.
+    let said = watch.look(minutes(56));
+    assert!(said[0].starts_with(again), "{said:?}");
+    let second = issued.read().expect("read").ends().expect("ends");
+    assert!(second.intermediate > first.intermediate);
+}
+
+#[test]
+fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
+    let made = SystemTime::now();
+    let (vault, _) = vault(made);
+    let issued = Arc::new(RwLock::new(
+        issue::issued(&table(), &vault, made).expect("issued"),
+    ));
+    let (first, first_key) = given(&issued);
+    // The vault the watch issues from holds no root.
+    let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
+    let rootless = Arc::new(Vault::create(&passphrase, Cost::FLOOR).expect("a vault"));
+    let mut watch = Watch::new(table(), rootless, Arc::clone(&issued), None);
+    let said = watch.look(after(made, 336));
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].starts_with("<2>atomos-keyring: the internal CA's servers' intermediate ends on ")
+            && said[0].contains("another could not be issued")
+            && said[0].contains("`atomos vault ca`"),
+        "{said:?}"
+    );
+    // The one there is is given on, unchanged.
+    let (still, still_key) = given(&issued);
+    assert_eq!(still.to_der().expect("der"), first.to_der().expect("der"));
+    assert_eq!(still_key, first_key);
 }

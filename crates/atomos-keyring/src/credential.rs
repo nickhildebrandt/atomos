@@ -111,4 +111,18 @@ mod tests {
         ));
         let _ = fs::remove_dir_all(&directory);
     }
+
+    #[test]
+    fn a_credential_there_but_not_readable_is_unreadable_and_not_missing() {
+        // A directory where the file is: there, so not to be passed again,
+        // and no passphrase to read.
+        let directory = holding("directory", None);
+        fs::create_dir(directory.join(NAME)).expect("a directory in its place");
+        let error = passphrase(Some(&directory)).expect_err("a directory");
+        assert!(
+            matches!(&error, Missing::Unreadable(error) if error.kind() == io::ErrorKind::IsADirectory),
+            "{error}"
+        );
+        let _ = fs::remove_dir_all(&directory);
+    }
 }
