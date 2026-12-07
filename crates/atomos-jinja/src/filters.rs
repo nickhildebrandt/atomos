@@ -2230,17 +2230,12 @@ mod builtins {
         })
     }
 
-    /// Whether `x` is less than `n` exactly, as Python compares a float with
-    /// an integer -- not with the float nearest `n`, which can be larger.
+    /// Whether `x` -- no less than a unit's base here, or not a number -- is
+    /// less than `n` exactly, as Python compares a float with an integer: not
+    /// with the float nearest `n`, which can be larger.
     fn below(x: f64, n: u128) -> bool {
-        if x.is_nan() {
-            return false;
-        }
-        if x < 0.0 {
-            return true;
-        }
         // Below 2^128 the float is less than an integer just where its whole
-        // part is; past that, it is less than none.
+        // part is; past that, or not a number, it is less than none.
         numeric::truncate_unsigned(x).is_some_and(|whole| whole < n)
     }
 
@@ -2474,6 +2469,14 @@ mod builtins {
                 ));
             }
         };
+        // Python repeats the space an index-sized number of times, and
+        // refuses a number no index holds -- a negative one too.
+        if i64::try_from(spaces).is_err() {
+            return Err(Error::new(
+                ErrorKind::InvalidOperation,
+                "an indentation is past what an index holds",
+            ));
+        }
         let spaces = usize::try_from(spaces.max(0)).unwrap_or(usize::MAX);
         if spaces > MAX_TEXT {
             return Err(too_long());

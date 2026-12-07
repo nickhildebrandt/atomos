@@ -1038,3 +1038,19 @@
 {"t": "{{a1a}}", "err": "undefined value (in case:1)"}
 {"t": "{%arawa%}a{%aendrawa%}", "err": "syntax error: unknown statement arawa (in case:1)"}
 {"t": "{{ 'a\\u0061b'|title }}", "out": "Aab"}
+{"t": "{{ ('<a> <b>'|safe)|split|map('escape')|join(',') }}", "out": "<a>,<b>", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ '<a> <b>'|split|map('escape')|join(',') }}", "out": "&lt;a&gt;,&lt;b&gt;", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ [1, 2]|select('nosuchtest')|list }}", "err": "unknown test (in case:1)"}
+{"t": "{{ ('aaa bbb ccc'|safe)|truncate(5, true, '<x>'|safe, 0) }}", "out": "aa<x>"}
+{"t": "{{ 'abcdef'|wordwrap(2, nosuch) }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 'abc'|wordwrap(5, nosuch) }}", "out": "abc"}
+{"t": "{{ 'abc-def'|wordwrap(2, true, '|', nosuch) }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 'a<!-->b'|striptags }}", "out": "ab"}
+{"t": "{{ '<!<!--x-->-->b'|striptags }}", "out": "b"}
+{"t": "{{ '<!-<!--x-->->b'|striptags }}", "out": "b"}
+{"t": "{{ 'k<!-<!--x-->->b'|striptags }}", "out": "kb"}
+{"t": "{{ 'k\u00e9<!--x-->b'|striptags }}", "out": "k\u00e9b"}
+{"t": "{{ [1]|tojson(indent=-18446744073709551616) }}", "err": "invalid operation: an indentation is past what an index holds (in case:1)"}
+{"t": "{{ [1]|tojson(indent=18446744073709551616) }}", "err": "invalid operation: an indentation is past what an index holds (in case:1)"}
+{"t": "{{ [1]|tojson(indent=170141183460469231731687303715884105728) }}", "err": "invalid operation: an indentation is past what an index holds (in case:1)"}
+{"t": "{{ [1]|tojson(indent=9223372036854775808) }}", "err": "invalid operation: an indentation is past what an index holds (in case:1)"}

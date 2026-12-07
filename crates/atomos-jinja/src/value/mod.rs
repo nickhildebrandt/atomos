@@ -1336,16 +1336,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_string_char() {
-        let val = Value::from('a');
-        assert_eq!(char::try_from(val).unwrap(), 'a');
-        let val = Value::from("a");
-        assert_eq!(char::try_from(val).unwrap(), 'a');
-        let val = Value::from("wat");
-        assert!(char::try_from(val).is_err());
-    }
-
-    #[test]
     fn test_sizes() {
         assert_eq!(std::mem::size_of::<Value>(), 24);
     }

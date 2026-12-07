@@ -332,6 +332,24 @@ fn a_source_past_sixteen_mebibytes_is_refused() {
 }
 
 #[test]
+fn text_a_filter_makes_past_sixteen_mebibytes_is_refused() {
+    // Each just past the bound once it is made, from text within it: three
+    // bytes a quoted space, four a `<` escaped, the text as it is with
+    // nothing to take out, and an indentation of that many spaces.
+    let past = (16 << 20) + 1;
+    for (template, text) in [
+        ("{{ text|urlencode }}", " ".repeat(past / 3 + 1)),
+        ("{{ text|forceescape }}", "<".repeat(past / 4 + 1)),
+        ("{{ text|striptags }}", "x".repeat(past)),
+        ("{{ 1|tojson(indent=16777217) }}", String::new()),
+    ] {
+        let error = refused(template, context(&[("text", Value::from(text))]));
+        assert_eq!(error.kind(), ErrorKind::InvalidOperation, "{template}");
+        assert!(error.to_string().contains("16 MiB"), "{template}: {error}");
+    }
+}
+
+#[test]
 fn a_template_shows_its_name() {
     let environment = Environment::new();
     let template = environment

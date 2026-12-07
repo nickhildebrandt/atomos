@@ -198,18 +198,6 @@ macro_rules! tuple_impls {
     };
 }
 
-impl<'a> FunctionArgs<'a> for () {
-    type Output = ();
-
-    fn from_values(_state: Option<&'a State>, values: &'a [Value]) -> Result<Self::Output, Error> {
-        if values.is_empty() {
-            Ok(())
-        } else {
-            Err(Error::from(ErrorKind::TooManyArguments))
-        }
-    }
-}
-
 tuple_impls! { *A }
 tuple_impls! { A *B }
 tuple_impls! { A B *C }
@@ -380,20 +368,6 @@ primitive_int_try_from!(i128);
 
 primitive_try_from!(bool, {
     ValueRepr::Bool(val) => val,
-});
-primitive_try_from!(char, {
-    ValueRepr::String(ref val, _) => {
-        let mut char_iter = val.chars();
-        ok!(char_iter.next().filter(|_| char_iter.next().is_none()).ok_or_else(|| {
-            unsupported_conversion(ValueKind::String, "non single character string")
-        }))
-    },
-    ValueRepr::SmallStr(ref val) => {
-        let mut char_iter = val.as_str().chars();
-        ok!(char_iter.next().filter(|_| char_iter.next().is_none()).ok_or_else(|| {
-            unsupported_conversion(ValueKind::String, "non single character string")
-        }))
-    },
 });
 primitive_try_from!(f64, {
     ValueRepr::U64(val) => numeric::float(val),
@@ -972,6 +946,55 @@ mod tests {
             result.unwrap_err().to_string(),
             "invalid operation: cannot convert kwargs to string"
         );
+    }
+
+    #[test]
+    fn an_argument_not_given_is_missing_whatever_its_type() {
+        fn missing<'a, T: ArgType<'a>>() -> Option<ErrorKind> {
+            T::from_value(None).err().map(|error| error.kind())
+        }
+        let missing_argument = Some(ErrorKind::MissingArgument);
+        assert_eq!(missing::<&str>(), missing_argument);
+        assert_eq!(missing::<Arc<str>>(), missing_argument);
+        assert_eq!(missing::<StringInput<'_>>(), missing_argument);
+        assert_eq!(missing::<&[Value]>(), missing_argument);
+        assert_eq!(missing::<Value>(), missing_argument);
+        assert_eq!(missing::<String>(), missing_argument);
+        // Keyword arguments not given are none; a value that is not them is
+        // none given either.
+        let none = Kwargs::from_value(None).expect("none");
+        assert!(none.values.is_empty());
+        let refused = Kwargs::from_value(Some(&Value::from(1))).expect_err("no keywords");
+        assert_eq!(refused.kind(), ErrorKind::MissingArgument);
+        // Peeked at and not there: missing, by its name.
+        let peeked = none.peek::<Value>("indent").expect_err("not there");
+        assert_eq!(peeked.kind(), ErrorKind::MissingArgument);
+        assert_eq!(peeked.detail(), Some("missing keyword argument 'indent'"));
+    }
+
+    #[test]
+    fn a_value_of_another_kind_is_refused_as_an_argument() {
+        let number = Value::from(1);
+        let refused = <&str>::from_value(Some(&number)).expect_err("not a string");
+        assert_eq!(refused.kind(), ErrorKind::InvalidOperation);
+        assert_eq!(refused.detail(), Some("value is not a string"));
+        let text = Value::from("yes");
+        assert_eq!(
+            bool::try_from(text.clone()).expect_err("not a bool").kind(),
+            ErrorKind::InvalidOperation
+        );
+        assert_eq!(
+            f64::try_from(text).expect_err("not a number").kind(),
+            ErrorKind::InvalidOperation
+        );
+        // The rest taken one at a time: one value is a rest of one, none an
+        // empty one, and one of another kind refused.
+        assert_eq!(
+            *Rest::<i64>::from_value(Some(&Value::from(3))).expect("one"),
+            [3]
+        );
+        assert!(Rest::<i64>::from_value(None).expect("none").is_empty());
+        assert!(Rest::<i64>::from_value(Some(&Value::from("x"))).is_err());
     }
 
     #[test]
