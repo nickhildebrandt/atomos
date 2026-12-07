@@ -147,6 +147,18 @@ mod tests {
     use proptest::collection::vec;
     use proptest::num::{u8 as byte, u16 as word};
 
+    #[test]
+    fn another_version_and_an_option_cut_short_read_as_nothing_more() {
+        // A PPPoE header of another version or type is not read.
+        assert_eq!(header(&[0x21, 0x09, 0, 0, 0, 0]), None);
+        assert_eq!(header(&[0x11, 0x09, 0, 1, 0, 0]), Some((0x09, 1, &[][..])));
+        // An option shorter than its own kind and length, or longer than
+        // what is left, ends what is read.
+        let first: (u8, &[u8]) = (1, &[0xAA, 0xBB]);
+        assert_eq!(options(&[1, 4, 0xAA, 0xBB, 3, 1]), [first]);
+        assert_eq!(options(&[1, 4, 0xAA, 0xBB, 3, 9, 0]), [first]);
+    }
+
     proptest::proptest! {
         /// Whatever arrives on either wire -- anybody on the segment can send
         /// it -- each reader ends in what it read or in nothing.

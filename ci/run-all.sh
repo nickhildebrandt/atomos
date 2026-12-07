@@ -2638,6 +2638,37 @@ CORE_PATHS=(
     "crates/atomos-oci/src/client.rs"
 )
 
+# The property tests, by name, one a line: what the core is measured
+# without. libtest skips by substring, so a name that another test's name
+# holds would skip that one too; such a pair is said instead, on a line of
+# its own that starts with CLASH.
+property_tests() {
+    python3 - "$REPO_ROOT" <<'PYEOF'
+import pathlib
+import re
+import sys
+
+names, functions = set(), set()
+for path in sorted(pathlib.Path(sys.argv[1]).glob("crates/**/*.rs")):
+    text = path.read_text(encoding="utf-8")
+    functions.update(re.findall(r"\bfn\s+([a-z_0-9]+)", text))
+    for start in re.finditer(r"proptest!\s*\{", text):
+        depth, end = 0, start.end() - 1
+        for end in range(start.end() - 1, len(text)):
+            depth += {"{": 1, "}": -1}.get(text[end], 0)
+            if depth == 0:
+                break
+        names.update(re.findall(r"\bfn\s+([a-z_0-9]+)\s*\(", text[start.end() - 1 : end]))
+clashes = sorted(
+    f"{other} holds {name}" for name in names for other in functions if name in other and other != name
+)
+if clashes:
+    print("CLASH " + "; ".join(clashes))
+else:
+    print("\n".join(sorted(names)))
+PYEOF
+}
+
 stage_coverage() {
     if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
         # A missing tool is a stage that did not run, not a stage that failed.
@@ -2669,9 +2700,25 @@ stage_coverage() {
     # instantiation the tests happen not to reach drags the figure below 100
     # while every source line has in fact run. §7 is about source lines being
     # exercised, and the export is the view that says so.
+    #
+    # And measured without the property tests: a line only one of them
+    # reaches is covered in one run and not in the next, and a gate that
+    # passes by chance is no gate. The core is run to the line by fixed
+    # tests; the property tests run in the mechanism stage, and above.
+    local -a without_properties=()
+    local name
+    while IFS= read -r name; do
+        case "$name" in
+            CLASH*)
+                fail "a property test's name is part of another test's: ${name#CLASH }"
+                action "rename the property test: the core is measured skipping it, by its name"
+                return ;;
+            ?*) without_properties+=(--skip "$name") ;;
+        esac
+    done < <(property_tests)
     local lcov
     lcov="$(mktemp)"
-    if ! cargo llvm-cov --workspace --lcov --output-path "$lcov" >/dev/null 2>&1; then
+    if ! cargo llvm-cov --workspace --lcov --output-path "$lcov" -- "${without_properties[@]}" >/dev/null 2>&1; then
         fail "coverage run failed"
         rm -f "$lcov"
         return

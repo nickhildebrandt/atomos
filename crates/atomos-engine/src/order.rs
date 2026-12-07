@@ -465,17 +465,19 @@ mod tests {
     #[test]
     fn a_circle_is_a_contradiction_naming_its_steps_and_why_and_nothing_else() {
         // b reads what a writes, and a's module says it comes after b's; c
-        // only waits for the circle, and is not on it.
+        // only waits for the circle, and is not on it; d waits for nothing,
+        // and is placed before the circle is looked for.
         let (x, y, z) = (
             these(&[Place::path("etc/x")]),
             these(&[Place::path("etc/y")]),
             these(&[Place::path("etc/z")]),
         );
-        let nothing = Places::nothing();
+        let (nothing, w) = (Places::nothing(), these(&[Place::path("etc/w")]));
         let nodes = [
             node("a", 0, &nothing, &y),
             node("b", 0, &y, &x),
             node("c", 0, &y, &z),
+            node("d", 0, &nothing, &w),
         ];
         let after = |module: &str| -> BTreeSet<&'static str> {
             match module {

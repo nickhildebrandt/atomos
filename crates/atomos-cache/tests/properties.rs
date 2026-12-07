@@ -54,7 +54,7 @@ proptest! {
     /// A key that is not at least four hexadecimal characters is refused,
     /// read or written, and nothing is made for it.
     #[test]
-    fn a_key_that_is_not_a_name_is_refused(key in "\\PC{0,12}") {
+    fn any_key_that_is_not_a_name_is_refused(key in "\\PC{0,12}") {
         prop_assume!(!(key.len() >= 4 && key.chars().all(|c| c.is_ascii_hexdigit())));
         let root = place();
         let store = Store::open(&root).expect("a store");

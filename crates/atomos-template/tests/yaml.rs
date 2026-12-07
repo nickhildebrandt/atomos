@@ -103,6 +103,18 @@ fn inside_quotes_a_value_is_part_of_the_text_around_it() {
 }
 
 #[test]
+fn inside_double_quotes_tabs_returns_and_spaces_at_the_edge_are_kept() {
+    // Escaped, so that YAML reads them back rather than folding them away.
+    let context = Context::new()
+        .with("edge", " \tpadded\t ")
+        .with("controls", "a\tb\rc");
+    let text = rendered("a: \"{{ edge }}\"\nb: \"{{ controls }}\"\n", &context);
+    let read: BTreeMap<String, String> = read(&text);
+    assert_eq!(read["a"], " \tpadded\t ");
+    assert_eq!(read["b"], "a\tb\rc");
+}
+
+#[test]
 fn a_loop_writes_lines_and_each_value_is_placed_by_its_own() {
     let admins = Value::List(vec![
         Value::Table(BTreeMap::from([
