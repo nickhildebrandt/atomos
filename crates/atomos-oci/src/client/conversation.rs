@@ -456,6 +456,29 @@ fn a_host_is_looked_up_once_for_as_long_as_the_client_lasts() {
     serving.join().expect("served");
 }
 
+/// A registry that asks for no token and answers every manifest with `size`
+/// bytes: the manifest, and after it the spaces JSON allows there.
+fn padded(size: usize) -> Box<Answering> {
+    Box::new(move |heard: &Heard, _: u16| {
+        if !heard.path.starts_with("/v2/library/x/manifests/") {
+            return (404, Vec::new(), Vec::new());
+        }
+        let mut body = manifest();
+        body.resize(size, b' ');
+        (200, vec![("Content-Type", MANIFEST_TYPE.to_owned())], body)
+    })
+}
+
+#[test]
+fn a_manifest_is_read_up_to_four_mebibytes_and_not_past() {
+    // Larger than any manifest is, and still one: read.
+    let within = asked(&Registry::start(padded(2 << 20)));
+    assert!(within.is_ok(), "{within:?}");
+    // One byte past the limit: refused while it comes.
+    let past = asked(&Registry::start(padded((4 << 20) + 1)));
+    assert!(matches!(past, Err(Error::Request { .. })), "{past:?}");
+}
+
 #[test]
 fn a_body_past_what_was_declared_and_a_registry_gone_are_no_answers() {
     let registry = Registry::start(Box::new(guarded));
