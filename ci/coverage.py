@@ -13,9 +13,11 @@ Held against two lists:
   in. More uncovered lines fail; fewer fail too, as the list is lowered with
   them -- but where the file varies, which is said and not failed.
 
-A core path is on neither list. Each line it says is `FAIL\t...` or
-`NOTE\t...`. `write` as its fifth argument writes the gaps as measured,
-keeping what varies.
+Before anything is read, the marking is held to FIXED: the shapes that misled
+it once. A test item that ends at no brace, `;` or `,` fails, as it would mark
+the code after it. A core path is on neither list. Each line it says is
+`FAIL\t...` or `NOTE\t...`. `write` as its fifth argument writes the gaps as
+measured, keeping what varies.
 """
 
 import os
@@ -94,52 +96,97 @@ def blanked(text):
     return "".join(out)
 
 
-def in_tests(path):
-    """The lines of every item marked #[cfg(test)]: from the attribute to the
-    brace that closes its block -- or, an item with no block, to the `;` or
-    `,` that ends it. And each range, said by its first line, for a check
-    that marks only what it should."""
-    try:
-        text = open(path, encoding="utf-8").read()
-    except (OSError, UnicodeDecodeError):
-        return set(), []
+def test_items(text):
+    """The lines of every item marked #[cfg(test)] in `text`: from the
+    attribute to the brace that closes its block -- or, an item with no
+    block, to the `;` or `,` that ends it, or to the end of the block it
+    stands in, a last field or arm. Each range with what it ends at, which
+    is one of those three or nothing, where it ran to the end of the file."""
     clean = blanked(text)
-    marked, ranges = set(), []
+    ranges = []
     at = clean.find("#[cfg(test)]")
     while at >= 0:
         # Braces, and before the first of them what an item's head nests:
         # parentheses and brackets -- a function's arguments -- and angle
-        # brackets, a generic's, but for the arrows `->` and `=>`.
+        # brackets, a generic's, but for the arrows `->` and `=>`; after `=`
+        # or `=>` comes an expression, where `<` compares.
         depth, opened, nested, angled = 0, False, 0, 0
-        j = at + len("#[cfg(test)]")
+        j, ending = at + len("#[cfg(test)]"), ""
         while j < len(clean):
             c = clean[j]
             if c == "{":
                 depth, opened = depth + 1, True
             elif c == "}":
+                if not opened and depth == 0:
+                    # The block the item stands in closes: it ends before.
+                    ending, j = "}", j - 1
+                    while j > at and clean[j].isspace():
+                        j -= 1
+                    break
                 depth -= 1
                 if opened and depth == 0:
+                    ending = "}"
                     break
             elif not opened:
                 if c in "([":
                     nested += 1
                 elif c in ")]":
                     nested -= 1
+                elif c == "=":
+                    angled = 0
                 elif c == "<":
                     angled += 1
                 elif c == ">" and clean[j - 1] not in "-=":
                     angled -= 1
                 elif c == ";" and nested == 0:
+                    ending = ";"
                     break
                 elif c == "," and nested == 0 and angled <= 0:
+                    ending = ","
                     break
             j += 1
         first = clean.count("\n", 0, at) + 1
-        last = clean.count("\n", 0, j) + 1
-        marked.update(range(first, last + 1))
-        ranges.append((first, last))
-        at = clean.find("#[cfg(test)]", j)
-    return marked, ranges
+        last = clean.count("\n", 0, min(j, len(clean))) + 1
+        ranges.append((first, last, ending))
+        at = clean.find("#[cfg(test)]", max(j, at + 1))
+    return ranges
+
+
+def in_tests(path):
+    """The lines of `path` that items marked #[cfg(test)] hold, and those
+    of its ranges that end at nothing -- which would mark code that is no
+    test's."""
+    try:
+        text = open(path, encoding="utf-8").read()
+    except (OSError, UnicodeDecodeError):
+        return set(), []
+    ranges = test_items(text)
+    marked = {line for first, last, _ in ranges for line in range(first, last + 1)}
+    return marked, [first for first, _, ending in ranges if not ending]
+
+
+# What the marking is held to before anything is read: a brace in a string,
+# a character and a comment; a field and an arm with no comma after them;
+# a comparison in a guard; a function's arguments and a generic's.
+FIXED = [
+    ('fn a() {}\n#[cfg(test)]\nmod t {\n    fn b() { c("%}"); }\n    // }\n    fn d() { e(\'}\'); }\n}\nfn f() {}\n',
+     [(2, 7, "}")]),
+    ("struct A {\n    x: u8,\n    #[cfg(test)]\n    y: u8\n}\nfn real() {}\n",
+     [(3, 4, "}")]),
+    ("fn g(x: u8) -> u8 {\n    match x {\n        #[cfg(test)]\n        0 if x < 1 => 5,\n        _ => 6,\n    }\n}\nfn real() {}\n",
+     [(3, 4, ",")]),
+    ("#[cfg(test)]\npub(crate) fn h(a: u8, b: Vec<(u8, u8)>) -> u8 {\n    a\n}\nfn real() {}\n",
+     [(1, 4, "}")]),
+    ("enum E {\n    #[cfg(test)]\n    K(Arc<Mutex<Vec<u8>>>),\n    L,\n}\n#[cfg(test)]\nmod reach;\nfn real() {}\n",
+     [(2, 3, ","), (6, 7, ";")]),
+    ('#[cfg(test)]\nconst S: &str = r#"{"#;\nfn real() {}\n', [(1, 2, ";")]),
+]
+
+
+def checked():
+    """Whether the marking still marks what FIXED says: what it did not."""
+    return [f"FAIL\tthe marking of test items is wrong: {got} where {want} in\n{text}"
+            for text, want in FIXED for got in [test_items(text)] if got != want]
 
 
 def listed(path, says):
@@ -169,9 +216,11 @@ def measured(lcov_path, root):
             relative = path[len(root):] if path.startswith(root) else ""
             parts = relative.split("/")
             current = relative if len(parts) > 3 and parts[0] == "crates" and parts[2] == "src" else None
-            marked = in_tests(root + current)[0] if current else set()
+            marked, unended = in_tests(root + current) if current else (set(), [])
             if current:
                 uncovered.setdefault(current, 0)
+                for line in unended:
+                    print(f"FAIL\ta test item in {current} at line {line} ends at no brace, `;` or `,`")
         elif line.startswith("DA:") and current:
             number, count = line[3:].strip().split(",")[:2]
             if int(number) not in marked and count == "0":
@@ -183,7 +232,10 @@ def main(argv):
     lcov_path, root, gaps_path, exceptions_path, write = argv[1:6]
     core = set(argv[6:])
     root = root.rstrip("/") + "/"
-    said = []
+    said = checked()
+    if said:
+        print("\n".join(said))
+        return
     says = said.append
     uncovered = measured(lcov_path, root)
     gaps = listed(gaps_path, says)

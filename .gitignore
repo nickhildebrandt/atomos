@@ -20,3 +20,7 @@
 # AFL's working directory. The corpus is committed; the queue and the stats
 # are per-run and per-machine.
 /fuzz/out/
+
+# What Python leaves beside a script another imports, as a test of
+# ci/coverage.py does.
+__pycache__/
