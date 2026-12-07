@@ -153,8 +153,10 @@ sandbox run, each of these is checked, and a difference makes the build fail
   answered, only the owners are. Whether a file may also be as a program
   explicitly asked is put to the owner);
 - every owner an image's file carries is an account or group the image
-  defines, Podman's store excepted, whose files are a container's ids
-  (built: the finished image's audit, `Carries::Unowned`);
+  defines, the store the build bakes container images into excepted,
+  whose files carry a container's own ids: below 65536 as a layer was
+  pulled, or moved into the range systemd leaves to containers, and no
+  other (built: the finished image's audit, `Carries::Unowned`);
 - no file in the image carries `user.atomos.owner` (built:
   `Carries::OwnerRecord`);
 - the layer below is unchanged (built: a fingerprint of the kept tree --

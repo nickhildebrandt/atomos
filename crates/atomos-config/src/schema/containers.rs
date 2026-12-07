@@ -47,6 +47,10 @@ const FIRST_BLOCK: u32 = 0x0008;
 /// One past the last: that range ends at `0x6FFFFFFF`.
 const BLOCKS_END: u32 = 0x7000;
 
+/// Every id of the machine's a container's own may be moved to: the range
+/// systemd leaves to containers, `0x00080000` to `0x6FFFFFFF`.
+pub const MOVED_TO: std::ops::Range<u32> = FIRST_BLOCK * IDS..BLOCKS_END * IDS;
+
 /// One container.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -501,7 +505,7 @@ pub fn podman_name(reference: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{BLOCKS_END, FIRST_BLOCK, IDS, derived_address, first_id, reference_problem};
+    use super::{IDS, MOVED_TO, derived_address, first_id, reference_problem};
 
     #[test]
     fn a_reference_registries_write_is_one_and_anything_else_says_what_is_wrong() {
@@ -573,10 +577,7 @@ mod tests {
         ] {
             let first = first_id(name);
             assert_eq!(first % IDS, 0, "{name}");
-            assert!(
-                (FIRST_BLOCK * IDS..BLOCKS_END * IDS).contains(&first),
-                "{name}: {first}"
-            );
+            assert!(MOVED_TO.contains(&first), "{name}: {first}");
         }
         assert_eq!(first_id("whoami"), first_id("whoami"));
     }

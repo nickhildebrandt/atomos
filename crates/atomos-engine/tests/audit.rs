@@ -728,13 +728,54 @@ fn every_owner_is_root_or_an_account_and_a_group_the_image_defines() {
         );
         assert!(carries.to_string().contains("/etc/"), "{carries}");
     }
-    // A container's files in Podman's store are its own ids, moved into a
-    // range no account is.
-    let stored = accounted(
-        "var/lib/containers/storage/overlay/a/diff/etc/shadow",
-        file().owned_by(Owner::user(1_048_576, 1_048_618)),
-    );
-    assert!(audit::fit_to_ship(&stored).is_ok());
+    // A container's files in the store the build bakes its images into are
+    // its own ids: a layer's as it was pulled, and a layer's moved into the
+    // range no account is -- here as a merge tier's build found them.
+    for owner in [
+        Owner::user(33, 33),
+        Owner::user(1_048_576, 1_048_618),
+        Owner::user(1_433_665_536, 1_433_665_536),
+        Owner::user(217_120_768, 217_120_810),
+    ] {
+        let stored = accounted(
+            "usr/lib/containers/storage/overlay/a/diff/etc/shadow",
+            file().owned_by(owner),
+        );
+        let audited = audit::fit_to_ship(&stored);
+        assert!(audited.is_ok(), "{owner:?}: {audited:?}");
+    }
+    // Past that range is nobody's, in the store too; and Podman's own store
+    // is memory on the machine, where the image has nothing to except.
+    for (path, owner, id) in [
+        (
+            "usr/lib/containers/storage/x",
+            Owner::user(0x7000_0000, 0),
+            0x7000_0000,
+        ),
+        (
+            "usr/lib/containers/storage/x",
+            Owner::user(0, 0x0007_0000),
+            0x0007_0000,
+        ),
+        (
+            "usr/lib/containers/storagex",
+            Owner::user(1_048_576, 0),
+            1_048_576,
+        ),
+        (
+            "var/lib/containers/storage/x",
+            Owner::user(1_048_576, 0),
+            1_048_576,
+        ),
+    ] {
+        let Err(carries) = audit::fit_to_ship(&accounted(path, file().owned_by(owner))) else {
+            panic!("{path}, {owner:?} is nobody's");
+        };
+        assert!(
+            matches!(&carries, audit::Carries::Unowned { id: number, .. } if *number == id),
+            "{carries:?}"
+        );
+    }
 }
 
 #[test]
@@ -752,7 +793,7 @@ fn no_file_carries_the_sandbox_s_record_of_its_owner() {
     );
     // Not even in the container store.
     let stored = accounted(
-        "var/lib/containers/storage/x",
+        "usr/lib/containers/storage/x",
         Entry::file("x", 0o644).with_xattr("user.atomos.owner", b"0:0".to_vec()),
     );
     assert!(audit::fit_to_ship(&stored).is_err());
