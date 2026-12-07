@@ -128,4 +128,13 @@ exclude_re = [
     # Where a squashfs image's last write leaves the writer: nothing counts
     # from there.
     'replace \+= with \*= in pad$',
+    # A machine ID's version and variant, put into bits the mask before them
+    # cleared: or-ing and xor-ing them in are one.
+    'replace \| with \^ in fresh_machine_id$',
+    # Where a modalias match goes back to after a star failed it: to the star
+    # itself, which is read again and moves on one; or to the character the
+    # star already tried, which fails as it did, and the next is tried. The
+    # same answer, a step later. The column picks the two assignments of
+    # each going back, and not the third, whose change never ends.
+    'atomos-init/src/esp\.rs:\d+:(28|30|32|34): replace \+ with \* in matches$',
 ]

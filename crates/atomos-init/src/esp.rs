@@ -496,6 +496,10 @@ mod tests {
         ] {
             assert_eq!(entries(&refused, 512), None);
         }
+        // The largest table and entries that are read, and one past each.
+        assert!(entries(&header(2, 1024, 4096), 512).is_some());
+        assert_eq!(entries(&header(2, 1025, 128), 512), None);
+        assert_eq!(entries(&header(2, 128, 8192), 512), None);
     }
 
     #[test]
@@ -627,6 +631,10 @@ mod tests {
         assert!(!matches("usb:v0BC2p[25]*", "usb:v0BC2p3120"));
         assert!(matches("*[0-9]x", "ab1x"));
         assert!(!matches("*[0-9]x", "abx"));
+        // The mark that negates a set is not one of its members; a dash
+        // before the set closes is one, and begins no range.
+        assert!(matches("[!a]", "!"));
+        assert!(matches("[a-]", "-"));
     }
 
     #[test]
