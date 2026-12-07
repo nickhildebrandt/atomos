@@ -203,4 +203,12 @@ mod tests {
         let error = read(&format!("# a remark\n\n{UUID}\tx")).expect_err("a short line");
         assert!(error.to_string().starts_with("line 3 of "), "{error}");
     }
+
+    proptest::proptest! {
+        /// Whatever the table holds, it is read or refused at a line.
+        #[test]
+        fn any_table_is_read_or_refused(text in "(([0-9a-f-]{0,40}|[^\n]{0,20})\t?){0,6}(\n[^\n]{0,60}){0,4}") {
+            let _ = read(&text);
+        }
+    }
 }

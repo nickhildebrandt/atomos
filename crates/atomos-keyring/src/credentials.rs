@@ -498,4 +498,12 @@ mod tests {
             assert!(error.to_string().contains(why), "{text:?}: {error}");
         }
     }
+
+    proptest::proptest! {
+        /// Whatever a table holds, it is read or refused at a line.
+        #[test]
+        fn any_table_is_read_or_refused(text in "((give|keep|[a-z]{0,6})(\t[^\t\n]{0,24}){0,5}\n?){0,5}") {
+            let _ = Table::default().read("any", &text);
+        }
+    }
 }

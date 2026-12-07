@@ -76,4 +76,17 @@ mod tests {
             assert_eq!(unit_in(groups), None, "{groups:?}");
         }
     }
+
+    proptest::proptest! {
+        /// Whatever the control group file says, what is read is a unit's
+        /// name from the line of the unified hierarchy, or nothing.
+        #[test]
+        fn any_control_group_file_is_read_or_not(groups in "(0::)?[^\n]{0,80}(\n[^\n]{0,40}){0,3}") {
+            if let Some(unit) = unit_in(&groups) {
+                proptest::prop_assert!([".service", ".scope"].iter().any(|kind| unit.ends_with(kind)));
+                proptest::prop_assert!(!unit.contains('/'));
+                proptest::prop_assert!(groups.contains(&unit));
+            }
+        }
+    }
 }

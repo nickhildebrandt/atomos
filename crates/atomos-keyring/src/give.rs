@@ -166,4 +166,27 @@ mod tests {
             assert_eq!(asked(name), None, "{name:?}");
         }
     }
+
+    proptest::proptest! {
+        /// The name is the asker's to choose: whatever it is, it is read as a
+        /// unit and a credential or not at all, and what is read is in it.
+        #[test]
+        fn any_name_is_read_or_refused(name in proptest::collection::vec(proptest::num::u8::ANY, 0..120)) {
+            if let Some((unit, credential)) = asked(&name) {
+                proptest::prop_assert!(!unit.is_empty() && !credential.is_empty());
+                proptest::prop_assert!(!credential.contains('/'));
+            }
+        }
+
+        /// A name systemd makes is read back as the unit and credential in it.
+        #[test]
+        fn systemd_s_name_is_read_back(
+            random in "[0-9a-f]{16}",
+            unit in "[a-zA-Z0-9@._-]{1,40}",
+            credential in "[a-zA-Z0-9._-]{1,40}",
+        ) {
+            let name = format!("{random}/unit/{unit}/{credential}");
+            proptest::prop_assert_eq!(asked(name.as_bytes()), Some((unit.as_str(), credential.as_str())));
+        }
+    }
 }
