@@ -560,31 +560,7 @@ impl Sandbox {
             .cloned()
             .unwrap_or_default();
         let inner = std::fs::read_to_string(self.work.join(STATUS)).unwrap_or_default();
-        Err(match inner.trim() {
-            // Empty means the inside never got as far as running anything: the
-            // file is made before the root is changed and written after the programs
-            // end, whichever way they end.
-            "" => Error::Unavailable {
-                why: format!(
-                    "the sandbox stopped before it ran {program} ({status}){}{}",
-                    heard.own(),
-                    heard.programs()
-                ),
-            },
-            RAN => Error::Unavailable {
-                why: format!(
-                    "{program} and everything after it ran, and the sandbox failed afterwards, \
-                     handing the tree back ({status}){}{}",
-                    heard.own(),
-                    heard.programs()
-                ),
-            },
-            // What the sandbox said of it is this status again.
-            written => Error::Refused {
-                program,
-                status: format!("{written}{}", heard.programs()),
-            },
-        })
+        Err(why_it_failed(&inner, program, status, &heard))
     }
 
     /// Take away what a previous run left, whoever it belongs to.
@@ -1242,6 +1218,12 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
     // tree is laid out anew at the next run, which a failed one always is.
     if let Some(difference) = below.first_difference(&Fingerprint::of(&base).map_err(at)?) {
         let _ = discard(&root);
+        // Said where the build reads how the run ended, since this process
+        // is not the build's and an error of its own reaches it only as text.
+        let _ = std::fs::write(
+            work.join(STATUS),
+            format!("{LOWER_LAYER_CHANGED}\t{difference}"),
+        );
         return Err(Error::LowerLayerChanged { difference });
     }
 
@@ -1585,6 +1567,51 @@ fn run_in_order(
 
 /// What the inside writes down when every program succeeded.
 const RAN: &str = "ran";
+
+/// What the first process writes down, before the difference it found, when
+/// the layer below the programs changed while they ran: over whatever the
+/// programs' process wrote, since nothing of the run is kept either way.
+const LOWER_LAYER_CHANGED: &str = "lower-layer-changed";
+
+/// Why a run that failed failed, from what the inside wrote down
+/// ([`STATUS`]): the program, how the helper ended, and what it said.
+fn why_it_failed(
+    inner: &str,
+    program: String,
+    status: std::process::ExitStatus,
+    heard: &Heard,
+) -> Error {
+    if let Some((LOWER_LAYER_CHANGED, difference)) = inner.trim().split_once('\t') {
+        return Error::LowerLayerChanged {
+            difference: difference.to_owned(),
+        };
+    }
+    match inner.trim() {
+        // Empty means the inside never got as far as running anything: the
+        // file is made before the root is changed and written after the
+        // programs end, whichever way they end.
+        "" => Error::Unavailable {
+            why: format!(
+                "the sandbox stopped before it ran {program} ({status}){}{}",
+                heard.own(),
+                heard.programs()
+            ),
+        },
+        RAN => Error::Unavailable {
+            why: format!(
+                "{program} and everything after it ran, and the sandbox failed afterwards, \
+                 handing the tree back ({status}){}{}",
+                heard.own(),
+                heard.programs()
+            ),
+        },
+        // What the sandbox said of it is this status again.
+        written => Error::Refused {
+            program,
+            status: format!("{written}{}", heard.programs()),
+        },
+    }
+}
 
 /// Bind the package cache over the tree -- the shared one, or this build's
 /// [`UNKEPT`] directory when it has none, which is what `--fresh` asks for:
@@ -2363,6 +2390,32 @@ fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn how_a_run_ended_is_read_from_what_the_inside_wrote_down() {
+        use std::os::unix::process::ExitStatusExt as _;
+        let status = std::process::ExitStatus::from_raw(1 << 8);
+        let heard = super::Heard::default();
+        let ended = |inner: &str| super::why_it_failed(inner, "dpkg".to_owned(), status, &heard);
+        // The first process's own finding, over what the programs' wrote.
+        assert!(matches!(
+            ended("lower-layer-changed\t/usr/bin was changed\n"),
+            super::Error::LowerLayerChanged { difference } if difference == "/usr/bin was changed"
+        ));
+        assert!(matches!(
+            ended(""),
+            super::Error::Unavailable { why } if why.contains("stopped before it ran dpkg")
+        ));
+        assert!(matches!(
+            ended("ran"),
+            super::Error::Unavailable { why } if why.contains("failed afterwards")
+        ));
+        assert!(matches!(
+            ended("dpkg --configure -a exit status: 1"),
+            super::Error::Refused { program, status }
+                if program == "dpkg" && status == "dpkg --configure -a exit status: 1"
+        ));
+    }
 
     #[test]
     fn a_notice_is_one_line_whatever_it_carries() {
