@@ -137,4 +137,7 @@ exclude_re = [
     # same answer, a step later. The column picks the two assignments of
     # each going back, and not the third, whose change never ends.
     'atomos-init/src/esp\.rs:\d+:(28|30|32|34): replace \+ with \* in matches$',
+    # A FAT directory entry's first cluster, its high sixteen bits shifted
+    # past the low sixteen they are put with: or-ing and xor-ing them are one.
+    'atomos-image/src/read\.rs:\d+:\d+: replace \| with \^ in Fat<.a>::find$',
 ]

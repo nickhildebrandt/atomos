@@ -723,3 +723,66 @@ impl<'a> Fat<'a> {
         self.contents(&clusters, length)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use super::{Disk, QCOW2_MAGIC, Qcow2};
+
+    /// A cluster of the qcow2 below: 512 bytes, the smallest a qcow2 has, so
+    /// that a second-level table is 64 entries and covers 32 KiB of disk.
+    const CLUSTER: usize = 512;
+
+    /// Write `value` big-endian at `at`, as qcow2 has every number.
+    fn put(file: &mut [u8], at: usize, value: u64) {
+        file[at..at + 8].copy_from_slice(&value.to_be_bytes());
+    }
+
+    /// A qcow2 of two second-level tables, laid out by hand, a cluster each:
+    /// the header; the first table; the two second-level tables; then the
+    /// data, each cluster of one byte repeated. The disk's cluster 0 is the
+    /// file's 4, and its cluster 1 the file's 6 -- not the one after it, 5,
+    /// which the disk's cluster 2 names with the flag that says it reads as
+    /// zeroes. The disk's cluster 3 is not in the file; its cluster 64, the
+    /// first of the second table, is the file's 7.
+    fn tabled() -> Vec<u8> {
+        let mut file = vec![0u8; 8 * CLUSTER];
+        file[..4].copy_from_slice(&QCOW2_MAGIC);
+        file[4..8].copy_from_slice(&3u32.to_be_bytes());
+        file[20..24].copy_from_slice(&9u32.to_be_bytes());
+        put(&mut file, 24, 2 * 64 * 512);
+        file[36..40].copy_from_slice(&2u32.to_be_bytes());
+        put(&mut file, 40, 512);
+        put(&mut file, CLUSTER, 2 * 512);
+        put(&mut file, CLUSTER + 8, 3 * 512);
+        put(&mut file, 2 * CLUSTER, 4 * 512);
+        put(&mut file, 2 * CLUSTER + 8, 6 * 512);
+        put(&mut file, 2 * CLUSTER + 16, (5 * 512) | 1);
+        put(&mut file, 3 * CLUSTER, 7 * 512);
+        for (cluster, byte) in [(4, 0xA0), (5, 0xEE), (6, 0xB1), (7, 0xC2)] {
+            file[cluster * CLUSTER..(cluster + 1) * CLUSTER].fill(byte);
+        }
+        file
+    }
+
+    #[test]
+    fn a_qcow2_is_read_through_whichever_table_holds_each_cluster() {
+        let mut disk = Qcow2::open(Cursor::new(tabled())).expect("opened");
+        let mut read = |at: u64, length: usize| {
+            let mut into = vec![0u8; length];
+            disk.read_at(at, &mut into).expect("read");
+            into
+        };
+        // From the middle of a cluster into the next, which the file keeps
+        // elsewhere than after it.
+        assert_eq!(read(256, 512), [[0xA0; 256], [0xB1; 256]].concat());
+        // In the second table, after a read in the first; then the first
+        // again.
+        assert_eq!(read(64 * 512, 512), [0xC2; 512]);
+        assert_eq!(read(0, 512), [0xA0; 512]);
+        // A cluster flagged as zeroes, though it names one that is not, and
+        // a cluster the file does not hold.
+        assert_eq!(read(2 * 512, 1024), [0; 1024]);
+    }
+}

@@ -442,13 +442,16 @@ fn a_partition_table_that_is_none_is_said_to_be_none() {
 fn a_volume_that_is_no_fat32_or_leads_past_itself_is_said_to_be() {
     let at = place("fat");
     let uki = uki();
-    // A boot sector without its signature, of sectors and clusters of sizes
-    // no volume has; a chain that leads past the volume; a file longer than
-    // its clusters.
+    // A boot sector without its signature, or with the size of a root
+    // directory or of a table in the fields FAT16 has them in; of sectors and
+    // clusters of sizes no volume has; a chain that leads past the volume; a
+    // file longer than its clusters.
     let (esp, _) = disk::place(disk::SMALLEST_ESP, &[]).esp;
     let boot_at = esp * 512;
     for (offset, bytes, why) in [
         (510, &[0u8, 0][..], "not FAT32"),
+        (17, &512u16.to_le_bytes()[..], "not FAT32"),
+        (22, &1u16.to_le_bytes()[..], "not FAT32"),
         (11, &1000u16.to_le_bytes()[..], "sectors of 1000 bytes"),
         (13, &[3u8][..], "clusters of 3 sectors"),
     ] {
@@ -497,8 +500,7 @@ fn small_disks() -> &'static [(Format, Vec<u8>)] {
     static DISKS: std::sync::OnceLock<Vec<(Format, Vec<u8>)>> = std::sync::OnceLock::new();
     DISKS.get_or_init(|| {
         let at = place("small");
-        let mut uki = vec![7u8; 3000];
-        uki[..2].copy_from_slice(b"MZ");
+        let uki = small_uki();
         let layout = Layout {
             guid: guid(0),
             esp: guid(1),
@@ -546,6 +548,424 @@ fn read_bytes(bytes: &[u8]) -> Result<read::Image, read::Error> {
         bytes.len() as u64,
         Path::new("input"),
     )
+}
+
+/// The UKI on each of [`small_disks`].
+fn small_uki() -> Vec<u8> {
+    let mut uki = vec![7u8; 3000];
+    uki[..2].copy_from_slice(b"MZ");
+    uki
+}
+
+/// A copy of the one of [`small_disks`] in `format`.
+fn small(format: Format) -> Vec<u8> {
+    small_disks()
+        .iter()
+        .find(|(written, _)| *written == format)
+        .map(|(_, bytes)| bytes.clone())
+        .expect("a small disk in the format")
+}
+
+/// Overwrite `bytes` at `at` with `value`, as [`patch`] does a file.
+fn put(bytes: &mut [u8], at: u64, value: &[u8]) {
+    let at = usize::try_from(at).expect("in memory");
+    bytes[at..at + value.len()].copy_from_slice(value);
+}
+
+/// What `bytes` hold at `at`, as [`peek`] reads a file.
+fn get<const N: usize>(bytes: &[u8], at: u64) -> [u8; N] {
+    let at = usize::try_from(at).expect("in memory");
+    bytes[at..at + N].try_into().expect("N bytes")
+}
+
+/// The UKI read from `bytes`.
+fn read_uki(bytes: &[u8]) -> Vec<u8> {
+    read_bytes(bytes)
+        .unwrap_or_else(|error| panic!("{error}"))
+        .uki
+}
+
+/// Why `bytes` are refused, which must say they were the input.
+fn refused_bytes(bytes: &[u8]) -> String {
+    let error = read_bytes(bytes)
+        .err()
+        .unwrap_or_else(|| panic!("the input is read"))
+        .to_string();
+    assert!(
+        error.starts_with("input"),
+        "the error names the input: {error}"
+    );
+    error
+}
+
+/// Where in the small qcow2 the disk's first cluster is: 64 KiB, which holds
+/// the GPT's header and its entries.
+fn first_cluster(qcow2: &[u8]) -> u64 {
+    assert_eq!(u32::from_be_bytes(get(qcow2, 20)), 16, "clusters of 64 KiB");
+    let offset = |entry: [u8; 8]| u64::from_be_bytes(entry) & 0x00ff_ffff_ffff_fe00;
+    let l1 = u64::from_be_bytes(get(qcow2, 40));
+    let l2 = offset(get(qcow2, l1));
+    offset(get(qcow2, l2))
+}
+
+/// Where in a VMDK of `bytes` its footer is, and the grain table of its
+/// first grains.
+fn vmdk_parts(vmdk: &[u8]) -> (u64, u64) {
+    let footer = vmdk.len() as u64 - 2 * 512;
+    let directory = u64::from_le_bytes(get(vmdk, footer + 56)) * 512;
+    let table = u64::from(u32::from_le_bytes(get(vmdk, directory))) * 512;
+    (footer, table)
+}
+
+#[test]
+fn a_vhd_is_its_footer_only_when_it_is_long_enough_for_one() {
+    // A file of one footer and nothing else, of a type this does not read:
+    // it is that footer, and refused for the type.
+    let mut footer = [0u8; 512];
+    footer[..8].copy_from_slice(b"conectix");
+    footer[60..64].copy_from_slice(&3u32.to_be_bytes());
+    let error = refused_bytes(&footer);
+    assert!(error.contains("a VHD of type 3"), "{error}");
+
+    // An ESP moved onto the footer's sector: the footer is no part of the
+    // disk, and a read of it is a read past the disk's end.
+    let at = place("footer");
+    let vhd = written(&at, Format::Vhd, &uki());
+    let footer = std::fs::metadata(&vhd).expect("there").len() / 512 - 1;
+    let header: [u8; 92] = peek(&vhd, 512);
+    let entry = u64::from_le_bytes(header[72..80].try_into().expect("eight")) * 512;
+    let esp = atomos_image::gpt::Kind::EfiSystem.guid().bytes();
+    assert_eq!(peek::<16>(&vhd, entry), esp, "the ESP is the first entry");
+    patch(&vhd, entry + 32, &footer.to_le_bytes());
+    patch(&vhd, entry + 40, &footer.to_le_bytes());
+    let error = refused(&vhd);
+    assert!(
+        error.contains(&format!(
+            "512 bytes at {} are past the end of the disk",
+            footer * 512
+        )),
+        "{error}"
+    );
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn a_qcow2_first_table_of_the_largest_size_is_read() {
+    // 2^22 entries, 32 MiB, the largest allowed: read, and longer than the
+    // file.
+    let mut qcow2 = small(Format::Qcow2);
+    put(&mut qcow2, 36, &(4u32 << 20).to_be_bytes());
+    let error = refused_bytes(&qcow2);
+    assert!(error.contains("the qcow2's first table: "), "{error}");
+}
+
+#[test]
+fn a_vmdk_is_read_at_the_largest_grain_and_directory_and_refused_past_them() {
+    let vmdk = small(Format::Vmdk);
+    let (footer, _) = vmdk_parts(&vmdk);
+    // Grains of a mebibyte, the largest, are taken: read as such, the ESP's
+    // first sector, a mebibyte into the disk, is in the second grain, which
+    // the file does not hold. Grains of a sector more are refused.
+    let mut largest = vmdk.clone();
+    put(&mut largest, footer + 20, &2048u64.to_le_bytes());
+    let error = refused_bytes(&largest);
+    assert!(error.contains("not FAT32"), "{error}");
+    let mut larger = vmdk.clone();
+    put(&mut larger, footer + 20, &2049u64.to_le_bytes());
+    let error = refused_bytes(&larger);
+    assert!(error.contains("grains of 2049 sectors"), "{error}");
+
+    // A capacity of 2^39 sectors: 2^23 tables of 512 grains of 64 KiB, a
+    // directory of 32 MiB, the largest allowed -- read, and longer than the
+    // file.
+    let mut vast = vmdk.clone();
+    put(&mut vast, footer + 12, &(1u64 << 39).to_le_bytes());
+    let error = refused_bytes(&vast);
+    assert!(error.contains("the VMDK's directory: "), "{error}");
+}
+
+#[test]
+fn a_vmdk_grain_of_one_is_zeroes_where_the_header_says_so_and_only_there() {
+    let vmdk = small(Format::Vmdk);
+    let (footer, table) = vmdk_parts(&vmdk);
+    let flags = u32::from_le_bytes(get(&vmdk, footer + 8));
+    assert_eq!(flags & (1 << 2), 0, "written without the flag");
+
+    // With the flag, which the footer says: each grain written is read as
+    // written, and the first, where the GPT is, entered as one reads as
+    // zeroes.
+    let mut flagged = vmdk.clone();
+    put(&mut flagged, footer + 8, &(flags | 1 << 2).to_le_bytes());
+    assert_eq!(read_uki(&flagged), small_uki());
+    put(&mut flagged, table, &1u32.to_le_bytes());
+    let error = refused_bytes(&flagged);
+    assert!(error.contains("no GPT"), "{error}");
+
+    // Without it, one is sector 1, where the description is, read as a
+    // grain: its text is no marker's length.
+    let mut unflagged = vmdk.clone();
+    put(&mut unflagged, table, &1u32.to_le_bytes());
+    let error = refused_bytes(&unflagged);
+    assert!(error.contains("compressed bytes"), "{error}");
+}
+
+#[test]
+fn a_vmdk_grain_is_as_long_as_deflate_makes_a_grain_and_no_longer() {
+    // A grain of 64 KiB that does not compress at all: deflate makes of it
+    // at most 65 536 + 65 + 64 bytes. A marker that says so is read -- the
+    // stream ends where it ends, before what follows it -- and one that says
+    // a byte more is refused.
+    let at = place("grain");
+    let uki = uki();
+    let vmdk = written(&at, Format::Vmdk, &uki);
+    assert_eq!(u64::from_le_bytes(peek(&vmdk, 20)), 128, "grains of 64 KiB");
+    let first_grain = 128 * 512;
+    let largest = 65_536u32 + 65_536 / 1000 + 64;
+    patch(&vmdk, first_grain + 8, &largest.to_le_bytes());
+    let read = read::image(&vmdk).expect("read");
+    assert_eq!(differs(&read.uki, &uki), None);
+    patch(&vmdk, first_grain + 8, &(largest + 1).to_le_bytes());
+    let error = refused(&vmdk);
+    assert!(
+        error.contains(&format!("a VMDK grain of {} compressed bytes", largest + 1)),
+        "{error}"
+    );
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn a_partition_table_is_read_at_every_size_and_count_a_gpt_may_have_and_no_other() {
+    let qcow2 = small(Format::Qcow2);
+    let disk = first_cluster(&qcow2);
+    let header = disk + 512;
+    assert_eq!(&get::<8>(&qcow2, header), b"EFI PART");
+    for (count, size, read) in [
+        (128u32, 256u32, true),
+        (128, 4096, true),
+        (1024, 128, true),
+        (128, 64, false),
+        (128, 200, false),
+        (128, 8192, false),
+        (2048, 128, false),
+    ] {
+        let mut changed = qcow2.clone();
+        put(&mut changed, header + 80, &count.to_le_bytes());
+        put(&mut changed, header + 84, &size.to_le_bytes());
+        if read {
+            assert_eq!(read_uki(&changed), small_uki(), "{count} of {size}");
+        } else {
+            let error = refused_bytes(&changed);
+            assert!(
+                error.contains(&format!(
+                    "a partition table of {count} entries of {size} bytes, which no GPT is"
+                )),
+                "{error}"
+            );
+        }
+    }
+
+    // The ESP second, after the data partition: each entry is read where it
+    // is.
+    let entries = disk + u64::from_le_bytes(get(&qcow2, header + 72)) * 512;
+    let first: [u8; 128] = get(&qcow2, entries);
+    let second: [u8; 128] = get(&qcow2, entries + 128);
+    assert_eq!(
+        first[..16],
+        atomos_image::gpt::Kind::EfiSystem.guid().bytes(),
+        "the ESP is the first entry"
+    );
+    let mut swapped = qcow2.clone();
+    put(&mut swapped, entries, &second);
+    put(&mut swapped, entries + 128, &first);
+    assert_eq!(read_uki(&swapped), small_uki());
+}
+
+/// A chain's end, as FAT32 writes it.
+const END: u32 = 0x0FFF_FFFF;
+
+/// The FAT32 volume on the ESP of a raw disk, where the reader finds each part
+/// of it: in bytes from the start of the file, and clusters of 4 KiB.
+struct Volume {
+    /// The first table.
+    table: u64,
+    /// Cluster 2.
+    data: u64,
+    /// How many clusters the volume has.
+    clusters: u64,
+    /// The root directory's first cluster.
+    root: u32,
+}
+
+impl Volume {
+    fn of(raw: &Path) -> Self {
+        let header: [u8; 92] = peek(raw, 512);
+        let entries = u64::from_le_bytes(header[72..80].try_into().expect("eight")) * 512;
+        let entry: [u8; 128] = peek(raw, entries);
+        assert_eq!(
+            entry[..16],
+            atomos_image::gpt::Kind::EfiSystem.guid().bytes(),
+            "the ESP is the first entry"
+        );
+        let first = u64::from_le_bytes(entry[32..40].try_into().expect("eight"));
+        let last = u64::from_le_bytes(entry[40..48].try_into().expect("eight"));
+        let boot: [u8; 512] = peek(raw, first * 512);
+        assert_eq!(
+            (u16::from_le_bytes([boot[11], boot[12]]), boot[13]),
+            (512, 8),
+            "sectors of 512 bytes, eight to a cluster"
+        );
+        let reserved = u64::from(u16::from_le_bytes([boot[14], boot[15]])) * 512;
+        let tables = u64::from(boot[16])
+            * u64::from(u32::from_le_bytes(boot[36..40].try_into().expect("four")))
+            * 512;
+        Self {
+            table: first * 512 + reserved,
+            data: first * 512 + reserved + tables,
+            clusters: ((last - first + 1) * 512 - reserved - tables) / 4096,
+            root: u32::from_le_bytes(boot[44..48].try_into().expect("four")),
+        }
+    }
+
+    /// Where cluster `number` is.
+    fn at(&self, number: u32) -> u64 {
+        self.data + (u64::from(number) - 2) * 4096
+    }
+
+    /// What follows cluster `number` in its chain.
+    fn next(&self, raw: &Path, number: u32) -> u32 {
+        u32::from_le_bytes(peek(raw, self.table + u64::from(number) * 4)) & END
+    }
+
+    /// Make `next` follow cluster `number`, in the first table.
+    fn link(&self, raw: &Path, number: u32, next: u32) {
+        patch(raw, self.table + u64::from(number) * 4, &next.to_le_bytes());
+    }
+}
+
+/// The first cluster a directory entry names, in its two halves.
+fn first_of(entry: &[u8; 32]) -> u32 {
+    u32::from(u16::from_le_bytes([entry[20], entry[21]])) << 16
+        | u32::from(u16::from_le_bytes([entry[26], entry[27]]))
+}
+
+#[test]
+fn a_fat_chain_reaches_the_volumes_last_cluster_and_no_further() {
+    let at = place("bounds");
+    let uki = uki();
+    // The root directory's chain on through the volume's last cluster: the
+    // directory as it was, and a cluster of nothing more.
+    let raw = written(&at, Format::Raw, &uki);
+    let volume = Volume::of(&raw);
+    assert_eq!(volume.next(&raw, volume.root), END, "a root of one cluster");
+    let last = u32::try_from(volume.clusters + 1).expect("a cluster number");
+    volume.link(&raw, volume.root, last);
+    volume.link(&raw, last, END);
+    let read = read::image(&raw).expect("read");
+    assert_eq!(differs(&read.uki, &uki), None);
+    // And through the one after it, which is not on the volume.
+    let raw = written(&at, Format::Raw, &uki);
+    volume.link(&raw, volume.root, last + 1);
+    let error = refused(&raw);
+    assert!(
+        error.contains(&format!(
+            "a FAT chain through cluster {}, past the volume",
+            last + 1
+        )),
+        "{error}"
+    );
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn a_directory_is_followed_as_far_as_a_directory_goes_and_a_file_as_far_as_its_length() {
+    let at = place("lengths");
+    let uki = uki();
+    // A directory may be 2 MiB, 512 clusters: a root whose chain comes back
+    // to it after 64 is followed until it does.
+    let raw = written(&at, Format::Raw, &uki);
+    let volume = Volume::of(&raw);
+    let mut previous = volume.root;
+    for number in 100_000..100_063 {
+        volume.link(&raw, previous, number);
+        previous = number;
+    }
+    volume.link(&raw, previous, volume.root);
+    let error = refused(&raw);
+    assert!(
+        error.contains(&format!("comes back to cluster {}", volume.root)),
+        "{error}"
+    );
+
+    // A boot file whose last cluster leads back to its first: the file ends
+    // where its length does, and its chain is not read further.
+    let raw = written(&at, Format::Raw, &uki);
+    let mut window = vec![0u8; 1 << 20];
+    {
+        use std::io::{Read as _, Seek as _, SeekFrom};
+        let mut file = File::open(&raw).expect("the file");
+        file.seek(SeekFrom::Start(volume.data)).expect("seeks");
+        file.read_exact(&mut window).expect("read");
+    }
+    let named = window
+        .windows(11)
+        .position(|name| name == b"BOOTX64 EFI")
+        .expect("the boot file's entry") as u64;
+    let entry: [u8; 32] = peek(&raw, volume.data + named);
+    let first = first_of(&entry);
+    let length = u64::from(u32::from_le_bytes(entry[28..32].try_into().expect("four")));
+    assert_eq!(length, uki.len() as u64);
+    let mut last = first;
+    for _ in 1..length.div_ceil(4096) {
+        last = volume.next(&raw, last);
+    }
+    assert_eq!(volume.next(&raw, last), END, "the file's last cluster");
+    volume.link(&raw, last, first);
+    let read = read::image(&raw).expect("read");
+    assert_eq!(differs(&read.uki, &uki), None);
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn a_directory_entry_is_found_by_its_name_kind_and_both_halves_of_its_cluster() {
+    let at = place("entries");
+    let uki = uki();
+    // A volume label of the EFI directory's name, before it in the root and
+    // with the directory bit too, as on a volume something has damaged: a
+    // label is no directory, and the entry after it is the one read.
+    let raw = written(&at, Format::Raw, &uki);
+    let volume = Volume::of(&raw);
+    let root = volume.at(volume.root);
+    let efi: [u8; 32] = peek(&raw, root);
+    assert_eq!(&efi[..11], b"EFI        ", "the root's first entry");
+    let free = (1..128)
+        .map(|slot| root + slot * 32)
+        .find(|entry| peek::<1>(&raw, *entry) == [0])
+        .expect("room in the root");
+    patch(&raw, free, &efi);
+    let mut label = [0u8; 32];
+    label[..11].copy_from_slice(b"EFI        ");
+    label[11] = 0x08 | 0x10;
+    patch(&raw, root, &label);
+    let read = read::image(&raw).expect("read");
+    assert_eq!(differs(&read.uki, &uki), None);
+
+    // The EFI directory moved to a cluster past 65 535, whose number is in
+    // both halves of the entry's.
+    let raw = written(&at, Format::Raw, &uki);
+    let mut efi: [u8; 32] = peek(&raw, root);
+    let was = first_of(&efi);
+    let moved = 70_000u32;
+    let directory: [u8; 4096] = peek(&raw, volume.at(was));
+    patch(&raw, volume.at(moved), &directory);
+    volume.link(&raw, moved, END);
+    let [low, high] = [moved & 0xFFFF, moved >> 16]
+        .map(|half| u16::try_from(half).expect("sixteen bits").to_le_bytes());
+    efi[20..22].copy_from_slice(&high);
+    efi[26..28].copy_from_slice(&low);
+    patch(&raw, root, &efi);
+    let read = read::image(&raw).expect("read");
+    assert_eq!(differs(&read.uki, &uki), None);
+    let _ = std::fs::remove_dir_all(&at);
 }
 
 proptest::proptest! {
