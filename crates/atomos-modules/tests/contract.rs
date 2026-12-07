@@ -538,3 +538,72 @@ fn every_module_names_the_claims_it_makes_and_each_is_made() {
         unmade.join("\n")
     );
 }
+
+/// Claims no module makes, and whose they are.
+const NO_MODULE_S: &[(&str, &str)] = &[
+    (
+        "output:",
+        "the build's own: what it wrote, asked of the image it is",
+    ),
+    ("tests:", "the operator's own tests, written under `tests:`"),
+    (
+        "system:root",
+        "the base image's own: Debian's root account, with no password, which no module sets",
+    ),
+];
+
+#[test]
+fn every_claim_the_derivation_makes_is_a_module_s_or_said_whose() {
+    // The other way round: a claim no module names is one nobody answers
+    // for when it changes (M0.17). Every id the derivation writes -- up to
+    // the first part it fills in -- begins as a module names it, or is one
+    // of the few that are nobody's module's.
+    let derivation = derivation_outside_tests();
+    let named: Vec<&str> = ROWS
+        .iter()
+        .filter_map(|row| match row.claims {
+            Claimed::Ids(beginnings) => Some(beginnings),
+            Claimed::Not(_) => None,
+        })
+        .flatten()
+        .copied()
+        .chain(NO_MODULE_S.iter().map(|(beginning, _)| *beginning))
+        .collect();
+    let mut unowned = Vec::new();
+    for at in ["id: \"", "id: format!(\""] {
+        for (index, _) in derivation.match_indices(at) {
+            let written = &derivation[index + at.len()..];
+            let end = written.find(['"', '{']).unwrap_or(written.len());
+            let id = &written[..end];
+            let filled = written[end..].starts_with('{');
+            let owned = named.iter().any(|beginning| {
+                id.starts_with(beginning) || (filled && beginning.starts_with(id))
+            });
+            if !owned && !id.is_empty() {
+                unowned.push(id.to_owned());
+            }
+        }
+    }
+    unowned.sort();
+    unowned.dedup();
+    assert!(
+        unowned.is_empty(),
+        "claims no module names, nor NO_MODULE_S:\n{}",
+        unowned.join("\n")
+    );
+}
+
+/// The derivation's source without its tests, whose ids are made up.
+fn derivation_outside_tests() -> String {
+    derivation()
+        .split("#[cfg(test)]")
+        .enumerate()
+        .map(|(index, part)| {
+            if index == 0 {
+                part
+            } else {
+                part.split_once("\n}\n").map_or("", |(_, after)| after)
+            }
+        })
+        .collect()
+}
