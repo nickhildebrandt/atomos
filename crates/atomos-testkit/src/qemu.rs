@@ -985,6 +985,11 @@ pub fn plain(said: &str) -> String {
 /// the machines under test boot in, and the long tier's variants filled it.
 /// The system's temporary directory where there is no `/var/tmp`.
 ///
+/// Named for the checkout too (round 16): two checkouts of one machine --
+/// the gate's and one where a single test is run -- each empty a test's
+/// directory as it starts, and one name for both took a running test's
+/// directory from under it.
+///
 /// # Panics
 ///
 /// If it cannot be created.
@@ -996,7 +1001,7 @@ pub fn workspace(name: &str) -> Workspace {
     } else {
         std::env::temp_dir()
     };
-    let path = under.join(format!("atomos-qemu-{name}"));
+    let path = under.join(named_for(CHECKOUT, name));
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(path.join("esp/EFI/BOOT")).expect("a writable temporary directory");
     Workspace(path)
@@ -1005,6 +1010,23 @@ pub fn workspace(name: &str) -> Workspace {
 /// Where tests' directories are, on a disk: kept short, as QEMU's sockets
 /// under it are held to 108 bytes.
 const WORKSPACES: &str = "/var/tmp";
+
+/// The checkout this crate was built in: what tells two checkouts' tests
+/// apart.
+const CHECKOUT: &str = env!("CARGO_MANIFEST_DIR");
+
+/// A test's directory's name: `atomos-qemu-`, six hexadecimal digits of the
+/// checkout's path -- short, as the sockets under it are held to 108 bytes
+/// -- and the test's own name.
+fn named_for(checkout: &str, name: &str) -> String {
+    // FNV-1a, enough to tell a handful of checkouts apart.
+    let hash = checkout
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |carried, byte| {
+            (carried ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        });
+    format!("atomos-qemu-{:06x}-{name}", hash & 0xff_ffff)
+}
 
 /// A test's directory, taken away when the test passes and kept when it
 /// fails -- which is when somebody looks at what is in it. A gigabyte a test
@@ -1031,7 +1053,35 @@ impl Drop for Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{heard, plain, whole_lines};
+    use super::{heard, named_for, plain, whole_lines};
+
+    #[test]
+    fn a_test_s_directory_is_named_for_its_checkout_and_its_test() {
+        let gate = named_for(
+            "/home/someone/atomos-gate/crates/atomos-testkit",
+            "built-image",
+        );
+        let block = named_for("/home/someone/atomos/crates/atomos-testkit", "built-image");
+        assert_ne!(gate, block, "two checkouts, two directories");
+        assert_eq!(
+            gate,
+            named_for(
+                "/home/someone/atomos-gate/crates/atomos-testkit",
+                "built-image"
+            ),
+            "one checkout, one name, run after run"
+        );
+        for named in [&gate, &block] {
+            let digits = named
+                .strip_prefix("atomos-qemu-")
+                .and_then(|rest| rest.strip_suffix("-built-image"))
+                .unwrap_or_else(|| panic!("{named}"));
+            assert!(
+                digits.len() == 6 && digits.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                "{named}"
+            );
+        }
+    }
 
     #[test]
     fn a_line_still_being_written_is_not_read() {

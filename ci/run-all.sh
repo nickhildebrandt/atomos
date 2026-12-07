@@ -3067,20 +3067,69 @@ stage_effect() {
 # four gigabytes kept for the rest of the machine, shared out by the most
 # each test held at once before -- ten gigabytes for one never measured, a
 # little above the heaviest (measurement 0075). ATOMOS_ACCEPTANCE_JOBS says
-# how many, and then the memory is not counted.
+# how many, and then the memory is not counted. ATOMOS_ACCEPTANCE_RESERVE
+# says how many megabytes are kept instead of four gigabytes (round 16): a
+# gate beside another checkout keeps room for a test run there and its
+# compiles, which start after the gate counted what was free.
 acceptance_room() {
     if [ -n "${ATOMOS_ACCEPTANCE_JOBS:-}" ]; then
         ACCEPTANCE_JOBS="$ATOMOS_ACCEPTANCE_JOBS"
         ACCEPTANCE_MEMORY=""
         return
     fi
-    local free threads
+    local free threads reserve="${ATOMOS_ACCEPTANCE_RESERVE:-4096}"
+    case "$reserve" in
+        '' | *[!0-9]*)
+            printf 'ATOMOS_ACCEPTANCE_RESERVE is megabytes, a number: %s\n' "$reserve" >&2
+            exit 3
+            ;;
+    esac
     free="$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)"
     threads="$(nproc 2>/dev/null || printf 4)"
     ACCEPTANCE_JOBS=$(( threads / 3 < 1 ? 1 : threads / 3 ))
-    ACCEPTANCE_MEMORY=$(( ${free:-13312} - 4096 ))
+    ACCEPTANCE_MEMORY=$(( ${free:-13312} - reserve ))
 }
 UNMEASURED_NEED=10240
+
+# How many of atomos's test machines run that this run did not start --
+# another checkout's, booted beside the stage (round 16): a QEMU whose
+# command line names a test's directory, and none of whose parents is the
+# run, $1. Read from /proc by the shell alone, a process's name first, so
+# that a look is one process however many there are; one that ends while it
+# is read is not counted.
+machines_beside() {
+    local own="$1" stat line pid parent count=0 args
+    for stat in /proc/[0-9]*/stat; do
+        { read -r line <"$stat"; } 2>/dev/null || continue
+        line="${line#*(}"
+        case "${line%%)*}" in qemu-system-*) ;; *) continue ;; esac
+        pid="${stat#/proc/}"
+        pid="${pid%/stat}"
+        { mapfile -d '' args <"/proc/$pid/cmdline"; } 2>/dev/null || continue
+        case "${args[*]}" in *atomos-qemu-*) ;; *) continue ;; esac
+        parent="$pid"
+        while [ -n "$parent" ] && [ "$parent" -gt 1 ] && [ "$parent" != "$own" ]; do
+            { read -r line <"/proc/$parent/stat"; } 2>/dev/null || break
+            # pid (name) state ppid ...: the name may hold spaces and
+            # parentheses, so what follows its last is read.
+            read -r _ parent _ <<<"${line##*) }"
+        done
+        [ "$parent" = "$own" ] || count=$((count + 1))
+    done
+    printf '%s\n' "$count"
+}
+
+# machines_beside every half minute into $2 for as long as the run, $1, is
+# there: what an acceptance stage over its time shared the machine with,
+# said rather than guessed -- and a run that is ended takes the looking with
+# it within half a minute, rather than leaving it to look for ever.
+sample_beside() {
+    local own="$1" into="$2"
+    while kill -0 "$own" 2>/dev/null; do
+        machines_beside "$own" >>"$into"
+        sleep 30
+    done
+}
 
 # How long one acceptance test may run: three times the most it took in its
 # last five passing runs in the tier, a quarter of an hour at the least.
@@ -3120,7 +3169,7 @@ began="$(date +%s.%N)"
 if [ "$5" = scoped ]; then
     stat="/sys/fs/cgroup$(sed -n "s/^0:://p" /proc/self/cgroup)/memory.stat"
     printf 0 >"$4/$3.peak"
-    while sleep 2; do
+    while kill -0 $$ 2>/dev/null && sleep 2; do
         now="$(awk "\$1 == \"anon\" || \$1 == \"shmem\" { s += \$2 } END { print int(s / 1048576) }" "$stat" 2>/dev/null)"
         [ "${now:-0}" -gt "$(cat "$4/$3.peak")" ] && printf %s "$now" >"$4/$3.peak"
     done &
@@ -3293,12 +3342,18 @@ acceptance_tests() {
     # Sized as the tests start, from what the machine has free then (Q-288).
     acceptance_room
     started="$(date +%s.%N)"
+    local beside="$results/beside" sampler
+    sample_beside "$$" "$beside" &
+    sampler=$!
     # Each told the tier, for what a test leaves out to keep a merge under an
     # hour: in the long tier nothing is left out (Q-189).
     run_acceptance "$REPO_ROOT/crates/$crate" "$binary" "$results" "$memory" "$history" \
         "${tests[@]}"
-    local wall
+    kill "$sampler" 2>/dev/null
+    wait "$sampler" 2>/dev/null
+    local wall shared
     wall="$(awk -v a="$(date +%s.%N)" -v b="$started" 'BEGIN { print a - b }')"
+    shared="$(awk '$1 > 0 { n++ } END { if (n) printf "%d of %d", n, NR }' "$beside" 2>/dev/null)"
 
     local test status seconds peak failed=0 sum=0 times=() grew=() asked=()
     local -A held=()
@@ -3379,6 +3434,10 @@ with the most it held:"
     printf '%s\n' "${times[@]}" | LC_ALL=C sort -rn | while IFS= read -r line; do
         note "  $line"
     done
+    if [ -n "$shared" ]; then
+        printf '        %sshared: machines another run started were booted beside these tests, \
+in %s half-minute looks%s\n' "$YELLOW" "$shared" "$OFF"
+    fi
     local line
     for line in "${grew[@]}"; do
         printf '        %slonger: %s%s\n' "$YELLOW" "$line" "$OFF"

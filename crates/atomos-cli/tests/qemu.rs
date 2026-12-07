@@ -2482,6 +2482,12 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
             .expect("the project")
             .replace("sftp://atomos@", &format!("sftp://{account}@"))
             .replace(":2222/", &format!(":{}/", target.port))
+            // Where this checkout's test keeps them: its directory is named
+            // for the checkout too.
+            .replace(
+                "/var/tmp/atomos-qemu-built-backup/repositories",
+                &target.directory.display().to_string(),
+            )
             .replace(
                 "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIReplacedByTheTestBeforeItBuilds",
                 &target.host_key,
