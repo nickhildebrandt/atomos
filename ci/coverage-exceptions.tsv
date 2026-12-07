@@ -1,0 +1,8 @@
+# Code only a running machine reaches, excepted from 100 % line coverage
+# (CONTRIBUTING.md 7; the owner's wildcard of 2026-12-05 for atomos-init and
+# its like -- any other exception is the owner's to approve). Each line:
+# <path>, a tab, then what it is, why no test outside a machine reaches it,
+# and how it is covered instead.
+crates/atomos-init/src/main.rs	PID 1's order of doing, mount after mount into the new root and the exec of systemd; only a kernel starting an image runs it; every acceptance test boots it, and boot.rs, whose decisions it carries out, is covered whole
+crates/atomos-init/src/sys.rs	the syscalls, one call each and no logic (15's first exception); they act on the machine they run on; every acceptance test's boot makes each of them, and boot.rs decides what they are given
+crates/atomos-init/src/machine_id.rs	the machine's ID from the ESP it booted from: the firmware's variable, the disk's drivers, mounting the partition; only a booted machine has them; esp.rs, which decides it, is covered whole, and the acceptance tests boot a disk twice and find one ID

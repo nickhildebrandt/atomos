@@ -931,9 +931,19 @@ Two rules govern them, and the second is the one that gets forgotten:
   having something inspect coverage between runs does not substitute: the
   feedback loop is per-execution and runs millions of times an hour. Nothing
   reproduces it from the outside.
-- **The core is covered 100 %.** Core means: planner, cache-key derivation,
-  composer expansion, configuration validation, unit rendering, UKI section
-  layout.
+- **Every line is covered, 100 %** (the owner's decision of 2026-12-05,
+  replacing 80 % for the workspace and 100 % for the core): every line of a
+  crate's own source, a `#[cfg(test)]` module's aside, run by fixed tests --
+  a line only a property test reaches is covered in one run and not the
+  next. Two lists say otherwise, and the `coverage` stage holds each to the
+  line: `ci/coverage-exceptions.tsv`, code only a running machine reaches
+  (atomos-init and its like), each with what it is, why, and how it is
+  covered instead -- any other exception is the owner's to approve; and
+  `ci/coverage-gaps.tsv`, each file measured short when the rule came in with
+  the uncovered lines it may keep, a number that is only ever lowered, until
+  the list is empty. The core -- planner, cache-key derivation, composer
+  expansion, configuration validation, unit rendering, UKI section layout --
+  is on neither list.
 - **A mutant of the core that survives is a missing test** (round 14).
   `cargo-mutants` changes the core a little at a time — an operator turned
   round, a function made to return its default — and a change the tests do not
@@ -1056,7 +1066,7 @@ caught after costs a build cycle, and caught in production costs far more.
 Full specification: section 23 of
 [the master prompt](docs/planning/master-prompt.md).
 
-**Enforcement:** coverage thresholds in CI, with the core paths at 100 %.
+**Enforcement:** every line covered in CI, but for the two lists (§7).
 The `contract` stage fails when a schema field — by its full path — has neither
 a derived expectation nor an argued entry in the unassertable list, and when a
 module is named by no test. The `effect` stage runs the L3 and L4 tests
@@ -1155,7 +1165,7 @@ The pipeline runs at least:
 | `cargo-deny` | Licences, duplicates, advisories |
 | `cargo-audit` | Known vulnerabilities |
 | `cargo-machete` | Unused dependencies |
-| Coverage | Hard thresholds, core at 100 % |
+| Coverage | Every line, but for the two lists (§7) |
 | Dependency direction | The rules from §5 |
 | Documentation check | §8, including dead links |
 | Commit format | §9 |
