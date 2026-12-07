@@ -131,3 +131,83 @@ pub(crate) fn pap(data: &[u8]) -> Option<(&[u8], &[u8])> {
     let password = data.get(start..start + password_length)?;
     Some((account, password))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        control, control_packet, ethernet, ethernet_frame, header, option, options, pap, pppoe,
+        pppoe_packet, tags,
+    };
+    use proptest::collection::vec;
+    use proptest::num::{u8 as byte, u16 as word};
+
+    proptest::proptest! {
+        /// Whatever arrives on either wire -- anybody on the segment can send
+        /// it -- each reader ends in what it read or in nothing.
+        #[test]
+        fn no_frame_makes_a_reader_panic(bytes in vec(byte::ANY, 0..300)) {
+            let _ = ethernet(&bytes);
+            let _ = pppoe(&bytes);
+            let _ = header(&bytes);
+            let _ = control(&bytes);
+            let _ = options(&bytes);
+            let _ = pap(&bytes);
+        }
+
+        /// What is written is read back as it was written, at every layer.
+        #[test]
+        fn a_frame_written_is_read_back(
+            to in proptest::array::uniform6(byte::ANY),
+            from in proptest::array::uniform6(byte::ANY),
+            ethertype in word::ANY,
+            code in byte::ANY,
+            session in word::ANY,
+            written in vec((word::ANY, vec(byte::ANY, 0..40)), 0..8),
+        ) {
+            let written: Vec<(u16, &[u8])> =
+                written.iter().map(|(kind, value)| (*kind, value.as_slice())).collect();
+            let packet = pppoe_packet(code, session, &tags(&written));
+            let frame = ethernet_frame(to, from, ethertype, &packet);
+            let (source, read_type, payload) = ethernet(&frame).expect("a frame");
+            proptest::prop_assert_eq!(source, from);
+            proptest::prop_assert_eq!(read_type, ethertype);
+            let (read_code, read_session, read_tags) = pppoe(payload).expect("a packet");
+            proptest::prop_assert_eq!((read_code, read_session), (code, session));
+            proptest::prop_assert_eq!(read_tags, written);
+        }
+
+        /// A control packet and its options, and a PAP request, the same.
+        #[test]
+        fn a_control_packet_written_is_read_back(
+            protocol in word::ANY,
+            code in byte::ANY,
+            id in byte::ANY,
+            written in vec((byte::ANY, vec(byte::ANY, 0..30)), 0..8),
+            account in vec(byte::ANY, 0..255),
+            password in vec(byte::ANY, 0..255),
+        ) {
+            let data: Vec<u8> = written
+                .iter()
+                .flat_map(|(kind, value)| option(*kind, value))
+                .collect();
+            let packet = control_packet(protocol, code, id, &data);
+            let (read_protocol, read_code, read_id, read_data) =
+                control(&packet).expect("a control packet");
+            proptest::prop_assert_eq!((read_protocol, read_code, read_id), (protocol, code, id));
+            proptest::prop_assert_eq!(read_data, data.as_slice());
+            let read_options = options(read_data);
+            let expected: Vec<(u8, &[u8])> =
+                written.iter().map(|(kind, value)| (*kind, value.as_slice())).collect();
+            proptest::prop_assert_eq!(read_options, expected);
+
+            let mut request = vec![u8::try_from(account.len()).expect("under 256")];
+            request.extend(&account);
+            request.push(u8::try_from(password.len()).expect("under 256"));
+            request.extend(&password);
+            proptest::prop_assert_eq!(
+                pap(&request),
+                Some((account.as_slice(), password.as_slice()))
+            );
+        }
+    }
+}
