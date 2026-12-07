@@ -255,12 +255,13 @@ impl Keyring {
 /// The key flag that says a key signs data.
 const SIGNS: u8 = 0x02;
 
-/// Where a signature in a key file belongs: on the primary key, on the last
-/// user ID, on the last subkey -- or nowhere, after something left out.
+/// Where a signature in a key file belongs: on the primary key, on the user
+/// ID or the subkey at that place in the certificate, read just before it --
+/// or nowhere, after something left out.
 enum Into {
     Direct,
-    UserId,
-    Subkey,
+    UserId(usize),
+    Subkey(usize),
     Nowhere,
 }
 
@@ -293,17 +294,17 @@ fn certificates(bytes: &[u8]) -> Result<Vec<Certificate>, Error> {
             _ if skipping => {}
             13 => {
                 let certificate = current.as_mut().ok_or_else(orphan)?;
+                into = Into::UserId(certificate.user_ids.len());
                 certificate
                     .user_ids
                     .push((packet.body.to_vec(), Vec::new()));
-                into = Into::UserId;
             }
             14 => {
                 let certificate = current.as_mut().ok_or_else(orphan)?;
                 match Key::read(packet.body) {
                     Ok(subkey) => {
+                        into = Into::Subkey(certificate.subkeys.len());
                         certificate.subkeys.push((subkey, Vec::new()));
-                        into = Into::Subkey;
                     }
                     Err(Error::Unsupported(_)) => into = Into::Nowhere,
                     Err(error) => return Err(error),
@@ -324,16 +325,8 @@ fn certificates(bytes: &[u8]) -> Result<Vec<Certificate>, Error> {
                 };
                 match into {
                     Into::Direct => certificate.direct.push(signature),
-                    Into::UserId => {
-                        if let Some((_, signatures)) = certificate.user_ids.last_mut() {
-                            signatures.push(signature);
-                        }
-                    }
-                    Into::Subkey => {
-                        if let Some((_, signatures)) = certificate.subkeys.last_mut() {
-                            signatures.push(signature);
-                        }
-                    }
+                    Into::UserId(at) => certificate.user_ids[at].1.push(signature),
+                    Into::Subkey(at) => certificate.subkeys[at].1.push(signature),
                     Into::Nowhere => {}
                 }
             }
@@ -463,7 +456,9 @@ fn expired(created: u32, lasts: Option<u32>, now: u32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Keyring, expired};
+    use super::super::packet::packets;
+    use super::super::signature::tests::{MADE, signature};
+    use super::{ED25519, Error, Key, Keyring, PublicKey, Signature, certificates, expired};
 
     #[test]
     fn a_key_ends_when_its_signature_says_and_zero_is_never() {
@@ -492,5 +487,190 @@ mod tests {
                 .read(b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n-----END PGP PUBLIC KEY BLOCK-----\nmore\n")
                 .is_err()
         );
+    }
+
+    /// A packet of `tag`, in the new format.
+    fn packet(tag: u8, body: &[u8]) -> Vec<u8> {
+        let mut out = vec![0xc0 | tag];
+        match u8::try_from(body.len()) {
+            Ok(short) if short < 192 => out.push(short),
+            _ => {
+                out.push(255);
+                out.extend(u32::try_from(body.len()).expect("short").to_be_bytes());
+            }
+        }
+        out.extend_from_slice(body);
+        out
+    }
+
+    /// A version-4 Ed25519 key's body, made at one second past 1970.
+    fn ed25519_key(point: [u8; 32]) -> Vec<u8> {
+        let mut body = vec![4, 0, 0, 0, 1, 22, 9];
+        body.extend_from_slice(&ED25519);
+        // 263 bits: the prefix 0x40, then the point.
+        body.extend_from_slice(&[1, 7, 0x40]);
+        body.extend_from_slice(&point);
+        body
+    }
+
+    fn malformed(why: &str) -> Error {
+        Error::Malformed(why.to_owned())
+    }
+
+    #[test]
+    fn what_a_key_file_holds_that_this_does_not_read_is_left_out_with_what_hangs_off_it() {
+        let certification = || packet(2, &signature(0x13, &MADE));
+        let mut v3_key = ed25519_key([1; 32]);
+        v3_key[0] = 3;
+        let mut v3_signature = signature(0x13, &MADE);
+        v3_signature[0] = 3;
+        let mut v5_subkey = ed25519_key([3; 32]);
+        v5_subkey[0] = 5;
+        let file = [
+            // A certificate whose primary this does not read, skipped whole.
+            packet(6, &v3_key),
+            packet(13, b"skipped"),
+            certification(),
+            // One it does, with a keyring's trust note in it, a signature of
+            // a version it does not read, a photo and a subkey it does not
+            // read -- each with a signature that goes with it -- and a marker.
+            packet(6, &ed25519_key([2; 32])),
+            packet(12, b"trusted"),
+            packet(13, b"kept"),
+            certification(),
+            packet(2, &v3_signature),
+            packet(17, b"a photo"),
+            certification(),
+            packet(14, &v5_subkey),
+            certification(),
+            packet(10, b"PGP"),
+        ]
+        .concat();
+        let read = certificates(&file).expect("read");
+        assert_eq!(read.len(), 1);
+        let only = &read[0];
+        assert_eq!(only.primary.public, PublicKey::Ed25519([2; 32]));
+        assert_eq!(
+            only.user_ids,
+            [(
+                b"kept".to_vec(),
+                vec![Signature::read(&signature(0x13, &MADE)).expect("a signature")]
+            )]
+        );
+        assert_eq!(only.direct, []);
+        assert_eq!(only.subkeys, []);
+    }
+
+    #[test]
+    fn a_key_file_that_breaks_where_it_is_read_is_refused_for_what_breaks() {
+        let primary = packet(6, &ed25519_key([2; 32]));
+        let refused = |packets: &[Vec<u8>]| certificates(&packets.concat()).map(|_| ());
+        assert_eq!(
+            refused(&[packet(6, &[4, 0])]),
+            Err(malformed("4 bytes wanted where 1 are left"))
+        );
+        assert_eq!(
+            refused(&[primary.clone(), packet(14, &[4, 0])]),
+            Err(malformed("4 bytes wanted where 1 are left"))
+        );
+        assert_eq!(
+            refused(&[primary.clone(), packet(2, &signature(0x13, &[]))]),
+            Err(malformed("a signature that does not say when it was made"))
+        );
+        assert_eq!(
+            refused(&[packet(17, b"a photo")]),
+            Err(malformed(
+                "a key file whose first packet is not a primary key"
+            ))
+        );
+        let mut after = ed25519_key([2; 32]);
+        after.push(0);
+        assert_eq!(
+            refused(&[packet(6, &after)]),
+            Err(malformed("a key with bytes after it"))
+        );
+        // An algorithm this does not read, its key past what a signature
+        // over it can say the length of.
+        let mut long = vec![4, 0, 0, 0, 1, 99];
+        long.resize(70_000, 0);
+        assert_eq!(
+            refused(&[packet(6, &long)]),
+            Err(malformed("a key longer than a key can be"))
+        );
+        let mut keyring = Keyring::default();
+        assert_eq!(
+            keyring.read(&vec![0; (4 << 20) + 1]),
+            Err(malformed(
+                "a key file of 4194305 bytes, past the 4194304 this reads"
+            ))
+        );
+        assert_eq!(
+            keyring.read(b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n\xff\n"),
+            Err(malformed("an armoured key file that is not text"))
+        );
+    }
+
+    #[test]
+    fn a_key_of_a_curve_or_an_algorithm_this_does_not_check_is_read_as_one_it_does_not() {
+        let unchecked = |body: &[u8]| Key::read(body).expect("read").public;
+        // NIST P-384, which is not Ed25519.
+        let mut p384 = vec![4, 0, 0, 0, 1, 22, 5, 0x2b, 0x81, 0x04, 0x00, 0x22];
+        p384.extend_from_slice(&[1, 7, 0x40]);
+        p384.extend_from_slice(&[2; 32]);
+        assert_eq!(unchecked(&p384), PublicKey::Unchecked);
+        // Ed25519's curve, its point not prefixed as EdDSALegacy writes it.
+        let mut unprefixed = ed25519_key([2; 32]);
+        let at = unprefixed.len() - 33;
+        unprefixed[at] = 0x41;
+        assert_eq!(unchecked(&unprefixed), PublicKey::Unchecked);
+        assert_eq!(
+            unchecked(&[4, 0, 0, 0, 1, 99, 1, 2, 3]),
+            PublicKey::Unchecked
+        );
+        assert_eq!(
+            Key::read(&[5, 0, 0, 0, 1, 22]),
+            Err(Error::Unsupported("a version 5 key".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_signature_names_a_key_by_its_fingerprint_its_key_id_or_not_at_all() {
+        let key = Key::read(&ed25519_key([2; 32])).expect("a key");
+        let by = |issuer: &[u8]| {
+            let mut hashed = MADE.to_vec();
+            hashed.extend_from_slice(issuer);
+            key.named_by(&Signature::read(&signature(0x00, &hashed)).expect("a signature"))
+        };
+        assert!(by(&[[22, 33, 4].as_slice(), &key.fingerprint].concat()));
+        assert!(by(&[[9, 16].as_slice(), &key.fingerprint[12..]].concat()));
+        assert!(!by(&[9, 16, 0, 0, 0, 0, 0, 0, 0, 1]));
+        assert!(!by(&[]), "a signature that names no key names none");
+    }
+
+    #[test]
+    fn a_subkey_without_its_binding_signs_nothing() {
+        let signer = include_bytes!("../../tests/openpgp/test-signer.pgp");
+        let mut unbound = Vec::new();
+        let mut after_subkey = false;
+        for read in packets(signer).expect("packets") {
+            if !(after_subkey && read.tag == 2) {
+                unbound.extend(packet(read.tag, read.body));
+            }
+            after_subkey = read.tag == 14;
+        }
+        // A quarter of an hour after the test key was made.
+        let now = 1_767_225_600 + 900;
+        let signers = |file: &[u8]| {
+            let mut keyring = Keyring::default();
+            keyring.read(file).expect("a key file");
+            keyring
+                .signers(now)
+                .into_iter()
+                .map(|key| key.fingerprint)
+                .collect::<Vec<_>>()
+        };
+        let bound = signers(signer);
+        assert_eq!(bound.len(), 2, "the primary and its subkey");
+        assert_eq!(signers(&unbound), bound[..1], "the primary alone");
     }
 }
