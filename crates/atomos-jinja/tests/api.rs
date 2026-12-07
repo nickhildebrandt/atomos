@@ -332,6 +332,17 @@ fn a_source_past_sixteen_mebibytes_is_refused() {
 }
 
 #[test]
+fn a_power_past_what_an_integer_holds_is_refused() {
+    // Past a 32-bit exponent only nought, one and minus one have a power an
+    // integer holds; Python would work out four gigabits of digits.
+    assert_eq!(rendered("{{ 1 ** 4294967296 }}", Value::from(())), "1");
+    assert_eq!(rendered("{{ (-1) ** 4294967297 }}", Value::from(())), "-1");
+    let error = refused("{{ 2 ** 4294967296 }}", Value::from(()));
+    assert_eq!(error.kind(), ErrorKind::InvalidOperation);
+    assert!(error.to_string().contains("**"), "{error}");
+}
+
+#[test]
 fn text_a_filter_makes_past_sixteen_mebibytes_is_refused() {
     // Each just past the bound once it is made, from text within it: three
     // bytes a quoted space, four a `<` escaped, the text as it is with

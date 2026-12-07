@@ -1054,3 +1054,18 @@
 {"t": "{{ [1]|tojson(indent=18446744073709551616) }}", "err": "invalid operation: an indentation is past what an index holds (in case:1)"}
 {"t": "{{ [1]|tojson(indent=170141183460469231731687303715884105728) }}", "err": "invalid operation: an indentation is past what an index holds (in case:1)"}
 {"t": "{{ [1]|tojson(indent=9223372036854775808) }}", "err": "invalid operation: an indentation is past what an index holds (in case:1)"}
+{"t": "{{ 7 % -1 }}", "out": "0"}
+{"t": "{{ -7 % -1 }}", "out": "0"}
+{"t": "{{ 'a' + 'b' * 30 }}", "out": "abbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+{"t": "{{ 340282366920938463463374607431768211455 + -1 }}", "err": "invalid operation: unable to calculate +: an integer is outside -2**127 to 2**127-1 (in case:1)", "j2": "340282366920938463463374607431768211454", "why": "bounded"}
+{"t": "{{ -1.5 < 340282366920938463463374607431768211455 }}", "out": "True"}
+{"t": "{{ 'inf'|float > 340282366920938463463374607431768211455 }}", "out": "True"}
+{"t": "{{ ([1, 2, 3]|reverse)[1] }}", "out": "2", "j2err": "UndefinedError", "why": "list-not-generator"}
+{"t": "{{ ([1, 2, 3]|reverse)[5] is defined }}", "out": "False"}
+{"t": "{{ (1).foo() }}", "err": "unknown method: number has no method named foo (in case:1)"}
+{"t": "{{ [{'x': 1}]|map(attribute='a.b', default=0)|list }}", "out": "[0]"}
+{"t": "{{ nosuch[0] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ cycler(1, 2) }}", "out": "<Cycler object>", "j2": "<jinja2.utils.Cycler object at 0x>", "why": "python-objects"}
+{"t": "{{ joiner(',') }}", "out": "<Joiner object>", "j2": "<jinja2.utils.Joiner object at 0x>", "why": "python-objects"}
+{"t": "{{ joiner(',').nosuch is defined }}", "out": "False"}
+{"t": "{{ namespace({1: 2, 'a': 3}).a }}", "out": "3"}
