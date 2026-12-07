@@ -9,7 +9,7 @@ repository.workspace = true
 
 [dependencies]
 # The terminal's echo, turned off while a secret is typed: decision 0028.
-rustix = { version = "1.1.5", features = ["termios", "stdio"] }
+rustix = { version = "1.1.5", features = ["termios"] }
 # A secret held so that it is never printed by accident: decision 0012.
 secrecy = "0.10.3"
 thiserror = "2.0.20"

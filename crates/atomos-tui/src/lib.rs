@@ -27,6 +27,7 @@
 #![warn(missing_docs)]
 
 use std::io::{IsTerminal as _, Write as _};
+use std::os::fd::{AsFd as _, BorrowedFd};
 
 use secrecy::SecretBox;
 use zeroize::Zeroizing;
@@ -82,16 +83,20 @@ pub fn attended() -> bool {
 /// [`Error`]: the terminal could not be set or read, or the answer is not
 /// one line of text.
 pub fn secret(what: &str) -> Result<SecretBox<str>, Error> {
-    let input = std::io::stdin();
+    secret_from(what, std::io::stdin().as_fd())
+}
+
+/// [`secret`], asked of `input`.
+fn secret_from(what: &str, input: BorrowedFd<'_>) -> Result<SecretBox<str>, Error> {
     let quiet = if input.is_terminal() {
         prompt(&format!("{what}: "))?;
-        Some(silence(&input)?)
+        Some(silence(input)?)
     } else {
         None
     };
-    let read = a_line(what);
+    let read = a_line(what, input);
     if let Some(quiet) = &quiet {
-        restore(&input, quiet);
+        restore(input, quiet);
         // The line the person ended with Enter, which the echo did not show.
         let _ = writeln!(std::io::stderr());
     }
@@ -113,7 +118,7 @@ pub fn confirm(question: &str, word: &str) -> Result<bool, Error> {
         return Err(Error::Unattended(question.to_owned()));
     }
     prompt(&format!("{question} Type {word} to go on: "))?;
-    let line = a_line(question)?;
+    let line = a_line(question, std::io::stdin().as_fd())?;
     let typed = std::str::from_utf8(&line).map_err(|_| Error::NotText(question.to_owned()))?;
     Ok(one_line(typed).trim() == word)
 }
@@ -130,13 +135,13 @@ fn prompt(text: &str) -> Result<(), Error> {
         })
 }
 
-/// One line of standard input, read from its descriptor a byte at a time,
-/// into a buffer wiped when it goes.
-fn a_line(what: &str) -> Result<Zeroizing<Vec<u8>>, Error> {
+/// One line of `input`, read from its descriptor a byte at a time, into a
+/// buffer wiped when it goes.
+fn a_line(what: &str, input: BorrowedFd<'_>) -> Result<Zeroizing<Vec<u8>>, Error> {
     let mut line = Zeroizing::new(Vec::with_capacity(LONGEST));
     let mut byte = Zeroizing::new([0u8; 1]);
     loop {
-        match rustix::io::read(rustix::stdio::stdin(), &mut *byte) {
+        match rustix::io::read(input, &mut *byte) {
             Ok(0) => break,
             Ok(_) if byte[0] == b'\n' => break,
             Ok(_) if line.len() == LONGEST => {
@@ -165,7 +170,7 @@ fn one_line(line: &str) -> &str {
 }
 
 /// Turn the terminal's echo off, and answer how it was.
-fn silence(terminal: &std::io::Stdin) -> Result<rustix::termios::Termios, Error> {
+fn silence(terminal: BorrowedFd<'_>) -> Result<rustix::termios::Termios, Error> {
     let set = |what: &str, source: rustix::io::Errno| Error::Terminal {
         what: what.to_owned(),
         source: source.into(),
@@ -180,13 +185,53 @@ fn silence(terminal: &std::io::Stdin) -> Result<rustix::termios::Termios, Error>
 }
 
 /// Put the terminal back, whatever happened.
-fn restore(terminal: &std::io::Stdin, was: &rustix::termios::Termios) {
+fn restore(terminal: BorrowedFd<'_>, was: &rustix::termios::Termios) {
     let _ = rustix::termios::tcsetattr(terminal, rustix::termios::OptionalActions::Flush, was);
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, one_line};
+    use std::io::Write as _;
+    use std::os::fd::AsFd as _;
+
+    use secrecy::ExposeSecret as _;
+
+    use super::{Error, one_line, secret_from};
+
+    /// What [`secret_from`] reads of `written`, sent down a pipe -- no
+    /// terminal, so no echo to turn off -- by a writer of its own, as a
+    /// pipe holds only so much.
+    fn read_of(written: Vec<u8>) -> Result<String, Error> {
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        let sending = std::thread::spawn(move || {
+            let _ = writer.write_all(&written);
+        });
+        let read = secret_from("the passphrase", reader.as_fd());
+        drop(reader);
+        sending.join().expect("sent");
+        read.map(|secret| secret.expose_secret().to_owned())
+    }
+
+    #[test]
+    fn a_secret_from_no_terminal_is_its_first_line_as_it_was_meant() {
+        assert_eq!(
+            read_of(b"correct horse\r\nnext".to_vec()).ok().as_deref(),
+            Some("correct horse")
+        );
+        // The end of input ends it as a newline would.
+        assert_eq!(
+            read_of(b"battery".to_vec()).ok().as_deref(),
+            Some("battery")
+        );
+        assert!(matches!(
+            read_of(vec![0xff, 0xfe, b'\n']),
+            Err(Error::NotText(what)) if what == "the passphrase"
+        ));
+        assert!(matches!(
+            read_of(vec![b'x'; super::LONGEST + 1]),
+            Err(Error::TooLong { .. })
+        ));
+    }
 
     #[test]
     fn a_line_ends_however_a_script_ended_it() {
