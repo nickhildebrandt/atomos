@@ -193,6 +193,19 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
             needle: format!("System Journal ({DIRECTORY}/"),
         },
     });
+    // Readable by the group `adm`, as Debian's systemd has tmpfiles set at
+    // every boot: an ACL, which no image carries (Q-305), so it is the boot
+    // that puts it there.
+    out.push(Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "journal:readable_by_adm".to_owned(),
+        level: Level::Three,
+        origin: on_the_pool.clone(),
+        check: Check::FileAcl {
+            path: DIRECTORY.to_owned(),
+            entry: "group:adm:r-x".to_owned(),
+        },
+    });
     // The pool's subvolume, and nothing on it that runs: the journal's files
     // are read, never executed.
     for (facet, option) in [

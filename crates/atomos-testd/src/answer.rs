@@ -176,6 +176,8 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
             Some((uid, _)) => named(uid, "/etc/passwd", owner, path, "owned by"),
         },
 
+        ("file-acl", [path, entry]) => acl_holds(path, entry),
+
         ("file-group", [path, group]) => match owner_of(path) {
             None => missing(path),
             Some((_, gid)) => named(gid, "/etc/group", group, path, "in group"),
@@ -520,6 +522,84 @@ fn read(path: &str) -> Option<String> {
 fn mode(path: &str) -> Option<u32> {
     use std::os::unix::fs::PermissionsExt as _;
     Some(std::fs::metadata(path).ok()?.permissions().mode() & 0o7777)
+}
+
+/// Where the kernel keeps a path's access control list.
+pub(crate) const ACL: &str = "system.posix_acl_access";
+
+/// Whether a path's access control list holds this entry.
+fn acl_holds(path: &str, entry: &str) -> Answer {
+    match acl_of(path) {
+        Err(why) => Answer::Failed(why),
+        Ok(entries) if entries.iter().any(|held| held == entry) => Answer::Ok,
+        Ok(entries) if entries.is_empty() => {
+            Answer::Failed(format!("{path} has no access control list"))
+        }
+        Ok(entries) => Answer::Failed(format!(
+            "{path}'s access control list is {}",
+            entries.join(",")
+        )),
+    }
+}
+
+/// A path's access control list, an entry each as `getfacl` writes it --
+/// none where it has none.
+fn acl_of(path: &str) -> Result<Vec<String>, String> {
+    let mut value = vec![0u8; 4 + 8 * 64];
+    match rustix::fs::getxattr(path, ACL, &mut value) {
+        Ok(length) => entries(&value[..length])
+            .ok_or_else(|| format!("{path}'s access control list is not one the kernel writes")),
+        Err(rustix::io::Errno::NODATA) => Ok(Vec::new()),
+        Err(rustix::io::Errno::NOENT) => Err(format!("{path} is not there")),
+        Err(error) => Err(format!(
+            "{path}'s access control list cannot be read: {error}"
+        )),
+    }
+}
+
+/// The entries of an access control list as the kernel keeps it (a version
+/// of 2, then eight bytes an entry: tag, permissions, id), as `getfacl`
+/// writes them, named from the account databases where they can be.
+fn entries(value: &[u8]) -> Option<Vec<String>> {
+    let (whole, rest) = value.strip_prefix(&2u32.to_le_bytes())?.as_chunks::<8>();
+    if !rest.is_empty() {
+        return None;
+    }
+    whole
+        .iter()
+        .map(|entry| {
+            let tag = u16::from_le_bytes([entry[0], entry[1]]);
+            let bits = u16::from_le_bytes([entry[2], entry[3]]);
+            let id = u32::from_le_bytes([entry[4], entry[5], entry[6], entry[7]]);
+            let named = |database: &str| name_in(database, id).unwrap_or_else(|| id.to_string());
+            let who = match tag {
+                0x01 => "user:".to_owned(),
+                0x02 => format!("user:{}", named("/etc/passwd")),
+                0x04 => "group:".to_owned(),
+                0x08 => format!("group:{}", named("/etc/group")),
+                0x10 => "mask:".to_owned(),
+                0x20 => "other:".to_owned(),
+                _ => return None,
+            };
+            let may = |bit: u16, letter: char| if bits & bit == 0 { '-' } else { letter };
+            Some(format!(
+                "{who}:{}{}{}",
+                may(4, 'r'),
+                may(2, 'w'),
+                may(1, 'x')
+            ))
+        })
+        .collect()
+}
+
+/// The name an account database gives an id, if it gives one.
+fn name_in(database: &str, id: u32) -> Option<String> {
+    read(database)?.lines().find_map(|line| {
+        let mut parts = line.split(':');
+        let name = parts.next()?;
+        let number: u32 = parts.nth(1)?.parse().ok()?;
+        (number == id).then(|| name.to_owned())
+    })
 }
 
 /// The numeric owner and group of a path.
@@ -1094,6 +1174,62 @@ fn shorten(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn an_access_control_list_is_read_as_getfacl_writes_it() {
+        let acl = |entries: &[(u16, u16, u32)]| {
+            let mut value = 2u32.to_le_bytes().to_vec();
+            for (tag, bits, id) in entries {
+                value.extend(tag.to_le_bytes());
+                value.extend(bits.to_le_bytes());
+                value.extend(id.to_le_bytes());
+            }
+            value
+        };
+        let any = u32::MAX;
+        assert_eq!(
+            super::entries(&acl(&[
+                (1, 7, any),
+                (2, 6, 4243),
+                (4, 5, any),
+                (8, 5, 4242),
+                (0x10, 5, any),
+                (0x20, 0, any)
+            ])),
+            Some(
+                [
+                    "user::rwx",
+                    "user:4243:rw-",
+                    "group::r-x",
+                    "group:4242:r-x",
+                    "mask::r-x",
+                    "other::---"
+                ]
+                .map(str::to_owned)
+                .to_vec()
+            )
+        );
+        assert_eq!(super::entries(b"\x01\0\0\0"), None, "another version");
+        assert_eq!(super::entries(&[2, 0, 0, 0, 1]), None, "not whole entries");
+        assert_eq!(super::entries(&acl(&[(0x40, 7, any)])), None, "no such tag");
+    }
+
+    #[test]
+    fn a_path_without_an_access_control_list_holds_no_entry() {
+        let path = std::env::temp_dir().join(format!("atomos-testd-acl-{}", std::process::id()));
+        std::fs::write(&path, "x").expect("written");
+        let path_said = path.display().to_string();
+        let Answer::Failed(why) = about(&claim("file-acl", &[&path_said, "group:adm:r-x"])) else {
+            panic!("a file without an access control list holds no entry of one");
+        };
+        assert!(why.ends_with("has no access control list"), "{why}");
+        let _ = std::fs::remove_file(&path);
+        let Answer::Failed(why) = about(&claim("file-acl", &[&path_said, "group:adm:r-x"])) else {
+            panic!("a path that is not there holds nothing");
+        };
+        assert!(why.ends_with("is not there"), "{why}");
+    }
+
     use super::{Answer, about, shorten};
     use crate::claim::Claim;
 

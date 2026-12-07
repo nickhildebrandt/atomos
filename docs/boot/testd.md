@@ -82,6 +82,7 @@ a carriage return is part of the field it is in.
 | `file-mode` | path, bits in octal |
 | `file-owner` | path, user name |
 | `file-group` | path, group name |
+| `file-acl` | path, an entry of its access control list as `getfacl` writes it: `group:adm:r-x` |
 | `no-private-keys` | directory |
 | `no-log-files` | directory, then each path excused with everything under it; the claim is that no regular file is under the directory but those |
 | `unbuilt` | why, then a claim of any other kind and its fields: a claim about something the configuration says and nothing builds yet. It is asked like the claim inside it; where that holds it is `ok`, and where it does not it is `unbuilt`, with why — never `failed` |
@@ -373,6 +374,7 @@ about something not built yet as the claim inside it:
 | `file-equals`, `file-contains` | Its content replaced |
 | `file-mode` | Others' execute flipped |
 | `file-owner`, `file-group` | Made nobody's, or root's where it was nobody's |
+| `file-acl` | Its access control list taken away, and put back |
 | `path-is` | Moved aside |
 | `symlink-ends-with` | Pointed elsewhere |
 | `no-private-keys` | A key put where none may be |

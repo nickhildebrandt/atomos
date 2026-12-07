@@ -647,6 +647,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::PathIs { path, kind } => two("path-is", path, kind.as_str()),
         Check::FileMode { path, bits } => two("file-mode", path, &format!("{bits:o}")),
         Check::FileOwner { path, owner } => two("file-owner", path, owner),
+        Check::FileAcl { path, entry } => two("file-acl", path, entry),
         Check::FileGroup { path, group } => two("file-group", path, group),
         Check::NoPrivateKeyMaterial { root } => vec!["no-private-keys".to_owned(), root.clone()],
         Check::Unbuilt { why, claim } => {

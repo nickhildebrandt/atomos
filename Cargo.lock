@@ -348,6 +348,7 @@ dependencies = [
  "atomos-image",
  "openssl",
  "proptest",
+ "rustix",
  "ureq",
 ]
 

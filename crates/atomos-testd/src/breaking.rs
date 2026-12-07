@@ -93,6 +93,8 @@ enum Undo {
     Chmod(PathBuf, u32),
     /// An owner and a group, as they were.
     Chown(PathBuf, u32, u32),
+    /// An access control list, as it was.
+    Acl(PathBuf, Vec<u8>),
     /// A file put where none may be, taken away.
     Remove(PathBuf),
     /// A script that mends it.
@@ -118,6 +120,18 @@ impl Undo {
                 .map_err(|error| {
                     format!("{}'s owner could not be put back: {error}", path.display())
                 }),
+            Self::Acl(path, value) => rustix::fs::setxattr(
+                &path,
+                crate::answer::ACL,
+                &value,
+                rustix::fs::XattrFlags::empty(),
+            )
+            .map_err(|error| {
+                format!(
+                    "{}'s access control list could not be put back: {error}",
+                    path.display()
+                )
+            }),
             Self::Remove(path) => std::fs::remove_file(&path)
                 .map_err(|error| format!("{} could not be taken away: {error}", path.display())),
             Self::Run(script) => run(&script),
@@ -152,6 +166,8 @@ enum ByItsKind {
     Flipped(PathBuf),
     /// Made nobody's, or root's where it was nobody's.
     Reowned(PathBuf),
+    /// Its access control list taken away.
+    Unlisted(PathBuf),
     /// A file of this name and content put under the directory.
     Planted(PathBuf, &'static str, &'static [u8]),
     /// Another keymap loaded, and the claimed one loaded back.
@@ -181,6 +197,7 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         }
         ("file-mode", [path, _]) => ByItsKind::Flipped(PathBuf::from(path)),
         ("file-owner" | "file-group", [path, _]) => ByItsKind::Reowned(PathBuf::from(path)),
+        ("file-acl", [path, _]) => ByItsKind::Unlisted(PathBuf::from(path)),
         ("no-private-keys", [root]) => ByItsKind::Planted(
             PathBuf::from(root),
             "atomos-broken.key",
@@ -284,6 +301,22 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             std::os::unix::fs::chown(&path, Some(other(uid)), Some(other(gid)))
                 .map_err(|error| failed("changing the owner of", &path, error))?;
             Ok(Undo::Chown(path, uid, gid))
+        }
+        ByItsKind::Unlisted(path) => {
+            let mut value = vec![0u8; 4 + 8 * 64];
+            let length =
+                rustix::fs::getxattr(&path, crate::answer::ACL, &mut value).map_err(|error| {
+                    failed("reading the access control list of", &path, error.into())
+                })?;
+            value.truncate(length);
+            rustix::fs::removexattr(&path, crate::answer::ACL).map_err(|error| {
+                failed(
+                    "taking away the access control list of",
+                    &path,
+                    error.into(),
+                )
+            })?;
+            Ok(Undo::Acl(path, value))
         }
         ByItsKind::Planted(root, name, content) => planted(&root, name, content),
         ByItsKind::Keymap { other, claimed } => {
@@ -825,6 +858,42 @@ mod tests {
                 & 0o7777,
             0o644
         );
+        let _ = std::fs::remove_dir_all(&at);
+    }
+
+    #[test]
+    fn an_access_control_list_is_taken_away_and_put_back() {
+        let at = scratch("acl");
+        let path = at.join("journal");
+        std::fs::create_dir(&path).expect("a directory");
+        // owner rwx, group r-x, group 4242 -- which no database names -- r-x,
+        // the mask r-x, others r-x.
+        let mut value = 2u32.to_le_bytes().to_vec();
+        for (tag, bits, id) in [
+            (1u16, 7u16, u32::MAX),
+            (4, 5, u32::MAX),
+            (8, 5, 4242),
+            (0x10, 5, u32::MAX),
+            (0x20, 5, u32::MAX),
+        ] {
+            value.extend(tag.to_le_bytes());
+            value.extend(bits.to_le_bytes());
+            value.extend(id.to_le_bytes());
+        }
+        rustix::fs::setxattr(
+            &path,
+            crate::answer::ACL,
+            &value,
+            rustix::fs::XattrFlags::empty(),
+        )
+        .expect("an access control list: a filesystem that keeps one");
+        let path = path.display().to_string();
+        let claim = claim("file-acl", &[&path, "group:4242:r-x"]);
+        assert_eq!(broken(&claim, None, QUICK), Broken::Failed);
+        let mut back = vec![0u8; value.len() + 8];
+        let length =
+            rustix::fs::getxattr(path.as_str(), crate::answer::ACL, &mut back).expect("put back");
+        assert_eq!(&back[..length], value.as_slice());
         let _ = std::fs::remove_dir_all(&at);
     }
 

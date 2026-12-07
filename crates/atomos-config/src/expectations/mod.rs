@@ -271,6 +271,14 @@ pub enum Check {
         /// Permission bits, normalised from whatever notation was written.
         bits: u32,
     },
+    /// The path's access control list holds this entry, as `getfacl` writes
+    /// it: `group:adm:r-x`.
+    FileAcl {
+        /// Absolute path inside the image.
+        path: String,
+        /// The entry.
+        entry: String,
+    },
     /// The file's permission bits match the source it was copied from.
     ///
     /// Derived when no mode was declared, because the claim is then about
