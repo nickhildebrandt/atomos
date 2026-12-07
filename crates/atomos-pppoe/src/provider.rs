@@ -911,6 +911,7 @@ mod tests {
         provider.unheard(&ppp(LCP, TERMINATE_REQUEST, 2, b""));
         provider.unheard(&ppp(IPCP, CONFIGURE_REQUEST, 3, b""));
         provider.unheard(&[0; 10]);
+        provider.unheard(&from_machine(0x0800, 0, 0, b""));
         let seen = seen(&provider);
         assert_eq!(
             seen[seen.len() - 5..],
@@ -945,6 +946,42 @@ mod tests {
         assert_eq!(
             provider.answer(&from_machine(SESSION_STAGE, 0, 9, b"\xc0\x21")),
             []
+        );
+    }
+
+    #[test]
+    fn what_the_provider_cannot_read_or_does_not_expect_it_answers_nothing() {
+        let mut session = up();
+        // A discovery packet too short to be one, or one the machine does
+        // not send; a session packet with a code, or too short for PPP.
+        for frame in [
+            ethernet_frame(OURS, CARD, DISCOVERY, b"\x11"),
+            from_machine(DISCOVERY, PADO, 0, &[]),
+            from_machine(DISCOVERY, PADT, SESSION + 1, &[]),
+            from_machine(SESSION_STAGE, 7, SESSION, b"\xc0\x21"),
+            from_machine(SESSION_STAGE, 0, SESSION, b"\xc0\x21\x01"),
+            // LCP's codes it has no part in, and what it does not ask for.
+            ppp(LCP, 99, 1, b""),
+            ppp(PAP, 2, 1, b""),
+        ] {
+            assert!(controls(session.answer(&frame)).is_empty(), "{frame:02x?}");
+        }
+        assert_eq!(session.carrying(), Some(MACHINE), "still up");
+        // The machine's acknowledgement of its address is seen.
+        let _ = session.answer(&ppp(IPCP, CONFIGURE_ACK, 7, b""));
+        assert_eq!(
+            seen(&session).last().map(String::as_str),
+            Some("IPCP acknowledged")
+        );
+        // A refusal of something other than how it proves who it is: no
+        // other way to offer.
+        let mut refusing = provider(Proof::Pap);
+        let _ = refusing.answer(&from_machine(DISCOVERY, PADR, 0, &[]));
+        let nak = controls(refusing.answer(&ppp(LCP, CONFIGURE_NAK, 2, b"\x01\x04\x05\xd4")));
+        assert!(nak.is_empty(), "{nak:?}");
+        assert_eq!(
+            seen(&refusing).last().map(String::as_str),
+            Some("LCP refused PAP")
         );
     }
 }

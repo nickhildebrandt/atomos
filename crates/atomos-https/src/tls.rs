@@ -131,10 +131,16 @@ pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met
         openssl::x509::X509VerifyResult::OK => Ok(()),
         failed => Err(failed.error_string().to_owned()),
     });
-    let mut chain: Vec<X509> = ssl.peer_certificate().into_iter().collect();
-    if let Some(shown) = ssl.peer_cert_chain() {
-        chain.extend(shown.iter().skip(1).map(ToOwned::to_owned));
-    }
+    // The server's own certificate, and what it showed with it.
+    let chain: Vec<X509> = ssl
+        .peer_certificate()
+        .into_iter()
+        .chain(
+            ssl.peer_cert_chain()
+                .into_iter()
+                .flat_map(|shown| shown.iter().skip(1).map(ToOwned::to_owned)),
+        )
+        .collect();
     Ok(Met {
         version: ssl.version_str(),
         suite: ssl
@@ -368,6 +374,18 @@ mod tests {
                 ..Offer::tls13()
             })
             .is_err_and(|why| why.starts_with("OpenSSL's client: "))
+        );
+    }
+
+    #[test]
+    fn the_head_of_an_answer_is_read_and_what_is_no_http_refused() {
+        assert_eq!(
+            super::head(b"HTTP/1.1 204 No Content\r\nServer: x\r\n\r\nbody"),
+            Ok("HTTP/1.1 204 No Content\nServer: x".to_owned())
+        );
+        assert_eq!(
+            super::head(b"SSH-2.0-OpenSSH_9.9\r\n"),
+            Err("no answer to / that is HTTP".to_owned())
         );
     }
 

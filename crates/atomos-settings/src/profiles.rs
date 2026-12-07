@@ -294,8 +294,8 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             .iter()
             .find(|wiring| wiring.name == network.name)
             .ok_or_else(|| Unbound::NotBound(network.name.clone()))?;
-        let session = matches!(network.address, Address::Pppoe { .. });
-        if session && network.wlan.is_some() {
+        let dialled = dialled(&network.address);
+        if dialled.is_some() && network.wlan.is_some() {
             return Err(Unbound::WirelessPppoe(network.name.clone()));
         }
         let kind = if wiring.tagged {
@@ -309,14 +309,18 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             // network, whose name the socket answers to -- or carries only
             // PPPoE sessions, and is named after the first.
             let parent = device_of(declared, settings, &wiring.port);
-            if session {
+            if let Some((username, authentication)) = dialled {
                 let device = vlan_of(&network.name);
                 files.push(quiet(
                     &settings.hostname,
                     &device,
                     &format!("[vlan]\nid={id}\nparent={parent}\nflags=1\n"),
                 ));
-                Kind::Pppoe { over: device }
+                Kind::Pppoe {
+                    over: device,
+                    username,
+                    authentication,
+                }
             } else {
                 Kind::Vlan { id, parent }
             }
@@ -330,18 +334,26 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                     .iter()
                     .map(|port| bonded(&settings.hostname, &device, bond, port)),
             );
-            if session {
+            if let Some((username, authentication)) = dialled {
                 files.push(quiet(&settings.hostname, &device, &bonding(bond)));
-                Kind::Pppoe { over: device }
+                Kind::Pppoe {
+                    over: device,
+                    username,
+                    authentication,
+                }
             } else {
                 Kind::Bond(bond)
             }
         } else {
             let device = device_of(declared, settings, &wiring.port);
             files.push(link(&device, &wiring.port));
-            if session {
+            if let Some((username, authentication)) = dialled {
                 files.push(quiet(&settings.hostname, &device, ""));
-                Kind::Pppoe { over: device }
+                Kind::Pppoe {
+                    over: device,
+                    username,
+                    authentication,
+                }
             } else {
                 match &network.wlan {
                     Some(wlan) => Kind::Wireless { ssid: &wlan.ssid },
@@ -358,6 +370,19 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
     files.extend(sessions_only(declared, settings));
     files.sort_by(|one, other| one.path.cmp(&other.path));
     Ok(files)
+}
+
+/// The account a PPPoE session logs in as, and how it proves it: none for
+/// an address of another kind.
+fn dialled(address: &Address) -> Option<(&str, Option<Authentication>)> {
+    match address {
+        Address::Pppoe {
+            username,
+            authentication,
+            ..
+        } => Some((username.as_str(), *authentication)),
+        _ => None,
+    }
 }
 
 /// A socket that carries only PPPoE sessions, each tagged (Q-121): named
@@ -430,8 +455,13 @@ enum Kind<'a> {
     Wireless { ssid: &'a str },
     /// A bond of sockets, of the network's name.
     Bond(&'a Bond),
-    /// A PPPoE session, over a device of its own.
-    Pppoe { over: String },
+    /// A PPPoE session, over a device of its own: the account it logs in
+    /// as, and the one way it proves who it is, or none to negotiate.
+    Pppoe {
+        over: String,
+        username: &'a str,
+        authentication: Option<Authentication>,
+    },
 }
 
 /// How often a bond checks that each of its sockets has a link, in
@@ -625,20 +655,17 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
         Kind::Bond(bond) => {
             let _ = write!(contents, "\n{}", bonding(bond));
         }
-        Kind::Pppoe { over } => {
-            if let Address::Pppoe {
-                username,
-                authentication,
-                ..
-            } = &network.address
-            {
-                // The password is an agent's (Q-115), never the profile's.
-                let _ = write!(
-                    contents,
-                    "\n[pppoe]\nparent={over}\nusername={username}\npassword-flags=1\n"
-                );
-                contents.push_str(&ppp(*authentication));
-            }
+        Kind::Pppoe {
+            over,
+            username,
+            authentication,
+        } => {
+            // The password is an agent's (Q-115), never the profile's.
+            let _ = write!(
+                contents,
+                "\n[pppoe]\nparent={over}\nusername={username}\npassword-flags=1\n"
+            );
+            contents.push_str(&ppp(*authentication));
         }
         Kind::Vlan { id, parent } => {
             // Reordered headers: what every other VLAN device looks like to

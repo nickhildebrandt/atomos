@@ -150,11 +150,11 @@ fn dialled(how: &str) -> Settings {
     let (bonds, port, tagged) = match how {
         "untagged" => ("", "a4:bb:6d:00:1f:09", false),
         "tagged" => ("", "a4:bb:6d:00:1f:09", true),
-        _ => (
+        bonded => (
             "bonds:\n  - name: modem\n    mode: active-backup\n    ports: \
              [a4:bb:6d:00:1f:08, a4:bb:6d:00:1f:09]\n",
             "modem",
-            true,
+            bonded != "bonded untagged",
         ),
     };
     Settings::read(&format!(
@@ -531,7 +531,38 @@ fn a_pppoe_session_over_a_bond_runs_over_the_bond() {
 }
 
 #[test]
+fn a_pppoe_session_on_an_untagged_bond_runs_over_the_bond_itself() {
+    let settings = dialled("bonded untagged");
+    settings.check_with(&uplink(None)).expect("usable");
+    let files = profiles(&uplink(None), &settings).expect("bound");
+    let bond = &file(&files, &format!("{KEYFILES}/external_port.nmconnection")).contents;
+    assert!(
+        bond.contains("type=bond\n") && bond.contains("[ipv4]\nmethod=disabled\n"),
+        "{bond}"
+    );
+    let session = &file(&files, &format!("{KEYFILES}/external.nmconnection")).contents;
+    assert!(
+        session.contains("[pppoe]\nparent=external_port\n"),
+        "{session}"
+    );
+}
+
+#[test]
 fn a_chosen_way_of_proving_it_refuses_every_other() {
+    for (chosen, refused) in [
+        (
+            Authentication::Pap,
+            "refuse-eap=true\nrefuse-chap=true\nrefuse-mschap=true\nrefuse-mschapv2=true\n",
+        ),
+        (
+            Authentication::Chap,
+            "refuse-eap=true\nrefuse-pap=true\nrefuse-mschap=true\nrefuse-mschapv2=true\n",
+        ),
+    ] {
+        let files = profiles(&uplink(Some(chosen)), &dialled("untagged")).expect("bound");
+        let session = &file(&files, &format!("{KEYFILES}/external.nmconnection")).contents;
+        assert!(session.contains(refused), "{chosen:?}: {session}");
+    }
     let files = profiles(
         &uplink(Some(Authentication::MsChapV2)),
         &dialled("untagged"),

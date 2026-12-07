@@ -311,4 +311,62 @@ mod tests {
         let (_, into) = beyond.answer(&ethernet_frame(OURS, WORLD, IPV4, &for_it), None);
         assert_eq!(into, Vec::<Vec<u8>>::new());
     }
+
+    #[test]
+    fn what_is_not_ipv4_or_arp_as_ethernet_carries_it_is_nobody_s() {
+        let mut beyond = Beyond::new(Seen::default());
+        let nothing = (Vec::<Vec<u8>>::new(), Vec::<Vec<u8>>::new());
+        let not_ipv4 = {
+            let mut six = packet(BEYOND, MACHINE);
+            six[0] = 0x65;
+            six
+        };
+        let not_ethernet_s = {
+            let mut asked = arp(REQUEST, WORLD, BEYOND, [0; 6], MACHINE);
+            asked[1] = 6;
+            asked
+        };
+        for frame in [
+            // Shorter than a frame's header.
+            vec![0; 10],
+            // An IPv6 packet, and nothing at all, said to be IPv4.
+            ethernet_frame(OURS, WORLD, IPV4, &not_ipv4),
+            ethernet_frame(OURS, WORLD, IPV4, &[]),
+            // An ARP packet for another kind of network, and one too short.
+            ethernet_frame(BROADCAST, WORLD, ARP, &not_ethernet_s),
+            ethernet_frame(BROADCAST, WORLD, ARP, &[0, 1]),
+        ] {
+            assert_eq!(
+                beyond.answer(&frame, Some(MACHINE)),
+                nothing,
+                "{frame:02x?}"
+            );
+        }
+        // Asked by somebody other than the world beyond: answered, and not
+        // taken for where the world is.
+        let other = [0x52, 0x54, 0x00, 0x00, 0x31, 0x09];
+        let asked = ethernet_frame(
+            BROADCAST,
+            other,
+            ARP,
+            &arp(
+                REQUEST,
+                other,
+                Ipv4Addr::new(203, 0, 113, 9),
+                [0; 6],
+                MACHINE,
+            ),
+        );
+        assert_eq!(beyond.answer(&asked, Some(MACHINE)).0.len(), 1);
+        assert!(beyond.world.is_none());
+    }
+
+    #[test]
+    fn no_more_waits_for_the_world_than_it_keeps() {
+        let mut beyond = Beyond::new(Seen::default());
+        for _ in 0..=KEPT {
+            let _ = beyond.out(&packet(MACHINE, BEYOND));
+        }
+        assert_eq!(beyond.waiting.len(), KEPT);
+    }
 }

@@ -29,7 +29,7 @@ use std::io::{Read as _, Write as _};
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use openssl::ssl::{SslConnector, SslMethod, SslStream, SslVersion};
+use openssl::ssl::{ConnectConfiguration, SslConnector, SslMethod, SslStream, SslVersion};
 use ureq::unversioned::resolver::{DefaultResolver, Resolver};
 use ureq::unversioned::transport::{
     Buffers, ConnectionDetails, Connector, Either, LazyBuffers, NextTimeout, TcpConnector,
@@ -155,34 +155,33 @@ impl fmt::Debug for OpenSsl {
 impl OpenSsl {
     /// OpenSSL's client, as this crate asks with it: the system's trust
     /// store, TLS 1.2 at the least, the server's certificate checked against
-    /// both -- which `SslConnector` does, with the host name, by default.
-    fn connector(&self) -> Result<&SslConnector, ureq::Error> {
-        if let Some(made) = self.connector.get() {
-            return Ok(made);
-        }
-        let mut builder =
-            SslConnector::builder(SslMethod::tls_client()).map_err(|error| refused(&error))?;
-        builder
-            .set_min_proto_version(Some(SslVersion::TLS1_2))
-            .map_err(|error| refused(&error))?;
+    /// both -- which `SslConnector` does, with the host name, by default --
+    /// configured for one connection.
+    fn configured(&self) -> Result<ConnectConfiguration, ureq::Error> {
+        let connector = if let Some(made) = self.connector.get() {
+            made
+        } else {
+            let made = self.made().map_err(|error| refused(&error))?;
+            self.connector.get_or_init(|| made)
+        };
+        connector.configure().map_err(|error| refused(&error))
+    }
+
+    /// The client [`OpenSsl::configured`] keeps, made.
+    fn made(&self) -> Result<SslConnector, openssl::error::ErrorStack> {
+        let mut builder = SslConnector::builder(SslMethod::tls_client())?;
+        builder.set_min_proto_version(Some(SslVersion::TLS1_2))?;
         match &self.roots {
-            None => builder
-                .set_default_verify_paths()
-                .map_err(|error| refused(&error))?,
+            None => builder.set_default_verify_paths()?,
             Some(roots) => {
-                let mut store = openssl::x509::store::X509StoreBuilder::new()
-                    .map_err(|error| refused(&error))?;
+                let mut store = openssl::x509::store::X509StoreBuilder::new()?;
                 for root in roots {
-                    store
-                        .add_cert(root.clone())
-                        .map_err(|error| refused(&error))?;
+                    store.add_cert(root.clone())?;
                 }
-                builder
-                    .set_verify_cert_store(store.build())
-                    .map_err(|error| refused(&error))?;
+                builder.set_verify_cert_store(store.build())?;
             }
         }
-        Ok(self.connector.get_or_init(|| builder.build()))
+        Ok(builder.build())
     }
 }
 
@@ -207,9 +206,7 @@ impl<In: Transport> Connector<In> for OpenSsl {
         let mut socket = TransportAdapter::new(transport.boxed());
         socket.set_timeout(details.timeout);
         let stream = self
-            .connector()?
-            .configure()
-            .map_err(|error| refused(&error))?
+            .configured()?
             .connect(host, socket)
             .map_err(|error| handshake(host, error))?;
         Ok(Some(Either::B(Tls {
@@ -585,5 +582,14 @@ pub(crate) mod tests {
                 "{said}"
             );
         }
+    }
+
+    #[test]
+    fn the_client_says_nothing_of_itself_and_openssl_s_refusal_is_said_as_its() {
+        assert_eq!(format!("{:?}", OpenSsl::default()), "OpenSsl { .. }");
+        let said = super::refused(&openssl::error::ErrorStack::get()).to_string();
+        assert!(said.contains("OpenSSL's TLS client: "), "{said}");
+        // The machine's own agent, made as every caller makes it.
+        let _ = super::agent(ureq::config::Config::default());
     }
 }

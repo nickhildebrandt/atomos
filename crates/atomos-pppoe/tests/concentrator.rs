@@ -215,6 +215,12 @@ fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
     let at = at("alone");
     let concentrator = Concentrator::start(&at, terms(false)).expect("started");
     assert_eq!(concentrator.beyond_netdev(), None);
+    // Said by its netdevs, and nothing of its account or password.
+    let said = format!("{concentrator:?}");
+    assert!(
+        said.starts_with("Concentrator { netdev: ") && said.ends_with("beyond_netdev: None, .. }"),
+        "{said}"
+    );
     let machine = Card::of(concentrator.netdev());
     bring_up(&machine);
     machine.send(&session(
