@@ -771,4 +771,69 @@ mod tests {
             Err(Error::Unsealed)
         ));
     }
+
+    /// A vault file whose passphrase opens a master key of `master`'s
+    /// bytes, its one entry `isp` sealed with `entry`'s key and the seal over
+    /// every line with the master key: as today's sealing or, with
+    /// `old`, as before Q-236.
+    fn crafted(master: &[u8], entry: &SecretBox<[u8; seal::KEY]>, old: bool) -> String {
+        let sealed = |key: &SecretBox<[u8; seal::KEY]>, plain: &[u8], about: &[u8]| {
+            if old {
+                seal_before_q236(key, plain, about)
+            } else {
+                seal::seal(key, plain, about).expect("sealed")
+            }
+        };
+        let header = format::header(Cost::FLOOR, &seal::random::<16>().expect("a salt"));
+        let opener = seal::derive(&phrase("the passphrase"), &header).expect("a key");
+        let wrapped = sealed(&opener, master, header.as_bytes());
+        let mut entries = BTreeMap::new();
+        entries.insert("isp".to_owned(), sealed(entry, b"hunter2", b"isp"));
+        let lines = format::write(Half::Build, &header, &wrapped, &entries);
+        let key = SecretBox::new(Box::new(
+            <[u8; seal::KEY]>::try_from(master).unwrap_or([0; seal::KEY]),
+        ));
+        let over = sealed(&key, &[], &format::covered(&lines));
+        format::with_seal(lines, &over)
+    }
+
+    #[test]
+    fn a_master_key_of_another_size_is_damage_in_either_form() {
+        let another = SecretBox::new(Box::new([7; seal::KEY]));
+        for old in [false, true] {
+            let file = crafted(&[1; 16], &another, old);
+            let opened = if old {
+                Vault::converted(&file, &phrase("the passphrase"))
+            } else {
+                Vault::open(&file, &phrase("the passphrase"))
+            };
+            assert!(
+                matches!(&opened, Err(Error::Damaged { what }) if what.contains("size")),
+                "{opened:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_entry_sealed_with_another_key_is_damage_where_it_is_opened() {
+        let another = SecretBox::new(Box::new([7; seal::KEY]));
+        let master = [3; seal::KEY];
+        // Today's: the vault opens, and the entry is said damaged when asked.
+        let file = crafted(&master, &another, false);
+        let vault = Vault::open(&file, &phrase("the passphrase")).expect("it opens");
+        assert!(matches!(vault.get("isp"), Err(Error::Damaged { .. })));
+        // Before Q-236: converting opens every entry, so it says so there.
+        let file = crafted(&master, &another, true);
+        assert!(matches!(
+            Vault::converted(&file, &phrase("the passphrase")),
+            Err(Error::Damaged { .. })
+        ));
+    }
+
+    #[test]
+    fn bytes_are_written_in_base64_as_base64_reads_them() {
+        assert_eq!(crate::base64(b""), "");
+        assert_eq!(crate::base64(b"hi"), "aGk=");
+        assert_eq!(crate::base64(&[0xff, 0xfe, 0xfd]), "//79");
+    }
 }

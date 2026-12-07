@@ -389,6 +389,9 @@ fn a_machine_s_runtime_vault_opens_with_the_vault_it_was_built_with() {
     runtime
         .put("ssh_host_ed25519_key", &secret(b"the host key"))
         .expect("a name and a secret");
+    runtime.put("gone", &secret(b"soon")).expect("put");
+    assert!(runtime.remove("gone"));
+    assert!(!runtime.remove("gone"), "it was already gone");
     let kept_file = runtime.written().expect("written");
     assert!(
         kept_file.starts_with("atomos runtime vault\n"),

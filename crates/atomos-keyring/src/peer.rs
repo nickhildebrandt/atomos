@@ -49,7 +49,17 @@ fn unit_in(groups: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::unit_in;
+    use super::{unit_in, unit_of};
+
+    #[test]
+    fn a_process_that_is_not_there_is_in_no_unit() {
+        // Process 0 is the kernel's own, and has no file under /proc.
+        assert_eq!(unit_of(0), None);
+        // This test's own is read as the kernel says, whatever it says.
+        let own = std::fs::read_to_string(format!("/proc/{}/cgroup", std::process::id()))
+            .expect("this process's control group");
+        assert_eq!(unit_of(std::process::id()), unit_in(&own));
+    }
 
     #[test]
     fn the_unit_is_the_control_group_systemd_started_it_in() {
