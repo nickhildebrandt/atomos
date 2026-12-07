@@ -787,28 +787,21 @@ impl Supervision {
     }
 }
 
-/// The root and the mounts the answering thread stands in, which are the
-/// programs' unless one of them made its own.
+/// The root the answering thread stands in, which is the programs' unless
+/// one of them changed its own. Its mounts are theirs always: no program
+/// makes a mount namespace of its own or joins another -- `unshare` and
+/// `clone` with `CLONE_NEWNS`, `setns` and every way to mount are refused
+/// ([`NAMESPACES`], [`SURFACE`]) -- so they are never asked after.
 #[derive(Clone, Copy, Debug)]
 struct Home {
     root: (u64, u64),
-    /// Its mount namespace, told apart by device and inode, as
-    /// namespaces(7) says namespaces are.
-    mounts: (u64, u64),
 }
 
 impl Home {
     fn here() -> io::Result<Self> {
         let root = rustix::fs::statx(CWD, "/", AtFlags::empty(), StatxFlags::INO)?;
-        let mounts = rustix::fs::statx(
-            CWD,
-            "/proc/thread-self/ns/mnt",
-            AtFlags::empty(),
-            StatxFlags::INO,
-        )?;
         Ok(Self {
             root: identity(&root),
-            mounts: identity(&mounts),
         })
     }
 }
@@ -3477,28 +3470,17 @@ impl Asked<'_> {
         self.walk(dirfd, path, follow)
     }
 
-    /// Whether the asker stands in another root or other mounts than this
-    /// thread: it changed its root, or made mounts of its own.
+    /// Whether the asker stands in another root than this thread: it changed
+    /// its root ([`Home`]: its mounts it cannot change).
     fn elsewhere(&self) -> bool {
         let pid = self.request.pid;
-        let root = rustix::fs::statx(
+        rustix::fs::statx(
             CWD,
             format!("/proc/{pid}/root"),
             AtFlags::empty(),
             StatxFlags::INO,
-        );
-        let mounts = rustix::fs::statx(
-            CWD,
-            format!("/proc/{pid}/ns/mnt"),
-            AtFlags::empty(),
-            StatxFlags::INO,
-        );
-        match (root, mounts) {
-            (Ok(root), Ok(mounts)) => {
-                identity(&root) != self.home.root || identity(&mounts) != self.home.mounts
-            }
-            _ => true,
-        }
+        )
+        .map_or(true, |root| identity(&root) != self.home.root)
     }
 
     /// Look a path up a name at a time, as the kernel would for the asker:

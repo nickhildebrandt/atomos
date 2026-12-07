@@ -107,3 +107,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0080](0080-the-first-backup.md) | A machine's first backup with restic over SFTP: how long from the unit's start to its end, and what it holds meanwhile (V6)? |
 | [0081](0081-a-minimal-gnome.md) | The owner's GNOME 48 list without recommends: what it pulls in, how large the image, how much memory idle and with applications open, and does it run without Xwayland (V8)? |
 | [0082](0082-how-long-a-step-takes.md) | How long each step of a build takes, so that each limit rests on a measurement (Q-303, decision 0051)? |
+| [0083](0083-a-flood-of-calls.md) | How the build sandbox holds up under a flood of calls, and where an answer's time goes (M15.10, R8)? |

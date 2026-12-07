@@ -46,6 +46,12 @@ name = "apt"
 # which the usual test harness has no way to express.
 harness = false
 
+[[test]]
+name = "flood"
+# A measurement of the sandbox under a flood of calls (M15.10), run by hand:
+# both halves in one binary, as the apt test.
+harness = false
+
 [features]
 # Installing a package for real, which needs a Debian mirror. Off by default so
 # that an ordinary test run needs no network.
