@@ -915,6 +915,80 @@ const ANSWERS: &[(&str, &str, &str)] = &[
     ),
 ];
 
+/// Every file the packages installed in this run hold as their `.deb`s say,
+/// or as `dpkg-statoverride` says (M15.6): the packages are those whose
+/// `.deb` is in the cache, at the version dpkg says is installed.
+#[cfg(feature = "network")]
+fn as_their_packages_say(
+    tree: &atomos_modulekit::Rootfs,
+    sandbox: &dyn atomos_modulekit::Sandbox,
+) -> (String, bool) {
+    let Some(packages) = sandbox.kept_packages() else {
+        return ("a sandbox that keeps packages".to_owned(), false);
+    };
+    let status = tree
+        .read("/var/lib/dpkg/status")
+        .map_or_default(String::from_utf8_lossy);
+    let installed: Vec<String> = status
+        .split("\n\n")
+        .filter(|paragraph| paragraph.contains("\nStatus: install ok installed"))
+        .filter_map(|paragraph| {
+            let field = |name: &str| {
+                paragraph
+                    .lines()
+                    .find_map(|line| line.strip_prefix(name).map(str::trim))
+            };
+            Some(format!(
+                "{}_{}_",
+                field("Package:")?,
+                field("Version:")?.replace(':', "%3a")
+            ))
+        })
+        .collect();
+    let mut read = Vec::new();
+    for entry in std::fs::read_dir(packages.join("archives"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let file = entry.file_name().to_string_lossy().into_owned();
+        let Some(named) = installed
+            .iter()
+            .find(|named| file.starts_with(named.as_str()))
+        else {
+            continue;
+        };
+        let shipped = std::fs::read(entry.path())
+            .map_err(|error| error.to_string())
+            .and_then(|deb| atomos_engine::deb::shipped(&deb));
+        match shipped {
+            Ok(files) => read.push((
+                named.split('_').next().unwrap_or_default().to_owned(),
+                files,
+            )),
+            Err(why) => return (format!("{file} reads: {why}"), false),
+        }
+    }
+    let unlike = atomos_engine::integrity::unlike_their_packages(tree, &read);
+    let said: Vec<String> = unlike
+        .iter()
+        .map(|unlike| format!("{} {}: {}", unlike.package, unlike.path, unlike.what))
+        .collect();
+    (
+        format!(
+            "every file the {} packages installed is as its package or its statoverride \
+             says{}",
+            read.len(),
+            if said.is_empty() {
+                String::new()
+            } else {
+                format!(", and these are not:\n      {}", said.join("\n      "))
+            }
+        ),
+        unlike.is_empty() && !read.is_empty(),
+    )
+}
+
 /// The owners Debian's own packages give what they install, held to what
 /// Debian says rather than to what an earlier build happened to make.
 ///
@@ -975,6 +1049,7 @@ fn what_owners_debian_gives(
         })
         .collect();
     vec![
+        as_their_packages_say(&tree, sandbox),
         (
             "dbus's launch helper is root:messagebus and set-user-ID (4754), as its script \
              leaves it"
