@@ -3345,14 +3345,29 @@ fn a_kiosk_waits_for_a_declared_service() {
     };
     let refused = expect_contradiction(&waits(""));
     assert!(
-        refused.problem.contains("which no service declares"),
+        refused.problem.contains("which no app declares"),
         "{}",
         refused.problem
     );
-    accepts(&waits(
-        "apps:\n  - name: dashboard\n    description: The dashboard\n    command: \
-         [/usr/bin/dashboard]\n    isolated: true\n",
-    ));
+    assert!(
+        refused.remedy.contains("under `apps`"),
+        "{}",
+        refused.remedy
+    );
+    let app = |name: &str| {
+        format!(
+            "apps:\n  - name: {name}\n    description: The dashboard\n    command: \
+             [/usr/bin/dashboard]\n    isolated: true\n"
+        )
+    };
+    // Another app than the one it waits for: named, as what there is.
+    let other = expect_contradiction(&waits(&app("board")));
+    assert!(
+        other.remedy.contains("the apps declared are: board"),
+        "{}",
+        other.remedy
+    );
+    accepts(&waits(&app("dashboard")));
 }
 
 #[test]
@@ -3727,6 +3742,15 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
         nowhere.problem.contains("from \"vpn\" to uplink"),
         "{}",
         nowhere.problem
+    );
+    // With no public network, the access itself is refused first: nothing
+    // is reached from outside.
+    let private = expect_contradiction(&whole.replace("    public: true\n", ""));
+    assert_eq!(private.primary.field, "wireguard.network");
+    assert!(
+        private.problem.contains("no network is the public one"),
+        "{}",
+        private.problem
     );
     let routed = |route: &str| format!("{whole}firewall:\n{route}");
     accepts(&routed("  routes:\n    - from: vpn\n      to: uplink\n"));

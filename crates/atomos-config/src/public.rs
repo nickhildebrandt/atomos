@@ -58,10 +58,13 @@ const LETS_ENCRYPT: &str = "letsencrypt.org";
 /// machine's own resolver: nothing where it has none, or none answers.
 #[must_use]
 pub fn checked(config: &Config) -> Vec<Warning> {
-    let Some(resolver) = std::fs::read_to_string(RESOLV_CONF)
-        .ok()
-        .and_then(|text| first_nameserver(&text))
-    else {
+    checked_by(config, std::fs::read_to_string(RESOLV_CONF).ok().as_deref())
+}
+
+/// What the first resolver `resolv_conf` names says of every site of Let's
+/// Encrypt's: nothing where there is no such file, or it names none.
+fn checked_by(config: &Config, resolv_conf: Option<&str>) -> Vec<Warning> {
+    let Some(resolver) = resolv_conf.and_then(first_nameserver) else {
         return Vec::new();
     };
     checked_at(config, resolver)
@@ -197,10 +200,9 @@ fn issuers(resolver: SocketAddr, name: &str) -> Option<Issuers> {
                 Issuers::Others(at.to_owned())
             });
         }
+        // Never empty: the name's last dot was trimmed, and each name
+        // asked is a suffix of it.
         let (_, above) = at.split_once('.')?;
-        if above.is_empty() {
-            return Some(Issuers::Unsaid);
-        }
         at = above;
         if !at.contains('.') {
             // A top-level domain's own set is the registry's, not the
@@ -362,9 +364,9 @@ fn past_name(message: &[u8], mut at: usize) -> Option<usize> {
 mod tests {
     use std::collections::BTreeMap;
     use std::io::{Read as _, Write as _};
-    use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket};
 
-    use super::{AAAA, CAA, NXDOMAIN, QUERY_ID, checked_at, first_nameserver};
+    use super::{AAAA, CAA, NXDOMAIN, QUERY_ID, checked_at, checked_by, first_nameserver};
 
     /// A resolver of the test's own: every question it is asked, by name
     /// and type, answered with the records the table gives it -- a name not
@@ -676,6 +678,23 @@ mod tests {
         );
         assert_eq!(first_nameserver("nameserver nowhere\n"), None);
         assert_eq!(first_nameserver(""), None);
+        // No file, or one that names nobody: nobody is asked, nothing said.
+        for resolv_conf in [None, Some("search lan\n")] {
+            assert_eq!(checked_by(&config("shop.de"), resolv_conf), Vec::new());
+        }
+    }
+
+    #[test]
+    fn a_resolver_of_either_family_is_asked_from_an_address_of_its_own() {
+        // Nothing listens on IPv6's loopback there: refused, or never sent
+        // where the family is not there at all -- no reply either way.
+        let message = super::question("shop.de", 1).expect("a question");
+        for resolver in [
+            SocketAddr::from((Ipv4Addr::LOCALHOST, 9)),
+            SocketAddr::from((Ipv6Addr::LOCALHOST, 9)),
+        ] {
+            assert_eq!(super::over_udp(resolver, &message), None, "{resolver}");
+        }
     }
 
     #[test]

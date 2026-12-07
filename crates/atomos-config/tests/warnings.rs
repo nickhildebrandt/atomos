@@ -220,3 +220,29 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
         warnings::weakening("gw.yaml", &config).unwrap_or_else(|error| panic!("{id}: {error}"));
     }
 }
+
+#[test]
+fn the_catalogue_s_page_names_each_warning_s_category_as_atomos_does() {
+    // docs/warnings/README.md, a row for each warning: its identifier, its
+    // category by the name atomos says it with, its title, and whether it
+    // may be acknowledged -- or has to be, where it weakens the machine.
+    let page = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/warnings/README.md"
+    ))
+    .expect("the catalogue's page");
+    for entry in warnings::CATALOGUE {
+        let row = format!(
+            "| [`{id}`]({id}.md) | {} | {} | {} |",
+            entry.category.name(),
+            entry.title,
+            match (entry.acknowledgeable, entry.weakens) {
+                (true, true) => "yes, required",
+                (true, false) => "yes",
+                (false, _) => "no",
+            },
+            id = entry.id,
+        );
+        assert!(page.lines().any(|line| line == row), "no row {row}");
+    }
+}

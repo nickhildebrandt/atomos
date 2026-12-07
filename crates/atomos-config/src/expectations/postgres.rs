@@ -745,13 +745,24 @@ fn given(app: &App) -> Expectation {
     }
 }
 
-/// What the server's superuser answers `statement` with in `database`.
+/// What the server's superuser answers `statement` with in `database`,
+/// over the socket, a line for each row.
 fn asked_in(database: &str, statement: &str) -> Vec<String> {
-    let mut argv = asked(statement);
-    if let Some(at) = argv.iter_mut().find(|word| *word == "--dbname=postgres") {
-        *at = format!("--dbname={database}");
-    }
-    argv
+    [
+        "runuser",
+        "-u",
+        "postgres",
+        "--",
+        &format!("/usr/lib/postgresql/{MAJOR}/bin/psql"),
+        "--no-psqlrc",
+        "--no-align",
+        "--tuples-only",
+        &format!("--dbname={database}"),
+        "--command",
+        statement,
+    ]
+    .map(str::to_owned)
+    .to_vec()
 }
 
 /// The settings the configuration gives (Q-258), as the running server holds
@@ -862,22 +873,28 @@ fn settings(block: &serde_saphyr::Spanned<postgres::Postgres>) -> Vec<Expectatio
     .collect()
 }
 
-/// What the server's superuser answers `statement` with, over the socket, a
-/// line for each row.
+/// What the server's superuser answers `statement` with in its own
+/// database, `postgres`.
 fn asked(statement: &str) -> Vec<String> {
-    [
-        "runuser",
-        "-u",
-        "postgres",
-        "--",
-        &format!("/usr/lib/postgresql/{MAJOR}/bin/psql"),
-        "--no-psqlrc",
-        "--no-align",
-        "--tuples-only",
-        "--dbname=postgres",
-        "--command",
-        statement,
-    ]
-    .map(str::to_owned)
-    .to_vec()
+    asked_in("postgres", statement)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clients_claims;
+    use crate::schema::Config;
+
+    #[test]
+    fn a_client_that_uses_no_database_is_claimed_reaching_none() {
+        // Read as written, before level one refuses a client with no
+        // database: nothing to connect to, so no connection is claimed.
+        let config: Config = serde_saphyr::from_str(
+            "name: gw\npostgres:\n  databases:\n    - name: wiki\n  clients:\n    - name: \
+             reporting\n      reachable_from: [lan]\n      databases: []\n",
+        )
+        .expect("a configuration");
+        let block = config.postgres.as_ref().expect("a block");
+        let claims = clients_claims(&config, block, &["gw.office.example.com".to_owned()]);
+        assert!(claims.is_empty(), "{claims:?}");
+    }
 }

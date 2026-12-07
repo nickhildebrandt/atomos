@@ -18,10 +18,8 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     it_shows_one_thing(path, kiosk, block)?;
     what_it_shows_goes_with_what_it_is_shown_on(path, kiosk)?;
     its_own_page_is_allowed(path, kiosk)?;
-    it_runs_as_one_account(path, kiosk, block)?;
-    if let Some(user) = &kiosk.user {
-        it_runs_as_a_service_user(path, config, user)?;
-    }
+    let user = it_runs_as_one_account(path, kiosk, block)?;
+    it_runs_as_a_service_user(path, config, user)?;
     what_it_waits_for_is_declared(path, config, kiosk)?;
     Ok(())
 }
@@ -122,9 +120,13 @@ fn what_it_shows_goes_with_what_it_is_shown_on(
 
 /// A declared account, and never root (Q-226): what a kiosk shows, and
 /// whoever gets at it through the screen, would have the whole machine.
-fn it_runs_as_one_account(path: &str, kiosk: &Kiosk, block: Location) -> Result<(), ConfigError> {
+fn it_runs_as_one_account<'k>(
+    path: &str,
+    kiosk: &'k Kiosk,
+    block: Location,
+) -> Result<&'k Spanned<String>, ConfigError> {
     match &kiosk.user {
-        Some(_) => Ok(()),
+        Some(user) => Ok(user),
         None => Err(refused(
             path,
             "the kiosk runs as nobody in particular",
@@ -231,7 +233,7 @@ fn what_it_waits_for_is_declared(
     Err(refused(
         path,
         &format!(
-            "the kiosk waits for {:?}, which no service declares",
+            "the kiosk waits for {:?}, which no app declares",
             named.value
         ),
         (
@@ -240,9 +242,9 @@ fn what_it_waits_for_is_declared(
             "this is a reference, never a declaration (§11c)",
         ),
         &if declared.is_empty() {
-            "declare the service that serves the page under `services`".to_owned()
+            "declare the app that serves the page under `apps`".to_owned()
         } else {
-            format!("the services declared are: {}", declared.join(", "))
+            format!("the apps declared are: {}", declared.join(", "))
         },
     ))
 }

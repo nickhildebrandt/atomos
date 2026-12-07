@@ -6738,7 +6738,7 @@ fn postgres_is_asked_of_its_socket_and_each_database_of_its_owner() {
 }
 
 #[test]
-fn a_network_two_postgresql_clients_reach_the_server_from_is_named_once() {
+fn a_network_two_postgresql_clients_reach_the_server_from_is_named_and_audited_once() {
     // Q-264: the certificate is for the machine's name on each network a
     // client reaches it from, once however many clients are there.
     let declared = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
@@ -6749,13 +6749,21 @@ fn a_network_two_postgresql_clients_reach_the_server_from_is_named_once() {
                     reporting\n      reachable_from: [lan]\n      databases:\n        - name: \
                     wiki\n    - name: audit\n      reachable_from: [lan]\n      databases:\n        \
                     - name: wiki\n";
+    let config = config(declared);
     assert_eq!(
-        atomos_config::schema::postgres::served_names(&config(declared)),
+        atomos_config::schema::postgres::served_names(&config),
         Some(vec![
             "gw.office.example.com".to_owned(),
             "gw.lan.office.example.com".to_owned()
         ])
     );
+    // Each client reaches it, and the server is audited there once.
+    let claims = derive(&config);
+    let count = |id: &str| claims.iter().filter(|claim| claim.id == id).count();
+    assert_eq!(count("postgres:reached/reporting/lan"), 1);
+    assert_eq!(count("postgres:reached/audit/lan"), 1);
+    assert_eq!(count("postgres:audited/lan"), 1);
+    assert_eq!(count("postgres:strangers_refused/lan"), 1);
 }
 
 #[test]

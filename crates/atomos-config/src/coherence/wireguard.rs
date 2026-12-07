@@ -75,22 +75,21 @@ fn a_whole_tunnel_has_a_way_out(
 /// Whether a client at `address` on `network` is routed to the public network:
 /// by a route for the whole network, or for a group that lists it.
 fn way_out(config: &Config, network: &str, address: &str) -> bool {
-    let Some(public) = config.public_network() else {
-        return false;
-    };
-    config.firewall.routes.iter().any(|route| {
-        route.from.value == network
-            && route.to.value == public.name.value
-            && (route.only.is_empty()
-                || route.only.iter().any(|only| {
-                    config.firewall.groups.iter().any(|group| {
-                        group.name.value == only.value
-                            && group
-                                .clients
-                                .iter()
-                                .any(|client| client.address.value == address)
-                    })
-                }))
+    config.public_network().is_some_and(|public| {
+        config.firewall.routes.iter().any(|route| {
+            route.from.value == network
+                && route.to.value == public.name.value
+                && (route.only.is_empty()
+                    || route.only.iter().any(|only| {
+                        config.firewall.groups.iter().any(|group| {
+                            group.name.value == only.value
+                                && group
+                                    .clients
+                                    .iter()
+                                    .any(|client| client.address.value == address)
+                        })
+                    }))
+        })
     })
 }
 
@@ -454,5 +453,30 @@ fn anchor(location: Location, field: &str, note: &str) -> Anchor {
         location,
         field: field.to_owned(),
         note: note.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::peers_sit_on_their_network;
+    use crate::schema::Config;
+
+    #[test]
+    fn what_level_one_refuses_is_left_to_it() {
+        // Read as written, before level one refuses a provider's address
+        // without a prefix and a peer's that is no address.
+        for (network, peer) in [("dhcp", "10.99.0.2"), ("10.99.0.1/24", "a.b.c.d")] {
+            let config: Config = serde_saphyr::from_str(&format!(
+                "name: gw\nnetworks:\n  - name: vpn\n    role: provider\n    address: \
+                 {network}\nwireguard:\n  - network: vpn\n    peers:\n      - name: phone\n        \
+                 address: {peer}\n        key: generate\n"
+            ))
+            .expect("a configuration");
+            assert!(
+                peers_sit_on_their_network("gw.yaml", &config.wireguard[0], &config.networks[0])
+                    .is_ok(),
+                "{network}, {peer}"
+            );
+        }
     }
 }
