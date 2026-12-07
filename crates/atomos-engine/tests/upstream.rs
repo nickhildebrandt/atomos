@@ -466,6 +466,23 @@ fn a_release_file_past_its_valid_until_is_no_answer() {
 }
 
 #[test]
+fn a_release_file_past_what_one_is_is_no_answer_and_not_read() {
+    let large = vec![b'x'; usize::try_from(upstream::LARGEST_RELEASE).expect("small") + 1];
+    let asked = ask(
+        &registry_of(archive()),
+        &Cache::none(),
+        &Served::Bytes(large),
+    )
+    .0;
+    assert_eq!(asked.state(), None);
+    let warning = asked.warning().expect("said").text;
+    assert!(
+        warning.contains("bytes, past what a release file is"),
+        "{warning}"
+    );
+}
+
+#[test]
 fn an_archive_that_cannot_say_what_to_ask_is_unknown_and_says_what_that_costs() {
     let unable = Box::leak(Box::new(TestArchive {
         asked: AtomicUsize::new(0),
