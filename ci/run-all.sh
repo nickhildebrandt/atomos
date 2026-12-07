@@ -1388,6 +1388,57 @@ stage_contract() {
     check_schema_words
     check_documented_schema_fields
     check_core_paths
+    check_test_kinds
+}
+
+# docs/test-kinds.md (M0.17): each crate's row says, kind by kind, yes or no
+# and why -- and the tree says the same. A crate without a row, a yes the tree
+# has no test for and a no it has one for each fail: the table is what a
+# reviewer reads, so it may not drift from what is there.
+check_test_kinds() {
+    local table="$REPO_ROOT/docs/test-kinds.md" crate dir row
+    if [ ! -f "$table" ]; then
+        fail "docs/test-kinds.md is gone, and with it each crate's test kinds (M0.17)"
+        return
+    fi
+    for dir in "$REPO_ROOT"/crates/*/; do
+        crate="$(basename "$dir")"
+        row="$(grep -E "^\| $crate \|" "$table" || true)"
+        if [ -z "$row" ]; then
+            fail "crate $crate has no row in docs/test-kinds.md (M0.17)"
+            continue
+        fi
+        local kinds=(unit integration property fuzz) index=0 cell has said
+        while IFS= read -r cell; do
+            local kind="${kinds[$index]}"
+            index=$((index + 1))
+            case "$kind" in
+                unit) has="$(grep -rlE '#\[test\]' "$dir/src" 2>/dev/null | head -n 1)" ;;
+                integration) has="$(find "$dir/tests" -maxdepth 1 -name '*.rs' 2>/dev/null | head -n 1)" ;;
+                property) has="$(grep -rl 'proptest!' "$dir" 2>/dev/null | head -n 1)" ;;
+                fuzz) has="$(grep -l "${crate//-/_}" "$REPO_ROOT"/fuzz/targets/*.rs 2>/dev/null | head -n 1)" ;;
+            esac
+            case "$cell" in
+                yes) said=yes ;;
+                "no -- "?*) said=no ;;
+                *)
+                    fail "docs/test-kinds.md: $crate's $kind is \"$cell\", and is yes or no -- with why"
+                    continue
+                    ;;
+            esac
+            if [ "$said" = yes ] && [ -z "$has" ]; then
+                fail "docs/test-kinds.md says $crate has $kind tests, and the tree has none (M0.17)"
+            elif [ "$said" = no ] && [ -n "$has" ]; then
+                fail "docs/test-kinds.md says $crate has no $kind tests, and ${has#"$REPO_ROOT"/} is one"
+            fi
+        done < <(printf '%s\n' "${row% |}" | awk -F ' \\| ' '{ for (i = 2; i <= 5; i++) print $i }')
+        if [ "$index" -ne 4 ]; then
+            fail "docs/test-kinds.md: $crate's row has $index kinds of 4"
+        fi
+    done
+    while IFS= read -r crate; do
+        [ -d "$REPO_ROOT/crates/$crate" ] || fail "docs/test-kinds.md has a row for $crate, which is no crate"
+    done < <(grep -oE '^\| atomos-[a-z-]+' "$table" | sed 's/^| //')
 }
 
 # The core (§7) names files; a name that is no file holds nothing to 100 %
