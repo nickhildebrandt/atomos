@@ -2678,6 +2678,19 @@ else:
 PYEOF
 }
 
+# A coverage run that did not pass, said as what it was: a test that failed
+# under instrumentation, by name, or else what the caller says it means.
+coverage_run_failed() {
+    local output="$1" otherwise="$2"
+    if grep -qE '^test result: FAILED|^error: test failed' "$output"; then
+        grep -E -- '---- .* stdout ----|^error: test failed' "$output" >&2
+        fail "a test failed while coverage was measured (§7)"
+        action "the test named above: run it alone; one that fails only under instrumentation is timing on something"
+    else
+        fail "$otherwise"
+    fi
+}
+
 stage_coverage() {
     if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
         # A missing tool is a stage that did not run, not a stage that failed.
@@ -2688,33 +2701,12 @@ stage_coverage() {
     fi
     have_python "core coverage" || return
 
-    # Measured by running every test, so a test that fails here fails the
-    # measurement too -- and is said as what it is, by name, rather than as a
-    # figure below the threshold that nobody can find in the code.
-    local measured; measured="$(mktemp)"
-    if ! cargo llvm-cov --workspace --fail-under-lines 80 >"$measured" 2>&1; then
-        if grep -qE '^test result: FAILED|^error: test failed' "$measured"; then
-            grep -E -- '---- .* stdout ----|^error: test failed' "$measured" >&2
-            fail "a test failed while coverage was measured (§7)"
-            action "the test named above: run it alone; one that fails only under instrumentation is timing on something"
-        else
-            fail "workspace line coverage is below the threshold (§7)"
-        fi
-    fi
-    rm -f "$measured"
-
-    # Measured from the lcov export rather than the JSON summary. The summary
-    # reports one line per *monomorphised instantiation*, so a generic helper
-    # called with five type arguments counts its body five times and an
-    # instantiation the tests happen not to reach drags the figure below 100
-    # while every source line has in fact run. §7 is about source lines being
-    # exercised, and the export is the view that says so.
-    #
-    # And measured without the property tests: a line only one of them
-    # reaches is covered in one run and not in the next, and a gate that
-    # passes by chance is no gate. The core is run to the line by fixed
-    # tests; the property tests run in the mechanism stage, and above.
-    local -a without_properties=()
+    # The property tests, by name. The core is measured without them: a line
+    # only one of them reaches is covered in one run and not in the next, and
+    # a gate that passes by chance is no gate. The core is run to the line by
+    # fixed tests; the property tests run in the mechanism stage, and above.
+    # The workspace's figure is measured with them.
+    local -a without_properties=() properties=()
     local name
     while IFS= read -r name; do
         case "$name" in
@@ -2722,16 +2714,48 @@ stage_coverage() {
                 fail "a property test's name is part of another test's: ${name#CLASH }"
                 action "rename the property test: the core is measured skipping it, by its name"
                 return ;;
-            ?*) without_properties+=(--skip "$name") ;;
+            ?*)
+                without_properties+=(--skip "$name")
+                properties+=("$name") ;;
         esac
     done < <(property_tests)
-    local lcov
+
+    # One build, run twice. Each run of cargo llvm-cov cleans and builds every
+    # workspace member again; the second keeps what the first built and
+    # measured (--no-clean), so it builds nothing, and runs only the property
+    # tests the first skipped -- a name holds no other test's, which
+    # property_tests says above -- before it reports the workspace against
+    # its threshold. Between the two, the fixed tests' lines are exported for
+    # the core. A test that fails in either run fails the measurement, and is
+    # said by name rather than as a figure below the threshold that nobody
+    # can find in the code. The first run is --workspace: it cleans every
+    # member, so no test binary of an earlier build is left in the target for
+    # the report to read -- which is what gives `cargo llvm-cov -p <crate>`
+    # its uncovered lines that are comments.
+    #
+    # The export is lcov rather than the JSON summary. The summary reports
+    # one line per *monomorphised instantiation*, so a generic helper called
+    # with five type arguments counts its body five times and an
+    # instantiation the tests happen not to reach drags the figure below 100
+    # while every source line has in fact run. §7 is about source lines being
+    # exercised, and the export is the view that says so.
+    local measured lcov
+    measured="$(mktemp)"
     lcov="$(mktemp)"
-    if ! cargo llvm-cov --workspace --lcov --output-path "$lcov" -- "${without_properties[@]}" >/dev/null 2>&1; then
-        fail "coverage run failed"
-        rm -f "$lcov"
+    if ! cargo llvm-cov --workspace --no-report -- "${without_properties[@]}" >"$measured" 2>&1 \
+        || ! cargo llvm-cov report --lcov --output-path "$lcov" >>"$measured" 2>&1; then
+        coverage_run_failed "$measured" "coverage run failed"
+        rm -f "$measured" "$lcov"
         return
     fi
+    local -a workspace=(report --fail-under-lines 80)
+    if [ "${#properties[@]}" -gt 0 ]; then
+        workspace=(--workspace --no-clean --fail-under-lines 80 -- "${properties[@]}")
+    fi
+    if ! cargo llvm-cov "${workspace[@]}" >"$measured" 2>&1; then
+        coverage_run_failed "$measured" "workspace line coverage is below the threshold (§7)"
+    fi
+    rm -f "$measured"
 
     local covered=0
     for path in "${CORE_PATHS[@]}"; do
