@@ -322,8 +322,14 @@ fn what_an_image_cannot_carry_is_refused_by_name_rather_than_read() {
     let workspace = Workspace::new("socket");
     let root = workspace.root();
     fs::create_dir_all(root.join("run")).expect("a directory");
-    let _listening =
-        std::os::unix::net::UnixListener::bind(root.join("run/a.sock")).expect("a socket");
+    // Bound through the directory's descriptor: a socket's address holds 107
+    // bytes, and the workspace's path is as long as TMPDIR makes it.
+    let run = fs::File::open(root.join("run")).expect("the directory");
+    let _listening = std::os::unix::net::UnixListener::bind(format!(
+        "/proc/self/fd/{}/a.sock",
+        std::os::fd::AsRawFd::as_raw_fd(&run)
+    ))
+    .expect("a socket");
 
     let error = read_back(&root).expect_err("refused");
     assert!(error.to_string().contains("/run/a.sock"), "{error}");
