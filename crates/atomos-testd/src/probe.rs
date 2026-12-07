@@ -4343,6 +4343,85 @@ fn settled<C>(
     }
 }
 
+/// Who asks a claim beside the others, if anybody does: a client on a
+/// network's wire asking the machine itself -- a port, an echo -- one thing
+/// at a time as one client asks; or the scanner, which scans every port of
+/// each network one network at a time, as one scan already sends all a
+/// machine is sent at once.
+///
+/// Only what is asked of the machine itself: every limit its firewall puts
+/// on what reaches it is a client's own -- an opening's, keyed on the
+/// sender's address or card, and an echo's, on its address -- so one client
+/// asking beside another is counted as when it asked alone. What crosses it
+/// is not: a route's rate is the route's, and a group's the group's
+/// together, and a probe dropped by one shared with a probe beside it would
+/// be a route that held for the wrong reason. Those, and DHCP, whose client
+/// takes the wire's address, are asked by nobody beside.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Asker<'a> {
+    Client(&'a str),
+    Scanner,
+}
+
+fn asker(claim: &Claim) -> Option<Asker<'_>> {
+    match (claim.kind.as_str(), claim.fields.as_slice()) {
+        ("exposed", [_, _, _]) => Some(Asker::Scanner),
+        ("port-open" | "port-closed", [network, port, on])
+            if !(port == "udp/67" && network == on) =>
+        {
+            Some(Asker::Client(network))
+        }
+        ("echo-answered" | "echo-unanswered", [network]) => Some(Asker::Client(network)),
+        _ => None,
+    }
+}
+
+/// The prober's answers to `claims`, in their order: what each [`Asker`]
+/// asks, asked beside what the others ask -- each one thing at a time, and
+/// so held to the rates the machine's firewall allows a client as before --
+/// and then the rest, one by one. A port the firewall drops is a connection
+/// waited for until it is given up, and the waits of four networks, one
+/// after another and after the scans, were the round's longest part.
+fn answered_beside_each_other(prober: &Prober, claims: &[&Claim]) -> Vec<Option<Answer>> {
+    let mut by_asker: std::collections::BTreeMap<Asker<'_>, Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for (index, claim) in claims.iter().enumerate() {
+        if let Some(asker) = asker(claim) {
+            by_asker.entry(asker).or_default().push(index);
+        }
+    }
+    let mut answers: Vec<Option<Answer>> = vec![None; claims.len()];
+    std::thread::scope(|scope| {
+        let asking: Vec<_> = by_asker
+            .values()
+            .map(|indices| {
+                scope.spawn(move || {
+                    indices
+                        .iter()
+                        .map(|&index| (index, prober.answer(claims[index])))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        for asked in asking {
+            // A thread that panicked is a panic of the round's, as it was
+            // when the round asked on one.
+            let asked = asked
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            for (index, answer) in asked {
+                answers[index] = answer;
+            }
+        }
+    });
+    for (index, claim) in claims.iter().enumerate() {
+        if asker(claim).is_none() {
+            answers[index] = prober.answer(claim);
+        }
+    }
+    answers
+}
+
 /// Every claim handed to the prober asked, again while it fails and the
 /// machine settles, a line each and a summary. One that failed is asked
 /// again at least once after the whole round, however long it took: the
@@ -4354,10 +4433,12 @@ fn settled<C>(
 /// would be asked of a machine still coming up.
 fn asked_round(prober: &Prober, claims: &[Claim]) {
     let started = std::time::Instant::now();
-    let mut answers: Vec<(&Claim, Answer)> = claims
+    let asked: Vec<&Claim> = claims.iter().filter(|claim| !claim.operators()).collect();
+    let mut answers: Vec<(&Claim, Answer)> = asked
         .iter()
-        .filter(|claim| !claim.operators())
-        .filter_map(|claim| prober.answer(claim).map(|answer| (claim, answer)))
+        .copied()
+        .zip(answered_beside_each_other(prober, &asked))
+        .filter_map(|(claim, answer)| answer.map(|answer| (claim, answer)))
         .collect();
     // Each line said as soon as the claim's answer is final, so that whoever
     // watches sees every claim as it is answered.
@@ -5211,6 +5292,72 @@ mod tests {
         assert!(!super::a_card("desk"));
         assert!(!super::a_card("52:54:00:7a:10"));
         assert!(!super::a_card("52:54:00:7a:10:0g"));
+    }
+
+    #[test]
+    fn what_each_network_asks_is_asked_beside_the_others_and_said_in_order() {
+        // Ports and echoes of the machine itself, asked as a client on a
+        // wire asks them, each wire's one at a time, and the scans one
+        // network at a time beside them; routes, whose limits are shared,
+        // DHCP, whose client takes the wire's address, and everything else
+        // after, one by one -- and every answer in its claim's place, as one
+        // by one would have put it.
+        use super::Asker::{Client, Scanner};
+        let mut prober = standing(Vec::new());
+        prober.boxed.push("pods".to_owned());
+        let claim = |kind: &str, fields: &[&str]| crate::claim::Claim {
+            id: format!("{kind}/{}", fields.join("/")),
+            live: true,
+            origin: "-".to_owned(),
+            kind: kind.to_owned(),
+            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+        };
+        let claims = [
+            (
+                claim("port-closed", &["office", "tcp/22", "office"]),
+                Some(Client("office")),
+            ),
+            (
+                claim("port-open", &["lab", "udp/123", "office"]),
+                Some(Client("lab")),
+            ),
+            (claim("port-open", &["office", "udp/67", "office"]), None),
+            (
+                claim("port-open", &["lab", "udp/67", "office"]),
+                Some(Client("lab")),
+            ),
+            (
+                claim("echo-unanswered", &["external"]),
+                Some(Client("external")),
+            ),
+            (claim("no-route", &["lab", "external"]), None),
+            (claim("no-route", &["pods", "office"]), None),
+            (claim("routes", &["office", "external"]), None),
+            (
+                claim("routes", &["office", "lab", "desk", "10.0.0.9"]),
+                None,
+            ),
+            (claim("routes", &["office", "lab", "tcp/80"]), None),
+            (
+                claim("exposed", &["lab", "office", "tcp/22"]),
+                Some(Scanner),
+            ),
+            (claim("exposed", &["office", "office", "-"]), Some(Scanner)),
+            (claim("ssh-audited", &["office", "office"]), None),
+        ];
+        for (claim, asker) in &claims {
+            assert_eq!(super::asker(claim), *asker, "{}", claim.id);
+        }
+        let asked: Vec<&crate::claim::Claim> = claims.iter().map(|(claim, _)| claim).collect();
+        let one_by_one: Vec<_> = asked.iter().map(|claim| prober.answer(claim)).collect();
+        assert_eq!(
+            super::answered_beside_each_other(&prober, &asked),
+            one_by_one
+        );
+        assert!(
+            one_by_one[6].is_none(),
+            "a container network's is the daemon's"
+        );
     }
 
     /// A prober on `sides` that has started nothing.
