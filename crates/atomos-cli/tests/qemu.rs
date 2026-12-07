@@ -3921,7 +3921,14 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     tampered[at_byte..at_byte + untrue.len()].copy_from_slice(untrue.as_bytes());
     let tampered_at = at.join("tampered.qcow2");
     std::fs::write(&tampered_at, tampered).expect("written");
-    let (said, passed) = atomos_test(&tampered_at, &at);
+    // The operator's tests and the scans of every port, which the same
+    // machine answered above, are not asked of it again in a merge: what
+    // is asked is that the untrue claim fails, and only it.
+    let mut leaving = vec!["--leave-out", "breaking", "--leave-out", "disk"];
+    if !long_tier() {
+        leaving.extend(["--leave-out", "tests:", "--leave-out", FIREWALL_ANSWERS]);
+    }
+    let (said, passed) = atomos_test_told(&tampered_at, &at, &leaving, &[]);
     assert!(!passed, "a claim that does not hold passed:\n{said}");
     assert!(said.contains("Test FAILED"), "{said}");
     assert!(
