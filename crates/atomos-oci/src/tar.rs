@@ -66,6 +66,11 @@ pub struct Member {
     pub uid: u64,
     /// Its group.
     pub gid: u64,
+    /// Its owner's name, where the archive gives one: empty where it does
+    /// not. What dpkg goes by first, the id only where no account has it.
+    pub user: Vec<u8>,
+    /// Its group's name, the same way.
+    pub group: Vec<u8>,
     /// How many bytes of contents follow it.
     pub size: u64,
     /// Where a link points, as bytes; empty for a member that is no link.
@@ -244,6 +249,8 @@ struct Header {
     mode: u64,
     uid: u64,
     gid: u64,
+    user: Vec<u8>,
+    group: Vec<u8>,
     size: u64,
     flag: u8,
     link: Vec<u8>,
@@ -270,6 +277,9 @@ impl Header {
         // POSIX's `ustar` splits a long name into a prefix and a name; GNU's
         // format has the same magic's first five bytes and other fields
         // where the prefix would be.
+        // Both `ustar` and GNU's format name the owner and the group; an
+        // archive older than either does not.
+        let named = &block[257..262] == b"ustar";
         let name = if &block[257..263] == b"ustar\0" && block[345] != 0 {
             let mut name = field(345..500);
             name.push(b'/');
@@ -283,6 +293,8 @@ impl Header {
             mode: number(&block[100..108], "mode")?,
             uid: number(&block[108..116], "owner")?,
             gid: number(&block[116..124], "group")?,
+            user: if named { field(265..297) } else { Vec::new() },
+            group: if named { field(297..329) } else { Vec::new() },
             size: number(&block[124..136], "size")?,
             flag: block[156],
             link: field(157..257),
@@ -336,6 +348,8 @@ impl Header {
             mode: u32::try_from(self.mode & 0o7777).unwrap_or_default(),
             uid: decimal("uid")?.unwrap_or(self.uid),
             gid: decimal("gid")?.unwrap_or(self.gid),
+            user: record("uname").unwrap_or(self.user),
+            group: record("gname").unwrap_or(self.group),
             size: decimal("size")?.unwrap_or(self.size),
             link: record("linkpath").or(long_link).unwrap_or(self.link),
             records,
@@ -599,6 +613,43 @@ mod tests {
         assert_eq!(
             (members[1].0.name.as_slice(), members[1].0.link.as_slice()),
             (&b"after"[..], &b""[..])
+        );
+    }
+
+    #[test]
+    fn the_owner_and_group_are_named_where_the_format_names_them() {
+        let naming = |magic: &[u8]| {
+            let mut block = header(b"etc/shadow", b'0', 0, magic);
+            block[265..269].copy_from_slice(b"root");
+            block[297..303].copy_from_slice(b"shadow");
+            signed(block)
+        };
+        let extended = records(&[("uname", "messagebus"), ("gname", "messagebus")]);
+        let members = read(&archive(&[
+            (naming(POSIX), b""),
+            (naming(GNU), b""),
+            // Before `ustar`, there was no place for a name: whatever is
+            // there is not one.
+            (naming(b""), b""),
+            (
+                header(b"PaxHeaders/x", b'x', extended.len() as u64, POSIX),
+                &extended,
+            ),
+            (naming(POSIX), b""),
+        ]))
+        .expect("it reads");
+        let names: Vec<(&[u8], &[u8])> = members
+            .iter()
+            .map(|(member, _)| (member.user.as_slice(), member.group.as_slice()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                (&b"root"[..], &b"shadow"[..]),
+                (b"root", b"shadow"),
+                (b"", b""),
+                (b"messagebus", b"messagebus"),
+            ]
         );
     }
 
