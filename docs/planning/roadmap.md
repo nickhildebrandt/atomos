@@ -241,7 +241,7 @@ Blocked items are interleaved while a block waits.
 | --- | --- | --- | --- | --- |
 | M15.1 | Owners kept as data; a build needs no newuidmap (decision 0050) | 6 | 100 | Q-302 |
 | M15.2 | The emulation completed: SO_PEERCRED, CLONE_PARENT, O_TMPFILE in a set-group-ID directory, securebits, buffers the program cannot write or read (reads through `process_vm_readv`, Q-304) | 2 | 80 | 2026-12-06 |
-| M15.3 | No ACL in an image (Q-305): answered `EOPNOTSUPP`, each refused attempt logged with package and path, the journal's ACL tested after boot | 1 | 50 | Q-305 |
+| M15.3 | No ACL in an image (Q-305): answered `EOPNOTSUPP`, each refused attempt logged with package and path, the journal's ACL tested after boot. Left: the boot claim seen to hold in the merge tier | 1 | 90 | Q-305 |
 | M15.4 | Provenance check: a build that meets a known residual is invalid, by name | 1 | 100 | 2026-12-06 |
 | M15.5 | Security analysis of the sandbox, every residual assessed | 2 | 100 | 2026-12-06 |
 | M15.6 | Integrity after every sandbox run: the packages' tar headers, statoverride, ids, no record attribute, the lower layer, two builds one result | 3 | 0 | 2026-12-06 |
