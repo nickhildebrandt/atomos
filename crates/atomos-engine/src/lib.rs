@@ -18,6 +18,7 @@ pub mod deliver;
 mod der;
 pub mod images;
 pub mod index;
+pub mod integrity;
 pub mod keys;
 pub mod layer;
 pub mod lock;
