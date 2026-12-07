@@ -398,7 +398,7 @@ mod tests {
     use atomos_oci::tar::Kind;
 
     use super::{
-        Behind, Installed, held_to_their_packages, installed, packages_behind,
+        Behind, Installed, Unlike, held_to_their_packages, installed, packages_behind, said,
         unlike_their_packages,
     };
     use crate::deb::Shipped;
@@ -703,5 +703,27 @@ mod tests {
             Ok(vec!["/usr/bin/old".to_owned()]),
             "its program is 0700, and the package's 0755"
         );
+    }
+
+    #[test]
+    fn what_is_unlike_its_package_is_said_one_after_the_other() {
+        let unlike = |package: &str, path: &str, what: &str| Unlike {
+            package: package.to_owned(),
+            path: path.to_owned(),
+            what: what.to_owned(),
+        };
+        assert_eq!(
+            said(&[
+                unlike(
+                    "openssh-server",
+                    "usr/sbin/sshd",
+                    "mode 0755, and 0777 here"
+                ),
+                unlike("bash", "usr/bin/bash", "a file, and a link here"),
+            ]),
+            "openssh-server usr/sbin/sshd: mode 0755, and 0777 here; bash usr/bin/bash: a \
+             file, and a link here"
+        );
+        assert_eq!(said(&[]), "");
     }
 }

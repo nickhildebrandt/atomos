@@ -29,17 +29,17 @@ use openssl::sha::Sha256;
 use openssl::sign::Signer as Signing;
 use openssl::x509::X509;
 
-use crate::der;
+use crate::der::{self, Arcs};
 
-const SIGNED_DATA: &[u64] = &[1, 2, 840, 113_549, 1, 7, 2];
-const SHA256: &[u64] = &[2, 16, 840, 1, 101, 3, 4, 2, 1];
-const RSA_ENCRYPTION: &[u64] = &[1, 2, 840, 113_549, 1, 1, 1];
-const CONTENT_TYPE: &[u64] = &[1, 2, 840, 113_549, 1, 9, 3];
-const MESSAGE_DIGEST: &[u64] = &[1, 2, 840, 113_549, 1, 9, 4];
+const SIGNED_DATA: Arcs = Arcs(1, 2, &[840, 113_549, 1, 7, 2]);
+const SHA256: Arcs = Arcs(2, 16, &[840, 1, 101, 3, 4, 2, 1]);
+const RSA_ENCRYPTION: Arcs = Arcs(1, 2, &[840, 113_549, 1, 1, 1]);
+const CONTENT_TYPE: Arcs = Arcs(1, 2, &[840, 113_549, 1, 9, 3]);
+const MESSAGE_DIGEST: Arcs = Arcs(1, 2, &[840, 113_549, 1, 9, 4]);
 /// `SPC_INDIRECT_DATA_OBJID`: what Authenticode signs.
-const INDIRECT_DATA: &[u64] = &[1, 3, 6, 1, 4, 1, 311, 2, 1, 4];
+const INDIRECT_DATA: Arcs = Arcs(1, 3, &[6, 1, 4, 1, 311, 2, 1, 4]);
 /// `SPC_PE_IMAGE_DATAOBJ`: that it is a PE image's hash.
-const PE_IMAGE_DATA: &[u64] = &[1, 3, 6, 1, 4, 1, 311, 2, 1, 15];
+const PE_IMAGE_DATA: Arcs = Arcs(1, 3, &[6, 1, 4, 1, 311, 2, 1, 15]);
 
 /// What could not be signed, or signed with.
 #[derive(Debug, thiserror::Error)]
@@ -171,9 +171,9 @@ impl Signer {
         // Authenticode has it.
         let content = indirect_data(hash);
         let attributes = set_of(&[
-            &sequence(&[&oid(CONTENT_TYPE), &set_of(&[&oid(INDIRECT_DATA)])]),
+            &sequence(&[&oid(&CONTENT_TYPE), &set_of(&[&oid(&INDIRECT_DATA)])]),
             &sequence(&[
-                &oid(MESSAGE_DIGEST),
+                &oid(&MESSAGE_DIGEST),
                 &set_of(&[&octets(&openssl::sha::sha256(&content))]),
             ]),
         ]);
@@ -190,22 +190,22 @@ impl Signer {
         let signer = sequence(&[
             &small(1),
             &sequence(&[&self.issuer, &self.serial]),
-            &algorithm(SHA256),
+            &algorithm(&SHA256),
             &carried,
-            &algorithm(RSA_ENCRYPTION),
+            &algorithm(&RSA_ENCRYPTION),
             &octets(&signature),
         ]);
         let data = sequence(&[
             &small(1),
-            &set_of(&[&algorithm(SHA256)]),
+            &set_of(&[&algorithm(&SHA256)]),
             &sequence(&[
-                &oid(INDIRECT_DATA),
+                &oid(&INDIRECT_DATA),
                 &explicit(0, &der::tagged(0x30, &content)),
             ]),
             &implicit(0, &set_of(&[&self.certificate])),
             &set_of(&[&signer]),
         ]);
-        Ok(sequence(&[&oid(SIGNED_DATA), &explicit(0, &data)]))
+        Ok(sequence(&[&oid(&SIGNED_DATA), &explicit(0, &data)]))
     }
 
     /// RSA with SHA-256, PKCS #1 v1.5, over `attributes`.
@@ -233,15 +233,15 @@ fn indirect_data(hash: &[u8; 32]) -> Vec<u8> {
     // still writes it.
     let file = explicit(2, &implicit(0, &bmp("<<<Obsolete>>>")));
     let data = sequence(&[
-        &oid(PE_IMAGE_DATA),
+        &oid(&PE_IMAGE_DATA),
         &sequence(&[&no_bits(), &explicit(0, &file)]),
     ]);
-    let digest = sequence(&[&algorithm(SHA256), &octets(hash)]);
+    let digest = sequence(&[&algorithm(&SHA256), &octets(hash)]);
     [data, digest].concat()
 }
 
 /// An algorithm identifier with its parameters NULL, as both of these take.
-fn algorithm(which: &[u64]) -> Vec<u8> {
+fn algorithm(which: &Arcs) -> Vec<u8> {
     der::sequence(&[&der::oid(which), &der::null()])
 }
 

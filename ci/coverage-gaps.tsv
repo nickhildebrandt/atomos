@@ -43,12 +43,10 @@ crates/atomos-engine/src/bootstrap.rs	63
 crates/atomos-engine/src/build.rs	550
 crates/atomos-engine/src/builds.rs	44
 crates/atomos-engine/src/deliver.rs	45
-crates/atomos-engine/src/der.rs	3
+crates/atomos-engine/src/der.rs	1
 crates/atomos-engine/src/images.rs	65
-crates/atomos-engine/src/integrity.rs	6
 crates/atomos-engine/src/manifest.rs	14
 crates/atomos-engine/src/material.rs	33
-crates/atomos-engine/src/moment.rs	1
 crates/atomos-engine/src/openpgp/cleartext.rs	17
 crates/atomos-engine/src/openpgp/key.rs	30
 crates/atomos-engine/src/openpgp/mod.rs	15
@@ -62,7 +60,6 @@ crates/atomos-engine/src/runtimes.rs	259
 crates/atomos-engine/src/sandbox/kept.rs	17
 crates/atomos-engine/src/sandbox/mod.rs	385
 crates/atomos-engine/src/sandbox/owners.rs	1816
-crates/atomos-engine/src/sbom.rs	1
 crates/atomos-engine/src/secure_boot.rs	116
 crates/atomos-engine/src/upstream.rs	15
 crates/atomos-engine/src/version.rs	1

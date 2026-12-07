@@ -340,7 +340,7 @@ fn encoded(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{encoded, identifier, serial_number};
+    use super::{an_oci_image, encoded, identifier, serial_number};
 
     #[test]
     fn what_a_package_is_called_survives_into_a_reference_and_a_purl() {
@@ -371,5 +371,39 @@ mod tests {
             serial_number(""),
             "urn:uuid:00000000-0000-8000-8000-000000000000"
         );
+    }
+
+    #[test]
+    fn a_registry_s_port_is_no_tag_and_a_tag_is_no_part_of_the_repository() {
+        let manifest = format!("sha256:{}", "b".repeat(64));
+        for (reference, repository) in [
+            (
+                "registry.example.com:5000/team/app",
+                "registry.example.com:5000/team/app",
+            ),
+            (
+                "registry.example.com:5000/team/app:7",
+                "registry.example.com:5000/team/app",
+            ),
+            (
+                "registry.example.com:5000/team/app@sha256:aa",
+                "registry.example.com:5000/team/app",
+            ),
+        ] {
+            let image = crate::manifest::ContainerImage {
+                reference: reference.to_owned(),
+                digest: "sha256:aa".to_owned(),
+                manifest: manifest.clone(),
+            };
+            assert_eq!(
+                an_oci_image("app", &image).purl,
+                Some(format!(
+                    "pkg:oci/app@{}?repository_url={}",
+                    encoded(&manifest),
+                    encoded(repository)
+                )),
+                "{reference}"
+            );
+        }
     }
 }

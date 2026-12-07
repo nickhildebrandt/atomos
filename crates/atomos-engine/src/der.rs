@@ -41,15 +41,15 @@ pub(crate) fn set_of(values: &[&[u8]]) -> Vec<u8> {
     tagged(0x31, &sorted.concat())
 }
 
+/// An object identifier's arcs: the first two apart, as X.690 has every
+/// identifier begin with two, and the rest.
+pub(crate) struct Arcs(pub(crate) u64, pub(crate) u64, pub(crate) &'static [u64]);
+
 /// An `OBJECT IDENTIFIER` from its arcs: the first two as one, every arc in
 /// base 128, high bit set on all but each arc's last byte.
-pub(crate) fn oid(arcs: &[u64]) -> Vec<u8> {
+pub(crate) fn oid(Arcs(first, second, rest): &Arcs) -> Vec<u8> {
     let mut contents = Vec::new();
-    let (first, rest) = match arcs {
-        [first, second, rest @ ..] => (first * 40 + second, rest),
-        [first] => (first * 40, &[][..]),
-        [] => return tagged(0x06, &[]),
-    };
+    let first = first * 40 + second;
     for arc in std::iter::once(first).chain(rest.iter().copied()) {
         let mut groups = vec![u8::try_from(arc & 0x7f).unwrap_or(0)];
         let mut left = arc >> 7;
@@ -116,25 +116,25 @@ pub(crate) fn bmp(text: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::{
-        bmp, explicit, implicit, no_bits, null, octets, oid, sequence, set_of, small, tagged,
+        Arcs, bmp, explicit, implicit, no_bits, null, octets, oid, sequence, set_of, small, tagged,
     };
 
     #[test]
     fn values_are_written_as_x690_says() {
         // Recorded from OpenSSL's `asn1parse` of the same values.
         assert_eq!(
-            oid(&[1, 2, 840, 113_549, 1, 7, 2]),
+            oid(&Arcs(1, 2, &[840, 113_549, 1, 7, 2])),
             [
                 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02
             ]
         );
         assert_eq!(
-            oid(&[2, 16, 840, 1, 101, 3, 4, 2, 1]),
+            oid(&Arcs(2, 16, &[840, 1, 101, 3, 4, 2, 1])),
             [
                 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01
             ]
         );
-        assert_eq!(oid(&[2, 5, 29, 30]), [0x06, 0x03, 0x55, 0x1d, 0x1e]);
+        assert_eq!(oid(&Arcs(2, 5, &[29, 30])), [0x06, 0x03, 0x55, 0x1d, 0x1e]);
         assert_eq!(small(1), [0x02, 0x01, 0x01]);
         assert_eq!(small(200), [0x02, 0x02, 0x00, 0xc8]);
         assert_eq!(null(), [0x05, 0x00]);

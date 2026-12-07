@@ -122,7 +122,7 @@ fn civil(days: u64) -> (u64, u64, u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{UNIX_EPOCH, of_release, recorded};
+    use super::{UNIX_EPOCH, of_day, of_release, recorded};
 
     #[test]
     fn a_release_file_date_reads_as_the_moment_it_names() {
@@ -152,6 +152,26 @@ mod tests {
             "",
         ] {
             assert_eq!(of_release(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_manifest_s_day_reads_as_its_first_moment_and_no_other_text_does() {
+        assert_eq!(
+            of_day("2026-10-15").map(recorded).as_deref(),
+            Some("2026-10-15T00:00:00Z")
+        );
+        for wrong in [
+            "2026-13-01",
+            "2026-00-10",
+            "2026-10-00",
+            "2026-10-32",
+            "2026-02-30",
+            "26-10-15",
+            "2026-10",
+            "2026-1o-15",
+        ] {
+            assert_eq!(of_day(wrong), None, "{wrong}");
         }
     }
 }
