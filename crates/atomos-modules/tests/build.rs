@@ -416,7 +416,14 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
             panic!("{id} took a step with nothing in it");
         };
         assert!(error.to_string().contains(id), "{error}");
-        assert!(error.to_string().contains("the planner"), "{error}");
+        // Each says the planner never writes such a step: two in words of
+        // their own.
+        let said = match *id {
+            "journal" => "which the planner always gives it",
+            "wireguard" => "which is what the planner produces where there are none",
+            _ => "which the planner does not",
+        };
+        assert!(error.to_string().contains(said), "{error}");
     }
     // What a step needs past its first input: identity's target after its
     // name, and wireguard's wires and packages after its tunnels.

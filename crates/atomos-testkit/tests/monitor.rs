@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the hypervisor is asked over QMP, held to the commands QEMU's
+//! protocol documents, against a QMP of the test's own on a socket: its
+//! greeting, the negotiation, an event between a command and its answer, a
+//! refusal, a screen dumped to a file, and a connection closed with no
+//! answer. That QEMU does what it is asked is the acceptance tests' to say.
+
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver};
+use std::time::Duration;
+
+use atomos_testkit::{monitor, screen};
+
+/// How long nothing more is heard before the commands heard so far are
+/// all there are: the client waits for each answer, so its commands are
+/// all in by then.
+const QUIET: Duration = Duration::from_millis(200);
+
+/// A QMP of the test's own: each command it hears, in order, and its socket.
+struct Fake {
+    socket: PathBuf,
+    heard: Receiver<String>,
+}
+
+impl Fake {
+    /// Answering on a socket of `name`'s, for as long as the test runs.
+    fn start(name: &str) -> Self {
+        let at = std::env::temp_dir().join(format!("atomos-qmp-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(&at).expect("a directory");
+        let socket = at.join("qmp.sock");
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let (tell, heard) = mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { return };
+                answer(stream, &tell);
+            }
+        });
+        Self { socket, heard }
+    }
+
+    /// The commands heard since the last time, past the negotiation.
+    fn commands(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        while let Ok(command) = self.heard.recv_timeout(QUIET) {
+            if command != r#"{"execute":"qmp_capabilities"}"# {
+                out.push(command);
+            }
+        }
+        out
+    }
+}
+
+impl Drop for Fake {
+    fn drop(&mut self) {
+        if let Some(at) = self.socket.parent() {
+            let _ = std::fs::remove_dir_all(at);
+        }
+    }
+}
+
+/// One connection: the greeting, then an answer for each command -- an
+/// event before it now and then, as QEMU sends them, a refusal for a card
+/// it does not have, a picture for a screen dump, and nothing at all for
+/// the power button, which ends the connection unanswered.
+fn answer(stream: UnixStream, tell: &mpsc::Sender<String>) {
+    let mut writer = stream.try_clone().expect("cloned");
+    let reader = BufReader::new(stream);
+    let _ = writeln!(
+        writer,
+        r#"{{"QMP": {{"version": {{"qemu": {{"major": 10}}}}, "capabilities": []}}}}"#
+    );
+    for line in reader.lines() {
+        let Ok(command) = line else { return };
+        let _ = tell.send(command.clone());
+        if command.contains("system_powerdown") {
+            return;
+        }
+        if command.contains("nosuchcard") {
+            let _ = writeln!(
+                writer,
+                r#"{{"error": {{"class": "DeviceNotFound", "desc": "no such card"}}}}"#
+            );
+            continue;
+        }
+        if let Some(file) = command
+            .split_once(r#""filename":""#)
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(file, _)| file)
+        {
+            // Two pixels of one colour, as QEMU writes a screen.
+            let mut picture = b"P6\n2 1\n255\n".to_vec();
+            picture.extend_from_slice(&[10, 20, 30, 10, 20, 30]);
+            std::fs::write(file, picture).expect("the screen");
+        }
+        let _ = writeln!(
+            writer,
+            r#"{{"event": "RESET", "data": {{"guest": false}}}}"#
+        );
+        let _ = writeln!(writer, r#"{{"return": {{}}}}"#);
+    }
+}
+
+#[test]
+fn each_button_and_cable_is_asked_for_as_qmp_documents_it() {
+    let fake = Fake::start("buttons");
+    monitor::reset(&fake.socket).expect("reset");
+    monitor::reboots_in_place(&fake.socket, true).expect("in place");
+    monitor::reboots_in_place(&fake.socket, false).expect("ending");
+    monitor::cable(&fake.socket, "card0", false).expect("pulled");
+    monitor::cable(&fake.socket, "card0", true).expect("plugged");
+    assert_eq!(
+        fake.commands(),
+        [
+            r#"{"execute":"system_reset"}"#,
+            r#"{"execute":"set-action","arguments":{"reboot":"reset"}}"#,
+            r#"{"execute":"set-action","arguments":{"reboot":"shutdown"}}"#,
+            r#"{"execute":"set_link","arguments":{"name":"card0","up":false}}"#,
+            r#"{"execute":"set_link","arguments":{"name":"card0","up":true}}"#,
+        ]
+    );
+}
+
+#[test]
+fn a_refusal_or_no_answer_is_said_and_names_the_command() {
+    let fake = Fake::start("refused");
+    let refused = monitor::cable(&fake.socket, "nosuchcard", true).expect_err("refused");
+    assert!(
+        refused.starts_with("QMP refused {\"execute\":\"set_link\"")
+            && refused.contains("DeviceNotFound"),
+        "{refused}"
+    );
+    let unanswered = monitor::power_button(&fake.socket).expect_err("closed");
+    assert_eq!(
+        unanswered,
+        r#"QMP closed before answering {"execute":"system_powerdown"}"#
+    );
+}
+
+#[test]
+fn keys_are_pressed_one_by_one_or_together_and_a_screen_is_read() {
+    let fake = Fake::start("keys");
+    screen::press(&fake.socket, &["y", "ret"]).expect("pressed");
+    screen::press_together(&fake.socket, &["alt", "left"]).expect("pressed together");
+    assert_eq!(
+        fake.commands(),
+        [
+            r#"{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"y"}]}}"#,
+            r#"{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"ret"}]}}"#,
+            r#"{"execute":"send-key","arguments":{"keys":[{"type":"qcode","data":"alt"},{"type":"qcode","data":"left"}]}}"#,
+        ]
+    );
+    // A key that is not a name is refused before anything is sent.
+    let refused = screen::press_together(&fake.socket, &["alt", "\"x"]).expect_err("no key");
+    assert_eq!(refused, r#""\"x" is not a key QEMU names"#);
+    assert_eq!(fake.commands(), Vec::<String>::new());
+
+    let file = fake.socket.with_file_name("screen.ppm");
+    let picture = screen::shown(&fake.socket, &file).expect("a picture");
+    assert_eq!(picture.commonest(), ([10, 20, 30], 1.0));
+    assert_eq!(
+        fake.commands(),
+        [format!(
+            r#"{{"execute":"screendump","arguments":{{"filename":"{}"}}}}"#,
+            file.display()
+        )]
+    );
+}
