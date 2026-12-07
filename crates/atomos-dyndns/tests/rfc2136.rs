@@ -303,10 +303,9 @@ fn an_answer_changed_after_it_was_signed_is_forged() {
         Err(Unbelieved::Forged)
     );
     // And the key says its name, never its secret.
-    let said = format!("{:?}", key());
-    assert!(
-        said.contains(KEY_NAME) && !said.contains("0123456789abcdef"),
-        "{said}"
+    assert_eq!(
+        format!("{:?}", key()),
+        format!("Key {{ name: {KEY_NAME:?}, .. }}")
     );
 }
 
