@@ -31,7 +31,7 @@ theirs in the one list that names them (`progress::Stages`).
 
 **A limit is a type, not a number.** `Limit::seconds(n)` takes less than an
 hour, and a constant that says more does not compile. `Limit::long(duration,
-why)` is the only way to an hour or more, and `why` is kept: `atomos check`
+why)` is the only way to an hour or more, and `why` is kept: `atomos validate`
 lists every long limit with its reason, so each is justified where it is set
 and visible where it is read.
 

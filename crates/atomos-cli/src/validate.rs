@@ -9,6 +9,27 @@ use atomos_output::{Output, Summary};
 
 use crate::reading::{self, Place, Reading};
 
+/// The steps whose limit is an hour or more, each with its place in the
+/// plan, its module, its limit and why it is that long. What a step installs
+/// is added to its limit when it is built, from the archive's index, which
+/// validating does not read: these are the limits the modules declare.
+fn long_limits<'a>(
+    steps: impl Iterator<Item = (&'a str, &'a str, atomos_modulekit::Limit)>,
+) -> Vec<[String; 4]> {
+    steps
+        .enumerate()
+        .filter_map(|(index, (module, summary, limit))| {
+            let why = limit.why()?;
+            Some([
+                format!("{}. {summary}", index + 1),
+                module.to_owned(),
+                limit.to_string(),
+                why.to_owned(),
+            ])
+        })
+        .collect()
+}
+
 /// Check a configuration, and say what it is and what a build of it would do.
 pub(crate) fn validate(
     place: &Place,
@@ -84,8 +105,25 @@ pub(crate) fn validate(
                 format!("{}.", index + 1),
                 planned.module.to_owned(),
                 key.get(..12).unwrap_or(&key).to_owned(),
+                planned.step.limit.to_string(),
                 planned.step.summary.clone(),
             ]);
+        }
+    }
+
+    // Always, as the count of steps is: a limit of an hour or more is
+    // justified where it is set, and read here (decision 0051).
+    let long = long_limits(plan.steps.iter().map(|planned| {
+        (
+            planned.module,
+            planned.step.summary.as_str(),
+            planned.step.limit,
+        )
+    }));
+    if !long.is_empty() {
+        summary.section("Long limits");
+        for row in long {
+            summary.row(row);
         }
     }
 
@@ -122,4 +160,36 @@ pub(crate) fn validate(
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::long_limits;
+    use atomos_modulekit::Limit;
+
+    #[test]
+    fn only_a_long_limit_is_listed_with_its_reason() {
+        let steps = [
+            ("kernel", "Install Linux kernel", Limit::minutes(2)),
+            (
+                "toolchain",
+                "Build the toolchain",
+                Limit::long(2 * 3600, "a toolchain built from source"),
+            ),
+        ];
+        let listed = long_limits(steps.into_iter());
+        assert_eq!(
+            listed,
+            vec![[
+                "2. Build the toolchain".to_owned(),
+                "toolchain".to_owned(),
+                "2 h 0 min".to_owned(),
+                "a toolchain built from source".to_owned(),
+            ]]
+        );
+        assert_eq!(
+            long_limits(steps[..1].iter().copied()),
+            Vec::<[String; 4]>::new()
+        );
+    }
 }

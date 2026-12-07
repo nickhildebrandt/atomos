@@ -224,7 +224,7 @@ anything is built, and without a VM.
 | Option | |
 | --- | --- |
 | `--expectations` | List the claims, each with its level and the declaration it came from |
-| `--plan` | List the steps a build would take, in order, with the beginning of the key each one's result is cached under — enough to find the whole key in a build's manifest |
+| `--plan` | List the steps a build would take, in order, with the beginning of the key each one's result is cached under — enough to find the whole key in a build's manifest — and the limit each declares ([decision 0051](decisions/0051-every-step-has-a-time-limit.md)) |
 
 The count of build steps is always shown, because a configuration that plans no steps
 builds nothing and that is worth seeing without asking for it. Working the plan
@@ -252,11 +252,18 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.    bus        ...  Install the system bus (dbus)
-│ 2.    firewall   ...  Configure firewall (nftables): deny everything
-│ 3.    kernel     ...  Install Linux kernel and microcode
+│ 1.   bus        b25c9ae71d43  2 min  Install the system bus (dbus)
+│ 2.   firewall   ea2f020c4ae6  2 min  Configure firewall (nftables): deny everything
+│ 3.   health     031df9520a82  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
+
+A step whose limit is an hour or more is listed under *Long limits*, with
+or without `--plan`, with the reason its module gives: such a limit is
+justified where it is set and read here. The limits are the ones the modules
+declare; what a step installs is added when it is built, from the archive's
+index, which validating does not read. The build's own phases are all under
+an hour, which their limits' type holds when it compiles.
 
 A claim marked `(default)` instead of a line number was derived from a default
 the file does not contain. That distinction is deliberate: pointing at a line
