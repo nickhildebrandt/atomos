@@ -1341,6 +1341,8 @@ impl Answering {
         // A working directory of this thread's own, in its descriptors
         // ([`Home::place`]); where it cannot have one, every place is named
         // in full.
+        // From here a relative path this thread opens is one of its own
+        // descriptors: every other path it names is absolute.
         self.home.in_descriptors = nix::sched::unshare(nix::sched::CloneFlags::CLONE_FS).is_ok()
             && rustix::process::chdir("/proc/self/fd").is_ok();
         let mut listeners: Vec<OwnedFd> = Vec::new();
@@ -1985,8 +1987,13 @@ impl Answering {
                     } else {
                         None
                     };
-                    let nothing_lost =
-                        attribute == ACLS[0] && value.as_deref().is_none_or(only_the_mode);
+                    // Removing the access ACL leaves the mode, which is all
+                    // it can have said; one set that is larger than any the
+                    // mode makes, or cannot be read, may say more.
+                    let nothing_lost = attribute == ACLS[0]
+                        && value
+                            .as_deref()
+                            .map_or(!name.contains("set"), only_the_mode);
                     let path = if name.starts_with('f') {
                         readlink(&format!("/proc/{tid}/fd/{}", a[0]))
                     } else {

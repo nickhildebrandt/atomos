@@ -1378,6 +1378,9 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
         path: "/dev".to_owned(),
         source,
     })?;
+    // After the namespaces, the mounts and the root, never before: the
+    // answering thread takes this root and these mounts as the programs'
+    // (owners' `Home`), which none of them can change but by `chroot`.
     let supervision = owners::Supervision::start(links).map_err(|source| Error::Io {
         path: "the owners thread".to_owned(),
         source,

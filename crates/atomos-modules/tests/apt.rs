@@ -495,6 +495,13 @@ my $get = syscall(191, $target, $acl_name, $buffer, 64) == -1 ? $! + 0 : 0;
 open(my $acl_said, ">", "/acl.said") or die "open: $!";
 print $acl_said "$set $get\n";
 close $acl_said;
+# One larger than the sandbox reads -- 65 entries -- which may say anything:
+# said too, not taken for the mode.
+my $large_target = "/acl.large";
+open(my $large, ">", $large_target) or die "open: $!";
+close $large;
+my $long = pack("V", 2) . pack("vvV", 1, 7, 0xffffffff) x 65;
+syscall(188, $large_target, $acl_name, $long, length($long), 0);
 # The same, by a program a package's maintainer script runs: dpkg says which
 # in the environment, and the notice names the package.
 {
@@ -795,6 +802,10 @@ fn acls_said() -> (String, bool) {
     let by_a_program = refused
         .iter()
         .any(|line| line.starts_with("`perl` was refused an access control list on /acl.target"));
+    // One too large to read is said, as one that may say more.
+    let too_large = refused
+        .iter()
+        .any(|line| line.starts_with("`perl` was refused an access control list on /acl.large"));
     // What coreutils' `install` sets is the mode alone, and is not.
     let only_what_says_more = !refused.iter().any(|line| line.contains("(install)"));
     let by_a_package = refused.iter().any(|line| {
@@ -805,7 +816,7 @@ fn acls_said() -> (String, bool) {
     });
     (
         format!("each access control list refused is said, with who wanted it: {refused:?}"),
-        by_a_program && by_a_package && only_what_says_more,
+        by_a_program && by_a_package && too_large && only_what_says_more,
     )
 }
 
