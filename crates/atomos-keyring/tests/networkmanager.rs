@@ -128,6 +128,46 @@ fn table() -> Table {
     .expect("a table")
 }
 
+/// A monitor of `bus` for anybody asking it who holds a name: made before
+/// whoever asks starts, so that the question cannot go by unseen.
+struct Watching(dbus::channel::Channel);
+
+impl Watching {
+    fn who_holds(bus: &Bus) -> Self {
+        let mut channel =
+            dbus::channel::Channel::open_private(&bus.address).expect("a connection to the bus");
+        channel.register().expect("on the bus");
+        let monitor = Message::new_method_call(
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus.Monitoring",
+            "BecomeMonitor",
+        )
+        .expect("a call")
+        .append2(vec!["type='method_call',member='GetNameOwner'"], 0u32);
+        channel
+            .send_with_reply_and_block(monitor, PATIENCE)
+            .expect("a monitor of the bus");
+        Self(channel)
+    }
+
+    /// Until somebody has asked who holds `name`.
+    fn asked(&self, name: &str) {
+        let started = Instant::now();
+        loop {
+            while let Some(message) = self.0.pop_message() {
+                if message.read1::<&str>().is_ok_and(|asked| asked == name) {
+                    return;
+                }
+            }
+            let left = PATIENCE
+                .checked_sub(started.elapsed())
+                .unwrap_or_else(|| panic!("nobody asked who holds {name}"));
+            self.0.read_write(Some(left)).expect("the bus");
+        }
+    }
+}
+
 /// The keyring, answering on `bus` from its own thread; `known` is told each
 /// time NetworkManager took it.
 fn agent(bus: &Bus, known: mpsc::Sender<()>) {
@@ -181,9 +221,11 @@ fn secret(answer: &Secrets, setting: &str, key: &str) -> String {
 fn network_manager_is_answered_for_the_secrets_the_table_names() {
     let bus = Bus::start("answered");
     let (known, taken) = mpsc::channel();
+    // The keyring is there before NetworkManager, as at boot: it asked who
+    // holds the name, nobody did, and it waits.
+    let watching = Watching::who_holds(&bus);
     agent(&bus, known);
-    // The keyring is there before NetworkManager, as at boot: it waits.
-    std::thread::sleep(Duration::from_millis(300));
+    watching.asked("org.freedesktop.NetworkManager");
     let nm = NetworkManager::start(&bus);
     let (agent_name, identifier) = nm.registration();
     assert_eq!(identifier, IDENTIFIER);
