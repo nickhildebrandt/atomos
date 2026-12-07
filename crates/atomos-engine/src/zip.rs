@@ -18,9 +18,6 @@ use std::io::Read as _;
 /// of this.
 const LARGEST_ENTRY: u64 = 1 << 30;
 
-/// The most entries an archive may have.
-const MOST_ENTRIES: usize = 1 << 16;
-
 /// The signatures of the records this reads.
 const END: u32 = 0x0605_4b50;
 const CENTRAL: u32 = 0x0201_4b50;
@@ -65,11 +62,10 @@ pub fn entries(archive: &[u8]) -> Result<Vec<Entry>, Error> {
     if u16_at(archive, end + 4)? != 0 || u16_at(archive, end + 6)? != 0 {
         return Err(Error("that spans disks".to_owned()));
     }
+    // A count of 16 bits whose largest value means ZIP64: never more than
+    // 65,534 entries here.
     if count == 0xffff || size == 0xffff_ffff || offset == 0xffff_ffff {
         return Err(Error("in ZIP64".to_owned()));
-    }
-    if count > MOST_ENTRIES {
-        return Err(Error(format!("of {count} entries")));
     }
     if offset.checked_add(size).is_none_or(|ends| ends > end) {
         return Err(Error(
@@ -333,6 +329,43 @@ mod tests {
             Vec::<Entry>::new()
         );
         let _: Error = entries(b"").expect_err("nothing");
+    }
+
+    #[test]
+    fn each_field_out_of_its_place_is_refused_by_what_it_says() {
+        let good = archive(&[("a", b"contents", false, 0o100_644)]);
+        let end = good.len() - 22;
+        let central = end - (46 + 1);
+        let spoilt = |at: usize, bytes: &[u8]| {
+            let mut spoilt = good.clone();
+            spoilt[at..at + bytes.len()].copy_from_slice(bytes);
+            entries(&spoilt).expect_err("refused").to_string()
+        };
+        for (why, at, bytes) in [
+            ("that spans disks", end + 4, &[1, 0][..]),
+            ("in ZIP64", end + 10, &[0xff, 0xff]),
+            (
+                "whose central directory is not before its end",
+                end + 16,
+                &[0xff, 0xff, 0, 0],
+            ),
+            ("whose central directory is broken", central, &[0]),
+            ("with a path that is not UTF-8", central + 46, &[0xff]),
+            (
+                "with a larger than this reads",
+                central + 24,
+                &[1, 0, 0, 0x40],
+            ),
+            ("whose header of a is not where it says", central + 42, &[1]),
+            ("whose a is 8 bytes where it says 9", central + 24, &[9]),
+            (
+                "that ends before what it holds",
+                central + 28,
+                &[0xff, 0x7f],
+            ),
+        ] {
+            assert_eq!(spoilt(at, bytes), format!("a zip archive {why}"));
+        }
     }
 
     #[test]

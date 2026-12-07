@@ -65,7 +65,7 @@ crates/atomos-engine/src/upstream.rs	15
 crates/atomos-engine/src/version.rs	1
 crates/atomos-engine/src/watchdog.rs	26	varies: what a stage past its limit is ended by depends on when its programs are looked at
 crates/atomos-engine/src/world.rs	17
-crates/atomos-engine/src/zip.rs	20
+crates/atomos-engine/src/zip.rs	3
 crates/atomos-https/src/lib.rs	8
 crates/atomos-https/src/tls.rs	3
 crates/atomos-image/src/authenticode.rs	4
