@@ -139,9 +139,9 @@ The sandbox is not what an image's correctness rests on. After every
 sandbox run, each of these is checked, and a difference makes the build fail
 (roadmap M15.6):
 - every file a package installed has the owner and mode its `.deb`'s tar
-  header gives, or the one `dpkg-statoverride` records, or the one a
-  program asked for during the run (the comparison is built and measured,
-  not yet run by a build: `integrity::held_to_their_packages` holds each
+  header gives, or the one `dpkg-statoverride` records (the comparison is
+  built and measured, not yet run by a build:
+  `integrity::held_to_their_packages` holds each
   path dpkg lists for a package to that package's `.deb`, a diverted path
   where it was moved, each `.deb` first held to the SHA-256 the indexes
   the build verified give it; the package test holds all 46 of the
@@ -150,7 +150,8 @@ sandbox run, each of these is checked, and a difference makes the build fail
   without `dpkg-statoverride` -- openssh-client's `postinst` gives
   `/usr/bin/ssh-agent` the group `_ssh` and the mode 2755 -- and the
   sandbox does not yet record what a program asked for: `chmod` is not
-  answered, only the owners are. Put to the owner);
+  answered, only the owners are. Whether a file may also be as a program
+  explicitly asked is put to the owner);
 - every owner an image's file carries is an account or group the image
   defines, Podman's store excepted, whose files are a container's ids
   (built: the finished image's audit, `Carries::Unowned`);
