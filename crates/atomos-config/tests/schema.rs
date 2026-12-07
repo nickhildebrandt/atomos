@@ -3488,12 +3488,49 @@ fn each_protocol_takes_its_own_credentials_and_not_the_other_s() {
 }
 
 #[test]
+fn a_dyndns_account_or_key_is_named_as_its_request_can_carry_it() {
+    // A colon would end the name in HTTP's basic credentials, and a space
+    // or nothing at all is no account; a key's name is a DNS name.
+    let long = "o".repeat(256);
+    for username in ["''", "'office:1'", "'the office'", long.as_str()] {
+        let refused = expect_invalid(&dyndns(
+            &DYNDNS2.replace("username: office", &format!("username: {username}")),
+        ));
+        assert_eq!(refused.field, "dyndns.username", "{username}");
+        assert!(
+            refused
+                .problem
+                .contains("not an account name HTTP can send"),
+            "{username}: {}",
+            refused.problem
+        );
+    }
+    for key_name in ["'office update'", "office_update.example.net"] {
+        let refused = expect_invalid(&dyndns(&RFC2136.replace(
+            "key_name: office-update.example.net",
+            &format!("key_name: {key_name}"),
+        )));
+        assert_eq!(refused.field, "dyndns.key_name", "{key_name}");
+    }
+    // The name as the server writes it, with its root's dot, is the name.
+    parse(
+        "test.yaml",
+        &with_preamble(&dyndns(&RFC2136.replace(
+            "key_name: office-update.example.net",
+            "key_name: office-update.example.net.",
+        ))),
+    )
+    .expect("a key name with its root's dot");
+}
+
+#[test]
 fn a_dyndns2_server_is_an_https_url_with_nothing_the_service_writes() {
     for server in [
         "http://dyndns.example.net/nic/update",
         "https://office:secret@dyndns.example.net/nic/update",
         "https://dyndns.example.net/nic/update?hostname=x",
         "https:///nic/update",
+        "https://dyndns.example.net:0/nic/update",
         "dyndns.example.net",
     ] {
         let refused = expect_invalid(&dyndns(
@@ -3501,6 +3538,15 @@ fn a_dyndns2_server_is_an_https_url_with_nothing_the_service_writes() {
         ));
         assert_eq!(refused.field, "dyndns.server", "{server}");
     }
+    // A port of its own after the host is the server's.
+    parse(
+        "test.yaml",
+        &with_preamble(&dyndns(&DYNDNS2.replace(
+            "https://dyndns.example.net/nic/update",
+            "https://dyndns.example.net:8443/nic/update",
+        ))),
+    )
+    .expect("a server on a port of its own");
 }
 
 #[test]

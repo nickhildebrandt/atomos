@@ -18,10 +18,12 @@ use crate::schema::{Config, at as location};
 /// Every check about the apps' databases, and the databases the operator's
 /// tests ask.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for test in config.tests.iter().filter(|test| test.postgres.is_some()) {
-        let Some(database) = &test.database else {
-            continue;
-        };
+    // A query names its database, which the test's own check makes sure of.
+    let queries = config.tests.iter().filter_map(|test| {
+        test.postgres.as_ref()?;
+        Some((test, test.database.as_ref()?))
+    });
+    for (test, database) in queries {
         let declared = database.value == "postgres"
             || config.postgres.as_ref().is_some_and(|postgres| {
                 postgres

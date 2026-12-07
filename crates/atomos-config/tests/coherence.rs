@@ -4333,8 +4333,17 @@ fn a_postgresql_client_over_a_network_is_nobody_else_and_comes_from_inward() {
             "{client} {from}: {refused:?}"
         );
     }
-    // A network whose address the machine is given as it joins: no range
-    // to let the client in from.
+    // On a machine with no network at all, it is told so.
+    let nowhere = expect_contradiction(
+        "name: gw\npostgres:\n  databases:\n    - name: notes\n  clients:\n    - name: \
+         reporting\n      reachable_from: [lan]\n      databases:\n        - name: notes\n\
+         acknowledge:\n  - warning: databases-in-memory\n    because: a test bench\n",
+    );
+    assert_eq!(nowhere.primary.field, "postgres.clients.reachable_from");
+    assert!(
+        nowhere.remedy.contains("no networks are declared at all"),
+        "{nowhere:?}"
+    );
 }
 
 #[test]

@@ -1566,6 +1566,16 @@ fn two_sites(
     berlin: &str,
     hamburg: &str,
 ) -> Result<Vec<atomos_config::Config>, ConfigError> {
+    two_sites_and("", links, berlin, hamburg)
+}
+
+/// [`two_sites`], `on_lan_ber` written under the network `lan-ber`.
+fn two_sites_and(
+    on_lan_ber: &str,
+    links: &str,
+    berlin: &str,
+    hamburg: &str,
+) -> Result<Vec<atomos_config::Config>, ConfigError> {
     let source = format!(
         "\
 name: office
@@ -1583,7 +1593,7 @@ networks:
   - name: lan-ber
     range: 192.168.10.0/24
     vlan: 10
-  - name: lan-ham
+{on_lan_ber}  - name: lan-ham
     range: 192.168.20.0/24
     vlan: 20
 machines:
@@ -1867,6 +1877,34 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
     assert!(
         unvaulted.contains("wireguard_ber-ham_gw-hamburg") && unvaulted.contains("vault"),
         "{unvaulted}"
+    );
+}
+
+#[test]
+fn a_link_is_refused_on_a_port_an_access_of_its_end_answers_on() {
+    let (berlin, hamburg) = (
+        router("lan-ber", "uplink-ber", "dhcp"),
+        router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
+    );
+    // One port answers one tunnel: not the link's and an access's of its
+    // end at once.
+    let shared = two_sites_and(
+        "    wireguard:\n      peers:\n        - name: phone\n          address: \
+         192.168.10.201\n          key: generate\n",
+        LINKED,
+        &berlin,
+        &hamburg,
+    )
+    .expect_err("refused")
+    .to_string();
+    assert!(
+        shared.contains("a link on a port an access of its end answers on")
+            && shared.contains("51820, which gw-berlin answers the access to lan-ber on"),
+        "{shared}"
     );
 }
 
