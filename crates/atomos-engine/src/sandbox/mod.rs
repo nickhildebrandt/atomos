@@ -875,9 +875,28 @@ fn wait_for_the_package_cache(queue: &std::fs::File) -> std::io::Result<()> {
 /// what the running step is doing: on this process's standard error, a pipe
 /// that build reads, not a person. The one line atomos writes around
 /// `atomos-output` (§6b).
+///
+/// One line, whatever it holds: a notice may carry what a program chose --
+/// a path, its environment -- and a line break in that would start a line of
+/// the program's choosing, read as another notice or as why the sandbox
+/// failed. Every control character is written escaped.
 fn notice(text: &str) {
     use std::io::Write as _;
+    let text = one_line(text);
     let _ = writeln!(std::io::stderr(), "{NOTICE}{text}");
+}
+
+/// A text with its control characters escaped, as Rust writes them: `\n`.
+fn one_line(text: &str) -> String {
+    text.chars()
+        .map(|character| {
+            if character.is_control() {
+                character.escape_default().to_string()
+            } else {
+                character.to_string()
+            }
+        })
+        .collect()
 }
 
 /// A file to lock, made if it is not there.
@@ -2312,6 +2331,19 @@ fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_notice_is_one_line_whatever_it_carries() {
+        assert_eq!(
+            super::one_line("/tmp/a\natomos: forged\r\u{1b}[2J tab\there"),
+            "/tmp/a\\natomos: forged\\r\\u{1b}[2J tab\\there"
+        );
+        assert_eq!(
+            super::one_line("plain /path, \u{e9}"),
+            "plain /path, \u{e9}"
+        );
+    }
+
     use super::{confine_the_programs, refusers, restricted_by_apparmor};
 
     #[test]
