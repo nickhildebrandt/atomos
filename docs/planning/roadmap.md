@@ -27,7 +27,7 @@ Blocked items are interleaved while a block waits.
 | M0.3 | The sandbox's NoNewPrivs blocker resolved (tests need newuidmap) | 0.5 | 100 | 2026-12-05 finding |
 | M0.4 | Per-checkout acceptance workspaces and a memory reserve | 1 | 0 | round 16 |
 | M0.5 | Gate runner: merge tier in the background on develop, main fast-forwarded on green | 1 | 0 | round 16 |
-| M0.6 | Split the slowest acceptance tests, run in parallel, faster without dropping checks | 3 | 0 | round 16 |
+| M0.6 | Split the slowest acceptance tests, run in parallel, faster without dropping checks. Done: the three slowest read for where their time goes (2026-12-07: the breaking boot, the disturbances' full rounds, a second build); the containers test's second build gone. Left: the gateway's tampered image asked only what it tampers with; the vaulted test built once; the phases measured, then split | 3 | 15 | round 16 |
 | M0.7 | Coverage measured once per run; one rule, 100 %, exceptions documented | 1 | 0 | round 16 |
 | M0.8 | Coverage gap closed to 100 % | 6 | 0 | round 16 |
 | M0.9 | Mutation testing over the whole workspace, 7 nightly shards | 1 | 0 | round 16 |
