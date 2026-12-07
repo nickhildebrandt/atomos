@@ -692,6 +692,16 @@ mod tests {
             "a checksum that is not one"
         );
         assert!(derived(&[0xff, 0xfe]).is_err(), "not text");
+        let sha = "0".repeat(64);
+        for (version, what) in [("1 2", "two values"), ("", "no value")] {
+            let stanza = format!(
+                "Package: a\nVersion: {version}\nArchitecture: all\nFilename: f\nSHA256: {sha}\n"
+            );
+            assert!(
+                derived(stanza.as_bytes()).is_err_and(|why| why.contains("not one value")),
+                "a version of {what}"
+            );
+        }
         assert!(Catalogue::default().add(b"a\tb\n", "x").is_err());
         assert!(
             derived(
@@ -753,6 +763,26 @@ mod tests {
         assert!(large.is_err_and(|why| why.contains("past what an index is")));
         let not_xz = read(&[index_of(&named, 10)], &Cache::none(), &fetch);
         assert!(not_xz.is_err_and(|why| why.contains("does not unpack")));
+        // The largest an index may be is not refused for its size.
+        let largest = read(&[index_of(&named, LARGEST)], &Cache::none(), &fetch);
+        assert!(largest.is_err_and(|why| why.contains("does not unpack")));
+        // xz that holds more than the release file names, the named part
+        // first: refused, rather than read to the named size and stopped.
+        let named_part = b"Package: a\nVersion: 1\n";
+        let mut longer = liblzma::write::XzEncoder::new(Vec::new(), 6);
+        std::io::Write::write_all(&mut longer, named_part).expect("compressed");
+        std::io::Write::write_all(&mut longer, b"Package: b\n").expect("compressed");
+        let longer = longer.finish().expect("compressed");
+        let index = Index {
+            sha256: sha256(named_part),
+            ..index_of(&longer, named_part.len() as u64)
+        };
+        let past = read(&[index], &Cache::none(), &|_: &str| Ok(longer.clone()));
+        assert!(
+            past.as_ref()
+                .is_err_and(|why| why.contains("unpacks to something other")),
+            "{past:?}"
+        );
         // xz, and what it unpacks to the release file names, and still no
         // index: said with the index it is.
         let unpacked = b"Package: a\nVersion: 1\n";
