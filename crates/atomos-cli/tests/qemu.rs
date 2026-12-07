@@ -1925,14 +1925,24 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     let root = with_a_root(&first);
     std::fs::create_dir_all(second.join("keys")).expect("a keys directory");
     std::fs::copy(&root, second.join("keys/ca-root.crt")).expect("the same root");
-    let one = built(&first, CONFIGURATION, false, None);
+    let mut one = built(&first, CONFIGURATION, false, None);
     let other = built(&second, CONFIGURATION, false, None);
+    if archive_state(&record_of(&first)) != archive_state(&record_of(&second)) {
+        // Debian published between the two builds (Q-079): two archives, not
+        // one configuration built twice. The first is built once more, now in
+        // the state the second was built in.
+        one = built(&first, CONFIGURATION, false, None);
+        let (again, other_state) = (record_of(&first), record_of(&second));
+        assert_eq!(
+            archive_state(&again),
+            archive_state(&other_state),
+            "Debian's archive was published to twice while the two builds ran: in the state \
+             the first was built again in, and in the second's"
+        );
+    }
 
     let record = |at: &Path| {
-        let mut record: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(at.join("image.manifest.json")).expect("a record"),
-        )
-        .expect("the record is JSON");
+        let mut record = record_of(at);
         // When it was built is the one thing a record may say differently.
         record["built"] = serde_json::Value::Null;
         record
@@ -1968,51 +1978,100 @@ fn the_same_configuration_built_twice_is_the_same_image() {
 /// flagship's took 1.4 s here, and one step run again takes longer than this.
 const AGAIN_WITHIN: Duration = Duration::from_mins(1);
 
+/// What the build at `at` recorded, read as JSON.
+fn record_of(at: &Path) -> serde_json::Value {
+    serde_json::from_str(
+        &std::fs::read_to_string(at.join("image.manifest.json")).expect("a record"),
+    )
+    .expect("the record is JSON")
+}
+
+/// The state of the archive a record says its build installed from.
+fn archive_state(record: &serde_json::Value) -> &serde_json::Value {
+    &record["archive"]["state"]
+}
+
 /// The flagship built once more where it was just built, as a person builds
 /// again (round 16): every step from the cache, within [`AGAIN_WITHIN`], into
 /// the image it was the first time -- a cache that serves a wrong layer makes
 /// another.
+///
+/// Every step from the first one that installs is kept under the archive's
+/// state as well as its key (Q-079), so a publication of Debian's between the
+/// two builds runs those steps again, rightly, into an image that may differ.
+/// That build is then the one built again; a second publication within the
+/// few minutes this takes is not the archive's ordinary pace but a fault.
 fn the_same_build_again_is_its_cache_s(at: &Path, built: &[u8]) {
-    let started = Instant::now();
-    let out = atomos_build(at, CONFIGURATION, None)
-        .output()
-        .expect("atomos runs");
-    let took = started.elapsed();
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(out.status.success(), "the build again failed:\n{said}");
-    let record: serde_json::Value = serde_json::from_str(
-        &std::fs::read_to_string(at.join("image.manifest.json")).expect("a record"),
-    )
-    .expect("the record is JSON");
-    let steps = record["steps"].as_array().expect("a list of steps");
-    assert_eq!(
-        report_line(&said, "Steps"),
-        format!("0 run, {} from the cache", steps.len()),
-        "every step of the plan, each one from the cache"
-    );
-    assert!(
-        steps.iter().all(|step| step["from_cache"] == true),
-        "the record says the same: {steps:?}"
-    );
-    assert!(
-        took < AGAIN_WITHIN,
-        "a build from its cache took {took:?}, over {AGAIN_WITHIN:?}:\n{said}"
-    );
-    // The file [`built`] read: a virtual machine's qcow2, where the record
-    // names it first, and the UKI otherwise.
-    let first = record["outputs"]
-        .get(0)
-        .and_then(|written| written["format"].as_str())
-        .filter(|format| *format == "qcow2")
-        .unwrap_or("efi");
-    assert!(
-        std::fs::read(output(at, first)).expect("the image is where it was asked to be") == built,
-        "the build from the cache made another image"
-    );
+    let mut before = record_of(at);
+    let mut built = built.to_vec();
+    for _ in 0..2 {
+        let started = Instant::now();
+        let out = atomos_build(at, CONFIGURATION, None)
+            .output()
+            .expect("atomos runs");
+        let took = started.elapsed();
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "the build again failed:\n{said}");
+        let record = record_of(at);
+        let steps = record["steps"].as_array().expect("a list of steps");
+        // The file [`built`] read: a virtual machine's qcow2, where the record
+        // names it first, and the UKI otherwise.
+        let first = record["outputs"]
+            .get(0)
+            .and_then(|written| written["format"].as_str())
+            .filter(|format| *format == "qcow2")
+            .unwrap_or("efi");
+        let image =
+            std::fs::read(output(at, first)).expect("the image is where it was asked to be");
+        if archive_state(&record) != archive_state(&before) {
+            // The steps before the first one that installs still came from
+            // the cache, and it and every one after it ran.
+            let ran = steps
+                .iter()
+                .skip_while(|step| step["from_cache"] == true)
+                .collect::<Vec<_>>();
+            assert!(
+                !ran.is_empty() && ran.iter().all(|step| step["from_cache"] == false),
+                "the archive moved, and the steps past its first install did not all run: \
+                 {steps:?}"
+            );
+            assert_eq!(
+                report_line(&said, "Steps"),
+                format!(
+                    "{} run, {} from the cache",
+                    ran.len(),
+                    steps.len() - ran.len()
+                ),
+                "the report says what the record does"
+            );
+            before = record;
+            built = image;
+            continue;
+        }
+        assert_eq!(
+            report_line(&said, "Steps"),
+            format!("0 run, {} from the cache", steps.len()),
+            "every step of the plan, each one from the cache"
+        );
+        assert!(
+            steps.iter().all(|step| step["from_cache"] == true),
+            "the record says the same: {steps:?}"
+        );
+        assert!(
+            took < AGAIN_WITHIN,
+            "a build from its cache took {took:?}, over {AGAIN_WITHIN:?}:\n{said}"
+        );
+        assert!(
+            image == built,
+            "the build from the cache made another image"
+        );
+        return;
+    }
+    panic!("Debian's archive moved twice while the flagship was built again");
 }
 
 /// A machine on a wire that joins a WLAN too, with a radio and a sound
