@@ -63,3 +63,15 @@ packages as a build does; the acceptance tests (`--features qemu`) build in
 full and share one cache of downloads. The pipeline's dependency checks
 fetch their advisory databases. Everything else talks to servers on the
 machine's own loopback.
+
+The `distros` stage, run by name before a stable release and when the
+part of atomos that meets the build machine changes, boots the cloud
+image of each other distribution a build machine may be
+(`ci/distros.sh`): Ubuntu 24.04 from
+`cloud-images.ubuntu.com`, Fedora 43 from `download.fedoraproject.org`.
+It fetches none of them: each is put in place once, by hand, with the
+command the stage names, and held to the SHA-256 pinned in the script,
+which is the one the project's signed checksum list gives. In the machines
+it boots, the package test fetches Debian's packages as a build does;
+Debian's static busybox, which the sandbox's tests run, is copied in from
+the build machine.

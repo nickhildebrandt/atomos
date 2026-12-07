@@ -56,6 +56,12 @@ MERGE_ONLY_STAGES=(fuzz effect)
 # The stages that run for hours, every night (Q-189): too slow for a merge to
 # wait on, and a failure in them is fixed before the next merge all the same.
 LONG_ONLY_STAGES=(mutation)
+
+# The stages no tier runs, run by name before a stable release and when the
+# part of atomos that meets the build machine changes (decision 2026-12-06):
+# not during development. The other distributions, each booted in a virtual
+# machine and tested there (M15.8).
+RELEASE_STAGES=(distros)
 TIER=commit
 
 # ---------------------------------------------------------------------------
@@ -3378,6 +3384,31 @@ MUTATION_JOBS="${ATOMOS_MUTATION_JOBS:-4}"
 # take under ten gigabytes, and the rest of the machine keeps the rest.
 MUTATION_MEMORY="${ATOMOS_MUTATION_MEMORY:-24G}"
 
+stage_distros() {
+    # The sandbox's tests and the networked package test on the
+    # distributions a build machine may be besides Debian (M15.8, decision
+    # 0050), each in a virtual machine of its own: ci/distros.sh. A release
+    # stage: no tier runs it. Nothing in it is skipped: what could not run,
+    # QEMU or KVM or an image missing, fails it as a failed test does, since
+    # a release is not let through a distribution that was not tested.
+    local said status=0
+    said="$(mktemp)"
+    "$REPO_ROOT/ci/distros.sh" >"$said" 2>&1 || status=$?
+    if [ "$status" -eq 0 ]; then
+        sed 's/^/        /' "$said"
+    else
+        sed 's/^/        /' "$said" >&2
+        if [ "$status" -eq 2 ]; then
+            fail "the distributions could not be tested (ci/distros.sh said why above)"
+            action "put in place what it names: docs/downloads.md says how for each image"
+        else
+            fail "a distribution's machine failed its tests (ci/distros.sh)"
+            action "read the output each machine left under /var/tmp/atomos-distros/work"
+        fi
+    fi
+    rm -f "$said"
+}
+
 stage_mutation() {
     if ! have_workspace; then skip "mutation: no workspace yet"; return; fi
     if ! command -v cargo-mutants >/dev/null 2>&1; then
@@ -3621,7 +3652,9 @@ usage() {
     printf '  %s\n' "${STAGES[@]}"
     printf '\n  --strict        a skipped stage is a failure (release builds, pipeline)\n'
     printf '  --tier merge    also run the stages that boot a machine: %s\n' "${MERGE_ONLY_STAGES[*]}"
-    printf '  --tier long     and, every night, what runs for hours: %s; nothing left out\n' "${LONG_ONLY_STAGES[*]}"
+    printf '  --tier long     and, every night, what runs for hours: %s\n' "${LONG_ONLY_STAGES[*]}"
+    printf '\nrun only by name, before a stable release or when what meets the build machine changes:\n'
+    printf '  %s\n' "${RELEASE_STAGES[@]}"
     printf '\nci/run-all.sh commit <file>   check a single commit message\n'
     printf '\nexit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n'
 }
@@ -3679,7 +3712,7 @@ fi
 
 is_stage() {
     local candidate
-    for candidate in "${STAGES[@]}"; do
+    for candidate in "${STAGES[@]}" "${RELEASE_STAGES[@]}"; do
         [ "$candidate" = "$1" ] && return 0
     done
     return 1
@@ -3699,11 +3732,7 @@ fi
 # anything runs, because a typo that silently ran a shorter pipeline and
 # reported success is the same defect this script exists to catch.
 for stage in "$@"; do
-    known=0
-    for candidate in "${STAGES[@]}"; do
-        [ "$candidate" = "$stage" ] && { known=1; break; }
-    done
-    if [ "$known" -eq 0 ]; then
+    if ! is_stage "$stage"; then
         printf 'unknown stage: %s\n\n' "$stage" >&2
         usage >&2
         exit 3
