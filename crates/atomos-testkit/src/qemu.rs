@@ -141,6 +141,10 @@ pub struct Disk<'a> {
     /// Where the machine's workspace is, when the daemon in it is to be
     /// asked again: a line to it, on a port of QEMU's virtio console.
     pub asked: Option<&'a Path>,
+    /// The claims the test knows fail where it boots the machine, each an id
+    /// or the beginning of one: the daemon asks and says them, and does not
+    /// wait for them while the machine settles (docs/boot/testd.md).
+    pub failing: &'a [&'a str],
 }
 
 impl<'a> Disk<'a> {
@@ -151,6 +155,7 @@ impl<'a> Disk<'a> {
             image,
             starts_from: None,
             asked: None,
+            failing: &[],
         }
     }
 
@@ -161,6 +166,17 @@ impl<'a> Disk<'a> {
     pub fn asked(self, workspace: &'a Path) -> Self {
         Self {
             asked: Some(workspace),
+            ..self
+        }
+    }
+
+    /// The same disk, its daemon told these claims fail where it boots --
+    /// a world the test does not stand for -- and not to wait for them while
+    /// it settles: the system credential `atomos.failing`.
+    #[must_use]
+    pub fn failing(self, claims: &'a [&'a str]) -> Self {
+        Self {
+            failing: claims,
             ..self
         }
     }
@@ -198,6 +214,9 @@ impl<'a> Disk<'a> {
                 format!("virtio-blk-pci,drive=start,bootindex=0,addr={START_SLOT:#04x}"),
             ]
         });
+        if !self.failing.is_empty() {
+            start.extend(credential("atomos.failing", &self.failing.join(" ")));
+        }
         if let Some(workspace) = self.asked {
             start.extend([
                 "-chardev".to_owned(),
@@ -1163,6 +1182,19 @@ mod credentials {
                 "type=11,value=io.systemd.credential:atomos.vault=one,, two".to_owned()
             ]
         );
+    }
+
+    #[test]
+    fn the_claims_a_disk_is_told_fail_are_one_credential_and_none_is_none() {
+        let image = std::path::Path::new("/nowhere/image.qcow2");
+        let told = super::Disk::of(image)
+            .failing(&["dns:validates", "networks:aggregated/"])
+            .start();
+        assert_eq!(
+            told,
+            credential("atomos.failing", "dns:validates networks:aggregated/")
+        );
+        assert_eq!(super::Disk::of(image).start(), Vec::<String>::new());
     }
 }
 

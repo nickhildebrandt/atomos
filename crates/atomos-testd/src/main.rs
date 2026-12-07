@@ -63,6 +63,14 @@ const LEFT_OUT: &str = "/run/credentials/@system/atomos.left-out";
 /// (measurement 0073).
 const UNBROKEN: &str = "/run/credentials/@system/atomos.unbroken";
 
+/// The claims a test knows fail where it boots the machine -- a world it
+/// does not stand for, a partner it boots later -- each an id or the
+/// beginning of one, apart by spaces or lines: a system credential, as
+/// [`LEFT_OUT`] is. Each is asked and said as any other, and only not waited
+/// for while the machine settles, which a claim that cannot hold there would
+/// hold up to the end every round.
+const FAILING: &str = "/run/credentials/@system/atomos.failing";
+
 /// How long a machine is given to settle: a claim about what it does that
 /// fails is asked again, once a second, until this long after its round
 /// started. A machine that was just started is still arriving -- a lease on
@@ -145,7 +153,8 @@ fn main() -> ExitCode {
     // asked through them (Q-251), and on the networks its containers join.
     tunnels::keep();
     boxes::keep();
-    let (held, failed) = round(&claims, &unreadable);
+    let failing = std::fs::read_to_string(FAILING).unwrap_or_default();
+    let (held, failed) = round(&claims, &unreadable, &failing);
 
     // Asked for on this boot: every claim that held, broken, asked again, and
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it
@@ -171,7 +180,7 @@ fn main() -> ExitCode {
         asked::Command::Round => {
             rounds += 1;
             println!("TESTD round {rounds}");
-            let _ = round(&claims, &[]);
+            let _ = round(&claims, &[], &failing);
         }
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken));
@@ -222,6 +231,14 @@ fn main() -> ExitCode {
     }
 }
 
+/// Whether the claim `id` is one of those [`FAILING`] names: itself, or one
+/// it begins.
+fn told_failing(failing: &str, id: &str) -> bool {
+    failing
+        .split_whitespace()
+        .any(|named| id.starts_with(named))
+}
+
 /// What came of breaking or mending the claim `id`, said as the daemon says
 /// it: `TESTD <word> <id>`, and after a tab why nothing was, where nothing
 /// was.
@@ -238,16 +255,22 @@ fn said(word: &str, id: &str, came: Result<(), String>) {
 /// as soon as its answer is final, so that whoever watches sees every claim
 /// as it is answered rather than all of them at the end. Which claims held,
 /// and how many failed.
-fn round(claims: &[claim::Claim], unreadable: &[claim::Unreadable]) -> (Vec<bool>, usize) {
+fn round(
+    claims: &[claim::Claim],
+    unreadable: &[claim::Unreadable],
+    failing: &str,
+) -> (Vec<bool>, usize) {
     for bad in unreadable {
         println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
     }
 
     let started = std::time::Instant::now();
     // What a file says does not change while the machine settles; what the
-    // machine does may. Only those are asked again, and only while they fail.
+    // machine does may. Only those are asked again, and only while they fail
+    // -- and not those the test said fail where it runs.
     let unsettled = |claim: &claim::Claim, answer: &answer::Answer| {
         claim.live
+            && !told_failing(failing, &claim.id)
             && matches!(
                 answer,
                 answer::Answer::Failed(_) | answer::Answer::Unbuilt(_)
@@ -480,5 +503,25 @@ fn answering(arguments: &[String]) -> ExitCode {
             eprintln!("serve-dns: {why}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_claim_told_failing_is_named_or_begun_by_a_word_of_the_credential() {
+        let failing = "dns:validates\nnetworks:aggregated/ boot:machine_id_kept\n";
+        for id in [
+            "dns:validates",
+            "networks:aggregated/private",
+            "boot:machine_id_kept",
+        ] {
+            assert!(super::told_failing(failing, id), "{id}");
+        }
+        for id in ["dns:refuses_forgeries", "networks:up/private", "dns:valid"] {
+            assert!(!super::told_failing(failing, id), "{id}");
+        }
+        assert!(!super::told_failing("", "dns:validates"));
+        assert!(!super::told_failing(" \n", "dns:validates"));
     }
 }

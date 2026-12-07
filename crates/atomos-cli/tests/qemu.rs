@@ -1775,10 +1775,15 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     });
 
     let firmware = Firmware::find();
+    // Its two claims about the real world fail every round: not waited for.
+    // The bond's agreement, which fails only before the client is up, is.
+    let in_the_real_world = named(IN_THE_REAL_WORLD);
     let listening: Vec<String> = (0..2).map(|index| wire(&router_at, index, true)).collect();
     let mut router = Machine::boot_disk_wired(
         &firmware,
-        tested(&output(&router_at, "qcow2"), &started_from(&router_at)).asked(&router_at),
+        tested(&output(&router_at, "qcow2"), &started_from(&router_at))
+            .asked(&router_at)
+            .failing(&in_the_real_world),
         &router_at,
         2048,
         &[
@@ -2120,6 +2125,14 @@ const BEHIND_THE_PROVIDER: &[(&str, &str)] = &[
     ("dns:refuses_forgeries", "nor a forged one to refuse"),
     ("time:synchronised", "nor a time server to follow"),
 ];
+
+/// The ids, or beginnings of ids, a list of what is not built names: what a
+/// machine's daemon is told fails where it boots ([`Disk::failing`]), so
+/// that it does not wait for those to settle -- and the test still checks
+/// that each failed.
+fn named<'a>(not_built: &'a [(&'a str, &'a str)]) -> Vec<&'a str> {
+    not_built.iter().map(|(claim, _)| *claim).collect()
+}
 
 /// The vaulted fixture's project in `at`, its machine's file changed as
 /// `changed` says, with the project's vault made as an operator makes it:
@@ -2515,9 +2528,10 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     std::fs::write(&file, &disk).expect("a writable disk file");
 
     let provider = its_provider(&at, Proof::Pap);
+    let behind_the_provider = named(BEHIND_THE_PROVIDER);
     let mut machine = Machine::boot_disk_credited(
         &Firmware::find(),
-        tested(&file, &started_from(&at)),
+        tested(&file, &started_from(&at)).failing(&behind_the_provider),
         &at,
         2048,
         &[
@@ -2969,9 +2983,10 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     std::fs::write(&file, &disk).expect("a writable disk file");
 
     let provider = its_provider(&at, Proof::Pap);
+    let behind_the_provider = named(BEHIND_THE_PROVIDER);
     let machine = Machine::boot_disk_credited(
         &Firmware::find(),
-        tested(&file, &started_from(&at)),
+        tested(&file, &started_from(&at)).failing(&behind_the_provider),
         &at,
         2048,
         &[

@@ -148,6 +148,16 @@ asked last, once the rest has settled -- a test a machine asks of another of
 its project is asked once the networks they share answer it. Those the prober
 asks are asked [once the machine has answered](#as-the-prober).
 
+**A claim a test says fails where it runs is not waited for.** A test that
+boots a machine where part of what it claims cannot hold -- its way out is
+the real world, which no prober stands for, or a world with no resolver
+past its provider -- names those claims, each an id or the beginning of
+one, apart by spaces or lines, as the system credential `atomos.failing`,
+which systemd keeps in `/run/credentials/@system`. Each is asked and said
+as any other, and checked by the test to have failed; only the machine is
+not given the rest of its ninety seconds for it, which every round of such
+a machine would otherwise wait out.
+
 Ninety seconds is as long as Caddy takes to try again for a certificate it
 could not keep, and a margin: a minute after it failed. Debian's Caddy 2.6.2
 cleans its storage as it starts, while it already obtains the sites'
