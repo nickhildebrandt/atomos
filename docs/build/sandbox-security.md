@@ -169,7 +169,7 @@ sandbox run, each of these is checked, and a difference makes the build fail
 Each is something the sandbox does not do exactly as a kernel would. Each
 has a test that holds the behaviour and a decided handling. Exactly two are
 accepted for good (R1, R2). Any further one is discussed with the owner
-before it is accepted; R8 and R9 were, and are not (Q-303, Q-304): R9 is resolved, R8 in work.
+before it is accepted; R8 and R9 were, and are not (Q-303, Q-304): R9 is resolved, R8 in work. R10 is put to the owner.
 
 | | What | Effect | Handling |
 | --- | --- | --- | --- |
@@ -182,6 +182,7 @@ before it is accepted; R8 and R9 were, and are not (Q-303, Q-304): R9 is resolve
 | R7 | POSIX ACLs: the kernel would refuse one that names an account (`EINVAL`, the id is not in the namespace) | None now: no ACL can reach the image, since squashfs has no place for one | Resolved: setting and reading an ACL are answered `EOPNOTSUPP`, as a filesystem without ACLs answers them. `setfacl` falls back to `chmod` where the mode says the same; `systemd-tmpfiles` leaves the journal's ACL to the boot that applies it. Tested. Decided as Q-305; logging each refused attempt with package and path is in work |
 | R8 | A flood of questions, or of links and FIFOs kept by path, slows the build | The build slows; space and inodes are used up | Not accepted (Q-303). In work: the emulation kept efficient under that load, a timeout for every step that the step declares, and a bounded build directory for every build |
 | R9 | Answers went through `/proc/<pid>/mem`, which reaches past a page's protection | None now | Resolved (Q-304): reads and writes go through `process_vm_readv` and `process_vm_writev`, which answer `EFAULT` themselves. Tested: a `stat` into Perl's own code, a path ending just before a page it cannot read, and one in that page. Measured on the ci image, three builds each way: the answers took 5.5 s instead of 13.3 s, the build 62.8 s instead of 68.6 s |
+| R10 | The check of the packages' tar headers takes which package a path is, and what was overridden or diverted, from dpkg's records in the image (`status`, `info/*.list`, `statoverride`, `diversions`), which the programs can write | A hostile script can exempt its own file from the check: its path taken out of its list, its status made `config-files`, or a `dpkg-statoverride`, which is legitimate by design. Each stays visible in the image's own dpkg records, unlike a `.deb` taken from the cache, which the check refuses | Not accepted; put to the owner. The check holds owners and modes against a wrong answer of the sandbox's and a careless script; a hostile one is met by the sandbox's boundary. Closed by taking the packages and their paths from the verified `.deb`s of what the step's plan installs instead of from `status` and the lists; `statoverride` and `diversions` stay believed, as dpkg believes them |
 
 ## Related
 
