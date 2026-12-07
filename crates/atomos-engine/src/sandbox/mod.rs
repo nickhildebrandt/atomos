@@ -78,7 +78,7 @@ use std::process::{Command, Stdio};
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Mark;
 
-pub use kept::{Staged, fold, stage, sync};
+pub use kept::{Fingerprint, Staged, fold, stage, sync};
 use tree::empty;
 pub use tree::{
     Belongs, Changes, Manifest, materialise, read_upper, read_upper_with, take_ownership,
@@ -1171,6 +1171,10 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
         Err(error) => return Err(at(error)),
     }
     links_of_the_image(work, &base, &manifest).map_err(at)?;
+    // The layer below, as it is before the programs run: theirs is the one
+    // above, and this one is asked again once they are done (M15.6).
+    let below = Fingerprint::of(&base).map_err(at)?;
+    std::thread::sleep(Fingerprint::SETTLE);
 
     let result = std::fs::File::create(work.join(RESULT)).map_err(at)?;
     let queue = the_package_queue(work)?;
@@ -1220,6 +1224,20 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
             why: format!("the overlay could not be taken down: {error}"),
         }
     })?;
+
+    // Whether they succeeded or not: a run that reached the layer below
+    // reached past what the sandbox gives it, and nothing of it is kept. The
+    // tree is laid out anew at the next run, which a failed one always is.
+    if let Some(difference) = below.first_difference(&Fingerprint::of(&base).map_err(at)?) {
+        let _ = discard(&root);
+        return Err(Error::Unavailable {
+            why: format!(
+                "the layer below the programs changed while they ran: {difference}. They write \
+                 to the layer above it, so what they did is not to be trusted, and nothing of \
+                 it is kept"
+            ),
+        });
+    }
 
     // Programs that failed leave nothing to read back: what they changed goes,
     // and the tree is as it was.

@@ -145,7 +145,9 @@ sandbox run, each of these is checked, and a difference makes the build fail
   (built: the finished image's audit, `Carries::Unowned`);
 - no file in the image carries `user.atomos.owner` (built:
   `Carries::OwnerRecord`);
-- the layer below is unchanged;
+- the layer below is unchanged (built: a fingerprint of the kept tree --
+  each name's inode, size and change time -- before the programs run and
+  after, a difference failing the run and nothing of it kept);
 - two builds of the same input give the same bytes.
 
 ## Residuals

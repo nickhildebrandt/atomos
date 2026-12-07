@@ -374,3 +374,151 @@ fn names(path: &Path) -> io::Result<Vec<String>> {
         .map(|name| String::from_utf8_lossy(name).into_owned())
         .collect())
 }
+
+/// What the tree on disk is, name by name, as the kernel says it: enough to
+/// tell that anything in it changed (M15.6).
+///
+/// Taken before the programs run, with the tree below their overlay, and
+/// again after: they write to the layer above, and the one below is not
+/// theirs to change. A file's inode, its size and the time its inode last
+/// changed -- which the kernel sets and nobody may set back, so a change of
+/// contents, of mode, of an attribute or of the owner the sandbox records is
+/// a change of it.
+///
+/// Those times move in the ticks of the kernel's coarse clock, a few
+/// milliseconds each: a change in the tick of the file's last change before
+/// it would not show. So nothing may change the tree for [`Fingerprint::SETTLE`]
+/// after it is taken, and every change after that is in a later tick.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Fingerprint(BTreeMap<PathBuf, Stamp>);
+
+/// One name's part of a [`Fingerprint`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Stamp {
+    inode: u64,
+    size: u64,
+    changed: (i64, i64),
+}
+
+impl Fingerprint {
+    /// Two ticks of the coarsest clock Linux keeps file times by (100 Hz).
+    pub const SETTLE: std::time::Duration = std::time::Duration::from_millis(20);
+
+    /// The tree at `tree`, every name under it.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel said where a name could not be read.
+    pub fn of(tree: &Path) -> io::Result<Self> {
+        use std::os::unix::fs::MetadataExt as _;
+        let mut stamps = BTreeMap::new();
+        let mut directories = vec![tree.to_path_buf()];
+        while let Some(directory) = directories.pop() {
+            for entry in fs::read_dir(&directory)? {
+                let path = entry?.path();
+                let metadata = fs::symlink_metadata(&path)?;
+                if metadata.is_dir() {
+                    directories.push(path.clone());
+                }
+                let name = path
+                    .strip_prefix(tree)
+                    .map_or(path.clone(), Path::to_path_buf);
+                stamps.insert(
+                    name,
+                    Stamp {
+                        inode: metadata.ino(),
+                        size: metadata.size(),
+                        changed: (metadata.ctime(), metadata.ctime_nsec()),
+                    },
+                );
+            }
+        }
+        Ok(Self(stamps))
+    }
+
+    /// The first name, in order, that is not as it was: taken away, added,
+    /// or changed. Nothing for a tree that is as it was.
+    #[must_use]
+    pub fn first_difference(&self, now: &Self) -> Option<String> {
+        let names: BTreeSet<&PathBuf> = self.0.keys().chain(now.0.keys()).collect();
+        names.into_iter().find_map(|name| {
+            let shown = name.display();
+            match (self.0.get(name), now.0.get(name)) {
+                (Some(_), None) => Some(format!("/{shown} was taken away")),
+                (None, Some(_)) => Some(format!("/{shown} was added")),
+                (Some(was), Some(is)) if was != is => Some(format!("/{shown} was changed")),
+                _ => None,
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod fingerprints {
+    use std::path::Path;
+
+    use super::Fingerprint;
+
+    fn tree(name: &str) -> std::path::PathBuf {
+        let at =
+            std::env::temp_dir().join(format!("atomos-fingerprint-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(at.join("usr/bin")).expect("a tree");
+        std::fs::write(at.join("usr/bin/sh"), b"#!").expect("a file");
+        std::fs::write(at.join("etc"), b"x").expect("a file");
+        at
+    }
+
+    fn after(name: &str, change: impl FnOnce(&Path)) -> Option<String> {
+        let at = tree(name);
+        let before = Fingerprint::of(&at).expect("read");
+        std::thread::sleep(Fingerprint::SETTLE);
+        change(&at);
+        let difference = before.first_difference(&Fingerprint::of(&at).expect("read"));
+        let _ = std::fs::remove_dir_all(&at);
+        difference
+    }
+
+    #[test]
+    fn a_tree_as_it_was_has_no_difference_and_every_change_is_one() {
+        assert_eq!(
+            after("same", |at| {
+                let _ = std::fs::read(at.join("usr/bin/sh"));
+            }),
+            None,
+            "reading changes nothing"
+        );
+        assert_eq!(
+            after("written", |at| std::fs::write(at.join("usr/bin/sh"), b"#?")
+                .expect("written")),
+            Some("/usr/bin/sh was changed".to_owned())
+        );
+        assert_eq!(
+            after("mode", |at| {
+                use std::os::unix::fs::PermissionsExt as _;
+                std::fs::set_permissions(at.join("etc"), std::fs::Permissions::from_mode(0o600))
+                    .expect("a mode");
+            }),
+            Some("/etc was changed".to_owned())
+        );
+        assert_eq!(
+            after("gone", |at| std::fs::remove_file(at.join("etc"))
+                .expect("removed")),
+            Some("/etc was taken away".to_owned())
+        );
+        // The directory it is added to changes too, and comes first.
+        assert_eq!(
+            after("added", |at| std::fs::write(at.join("usr/bin/new"), b"")
+                .expect("added")),
+            Some("/usr/bin was changed".to_owned())
+        );
+        // Replaced by a file of the same name and size: another inode.
+        assert_eq!(
+            after("replaced", |at| {
+                std::fs::write(at.join("other"), b"y").expect("written");
+                std::fs::rename(at.join("other"), at.join("etc")).expect("renamed");
+            }),
+            Some("/etc was changed".to_owned())
+        );
+    }
+}
