@@ -530,7 +530,8 @@ pub(crate) fn sha256(bytes: &[u8]) -> String {
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Catalogue, Unknown, Weight, derived, needed};
+    use super::{Catalogue, Index, LARGEST, Unknown, Weight, derived, needed, read, sha256};
+    use crate::store::Cache;
 
     #[test]
     fn several_names_as_near_are_all_said() {
@@ -700,5 +701,82 @@ mod tests {
             .is_err(),
             "a size that is not one"
         );
+        // A kept table whose sizes are no numbers.
+        assert!(
+            Catalogue::default()
+                .add(b"a\t1\tall\t00\tf\tbig\t1\t\n", "x")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn a_package_kept_twice_is_one_and_nothing_is_none() {
+        let line = "a\t1\tall\t00\ta.deb\t100\t10\t\n";
+        let mut catalogue = Catalogue::default();
+        assert!(catalogue.is_empty());
+        catalogue
+            .add(format!("{line}{line}").as_bytes(), "http://x")
+            .expect("a table");
+        assert!(!catalogue.is_empty());
+        // Weighed once; and a name no index has weighs nothing.
+        assert_eq!(
+            catalogue.weight(["a", "nothing"], "amd64", &mut BTreeSet::new()),
+            Weight {
+                packages: 1,
+                fetched: 100,
+                installed: 10
+            }
+        );
+    }
+
+    /// The index of the archive at `http://x` whose xz form is `compressed`,
+    /// said to be `size` bytes unpacked.
+    fn index_of(compressed: &[u8], size: u64) -> Index {
+        Index {
+            archive: "http://x".to_owned(),
+            dists: "http://x/dists/trixie".to_owned(),
+            path: "main/binary-amd64/Packages".to_owned(),
+            sha256: sha256(b"the unpacked index"),
+            size,
+            xz_sha256: sha256(compressed),
+            xz_size: compressed.len() as u64,
+        }
+    }
+
+    #[test]
+    fn an_index_too_large_or_not_xz_is_refused_and_a_kept_one_not_fetched() {
+        // The bytes the release file names, which are not xz: refused for
+        // their size before they are unpacked, or for what they are.
+        let named = b"not xz at all".to_vec();
+        let fetch = |_: &str| Ok(named.clone());
+        let large = read(&[index_of(&named, LARGEST + 1)], &Cache::none(), &fetch);
+        assert!(large.is_err_and(|why| why.contains("past what an index is")));
+        let not_xz = read(&[index_of(&named, 10)], &Cache::none(), &fetch);
+        assert!(not_xz.is_err_and(|why| why.contains("does not unpack")));
+        // xz, and what it unpacks to the release file names, and still no
+        // index: said with the index it is.
+        let unpacked = b"Package: a\nVersion: 1\n";
+        let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 6);
+        std::io::Write::write_all(&mut xz, unpacked).expect("compressed");
+        let xz = xz.finish().expect("compressed");
+        let index = Index {
+            sha256: sha256(unpacked),
+            ..index_of(&xz, unpacked.len() as u64)
+        };
+        let unread = read(&[index], &Cache::none(), &|_: &str| Ok(xz.clone()));
+        assert!(unread.is_err_and(|why| why.starts_with("http://x/dists/trixie/main/")));
+        // Kept in the store by its hash: read from there, nothing fetched.
+        let root = std::env::temp_dir().join(format!("atomos-index-kept-{}", std::process::id()));
+        let cache = Cache::at(&root).expect("a cache");
+        let index = index_of(&named, 10);
+        cache
+            .keep_index_table(&index.sha256, b"a\t1\tall\t00\ta.deb\t100\t10\t\n")
+            .expect("kept");
+        let nowhere = |_: &str| Err("nothing is fetched".to_owned());
+        let read = read(&[index], &cache, &nowhere);
+        let _ = std::fs::remove_dir_all(&root);
+        let (catalogue, unkept) = read.expect("from the store");
+        assert!(catalogue.names("a"));
+        assert_eq!(unkept.len(), 0, "kept already");
     }
 }

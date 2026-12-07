@@ -2622,6 +2622,9 @@ CORE_PATHS=(
     # leave on a booted machine for the early init to read.
     "crates/atomos-image/src/read.rs"
     "crates/atomos-init/src/esp.rs"
+    # A reader of what comes from outside (M0.17): the archive's package
+    # indexes, after the release file that names them is verified.
+    "crates/atomos-engine/src/index.rs"
 )
 
 stage_coverage() {
