@@ -1880,7 +1880,9 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         dev,
         "tmpfs",
         rustix::mount::MountFlags::NOSUID | rustix::mount::MountFlags::NOEXEC,
-        c"mode=0755",
+        // Its device files' places and a few links: a mebibyte and 256 names
+        // are more than enough, and all a program can fill it with.
+        c"mode=0755,size=1m,nr_inodes=256",
     )
     .map_err(unavailable("/dev could not be made in the tree".to_owned()))?;
     for device in DEVICES {
@@ -1933,7 +1935,10 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
         &shm,
         "tmpfs",
         rustix::mount::MountFlags::NOSUID | rustix::mount::MountFlags::NODEV,
-        c"mode=1777",
+        // Bounded, as everything a build's programs write (M15.11, Q-303):
+        // a tmpfs is otherwise half the machine's memory. What a maintainer
+        // script keeps in shared memory is a lock or a semaphore.
+        c"mode=1777,size=64m,nr_inodes=4096",
     )
     .map_err(unavailable(
         "/dev/shm could not be made in the tree".to_owned(),

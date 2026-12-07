@@ -1053,9 +1053,27 @@ fn devices_of_its_own(work: &Path) {
         "set -e
          ls /dev > /devices
          test -f /dev/tty1 && ! test -c /dev/tty1
-         grep ' /sys ' /proc/self/mounts > /sys-mount",
+         grep ' /sys ' /proc/self/mounts > /sys-mount
+         if dd if=/dev/zero of=/dev/shm/big bs=1048576 count=65 2>/dev/null
+         then echo unbounded > /shm; else echo bounded > /shm; fi
+         rm -f /dev/shm/big
+         if dd if=/dev/zero of=/dev/big bs=1048576 count=2 2>/dev/null
+         then echo unbounded > /dev-bound; else echo bounded > /dev-bound; fi
+         rm -f /dev/big",
     )
     .unwrap_or_else(|error| panic!("{error}"));
+    // Neither is half the machine's memory (M15.11).
+    let said = |path| String::from_utf8_lossy(produced.read(path).expect("written")).into_owned();
+    assert_eq!(
+        said("/shm").trim(),
+        "bounded",
+        "/dev/shm holds 64 MiB at most"
+    );
+    assert_eq!(
+        said("/dev-bound").trim(),
+        "bounded",
+        "/dev holds a mebibyte at most"
+    );
 
     let text = |path| String::from_utf8_lossy(produced.read(path).expect("written")).into_owned();
     let devices: Vec<String> = text("/devices").lines().map(str::to_owned).collect();
