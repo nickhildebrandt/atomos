@@ -38,7 +38,7 @@ Blocked items are interleaved while a block waits.
 | M0.14 | Fresh-agent review per block | 0.5 | 0 | round 16 |
 | M0.15 | Status page (German, Gantt, realistic date) and its phone artifact | 1 | 50 | round 16 |
 | M0.16 | Each test shown as it passes, never in waves; test runs parallelized further | 1 | 50 | 2026-12-06 |
-| M0.17 | Every test kind on both sides (atomos, and the images it builds) inventoried; hard gates that every component has its required kinds and each passes | 4 | 0 | owner's rule 2026-12-06 |
+| M0.17 | Every test kind on both sides (atomos, and the images it builds) inventoried; hard gates that every component has its required kinds and each passes. Done: the inventory; the core list fails on a path that is not there | 4 | 10 | owner's rule 2026-12-06 |
 | M0.18 | The codebase kept tidy: dead and outdated code removed whenever a decision changes | 1 | 0 | owner's rule 2026-12-06 |
 
 ## M1 -- Bookkeeping and the brain

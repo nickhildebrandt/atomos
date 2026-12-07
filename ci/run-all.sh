@@ -1387,6 +1387,24 @@ stage_contract() {
     check_expectation_coverage
     check_schema_words
     check_documented_schema_fields
+    check_core_paths
+}
+
+# The core (§7) names files; a name that is no file holds nothing to 100 %
+# and no mutant to account, and says nothing of where the code went. A name
+# given twice counts one file twice in the figure the coverage stage reports.
+check_core_paths() {
+    local path twice
+    for path in "${CORE_PATHS[@]}"; do
+        if [ ! -f "$REPO_ROOT/$path" ]; then
+            fail "core path $path does not exist (§7)"
+            action "name the file the code moved to, or take the entry out with the reason in the commit"
+        fi
+    done
+    twice="$(printf '%s\n' "${CORE_PATHS[@]}" | sort | uniq -d)"
+    if [ -n "$twice" ]; then
+        fail "core path(s) named twice: $twice"
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -2451,8 +2469,9 @@ network_test_suite() {
 # configuration validation, unit rendering, UKI section layout -- the places
 # where a silent mistake is expensive. Expectation derivation joins them,
 # because section 23 makes it the thing that decides whether anything is
-# checked at all. Paths that do not exist yet are not counted; the list grows
-# as they land.
+# checked at all. Every path named is there: one that is not fails the
+# contract stage (check_core_paths), so a file moved or removed cannot leave
+# the core smaller without anybody seeing it.
 CORE_PATHS=(
     "crates/atomos-engine/src/plan.rs"
     "crates/atomos-engine/src/order.rs"
@@ -2529,7 +2548,6 @@ CORE_PATHS=(
     "crates/atomos-config/src/expectations/hardening.rs"
     "crates/atomos-config/src/expectations/firewall.rs"
     "crates/atomos-config/src/expectations/files.rs"
-    "crates/atomos-modulekit/src/unit.rs"
     "crates/atomos-image/src/initramfs.rs"
     "crates/atomos-image/src/squashfs/mod.rs"
     "crates/atomos-image/src/squashfs/metadata.rs"
@@ -2545,9 +2563,6 @@ CORE_PATHS=(
 )
 
 stage_coverage() {
-    local present=0
-    for path in "${CORE_PATHS[@]}"; do [ -f "$REPO_ROOT/$path" ] && present=$((present + 1)); done
-    if [ "$present" -eq 0 ]; then skip "core coverage: no core paths exist yet"; return; fi
     if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
         # A missing tool is a stage that did not run, not a stage that failed.
         # --strict turns it into a failure, which is where a release build
@@ -2588,7 +2603,12 @@ stage_coverage() {
 
     local covered=0
     for path in "${CORE_PATHS[@]}"; do
-        [ -f "$REPO_ROOT/$path" ] || continue
+        # Said by the contract stage too; here as well, for a run of this
+        # stage alone.
+        if [ ! -f "$REPO_ROOT/$path" ]; then
+            fail "core path $path does not exist (§7)"
+            continue
+        fi
         local uncovered
         uncovered="$(python3 - "$lcov" "$REPO_ROOT/$path" <<'PYEOF'
 import sys
@@ -2649,7 +2669,7 @@ PYEOF
         esac
     done
     rm -f "$lcov"
-    note "$covered of ${#CORE_PATHS[@]} core path(s) fully covered; $((${#CORE_PATHS[@]} - present)) do not exist yet"
+    note "$covered of ${#CORE_PATHS[@]} core path(s) fully covered"
 }
 
 # ---------------------------------------------------------------------------
@@ -3250,9 +3270,8 @@ stage_mutation() {
     # line every test runs is still a line no test checks, a mutant says so.
     local files=() path
     for path in "${CORE_PATHS[@]}"; do
-        [ -f "$REPO_ROOT/$path" ] && files+=(--file "$path")
+        files+=(--file "$path")
     done
-    if [ ${#files[@]} -eq 0 ]; then skip "mutation: no core paths exist yet"; return; fi
     local shard="${ATOMOS_MUTATION_SHARD:-$(( $(date +%u) % MUTATION_SHARDS ))}"
     local out="$REPO_ROOT/target/mutants" home="$REPO_ROOT/target/mutants-home"
     local work="$REPO_ROOT/target/mutants-tmp"
