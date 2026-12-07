@@ -6,9 +6,12 @@
 sandbox-security.md R8)? Where does the time go, and what is to be done?
 **Answer:** **An `lstat` costs about 20 microseconds in the sandbox against 1 microsecond on
 the build machine, and 15 of the 20 were the answering thread's own code
--- most of it lookups under `/proc`, about 3.5 microseconds each.** One of them, the
-asker's mount namespace, can never differ (no program can make or join
-one), and leaving it out brought an answer from 14.7 to 11.1 microseconds. Eight
+-- most of it lookups under `/proc`, about 3.5 microseconds each.** Three
+of them were taken out: the asker's mount namespace, which can never
+differ (no program can make or join one); the answering thread's way to
+its descriptors, now its own working directory; and the asker's root,
+now looked up only once a program of the run has called `chroot`. An
+answer went from 14.7 to 8.4 microseconds of the thread's time. Eight
 processes at once are answered one after another: one thread answers.
 
 ---
@@ -43,16 +46,25 @@ are.
 
 | | Build machine | Sandbox, before | Sandbox, after |
 | --- | ---: | ---: | ---: |
-| 200,000 `lstat`, root's file | 0.207 s | 4.125 s | 3.365 s |
-| 200,000 `lstat`, 50's file | 0.205 s | 4.161 s | 3.387 s |
-| 20,000 links made and given away | 0.092 s | 1.245 s | 1.067 s |
-| 20,000 `lstat` of them | 0.032 s | 0.440 s | 0.370 s |
-| 200,000 `lstat` by 8 processes | 0.028 s | 3.241 s | 2.423 s |
-| Answers, and the thread's own time | -- | 660,189 in 9,722 ms | 660,189 in 7,347 ms |
-| The thread's time an answer | -- | 14.7 microseconds | 11.1 microseconds |
+| 200,000 `lstat`, root's file | 0.207 s | 4.125 s | 2.823 s |
+| 200,000 `lstat`, 50's file | 0.205 s | 4.161 s | 2.840 s |
+| 20,000 links made and given away | 0.092 s | 1.245 s | 0.963 s |
+| 20,000 `lstat` of them | 0.032 s | 0.440 s | 0.299 s |
+| 200,000 `lstat` by 8 processes | 0.028 s | 3.241 s | 1.829 s |
+| Answers, and the thread's own time | -- | 660,189 in 9,722 ms | 660,189 in 5,547 ms |
+| The thread's time an answer | -- | 14.7 microseconds | 8.4 microseconds |
 
 *Before*: the asker's root and its mount namespace each looked up under
-`/proc` for every path. *After*: the root only.
+`/proc` for every path, and every descriptor the thread opened read
+through `/proc/self/fd/<n>`. *After*, step by step, the thread's time an
+answer:
+
+| Step | Microseconds |
+| --- | ---: |
+| As before | 14.7 |
+| The mount namespace no longer looked up | 11.1 |
+| The thread's own working directory in `/proc/self/fd` (it leaves the shared one with `unshare(CLONE_FS)`), so a descriptor is named by its number alone | 10.3 |
+| The asker's root looked up only after a `chroot` of the run (`chroot` is watched; `pivot_root` is refused) | 8.4 |
 
 `SECCOMP_USER_NOTIF_FD_SYNC_WAKE_UP` (Linux 6.6), tried in passing -- it
 needs an `ioctl` the crates in use do not wrap, so `unsafe` outside
@@ -60,9 +72,10 @@ atomos-init, and was not kept -- made no difference: 4.08 s against 3.99 s.
 
 ## What follows
 
-- The other lookups under `/proc` an answer makes -- the asker's root,
-  the file's owner read through `/proc/self/fd/<n>` -- are the next to
-  take out or make cheaper, each measured here again.
+- What is left of an answer is the kernel's own work -- the notification,
+  the descriptor taken from the asker, the `statx` -- and the thread's
+  allocations; fewer `ioctl`s and allocations are next, each measured
+  here again.
 - Eight processes are answered one after another. Answering on several
   threads, with what they share behind locks, is the remedy, measured
   here with the eight processes.

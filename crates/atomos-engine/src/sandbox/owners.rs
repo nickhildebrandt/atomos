@@ -318,6 +318,10 @@ const MOVING: &[&str] = &[
 ];
 /// A process ending: what it started outlives it, and keeps what it inherited.
 const ENDING: &[&str] = &["exit_group"];
+/// The one way a program changes its root -- `pivot_root` is refused
+/// ([`SURFACE`]) -- watched so that until the first, nobody's root is asked
+/// after ([`Home::rooted`]).
+const ROOTING: &[&str] = &["chroot"];
 /// The ones that start a process, which is who its parent is when it starts
 /// -- written down as soon as it is there, so a parent killed later leaves it
 /// who it was ([`Answering::forking`]). `clone` only for a process, not a
@@ -356,6 +360,7 @@ fn watched() -> impl Iterator<Item = &'static &'static str> {
         .chain(CAPABLE)
         .chain(MOVING)
         .chain(ENDING)
+        .chain(ROOTING)
         .chain(FORKING)
         .chain(SIGNALLING)
 }
@@ -795,6 +800,17 @@ impl Supervision {
 #[derive(Clone, Copy, Debug)]
 struct Home {
     root: (u64, u64),
+    /// Whether the answering thread stands in its own `/proc/self/fd`, so
+    /// that a descriptor's place there is its number alone: one name for
+    /// the kernel to look up under `/proc` rather than four, which is most
+    /// of what reading a file's owner costs (measurement 0083).
+    in_descriptors: bool,
+    /// Whether a program has changed its root this run. Until one has, every
+    /// program stands in the thread's root -- each starts there, and
+    /// `chroot` is the only way out ([`ROOTING`]) -- and a root is not looked
+    /// up under `/proc` for every path asked about, which is a quarter of an
+    /// answer's time (measurement 0083).
+    rooted: bool,
 }
 
 impl Home {
@@ -802,7 +818,18 @@ impl Home {
         let root = rustix::fs::statx(CWD, "/", AtFlags::empty(), StatxFlags::INO)?;
         Ok(Self {
             root: identity(&root),
+            in_descriptors: false,
+            rooted: false,
         })
+    }
+
+    /// Where a descriptor of the answering thread's is, to name it by.
+    fn place(self, descriptor: &impl std::os::fd::AsRawFd) -> String {
+        if self.in_descriptors {
+            descriptor.as_raw_fd().to_string()
+        } else {
+            format!("/proc/self/fd/{}", descriptor.as_raw_fd())
+        }
     }
 }
 
@@ -1311,6 +1338,11 @@ impl Answering {
         report: &mpsc::Sender<Report>,
     ) {
         use rustix::event::{PollFd, PollFlags, poll};
+        // A working directory of this thread's own, in its descriptors
+        // ([`Home::place`]); where it cannot have one, every place is named
+        // in full.
+        self.home.in_descriptors = nix::sched::unshare(nix::sched::CloneFlags::CLONE_FS).is_ok()
+            && rustix::process::chdir("/proc/self/fd").is_ok();
         let mut listeners: Vec<OwnedFd> = Vec::new();
         // Until the other end is gone, after which there is nothing more to
         // be told, only programs to answer.
@@ -2153,6 +2185,12 @@ impl Answering {
                     Some(process) => self.signalling(asked, process, a[1]),
                     None => Answer::Continue,
                 })
+            }
+            // From now on, a root is asked after: written down before the
+            // kernel changes it, as the answer lets it go on.
+            "chroot" => {
+                self.home.rooted = true;
+                Ok(Answer::Continue)
             }
             "exit_group" => {
                 if !self.who.is_empty() {
@@ -3473,6 +3511,9 @@ impl Asked<'_> {
     /// Whether the asker stands in another root than this thread: it changed
     /// its root ([`Home`]: its mounts it cannot change).
     fn elsewhere(&self) -> bool {
+        if !self.home.rooted {
+            return false;
+        }
         let pid = self.request.pid;
         rustix::fs::statx(
             CWD,
@@ -3682,7 +3723,7 @@ impl Asked<'_> {
             AtFlags::from_bits_truncate((flags & (AT_STATX_SYNC_TYPE | AT_NO_AUTOMOUNT)) as u32);
         let wanted = StatxFlags::from_bits_retain(mask.unwrap_or(StatxFlags::BASIC_STATS.bits()));
         let mut found = rustix::fs::statx(&object, "", AtFlags::EMPTY_PATH | passed, wanted)?;
-        let place = format!("/proc/self/fd/{}", object.as_raw_fd());
+        let place = self.home.place(&object);
         let owner = if carries_attribute(u32::from(found.stx_mode)) {
             owner_of(&place)
         } else {

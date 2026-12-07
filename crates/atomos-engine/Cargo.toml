@@ -27,7 +27,7 @@ libseccomp = "0.4.0"
 # What a program asks about is read and answered through process_vm_readv and
 # process_vm_writev, which keep to its pages' protection as the kernel does,
 # and a socket's peer is asked without rustix's NonZero pid (decision 0050).
-nix = { version = "0.31.4", default-features = false, features = ["uio", "process", "socket"] }
+nix = { version = "0.31.4", default-features = false, features = ["uio", "process", "socket", "sched"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.145"
 # Every cache key, every package and output digest, every signature, the
