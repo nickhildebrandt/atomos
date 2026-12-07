@@ -15,8 +15,16 @@
 //! several packages ship the same one. A path that is not in the image is
 //! not asked either: a `path-exclude` kept it out, or a later step took it
 //! away, and either is somebody else's to answer for.
+//!
+//! After a step that ran a program, what it changed is asked
+//! ([`held_to_their_packages`]): the packages behind those paths, by dpkg's
+//! own lists, each read from the package cache at the version dpkg says is
+//! installed. A package whose `.deb` is not there came with the base image,
+//! which the build fetched as a whole and not as packages; there is nothing
+//! to hold its files to.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::{Content, Entry};
@@ -33,6 +41,17 @@ pub struct Unlike {
     pub path: String,
     /// What the package says, and what the image has.
     pub what: String,
+}
+
+/// Each of `unlike` as a person reads it: the package, the path, and what
+/// is not as the package says, one after the other.
+#[must_use]
+pub fn said(unlike: &[Unlike]) -> String {
+    unlike
+        .iter()
+        .map(|unlike| format!("{} {}: {}", unlike.package, unlike.path, unlike.what))
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// Owner, group and mode a path is given in the place of its package's.
@@ -83,6 +102,180 @@ pub fn unlike_their_packages(image: &Rootfs, installed: &[(String, Vec<Shipped>)
         }
     }
     out
+}
+
+/// Every package dpkg's status says has its files on disk, by its name and
+/// architecture: its version. Read before a step, it is what the step was
+/// given; after it, what the step left.
+#[must_use]
+pub fn installed(image: &Rootfs) -> Installed {
+    let status = text(image, "var/lib/dpkg/status").unwrap_or_default();
+    status
+        .split("\n\n")
+        .filter_map(|paragraph| {
+            let field = |name: &str| {
+                paragraph
+                    .lines()
+                    .find_map(|line| line.strip_prefix(name).map(str::trim))
+            };
+            // What is wanted, whether it is in error, and its state: the
+            // state alone says whether its files are there.
+            let state = field("Status:")?.split_whitespace().nth(2)?;
+            ON_DISK.contains(&state).then_some(())?;
+            Some((
+                (
+                    field("Package:")?.to_owned(),
+                    field("Architecture:")?.to_owned(),
+                ),
+                field("Version:")?.to_owned(),
+            ))
+        })
+        .collect()
+}
+
+/// Installed packages, by name and architecture: each one's version.
+pub type Installed = BTreeMap<(String, String), String>;
+
+/// Every path in `changed` that a package installed and the image does not
+/// hold as the package says. The packages are those dpkg's lists in the
+/// image name for the paths, each read from `archives` -- the package
+/// cache, as apt names its files there -- and held first to the SHA-256
+/// the indexes this build verified give it (`catalogue`): the
+/// cache is open to the programs while they run, and a script that put
+/// another `.deb` there would otherwise be held to its own record.
+///
+/// A package whose `.deb` is not there, or that no verified index names,
+/// is passed over only if `before` -- what the step was given -- has it at
+/// that version already: one of the base image's, which the build fetched
+/// as a whole and not as packages. One the step installed or changed has
+/// its `.deb` in the cache, put there by the build.
+///
+/// # Errors
+///
+/// A package the step installed or changed whose `.deb` is not in the
+/// cache, or is not the one a verified index names; one that could not be
+/// read, or does not read.
+pub fn held_to_their_packages(
+    image: &Rootfs,
+    archives: &Path,
+    changed: &BTreeSet<String>,
+    before: &Installed,
+    catalogue: Option<&crate::index::Catalogue>,
+) -> Result<Vec<Unlike>, String> {
+    let mut installed = Vec::new();
+    for behind in packages_behind(image, changed) {
+        let Behind {
+            name,
+            architecture,
+            version,
+            file,
+        } = behind;
+        let given = before.get(&(name.clone(), architecture.clone())) == Some(&version);
+        let named = catalogue.and_then(|catalogue| catalogue.entry(&name, &version, &architecture));
+        let path = archives.join(&file);
+        let deb = match (std::fs::read(&path), named) {
+            (Ok(deb), Some(named)) if crate::index::sha256(&deb) == named.sha256 => deb,
+            (Ok(_), Some(_)) => {
+                return Err(format!(
+                    "{file} in the package cache is not the file the index this build verified \
+                     names"
+                ));
+            }
+            (Err(error), _) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("{}: {error}", path.display()));
+            }
+            // Not there, or no verified index to hold it to: the base image's,
+            // or not to be trusted.
+            _ if given => continue,
+            (Ok(_), None) => {
+                return Err(format!(
+                    "{name} {version} was installed by this step from {file}, which no index this \
+                     build verified names"
+                ));
+            }
+            (Err(_), _) => {
+                return Err(format!(
+                    "{name} {version} was installed by this step, and {file} is not in the package \
+                     cache to hold its files to"
+                ));
+            }
+        };
+        let shipped = crate::deb::shipped(&deb).map_err(|why| format!("{file}: {why}"))?;
+        installed.push((name, shipped));
+    }
+    Ok(unlike_their_packages(image, &installed)
+        .into_iter()
+        .filter(|unlike| changed.contains(unlike.path.trim_start_matches('/')))
+        .collect())
+}
+
+/// The states dpkg keeps a package in whose files are on disk: all but
+/// `not-installed` and `config-files`.
+const ON_DISK: [&str; 6] = [
+    "installed",
+    "half-installed",
+    "unpacked",
+    "half-configured",
+    "triggers-awaited",
+    "triggers-pending",
+];
+
+/// A package one of a step's paths is in.
+#[derive(Debug, PartialEq, Eq)]
+struct Behind {
+    name: String,
+    architecture: String,
+    version: String,
+    /// The name apt gives its file in the cache: `name_version_arch.deb`,
+    /// an epoch's colon written `%3a`.
+    file: String,
+}
+
+/// Each package one of `paths` is in, by the lists dpkg keeps in the image.
+/// Only a package dpkg's status says has its files on disk, whatever is
+/// wanted of it: one on hold is as installed as any other.
+fn packages_behind(image: &Rootfs, paths: &BTreeSet<String>) -> Vec<Behind> {
+    let installed = installed(image);
+    let mut behind = BTreeSet::new();
+    for (key, entry) in image.entries().range::<str, _>((
+        std::ops::Bound::Included("var/lib/dpkg/info/"),
+        std::ops::Bound::Unbounded,
+    )) {
+        let Some(list) = key.strip_prefix("var/lib/dpkg/info/") else {
+            break;
+        };
+        let (Some(stem), Content::File(contents)) = (list.strip_suffix(".list"), &entry.content)
+        else {
+            continue;
+        };
+        let lists_one = String::from_utf8_lossy(contents)
+            .lines()
+            .any(|line| paths.contains(line.trim_start_matches('/')));
+        if lists_one {
+            behind.insert(stem.to_owned());
+        }
+    }
+    behind
+        .into_iter()
+        .filter_map(|stem| {
+            // A package of several architectures at once keeps its list
+            // under its name and architecture.
+            let (name, wanted) = match stem.split_once(':') {
+                Some((name, architecture)) => (name.to_owned(), Some(architecture.to_owned())),
+                None => (stem, None),
+            };
+            let ((_, architecture), version) = installed.iter().find(|((package, arch), _)| {
+                *package == name && wanted.as_deref().is_none_or(|wanted| wanted == arch)
+            })?;
+            let file = format!("{name}_{}_{architecture}.deb", version.replace(':', "%3a"));
+            Some(Behind {
+                name,
+                architecture: architecture.clone(),
+                version: version.clone(),
+                file,
+            })
+        })
+        .collect()
 }
 
 /// What is not as `said` -- owner, group, and the mode where there is one
@@ -204,8 +397,12 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Owner};
     use atomos_oci::tar::Kind;
 
-    use super::unlike_their_packages;
+    use super::{
+        Behind, Installed, held_to_their_packages, installed, packages_behind,
+        unlike_their_packages,
+    };
     use crate::deb::Shipped;
+    use crate::index::{Catalogue, sha256};
 
     /// A symbolic link to `target`, root's.
     fn link(target: &str) -> Entry {
@@ -353,5 +550,158 @@ mod tests {
             ),
         ]);
         assert_eq!(unlike_their_packages(&image, &installed), Vec::new());
+    }
+
+    /// dpkg's status and lists for: `tool`, of two architectures at once,
+    /// one on hold; `old`, with an epoch, unpacked and its triggers pending;
+    /// `gone`, removed but its configuration kept. `old`'s program is
+    /// 0700.
+    fn listed() -> Rootfs {
+        let paragraph = |package: &str, status: &str, architecture: &str, version: &str| {
+            format!(
+                "Package: {package}\nStatus: {status}\nArchitecture: {architecture}\n\
+                 Version: {version}\n\n"
+            )
+        };
+        let status = [
+            paragraph("tool", "install ok installed", "amd64", "1.0"),
+            paragraph("tool", "hold ok installed", "i386", "1.0"),
+            paragraph("old", "install ok triggers-pending", "all", "2:3.1-1"),
+            paragraph("gone", "deinstall ok config-files", "amd64", "1.0"),
+        ]
+        .concat();
+        let list = |paths: &str| Entry::file(paths.replace(' ', "\n"), 0o644);
+        image(&[
+            ("var/lib/dpkg/status", Entry::file(status, 0o644)),
+            ("var/lib/dpkg/info", Entry::directory(0o755)),
+            (
+                "var/lib/dpkg/info/tool:i386.list",
+                list("/. /usr/lib/i386/tool"),
+            ),
+            (
+                "var/lib/dpkg/info/tool:i386.md5sums",
+                list("/usr/lib/i386/tool"),
+            ),
+            ("var/lib/dpkg/info/old.list", list("/. /usr/bin/old")),
+            ("var/lib/dpkg/info/gone.list", list("/. /usr/bin/gone")),
+            ("var/lib/dpkg/infox", Entry::file("/usr/bin/old", 0o644)),
+            ("usr/bin/old", Entry::file("x", 0o700)),
+        ])
+    }
+
+    #[test]
+    fn the_packages_behind_the_paths_are_named_as_apt_names_their_files() {
+        let paths = |paths: &[&str]| paths.iter().map(|path| (*path).to_owned()).collect();
+        let behind = |name: &str, architecture: &str, version: &str, file: &str| Behind {
+            name: name.to_owned(),
+            architecture: architecture.to_owned(),
+            version: version.to_owned(),
+            file: file.to_owned(),
+        };
+        // Of two architectures, by the list's, and on hold; an epoch's colon
+        // as apt writes it, its triggers pending; a package whose files are
+        // gone, and a path no list names, behind nothing; and nothing that
+        // is not a list, or not dpkg's.
+        assert_eq!(
+            packages_behind(
+                &listed(),
+                &paths(&["usr/lib/i386/tool", "usr/bin/old", "usr/bin/gone", "etc/x"])
+            ),
+            [
+                behind("old", "all", "2:3.1-1", "old_2%3a3.1-1_all.deb"),
+                behind("tool", "i386", "1.0", "tool_1.0_i386.deb"),
+            ]
+        );
+    }
+
+    /// A package cache of its own, emptied first.
+    fn cache(name: &str) -> std::path::PathBuf {
+        let archives =
+            std::env::temp_dir().join(format!("atomos-integrity-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&archives);
+        std::fs::create_dir_all(&archives).expect("a cache");
+        archives
+    }
+
+    /// What a verified index says of `old` 2:3.1-1: its `.deb` is `deb`.
+    fn catalogue(deb: &[u8]) -> Catalogue {
+        Catalogue::of(
+            &format!(
+                "old\t2:3.1-1\tall\t{}\tpool/main/o/old/old_3.1-1_all.deb\t{}\t0\t\n",
+                sha256(deb),
+                deb.len()
+            ),
+            "http://archive/debian",
+        )
+        .expect("a kept table")
+    }
+
+    #[test]
+    fn a_package_the_step_did_not_install_and_whose_deb_is_not_there_is_the_base_image_s() {
+        let archives = cache("base");
+        let changed = ["usr/bin/old".to_owned()].into_iter().collect();
+        let given = installed(&listed());
+        // Given to the step at this version: nothing to hold it to.
+        assert_eq!(
+            held_to_their_packages(&listed(), &archives, &changed, &given, None),
+            Ok(Vec::new())
+        );
+        // In the cache, and not a file that can be read.
+        std::fs::create_dir(archives.join("old_2%3a3.1-1_all.deb")).expect("a directory");
+        let refused = held_to_their_packages(&listed(), &archives, &changed, &given, None);
+        let _ = std::fs::remove_dir_all(&archives);
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|why| why.contains("old_2%3a3.1-1_all.deb")),
+            "{refused:?}"
+        );
+    }
+
+    #[test]
+    fn a_package_the_step_installed_is_held_to_a_deb_a_verified_index_names() {
+        let archives = cache("verified");
+        let changed = ["usr/bin/old".to_owned()].into_iter().collect();
+        let nothing = Installed::new();
+        let genuine =
+            crate::deb::tests::package(&[("./usr/bin/old", b'0', 0o755, ("root", "root"), b"x")]);
+        let held = |catalogue: Option<&Catalogue>| {
+            held_to_their_packages(&listed(), &archives, &changed, &nothing, catalogue)
+        };
+        let refused = |catalogue: Option<&Catalogue>, why: &str| {
+            let said = held(catalogue);
+            assert!(
+                said.as_ref().is_err_and(|said| said.contains(why)),
+                "{said:?}"
+            );
+        };
+        // Taken away by the step's programs.
+        refused(Some(&catalogue(&genuine)), "is not in the package cache");
+        // Put back as another file than the index names.
+        std::fs::write(archives.join("old_2%3a3.1-1_all.deb"), b"another").expect("written");
+        refused(
+            Some(&catalogue(&genuine)),
+            "not the file the index this build verified names",
+        );
+        // Named by no index this build verified.
+        refused(None, "which no index this build verified names");
+        // The file the index names, and no package.
+        std::fs::write(archives.join("old_2%3a3.1-1_all.deb"), b"garbage").expect("written");
+        refused(
+            Some(&catalogue(b"garbage")),
+            "old_2%3a3.1-1_all.deb: not a Debian package",
+        );
+        // The file the index names: read, and the image held to it.
+        std::fs::write(archives.join("old_2%3a3.1-1_all.deb"), &genuine).expect("written");
+        let unlike = held(Some(&catalogue(&genuine)));
+        let _ = std::fs::remove_dir_all(&archives);
+        assert_eq!(
+            unlike.map(|unlike| unlike
+                .iter()
+                .map(|one| one.path.clone())
+                .collect::<Vec<_>>()),
+            Ok(vec!["/usr/bin/old".to_owned()]),
+            "its program is 0700, and the package's 0755"
+        );
     }
 }

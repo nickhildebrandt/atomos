@@ -916,77 +916,54 @@ const ANSWERS: &[(&str, &str, &str)] = &[
 ];
 
 /// Every file the packages installed in this run hold as their `.deb`s say,
-/// or as `dpkg-statoverride` says (M15.6): the packages are those whose
-/// `.deb` is in the cache, at the version dpkg says is installed.
+/// or as `dpkg-statoverride` says (M15.6), by what the build asks after a
+/// step: every path of the image held to the packages dpkg lists for it,
+/// each `.deb` in the cache first held to the SHA-256 the indexes the test
+/// verified give it, and a package passed over only if the base image had
+/// it -- `given`, at the same version.
 #[cfg(feature = "network")]
 fn as_their_packages_say(
     tree: &atomos_modulekit::Rootfs,
-    sandbox: &dyn atomos_modulekit::Sandbox,
+    supplied: &atomos_engine::run::Supplied<'_>,
+    given: &atomos_engine::integrity::Installed,
 ) -> (String, bool) {
-    let Some(packages) = sandbox.kept_packages() else {
-        return ("a sandbox that keeps packages".to_owned(), false);
+    use atomos_modulekit::Sandbox as _;
+    let (Some(packages), Some(indexes)) = (supplied.kept_packages(), supplied.supplies) else {
+        return (
+            "a sandbox that keeps packages, and indexes".to_owned(),
+            false,
+        );
     };
-    let status = tree
-        .read("/var/lib/dpkg/status")
-        .map_or_default(String::from_utf8_lossy);
-    let installed: Vec<String> = status
-        .split("\n\n")
-        .filter(|paragraph| paragraph.contains("\nStatus: install ok installed"))
-        .filter_map(|paragraph| {
-            let field = |name: &str| {
-                paragraph
-                    .lines()
-                    .find_map(|line| line.strip_prefix(name).map(str::trim))
-            };
-            Some(format!(
-                "{}_{}_",
-                field("Package:")?,
-                field("Version:")?.replace(':', "%3a")
-            ))
-        })
-        .collect();
-    let mut read = Vec::new();
-    for entry in std::fs::read_dir(packages.join("archives"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        let file = entry.file_name().to_string_lossy().into_owned();
-        let Some(named) = installed
-            .iter()
-            .find(|named| file.starts_with(named.as_str()))
-        else {
-            continue;
-        };
-        let shipped = std::fs::read(entry.path())
-            .map_err(|error| error.to_string())
-            .and_then(|deb| atomos_engine::deb::shipped(&deb));
-        match shipped {
-            Ok(files) => read.push((
-                named.split('_').next().unwrap_or_default().to_owned(),
-                files,
-            )),
-            Err(why) => return (format!("{file} reads: {why}"), false),
-        }
-    }
-    let unlike = atomos_engine::integrity::unlike_their_packages(tree, &read);
-    let said: Vec<String> = unlike
+    let every: std::collections::BTreeSet<String> = tree.entries().keys().cloned().collect();
+    let installed = atomos_engine::integrity::installed(tree);
+    let new = installed
         .iter()
-        .map(|unlike| format!("{} {}: {}", unlike.package, unlike.path, unlike.what))
-        .collect();
-    (
-        format!(
-            "every file the {} packages installed is as its package or its statoverride \
-             says{}",
-            read.len(),
-            if said.is_empty() {
-                String::new()
-            } else {
-                format!(", and these are not:\n      {}", said.join("\n      "))
-            }
+        .filter(|(package, version)| given.get(*package) != Some(*version))
+        .count();
+    match atomos_engine::integrity::held_to_their_packages(
+        tree,
+        &packages.join("archives"),
+        &every,
+        given,
+        Some(indexes.catalogue),
+    ) {
+        Ok(unlike) => (
+            format!(
+                "every file of the {new} packages installed is as its verified .deb or its \
+                 statoverride says{}",
+                if unlike.is_empty() {
+                    String::new()
+                } else {
+                    format!(
+                        ", and these are not: {}",
+                        atomos_engine::integrity::said(&unlike)
+                    )
+                }
+            ),
+            unlike.is_empty() && new > 0,
         ),
-        unlike.is_empty() && !read.is_empty(),
-    )
+        Err(why) => (format!("the packages could not be held to: {why}"), false),
+    }
 }
 
 /// The owners Debian's own packages give what they install, held to what
@@ -1011,8 +988,13 @@ fn as_their_packages_say(
 #[cfg(feature = "network")]
 fn what_owners_debian_gives(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    sandbox: &dyn atomos_modulekit::Sandbox,
+    supplied: &atomos_engine::run::Supplied<'_>,
 ) -> Vec<(String, bool)> {
+    let sandbox: &dyn atomos_modulekit::Sandbox = supplied;
+    // What the base image had, which the build was given rather than
+    // fetched as packages.
+    let given = atomos_modulekit::Rootfs::seeded(entries.clone())
+        .map_or_default(|base| atomos_engine::integrity::installed(&base));
     let tree = match install_of(entries, sandbox, &["dbus", "chrony", "man-db", "fping"]) {
         Ok(tree) => tree,
         Err(error) => {
@@ -1049,7 +1031,7 @@ fn what_owners_debian_gives(
         })
         .collect();
     vec![
-        as_their_packages_say(&tree, sandbox),
+        as_their_packages_say(&tree, supplied, &given),
         (
             "dbus's launch helper is root:messagebus and set-user-ID (4754), as its script \
              leaves it"

@@ -139,7 +139,17 @@ The sandbox is not what an image's correctness rests on. After every
 sandbox run, each of these is checked, and a difference makes the build fail
 (roadmap M15.6):
 - every file a package installed has the owner and mode its `.deb`'s tar
-  header gives, or the one `dpkg-statoverride` records;
+  header gives, or the one `dpkg-statoverride` records (built: after each
+  step that ran a program, each path the programs changed that dpkg lists
+  for a package is held to that package's `.deb` in the package cache, a
+  diverted path where it was moved; `run::Error::UnlikeTheirPackages`).
+  The cache is open to the programs while they run, so each `.deb` is
+  first held to the SHA-256 the indexes the build verified give it: one a
+  script took away or replaced fails the build
+  (`run::Error::PackageUnread`) rather than leaving the files unasked or
+  held to a record of the script's own. Only a package the step was given
+  at that version -- the base image's, whose `.deb` no build fetched -- is
+  passed over without one;
 - every owner an image's file carries is an account or group the image
   defines, Podman's store excepted, whose files are a container's ids
   (built: the finished image's audit, `Carries::Unowned`);
