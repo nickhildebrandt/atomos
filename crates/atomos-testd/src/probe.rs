@@ -4956,6 +4956,47 @@ mod tests {
     }
 
     #[test]
+    fn a_page_or_a_certificate_nobody_answers_fails_in_its_time() {
+        // A server that takes the connection and says nothing -- the kernel
+        // accepts for a listener that never does. curl gives up at the
+        // limit it is handed and fails; OpenSSL's client waits on, and the
+        // limit a probe is run under ends it, which the claim takes as
+        // failed. Neither holds, and neither waits past its time.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = silent.local_addr().expect("its address").port();
+        let resolve = format!("silent.example:{port}:127.0.0.1");
+        let url = format!("http://silent.example:{port}/");
+        let started = std::time::Instant::now();
+        let paged = crate::answer::output_within(
+            &curl_asking(&resolve, "1", None, &url),
+            std::time::Duration::from_secs(20),
+        );
+        assert!(
+            paged.as_ref().is_ok_and(|ran| !ran.worked),
+            "curl, given a second: {:?}",
+            paged.map(|ran| ran.said)
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+        let connect = format!("127.0.0.1:{port}");
+        let started = std::time::Instant::now();
+        let certified = crate::answer::output_within(
+            &s_client_asking(
+                &connect,
+                "silent.example",
+                "/etc/ssl/certs/ca-certificates.crt",
+            ),
+            std::time::Duration::from_secs(1),
+        );
+        assert!(
+            certified.is_err(),
+            "openssl's client: {:?}",
+            certified.map(|ran| ran.said)
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+        drop(silent);
+    }
+
+    #[test]
     fn what_dig_says_is_read_for_its_status_its_flags_and_its_addresses_alone() {
         // The signature beside an address is no address, and the flags of
         // the EDNS line are not the header's.

@@ -41,6 +41,19 @@ use openssl::x509::{X509, X509Ref};
 /// How long one connection, and each read or write on it, may take.
 const WITHIN: Duration = Duration::from_secs(10);
 
+/// A connection to `address`, made within [`WITHIN`] and given as long for
+/// each read and write on it: a server that takes it and says nothing fails
+/// the claim then, as one that is not there fails it at once.
+fn connected(address: SocketAddrV4) -> Result<TcpStream, String> {
+    let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
+        .map_err(|error| format!("{address}: {error}"))?;
+    stream
+        .set_read_timeout(Some(WITHIN))
+        .and_then(|()| stream.set_write_timeout(Some(WITHIN)))
+        .map_err(|error| format!("{address}: {error}"))?;
+    Ok(stream)
+}
+
 /// The shortest Strict-Transport-Security a page may say: a year.
 const A_YEAR: u64 = 31_536_000;
 
@@ -143,12 +156,7 @@ fn a_stranger_to_postgresql(
 ) -> Result<(), String> {
     use std::io::Write as _;
 
-    let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
-        .map_err(|error| format!("{address}: {error}"))?;
-    stream
-        .set_read_timeout(Some(WITHIN))
-        .and_then(|()| stream.set_write_timeout(Some(WITHIN)))
-        .map_err(|error| format!("{address}: {error}"))?;
+    let stream = connected(address)?;
     let mut met = handshake(
         stream,
         name,
@@ -227,12 +235,7 @@ fn let_in(
 ) -> Result<(), String> {
     use std::io::Write as _;
 
-    let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
-        .map_err(|error| format!("{address}: {error}"))?;
-    stream
-        .set_read_timeout(Some(WITHIN))
-        .and_then(|()| stream.set_write_timeout(Some(WITHIN)))
-        .map_err(|error| format!("{address}: {error}"))?;
+    let stream = connected(address)?;
     let mut met = handshake(
         stream,
         name,
@@ -399,12 +402,7 @@ pub(crate) fn trusted(arguments: &[String]) -> ExitCode {
 /// Whether the server at `address` shows a certificate for `name` that
 /// verifies to `root` -- and if not, why.
 fn chained(address: SocketAddrV4, name: &str, root: &Path) -> Result<(), String> {
-    let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
-        .map_err(|error| format!("{address}: {error}"))?;
-    stream
-        .set_read_timeout(Some(WITHIN))
-        .and_then(|()| stream.set_write_timeout(Some(WITHIN)))
-        .map_err(|error| format!("{address}: {error}"))?;
+    let stream = connected(address)?;
     let met = handshake(
         stream,
         name,
@@ -429,12 +427,7 @@ const CERTIFICATE_REQUIRED: &str = "certificate required";
 /// Whether the server at `address`, asked for `name` without a certificate,
 /// refuses it at the first request -- and if not, what it did.
 fn without_a_certificate(address: SocketAddrV4, name: &str) -> Result<(), String> {
-    let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
-        .map_err(|error| format!("{address}: {error}"))?;
-    stream
-        .set_read_timeout(Some(WITHIN))
-        .and_then(|()| stream.set_write_timeout(Some(WITHIN)))
-        .map_err(|error| format!("{address}: {error}"))?;
+    let stream = connected(address)?;
     let mut met = handshake(stream, name, &Offer::tls13())
         .map_err(|why| format!("TLS 1.3 is not agreed: {why}"))?;
     match headers(&mut met.stream, name) {
@@ -457,12 +450,7 @@ fn findings(
     (page, protocol): (bool, Option<&str>),
 ) -> Vec<String> {
     let offered = |offer: &Offer<'_>| -> Result<Met, String> {
-        let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
-            .map_err(|error| format!("{address}: {error}"))?;
-        stream
-            .set_read_timeout(Some(WITHIN))
-            .and_then(|()| stream.set_write_timeout(Some(WITHIN)))
-            .map_err(|error| format!("{address}: {error}"))?;
+        let stream = connected(address)?;
         handshake(stream, name, &Offer { protocol, ..*offer })
     };
     let mut found = Vec::new();
@@ -855,6 +843,48 @@ mod tests {
         );
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].starts_with("TLS 1.3 is not agreed: "), "{found:?}");
+    }
+
+    #[test]
+    fn a_server_that_takes_the_connection_and_says_nothing_fails_each_ask_in_time() {
+        // Listening, and never accepting: the kernel takes the connection,
+        // and nobody answers the handshake -- what a port whose packets are
+        // dropped after the connection looks like. Each ask gives up after
+        // its time and says it failed; none waits on, and none holds.
+        let silent = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let at = match silent.local_addr().expect("its address") {
+            std::net::SocketAddr::V4(at) => at,
+            std::net::SocketAddr::V6(at) => panic!("{at} is no IPv4 address"),
+        };
+        let started = std::time::Instant::now();
+        let (found, chained, refused) = std::thread::scope(|scope| {
+            let found = scope.spawn(|| findings(at, "site.test", None, (true, None)));
+            let chained =
+                scope.spawn(|| super::chained(at, "site.test", Path::new("/nonexistent")));
+            let refused = super::without_a_certificate(at, "site.test");
+            (
+                found.join().expect("the audit finishes"),
+                chained.join().expect("the chain finishes"),
+                refused,
+            )
+        });
+        assert!(
+            started.elapsed() < super::WITHIN * 3,
+            "given up after {:?}",
+            started.elapsed()
+        );
+        assert!(
+            found.len() == 1 && found[0].starts_with("TLS 1.3 is not agreed: "),
+            "{found:?}"
+        );
+        assert!(chained.is_err(), "{chained:?}");
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|why| why.starts_with("TLS 1.3 is not agreed: ")),
+            "{refused:?}"
+        );
+        drop(silent);
     }
 
     #[test]
