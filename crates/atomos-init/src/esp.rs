@@ -621,6 +621,12 @@ mod tests {
         );
         assert!(matches("***x", "aaax"));
         assert!(!matches("x", "xy"));
+        // A set of single characters, and one that fails after a star: the
+        // star takes one more and the set is tried again.
+        assert!(matches("usb:v0BC2p[25]*", "usb:v0BC2p5120"));
+        assert!(!matches("usb:v0BC2p[25]*", "usb:v0BC2p3120"));
+        assert!(matches("*[0-9]x", "ab1x"));
+        assert!(!matches("*[0-9]x", "abx"));
     }
 
     #[test]
@@ -654,5 +660,10 @@ mod tests {
             Some(4)
         );
         assert_eq!(load_order(dependencies, "nothing"), None);
+        // A need named twice is loaded once.
+        assert_eq!(
+            load_order("kernel/a.ko: kernel/b.ko kernel/b.ko\n", "a"),
+            Some(vec!["kernel/b.ko".to_owned(), "kernel/a.ko".to_owned()])
+        );
     }
 }

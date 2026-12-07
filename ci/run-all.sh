@@ -2617,6 +2617,11 @@ CORE_PATHS=(
     # A reader of what comes from outside (M0.17): the DNS messages a
     # dynamic-DNS provider's server answers with.
     "crates/atomos-dyndns/src/wire.rs"
+    # Readers of what comes from outside (M0.17): a disk image in any of the
+    # formats the hypervisors write, and what the firmware and the kernel
+    # leave on a booted machine for the early init to read.
+    "crates/atomos-image/src/read.rs"
+    "crates/atomos-init/src/esp.rs"
 )
 
 stage_coverage() {

@@ -308,6 +308,187 @@ fn what_a_file_counts_in_does_not_overflow_what_the_reader_counts_in() {
     let _ = std::fs::remove_dir_all(&at);
 }
 
+#[test]
+fn what_a_container_leaves_out_reads_as_zeroes_and_what_it_gets_wrong_is_said() {
+    let at = place("damaged");
+    let uki = uki();
+
+    // Not there, and too short for any format's header or footer.
+    let missing = at.join("missing.qcow2");
+    assert!(matches!(read::image(&missing), Err(read::Error::Io { .. })));
+    let short = at.join("short");
+    std::fs::write(&short, [0u8; 100]).expect("written");
+    assert!(read::image(&short).is_err());
+
+    // qcow2: clusters of a size no qcow2 has; and a first table that holds
+    // nothing, or no entries at all, so that every cluster reads as zeroes
+    // and no GPT is found.
+    let clusters = written(&at, Format::Qcow2, &uki);
+    patch(&clusters, 20, &30u32.to_be_bytes());
+    assert!(refused(&clusters).contains("qcow2 clusters of 2^30 bytes"));
+    let encrypted = written(&at, Format::Qcow2, &uki);
+    patch(&encrypted, 32, &1u32.to_be_bytes());
+    assert!(refused(&encrypted).contains("an encrypted qcow2"));
+    // A version before and after the two there are.
+    for version in [1u32, 4] {
+        let versioned = written(&at, Format::Qcow2, &uki);
+        patch(&versioned, 4, &version.to_be_bytes());
+        let error = refused(&versioned);
+        assert!(
+            error.contains(&format!("qcow2 version {version}")),
+            "{error}"
+        );
+    }
+    // A first table said to be far past the end of the file.
+    let beyond = written(&at, Format::Qcow2, &uki);
+    patch(&beyond, 40, &(1u64 << 40).to_be_bytes());
+    let error = refused(&beyond);
+    assert!(error.contains("the qcow2's first table: "), "{error}");
+    let emptied = written(&at, Format::Qcow2, &uki);
+    let l1_at = u64::from_be_bytes(peek(&emptied, 40));
+    patch(&emptied, l1_at, &0u64.to_be_bytes());
+    assert!(refused(&emptied).contains("no GPT"));
+    let none = written(&at, Format::Qcow2, &uki);
+    patch(&none, 36, &0u32.to_be_bytes());
+    assert!(refused(&none).contains("no GPT"));
+
+    // VMDK: a directory entry and a table entry left out, each read as
+    // zeroes where the GPT was.
+    let vmdk_table = |path: &Path| {
+        let footer = std::fs::metadata(path).expect("there").len() - 2 * 512;
+        let directory = u64::from_le_bytes(peek(path, footer + 56)) * 512;
+        let table = u64::from(u32::from_le_bytes(peek(path, directory))) * 512;
+        (directory, table)
+    };
+    let undirected = written(&at, Format::Vmdk, &uki);
+    let (directory, _) = vmdk_table(&undirected);
+    patch(&undirected, directory, &0u32.to_le_bytes());
+    assert!(refused(&undirected).contains("no GPT"));
+    let ungrained = written(&at, Format::Vmdk, &uki);
+    let (_, table) = vmdk_table(&ungrained);
+    patch(&ungrained, table, &0u32.to_le_bytes());
+    assert!(refused(&ungrained).contains("no GPT"));
+    // A header that says the directory is in the footer, and no footer
+    // there.
+    let footless = written(&at, Format::Vmdk, &uki);
+    let footer = std::fs::metadata(&footless).expect("there").len() - 2 * 512;
+    patch(&footless, footer, b"none");
+    let error = refused(&footless);
+    assert!(error.contains("footer is not where"), "{error}");
+    // The first grain, where the GPT is, compressed by nothing zlib reads:
+    // its data starts after the marker's sector number and length.
+    let uninflated = written(&at, Format::Vmdk, &uki);
+    let (_, table) = vmdk_table(&uninflated);
+    let grain = u64::from(u32::from_le_bytes(peek(&uninflated, table))) * 512;
+    patch(&uninflated, grain + 12, &[0xFF; 4]);
+    let error = refused(&uninflated);
+    assert!(error.contains("does not inflate"), "{error}");
+    // A header that says where the directory is itself, rather than "at
+    // the end": read from there, the footer not looked for.
+    let headed = written(&at, Format::Vmdk, &uki);
+    let footer = std::fs::metadata(&headed).expect("there").len() - 2 * 512;
+    let directory: [u8; 8] = peek(&headed, footer + 56);
+    patch(&headed, 56, &directory);
+    patch(&headed, footer, b"none");
+    let image = read::image(&headed).expect("read from the header's directory");
+    assert_eq!(differs(&image.uki, &uki), None);
+    // A grain whose marker, in the file's last sector, says more bytes
+    // follow than the file holds.
+    let cut = written(&at, Format::Vmdk, &uki);
+    let last = std::fs::metadata(&cut).expect("there").len() / 512 - 1;
+    let (_, table) = vmdk_table(&cut);
+    patch(
+        &cut,
+        table,
+        &u32::try_from(last).expect("small").to_le_bytes(),
+    );
+    patch(&cut, last * 512 + 8, &1000u32.to_le_bytes());
+    assert!(refused(&cut).contains("a VMDK grain: "));
+    // A directory larger than any disk this reads needs: a capacity of
+    // 2^40 sectors, in the footer.
+    let vast = written(&at, Format::Vmdk, &uki);
+    let footer = std::fs::metadata(&vast).expect("there").len() - 2 * 512;
+    patch(&vast, footer + 12, &(1u64 << 40).to_le_bytes());
+    assert!(refused(&vast).contains("a VMDK directory of"));
+
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn a_partition_table_that_is_none_is_said_to_be_none() {
+    let at = place("tabled");
+    let uki = uki();
+    // Entries of a size no table has; an ESP that ends before it starts.
+    let sized = written(&at, Format::Raw, &uki);
+    patch(&sized, 512 + 84, &100u32.to_le_bytes());
+    assert!(refused(&sized).contains("entries of 100 bytes"));
+    let backwards = written(&at, Format::Raw, &uki);
+    let table: [u8; 92] = peek(&backwards, 512);
+    let entries = u64::from_le_bytes(table[72..80].try_into().expect("eight")) * 512;
+    let size = u64::from(u32::from_le_bytes(table[84..88].try_into().expect("four")));
+    let esp_guid = atomos_image::gpt::Kind::EfiSystem.guid().bytes();
+    let entry = (0..128)
+        .map(|index| entries + index * size)
+        .find(|entry| peek::<16>(&backwards, *entry) == esp_guid)
+        .expect("an ESP");
+    patch(&backwards, entry + 32, &100u64.to_le_bytes());
+    patch(&backwards, entry + 40, &50u64.to_le_bytes());
+    assert!(refused(&backwards).contains("ends before it starts"));
+
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn a_volume_that_is_no_fat32_or_leads_past_itself_is_said_to_be() {
+    let at = place("fat");
+    let uki = uki();
+    // A boot sector without its signature, of sectors and clusters of sizes
+    // no volume has; a chain that leads past the volume; a file longer than
+    // its clusters.
+    let (esp, _) = disk::place(disk::SMALLEST_ESP, &[]).esp;
+    let boot_at = esp * 512;
+    for (offset, bytes, why) in [
+        (510, &[0u8, 0][..], "not FAT32"),
+        (11, &1000u16.to_le_bytes()[..], "sectors of 1000 bytes"),
+        (13, &[3u8][..], "clusters of 3 sectors"),
+    ] {
+        let raw = written(&at, Format::Raw, &uki);
+        patch(&raw, boot_at + offset, bytes);
+        let error = refused(&raw);
+        assert!(error.contains(why), "{error}");
+    }
+    let chained = written(&at, Format::Raw, &uki);
+    let boot: [u8; 512] = peek(&chained, boot_at);
+    let reserved = u64::from(u16::from_le_bytes([boot[14], boot[15]]));
+    let root = u32::from_le_bytes(boot[44..48].try_into().expect("four"));
+    patch(
+        &chained,
+        boot_at + reserved * 512 + u64::from(root) * 4,
+        &0x0FFF_FF00_u32.to_le_bytes(),
+    );
+    assert!(refused(&chained).contains("past the volume"));
+    // The boot file's entry is in the first mebibyte after the tables,
+    // where the directories are written first.
+    let longer = written(&at, Format::Raw, &uki);
+    let tables =
+        u64::from(boot[16]) * u64::from(u32::from_le_bytes(boot[36..40].try_into().expect("four")));
+    let data_at = boot_at + (reserved + tables) * 512;
+    let mut window = vec![0u8; 1 << 20];
+    {
+        use std::io::{Read as _, Seek as _, SeekFrom};
+        let mut file = File::open(&longer).expect("the file");
+        file.seek(SeekFrom::Start(data_at)).expect("seeks");
+        file.read_exact(&mut window).expect("read");
+    }
+    let named = window
+        .windows(11)
+        .position(|name| name == b"BOOTX64 EFI")
+        .expect("the boot file's entry") as u64;
+    patch(&longer, data_at + named + 28, &u32::MAX.to_le_bytes());
+    assert!(refused(&longer).contains(&format!("a file of {} bytes", u32::MAX)));
+    let _ = std::fs::remove_dir_all(&at);
+}
+
 /// A small disk -- a UKI of a few kilobytes, a data partition of one
 /// mebibyte -- as qcow2 and as VMDK, written once: what each case below
 /// changes a copy of. The two formats that hold a disk in less than the disk,
