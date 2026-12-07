@@ -18,15 +18,14 @@ parser boundary):
 | `read_esp` | What PID 1 reads to find the ESP and the machine's ID: the firmware's variable, a GPT, the ID's file, the kernel's module tables | The firmware, the disk, the image |
 | `read_dns_answer` | What a DNS server answers `atomos-dyndns`: the SOA a zone is found by, and the signed answer to an update | The zone's primary server, over a network anybody between can write to |
 | `render_template` | A template, compiled and rendered against a value of every kind | Whoever writes one: a configuration, a module, a file it ships |
+| `render_operator_template` | atomos's layer over the engine: a template rendered as a file's and as a configuration's YAML, against a value of every kind -- an unset name an error, a value printed into YAML one value | Whoever writes one: a configuration, a file it ships |
 | `read_zip` | A zip archive: its central directory, each entry's header, a deflated or stored entry and its CRC-32 | A runtime's release, Bun's, from the internet |
 | `read_image` | An image file as `atomos test` reads it: a UKI, a raw disk, a fixed VHD, a qcow2, a stream-optimised VMDK; then the GPT for the ESP, and FAT32 for the boot file. Its seeds are a small disk in the two formats that hold one in less than its size | Whoever hands `atomos test` an image |
 | `read_pppoe_frame` | What a PPPoE server sends a machine that dials out: an Ethernet frame, a discovery packet and its tags, a PPP control packet and its options, a PAP request | The provider's server, or anybody on the segment |
 | `read_https_head` | The head of the HTTP answer the test daemon's TLS checker reads | The server under test |
+| `read_vault` | A vault's file up to where a key is needed: the header, the Argon2id parameters and salt, the sealed master key, each entry, the seal | Whoever commits the project, or hands one over |
 
-The vault's file is not among them: a vault whose header parses goes on to
-derive a key with a gigabyte of memory, which no fuzzer can do millions of times
-an hour. Its reader is covered by property tests inside its own crate instead —
-the other tool §7 names — which reach it without making it an export. So are the test daemon's readers
+The vault's file is read as far as no key is needed (`read_vault`, through `Vault::names`): a vault whose header parses goes on to derive a key with a gibibyte of memory, which no fuzzer can do millions of times an hour, and its sealed parts are held by property tests inside its own crate. So are the test daemon's readers
 — the claims file and the JSON it is asked in and reads `nft` with — which run
 only inside a test image (Q-102).
 

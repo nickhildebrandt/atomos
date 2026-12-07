@@ -21,6 +21,8 @@ atomos-modulekit = { path = "../crates/atomos-modulekit" }
 atomos-oci = { path = "../crates/atomos-oci" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-settings = { path = "../crates/atomos-settings" }
+atomos-template = { path = "../crates/atomos-template" }
+atomos-vault = { path = "../crates/atomos-vault" }
 
 [[bin]]
 name = "read_zip"
@@ -109,6 +111,14 @@ path = "targets/read_pppoe_frame.rs"
 [[bin]]
 name = "read_https_head"
 path = "targets/read_https_head.rs"
+
+[[bin]]
+name = "read_vault"
+path = "targets/read_vault.rs"
+
+[[bin]]
+name = "render_operator_template"
+path = "targets/render_operator_template.rs"
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 

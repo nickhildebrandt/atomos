@@ -36,8 +36,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-output | yes | no -- what it prints is read in the command line's transcripts | no -- reads nothing | no -- reads nothing |
 | atomos-pppoe | yes | yes | yes | yes |
 | atomos-settings | no -- a file format, held from its tests against the schema | yes | no -- fuzzed as `read_settings` | yes |
-| atomos-template | yes | yes | yes | no -- its templates are the project's own, compiled in |
+| atomos-template | yes | yes | yes | yes |
 | atomos-testd | yes | yes | yes | no -- runs only inside a test image (Q-102), its readers held by property tests |
 | atomos-testkit | yes | yes | no -- test machinery, reads what its own runs write | no -- test machinery |
 | atomos-tui | yes | no -- the installer's interface, not built yet (V4) | no -- reads only keys | no -- reads only keys |
-| atomos-vault | yes | yes | yes | no -- a header that parses goes on to Argon2id with a gibibyte, which no fuzzer runs millions of times; property tests instead |
+| atomos-vault | yes | yes | yes | yes |

@@ -67,7 +67,7 @@ Blocked items are interleaved while a block waits.
 
 | ID | Item | Days | Done | Source |
 | --- | --- | --- | --- | --- |
-| M3.1 | Jinja out of the YAML, `${name}` substitution, Jinja in templates only | 2 | 0 | Q-270 |
+| M3.1 | Jinja out of the YAML, `${name}` substitution, Jinja in templates only; `atomos-template`'s `yaml.rs` and the YAML half of the fuzz target `render_operator_template` go with it | 2 | 0 | Q-270 |
 | M3.2 | JSON Schema of the configuration, published | 2 | 0 | Q-270 |
 | M3.3 | `atomos init` interactive, domain asked, project layout, git | 2 | 0 | Q-271, Q-278 |
 | M3.4 | Commands: render gone, settings check into validate, scan/failover names, vault verbs | 1.5 | 0 | round 16 |
