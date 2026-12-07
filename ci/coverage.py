@@ -185,7 +185,8 @@ FIXED = [
 
 def checked():
     """Whether the marking still marks what FIXED says: what it did not."""
-    return [f"FAIL\tthe marking of test items is wrong: {got} where {want} in\n{text}"
+    # On one line, as the stage reads what is said a line at a time.
+    return [f"FAIL\tthe marking of test items is wrong: {got} where {want} in {text!r}"
             for text, want in FIXED for got in [test_items(text)] if got != want]
 
 

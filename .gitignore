@@ -21,6 +21,6 @@
 # are per-run and per-machine.
 /fuzz/out/
 
-# What Python leaves beside a script another imports, as a test of
-# ci/coverage.py does.
+# What Python leaves beside a script that is imported rather than run --
+# ci/coverage.py, by whoever tries its functions by hand.
 __pycache__/
