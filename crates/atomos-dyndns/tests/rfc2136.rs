@@ -285,6 +285,31 @@ fn nsupdate_refuses_the_answers_this_refuses() {
     );
 }
 
+#[test]
+fn an_answer_changed_after_it_was_signed_is_forged() {
+    // One bit of what the server signed changed on the way: whether
+    // recursion is available, which means nothing to an update.
+    let unsigned = update::message(0x4242, ZONE, DOMAIN, ADDRESS).expect("a message");
+    let (request, _) = tsig::sign(&unsigned, &key(), now()).expect("signed");
+    let theirs = signature(&request);
+    let mut forged = answer(&request, 0, 0, theirs.time);
+    assert_eq!(
+        tsig::verify(&forged, &key(), &theirs.mac, theirs.time),
+        Ok(())
+    );
+    forged[3] ^= 0x80;
+    assert_eq!(
+        tsig::verify(&forged, &key(), &theirs.mac, theirs.time),
+        Err(Unbelieved::Forged)
+    );
+    // And the key says its name, never its secret.
+    let said = format!("{:?}", key());
+    assert!(
+        said.contains(KEY_NAME) && !said.contains("0123456789abcdef"),
+        "{said}"
+    );
+}
+
 /// An update this crate signs, and the server's answer to it, at `now`.
 fn sent(
     rcode: u8,
@@ -347,6 +372,14 @@ fn a_server_that_does_not_believe_the_key_stops_it() {
             "{error}"
         );
     }
+    // An error this client was not told of: refused, and said as unknown.
+    assert!(
+        matches!(
+            sent(9, 22, |time| time),
+            Err(Error::Unbelieved(Unbelieved::Refused(said))) if said.contains("does not know")
+        ),
+        "an unknown TSIG error"
+    );
     // BADTIME is signed, and a clock set right mends it.
     assert!(matches!(
         sent(9, 18, |time| time),
