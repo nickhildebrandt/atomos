@@ -64,8 +64,9 @@ const LEFT_OUT: &str = "/run/credentials/@system/atomos.left-out";
 const UNBROKEN: &str = "/run/credentials/@system/atomos.unbroken";
 
 /// The claims a test knows fail where it boots the machine -- a world it
-/// does not stand for, a partner it boots later -- each an id or the
-/// beginning of one, apart by spaces or lines: a system credential, as
+/// does not stand for, a partner it boots later -- each an id, or the
+/// beginning of ids ending in `/` or `:`, apart by spaces or lines: a
+/// system credential, as
 /// [`LEFT_OUT`] is. Each is asked and said as any other, and only not waited
 /// for while the machine settles, which a claim that cannot hold there would
 /// hold up to the end every round.
@@ -231,12 +232,13 @@ fn main() -> ExitCode {
     }
 }
 
-/// Whether the claim `id` is one of those [`FAILING`] names: itself, or one
-/// it begins.
+/// Whether the claim `id` is one of those [`FAILING`] names: itself, or
+/// one a name ending in `/` or `:` begins -- not every id a name happens to
+/// begin, which would take a claim's settling from a claim nobody named.
 fn told_failing(failing: &str, id: &str) -> bool {
     failing
         .split_whitespace()
-        .any(|named| id.starts_with(named))
+        .any(|named| id == named || (named.ends_with(['/', ':']) && id.starts_with(named)))
 }
 
 /// What came of breaking or mending the claim `id`, said as the daemon says
@@ -509,7 +511,7 @@ fn answering(arguments: &[String]) -> ExitCode {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn a_claim_told_failing_is_named_or_begun_by_a_word_of_the_credential() {
+    fn a_claim_told_failing_is_named_or_begun_by_a_word_ending_its_part() {
         let failing = "dns:validates\nnetworks:aggregated/ boot:machine_id_kept\n";
         for id in [
             "dns:validates",
@@ -518,7 +520,12 @@ mod tests {
         ] {
             assert!(super::told_failing(failing, id), "{id}");
         }
-        for id in ["dns:refuses_forgeries", "networks:up/private", "dns:valid"] {
+        for id in [
+            "dns:refuses_forgeries",
+            "networks:up/private",
+            "dns:valid",
+            "boot:machine_id_kept_after_reset",
+        ] {
             assert!(!super::told_failing(failing, id), "{id}");
         }
         assert!(!super::told_failing("", "dns:validates"));

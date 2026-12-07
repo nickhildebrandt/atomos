@@ -142,7 +142,8 @@ pub struct Disk<'a> {
     /// asked again: a line to it, on a port of QEMU's virtio console.
     pub asked: Option<&'a Path>,
     /// The claims the test knows fail where it boots the machine, each an id
-    /// or the beginning of one: the daemon asks and says them, and does not
+    /// or the beginning of ids ending in `/` or `:`: the daemon asks and says
+    /// them, and does not
     /// wait for them while the machine settles (docs/boot/testd.md).
     pub failing: &'a [&'a str],
 }

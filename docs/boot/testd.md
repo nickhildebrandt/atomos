@@ -151,8 +151,9 @@ asks are asked [once the machine has answered](#as-the-prober).
 **A claim a test says fails where it runs is not waited for.** A test that
 boots a machine where part of what it claims cannot hold -- its way out is
 the real world, which no prober stands for, or a world with no resolver
-past its provider -- names those claims, each an id or the beginning of
-one, apart by spaces or lines, as the system credential `atomos.failing`,
+past its provider -- names those claims, each an id or, ending in `/` or
+`:`, the beginning of ids, apart by spaces or lines, as the system
+credential `atomos.failing`,
 which systemd keeps in `/run/credentials/@system`. Each is asked and said
 as any other, and checked by the test to have failed; only the machine is
 not given the rest of its ninety seconds for it, which every round of such
