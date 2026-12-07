@@ -1,5 +1,9 @@
 # caddy
 
+**Superseded ([round 16](../planning/round-16.md), [decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md)):** Caddy is removed; ingress and
+certificates are Traefik as k3s ships it, with cert-manager for ACME and the
+project's CA. This page says what is built until then.
+
 ## Summary
 
 The sites ([Q-161](../planning/decided.md#certificates-and-acme)): every

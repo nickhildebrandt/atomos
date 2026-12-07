@@ -1,5 +1,8 @@
 # dnsmasq
 
+**Superseded ([round 16](../planning/round-16.md), [decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md)):** Kea serves addresses and Unbound
+names; dnsmasq is removed. This page says what is built until then.
+
 ## Summary
 
 The one place a network this machine runs is served: addresses by DHCP, names

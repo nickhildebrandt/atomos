@@ -1,5 +1,9 @@
 # Caddy, ACME and the internal CA — how they are built
 
+**Superseded in part ([round 16](round-16.md), [decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md)):** Caddy is
+removed; ingress and certificates are Traefik with cert-manager. The internal
+CA and the keyring's certificates stay. This plan says what is built until then.
+
 What the owner decided (Q-133, Q-134 as Q-201 changed it, Q-161, Q-180,
 Q-181, Q-200, Q-202, and the rules of 2026-10-18,
 [decided](decided.md#certificates-and-acme)) and the order it is built in —

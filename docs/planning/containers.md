@@ -1,5 +1,9 @@
 # Containers — how they are built
 
+**Superseded ([round 16](round-16.md), [decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md)):** k3s replaces Podman
+entirely, and container images go onto a pool made for them rather than into
+the image. This plan says what is built until then.
+
 What is decided: **a container's image is fetched at build time and baked
 into the image**, into a read-only store Podman reads beside its own
 (`additionalimagestores`) — finished when the build is, nothing fetched at
@@ -98,7 +102,7 @@ file as the base image's is (§13).
    the step runs, handing it to the module (`Build::images`). A reference by
    digest is served from the cache with nothing asked. The record and the SBOM
    name each image by the digest of its manifest, the SBOM with OCI's package
-   URL; SPDX's own tools read it.
+   URL; CycloneDX's own tools read it ([decision 0046](../decisions/0046-cyclonedx-only.md)).
 3. **The block and its check. Built**: `containers` and `pods`, the image by
    a reference, a tag or a digest; a network of containers declared under
    `networks`, no wire carrying it; addresses derived from names or written,

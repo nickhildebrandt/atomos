@@ -1,5 +1,8 @@
 # containers
 
+**Superseded ([round 16](../planning/round-16.md), [decision 0047](../decisions/0047-k3s-and-the-cluster-stack.md)):** k3s replaces Podman entirely, and only on
+the machines that need containers. This page says what is built until it does.
+
 ## Summary
 
 Images from a registry, run by root's Podman (Q-142, Q-175,

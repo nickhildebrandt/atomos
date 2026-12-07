@@ -1,5 +1,9 @@
 # apps
 
+**Superseded ([round 16](../planning/round-16.md)):** apps are dropped -- building and testing other
+software is not atomos's (2026-12-06; Q-279 to Q-282 moot) -- and this module
+is removed (roadmap M1.6). This page says what is built until then.
+
 ## Summary
 
 The programs the operator runs, one block for all of them (Q-217): an app is

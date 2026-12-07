@@ -1,5 +1,9 @@
 # Apps — how they are built
 
+**Superseded ([round 16](round-16.md)):** apps are dropped -- building and testing other
+software is not atomos's (2026-12-06; Q-279 to Q-282 moot) -- and the module is
+removed (roadmap M1.6).
+
 What is decided ([apps](decided.md#apps)): **one block, `apps:`** (Q-217) —
 a program already in the image as a package is an app without a build step,
 and `services:` merges into it, so there is one way to run something and one
