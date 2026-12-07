@@ -1115,11 +1115,17 @@ as authors, a checkable format is the only way to keep the history legible.
   next commit; a red commit in the history is a commit nobody can bisect past.
   "Green" here means the **commit tier** of §10 — the merge tier is what §7
   means by no merge without a green pipeline.
-- **One branch, for now.** Feature branches and merges into a main branch start
-  once the project is stable and the requirements are implemented. Until then
-  the work is linear, because a branch per feature before the shape has settled
-  buys isolation from nothing and costs the ability to read the history as a
-  single argument.
+- **Three kinds of branch, one line of history** (the owner's decision of
+  2026-12-05). `main` is what is stable: it only ever moves forward, to a
+  commit whose merge tier passed, `develop` moving with it where it was not
+  there yet. `develop` is where finished work meets: it moves forward to the
+  tip of a batch of a block's commits once the commit tier passed there. The
+  work itself is done on `feat/<block>`, cut from `develop`, at
+  most two blocks at once, each in a worktree of its own. A finished block is
+  rebased onto `develop`, never merged into it, so the history still reads as
+  a single argument and every subject in it is one the Conventional-Commits
+  check has read. Where two blocks at once slow the tests, the work drops to
+  one; no check is weakened for it. Nothing is pushed: there is no remote.
 - The repository starts empty. Nothing is imported from v1. v1 remains readable
   as a reference and is cited where a solution is carried over, but no file,
   no history, and no commit crosses over.
@@ -1248,7 +1254,7 @@ One list of stages, and tiers deciding which of them run:
 | Tier | When | Stages |
 | --- | --- | --- |
 | **commit** | every commit, and what `ci/run-all.sh` runs by default | everything that does not boot a machine |
-| **merge** | before anything reaches the main line | all of them, `effect` and `fuzz` included |
+| **merge** | before `main` moves to a commit of `develop` (§9) | all of them, `effect` and `fuzz` included |
 | **long** | every night (Q-189) | all of them, `mutation` included; the acceptance tests with nothing left out — every disturbance, every claim, every one of the configuration's pairwise variants; the long run, a router on the virtual clock left a day and a half of its own with its periods short ([Q-266](docs/planning/the-long-run.md)); each fuzz target for half an hour. The long run and the measurements are being built ([round 14](docs/planning/round-14.md#w12--the-users-tests)) |
 
 `ci/run-all.sh --tier merge` runs the second, `--tier long` the third. In the

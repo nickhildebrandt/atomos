@@ -22,7 +22,7 @@ Blocked items are interleaved while a block waits.
 
 | ID | Item | Days | Done | Source |
 | --- | --- | --- | --- | --- |
-| M0.1 | `develop` branch, feature branches, worktrees, CONTRIBUTING synced | 0.5 | 50 | round 16 |
+| M0.1 | `develop` branch, feature branches, worktrees, CONTRIBUTING synced (§9: main, develop and `feat/<block>`, rebased, never merged) | 0.5 | 100 | round 16 |
 | M0.2 | Rule registry: every checkable rule a gate, unmapped rules fail | 3 | 0 | round 16 principle 7 |
 | M0.3 | The sandbox's NoNewPrivs blocker resolved (tests need newuidmap) | 0.5 | 100 | 2026-12-05 finding |
 | M0.4 | Per-checkout acceptance workspaces and a memory reserve. Done: each test's directory named for its checkout too (`atomos-qemu-<6 hex>-<test>`); `ATOMOS_ACCEPTANCE_RESERVE` for the megabytes a gate keeps; the effect stage says when machines another run started were booted beside it, looked for every half minute. The merge tier still boots alone: separate directories end the collisions, not the contention | 1 | 100 | round 16 |
