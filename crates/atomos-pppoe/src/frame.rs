@@ -5,19 +5,16 @@
 //! a session needs that is not here.
 
 /// An Ethernet frame's source, type and payload.
-pub(crate) fn ethernet(frame: &[u8]) -> Option<([u8; 6], u16, &[u8])> {
+#[must_use]
+pub fn ethernet(frame: &[u8]) -> Option<([u8; 6], u16, &[u8])> {
     let source = frame.get(6..12)?.try_into().ok()?;
     let ethertype = u16::from_be_bytes(frame.get(12..14)?.try_into().ok()?);
     Some((source, ethertype, frame.get(14..)?))
 }
 
 /// An Ethernet frame from `from` to `to`.
-pub(crate) fn ethernet_frame(
-    to: [u8; 6],
-    from: [u8; 6],
-    ethertype: u16,
-    payload: &[u8],
-) -> Vec<u8> {
+#[must_use]
+pub fn ethernet_frame(to: [u8; 6], from: [u8; 6], ethertype: u16, payload: &[u8]) -> Vec<u8> {
     let mut frame = Vec::with_capacity(14 + payload.len());
     frame.extend(to);
     frame.extend(from);
@@ -27,10 +24,11 @@ pub(crate) fn ethernet_frame(
 }
 
 /// A discovery packet's tags, each its kind and value.
-pub(crate) type Tags<'a> = Vec<(u16, &'a [u8])>;
+pub type Tags<'a> = Vec<(u16, &'a [u8])>;
 
 /// A PPPoE discovery packet's code, session and tags.
-pub(crate) fn pppoe(payload: &[u8]) -> Option<(u8, u16, Tags<'_>)> {
+#[must_use]
+pub fn pppoe(payload: &[u8]) -> Option<(u8, u16, Tags<'_>)> {
     let (code, session, body) = header(payload)?;
     let mut tags = Vec::new();
     let mut rest = body;
@@ -46,7 +44,8 @@ pub(crate) fn pppoe(payload: &[u8]) -> Option<(u8, u16, Tags<'_>)> {
 
 /// A PPPoE header: version and type one, the code, the session, and the body
 /// as long as its length says.
-pub(crate) fn header(payload: &[u8]) -> Option<(u8, u16, &[u8])> {
+#[must_use]
+pub fn header(payload: &[u8]) -> Option<(u8, u16, &[u8])> {
     if *payload.first()? != 0x11 {
         return None;
     }
@@ -57,7 +56,8 @@ pub(crate) fn header(payload: &[u8]) -> Option<(u8, u16, &[u8])> {
 }
 
 /// A PPPoE packet: the header around `body`.
-pub(crate) fn pppoe_packet(code: u8, session: u16, body: &[u8]) -> Vec<u8> {
+#[must_use]
+pub fn pppoe_packet(code: u8, session: u16, body: &[u8]) -> Vec<u8> {
     let mut packet = vec![0x11, code];
     packet.extend(session.to_be_bytes());
     packet.extend(u16::try_from(body.len()).unwrap_or(u16::MAX).to_be_bytes());
@@ -67,7 +67,8 @@ pub(crate) fn pppoe_packet(code: u8, session: u16, body: &[u8]) -> Vec<u8> {
 
 /// A discovery packet's body: its tags, each its kind, its length and its
 /// value.
-pub(crate) fn tags(tags: &[(u16, &[u8])]) -> Vec<u8> {
+#[must_use]
+pub fn tags(tags: &[(u16, &[u8])]) -> Vec<u8> {
     let mut body = Vec::new();
     for (kind, value) in tags {
         body.extend(kind.to_be_bytes());
@@ -78,7 +79,8 @@ pub(crate) fn tags(tags: &[(u16, &[u8])]) -> Vec<u8> {
 }
 
 /// A PPP control packet's protocol, code, identifier and data.
-pub(crate) fn control(ppp: &[u8]) -> Option<(u16, u8, u8, &[u8])> {
+#[must_use]
+pub fn control(ppp: &[u8]) -> Option<(u16, u8, u8, &[u8])> {
     let protocol = u16::from_be_bytes(ppp.get(0..2)?.try_into().ok()?);
     let code = *ppp.get(2)?;
     let id = *ppp.get(3)?;
@@ -88,7 +90,8 @@ pub(crate) fn control(ppp: &[u8]) -> Option<(u16, u8, u8, &[u8])> {
 
 /// A PPP control packet: the protocol, the code, the identifier, the length,
 /// and the data.
-pub(crate) fn control_packet(protocol: u16, code: u8, id: u8, data: &[u8]) -> Vec<u8> {
+#[must_use]
+pub fn control_packet(protocol: u16, code: u8, id: u8, data: &[u8]) -> Vec<u8> {
     let mut ppp = protocol.to_be_bytes().to_vec();
     ppp.extend([code, id]);
     ppp.extend(
@@ -101,7 +104,8 @@ pub(crate) fn control_packet(protocol: u16, code: u8, id: u8, data: &[u8]) -> Ve
 }
 
 /// The options of a configure packet, each kind and value.
-pub(crate) fn options(data: &[u8]) -> Vec<(u8, &[u8])> {
+#[must_use]
+pub fn options(data: &[u8]) -> Vec<(u8, &[u8])> {
     let mut found = Vec::new();
     let mut rest = data;
     while rest.len() >= 2 {
@@ -116,14 +120,16 @@ pub(crate) fn options(data: &[u8]) -> Vec<(u8, &[u8])> {
 }
 
 /// An option, written.
-pub(crate) fn option(kind: u8, value: &[u8]) -> Vec<u8> {
+#[must_use]
+pub fn option(kind: u8, value: &[u8]) -> Vec<u8> {
     let mut written = vec![kind, u8::try_from(value.len() + 2).unwrap_or(u8::MAX)];
     written.extend(value);
     written
 }
 
 /// What a PAP request says: the account and the password.
-pub(crate) fn pap(data: &[u8]) -> Option<(&[u8], &[u8])> {
+#[must_use]
+pub fn pap(data: &[u8]) -> Option<(&[u8], &[u8])> {
     let account_length = usize::from(*data.first()?);
     let account = data.get(1..1 + account_length)?;
     let password_length = usize::from(*data.get(1 + account_length)?);

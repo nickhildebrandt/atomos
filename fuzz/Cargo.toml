@@ -18,6 +18,7 @@ atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
 atomos-modulekit = { path = "../crates/atomos-modulekit" }
 atomos-oci = { path = "../crates/atomos-oci" }
+atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-settings = { path = "../crates/atomos-settings" }
 
 [[bin]]
@@ -99,6 +100,10 @@ path = "targets/render_template.rs"
 name = "read_image"
 path = "targets/read_image.rs"
 
+
+[[bin]]
+name = "read_pppoe_frame"
+path = "targets/read_pppoe_frame.rs"
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 

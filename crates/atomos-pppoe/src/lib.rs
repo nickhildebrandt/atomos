@@ -42,7 +42,9 @@
 #![warn(missing_docs)]
 
 mod beyond;
-mod frame;
+// Public for the fuzz target `read_pppoe_frame`: what a PPPoE server on the
+// wire sends is the least trusted input a machine reads (M0.17).
+pub mod frame;
 mod provider;
 
 use std::net::Ipv4Addr;

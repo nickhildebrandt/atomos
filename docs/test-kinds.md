@@ -34,7 +34,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-modules | yes | yes | no -- writers, held to golden cases and each one's oracle | no -- reads nothing from outside |
 | atomos-oci | yes | yes | yes | yes |
 | atomos-output | yes | no -- what it prints is read in the command line's transcripts | no -- reads nothing | no -- reads nothing |
-| atomos-pppoe | yes | yes | yes | no -- its frame readers are held by property tests |
+| atomos-pppoe | yes | yes | yes | yes |
 | atomos-settings | no -- a file format, held from its tests against the schema | yes | no -- fuzzed as `read_settings` | yes |
 | atomos-template | yes | yes | yes | no -- its templates are the project's own, compiled in |
 | atomos-testd | yes | yes | yes | no -- runs only inside a test image (Q-102), its readers held by property tests |
