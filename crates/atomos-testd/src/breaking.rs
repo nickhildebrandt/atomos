@@ -423,16 +423,26 @@ fn answered_after_all(network: &str, asked: &str) -> Result<ByItsKind, String> {
 }
 
 /// How the prober's kinds are broken, from the claim's own fields: a port
-/// or a route dropped in a table of the breaker's own; one atomos refuses let
-/// in ahead of atomos's rules, and the ruleset as it was put back; an
-/// address answered for by a proxy entry.
+/// or a route dropped in a table of the breaker's own -- or, where a TLS
+/// handshake or a page is asked for, refused with a reset, which the client
+/// hears at once where a drop leaves it waiting out its patience; one atomos
+/// refuses let in ahead of atomos's rules, and the ruleset as it was put
+/// back; an address answered for by a proxy entry.
 fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
-    let dropped = |hook: &str, matched: String| ByItsKind::Scripted {
+    let ended = |hook: &str, matched: String, verdict: &str| ByItsKind::Scripted {
         breaks: format!(
             "nft add table {OWN_TABLE} && nft add chain {OWN_TABLE} {hook} '{{ type filter hook \
-             {hook} priority 0; }}' && nft add rule {OWN_TABLE} {hook} {matched} drop"
+             {hook} priority 0; }}' && nft add rule {OWN_TABLE} {hook} {matched} {verdict}"
         ),
         mends: format!("nft delete table {OWN_TABLE}"),
+    };
+    let dropped = |hook: &str, matched: String| ended(hook, matched, "drop");
+    let refused = |network: &str, port: u16| {
+        Ok::<_, String>(ended(
+            "input",
+            format!("iifname {} tcp dport {port}", device(network)?),
+            "reject with tcp reset",
+        ))
     };
     Ok(match (kind, fields) {
         // Dropped as it arrives, before anything decides where it goes: a
@@ -459,28 +469,23 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             "forward",
             format!("iifname {} oifname {}", device(from)?, device(to)?),
         ),
-        // A page, dropped on its way in at its port: where nothing gets
-        // through, nothing is answered.
+        // A page and a certificate: what asks for them refused on its way
+        // in, at the port each answers on -- where nothing gets through,
+        // nothing is answered.
         ("http", [network, _, url, ..]) => {
             let port = crate::page::Page::of(url)
                 .map(|page| page.port)
                 .ok_or_else(|| format!("{url:?} is no page"))?;
-            dropped(
-                "input",
-                format!("iifname {} tcp dport {port}", device(network)?),
-            )
+            refused(network, port)?
         }
-        // A certificate, a clock and an address: what asks for them dropped
-        // on its way in, at the port each answers on.
         ("tls", [network, _, _, at]) | ("tls-audited", [network, _, _, _, at, _]) => {
             let at = at
                 .parse::<u16>()
                 .map_err(|_| format!("{at:?} is no port"))?;
-            dropped(
-                "input",
-                format!("iifname {} tcp dport {at}", device(network)?),
-            )
+            refused(network, at)?
         }
+        // A clock and an address: what asks for them dropped on its way
+        // in, at the port each answers on.
         ("clocked", [network, _]) => dropped(
             "input",
             format!("iifname {} udp dport 123", device(network)?),
@@ -1112,7 +1117,7 @@ mod tests {
             ],
         );
         assert!(
-            breaks.ends_with("iifname '\"office\"' tcp dport 443 drop"),
+            breaks.ends_with("iifname '\"office\"' tcp dport 443 reject with tcp reset"),
             "{breaks}"
         );
         let (breaks, mends) = planned("echoed", &["office", "uplink"]);
@@ -1159,14 +1164,30 @@ mod tests {
             (
                 "tls",
                 &["office", "office", "wiki.example", "8443"][..],
-                "tcp dport 8443",
+                "tcp dport 8443 reject with tcp reset",
             ),
-            ("clocked", &["office", "office"][..], "udp dport 123"),
-            ("leased", &["office", "192.168.10.0/24"][..], "udp dport 67"),
+            (
+                "tls-audited",
+                &[
+                    "office",
+                    "vault.example",
+                    "office",
+                    "internal",
+                    "4460",
+                    "bare",
+                ][..],
+                "tcp dport 4460 reject with tcp reset",
+            ),
+            ("clocked", &["office", "office"][..], "udp dport 123 drop"),
+            (
+                "leased",
+                &["office", "192.168.10.0/24"][..],
+                "udp dport 67 drop",
+            ),
         ] {
             let (breaks, _) = planned(kind, fields);
             assert!(
-                breaks.ends_with(&format!("iifname '\"office\"' {matched} drop")),
+                breaks.ends_with(&format!("iifname '\"office\"' {matched}")),
                 "{kind}: {breaks}"
             );
         }

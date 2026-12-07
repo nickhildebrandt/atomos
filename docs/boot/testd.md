@@ -400,8 +400,9 @@ about something not built yet as the claim inside it:
 | `routes`, `forwards-port` | Dropped on its way through, in a table of the breaker's own |
 | `no-route` | Let through ahead of atomos's own rules, with forwarding on for the moment: on a machine that forwards nothing a rule alone lets nothing cross |
 | `echoed` | Its echo dropped on its way through, in a table of the breaker's own |
-| `http` | Dropped on its way in at the page's port from the network it is asked from, in a table of the breaker's own |
-| `tls`, `tls-audited`, `clocked`, `leased` | Dropped on its way in from the network it is asked from, at the certificate's port, the audited server's, 123 or 67, in a table of the breaker's own |
+| `http` | Refused with a TCP reset on its way in at the page's port from the network it is asked from, in a table of the breaker's own -- the client hears it at once, where a drop would leave it waiting out its patience |
+| `tls`, `tls-audited` | Refused with a TCP reset on its way in from the network it is asked from, at the certificate's port or the audited server's, in a table of the breaker's own, as `http` |
+| `clocked`, `leased` | Dropped on its way in from the network it is asked from, at 123 or 67, in a table of the breaker's own |
 | `exposed` | A port more than the ones named answered from the network, by the breaker's own listener, ahead of atomos's own rules |
 | `exposed-not` | The first port named answered from the network, by the breaker's own listener, ahead of atomos's own rules |
 | `encrypted` | Its port answered in the clear, by the breaker's own listener, ahead of atomos's own rules |
