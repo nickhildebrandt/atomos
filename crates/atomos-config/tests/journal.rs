@@ -267,3 +267,21 @@ fn an_unknown_field_in_the_block_is_refused() {
     };
     assert!(said.contains("forward"), "{said}");
 }
+
+#[test]
+fn the_retention_is_broken_to_a_day_or_to_two_where_a_day_is_kept() {
+    use atomos_config::expectations::Breaker;
+    // Broken to another value than the one in effect, or breaking it would
+    // change nothing.
+    for (written, broken) in [
+        ("", "MaxRetentionSec=1d"),
+        ("journal:\n  keep: 1d\n", "MaxRetentionSec=2d"),
+    ] {
+        let claims = claims(&format!("name: gw\n{written}"));
+        let keep = claim(&claims, "journal:keep");
+        let Breaker::Commands { breaks, .. } = &keep.breaker else {
+            panic!("broken by commands: {:?}", keep.breaker);
+        };
+        assert!(breaks.contains(broken), "{broken} in {breaks}");
+    }
+}

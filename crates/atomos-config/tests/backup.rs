@@ -241,3 +241,26 @@ fn every_claim_of_the_backup_is_derived_and_not_built_where_the_vault_does_not_o
         "the project's address, not the name"
     );
 }
+
+#[test]
+fn the_timer_is_asked_for_the_calendar_its_interval_is_as_systemd_shows_it() {
+    use atomos_config::expectations::{Check, derive};
+    for (written, shown) in [
+        ("", "OnCalendar=*-*-* 00:00:00"),
+        ("  every: weekly\n", "OnCalendar=Mon *-*-* 00:00:00"),
+    ] {
+        let claims =
+            derive(&assembled(PROJECT, &files(&format!("{NAMED}{written}"))).expect("assembles"));
+        let scheduled = claims
+            .iter()
+            .find(|claim| claim.id == "backup:scheduled/data")
+            .expect("claimed");
+        let Check::CommandSucceeds { argv } = &scheduled.check else {
+            panic!("asked by a command: {:?}", scheduled.check);
+        };
+        assert!(
+            argv.last().is_some_and(|script| script.contains(shown)),
+            "{shown} in {argv:?}"
+        );
+    }
+}

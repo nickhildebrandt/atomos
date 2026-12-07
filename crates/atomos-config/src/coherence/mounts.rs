@@ -140,3 +140,24 @@ fn a_mount_hides_no_copied_file(path: &str, config: &Config) -> Result<(), Confi
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::what;
+    use crate::schema::Mount;
+
+    #[test]
+    fn a_mount_is_said_by_what_finds_it_and_its_subvolume() {
+        // Read as written, before the file's checks refuse neither.
+        let read = |text: &str| serde_saphyr::from_str::<Mount>(text).expect("a mount");
+        assert_eq!(
+            what(&read("path: /srv\nuuid: ABCD-1234\nsubvolume: data\n")),
+            "the subvolume data of the filesystem ABCD-1234"
+        );
+        assert_eq!(
+            what(&read("path: /srv\nlabel: data\n")),
+            "the filesystem labelled data"
+        );
+        assert_eq!(what(&read("path: /srv\n")), "a filesystem");
+    }
+}

@@ -296,7 +296,18 @@ fn invalid(
 
 #[cfg(test)]
 mod tests {
-    use super::{is_plain, is_subvolume, is_uuid};
+    use super::{Found, Mount, is_plain, is_subvolume, is_uuid};
+
+    #[test]
+    fn a_mount_is_found_by_its_uuid_before_its_label_and_by_nothing_with_neither() {
+        // Read as written, before the file's checks refuse both and neither.
+        let read = |text: &str| serde_saphyr::from_str::<Mount>(text).expect("a mount");
+        let both = read("path: /srv\nuuid: ABCD-1234\nlabel: data\n");
+        assert_eq!(both.found(), Some(Found::Uuid("ABCD-1234")));
+        let label = read("path: /srv\nlabel: data\n");
+        assert_eq!(label.found(), Some(Found::Label("data")));
+        assert_eq!(read("path: /srv\n").found(), None);
+    }
 
     #[test]
     fn a_uuid_is_what_blkid_writes() {

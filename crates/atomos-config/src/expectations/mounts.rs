@@ -128,3 +128,27 @@ pub(super) fn answered(
         ),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::derive;
+    use crate::schema::Config;
+
+    #[test]
+    fn a_mount_with_nothing_to_find_it_by_is_asked_nothing_of_its_filesystem() {
+        // Read as written, before the file's checks refuse it: no claim of
+        // a filesystem nothing names.
+        let config: Config =
+            serde_saphyr::from_str("name: gw\nmounts:\n  - path: /srv\n").expect("a configuration");
+        assert!(
+            derive(&config)
+                .iter()
+                .all(|claim| !claim.id.starts_with("mounts:filesystem")),
+            "{:?}",
+            derive(&config)
+                .iter()
+                .map(|claim| &claim.id)
+                .collect::<Vec<_>>()
+        );
+    }
+}

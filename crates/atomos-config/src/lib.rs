@@ -250,3 +250,30 @@ pub fn parse(path: &str, source: &str) -> Result<Config, ConfigError> {
     nothing_written(path, source)?;
     Ok(config)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::strip_restated_location;
+
+    #[test]
+    fn the_parser_s_restated_position_is_taken_off_its_first_line_alone() {
+        assert_eq!(
+            strip_restated_location("error: line 7 column 3: a list was expected"),
+            "a list was expected"
+        );
+        // What follows the first line is the parser's too, and kept.
+        assert_eq!(
+            strip_restated_location(
+                "line 2 column 1: unknown field `nmae`\nexpected one of `name`"
+            ),
+            "unknown field `nmae`\nexpected one of `name`"
+        );
+        // A first line that names no position is left whole, and nothing
+        // said is nothing.
+        assert_eq!(
+            strip_restated_location("error: invalid type: integer"),
+            "invalid type: integer"
+        );
+        assert_eq!(strip_restated_location(""), "");
+    }
+}
