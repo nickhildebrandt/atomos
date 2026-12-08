@@ -2496,8 +2496,21 @@ stage_affected() {
         action "name a base that exists in ATOMOS_AFFECTED_BASE"
         return 1
     fi
-    changed+=$'\n'"$(git -C "$REPO_ROOT" ls-files --others --exclude-standard)"
-    mapfile -t crates < <(python3 -I "$REPO_ROOT/ci/affected.py" "$REPO_ROOT" <<<"$changed")
+    # Each answer taken whole before it is read: a helper that failed and said
+    # nothing would otherwise read as nothing changed, and the stage would
+    # pass with no test run.
+    local untracked said
+    if ! untracked="$(git -C "$REPO_ROOT" ls-files --others --exclude-standard)"; then
+        fail "affected tests: git cannot list the files it does not track"
+        return 1
+    fi
+    changed+=$'\n'"$untracked"
+    if ! said="$(python3 -I "$REPO_ROOT/ci/affected.py" "$REPO_ROOT" <<<"$changed")"; then
+        fail "affected tests: ci/affected.py failed; its error is above"
+        action "run python3 -I ci/affected.py . with the changed paths on its standard input"
+        return 1
+    fi
+    [ -n "$said" ] && mapfile -t crates <<<"$said"
     local line wrong=0
     for line in "${crates[@]}"; do
         if [[ "$line" == FAIL$'\t'* ]]; then fail "${line#FAIL$'\t'}"; wrong=1; fi
