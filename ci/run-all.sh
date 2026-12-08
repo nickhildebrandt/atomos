@@ -2510,13 +2510,20 @@ stage_affected() {
     note "affected tests since $base: ${crates[*]}"
     # The workspace less the crates left out, rather than the crates by name:
     # cargo refuses --lib for a crate named that has no library, and tolerates
-    # it across a workspace.
-    local excluded=() crate
+    # it across a workspace -- as long as one crate left has one. atomos-cli
+    # alone, a program and no library, is asked without it.
+    local excluded=() crate targets=(--bins --tests)
     while IFS= read -r crate; do
         in_list "$crate" "${crates[@]}" || excluded+=(--exclude "$crate")
     done < <(workspace_crates)
+    for crate in "${crates[@]}"; do
+        if [ -f "$REPO_ROOT/crates/$crate/src/lib.rs" ]; then
+            targets=(--lib --bins --tests)
+            break
+        fi
+    done
     cargo_test_step "L1-L2 tests of ${#crates[@]} crate(s)" "none of them has a test yet" \
-        cargo test --workspace "${excluded[@]}" --lib --bins --tests
+        cargo test --workspace "${excluded[@]}" "${targets[@]}"
     oracle_tests "${crates[@]}"
 }
 
