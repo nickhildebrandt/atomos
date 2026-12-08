@@ -39,6 +39,40 @@ fn a_minimal_file_still_makes_claims() {
 }
 
 #[test]
+fn a_machine_that_never_sleeps_is_asked_so_and_one_that_may_is_not() {
+    let ids = |source: &str| -> BTreeSet<String> {
+        derive(&config(source))
+            .into_iter()
+            .map(|e| e.id)
+            .filter(|id| id.starts_with("system:sleep/"))
+            .collect()
+    };
+    assert!(ids("name: minimal\n").is_empty());
+    assert!(ids("name: minimal\nsystem:\n  sleep: allowed\n").is_empty());
+    assert_eq!(
+        ids("name: minimal\nsystem:\n  sleep: never\n"),
+        [
+            "system:sleep/lid",
+            "system:sleep/lid-file",
+            "system:sleep/never-file",
+            "system:sleep/refused"
+        ]
+        .map(str::to_owned)
+        .into()
+    );
+    // Said of the line the field is on.
+    let never = derive(&config("name: minimal\nsystem:\n  sleep: never\n"));
+    let lid = never
+        .iter()
+        .find(|e| e.id == "system:sleep/lid")
+        .expect("the claim");
+    assert_eq!(
+        (lid.origin.field.as_str(), lid.origin.line),
+        ("system.sleep", Some(3))
+    );
+}
+
+#[test]
 fn the_hostname_defaults_to_the_build_name() {
     let expectations = derive(&config("name: minimal\n"));
     let hostname = expectations

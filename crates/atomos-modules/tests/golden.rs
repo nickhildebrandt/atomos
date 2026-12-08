@@ -52,6 +52,17 @@ fn keyboard() {
 }
 
 #[test]
+fn sleep() {
+    built("name: gw\nsystem:\n  sleep: never\n").golden("sleep", "sleep/never");
+    // Allowed, the default, said or not: nothing of atomos's about it.
+    for source in ["name: gw\n", "name: gw\nsystem:\n  sleep: allowed\n"] {
+        let built = built(source);
+        assert!(!built.writers().contains(&"sleep"), "{source}");
+        assert!(built.written_by("sleep").is_empty(), "{source}");
+    }
+}
+
+#[test]
 fn identity() {
     built("name: gw\ndescription: The office's gateway\n").golden("identity", "identity/described");
 }

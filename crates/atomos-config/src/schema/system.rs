@@ -44,6 +44,25 @@ pub struct System {
     /// the wireless regulatory domain.
     #[serde(default)]
     pub country: Option<Spanned<String>>,
+
+    /// Whether the machine may sleep: `allowed`, the default, or `never`.
+    #[serde(default)]
+    pub sleep: Option<Spanned<Sleep>>,
+}
+
+/// Whether the machine may sleep: suspend or hibernate, by its lid, its keys
+/// or idling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Sleep {
+    /// As the system it is built from does: a lid closed or a sleep key
+    /// suspends a machine that has them.
+    #[default]
+    Allowed,
+    /// Never: the lid, the sleep keys and idling are ignored, and asked to
+    /// sleep anyway the machine says it cannot -- a machine that works through
+    /// the night, a laptop with its lid shut among them.
+    Never,
 }
 
 /// The timezone used when none is declared.
@@ -98,6 +117,12 @@ impl System {
     #[must_use]
     pub fn locale_or_default(&self) -> &str {
         self.locale.as_ref().map_or(DEFAULT_LOCALE, |l| &l.value)
+    }
+
+    /// Whether this system may sleep, declared or defaulted.
+    #[must_use]
+    pub fn sleep_or_default(&self) -> Sleep {
+        self.sleep.as_ref().map_or(Sleep::default(), |s| s.value)
     }
 }
 

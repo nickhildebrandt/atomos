@@ -234,6 +234,16 @@ const ROWS: &[Row] = &[
         faults: Tests(&["a_login_that_fills_memory_takes_itself_down_and_nothing_else"]),
     },
     Row {
+        id: "sleep",
+        claims: Claimed::Ids(&["system:sleep/"]),
+        oracle: Not(
+            "logind and systemd read it at run time, which the claims system:sleep/lid and \
+             system:sleep/refused ask of the running machine",
+        ),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Not(RUNS_NOTHING),
+    },
+    Row {
         id: "networkmanager",
         claims: Claimed::Ids(&["networks:backend"]),
         oracle: Tests(&["networkmanager_reads_the_settings_this_build_writes_for_it"]),

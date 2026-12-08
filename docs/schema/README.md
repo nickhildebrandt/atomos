@@ -54,7 +54,7 @@ accident — which is how ports get left open.
 | `name` | string | **The project's**: the machine's entry in `atomos.project.yaml`, never its file. Identifies the build and is its host name, and is written into the image's identity — so renaming re-runs that step and every one after it |
 | `description` | string | For a human reader |
 | `variables` | map | Values looked up once, before anything is built: `value`, `file` or `command`, each usable anywhere in the file as `{{ name }}` |
-| `system` | map | `keyboard` and `locale`. The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project |
+| `system` | map | `keyboard`, `locale` and `sleep` (`allowed`, the default, or `never`: the lid, the keys and idling ignored, [sleep](../modules/sleep.md)). The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`, `groups`, `shell` (default `/bin/bash`), `service` |

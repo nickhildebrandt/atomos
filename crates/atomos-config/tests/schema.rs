@@ -452,6 +452,26 @@ fn timezone_paths_and_traversal_are_rejected() {
     }
 }
 
+// --- sleep -------------------------------------------------------------
+
+#[test]
+fn sleep_is_allowed_unless_the_file_says_never() {
+    use atomos_config::schema::Sleep;
+    let sleep = |body: &str| {
+        parse("test.yaml", &with_preamble(body))
+            .expect("accepted")
+            .system
+            .unwrap_or_default()
+            .sleep_or_default()
+    };
+    assert_eq!(sleep(""), Sleep::Allowed);
+    assert_eq!(sleep("system:\n  sleep: allowed\n"), Sleep::Allowed);
+    assert_eq!(sleep("system:\n  sleep: never\n"), Sleep::Never);
+    // A word that is neither is refused where it is written, naming both.
+    let said = expect_unreadable("system:\n  sleep: sometimes\n");
+    assert!(said.contains("allowed") && said.contains("never"), "{said}");
+}
+
 // --- keyboard ----------------------------------------------------------
 
 #[test]

@@ -11,6 +11,10 @@
 name: gateway
 target: vm
 
+# Never asleep: the claims that say so are broken and mended as every other.
+system:
+  sleep: never
+
 packages:
   - busybox
 

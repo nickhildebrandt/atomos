@@ -42,6 +42,7 @@ them.
 | [`identity`](identity.md) | What the image says it is, to somebody who has only the image | `name`, `description` |
 | [`timezone`](timezone.md) | One link, to the zone the C library reads | `system.timezone` |
 | [`keyboard`](keyboard.md) | One layout, written for the console and for everything else | `system.keyboard` |
+| [`sleep`](sleep.md) | Whether the machine may sleep: lid, keys and idling ignored, every kind of sleep refused | `system.sleep` |
 | [`locale`](locale.md) | One file under two names, because systemd and PAM look in different places | `system.locale` |
 | [`apps`](apps.md) | A unit from four or five lines of configuration | `apps` |
 | [`users`](users.md) | An account from a name, its groups and its keys | `users` |

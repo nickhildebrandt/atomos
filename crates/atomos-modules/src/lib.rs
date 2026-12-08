@@ -45,6 +45,7 @@ pub mod networks;
 pub mod nss;
 pub mod packages;
 pub mod postgres;
+pub mod sleep;
 pub mod ssh;
 pub mod storage;
 pub mod systemd;
@@ -98,6 +99,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(bus::Bus))?;
     registry.add(Box::new(nss::Nss))?;
     registry.add(Box::new(memory::Memory))?;
+    registry.add(Box::new(sleep::SleepModule))?;
     registry.add(Box::new(networkmanager::NetworkManager))?;
     registry.add(Box::new(networks::Networks))?;
     registry.add(Box::new(firewall::Firewall))?;
@@ -171,6 +173,7 @@ mod tests {
             "locale",
             "nss",
             "packages",
+            "sleep",
             "systemd-unit",
             "timezone",
             "trust",

@@ -57,7 +57,7 @@ pub use networks::{Authentication, Clients, Dhcp, Network, Pppoe, Role, Wlan};
 pub use served::{Runs, Served};
 pub use ssh::{GENERATE, Ssh, SshUser};
 pub use storage::{Mounted, Pool, Storage, Subvolume};
-pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};
+pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, Sleep, System};
 pub(crate) use users::SECURITY_KEY;
 pub use users::SHORTEST_RSA;
 pub use users::{DEFAULT_SHELL, User};

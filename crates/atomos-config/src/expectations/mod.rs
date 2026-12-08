@@ -60,6 +60,7 @@ pub use hardening::{
     SERVED_DATABASE_EXPOSURE, SITES_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
 };
 pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
+pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
 
 use crate::schema::{Config, Port};
 

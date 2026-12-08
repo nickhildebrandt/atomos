@@ -10,7 +10,7 @@
 use serde_saphyr::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
-use crate::schema::{Config, System};
+use crate::schema::{Config, Sleep, System};
 
 /// The `system` block, declared or entirely defaulted.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -22,6 +22,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(timezone(system));
     out.extend(keyboard(system));
     out.extend(locale(system));
+    out.extend(sleep(system));
     out.push(root_cannot_be_logged_into());
     out
 }
@@ -334,6 +335,102 @@ fn as_compiled(locale: &str) -> String {
         .split_once('@')
         .map_or(String::new(), |(_, modifier)| format!("@{modifier}"));
     format!("{language}.utf8{modifier}")
+}
+
+/// Where logind reads what the machine does with its lid and its keys.
+pub const SLEEP_LOGIND: &str = "/etc/systemd/logind.conf.d/atomos.conf";
+
+/// Where systemd reads whether the machine may sleep at all.
+pub const SLEEP_CONFIGURATION: &str = "/etc/systemd/sleep.conf.d/atomos.conf";
+
+/// A machine that never sleeps: the lid ignored, in the file and by logind
+/// itself, and asked to suspend it says it cannot. Nothing is claimed of one
+/// that may sleep: it is the system's own behaviour, which no file of
+/// atomos's says, and whether it can is the hardware's.
+fn sleep(system: &System) -> Vec<Expectation> {
+    if system.sleep_or_default() != Sleep::Never {
+        return Vec::new();
+    }
+    let origin = origin_of(system.sleep.as_ref(), "system.sleep");
+    let property = |name: &str| {
+        argv(&[
+            "busctl",
+            "get-property",
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+            name,
+        ])
+    };
+    vec![
+        Expectation {
+            breaker: Breaker::OfItsKind,
+            id: "system:sleep/lid-file".to_owned(),
+            level: Level::One,
+            origin: origin.clone(),
+            check: Check::FileContains {
+                path: SLEEP_LOGIND.to_owned(),
+                needle: "HandleLidSwitch=ignore\n".to_owned(),
+            },
+        },
+        Expectation {
+            breaker: Breaker::OfItsKind,
+            id: "system:sleep/never-file".to_owned(),
+            level: Level::One,
+            origin: origin.clone(),
+            check: Check::FileContains {
+                path: SLEEP_CONFIGURATION.to_owned(),
+                needle: "AllowSuspend=no\n".to_owned(),
+            },
+        },
+        // What logind holds, which is what it does when the lid shuts: read
+        // from it, not from the file. Its configuration moved aside and
+        // logind told to read it again, and back.
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "mv {SLEEP_LOGIND} /run/atomos-broken-logind && systemctl reload systemd-logind"
+                ),
+                mends: format!(
+                    "mv /run/atomos-broken-logind {SLEEP_LOGIND} && systemctl reload systemd-logind"
+                ),
+            },
+            id: "system:sleep/lid".to_owned(),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::CommandOutputContains {
+                argv: property("HandleLidSwitch"),
+                needle: "s \"ignore\"".to_owned(),
+            },
+        },
+        // Asked whether it can suspend, logind answers "no" where the sleep
+        // configuration forbids it -- to root here, which may otherwise, so
+        // the "no" is the configuration's and not a missing permission (what
+        // systemd 257 answers, measured; "na" is hardware that cannot). The
+        // same question decides for a key, a desktop and `systemctl
+        // suspend`. logind reads the configuration at every question, so
+        // moving it aside is enough to break it.
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!("mv {SLEEP_CONFIGURATION} /run/atomos-broken-sleep"),
+                mends: format!("mv /run/atomos-broken-sleep {SLEEP_CONFIGURATION}"),
+            },
+            id: "system:sleep/refused".to_owned(),
+            level: Level::Three,
+            origin,
+            check: Check::CommandOutputContains {
+                argv: argv(&[
+                    "busctl",
+                    "call",
+                    "org.freedesktop.login1",
+                    "/org/freedesktop/login1",
+                    "org.freedesktop.login1.Manager",
+                    "CanSuspend",
+                ]),
+                needle: "s \"no\"".to_owned(),
+            },
+        },
+    ]
 }
 
 fn origin_of<T>(field: Option<&Spanned<T>>, name: &str) -> Origin {

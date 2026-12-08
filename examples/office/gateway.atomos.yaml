@@ -12,6 +12,8 @@ description: Gateway and app host for the Berlin office
 system:
   keyboard: de
   locale: de_DE.UTF-8
+  # A router routes day and night: no lid, key or idle time puts it to sleep.
+  sleep: never
 
 packages:
   - vim

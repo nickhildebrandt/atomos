@@ -258,8 +258,9 @@ fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
     Some(match (kind, ran.printed.contains(needle)) {
         ("command-contains", true) | ("command-excludes", false) => Answer::Ok,
         ("command-contains", _) => Answer::Failed(format!(
-            "nothing in the output of {} matched {needle:?}",
-            argv.join(" ")
+            "nothing in the output of {} matched {needle:?}: {}",
+            argv.join(" "),
+            heard(&ran.said)
         )),
         _ => Answer::Failed(format!(
             "the output of {} contains {needle:?}",
@@ -1163,6 +1164,15 @@ fn holds_a_private_key(path: &Path) -> std::io::Result<bool> {
 }
 
 /// A value short enough to put in a line of a report.
+/// What a command said, as a failure quotes it: the answer it did give is
+/// what tells a wrong needle from a wrong machine.
+fn heard(said: &str) -> String {
+    match said.trim() {
+        "" => "it printed nothing".to_owned(),
+        said => shorten(said),
+    }
+}
+
 fn shorten(value: &str) -> String {
     const LIMIT: usize = 60;
     if value.chars().count() <= LIMIT {
@@ -1460,10 +1470,26 @@ mod tests {
                 &["system", "sh", "-c", "echo 'id: system-x: no such user' >&2"]
             )),
             Answer::Failed(
-                "nothing in the output of sh -c echo 'id: system-x: no such user' >&2 matched \"system\""
+                "nothing in the output of sh -c echo 'id: system-x: no such user' >&2 matched \"system\": id: system-x: no such user"
                     .to_owned()
             ),
             "even where the command itself ends well"
+        );
+    }
+
+    #[test]
+    fn a_failure_quotes_the_answer_it_did_get() {
+        assert_eq!(
+            about(&claim("command-contains", &["na", "echo", "s \"yes\""])),
+            Answer::Failed(
+                "nothing in the output of echo s \"yes\" matched \"na\": s \"yes\"".to_owned()
+            ),
+        );
+        assert_eq!(
+            about(&claim("command-contains", &["na", "true"])),
+            Answer::Failed(
+                "nothing in the output of true matched \"na\": it printed nothing".to_owned()
+            ),
         );
     }
 
