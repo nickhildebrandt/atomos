@@ -811,7 +811,25 @@ fn a_32_bit_optional_header_has_its_directories_sixteen_bytes_earlier() {
     let mut image = signable(1);
     put16(&mut image, OPTIONAL, 0x10B);
     put32(&mut image, OPTIONAL + 92, 16);
-    assert!(unsigned(image.clone()).is_ok());
+    let covered = |image: &[u8]| {
+        unsigned(image.to_vec())
+            .expect("signable")
+            .covered()
+            .flatten()
+            .copied()
+            .collect::<Vec<u8>>()
+    };
+    let whole = covered(&image);
+    assert_eq!(whole.len(), image.len() - 12);
+    // Where a PE32+ image has its certificate entry, a PE32 image has an
+    // ordinary header byte, covered like any other ...
+    let mut other = image.clone();
+    other[OPTIONAL + 112 + 32] ^= 0xff;
+    assert_ne!(covered(&other), whole, "PE32+'s entry is covered here");
+    // ... and its own entry is sixteen bytes earlier.
+    let mut entry = image.clone();
+    put32(&mut entry, OPTIONAL + 96 + 32, 1);
+    assert!(matches!(unsigned(entry), Err(Refused::Signed)));
     put32(&mut image, OPTIONAL + 92, 4);
     match unsigned(image) {
         Err(Refused::NotAnImage(why)) => assert!(why.contains("no data-directory entry"), "{why}"),
