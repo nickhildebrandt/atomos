@@ -719,8 +719,8 @@ pub enum Check {
     MachineIdKept,
 
     /// Nothing the machine sent on its wires is plaintext but what is so by
-    /// protocol -- DHCP, DNS, NTP, the sites' redirect -- and what an
-    /// operator's own port opened as it is speaks (round 14's security scan).
+    /// protocol -- DHCP, DNS, NTP -- and what an operator's own port opened as
+    /// it is speaks (round 14's security scan).
     ///
     /// Asked by the run that captured every frame of the machine's cards, of
     /// the capture, once every round is over: neither daemon sees the wires.

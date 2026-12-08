@@ -444,7 +444,8 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
             continue;
         }
         // A WireGuard access's key is made, not typed; and so is the internal
-        // CA's root, which a site is served from.
+        // CA's root, which the clock's NTS keys and the PostgreSQL server's
+        // certificate are issued from.
         let remedy = match reference.entry.strip_prefix("wireguard_") {
             Some(network) if reference.field == "wireguard.network" => {
                 format!("make it with `atomos vault wireguard {display} {network}`")
@@ -461,7 +462,7 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
                 if reference.field == "networks.role" {
                     "the clock this machine serves is served over NTS (Q-263)"
                 } else {
-                    "a site is served"
+                    "the database this machine serves its clients is served by TLS (Q-264)"
                 }
             ),
             _ => format!(

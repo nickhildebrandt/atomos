@@ -2300,11 +2300,9 @@ const VAULTED_CLAIMS: &[&str] = &[
     "hardening:running/atomos-dyndns.service",
     // And the clock served over NTS (Q-263): chrony given the certificate
     // the keyring issues from the internal CA's servers' intermediate at
-    // every boot, and the office's clients shown a chain to the vault's
-    // root, which holds up to an auditor.
+    // every boot. What the office's clients are shown is the prober's to
+    // ask, from the network, in the vaulted machine's atomos-test.
     "time:nts_given",
-    "time:nts/office",
-    "time:nts_audited/office",
 ];
 
 /// The machine that backs its pool up (V6).
@@ -3926,15 +3924,12 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         "the-world-is-found",
         "a-shop-at-its-address",
         "no-rebinding",
-        "the-web-answers",
-        "the-web-has-no-page-yet",
         "the-time-is-told",
         "the-dmz-is-not-told-the-time",
         "private-clients-get-addresses",
         "the-dmz-hands-out-none",
         "the-internet-reaches-nothing",
         "no-remote-desktop",
-        "the-web-is-in-the-clear",
         "ssh-holds-up",
     ] {
         assert!(

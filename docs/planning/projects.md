@@ -235,11 +235,11 @@ the machine's id.
 
 Built so far: a class's address is DHCP's, and a fixed one is refused; a class
 provides no network; it is not among the machines a provider answers by name;
-and a class's file is refused a site with a certificate of the internal CA --
-issuing one needs the CA's key, which is on the one machine that issues -- and
-a `dyndns` block, one name kept by whichever device asked last. A site with
-`certificate: public`, and an app on a port of its own, every device may
-serve.
+and a class's file is refused a database served its clients by a certificate
+of the internal CA -- issuing one needs the CA's key, which is on the one
+machine that issues -- and a `dyndns` block, one name kept by whichever device
+asked last. (Until F12 the first was said of a site; the sites went with
+Caddy.)
 A class's host name is each device's: the class's name and the first eight
 digits of its machine ID, filled by `atomos-init` at every boot from what the
 build writes -- `kiosk-????????` -- so that a class of virtual machines,

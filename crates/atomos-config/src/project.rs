@@ -946,9 +946,10 @@ pub struct FromTheProject {
 /// a single machine or a class, rules 1 and 4): every device of a class is
 /// the same image, so what it holds, every device holds.
 ///
-/// - A site with a certificate of the internal CA: issuing one needs the
-///   CA's key in the machine's vault, and the CA's key is on the one machine
-///   that issues, not on any number of them.
+/// - A database served its clients by a certificate of the internal CA:
+///   issuing one needs the CA's key in the machine's vault, and the CA's key
+///   is on the one machine that issues, not on any number of them. A class
+///   serves no network, so no clock over NTS either.
 /// - The instance's domain kept pointing at the machine: one name, kept by
 ///   whichever device asked last.
 /// - A port that is a card's hardware address: one device's card, which no
@@ -978,6 +979,25 @@ fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), ConfigEr
             format!("{:?}", port.value),
             "a hardware address is one device's card: every other device of the class has \
              another",
+        ));
+    }
+    if crate::schema::postgres::served_names(config).is_some()
+        && let Some(client) = config
+            .postgres
+            .as_ref()
+            .and_then(|postgres| postgres.value.clients.first())
+    {
+        return Err(refused(
+            path,
+            at(&client.name),
+            "postgres.clients.name",
+            (
+                "a database of the internal CA on a class",
+                "a single machine that serves it",
+            ),
+            format!("{:?}", client.name.value),
+            "issuing its certificate needs the CA's key in the machine's vault, and the CA's key \
+             is on the one machine that issues -- not on every device of a class",
         ));
     }
     if let Some(dyndns) = &config.dyndns {

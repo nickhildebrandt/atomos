@@ -1296,6 +1296,39 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
 }
 
 #[test]
+fn a_database_served_by_tls_asks_for_the_internal_ca_s_root_and_says_why() {
+    // A machine that joins the office and serves it a database: no clock of
+    // its own to serve, so its clients are why the root is wanted (Q-264).
+    let at = workspace("database-root");
+    std::fs::remove_file(at.join("gw.atomos.yaml")).expect("no single file here");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+         Europe/Berlin\nnetworks:\n  - name: office\n    range: 192.168.40.0/24\nmachines:\n  \
+         - name: db\n    instances: one\n",
+    )
+    .expect("a project");
+    std::fs::write(
+        at.join("db.atomos.yaml"),
+        "networks:\n  - name: office\n    role: consumer\n    address: 192.168.40.5\n\
+         vault:\n  unlock: passphrase\npostgres:\n  databases:\n    - name: notes\n  \
+         clients:\n    - name: reporting\n      reachable_from: [office]\n      databases:\n        \
+         - name: notes\n          access: read\nacknowledge:\n  - warning: databases-in-memory\n    \
+         because: a test whose notes need not last\n",
+    )
+    .expect("a machine");
+    let (ok, said) = run(&at, &["vault", "init"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    let (ok, said) = run(&at, &["validate"], &[]);
+    assert!(
+        !ok && said.contains("\"ca_root\"")
+            && said.contains("the database this machine serves its clients is served by TLS")
+            && said.contains("atomos vault ca"),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     // The access is the network's, declared in the project; its end is the
     // network's provider, whose server key `atomos vault wireguard` makes

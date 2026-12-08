@@ -197,9 +197,9 @@ const ROUTED_WITHIN: f64 = 2.0;
 /// The machine's conversations are those one end of which is its own
 /// address -- what it says it has, to ARP, or in a PPPoE session -- and not
 /// those it only forwards between two others. What it answers on its own
-/// ports is held to what each is: SSH on 22, TLS on 443, a redirect on 80;
-/// the resolver, DHCP and the clock are exempt by protocol, and an
-/// operator's own port opened as it is speaks the operator's protocol. What
+/// ports is held to what each is: SSH on 22, TLS on 80 and 443; the
+/// resolver, DHCP and the clock are exempt by protocol, and an operator's own
+/// port opened as it is speaks the operator's protocol. What
 /// it opens itself is TLS or SSH, or DNS, DHCP and NTP; a `WireGuard`
 /// datagram is that. What it masquerades -- a client's, through it, from the
 /// client's port -- is the client's.

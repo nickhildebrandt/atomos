@@ -10,7 +10,7 @@ crates/atomos-cli/src/main.rs	77
 crates/atomos-cli/src/material.rs	12
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
-crates/atomos-cli/src/reading.rs	14
+crates/atomos-cli/src/reading.rs	13
 crates/atomos-cli/src/testing/disturbing.rs	228
 crates/atomos-cli/src/testing/mod.rs	1754
 crates/atomos-cli/src/testing/plan.rs	16
