@@ -8,10 +8,17 @@ dependencies both count: a crate whose tests use a changed crate is tested
 again. Testing that much and no less is what lets a bisect stop at the commit
 that broke something.
 
-A change outside crates/ belongs to every crate when a test may read it: the
-workspace's manifest and lock file, the toolchain, an example, a fixture, the
-documentation the tests check. It belongs to none when it is prose that no
-test reads, or the pipeline itself, which its own stages check.
+A change outside a crate belongs to the crates that read it (M0.27): each
+crate's sources are read for the paths they name outside the crate -- a
+document, an example, another crate's fixtures -- by their string literals,
+resolved as the compiler resolves `include_str!` and `include_bytes!`, from
+the file, and as a test resolves every other path, from the crate. A path a
+crate's tests read is that crate's alone; one its library or its build
+script reads is every crate's that depends on it too. A crate that names the
+repository's root rather than what it reads is refused, as nothing could be
+told of it. What changes every build -- the workspace's manifest and lock
+file, the toolchain -- belongs to every crate; prose no test reads, and the
+pipeline itself, which its own stages check, to none.
 
 Read on standard input: the changed paths, one per line, relative to the
 repository root. Written on standard output: the crates' names, one per line,
@@ -23,6 +30,8 @@ in FIXED, and answers with a line starting FAIL instead where one is wrong.
 """
 
 import json
+import os
+import re
 import subprocess
 import sys
 
@@ -35,6 +44,81 @@ PROSE = (
     "docs/QUESTIONS.md",
     "ci/",
 )
+
+
+# What every crate is built with: a change to one is a change to all.
+EVERY = (
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    ".cargo/",
+)
+
+# A string literal of Rust's, and the macro it is the argument of, where it
+# is one: `include_str!` and `include_bytes!` resolve a path from the file.
+LITERAL = re.compile(r'(include_(?:str|bytes)!\(\s*)?"((?:[^"\\]|\\.)*)"')
+
+
+def named(literal, source, crate):
+    """The repository path a literal names outside its crate, from the file
+    `source` it is in and the crate's directory `crate`, both from the root;
+    `.` for the root itself; None where it names none -- no `..` in it, a
+    place outside the repository, or nothing named after the `..` -- the
+    target of a link, a template's start -- but the root."""
+    included, text = literal
+    # From the crate's directory, written before it: `concat!` and
+    # `format!` with CARGO_MANIFEST_DIR.
+    text = re.sub(r"^(\{[^}]*\})?/(?=\.\./)", "", text)
+    if not text.startswith("../"):
+        return None
+    # A template names the directory its placeholder is in.
+    if "{" in text:
+        text = text[: text.index("{")]
+        text = text[: text.rfind("/") + 1]
+    base = os.path.dirname(source) if included else crate
+    path = os.path.normpath(os.path.join(base, text))
+    if path.startswith("..") or path == crate or path.startswith(crate + "/"):
+        return None
+    if not text.strip("./") and path != ".":
+        return None
+    return path
+
+
+def reads(root, crates):
+    """What each crate's sources name outside it: for each crate's name, the
+    paths, each with whether its dependents read it too -- named outside its
+    tests -- and the places that name the repository's root."""
+    listed = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "crates"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split()
+    by_directory = {directory: name for name, (directory, _) in crates.items()}
+    found = {name: set() for name in crates}
+    rooted = []
+    for source in sorted(set(listed)):
+        parts = source.split("/")
+        if not source.endswith(".rs") or len(parts) < 3 or parts[1] not in by_directory:
+            continue
+        crate = "/".join(parts[:2])
+        shared = parts[2] != "tests"
+        try:
+            with open(os.path.join(root, source), encoding="utf-8") as file:
+                lines = file.read().split("\n")
+        except FileNotFoundError:
+            continue
+        for number, line in enumerate(lines, 1):
+            if line.lstrip().startswith("//"):
+                continue
+            for match in LITERAL.finditer(line):
+                path = named(match.groups(), source, crate)
+                if path == ".":
+                    rooted.append(f"{source}:{number}")
+                elif path is not None:
+                    found[by_directory[parts[1]]].add((path, shared))
+    return found, rooted
 
 
 def members(root):
@@ -61,22 +145,29 @@ def members(root):
     return found
 
 
-def affected(paths, crates):
-    """The crates a change to these paths touches, and every crate that
-    depends on one of them; None for all of them."""
+def affected(paths, crates, read):
+    """The crates a change to these paths touches -- the crate a path is in,
+    and each crate that reads it -- and every crate that depends on one
+    whose library or build reads it; None for all of them."""
     by_directory = {directory: name for name, (directory, _) in crates.items()}
-    touched = set()
+    touched, alone = set(), set()
     for path in paths:
         if path.startswith(PROSE):
             continue
+        if path.startswith(EVERY):
+            return None
         parts = path.split("/")
         if len(parts) >= 3 and parts[0] == "crates":
             name = by_directory.get(parts[1])
             if name is None:
                 return None
             touched.add(name)
-            continue
-        return None
+        elif parts[0] == "crates":
+            return None
+        for name, named_paths in read.items():
+            for named_path, shared in named_paths:
+                if path == named_path or path.startswith(named_path + "/"):
+                    (touched if shared else alone).add(name)
     users = {name: set() for name in crates}
     for name, (_, uses) in crates.items():
         for used in uses:
@@ -87,7 +178,7 @@ def affected(paths, crates):
             if user not in touched:
                 touched.add(user)
                 pending.append(user)
-    return touched
+    return touched | alone
 
 
 # A workspace of four, as `members` sees one: c uses b in its tests alone (a
@@ -99,6 +190,15 @@ SHAPE = {
     "crate-d": ("d", set()),
 }
 
+# What SHAPE's crates read outside themselves: a's tests a document, b's
+# library the examples, and d's tests a's fixtures.
+READ = {
+    "crate-a": {("docs/boot/testd.md", False)},
+    "crate-b": {("examples", True)},
+    "crate-c": set(),
+    "crate-d": {("crates/a/tests/fixtures", False)},
+}
+
 # What a change to these paths must test in SHAPE: None is every crate.
 FIXED = [
     (["crates/a/src/lib.rs"], {"crate-a", "crate-b", "crate-c"}),
@@ -107,19 +207,48 @@ FIXED = [
     (["docs/planning/roadmap.md", "docs/QUESTIONS.md", "ci/run-all.sh"], set()),
     (["docs/decisions/0001-x.md", "crates/d/src/lib.rs"], {"crate-d"}),
     (["Cargo.lock"], None),
-    (["examples/office/gateway.atomos.yaml"], None),
-    (["fuzz/fuzz_targets/x.rs"], None),
-    (["docs/boot/testd.md"], None),
+    (["rust-toolchain.toml"], None),
+    (["examples/office/gateway.atomos.yaml"], {"crate-b", "crate-c"}),
+    (["examples"], {"crate-b", "crate-c"}),
+    (["examplesmore/x.yaml"], set()),
+    (["docs/boot/testd.md"], {"crate-a"}),
+    (["docs/boot/other.md", "fuzz/fuzz_targets/x.rs"], set()),
+    (["crates/a/tests/fixtures/one.yaml"], {"crate-a", "crate-b", "crate-c", "crate-d"}),
     (["crates/gone/src/lib.rs"], None),
     (["crates/Cargo.toml"], None),
     ([], set()),
 ]
 
+# What a literal names, in a file of crates/a: the literal as LITERAL reads
+# it -- the macro, where it is one, and the text -- the file, and the path.
+NAMED = [
+    (("include_str!(", "../../../../docs/boot/testd.md"), "crates/a/src/x/y.rs", "docs/boot/testd.md"),
+    (("", "../../docs/boot/testd.md"), "crates/a/src/x/y.rs", "docs/boot/testd.md"),
+    (("", "/../../docs/warnings/README.md"), "crates/a/tests/w.rs", "docs/warnings/README.md"),
+    (("", "../../examples"), "crates/a/tests/e.rs", "examples"),
+    (("", "../../docs/modules/{name}.md"), "crates/a/tests/m.rs", "docs/modules"),
+    (("", "{}/../../fuzz/corpus/read_deb/seed-{form}.deb"), "crates/a/src/d.rs",
+     "fuzz/corpus/read_deb"),
+    (("", "../b/src"), "crates/a/build.rs", "crates/b/src"),
+    (("", "../.."), "crates/a/tests/c.rs", "."),
+    (("", "../{mount}"), "crates/a/src/b.rs", None),
+    (("", "../"), "crates/a/tests/c.rs", None),
+    (("", "../run/systemd"), "crates/a/tests/c.rs", "crates/run/systemd"),
+    (("", "../../../etc"), "crates/a/tests/c.rs", None),
+    (("include_str!(", "../data/zone.tab"), "crates/a/src/c.rs", None),
+    (("", "docs/boot/testd.md"), "crates/a/tests/c.rs", None),
+]
+
 
 def checked():
-    """Whether the answers to FIXED are still the right ones: what is not."""
-    return [f"FAIL\taffected.py answers {got} for {paths} where {want}"
-            for paths, want in FIXED for got in [affected(paths, SHAPE)] if got != want]
+    """Whether the answers to FIXED and NAMED are still the right ones: what
+    is not."""
+    wrong = [f"FAIL\taffected.py answers {got} for {paths} where {want}"
+             for paths, want in FIXED for got in [affected(paths, SHAPE, READ)] if got != want]
+    wrong += [f"FAIL\taffected.py names {got} for {literal} in {source} where {want}"
+              for literal, source, want in NAMED
+              for got in [named(literal, source, "crates/a")] if got != want]
+    return wrong
 
 
 def main():
@@ -129,7 +258,13 @@ def main():
         print("\n".join(said))
         return
     paths = [line.strip() for line in sys.stdin if line.strip()]
-    found = affected(paths, members(root))
+    crates = members(root)
+    read, rooted = reads(root, crates)
+    if rooted:
+        print("\n".join(f"FAIL\t{place} names the repository's root: name the paths it reads "
+                        "beneath it, so a change to one tests it (M0.27)" for place in rooted))
+        return
+    found = affected(paths, crates, read)
     if found is None:
         print("*")
         return

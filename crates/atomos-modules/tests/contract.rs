@@ -405,15 +405,16 @@ const ROWS: &[Row] = &[
 /// Every test's source, where a row's tests are looked for: the modules',
 /// the settings', the acceptance tests'.
 fn sources() -> String {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    // Each by its path, which ci/affected.py reads (M0.27).
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = String::new();
     for directory in [
-        "crates/atomos-modules/tests",
-        "crates/atomos-modules/tests/base",
-        "crates/atomos-settings/tests",
-        "crates/atomos-cli/tests",
+        "tests",
+        "tests/base",
+        "../atomos-settings/tests",
+        "../atomos-cli/tests",
     ] {
-        for entry in std::fs::read_dir(root.join(directory))
+        for entry in std::fs::read_dir(here.join(directory))
             .expect("a directory of tests")
             .flatten()
         {
@@ -696,10 +697,10 @@ fn every_configuration() -> Vec<(String, atomos_config::Config)> {
         })
         .collect();
     assert_ne!(found.len(), 0, "no pairwise variant");
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     for parent in [
-        root.join("examples"),
-        root.join("crates/atomos-cli/tests/fixtures"),
+        here.join("../../examples"),
+        here.join("../atomos-cli/tests/fixtures"),
     ] {
         let mut entries: Vec<_> = std::fs::read_dir(&parent)
             .expect("a directory of configurations")

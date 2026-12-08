@@ -7,15 +7,19 @@ use std::path::{Path, PathBuf};
 /// Every configuration there is to read: each example, each the acceptance
 /// tests boot, the prober's, and each block a module's page shows.
 pub(crate) fn configurations() -> Vec<(String, atomos_config::Config)> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut found = projects(&root.join("examples"));
-    found.extend(projects(&root.join("crates/atomos-cli/tests/fixtures")));
+    // Each by its path, which ci/affected.py reads to test this crate
+    // again when one of them changes (M0.27).
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut found = projects(&here.join("../../examples"));
+    found.extend(projects(
+        &here.join("../../crates/atomos-cli/tests/fixtures"),
+    ));
     for (directory, extension) in [
-        ("crates/atomos-cli/tests/fixtures", "yaml"),
-        ("crates/atomos-cli/src/testing", "yaml"),
-        ("docs/modules", "md"),
+        ("../../crates/atomos-cli/tests/fixtures", "yaml"),
+        ("../../crates/atomos-cli/src/testing", "yaml"),
+        ("../../docs/modules", "md"),
     ] {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(root.join(directory))
+        let mut files: Vec<PathBuf> = std::fs::read_dir(here.join(directory))
             .expect("a directory of configurations")
             .flatten()
             .map(|entry| entry.path())

@@ -58,10 +58,11 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::ConfigError> {
 
 #[test]
 fn every_configuration_the_repository_keeps_passes_the_check() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    // Each by its path, which ci/affected.py reads (M0.27).
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = Vec::new();
-    configurations(&root.join("examples"), &mut found);
-    for crate_directory in std::fs::read_dir(root.join("crates"))
+    configurations(&here.join("../../examples"), &mut found);
+    for crate_directory in std::fs::read_dir(here.join("../../crates"))
         .expect("the crates are there")
         .flatten()
     {
@@ -83,11 +84,14 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
         .iter()
         .filter_map(|path| {
             let source = std::fs::read_to_string(path).expect("readable");
+            // From the repository's root, as a reader names it.
             let shown = path
-                .strip_prefix(&root)
+                .strip_prefix(here)
                 .unwrap_or(path)
                 .display()
-                .to_string();
+                .to_string()
+                .trim_start_matches("../")
+                .to_owned();
             if path.ends_with(atomos_config::project::FILE) {
                 return project(path, &shown).err().map(|error| error.to_string());
             }
