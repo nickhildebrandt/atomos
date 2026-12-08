@@ -782,7 +782,11 @@ fn every_machine_of_a_project_trusts_its_root_where_a_clock_is_of_the_internal_c
     desk.trust.as_mut().expect("trusted").root = Some(root.to_owned());
     assert_eq!(
         claimed(desk),
-        ["trust:root_installed", "trust:root_trusted"]
+        [
+            "trust:root_installed",
+            "trust:root_trusted",
+            "trust:root_lasts"
+        ]
     );
     assert!(
         atomos_config::caveats::derive(desk)

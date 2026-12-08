@@ -245,6 +245,7 @@ dependencies = [
 name = "atomos-keyring"
 version = "0.1.0"
 dependencies = [
+ "atomos-config",
  "atomos-image",
  "atomos-vault",
  "dbus",

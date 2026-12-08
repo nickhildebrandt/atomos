@@ -624,9 +624,11 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   and forget it**: everything sustains itself where it can, and that is tested.
   **Built**: the root, its certificate and its key in the vault as `ca_root`;
   the keyring issues the servers' intermediate from it at every start, for the
-  units a table gives it to; `--renew`; and Caddy, the first unit given it,
-  serves every site with it ([the plan](reverse-proxy.md)). The claim sixty
-  days before the root ends, `sites:root_lasts`; and the keyring's watch,
+  units a table gives it to; `--renew`; chrony's NTS keys and PostgreSQL are
+  the units given it since F12 took Caddy, the first, away
+  ([the plan](reverse-proxy.md)). The claim sixty days before the root ends,
+  `trust:root_lasts` on every machine that trusts it (`sites:root_lasts`
+  until F12); and the keyring's watch,
   which says the root's end every day from then, and issues the intermediate
   again before it ends on a machine up for a year, restarting the units given
   it ([the keyring](../boot/atomos-keyring.md#the-expiry-watch)).

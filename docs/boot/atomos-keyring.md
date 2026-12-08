@@ -55,7 +55,9 @@ Where it issues, the keyring watches what it issued for as long as it runs
   changed, and the new root given to every device that trusts the old one.
   From sixty days before it ends, the keyring says so every day as critical,
   which its unit puts on the console as well as in the journal — the date it
-  ends, how many days are left, and what to do.
+  ends, how many days are left, and what to do. The claim `trust:root_lasts`
+  fails from the same day on every machine that trusts the root
+  ([trust](../modules/trust.md)), one number held to by the keyring's tests.
 - **The intermediate** lasts a year from the start it was issued at. On a
   machine up for longer, thirty days before it ends the keyring issues
   another, gives it from then on, and asks systemd over the system bus

@@ -19,14 +19,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     else {
         return Vec::new();
     };
-    // From the project's entry of the first machine that serves a site of
-    // the internal CA: a line of the project file.
+    // From the project's entry of the first machine that serves its clock
+    // over NTS by the internal CA: a line of the project file.
     let origin = || {
         let mut origin = Origin::declared("machines.name", trust.entered.line);
         origin.in_project = true;
         origin
     };
     let aside = "/run/atomos-instance.crt";
+    let ending = "/run/atomos-ending.crt";
     vec![
         Expectation {
             id: "trust:root_installed".to_owned(),
@@ -62,6 +63,36 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     "mv {aside} {} && /usr/sbin/update-ca-certificates --fresh",
                     Trust::FILE
                 ),
+            },
+        },
+        // That the root lasts longer than the issuing machine's keyring
+        // begins to say it ends (Q-162): what fails from that day on every
+        // machine that trusts it, while there is time to renew it and give
+        // the new one to every device. Broken by laying a root that ends in
+        // thirty days over it.
+        Expectation {
+            id: "trust:root_lasts".to_owned(),
+            level: Level::Three,
+            origin: origin(),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "/usr/bin/openssl".to_owned(),
+                    "x509".to_owned(),
+                    "-noout".to_owned(),
+                    "-checkend".to_owned(),
+                    (Trust::WARNED_DAYS * 24 * 60 * 60).to_string(),
+                    "-in".to_owned(),
+                    Trust::FILE.to_owned(),
+                ],
+            },
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "/usr/bin/openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 \
+                     -nodes -keyout /dev/null -subj /CN=ending -days 30 -out {ending} \
+                     2>/dev/null && mount --bind {ending} {}",
+                    Trust::FILE
+                ),
+                mends: format!("umount {} && rm -f {ending}", Trust::FILE),
             },
         },
     ]

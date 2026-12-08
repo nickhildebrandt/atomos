@@ -32,6 +32,8 @@ use crate::periods::Periods;
 
 /// How many days before the root ends the watch begins to say so: two months,
 /// time to make another and give it to every device before the old one ends.
+/// The claim `trust:root_lasts` fails from the same day, which
+/// `tests/watch.rs` holds it to.
 pub const WARNED: i64 = 60;
 
 /// How many days before the intermediate ends the watch issues another.

@@ -73,6 +73,11 @@ impl Trust {
     /// The bundle every client reads the authorities from, which
     /// `update-ca-certificates` makes.
     pub const BUNDLE: &'static str = "/etc/ssl/certs/ca-certificates.crt";
+
+    /// How many days before the root ends `trust:root_lasts` fails: the day
+    /// the issuing machine's keyring begins to say it ends (Q-162), which
+    /// `atomos-keyring`'s tests hold to this.
+    pub const WARNED_DAYS: i64 = 60;
 }
 
 impl Neighbour {

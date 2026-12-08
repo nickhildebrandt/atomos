@@ -239,6 +239,14 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
 }
 
 #[test]
+fn the_watch_says_the_root_ends_when_the_claim_begins_to_fail() {
+    assert_eq!(
+        atomos_keyring::watch::WARNED,
+        atomos_config::project::Trust::WARNED_DAYS
+    );
+}
+
+#[test]
 fn a_machine_given_nothing_of_the_ca_s_is_not_watched() {
     let made = SystemTime::now();
     let (vault, _) = vault(made);

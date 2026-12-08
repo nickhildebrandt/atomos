@@ -5031,6 +5031,7 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         "time:nts/lan",
         "trust:root_installed",
         "trust:root_trusted",
+        "trust:root_lasts",
         "networks:named/lan",
         "tests:router-serves-nts",
         "tests:router-clock-is-trusted",

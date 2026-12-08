@@ -25,6 +25,9 @@ thiserror = "2.0.21"
 zeroize = "1.9.0"
 
 [dev-dependencies]
+# How long before the root ends the claim `trust:root_lasts` fails, which the
+# watch says too: one number, held to by tests/watch.rs.
+atomos-config = { version = "0.1.0", path = "../atomos-config" }
 # What the program is linked against, read by the reader the build checks
 # it with (tests/linked.rs, decision 0039).
 atomos-image = { version = "0.1.0", path = "../atomos-image" }

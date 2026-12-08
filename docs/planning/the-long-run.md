@@ -19,7 +19,7 @@ the period it does it by:
 | --- | --- | --- | --- |
 | The servers' intermediate, issued at every start, renewed thirty days before it ends | `atomos-keyring` watch | a year; checked every day | an hour; checked every minute, renewed five minutes before |
 | A server certificate (`issue`), for as long as its intermediate | `atomos-keyring` | as the intermediate | as the intermediate |
-| The root's warning, sixty days before it ends | `atomos-keyring` watch | ten years | never reached: claimed apart (`sites:root_lasts`) |
+| The root's warning, sixty days before it ends | `atomos-keyring` watch | ten years | never reached: claimed apart (`trust:root_lasts`) |
 | The journal's retention | `journal` | `journal.keep` days | hours |
 | A lease the machine hands out | `dnsmasq` | twelve hours | two minutes |
 | A lease the machine takes | NetworkManager, its provider's | the provider's | as it is: the prober's is a minute |
