@@ -115,6 +115,8 @@ mod tests {
             ("1:1.37.0-6+b9", "1:1.37.0-6+deb13u1", Less),
             ("2.41-12", "2.41-12+deb13u1", Less),
             ("12345678901234567890", "12345678901234567891", Less),
+            // The first digit that differs decides, not the last.
+            ("1.20", "1.19", Greater),
         ] {
             assert_eq!(compare(one, other), expected, "{one} against {other}");
             assert_eq!(

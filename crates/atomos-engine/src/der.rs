@@ -148,6 +148,7 @@ mod tests {
         assert_eq!(explicit(0, &null()), [0xa0, 0x02, 0x05, 0x00]);
         assert_eq!(implicit(0, &bmp("<")), [0x80, 0x02, 0x00, b'<']);
         assert_eq!(implicit(0, &set_of(&[&null()])), [0xa0, 0x02, 0x05, 0x00]);
+        assert!(implicit(0, &[]).is_empty(), "nothing has no tag to replace");
     }
 
     #[test]

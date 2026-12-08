@@ -308,6 +308,12 @@ mod tests {
         assert_eq!(width("e\u{301}t\u{e9}"), 3, "a combining mark takes none");
         assert_eq!(width("\u{65e5}\u{672c}"), 4, "two wide characters");
         assert_eq!(width("\u{1f4e6} box"), 6, "an emoji takes two");
+        assert_eq!(
+            width("\u{1b}7done"),
+            4,
+            "a two-character escape draws nothing"
+        );
+        assert_eq!(width("end\u{1b}"), 3, "nor does an escape the text ends in");
     }
 
     #[test]

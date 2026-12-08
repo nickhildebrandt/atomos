@@ -43,7 +43,6 @@ crates/atomos-engine/src/bootstrap.rs	32
 crates/atomos-engine/src/build.rs	550
 crates/atomos-engine/src/builds.rs	22
 crates/atomos-engine/src/deliver.rs	18
-crates/atomos-engine/src/der.rs	1
 crates/atomos-engine/src/images.rs	62
 crates/atomos-engine/src/manifest.rs	5
 crates/atomos-engine/src/material.rs	20
@@ -59,7 +58,6 @@ crates/atomos-engine/src/sandbox/mod.rs	275
 crates/atomos-engine/src/sandbox/owners.rs	717	varies: whether the ids a process inherited are looked up at the ancestor that switched depends on which of them makes a system call first
 crates/atomos-engine/src/secure_boot.rs	116
 crates/atomos-engine/src/upstream.rs	5
-crates/atomos-engine/src/version.rs	1
 crates/atomos-engine/src/watchdog.rs	26	varies: what a stage past its limit is ended by depends on when its programs are looked at
 crates/atomos-engine/src/world.rs	11
 crates/atomos-engine/src/zip.rs	3
@@ -120,7 +118,6 @@ crates/atomos-oci/src/client/conversation.rs	5
 crates/atomos-output/src/board.rs	7
 crates/atomos-output/src/lib.rs	14
 crates/atomos-output/src/log.rs	4	varies: tracing asks a callsite its interest once per process, from whichever test thread logs there first
-crates/atomos-output/src/look.rs	1
 crates/atomos-output/src/route.rs	12
 crates/atomos-output/src/summary.rs	2
 crates/atomos-pppoe/src/lib.rs	3
