@@ -167,6 +167,46 @@ mod tests {
             said.to_string(),
             format!("the build made no file for {name}")
         );
+        servers_read_from_the_keys_or_beside_the_configuration(&directory, &devices, server);
         let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// The server's public half, as `atomos vault wireguard` writes it: in
+    /// the keys directory, or beside the configuration -- and where it is in
+    /// neither, the command that makes it.
+    fn servers_read_from_the_keys_or_beside_the_configuration(
+        directory: &std::path::Path,
+        devices: &[super::Handed],
+        server: &str,
+    ) {
+        use crate::material::servers_of_peers;
+
+        let keys = directory.join("keys");
+        let configuration = directory.join("gw.atomos.yaml");
+        std::fs::create_dir_all(&keys).expect("a keys directory");
+        let said = format!(
+            "{:#}",
+            servers_of_peers(&keys, &configuration, devices).expect_err("in neither")
+        );
+        assert!(
+            said.contains("wireguard-office.pub")
+                && said.contains("`atomos vault wireguard")
+                && said.contains(" office` makes the key"),
+            "{said}"
+        );
+        let beside = crate::material::beside(&configuration);
+        std::fs::create_dir_all(&beside).expect("beside");
+        std::fs::write(beside.join("wireguard-office.pub"), format!("{server}\n"))
+            .expect("written");
+        assert_eq!(
+            servers_of_peers(&keys, &configuration, devices).expect("beside"),
+            BTreeMap::from([("office".to_owned(), server.to_owned())])
+        );
+        // The keys directory first.
+        std::fs::write(keys.join("wireguard-office.pub"), "another\n").expect("written");
+        assert_eq!(
+            servers_of_peers(&keys, &configuration, devices).expect("in the keys"),
+            BTreeMap::from([("office".to_owned(), "another".to_owned())])
+        );
     }
 }

@@ -397,7 +397,7 @@ fn write(path: &Path, contents: &[u8], mode: u32) -> Result<bool> {
 mod tests {
     //! The directory, and the one thing that must never happen to it.
 
-    use super::{beside, given, keep, ready};
+    use super::{beside, given, keep, ready, secure_boot};
     use atomos_engine::material::{Material, Want};
 
     /// A directory of its own per test, gone again afterwards.
@@ -650,5 +650,94 @@ mod tests {
             Vec::<std::path::PathBuf>::new()
         );
         assert!(!directory.0.exists());
+    }
+
+    fn private_dir(directory: &Directory) {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::create_dir_all(&directory.0).expect("made");
+        std::fs::set_permissions(&directory.0, std::fs::Permissions::from_mode(0o700))
+            .expect("the builder's alone");
+    }
+
+    #[test]
+    fn the_secure_boot_key_is_both_halves_or_none_and_the_builder_s_alone() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = Directory::new("secure-boot");
+        private_dir(&directory);
+        let (key, certificate) = (
+            directory.0.join("secure-boot-db.key"),
+            directory.0.join("secure-boot-db.crt"),
+        );
+        assert_eq!(secure_boot(&directory.0).expect("neither"), None);
+        // A certificate without its key signs nothing.
+        std::fs::write(&certificate, "the certificate").expect("written");
+        let said = format!("{:#}", secure_boot(&directory.0).expect_err("half"));
+        assert!(
+            said.starts_with(&format!(
+                "{} is there and {} is not",
+                certificate.display(),
+                key.display()
+            )),
+            "{said}"
+        );
+        std::fs::write(&key, "the key").expect("written");
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        let (held, said_with) = secure_boot(&directory.0).expect("both").expect("there");
+        assert_eq!(
+            (held.as_str(), said_with.as_str()),
+            ("the key", "the certificate")
+        );
+        // Readable by others: not trusted.
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("a mode");
+        let said = format!("{:#}", secure_boot(&directory.0).expect_err("readable"));
+        assert!(
+            said.starts_with(&format!(
+                "{} can be read by others (mode 644)",
+                key.display()
+            )),
+            "{said}"
+        );
+        // The key without its certificate.
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        std::fs::remove_file(&certificate).expect("removed");
+        let said = format!(
+            "{:#}",
+            secure_boot(&directory.0).expect_err("no certificate")
+        );
+        assert!(
+            said.starts_with(&format!(
+                "reading {}, the certificate of the db key beside it",
+                certificate.display()
+            )),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_key_that_is_no_file_or_cannot_be_opened_is_refused_saying_which() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = Directory::new("unopened");
+        private_dir(&directory);
+        let key = directory.0.join("ssh-nick");
+        std::fs::create_dir(&key).expect("a directory where the key goes");
+        let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("no file"));
+        assert!(
+            said.starts_with(&format!("{} is not a file", key.display())),
+            "{said}"
+        );
+        std::fs::remove_dir(&key).expect("removed");
+        std::fs::write(&key, "a key").expect("written");
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o000)).expect("a mode");
+        let said = format!(
+            "{:#}",
+            given(&directory.0, &wanted()).expect_err("unopened")
+        );
+        std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
+        assert!(
+            said.starts_with(&format!("reading the key at {}", key.display())),
+            "{said}"
+        );
     }
 }

@@ -89,3 +89,29 @@ fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
     assert!(ok, "{said}");
     let _ = std::fs::remove_dir_all(at.parent().expect("the test's own"));
 }
+
+#[test]
+fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_refused() {
+    let at = project("kept");
+    // The keys directory made by hand, and a .gitignore that says both.
+    std::fs::create_dir(at.join("atomos.project.keys")).expect("made");
+    std::fs::set_permissions(
+        at.join("atomos.project.keys"),
+        std::fs::Permissions::from_mode(0o700),
+    )
+    .expect("the operator's alone");
+    let gitignore = "/atomos.project.keys/\n/.atomos/\n";
+    std::fs::write(at.join(".gitignore"), gitignore).expect("written");
+    let (ok, said) = run(&at, &["init"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    assert!(said.contains("said both already"), "{said}");
+    assert_eq!(
+        std::fs::read_to_string(at.join(".gitignore")).expect("there"),
+        gitignore,
+        "nothing said twice"
+    );
+    // Named, and not there.
+    let (ok, said) = run(&at, &["init", "missing"], &[PHRASE, PHRASE]);
+    assert!(!ok && said.contains("reading missing"), "{said}");
+    let _ = std::fs::remove_dir_all(at.parent().expect("the test's own"));
+}
