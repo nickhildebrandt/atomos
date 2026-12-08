@@ -37,7 +37,9 @@ HandleLidSwitch=ignore
 HandleLidSwitchExternalPower=ignore
 HandleLidSwitchDocked=ignore
 HandleSuspendKey=ignore
+HandleSuspendKeyLongPress=ignore
 HandleHibernateKey=ignore
+HandleHibernateKeyLongPress=ignore
 IdleAction=ignore
 ";
 

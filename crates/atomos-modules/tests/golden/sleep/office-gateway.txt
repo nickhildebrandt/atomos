@@ -6,7 +6,9 @@ HandleLidSwitch=ignore
 HandleLidSwitchExternalPower=ignore
 HandleLidSwitchDocked=ignore
 HandleSuspendKey=ignore
+HandleSuspendKeyLongPress=ignore
 HandleHibernateKey=ignore
+HandleHibernateKeyLongPress=ignore
 IdleAction=ignore
 == /etc/systemd/sleep.conf.d/atomos.conf  file, 0644, 0:0
 # Written by atomos: system.sleep: no kind of sleep, whoever asks.
