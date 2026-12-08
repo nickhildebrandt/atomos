@@ -183,42 +183,205 @@ const PROFILE: &str = "LLVM_PROFILE_FILE";
 /// That process stands in the sandbox's own `/dev` as it ends, so that its
 /// record is not the image's ([`runner`]) -- and so it was nobody's: the
 /// owners' answering thread runs there and nowhere else, and went unmeasured.
-/// The directory the record goes in is bound into that `/dev` instead, and the
-/// process told to write there. A binary atomos ships is never built so.
+/// So a file system of its own, nothing of the host's in it, is mounted in
+/// that `/dev` for the record, and the process told to write there; once it
+/// has ended, this process copies the records out to where the build keeps
+/// its own. Nothing of the host is writable from inside: a program in the
+/// sandbox can at most make up numbers. A binary atomos ships is never built
+/// so.
 #[cfg(coverage)]
 mod coverage {
     use std::path::Path;
 
-    /// Where in the sandbox's own `/dev` the record's directory is bound.
+    /// Where in the sandbox's own `/dev` the records are written.
     const PLACE: &str = ".coverage";
 
-    /// The directory the build writes its record in, bound into `dev`.
-    pub(super) fn bound_into(dev: &Path) -> Result<(), super::Error> {
-        let Some(path) = std::env::var_os(super::PROFILE) else {
-            return Ok(());
-        };
-        let Some(directory) = Path::new(&path)
-            .parent()
-            .filter(|directory| !directory.as_os_str().is_empty())
-        else {
-            return Ok(());
-        };
+    /// The most a record is copied out at: the instrumented build's largest
+    /// is tens of mebibytes.
+    const LARGEST: u64 = 256 << 20;
+
+    /// A file system of its own for the records, in `dev`: a program can
+    /// neither run nor make devices there, and it holds nothing but them.
+    /// Made whether or not a record is asked for: the build is one for
+    /// measuring, and an empty place costs nothing.
+    pub(super) fn mounted_in(dev: &Path) -> Result<(), super::Error> {
         let place = dev.join(PLACE);
         std::fs::create_dir(&place).map_err(|source| super::Error::Io {
             path: place.display().to_string(),
             source,
         })?;
-        rustix::mount::mount_bind(directory, &place).map_err(|error| super::Error::Unavailable {
-            why: format!("the coverage record's directory could not be bound into /dev: {error}"),
+        rustix::mount::mount(
+            "tmpfs",
+            &place,
+            "tmpfs",
+            rustix::mount::MountFlags::NOSUID
+                | rustix::mount::MountFlags::NODEV
+                | rustix::mount::MountFlags::NOEXEC,
+            c"mode=0700,size=512m,nr_inodes=64",
+        )
+        .map_err(|error| super::Error::Unavailable {
+            why: format!("the coverage records' place could not be made in /dev: {error}"),
         })
     }
 
     /// The record's name, as the programs' process standing in `/dev` reaches
-    /// its directory.
+    /// the place for it.
     pub(super) fn as_the_runner_writes_it() -> Option<std::ffi::OsString> {
         let path = std::env::var_os(super::PROFILE)?;
         let name = Path::new(&path).file_name()?;
         Some(Path::new("/dev").join(PLACE).join(name).into_os_string())
+    }
+
+    /// The records the programs' process wrote in `dev`, copied out to where
+    /// the build keeps its own ([`copied`]).
+    pub(super) fn copied_out(dev: &Path) {
+        if let Some(directory) = std::env::var_os(super::PROFILE)
+            .and_then(|path| Path::new(&path).parent().map(Path::to_path_buf))
+        {
+            copied(&dev.join(PLACE), &directory);
+        }
+    }
+
+    /// The records in `place` copied into `directory`, each under a name of
+    /// its own: regular files of the record's ending only, opened without
+    /// following a link -- the programs could have put one there, or a pipe.
+    /// Never an error: a record that is not copied is a line that counts as
+    /// not run.
+    fn copied(place: &Path, directory: &Path) {
+        use rustix::fs::{Mode, OFlags};
+        use std::io::Read as _;
+
+        let Ok(place) = rustix::fs::open(
+            place,
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        ) else {
+            return;
+        };
+        let Ok(entries) = rustix::fs::Dir::read_from(&place) else {
+            return;
+        };
+        for (index, entry) in entries.flatten().enumerate() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !name.ends_with(".profraw") {
+                continue;
+            }
+            let Ok(file) = rustix::fs::openat(
+                &place,
+                entry.file_name(),
+                OFlags::RDONLY
+                    | OFlags::NOFOLLOW
+                    | OFlags::NOCTTY
+                    | OFlags::NONBLOCK
+                    | OFlags::CLOEXEC,
+                Mode::empty(),
+            ) else {
+                continue;
+            };
+            let file = std::fs::File::from(file);
+            if !file
+                .metadata()
+                .is_ok_and(|found| found.is_file() && found.len() <= LARGEST)
+            {
+                continue;
+            }
+            // A name no other run's record has: this process's id is the
+            // same in every run, being its namespace's, and so is the
+            // record's own name. The clock, and the next one where two runs
+            // met on it.
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_nanos());
+            let Some(mut out) = (0..64).find_map(|again| {
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(directory.join(format!("atomos-sandbox-{now}-{index}-{again}.profraw")))
+                    .ok()
+            }) else {
+                continue;
+            };
+            let _ = std::io::copy(&mut file.take(LARGEST), &mut out);
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::path::Path;
+
+        /// A directory of the test's own, made afresh.
+        fn fresh(name: &str) -> std::path::PathBuf {
+            let root = std::env::temp_dir().join(format!("atomos-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).unwrap();
+            root
+        }
+
+        fn names(directory: &Path) -> Vec<String> {
+            let mut names: Vec<String> = std::fs::read_dir(directory)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        }
+
+        #[test]
+        fn only_regular_records_of_a_bounded_size_are_copied_out() {
+            let root = fresh("records-copied");
+            let (place, into) = (root.join("place"), root.join("into"));
+            std::fs::create_dir(&place).unwrap();
+            std::fs::create_dir(&into).unwrap();
+            std::fs::write(place.join("ran.profraw"), b"counts").unwrap();
+            std::fs::write(place.join("notes.txt"), b"not a record").unwrap();
+            std::fs::write(root.join("outside"), b"the host's").unwrap();
+            std::os::unix::fs::symlink(root.join("outside"), place.join("link.profraw")).unwrap();
+            std::fs::create_dir(place.join("directory.profraw")).unwrap();
+            std::fs::File::create(place.join("large.profraw"))
+                .unwrap()
+                .set_len(super::LARGEST + 1)
+                .unwrap();
+
+            super::copied(&place, &into);
+
+            let copied = names(&into);
+            assert_eq!(copied.len(), 1, "{copied:?}");
+            assert!(copied[0].starts_with("atomos-sandbox-"), "{copied:?}");
+            assert!(copied[0].ends_with(".profraw"), "{copied:?}");
+            assert_eq!(std::fs::read(into.join(&copied[0])).unwrap(), b"counts");
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+
+        #[test]
+        fn records_with_nowhere_to_go_or_no_place_are_left() {
+            let root = fresh("records-left");
+            let place = root.join("place");
+            std::fs::create_dir(&place).unwrap();
+            std::fs::write(place.join("ran.profraw"), b"counts").unwrap();
+
+            // A directory that is not there takes nothing, and says nothing.
+            super::copied(&place, &root.join("missing"));
+            assert!(!root.join("missing").exists());
+            // Neither does a place that is not there.
+            super::copied(&root.join("no-place"), &root);
+            assert_eq!(names(&root), ["place"]);
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+
+        #[test]
+        fn the_place_is_refused_where_dev_is_missing_or_mounting_is_not_allowed() {
+            let root = fresh("records-mounted");
+            assert!(matches!(
+                super::mounted_in(&root.join("missing")),
+                Err(crate::sandbox::Error::Io { path, .. }) if path.ends_with("missing/.coverage")
+            ));
+            // The tests run unprivileged, outside a namespace of their own.
+            assert!(matches!(
+                super::mounted_in(&root),
+                Err(crate::sandbox::Error::Unavailable { why }) if why.contains("coverage records")
+            ));
+            std::fs::remove_dir_all(&root).unwrap();
+        }
     }
 }
 
@@ -1222,6 +1385,8 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
         wait_for_the_package_cache(queue).map_err(at)?;
     }
     let ran = run_the_programs(work, arguments);
+    #[cfg(coverage)]
+    coverage::copied_out(&merged.join("dev"));
 
     // Whether the programs succeeded or not: what apt downloaded belongs to its
     // own `_apt` account, which on the host is an id the person building cannot
@@ -1839,6 +2004,8 @@ fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Erro
 
     let dev = place(root, "dev")?;
     a_dev_of_its_own(&dev)?;
+    #[cfg(coverage)]
+    coverage::mounted_in(&dev)?;
 
     let (cached, made) = bind_the_package_cache(work, root)?;
     Ok((root.to_path_buf(), Mounted { cached, made }))
@@ -1998,8 +2165,6 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
             unavailable(format!("/dev/{device} could not be bound into the tree")),
         )?;
     }
-    #[cfg(coverage)]
-    coverage::bound_into(dev)?;
     // The consoles the machine the image is for will have, by name and not as
     // devices: Debian's console-setup writes a script for every
     // `/dev/tty[1-6]` it finds while it is installed, and finding the build

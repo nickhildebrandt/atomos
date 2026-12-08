@@ -1106,6 +1106,7 @@ fn devices_of_its_own(work: &Path) {
          ls /dev > /devices
          test -f /dev/tty1 && ! test -c /dev/tty1
          grep ' /sys ' /proc/self/mounts > /sys-mount
+         grep ' /dev' /proc/self/mountinfo > /dev-mounts
          if dd if=/dev/zero of=/dev/shm/big bs=1048576 count=65 2>/dev/null
          then echo unbounded > /shm; else echo bounded > /shm; fi
          rm -f /dev/shm/big
@@ -1136,6 +1137,24 @@ fn devices_of_its_own(work: &Path) {
             "tty", "tty1", "tty2", "tty3", "tty4", "tty5", "tty6", "urandom", "zero"
         ]
     );
+    // Every mount at or below /dev is a file system of the sandbox's own or
+    // one of the machine's devices, bound alone: nothing of the host's files
+    // is writable from in there -- not even where an instrumented build's
+    // record goes.
+    for mount in text("/dev-mounts").lines() {
+        let point = mount.split_whitespace().nth(4).unwrap_or_default();
+        if point != "/dev" && !point.starts_with("/dev/") {
+            continue;
+        }
+        let kind = mount
+            .split_once(" - ")
+            .and_then(|(_, after)| after.split_whitespace().next())
+            .unwrap_or_default();
+        assert!(
+            matches!(kind, "tmpfs" | "devtmpfs" | "devpts"),
+            "{point} is a {kind}: {mount}"
+        );
+    }
     let sys = text("/sys-mount");
     assert!(
         sys.split_whitespace()
