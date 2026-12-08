@@ -290,3 +290,22 @@ impl<W: Write> Write for Counted<'_, W> {
         self.out.flush()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+
+    #[test]
+    fn what_is_written_is_counted_and_flushed_through() {
+        let mut out = std::io::BufWriter::new(Vec::new());
+        let mut counted = super::Counted {
+            out: &mut out,
+            written: 0,
+        };
+        counted.write_all(b"grain").unwrap();
+        assert_eq!(counted.written, 5);
+        assert!(counted.out.get_ref().is_empty(), "still buffered");
+        counted.flush().unwrap();
+        assert_eq!(out.get_ref(), b"grain");
+    }
+}

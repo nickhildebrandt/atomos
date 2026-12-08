@@ -392,3 +392,29 @@ fn qemu_img_reads_every_format_as_the_disk_that_was_written() {
         "{map}"
     );
 }
+
+#[test]
+fn a_disk_whose_extents_end_early_is_zeroes_to_its_end_through_any_sink() {
+    use atomos_image::sparse::Stretch;
+    let front = [7u8; 512];
+    let only = [Extent {
+        at: 0,
+        bytes: &front,
+    }];
+    let disk = Disk {
+        sectors: 4,
+        extents: &only,
+    };
+    assert_eq!(
+        disk.stretches(),
+        [Stretch::Bytes(&front), Stretch::Zeroes(3 * 512)]
+    );
+    // A sink behind a box, as the outputs hand one over, is set to the
+    // disk's length as the file itself would be.
+    let mut boxed = Box::new(Cursor::new(Vec::new()));
+    assert_eq!(raw::write(&disk, &mut boxed).unwrap(), 4 * 512);
+    let written = boxed.into_inner();
+    assert_eq!(written.len(), 4 * 512);
+    assert_eq!(written[..512], front);
+    assert!(written[512..].iter().all(|&byte| byte == 0));
+}

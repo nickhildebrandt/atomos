@@ -789,4 +789,32 @@ fn an_image_whose_headers_do_not_describe_it_is_no_image_to_sign() {
     // A section with nothing in the file is no range of it.
     let empty = altered(SECTION_TABLE + 16, 0);
     assert!(unsigned(empty).is_ok());
+    // Cut short before the COFF header's count of sections.
+    let mut early = image.clone();
+    early.truncate(OPTIONAL - 18);
+    match unsigned(early) {
+        Err(Refused::NotAnImage(why)) => {
+            assert!(
+                why.contains(&format!("cut short at byte {}", OPTIONAL - 18)),
+                "{why}"
+            );
+        }
+        other => panic!("cut before the COFF header: {other:?}"),
+    }
+}
+
+#[test]
+fn a_32_bit_optional_header_has_its_directories_sixteen_bytes_earlier() {
+    use atomos_image::authenticode::{Error as Refused, unsigned};
+    // The same stub, its optional header marked PE32: the count of data
+    // directories is read at 92 and they start at 96, not at 108 and 112.
+    let mut image = signable(1);
+    put16(&mut image, OPTIONAL, 0x10B);
+    put32(&mut image, OPTIONAL + 92, 16);
+    assert!(unsigned(image.clone()).is_ok());
+    put32(&mut image, OPTIONAL + 92, 4);
+    match unsigned(image) {
+        Err(Refused::NotAnImage(why)) => assert!(why.contains("no data-directory entry"), "{why}"),
+        other => panic!("{other:?}"),
+    }
 }
