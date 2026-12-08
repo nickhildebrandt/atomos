@@ -4006,7 +4006,14 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
 
 /// A virtual machine with nothing else to it, built and tested by one
 /// command.
-const TESTED_CONFIGURATION: &str = "name: tested\ntarget: vm\noutputs: [qcow2, uki]\n";
+/// A virtual machine that mounts two subvolumes of one file system found by
+/// its label, and another found by its UUID: disks a machine of its own
+/// would be given, which `atomos test` stands in for (M3.24) -- one for each
+/// file system.
+const TESTED_CONFIGURATION: &str = "name: tested\ntarget: vm\noutputs: [qcow2, uki]\n\
+     mounts:\n  - path: /srv/work\n    label: atomos-work\n    subvolume: work\n  \
+     - path: /srv/home\n    label: atomos-work\n    subvolume: home\n  \
+     - path: /srv/spare\n    uuid: 6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5c\n";
 
 #[test]
 fn a_build_with_test_places_what_ships_and_then_tests_it() {
@@ -4055,6 +4062,7 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
         said.contains("     \u{2713} hardening:ptrace [hardening:-] "),
         "{said}"
     );
+    its_mounts_held(&said);
     let total = said
         .lines()
         .find_map(|line| {
@@ -4118,6 +4126,24 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     assert_eq!(kept, 1, "the image made for the test, in the cache");
 
     tested_elsewhere_it_places_nothing(&at, &configuration);
+}
+
+/// Every claim about the file systems [`TESTED_CONFIGURATION`] mounts held,
+/// on the disks the test stood in for them (M3.24).
+fn its_mounts_held(said: &str) {
+    for claim in [
+        "mounts:mounted/srv/work",
+        "mounts:filesystem/srv/work",
+        "mounts:subvolume/srv/work",
+        "mounts:filesystem/srv/home",
+        "mounts:subvolume/srv/home",
+        "mounts:filesystem/srv/spare",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} ")),
+            "{claim}:\n{said}"
+        );
+    }
 }
 
 /// `atomos test` of `configuration`, copied to a directory of its own: the

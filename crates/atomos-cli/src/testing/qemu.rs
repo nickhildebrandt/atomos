@@ -214,6 +214,9 @@ pub(crate) struct Machine<'a> {
     /// QEMU's virtio console the daemon is asked on (docs/boot/testd.md,
     /// "Asked on its line").
     pub(crate) asked: Option<u8>,
+    /// The blank disks the test stands in for the file systems it mounts by
+    /// label or UUID (M3.24): raw files of the run's own, which it writes.
+    pub(crate) stood_in: Vec<PathBuf>,
 }
 
 /// The port's name, which the daemon looks for.
@@ -388,6 +391,42 @@ impl Machine<'_> {
                 ),
             ]);
         }
+        arguments.extend(self.devices());
+        for (name, file) in &self.handed {
+            arguments.extend([
+                "-fw_cfg".to_owned(),
+                format!("name=opt/org.atomos/{name},file={}", quoted(file)),
+            ]);
+        }
+        if let Some(Opened::Credential(file)) = self.vault {
+            arguments.extend([
+                "-smbios".to_owned(),
+                format!("type=11,path={}", quoted(file)),
+            ]);
+        }
+        for file in &self.credentials {
+            arguments.extend([
+                "-smbios".to_owned(),
+                format!("type=11,path={}", quoted(file)),
+            ]);
+        }
+        if let Some(slot) = self.asked {
+            arguments.extend([
+                "-chardev".to_owned(),
+                format!("socket,id=asked,path={},server=on,wait=off", quoted(asked)),
+                "-device".to_owned(),
+                format!("virtio-serial-pci,addr={slot:#04x}"),
+                "-device".to_owned(),
+                format!("virtserialport,chardev=asked,name={ASKED_PORT}"),
+            ]);
+        }
+        arguments
+    }
+
+    /// Its cards and the disks the test stands in for its mounts, as QEMU
+    /// is given them.
+    fn devices(&self) -> Vec<String> {
+        let mut arguments = Vec::new();
         // The cards bound to a slot first: QEMU puts a card without one in the
         // first slot free when it reaches it, which must not be one a later
         // card is bound to.
@@ -418,32 +457,13 @@ impl Machine<'_> {
                 ]);
             }
         }
-        for (name, file) in &self.handed {
+        // After the cards, so that none takes a slot a card is bound to.
+        for (index, disk) in self.stood_in.iter().enumerate() {
             arguments.extend([
-                "-fw_cfg".to_owned(),
-                format!("name=opt/org.atomos/{name},file={}", quoted(file)),
-            ]);
-        }
-        if let Some(Opened::Credential(file)) = self.vault {
-            arguments.extend([
-                "-smbios".to_owned(),
-                format!("type=11,path={}", quoted(file)),
-            ]);
-        }
-        for file in &self.credentials {
-            arguments.extend([
-                "-smbios".to_owned(),
-                format!("type=11,path={}", quoted(file)),
-            ]);
-        }
-        if let Some(slot) = self.asked {
-            arguments.extend([
-                "-chardev".to_owned(),
-                format!("socket,id=asked,path={},server=on,wait=off", quoted(asked)),
+                "-drive".to_owned(),
+                format!("if=none,id=standin{index},format=raw,file={}", quoted(disk)),
                 "-device".to_owned(),
-                format!("virtio-serial-pci,addr={slot:#04x}"),
-                "-device".to_owned(),
-                format!("virtserialport,chardev=asked,name={ASKED_PORT}"),
+                format!("virtio-blk-pci,drive=standin{index}"),
             ]);
         }
         arguments
@@ -699,6 +719,7 @@ mod tests {
             }),
             vault: None,
             credentials: Vec::new(),
+            stood_in: vec![PathBuf::from("/run/standin0.raw")],
             asked: Some(0x1e),
         };
         let arguments = machine
@@ -738,6 +759,15 @@ mod tests {
             .or_else(|| arguments.find("mac=52:54:00:00:30:01,speed=1000,duplex=full"))
             .expect("the other");
         assert!(bound < anywhere, "the card bound to a slot is put in first");
+        // The disk standing for a file system it mounts by its label, after
+        // every card, in no slot of its own, and written.
+        let standin = arguments
+            .find(
+                "-drive if=none,id=standin0,format=raw,file=/run/standin0.raw -device \
+                   virtio-blk-pci,drive=standin0 ",
+            )
+            .expect("the stand-in disk");
+        assert!(anywhere < standin, "{arguments}");
         assert!(
             arguments
                 .contains("stream,server=off,addr.type=unix,addr.path=/run/wire1.sock,id=card1")
@@ -780,6 +810,7 @@ mod tests {
             started_from: None,
             vault: Some(vault),
             credentials: Vec::new(),
+            stood_in: Vec::new(),
             asked: None,
         };
         let arguments = |vault| {

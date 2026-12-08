@@ -154,6 +154,13 @@ or label the kernel's probe reads off what is mounted there, the whole answer,
 so that `scratch` cannot pass on `myscratch` — `mounts:subvolume/<path>` where
 one is named, held the same way, and `mounts:confined/<path>`,
 `nodev` and `nosuid` among its options.
+`atomos test` stands in a blank Btrfs disk for each file system, with the
+label or UUID and the subvolumes its mounts find, so that a virtual machine
+answers them too ([the world's disks](../boot/testd.md#the-worlds-disks),
+M3.24); the acceptance test
+`a_build_with_test_places_what_ships_and_then_tests_it` holds them so. A
+mount by a FAT serial, and one of a subvolume below another, as the runner
+below has, is not stood in, and its claims are said not asked, and why.
 
 **What outlives a boot** is the pools' (Q-114), said at every build as the
 `persistence` decision: on the first pool, or nowhere. The machine ID is not

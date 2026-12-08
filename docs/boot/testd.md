@@ -225,6 +225,9 @@ for each page a test of the project asks the machine for over HTTPS, not
 turned round, `page`, the host, the port, the path and the query, the status
 and the text the body is to hold or nothing, which the prober serves so
 (M1.7, [the world's pages](#the-worlds-pages));
+for each file system it mounts by its label or its UUID, `mount`, `label`
+or `uuid`, the name, the subvolume it mounts or `-`, and the path, for which
+`atomos test` stands in a disk (M3.24, [the world's disks](#the-worlds-disks));
 for each public network it is on at a fixed address, `gateway`, the network
 and the provider's router that address leaves through (Q-275), which the
 prober stands at as the world;
@@ -829,6 +832,36 @@ is told the world's host key beside the one its configuration pins, in
 own; an image that ships has no such file. The machine's claims
 `backup:ran/<pool>` and `backup:restorable/<pool>` are then a backup and a
 restore played through against it.
+
+### The world's disks
+
+A file system the machine mounts by its label or its UUID
+([`mounts`](../modules/storage.md)) is on a disk somebody puts in; a virtual
+machine has none, and every claim about the mount would fail for want of it
+(M3.24). The world file has a line for each, `mount`, how it is found
+(`label` or `uuid`), the name, the subvolume it mounts or `-`, and the path
+it is mounted at, which its claims name:
+
+```
+mount	label	atomos-work	work	/srv/work
+```
+
+The prober has nothing to stand for there and reads past it. `atomos test`
+makes a disk for each file system the lines find -- mounts of one, two
+subvolumes of one volume, are one disk with both: a sparse file of 256 MiB
+in the run's directory holding the empty Btrfs the build makes a pool as
+(Q-118) -- Btrfs, as the schema names no other file system, and written by
+atomos itself, so no program of the host's is started (§3) -- with that
+label or UUID and every subvolume made, its other identifiers derived from
+what it is found by, the same at every run; and hands it to the image as a
+disk after its cards, which the machine writes and the run removes with the
+rest. Its claims `mounts:*` are then answered as on its own hardware.
+
+What a Btrfs written so cannot be is not stood in: a file system found by a
+UUID that is not a Btrfs's 16 bytes, such as a FAT serial, and a subvolume
+below another, `data/builds`, which the writer does not make. Neither
+machine asks that mount's claims, and the summary has each among those not
+asked, saying which of the two it is.
 
 ## Related
 

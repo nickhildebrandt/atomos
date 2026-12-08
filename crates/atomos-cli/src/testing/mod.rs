@@ -15,6 +15,7 @@ mod leaving;
 mod plan;
 mod qemu;
 mod report;
+mod stand_in;
 mod switch;
 mod traffic;
 
@@ -212,6 +213,9 @@ struct Carried {
     /// The hosts of the pages the project's tests ask it for, which the
     /// world serves with a certificate for each as well (M1.7).
     pages: Vec<String>,
+    /// The file systems it mounts by their label or their UUID, each of
+    /// which the test stands for with a blank disk of its own (M3.24).
+    mounts: Vec<atomos_config::expectations::wire::StandIn>,
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135).
     keeper: Option<atomos_config::expectations::wire::Keeper>,
@@ -837,17 +841,18 @@ fn chosen(asked: &Asked<'_>, carried: &Carried, display: &str) -> Result<(Chosen
     Ok((left_out(asked.left_out, carried, display)?, (unbroken, ids)))
 }
 
-/// The claims `left_out` leaves out of what `carried` claims (Q-187), each
-/// by its id with the `--leave-out` that left it out -- which the report
-/// says -- and their ids, a line each, as both machines are handed them,
-/// which do not ask them.
+/// The claims `left_out` leaves out of what `carried` claims (Q-187), and
+/// those about a mount no disk is stood in for (M3.24), each by its id with
+/// why -- which the report says -- and their ids, a line each, as both
+/// machines are handed them, which do not ask them.
 fn left_out(
     left_out: &[LeftOut],
     carried: &Carried,
     display: &str,
 ) -> Result<(BTreeMap<String, String>, String)> {
-    let left = leaving::left_claims(left_out, &carried.claims)
+    let mut left = leaving::left_claims(left_out, &carried.claims)
         .map_err(|why| anyhow!("{display}: {why}"))?;
+    left.extend(stand_in::unasked(&carried.mounts, &carried.claims));
     let ids = lines_of(left.keys());
     Ok((left, ids))
 }
@@ -1553,7 +1558,7 @@ impl Boot<'_> {
             })
             .transpose()?
             .unwrap_or_default();
-        let (image, prober) = machines(
+        let (mut image, prober) = machines(
             carried,
             at,
             (&disk, started_from.as_deref(), opened, credentials),
@@ -1577,6 +1582,8 @@ impl Boot<'_> {
             ),
         )
         .map_err(|why| anyhow!("{}: {why}", self.display))?;
+        image.stood_in = stand_in::made(at, &carried.mounts)
+            .with_context(|| format!("{}: the file systems it mounts", self.display))?;
         let dialed: Vec<(&str, &atomos_pppoe::Concentrator)> = carried
             .providers
             .iter()
@@ -1672,6 +1679,7 @@ impl Boot<'_> {
                     .map(|(disk, slot)| qemu::Start { disk, slot: *slot }),
                 vault,
                 credentials: Vec::new(),
+                stood_in: Vec::new(),
                 asked: None,
             };
             running.push(
@@ -2115,6 +2123,7 @@ fn machines<'a>(
         started_from,
         vault,
         credentials,
+        stood_in: Vec::new(),
         asked: asked
             .then(|| {
                 let disks = [Some(disk_slot), started_from.map(|start| start.slot)];
@@ -2153,6 +2162,7 @@ fn machines<'a>(
             // Always: the operator's tests are asked on it once the image
             // has answered (Q-186), and every claim it asks while the image
             // breaks it.
+            stood_in: Vec::new(),
             asked: Some(
                 plan::start_slot(&[], PROBER_DISK_SLOT)
                     .and_then(|start| plan::asked_slot(&[], &[PROBER_DISK_SLOT, start]))
@@ -2834,6 +2844,7 @@ fn carried(path: &Path) -> Result<Carried> {
         providers: stood_in.providers,
         clocks: stood_in.clocks,
         pages: stood_in.pages.into_iter().map(|page| page.host).collect(),
+        mounts: stood_in.mounts,
         keeper: stood_in.keeper,
         backup: stood_in.backup,
         tunnels: stood_in.tunnels,
@@ -3253,9 +3264,51 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        Borrowed, Report, a_configuration, devices, instance_root, logins, postgres_clients,
-        summary, taken, testable,
+        Borrowed, Report, a_configuration, devices, instance_root, lines_of, logins,
+        postgres_clients, prober_doubts_itself, qemu_format, summary, taken, testable, whole,
     };
+
+    #[test]
+    fn a_report_is_written_whole_or_not_at_all() {
+        let at = std::env::temp_dir().join(format!("atomos-whole-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(&at).expect("a scratch directory");
+        let report = at.join("report.xml");
+        whole(&report, "<testsuites/>").expect("written");
+        assert_eq!(
+            std::fs::read_to_string(&report).expect("the report"),
+            "<testsuites/>"
+        );
+        assert!(
+            !at.join("report.xml.partial").exists(),
+            "nothing half-written left"
+        );
+        assert!(whole(&at.join("absent/report.xml"), "<testsuites/>").is_err());
+        std::fs::remove_dir_all(&at).expect("the scratch directory removed");
+    }
+
+    #[test]
+    fn a_disk_is_handed_to_qemu_in_the_format_it_is_and_ids_a_line_each() {
+        use atomos_image::read::Format;
+        assert_eq!(
+            [
+                Format::Uki,
+                Format::Qcow2,
+                Format::Raw,
+                Format::Vhd,
+                Format::Vmdk
+            ]
+            .map(qemu_format),
+            ["qcow2", "qcow2", "raw", "vpc", "vmdk"]
+        );
+        let ids = ["mounts:mounted/srv".to_owned(), "ssh:runs".to_owned()];
+        assert_eq!(lines_of(ids.iter()), "mounts:mounted/srv\nssh:runs\n");
+        assert_eq!(lines_of(std::iter::empty()), "");
+        assert!(prober_doubts_itself(
+            "TESTD answered 3\nTESTD failed testd:prober/clock\n"
+        ));
+        assert!(!prober_doubts_itself("TESTD answered 3\nTESTD passed\n"));
+    }
 
     #[test]
     fn the_world_answers_what_its_neighbours_ask_of_it_once_and_certifies_their_servers() {

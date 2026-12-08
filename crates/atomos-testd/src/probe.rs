@@ -670,6 +670,9 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             // A name an operator's test asks for: the world's zone, signed
             // by the machine that runs the test, has it.
             [kind, _name, _address] if kind == "name" => {}
+            // A file system it mounts: the disk a test stands in for it is
+            // the machine's own, beside its system disk (M3.24).
+            [kind, _by, _name, _subvolume, _path] if kind == "mount" => {}
             // The domain's provider: what it holds to comes from the test,
             // with the secret, as `provider`.
             [kind, _, _, _, _, _, _] if kind == "dyndns" => {}
@@ -682,6 +685,7 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                      server, `page` and a page, `tunnel` and a network and its address, \
                      `provider` and its network, account and entry, `dyndns` and the domain's \
                      provider, `backup` and its target, `name` and a name a test asks for, \
+                     `mount` and a file system it mounts, \
                      `radio` and a WLAN, or `vault` and how it opens",
                     index + 1
                 ));
@@ -5100,6 +5104,7 @@ mod tests {
                 "resolver\t9.9.9.9\nresolver\t149.112.112.112\nprovider\tuplink\t\
                  office@isp.example\tisp\nclock\tptbtime1.ptb.de\nclock\t10.0.0.123\n\
                  page\tstatus.example.net\t443\t/health\t200\tall well\n\
+                 mount\tlabel\tatomos-work\t-\t/srv/work\n\
                  tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n\
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
@@ -5131,8 +5136,8 @@ mod tests {
                 gateways: vec![("uplink".to_owned(), Ipv4Addr::new(198, 51, 100, 1))],
             },
             "neither the vault, the domain's provider -- which comes with its secret, from \
-             the test -- nor a WLAN's access point, which the machine's daemon stands for, is \
-             the prober's to stand for"
+             the test -- a disk stood in for a mount, which is the machine's own, nor a WLAN's \
+             access point, which the machine's daemon stands for, is the prober's to stand for"
         );
         assert_eq!(super::world("").expect("nothing"), super::Beyond::default());
         assert!(super::world("resolver\tnine").is_err());

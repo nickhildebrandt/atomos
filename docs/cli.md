@@ -238,9 +238,9 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   bus        c4493651c75b  2 min  Install the system bus (dbus)
-│ 2.   firewall   1c0e1f1bda81  2 min  Configure firewall (nftables): deny everything
-│ 3.   health     d9d582cce8a1  2 min  Watch the hardware's health (smartmontools)
+│ 1.   bus        eb87e49527b5  2 min  Install the system bus (dbus)
+│ 2.   firewall   f5874b6ea014  2 min  Configure firewall (nftables): deny everything
+│ 3.   health     c0a13a2088e5  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -1131,7 +1131,9 @@ that is removed.
 
 **What it needs** is QEMU, Debian's OVMF firmware, and KVM — the ninth
 exception of [§15](../CONTRIBUTING.md) — and it says what is missing before it
-builds anything. What a virtual machine cannot be wired the way the image
+builds anything. For a file system the image mounts by its label or its
+UUID, the test stands in a disk of its own making ([the world's
+disks](boot/testd.md#the-worlds-disks)). What a virtual machine cannot be wired the way the image
 expects is refused before anything starts, naming the network: one bound to no
 socket, whose card the image would not know; one bound to a slot that is not on
 the first bus; one on a bond; two that both arrive untagged on one socket.

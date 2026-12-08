@@ -83,8 +83,8 @@ pub(crate) fn answers(
                 Some(asked @ (Said::Ok | Said::Failed(_))) => Some(asked),
                 _ => from_the_image.get(&id),
             };
-            if let Some(selector) = left.get(&id) {
-                let answer = Answer::Unasked(format!("left out: --leave-out {selector}"));
+            if let Some(why) = left.get(&id) {
+                let answer = Answer::Unasked(why.clone());
                 return Some(Claim { id, origin, answer });
             }
             if let Some(answer) = here.get(&id) {
@@ -465,7 +465,10 @@ mod tests {
     fn a_claim_left_out_is_not_asked_whatever_was_said_and_says_by_what() {
         // Q-187: neither machine asks it, and a line about it -- there is
         // none, but were there one -- does not make it held or failed.
-        let left = BTreeMap::from([("dns:reaches/9.9.9.9".to_owned(), "dns:reaches/".to_owned())]);
+        let left = BTreeMap::from([(
+            "dns:reaches/9.9.9.9".to_owned(),
+            "left out: --leave-out dns:reaches/".to_owned(),
+        )]);
         let claims = answers(
             CLAIMS,
             (IMAGE, PROBER),

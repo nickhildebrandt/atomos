@@ -223,6 +223,9 @@ pub struct World {
     /// serves as they are to be answered, so that what is asked is the way
     /// to them: the machine's resolver, its route out and its client's TLS.
     pub pages: Vec<Page>,
+    /// The file systems it mounts by label or UUID, which a test stands a
+    /// blank disk in for (M3.24).
+    pub mounts: Vec<StandIn>,
     /// The WLANs it joins, whose access points a test stands for on radios
     /// of its own.
     pub radios: Vec<Radio>,
@@ -291,6 +294,21 @@ pub struct BackedUp {
     pub key: String,
 }
 
+/// A file system a machine mounts, as a test stands a blank disk in for it:
+/// what it is found by, the subvolume mounted where it names one, and where
+/// it is mounted -- which its claims name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StandIn {
+    /// Found by its UUID rather than its label.
+    pub by_uuid: bool,
+    /// The UUID or the label.
+    pub name: String,
+    /// The subvolume mounted instead of its top, where one is.
+    pub subvolume: Option<String>,
+    /// The path it is mounted at.
+    pub path: String,
+}
+
 /// A page a test asks the machine for over HTTPS, as the prober stands for
 /// its server: where it is, and what it is answered with -- the status the
 /// test asks for and the text it holds, where the test names one.
@@ -339,20 +357,19 @@ pub fn world_read(text: &str) -> Result<World, String> {
             [kind, name, address] if kind == "name" => read
                 .names
                 .push((name.clone(), (address != "-").then(|| address.clone()))),
-            [kind, host, port, path, status, contains] if kind == "page" => {
-                let number = |field: &str, what: &str| {
-                    field
-                        .parse::<u16>()
-                        .map_err(|_| format!("line {}: {field:?} is no {what}", index + 1))
-                };
-                read.pages.push(Page {
-                    host: host.clone(),
-                    port: number(port, "port")?,
+            [kind, by, name, subvolume, path]
+                if kind == "mount" && matches!(by.as_str(), "label" | "uuid") =>
+            {
+                read.mounts.push(StandIn {
+                    by_uuid: by == "uuid",
+                    name: name.clone(),
+                    subvolume: (subvolume != "-").then(|| subvolume.clone()),
                     path: path.clone(),
-                    status: number(status, "status")?,
-                    contains: (!contains.is_empty()).then(|| contains.clone()),
                 });
             }
+            [kind, host, port, path, status, contains] if kind == "page" => read
+                .pages
+                .push(page_read(index + 1, host, (port, path), status, contains)?),
             // The prober's to stand where, as a device (Q-159, Q-251).
             [kind, network, address, port, aside] if kind == "tunnel" => {
                 read.tunnels.push(Tunnel {
@@ -419,13 +436,35 @@ pub fn world_read(text: &str) -> Result<World, String> {
             _ => {
                 return Err(format!(
                     "line {}: neither a resolver, a provider, a clock, a tunnel, the domain's \
-                     provider, a name, a page, a radio nor a vault",
+                     provider, a name, a page, a mount, a radio nor a vault",
                     index + 1
                 ));
             }
         }
     }
     Ok(read)
+}
+
+/// A `page` line of the world, the `line`th, read.
+fn page_read(
+    line: usize,
+    host: &str,
+    (port, path): (&str, &str),
+    status: &str,
+    contains: &str,
+) -> Result<Page, String> {
+    let number = |field: &str, what: &str| {
+        field
+            .parse::<u16>()
+            .map_err(|_| format!("line {line}: {field:?} is no {what}"))
+    };
+    Ok(Page {
+        host: host.to_owned(),
+        port: number(port, "port")?,
+        path: path.to_owned(),
+        status: number(status, "status")?,
+        contains: (!contains.is_empty()).then(|| contains.to_owned()),
+    })
 }
 
 /// What a configuration expects of the world beyond it: a line for each
@@ -447,7 +486,9 @@ pub fn world_read(text: &str) -> Result<World, String> {
 /// page a test of the project asks it for over HTTPS, `page`, the host, the
 /// port, the path, the status and the text the body holds or nothing, which
 /// the prober serves so (M1.7) -- not one turned round, which nothing is to
-/// answer so; for each WLAN it joins, `radio`, the network, the name it is broadcast under and
+/// answer so; for each file system it mounts, `mount`, `label` or `uuid` --
+/// what it is found by -- the name, the subvolume or `-`, and the path,
+/// which a test stands a blank disk in for (M3.24); for each WLAN it joins, `radio`, the network, the name it is broadcast under and
 /// the vault entry its passphrase is in -- never the passphrase -- which a
 /// test stands for the access point of; and, for a vault opened at boot, `vault` and how,
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
@@ -511,6 +552,21 @@ pub fn world(config: &Config) -> String {
                 .map_or("-", |address| address.value.as_str());
             line(&mut out, &["name", &name.value, address]);
         }
+    }
+    for (mount, found) in config
+        .mounts
+        .iter()
+        .filter_map(|mount| Some((mount, mount.found()?)))
+    {
+        let (by, name) = match found {
+            crate::schema::mounts::Found::Uuid(uuid) => ("uuid", uuid),
+            crate::schema::mounts::Found::Label(label) => ("label", label),
+        };
+        let subvolume = mount
+            .subvolume
+            .as_ref()
+            .map_or("-", |subvolume| subvolume.value.as_str());
+        line(&mut out, &["mount", by, name, subvolume, &mount.path.value]);
     }
     for test in config.asks.iter().filter(|test| !test.negated()) {
         let Some(crate::schema::tests::Kind::Http(url, contains)) = test.kind() else {
@@ -1260,6 +1316,46 @@ mod tests {
     }
 
     #[test]
+    fn a_mount_by_its_label_or_its_uuid_is_a_mount_line_of_the_world() {
+        // M3.24: a test stands a blank disk in for each, found as the mount
+        // finds it, with the subvolume it mounts.
+        let config = crate::parse(
+            "laptop.yaml",
+            "name: laptop\nmounts:\n  - path: /srv/work\n    label: atomos-work\n  - path: \
+             /srv/data\n    uuid: 0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d\n    subvolume: data\n",
+        )
+        .expect("parses");
+        let world = super::world(&config);
+        assert_eq!(
+            world,
+            "mount\tlabel\tatomos-work\t-\t/srv/work\n\
+             mount\tuuid\t0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d\tdata\t/srv/data\n"
+        );
+        assert_eq!(
+            super::world_read(&world).map(|read| read.mounts),
+            Ok(vec![
+                super::StandIn {
+                    by_uuid: false,
+                    name: "atomos-work".to_owned(),
+                    subvolume: None,
+                    path: "/srv/work".to_owned(),
+                },
+                super::StandIn {
+                    by_uuid: true,
+                    name: "0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d".to_owned(),
+                    subvolume: Some("data".to_owned()),
+                    path: "/srv/data".to_owned(),
+                },
+            ])
+        );
+        assert!(super::world_read("mount\tpath\t/srv\t-\t/srv").is_err());
+        assert!(
+            super::world_read("mount\tlabel\twork\t-").is_err(),
+            "no path"
+        );
+    }
+
+    #[test]
     fn a_page_the_project_asks_of_the_machine_is_a_page_line_of_the_world() {
         // M1.7: the world serves it as it is to be answered -- not one
         // turned round, nor one in the clear, which no machine asks, nor
@@ -1360,6 +1456,7 @@ mod tests {
                 tunnels: Vec::new(),
                 names: Vec::new(),
                 pages: Vec::new(),
+                mounts: Vec::new(),
                 radios: Vec::new(),
                 gateways: Vec::new(),
             })

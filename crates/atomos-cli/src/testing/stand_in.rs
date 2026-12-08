@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The disks `atomos test` stands in for the file systems an image mounts
+//! by their label or their UUID (M3.24): a machine on its own hardware finds
+//! them on a disk somebody put in, a virtual one has none, and every claim
+//! about such a mount would fail for want of it -- not of the image.
+//!
+//! Each is the empty Btrfs the build makes a pool as
+//! ([`atomos_image::btrfs`]) -- atomos's file system, as the schema names no
+//! other -- labelled or numbered as the mount finds it, with the subvolumes
+//! it mounts: no program of the host's is started for it (§3). A sparse file
+//! in the run's directory, which the machine writes and the run removes with
+//! the rest; its identifiers derived from what it is found by, so it is the
+//! same disk at every run. Mounts of one file system -- two subvolumes of one
+//! volume -- are one disk, with every subvolume they name.
+//!
+//! What a Btrfs written so cannot be is not stood in, and its mount's claims
+//! are not asked, each saying why: a file system found by a UUID that is not
+//! a Btrfs's 16 bytes, such as a FAT serial, and a subvolume below another,
+//! which the writer does not make.
+
+use std::collections::BTreeMap;
+use std::io::{Seek as _, SeekFrom, Write as _};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result, anyhow};
+use atomos_config::expectations::wire::StandIn;
+use atomos_image::btrfs::{self, Filesystem, Subvolume, Written};
+
+/// How large each disk is: room for the pool's least, and for what the
+/// image writes to it in a run. Sparse, so the host keeps only what is
+/// written.
+const SIZE: u64 = 256 << 20;
+
+/// One disk the test stands in: the file system it is found by, and every
+/// subvolume a mount of it names.
+#[derive(Debug, PartialEq, Eq)]
+struct Disk<'a> {
+    by_uuid: bool,
+    name: &'a str,
+    subvolumes: Vec<&'a str>,
+}
+
+/// Why no disk is stood in for `mount`, where none is.
+fn not_stood_in(mount: &StandIn) -> Option<String> {
+    if mount.by_uuid && uuid(&mount.name).is_none() {
+        return Some(format!(
+            "not stood in: {} is found by the UUID {}, which is no Btrfs's, and the test \
+             stands in a Btrfs alone",
+            mount.path, mount.name
+        ));
+    }
+    let subvolume = mount.subvolume.as_deref()?;
+    subvolume.contains('/').then(|| {
+        format!(
+            "not stood in: {} mounts {subvolume}, a subvolume below another, which the disk \
+             the test stands in does not have",
+            mount.path
+        )
+    })
+}
+
+/// The disks for `mounts`: one for each file system they find, in the order
+/// its first mount comes, with every subvolume they name, once.
+fn disks(mounts: &[StandIn]) -> Vec<Disk<'_>> {
+    let mut disks: Vec<Disk<'_>> = Vec::new();
+    for mount in mounts.iter().filter(|mount| not_stood_in(mount).is_none()) {
+        let found = |disk: &Disk<'_>| disk.by_uuid == mount.by_uuid && disk.name == mount.name;
+        if !disks.iter().any(found) {
+            disks.push(Disk {
+                by_uuid: mount.by_uuid,
+                name: &mount.name,
+                subvolumes: Vec::new(),
+            });
+        }
+        if let Some(disk) = disks.iter_mut().find(|disk| found(disk))
+            && let Some(subvolume) = mount.subvolume.as_deref()
+            && !disk.subvolumes.contains(&subvolume)
+        {
+            disk.subvolumes.push(subvolume);
+        }
+    }
+    disks
+}
+
+/// The claims of `claims` -- the claims file, a line each with its id first
+/// -- about a mount the test stands no disk in for, each by its id with why
+/// it is not asked.
+pub(crate) fn unasked(mounts: &[StandIn], claims: &str) -> BTreeMap<String, String> {
+    let why: Vec<(&str, String)> = mounts
+        .iter()
+        .filter_map(|mount| Some((mount.path.as_str(), not_stood_in(mount)?)))
+        .collect();
+    claims
+        .lines()
+        .filter_map(|line| line.split('\t').next())
+        .filter(|id| id.starts_with("mounts:"))
+        .filter_map(|id| {
+            let path = &id[id.find('/')?..];
+            let (_, why) = why.iter().find(|(at, _)| *at == path)?;
+            Some((id.to_owned(), why.clone()))
+        })
+        .collect()
+}
+
+/// A blank disk for each file system `mounts` find, in `run`.
+pub(crate) fn made(run: &Path, mounts: &[StandIn]) -> Result<Vec<PathBuf>> {
+    disks(mounts)
+        .iter()
+        .enumerate()
+        .map(|(index, disk)| {
+            let written = filesystem(disk).map_err(|why| {
+                anyhow!(
+                    "the disk for the {} {}: {why}",
+                    if disk.by_uuid { "UUID" } else { "label" },
+                    disk.name
+                )
+            })?;
+            let path = run.join(format!("standin{index}.raw"));
+            placed(&path, &written).with_context(|| format!("writing {}", path.display()))?;
+            Ok(path)
+        })
+        .collect()
+}
+
+/// The empty Btrfs of `disk`, labelled or numbered as it is found.
+fn filesystem(disk: &Disk<'_>) -> Result<Written, btrfs::Error> {
+    let fsid = match disk.by_uuid.then(|| uuid(disk.name)).flatten() {
+        Some(fsid) => fsid,
+        None => derived(disk, "filesystem"),
+    };
+    btrfs::write(&Filesystem {
+        bytes: SIZE,
+        label: if disk.by_uuid { "" } else { disk.name },
+        fsid,
+        device: derived(disk, "device"),
+        chunk_tree: derived(disk, "chunk tree"),
+        top: derived(disk, "top level"),
+        subvolumes: disk
+            .subvolumes
+            .iter()
+            .map(|name| Subvolume {
+                name,
+                uuid: derived(disk, &format!("subvolume {name}")),
+            })
+            .collect(),
+        time: 0,
+    })
+}
+
+/// A UUID made from what `disk` is found by and `role`, as RFC 9562 has it:
+/// version 8, its variant.
+fn derived(disk: &Disk<'_>, role: &str) -> [u8; 16] {
+    let digest =
+        atomos_engine::keys::digest(format!("atomos test:{}:{role}", disk.name).as_bytes());
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x80;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    bytes
+}
+
+/// The 16 bytes of a UUID written in its long form, dashes anywhere.
+fn uuid(written: &str) -> Option<[u8; 16]> {
+    let digits: Vec<u8> = written
+        .chars()
+        .filter(|c| *c != '-')
+        .map(|c| c.to_digit(16).and_then(|digit| u8::try_from(digit).ok()))
+        .collect::<Option<_>>()?;
+    if digits.len() != 32 {
+        return None;
+    }
+    let bytes: Vec<u8> = digits
+        .chunks(2)
+        .map(|pair| (pair[0] << 4) | pair[1])
+        .collect();
+    bytes.try_into().ok()
+}
+
+/// `written` on a sparse file at `disk`, the rest of it zeroes.
+fn placed(disk: &Path, written: &Written) -> std::io::Result<()> {
+    let mut file = std::fs::File::create(disk)?;
+    file.set_len(SIZE)?;
+    for (offset, piece) in &written.pieces {
+        file.seek(SeekFrom::Start(*offset))?;
+        file.write_all(piece)?;
+    }
+    file.sync_all()
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_config::expectations::wire::StandIn;
+
+    use super::{Disk, SIZE, disks, made, unasked, uuid};
+
+    fn stand_in(by_uuid: bool, name: &str, subvolume: Option<&str>, path: &str) -> StandIn {
+        StandIn {
+            by_uuid,
+            name: name.to_owned(),
+            subvolume: subvolume.map(str::to_owned),
+            path: path.to_owned(),
+        }
+    }
+
+    const UUID: &str = "6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5c";
+
+    /// Where the superblock of a Btrfs is, and where in it its UUID, its
+    /// magic and its label are.
+    const SUPERBLOCK: usize = 0x1_0000;
+    const FSID: usize = 0x20;
+    const MAGIC: usize = 0x40;
+    const LABEL: usize = 0x12b;
+
+    fn scratch(case: &str) -> std::path::PathBuf {
+        let at =
+            std::env::temp_dir().join(format!("atomos-stand-in-{case}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(&at).expect("a scratch directory");
+        at
+    }
+
+    #[test]
+    fn mounts_of_one_file_system_are_one_disk_with_every_subvolume_they_name() {
+        let mounts = [
+            stand_in(false, "atomos-work", Some("home"), "/home"),
+            stand_in(true, UUID, None, "/srv/spare"),
+            stand_in(false, "atomos-work", Some("srv"), "/srv"),
+            stand_in(false, "atomos-work", Some("home"), "/var/home"),
+            stand_in(false, "atomos-work", None, "/mnt/work"),
+            // Its label is another's UUID: another file system.
+            stand_in(false, UUID, None, "/mnt/other"),
+            // Neither stood in.
+            stand_in(true, "ABCD-1234", None, "/boot/stick"),
+            stand_in(false, "atomos-work", Some("data/builds"), "/var/lib/builds"),
+        ];
+        assert_eq!(
+            disks(&mounts),
+            [
+                Disk {
+                    by_uuid: false,
+                    name: "atomos-work",
+                    subvolumes: vec!["home", "srv"],
+                },
+                Disk {
+                    by_uuid: true,
+                    name: UUID,
+                    subvolumes: Vec::new(),
+                },
+                Disk {
+                    by_uuid: false,
+                    name: UUID,
+                    subvolumes: Vec::new(),
+                },
+            ]
+        );
+        let claims = "mounts:mounted/boot/stick\tL3\tmounts.path:1\n\
+                      mounts:filesystem/boot/stick\tL3\tmounts.uuid:2\n\
+                      mounts:subvolume/var/lib/builds\tL3\tmounts.subvolume:9\n\
+                      mounts:mounted/home\tL3\tmounts.path:3\n\
+                      mounts:mounted/boot/sticker\tL3\tmounts.path:7\n\
+                      system:hostname/boot/stick\tL3\tname:1\n";
+        let unasked = unasked(&mounts, claims);
+        assert_eq!(
+            unasked.keys().collect::<Vec<_>>(),
+            [
+                "mounts:filesystem/boot/stick",
+                "mounts:mounted/boot/stick",
+                "mounts:subvolume/var/lib/builds"
+            ]
+        );
+        assert_eq!(
+            unasked["mounts:mounted/boot/stick"],
+            "not stood in: /boot/stick is found by the UUID ABCD-1234, which is no Btrfs's, \
+             and the test stands in a Btrfs alone"
+        );
+        assert_eq!(
+            unasked["mounts:subvolume/var/lib/builds"],
+            "not stood in: /var/lib/builds mounts data/builds, a subvolume below another, \
+             which the disk the test stands in does not have"
+        );
+    }
+
+    #[test]
+    fn a_disk_stood_in_is_a_btrfs_named_as_its_mounts_find_it() {
+        let at = scratch("made");
+        let disks = made(
+            &at,
+            &[
+                stand_in(false, "atomos-work", Some("work"), "/srv/work"),
+                stand_in(false, "atomos-work", Some("home"), "/home"),
+                stand_in(true, UUID, None, "/srv/spare"),
+            ],
+        )
+        .expect("the disks made");
+        assert_eq!(disks, [at.join("standin0.raw"), at.join("standin1.raw")]);
+        let superblock = |disk: &std::path::Path| {
+            let bytes = std::fs::read(disk).expect("the disk");
+            assert_eq!(bytes.len() as u64, SIZE);
+            bytes[SUPERBLOCK..SUPERBLOCK + 0x1000].to_vec()
+        };
+        let labelled = superblock(&disks[0]);
+        assert_eq!(&labelled[MAGIC..MAGIC + 8], b"_BHRfS_M");
+        assert_eq!(&labelled[LABEL..LABEL + 12], b"atomos-work\0");
+        let numbered = superblock(&disks[1]);
+        assert_eq!(&numbered[MAGIC..MAGIC + 8], b"_BHRfS_M");
+        assert_eq!(numbered[FSID..FSID + 16], uuid(UUID).expect("a UUID"));
+        assert_eq!(numbered[LABEL], 0, "no label");
+        // The same disk at every run.
+        let again = made(
+            &at,
+            &[
+                stand_in(false, "atomos-work", Some("work"), "/srv/work"),
+                stand_in(false, "atomos-work", Some("home"), "/home"),
+            ],
+        )
+        .expect("again");
+        assert_eq!(superblock(&again[0]), labelled);
+        std::fs::remove_dir_all(&at).expect("the scratch directory removed");
+    }
+
+    #[test]
+    fn a_disk_that_cannot_be_made_says_why() {
+        let at = scratch("unmade");
+        let long = "l".repeat(256);
+        let refused =
+            made(&at, &[stand_in(false, &long, None, "/srv")]).expect_err("a label too long");
+        assert!(
+            refused
+                .to_string()
+                .starts_with(&format!("the disk for the label {long}: the label")),
+            "{refused}"
+        );
+        let nowhere = at.join("absent");
+        let unmade =
+            made(&nowhere, &[stand_in(false, "work", None, "/srv")]).expect_err("no directory");
+        assert_eq!(
+            unmade.to_string(),
+            format!("writing {}", nowhere.join("standin0.raw").display())
+        );
+        assert_eq!(uuid("6f1d2c3b4a594e688d7c0b1a2f3e4d5"), None, "31 digits");
+        assert_eq!(uuid("6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5g"), None);
+        std::fs::remove_dir_all(&at).expect("the scratch directory removed");
+    }
+}

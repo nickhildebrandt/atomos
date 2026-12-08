@@ -80,8 +80,8 @@ impl std::str::FromStr for LeftOut {
 }
 
 /// The claims `left_out` leaves out of `claims` -- the claims file, a line
-/// each with its id first -- each by its id, with the `--leave-out` that
-/// left it out.
+/// each with its id first -- each by its id, with why it is not asked: the
+/// `--leave-out` that left it out.
 ///
 /// # Errors
 ///
@@ -99,6 +99,11 @@ pub(crate) fn left_claims(
         claims,
         ("--leave-out", "leaves out"),
     )
+    .map(|left| {
+        left.into_iter()
+            .map(|(id, selector)| (id, format!("left out: --leave-out {selector}")))
+            .collect()
+    })
 }
 
 /// Claims answered, and not broken again (measurement 0073): an id, or --
@@ -225,14 +230,17 @@ mod tests {
         assert_eq!(
             left.into_iter().collect::<Vec<_>>(),
             [
-                ("tests:the-page".to_owned(), "tests:the-page".to_owned()),
+                (
+                    "tests:the-page".to_owned(),
+                    "left out: --leave-out tests:the-page".to_owned()
+                ),
                 (
                     "time:nts_audited/lan".to_owned(),
-                    "time:nts_audited/".to_owned()
+                    "left out: --leave-out time:nts_audited/".to_owned()
                 ),
                 (
                     "time:nts_audited/office".to_owned(),
-                    "time:nts_audited/".to_owned()
+                    "left out: --leave-out time:nts_audited/".to_owned()
                 ),
             ],
             "an id is that claim and no other that begins with it"
