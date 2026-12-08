@@ -297,7 +297,7 @@ CLIMBED = [
     ('let f = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/x");', []),
     ('let here = Path::new(env!("CARGO_MANIFEST_DIR"));\nlet up = here\n    .parent();', [2]),
     ('const HERE: &str = env!("CARGO_MANIFEST_DIR");\nfn f() { Path::new(HERE); }\n'
-     'fn g() { HERE.join(".."); }', [3]),
+     'fn g() { PathBuf::from(HERE).join(".."); }', [3]),
     ('let here = Path::new(env!("CARGO_MANIFEST_DIR"));\nlet d = here.join("../../docs");\n'
      'let p = d.parent();', []),
     ('let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");\n'
