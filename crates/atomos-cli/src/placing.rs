@@ -210,7 +210,7 @@ fn made_new(path: &Path) -> Result<std::fs::File> {
 mod tests {
     use std::path::Path;
 
-    use super::{Named, Placing};
+    use super::{Named, Opening, Placing};
 
     fn config(source: &str) -> atomos_config::Config {
         atomos_config::parse("gw.yaml", source).expect("a configuration")
@@ -341,6 +341,70 @@ mod tests {
         placing.write(&image, b"newer").expect("written");
         placing.place().expect("placed");
         assert_eq!(std::fs::read(&elsewhere).expect("there"), b"somebody's");
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn what_a_build_opens_by_its_format_is_placed_with_the_rest_under_its_name() {
+        use atomos_engine::outputs::Outputs as _;
+        use std::io::Write as _;
+
+        let directory = std::env::temp_dir().join(format!("atomos-opening-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(&directory).expect("made");
+        let gateway = config("name: gw\n");
+        let named = Named::new(Some(&directory.join("gw")), &gateway);
+        let mut placing = Placing::default();
+        {
+            let mut opening = Opening {
+                named: &named,
+                placing: &mut placing,
+            };
+            let mut image = opening
+                .open(atomos_config::schema::Artefact::Uki)
+                .expect("opened");
+            image.write_all(b"an image").expect("written");
+            image.set_len(16).expect("as long as it is");
+        }
+        assert!(!directory.join("gw.efi").exists(), "not before the rest");
+        placing.place().expect("placed");
+        assert_eq!(
+            std::fs::read(directory.join("gw.efi")).expect("there"),
+            b"an image\0\0\0\0\0\0\0\0"
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_begun_says_why() {
+        let directory = std::env::temp_dir().join(format!("atomos-unbegun-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        std::fs::create_dir_all(directory.join("gw.efi.partial")).expect("made");
+        let mut placing = Placing::default();
+        // Where its partial file goes, a directory nobody should have made.
+        let said = format!(
+            "{:#}",
+            placing
+                .begin(&directory.join("gw.efi"))
+                .expect_err("refused")
+        );
+        assert!(
+            said.starts_with(&format!(
+                "cannot remove {}",
+                directory.join("gw.efi.partial").display()
+            )),
+            "{said}"
+        );
+        // And in a directory that is not there.
+        let nowhere = directory.join("nowhere/gw.efi");
+        let said = format!("{:#}", placing.write(&nowhere, b"x").expect_err("refused"));
+        assert!(
+            said.starts_with(&format!(
+                "cannot write {}",
+                directory.join("nowhere/gw.efi.partial").display()
+            )),
+            "{said}"
+        );
         let _ = std::fs::remove_dir_all(&directory);
     }
 }

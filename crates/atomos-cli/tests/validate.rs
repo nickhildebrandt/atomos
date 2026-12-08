@@ -561,3 +561,41 @@ fn a_machine_s_file_is_read_as_its_project_reads_it() {
     );
     let _ = std::fs::remove_dir_all(&at);
 }
+
+#[test]
+fn a_zone_this_copy_of_tzdata_does_not_have_is_noticed_and_not_refused() {
+    // Never an error: a zone newer than the copy is real, and the build
+    // decides against the image's own zoneinfo. Said, with where it is set.
+    let at = std::env::temp_dir().join(format!("atomos-unknown-zone-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a directory");
+    let file = one(
+        &at,
+        "gw",
+        "variables:\n  here:\n    command: [/usr/bin/pwd]\n",
+    );
+    let project = at.join("atomos.project.yaml");
+    let written = std::fs::read_to_string(&project).expect("the project");
+    std::fs::write(
+        &project,
+        written.replace("timezone: UTC", "timezone: Mars/Olympus_Mons"),
+    )
+    .expect("written");
+    let out = atomos()
+        .args(["validate"])
+        .arg(&file)
+        .output()
+        .expect("it runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let _ = std::fs::remove_dir_all(&at);
+    assert!(out.status.success(), "{said}");
+    assert!(
+        said.contains("Mars/Olympus_Mons is not a zone tzdata")
+            && said.contains("from system.timezone"),
+        "{said}"
+    );
+}

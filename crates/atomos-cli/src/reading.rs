@@ -837,7 +837,7 @@ pub(crate) fn warn(output: &Output, warning: &Warning) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Place, hand_written, places};
+    use super::{Place, assembled, hand_written, linking, places};
     use std::path::{Path, PathBuf};
 
     #[test]
@@ -906,5 +906,86 @@ mod tests {
             said.starts_with(&format!("{}:2:17: not UTF-8", path.display())),
             "{said}"
         );
+    }
+
+    /// Berlin's and Hamburg's gateways, linked (Q-274), as a project in a
+    /// directory of the test's own; the project's file.
+    fn linked_project(case: &str) -> PathBuf {
+        let at =
+            std::env::temp_dir().join(format!("atomos-cli-linked-{case}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(&at).expect("a directory");
+        std::fs::write(
+            at.join("atomos.project.yaml"),
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
+             name: uplink-ber\n    public: true\n  - name: uplink-ham\n    public: true\n  - name: \
+             lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: lan-ham\n    range: \
+             192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw-berlin\n    instances: one\n  - \
+             name: gw-hamburg\n    instances: one\nlinks:\n  - name: ber-ham\n    between: \
+             [gw-berlin, gw-hamburg]\n",
+        )
+        .expect("a project");
+        for (machine, lan, uplink, address) in [
+            ("gw-berlin", "lan-ber", "uplink-ber", "dhcp"),
+            (
+                "gw-hamburg",
+                "lan-ham",
+                "uplink-ham",
+                "198.51.100.20/24\n    gateway: 198.51.100.1",
+            ),
+        ] {
+            std::fs::write(
+                at.join(format!("{machine}.atomos.yaml")),
+                format!(
+                    "networks:\n  - name: {lan}\n    role: provider\n  - name: {uplink}\n    role: \
+                     consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, \
+                     149.112.112.112]\nvault:\n  unlock: passphrase\n"
+                ),
+            )
+            .expect("a machine");
+        }
+        at.join("atomos.project.yaml")
+    }
+
+    #[test]
+    fn a_link_s_other_end_is_known_by_the_public_half_written_beside_the_project() {
+        let project = linked_project("ends");
+        let keys = project.with_file_name("keys");
+        let shared = project.with_file_name("shared");
+        std::fs::create_dir_all(&keys).expect("a keys directory");
+        std::fs::create_dir_all(&shared).expect("another");
+        let file = "wireguard-ber-ham-gw-hamburg.pub";
+        let linked = |keys: &[&Path]| {
+            let (mut config, _) = assembled(&project, "gw-berlin").expect("assembled");
+            linking("gw-berlin", &mut config, keys).map(|()| config.links[0].peer.key.clone())
+        };
+        // In none of the places it is looked for: the command that makes it.
+        let said = format!("{:#}", linked(&[&keys, &shared]).expect_err("not there"));
+        assert!(
+            said.contains(file) && said.contains("`atomos vault wireguard <project> ber-ham`"),
+            "{said}"
+        );
+        // Something there that is no key.
+        std::fs::write(shared.join(file), "not a key\n").expect("written");
+        let said = format!("{:#}", linked(&[&keys, &shared]).expect_err("no key"));
+        assert!(
+            said.starts_with(&shared.join(file).display().to_string()),
+            "{said}"
+        );
+        // A key, in the second place: found there.
+        let public = "BgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCU=";
+        std::fs::write(shared.join(file), format!("{public}\n")).expect("written");
+        assert_eq!(
+            linked(&[&keys, &shared]).expect("linked"),
+            Some(public.to_owned())
+        );
+        // And a place that cannot be read is said, not passed over.
+        std::fs::create_dir(keys.join(file)).expect("a folder");
+        let said = format!("{:#}", linked(&[&keys, &shared]).expect_err("unread"));
+        assert!(
+            said.starts_with(&format!("reading {}", keys.join(file).display())),
+            "{said}"
+        );
+        let _ = std::fs::remove_dir_all(project.parent().expect("its directory"));
     }
 }

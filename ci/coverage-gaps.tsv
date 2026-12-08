@@ -10,8 +10,8 @@ crates/atomos-cli/src/main.rs	77
 crates/atomos-cli/src/material.rs	61
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/pins.rs	17
-crates/atomos-cli/src/placing.rs	10
-crates/atomos-cli/src/reading.rs	37
+crates/atomos-cli/src/placing.rs	1
+crates/atomos-cli/src/reading.rs	14
 crates/atomos-cli/src/testing/disturbing.rs	228
 crates/atomos-cli/src/testing/mod.rs	1754
 crates/atomos-cli/src/testing/plan.rs	16
@@ -19,7 +19,7 @@ crates/atomos-cli/src/testing/qemu.rs	87
 crates/atomos-cli/src/testing/report.rs	8
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/traffic.rs	19
-crates/atomos-cli/src/validate.rs	15
+crates/atomos-cli/src/validate.rs	9
 crates/atomos-cli/src/vault.rs	96
 crates/atomos-cli/src/write_image.rs	136
 crates/atomos-config/src/coherence/containers.rs	26
