@@ -1119,6 +1119,9 @@ enum Spoke {
     Tls,
     /// A connection, and no handshake: it answers in the clear.
     Clear,
+    /// A connection closed before a word was said back: neither a handshake
+    /// nor the clear, so evidence of neither.
+    Closed,
     /// No connection at all.
     Nothing,
 }
@@ -1126,8 +1129,15 @@ enum Spoke {
 /// What a port spoke, from whether OpenSSL's client `worked` and what it
 /// `said`: a handshake, or a TLS alert in place of one -- a server refusing
 /// the name it was asked for -- or a connection it could not make, which it
-/// says so, or else the clear.
+/// says so, or one closed before anything came back, which OpenSSL calls an
+/// end of file where it waited for a record; or else the clear.
+///
+/// A handshake is what OpenSSL says it established, whatever came after:
+/// chrony's key exchange completes TLS 1.3 with a client that offers no
+/// `ntske/1` and closes at once, and whether the client sees that end of file
+/// before it quits on its own is a race it reports by its exit code.
 fn spoke(worked: bool, said: &str) -> Spoke {
+    let established = said.contains("CONNECTION ESTABLISHED");
     let alerted = said.contains("SSL alert number");
     let unanswered = [
         "connect:errno",
@@ -1137,10 +1147,12 @@ fn spoke(worked: bool, said: &str) -> Spoke {
     ]
     .iter()
     .any(|word| said.contains(word));
-    match (worked || alerted, unanswered) {
-        (true, _) => Spoke::Tls,
-        (false, true) => Spoke::Nothing,
-        (false, false) => Spoke::Clear,
+    let closed = said.contains("unexpected eof while reading");
+    match (worked || established || alerted, unanswered, closed) {
+        (true, _, _) => Spoke::Tls,
+        (false, true, _) => Spoke::Nothing,
+        (false, false, true) => Spoke::Closed,
+        (false, false, false) => Spoke::Clear,
     }
 }
 
@@ -3094,10 +3106,27 @@ impl Prober {
             Err(why) => return Answer::Failed(why),
         };
         let asked = format!("{port} at {address} from {network}");
+        // What OpenSSL's client said last, for whoever reads a failure: the
+        // line that tells a plaintext reply from a closed connection.
+        let heard = ran
+            .said
+            .lines()
+            .map(str::trim)
+            .rfind(|line| !line.is_empty())
+            .unwrap_or("nothing")
+            .chars()
+            .take(160)
+            .collect::<String>();
         match (should, spoke(ran.worked, &ran.said)) {
             (true, Spoke::Tls) | (false, Spoke::Clear) => Answer::Ok,
             (_, Spoke::Nothing) => Answer::Failed(format!("{asked} does not answer")),
-            (true, Spoke::Clear) => Answer::Failed(format!("{asked} answers in the clear")),
+            (_, Spoke::Closed) => Answer::Failed(format!(
+                "{asked} closes the connection before any handshake, with no alert: what it \
+                 speaks is not seen (OpenSSL: {heard})"
+            )),
+            (true, Spoke::Clear) => {
+                Answer::Failed(format!("{asked} answers in the clear (OpenSSL: {heard})"))
+            }
             (false, Spoke::Tls) => Answer::Failed(format!("{asked} speaks TLS")),
         }
     }
@@ -4330,24 +4359,7 @@ mod tests {
         // before nmap's look.
         let (_held, nothing) = crate::tests::nobody_listens();
         let nothing = nothing.port();
-        let (certificate, key) = (at.join("site.pem"), at.join("site.key"));
-        let made = std::process::Command::new("openssl")
-            .args([
-                "req",
-                "-x509",
-                "-newkey",
-                "ec",
-                "-pkeyopt",
-                "ec_paramgen_curve:P-256",
-            ])
-            .args(["-nodes", "-days", "1", "-subj", "/CN=site.example"])
-            .arg("-keyout")
-            .arg(&key)
-            .arg("-out")
-            .arg(&certificate)
-            .output()
-            .expect("openssl runs");
-        assert!(made.status.success());
+        let (certificate, key) = self_signed(&at);
         let mut servers = [
             std::process::Command::new("busybox")
                 .args(["httpd", "-f", "-p", &format!("127.0.0.1:{clear}"), "-h"])
@@ -4407,7 +4419,15 @@ mod tests {
                 + &String::from_utf8_lossy(&out.stderr);
             spoke(out.status.success(), &said)
         };
-        let heard = [spoken(tls), spoken(named), spoken(clear), spoken(nothing)];
+        let (closes, closing) = closing_after_the_hello();
+        let heard = [
+            spoken(tls),
+            spoken(named),
+            spoken(clear),
+            spoken(nothing),
+            spoken(closes),
+        ];
+        closing.join().expect("the closing server ends");
         for server in &mut servers {
             let _ = server.kill();
             let _ = server.wait();
@@ -4419,8 +4439,71 @@ mod tests {
         );
         assert_eq!(
             heard,
-            [Spoke::Tls, Spoke::Tls, Spoke::Clear, Spoke::Nothing]
+            [
+                Spoke::Tls,
+                Spoke::Tls,
+                Spoke::Clear,
+                Spoke::Nothing,
+                Spoke::Closed
+            ]
         );
+    }
+
+    /// A certificate for `site.example`, signed by its own key, in `at`: the
+    /// certificate's file and the key's.
+    fn self_signed(at: &std::path::Path) -> (std::path::PathBuf, std::path::PathBuf) {
+        let (certificate, key) = (at.join("site.pem"), at.join("site.key"));
+        let made = std::process::Command::new("openssl")
+            .args([
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+            ])
+            .args(["-nodes", "-days", "1", "-subj", "/CN=site.example"])
+            .arg("-keyout")
+            .arg(&key)
+            .arg("-out")
+            .arg(&certificate)
+            .output()
+            .expect("openssl runs");
+        assert!(made.status.success());
+        (certificate, key)
+    }
+
+    /// A server that reads one client's hello and closes, saying nothing, as
+    /// a TLS server that will not go on may: no evidence of either. Its port,
+    /// and the thread it ends in.
+    fn closing_after_the_hello() -> (u16, std::thread::JoinHandle<()>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let thread = std::thread::spawn(move || {
+            use std::io::Read as _;
+            let (mut stream, _) = listener.accept().expect("a client");
+            // The whole record, its length in its header: what is left unread
+            // at the close is answered with a reset, which is another thing.
+            let mut header = [0; 5];
+            stream.read_exact(&mut header).expect("a record's header");
+            let mut hello = vec![0; usize::from(u16::from_be_bytes([header[3], header[4]]))];
+            stream.read_exact(&mut hello).expect("the client's hello");
+        });
+        (port, thread)
+    }
+
+    #[test]
+    fn a_handshake_established_is_tls_however_the_connection_ends() {
+        // What OpenSSL's client printed when chrony's key exchange completed
+        // TLS 1.3 and closed at once, before the client quit on its own.
+        let established_then_closed = "CONNECTION ESTABLISHED\n\
+             Protocol version: TLSv1.3\n\
+             Ciphersuite: TLS_AES_256_GCM_SHA384\n\
+             40A7:error:0A000126:SSL routines::unexpected eof while reading:ssl/record/rec_layer_s3.c:692:\n";
+        assert_eq!(spoke(false, established_then_closed), Spoke::Tls);
+        // The same end of file with no handshake before it: no evidence.
+        let closed = "40A7:error:0A000126:SSL routines::unexpected eof while reading:ssl/record/rec_layer_s3.c:692:\n";
+        assert_eq!(spoke(false, closed), Spoke::Closed);
     }
 
     #[test]
