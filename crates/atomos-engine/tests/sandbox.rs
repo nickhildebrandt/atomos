@@ -1154,6 +1154,13 @@ fn devices_of_its_own(work: &Path) {
             matches!(kind, "tmpfs" | "devtmpfs" | "devpts"),
             "{point} is a {kind}: {mount}"
         );
+        // A device is bound as its one node: the root of the host's devtmpfs
+        // bound would be the whole of the host's /dev.
+        let root = mount.split_whitespace().nth(3).unwrap_or_default();
+        assert!(
+            kind != "devtmpfs" || (root.len() > 1 && root[1..].find('/').is_none()),
+            "{point} binds {root} of the host's /dev: {mount}"
+        );
     }
     let sys = text("/sys-mount");
     assert!(
