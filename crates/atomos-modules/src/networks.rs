@@ -231,36 +231,24 @@ fn alone() -> Step {
 pub struct Networks;
 
 /// The project's other machines on a served network, as its step holds
-/// them: a line each, its name, its address or `-` for one it takes by DHCP,
-/// and its sites.
+/// them: a line each, its name and its address, or `-` for one it takes by
+/// DHCP.
 fn told(network: &Network) -> String {
     network
         .neighbours
         .iter()
-        .map(|neighbour| {
-            std::iter::once(neighbour.name.as_str())
-                .chain(std::iter::once(neighbour.address().unwrap_or("-")))
-                .chain(neighbour.sites.iter().map(String::as_str))
-                .collect::<Vec<_>>()
-                .join(" ")
-        })
+        .map(|neighbour| format!("{} {}", neighbour.name, neighbour.address().unwrap_or("-")))
         .collect::<Vec<_>>()
         .join("\n")
 }
 
-/// One neighbour as the serving step holds it: its name, its address or
-/// `-`, and its sites.
+/// One neighbour as the serving step holds it: its name, and its address or
+/// `-`.
 fn neighbour(line: &str) -> Option<Neighbour> {
-    let mut words = line.split(' ');
-    let name = words.next()?.to_owned();
-    let address = match words.next()? {
-        "-" => None,
-        address => Some(address.to_owned()),
-    };
+    let (name, address) = line.split_once(' ')?;
     Some(Neighbour {
-        name,
-        address,
-        sites: words.map(str::to_owned).collect(),
+        name: name.to_owned(),
+        address: (address != "-").then(|| address.to_owned()),
     })
 }
 
@@ -368,27 +356,8 @@ impl Module for Networks {
                             "full_name",
                             format!("{}.{}", config.hostname_or_default(), domain.value),
                         );
-                        // The sites this network may reach, by the names
-                        // they are served as (Q-161): answered as this
-                        // machine's address here, where Caddy serves them.
-                        let sites: Vec<String> = config
-                            .served()
-                            .iter()
-                            .filter(|served| {
-                                served.site()
-                                    && served
-                                        .reachable_from
-                                        .iter()
-                                        .any(|reaching| reaching.value == network.name.value)
-                            })
-                            .map(|served| served.site_name(&domain.value))
-                            .collect();
-                        if !sites.is_empty() {
-                            step = step.with("sites", sites.join(" "));
-                        }
                     }
-                    // The other machines of the project on it, and the sites
-                    // they serve to it.
+                    // The other machines of the project on it.
                     if !network.neighbours.is_empty() {
                         step = step.with("neighbours", told(network));
                     }
@@ -512,10 +481,6 @@ impl Module for Networks {
                 domain: step.inputs.get("domain").cloned(),
                 instance: step.inputs.get("instance").cloned(),
                 full_name: step.inputs.get("full_name").cloned(),
-                sites: step
-                    .inputs
-                    .get("sites")
-                    .map_or_default(|written| written.split(' ').map(str::to_owned).collect()),
                 tunnel: step.inputs.get("tunnel").cloned(),
                 neighbours: step
                     .inputs

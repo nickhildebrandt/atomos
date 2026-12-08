@@ -13,11 +13,10 @@ use atomos_engine::store::Cache;
 use atomos_modulekit::{Rootfs, Sources};
 use atomos_modules::systemd::{Capability, Daemon, harden};
 
-/// A machine that runs a network, and so a resolver -- and a site on it, and
-/// so Caddy -- with a radio, and so a supplicant.
+/// A machine that runs a network, and so a resolver -- with a radio, and so
+/// a supplicant.
 const GATEWAY: &str = "\
 name: gw
-domain: office.example.com
 networks:
   - name: private
     role: provider
@@ -25,15 +24,6 @@ networks:
     address: 192.168.10.1/24
     dhcp:
       range: 192.168.10.100-192.168.10.200
-apps:
-  - name: intranet
-    description: The office's pages
-    command: [/usr/bin/busybox, httpd, -f, -p, \"8080\", -h, /srv]
-    isolated: false
-    port: 8080
-    reachable_from: [private]
-vault:
-  unlock: passphrase
 drivers: [wifi]
 ";
 
@@ -152,8 +142,7 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
     use atomos_config::expectations::{
-        BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE, SITES_EXPOSURE, SMART_EXPOSURE,
-        SUPPLICANT_EXPOSURE,
+        BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
     };
     let image = built();
     let written = |unit: &str| {
@@ -171,7 +160,6 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
         ("dnsmasq.service", RESOLVER_EXPOSURE),
         ("NetworkManager.service", BACKEND_EXPOSURE),
         ("chrony.service", CLOCK_EXPOSURE),
-        ("caddy.service", SITES_EXPOSURE),
         ("wpa_supplicant.service", SUPPLICANT_EXPOSURE),
         ("smartmontools.service", SMART_EXPOSURE),
     ] {

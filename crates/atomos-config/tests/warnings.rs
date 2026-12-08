@@ -184,26 +184,6 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
             "ssh.users.name",
             16,
         ),
-        (
-            "service-on-the-internet",
-            format!(
-                "{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\napps:\n  - name: game\n    \
-                 description: A game server\n    command: [/usr/bin/game]\n    isolated: false\n    \
-                 port: 27015\n    proxied: false\n    reachable_from: [lan]\nexposure:\n  apps: \
-                 [game]\n"
-            ),
-            "exposure.apps",
-            22,
-        ),
-        (
-            "writable-container-root",
-            "networks:\n  - name: pods\n    role: provider\n    address: 10.88.0.1/24\n\
-             containers:\n  - name: cache\n    image: redis:7\n    network: pods\n    \
-             writable: true\n"
-                .to_owned(),
-            "containers.writable",
-            10,
-        ),
     ] {
         let source = format!("name: gw\n{body}");
         let config = parse("gw.yaml", &source).unwrap_or_else(|error| panic!("{id}: {error}"));

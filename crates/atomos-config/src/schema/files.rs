@@ -303,7 +303,7 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
             place: "a directory systemd reads units from",
             read_by: "systemd starts what it finds there, so a unit is a service without the \
                       baseline and a drop-in can lift the baseline from one that had it",
-            instead: Some("apps"),
+            instead: None,
         },
     ),
     (
@@ -320,7 +320,7 @@ const HARDENING_DIRECTORIES: &[(&[&str], HardeningPlace)] = &[
             place: "a directory systemd runs generators from",
             read_by: "systemd runs every program there at boot, as root and before any unit, \
                       and what it writes is a unit without the baseline",
-            instead: Some("apps"),
+            instead: None,
         },
     ),
 ];

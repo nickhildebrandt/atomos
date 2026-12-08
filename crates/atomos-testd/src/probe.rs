@@ -82,15 +82,6 @@ const SETTLING: Duration = Duration::from_secs(90);
 /// How long one probe may take.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// Let's Encrypt's name, where the world's ACME server stands: the world's
-/// zone has it, at Let's Encrypt's real address.
-const ACME: &str = "acme-v02.api.letsencrypt.org";
-
-/// How long a certificate of Let's Encrypt's lasts, in seconds: ninety days,
-/// which the world's ACME server issues for as well -- Pebble's own five
-/// years are longer than any browser accepts, and an audit says so.
-const LETS_ENCRYPT_LIFETIME: u64 = 90 * 24 * 60 * 60;
-
 /// A network the machine under test declares, as its test image says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Network {
@@ -589,17 +580,10 @@ pub(crate) struct Beyond {
     pub(crate) resolvers: Vec<Ipv4Addr>,
     /// The time servers it keeps its clock from, by name or address.
     pub(crate) clocks: Vec<String>,
-    /// The sites it asks Let's Encrypt a certificate for, which the world's
-    /// ACME server issues in its place.
-    pub(crate) acme: Vec<String>,
     /// The networks of its own `WireGuard` makes, which the world joins
     /// through the tunnel: no wire is on them, and the prober stands on each
     /// as a device does (Q-159).
     pub(crate) tunnels: Vec<Network>,
-    /// The networks its containers join, by name, each with its subnet and
-    /// the address of the test's own device there, which the machine's daemon
-    /// keeps: what crosses into one is asked of that device.
-    pub(crate) containers: Vec<(String, String, Ipv4Addr)>,
     /// Each public network the machine is on at a fixed address, with the
     /// provider's router it leaves through (Q-275): where the prober stands
     /// on it as the world.
@@ -608,8 +592,7 @@ pub(crate) struct Beyond {
 
 /// What the world beyond the public network is to the machine: the resolvers
 /// it forwards to, a line each, `resolver` and the address, and the time
-/// servers it keeps its clock from, `clock` and the name or the address, and
-/// the sites it asks Let's Encrypt a certificate for, `acme` and the name. A
+/// servers it keeps its clock from, `clock` and the name or the address. A
 /// `provider` line names the account a provider lets in, which the provider
 /// in front of the network checks, and a `vault` line what its hypervisor or
 /// its console hands it: neither is the prober's to stand for.
@@ -632,9 +615,6 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             ),
             [kind, server] if kind == "clock" && !server.is_empty() => {
                 out.clocks.push(server.clone());
-            }
-            [kind, site] if kind == "acme" && !site.is_empty() => {
-                out.acme.push(site.clone());
             }
             // Its port and the address set aside for the test's own device
             // are the test's, which hands the prober the device's line.
@@ -679,40 +659,13 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             // The domain's provider: what it holds to comes from the test,
             // with the secret, as `provider`.
             [kind, _, _, _, _, _, _] if kind == "dyndns" => {}
-            // A network containers join: its subnet, which every namespace
-            // reaches through the machine, and the test's own device on it,
-            // which the machine's daemon keeps and a crossing into the
-            // network reaches.
-            [kind, network, written, aside] if kind == "container" => {
-                let subnet = written
-                    .split_once('/')
-                    .and_then(|(address, prefix)| {
-                        let address = address.parse::<Ipv4Addr>().ok()?;
-                        let prefix = prefix.parse::<u8>().ok().filter(|prefix| *prefix <= 32)?;
-                        let mask = u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0);
-                        Some(format!(
-                            "{}/{prefix}",
-                            Ipv4Addr::from(u32::from(address) & mask)
-                        ))
-                    })
-                    .ok_or_else(|| {
-                        format!(
-                            "world, line {}: {written:?} is no address with a prefix",
-                            index + 1
-                        )
-                    })?;
-                let aside = aside
-                    .parse()
-                    .map_err(|_| format!("world, line {}: {aside:?} is no address", index + 1))?;
-                out.containers.push((network.clone(), subnet, aside));
-            }
             // A WLAN's access point: in the machine's own air, which the
             // machine's daemon stands for, and no wire of the prober's.
             [kind, _network, _ssid, _entry] if kind == "radio" => {}
             _ => {
                 return Err(format!(
                     "world, line {}: a line is `resolver` and an address, `clock` and a time \
-                     server, `acme` and a site, `tunnel` and a network and its address, \
+                     server, `tunnel` and a network and its address, \
                      `provider` and its network, account and entry, `dyndns` and the domain's \
                      provider, `backup` and its target, `name` and a name a test asks for, \
                      `radio` and a WLAN, or `vault` and how it opens",
@@ -909,9 +862,6 @@ struct Prober {
     /// Whether the machine handed the prober an address, on each network it
     /// runs.
     leased: BTreeMap<String, bool>,
-    /// The networks the machine's containers join, which the prober stands
-    /// on none of: what crosses from one is the machine's daemon's to ask.
-    boxed: Vec<String>,
     /// The port a route narrowed to ports is crossed on, by its two networks
     /// and the client of a group it is crossed as, if any: one it lets
     /// through, as a route open to every port is crossed on the echo port.
@@ -925,13 +875,9 @@ struct Prober {
     /// The DHCP servers and the resolvers, which a disturbance takes away
     /// and gives back.
     served: Vec<Served>,
-    /// The root the world's ACME server issues under, where it runs one:
-    /// Pebble makes one at every start, and a site's certificate is trusted
-    /// by it.
-    acme_root: Option<PathBuf>,
     /// The instance's root, which the operator gives the devices, where the
-    /// test was handed it (Q-198): a site of the internal CA's is trusted by
-    /// it.
+    /// test was handed it (Q-198): what a server of the internal CA's is
+    /// trusted by.
     instance_root: Option<PathBuf>,
     /// Where it stands as each device it was handed the file of (Q-159) --
     /// or why it stands as none: the machine is not reached from the
@@ -1419,12 +1365,10 @@ impl Prober {
             others: BTreeMap::new(),
             own: BTreeMap::new(),
             leased: BTreeMap::new(),
-            boxed: Vec::new(),
             narrowed: BTreeMap::new(),
             members: BTreeMap::new(),
             running: Vec::new(),
             served: Vec::new(),
-            acme_root: None,
             instance_root: None,
             joined: Ok(Vec::new()),
             provided: Err(
@@ -1476,13 +1420,11 @@ impl Prober {
         prober.internet()?;
         prober.worldly(&beyond.resolvers)?;
         prober.clocked(&beyond.clocks, clock)?;
-        prober.acme(&beyond.acme, clock)?;
         prober.provide(provider, clock)?;
         prober.backed_up(backup, backup_host_key)?;
         prober.taken();
         prober.joining(devices, &beyond.tunnels)?;
         prober.routed()?;
-        prober.boxed(&beyond.containers)?;
         prober.membered(claims)?;
         prober.listening(claims)?;
         // The first port each crossing names, for each client it is asked as.
@@ -1971,111 +1913,6 @@ impl Prober {
         Ok(())
     }
 
-    /// The world's ACME server, where the machine asks Let's Encrypt for a
-    /// certificate for `sites` (Q-202): on the side of the public network --
-    /// the machine's way to the internet -- Pebble, Let's Encrypt's own test
-    /// server, at Let's Encrypt's name and address, with the certificate the
-    /// world's clock is served with -- its directory is `/dir`, which the
-    /// test's layer tells the machine's Caddy -- and the resolver Pebble asks
-    /// for the sites' names, which answers every name with the machine's
-    /// address there. Pebble's root, which it makes anew at every start, is
-    /// what a site's certificate is trusted by.
-    fn acme(&mut self, sites: &[String], certified: &str) -> Result<(), String> {
-        if sites.is_empty() {
-            return Ok(());
-        }
-        let Some((namespace, target)) = self.way_out() else {
-            return Err(
-                "the machine asks Let's Encrypt for certificates, and the prober is not its way \
-                 to the internet"
-                    .to_owned(),
-            );
-        };
-        let zone = std::fs::read_to_string(zone())
-            .map_err(|error| format!("the world's zone: {error}"))
-            .and_then(|text| crate::dns::Zone::read(&text))?;
-        let address = zone
-            .address_of(ACME)
-            .ok_or_else(|| format!("the world has no address for {ACME}"))?;
-        let key_at = certified
-            .find("-----BEGIN PRIVATE KEY-----")
-            .ok_or("the world was handed no certificate and key")?;
-        let directory = Path::new(RUN).join("acme");
-        std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-        run(&["chmod", "0700", &directory.to_string_lossy()])?;
-        let (certificate, key) = (directory.join("certificate.pem"), directory.join("key.pem"));
-        std::fs::write(&certificate, &certified[..key_at]).map_err(|error| error.to_string())?;
-        std::fs::write(&key, &certified[key_at..]).map_err(|error| error.to_string())?;
-        run(&["chmod", "0600", &key.to_string_lossy()])?;
-        run(&[
-            "ip",
-            "-n",
-            &namespace,
-            "addr",
-            "replace",
-            &format!("{address}/32"),
-            "dev",
-            "lo",
-        ])?;
-        let written = |name: &str, contents: String| {
-            let path = directory.join(name);
-            std::fs::write(&path, contents)
-                .map(|()| path.to_string_lossy().into_owned())
-                .map_err(|error| error.to_string())
-        };
-        let pebble = written(
-            "pebble.json",
-            format!(
-                "{{\"pebble\": {{\"listenAddress\": \"{address}:443\", \
-                 \"managementListenAddress\": \"127.0.0.1:15000\", \"certificate\": \"{}\", \
-                 \"privateKey\": \"{}\", \"httpPort\": 80, \"tlsPort\": 443, \
-                 \"ocspResponderURL\": \"\", \"externalAccountBindingRequired\": false, \
-                 \"certificateValidityPeriod\": {LETS_ENCRYPT_LIFETIME}}}}}\n",
-                certificate.display(),
-                key.display()
-            ),
-        )?;
-        let target = target.to_string();
-        for argv in [
-            vec![
-                "/usr/bin/pebble-challtestsrv",
-                "-defaultIPv4",
-                &target,
-                "-defaultIPv6",
-                "",
-                "-dns01",
-                "127.0.0.53:53",
-                "-http01",
-                "",
-                "-https01",
-                "",
-                "-tlsalpn01",
-                "",
-                "-doh",
-                "",
-                "-management",
-                "127.0.0.53:8055",
-            ],
-            vec![
-                "env",
-                "PEBBLE_VA_NOSLEEP=1",
-                "PEBBLE_WFE_NONCEREJECT=0",
-                "/usr/bin/pebble",
-                "-config",
-                &pebble,
-                "-dnsserver",
-                "127.0.0.53:53",
-            ],
-        ] {
-            let mut within = vec!["ip", "netns", "exec", &namespace];
-            within.extend(argv);
-            self.running.push(start(&within)?);
-        }
-        let root = issuing_root(&namespace, &directory)?;
-        self.acme_root = Some(root);
-        Ok(())
-    }
-
     /// Where the prober is the machine's way to the internet: the namespace
     /// of the public network's side, where it hands the machine its address
     /// or stands beyond its provider, and the machine's address there.
@@ -2167,28 +2004,6 @@ impl Prober {
                     &stood.endpoint,
                 ])?;
             }
-        }
-        // Let's Encrypt's stand-in validates a site at the address its own
-        // resolver gives the site's name -- the machine's when the prober
-        // first stood: a certificate asked for again after a session dialed
-        // again is validated where the machine is now.
-        if self.acme_root.is_some()
-            && let Some((namespace, _)) = self.way_out()
-        {
-            run(&[
-                "ip",
-                "netns",
-                "exec",
-                &namespace,
-                "curl",
-                "--silent",
-                "--fail",
-                "--max-time",
-                "5",
-                "--data",
-                &format!("{{\"ip\":\"{address}\"}}"),
-                "http://127.0.0.53:8055/set-default-ipv4",
-            ])?;
         }
         Ok(())
     }
@@ -2613,33 +2428,6 @@ impl Prober {
         Ok(())
     }
 
-    /// The networks the machine's containers join, from every namespace    /// The networks the machine's containers join, from every namespace
-    /// through the machine -- and the test's own device on each as what a
-    /// crossing into it reaches, as the prober's own address on a network
-    /// it stands on is.
-    fn boxed(&mut self, containers: &[(String, String, Ipv4Addr)]) -> Result<(), String> {
-        for (network, subnet, aside) in containers {
-            for side in &self.sides {
-                let Some(via) = self.targets.get(&side.network.name) else {
-                    continue;
-                };
-                run(&[
-                    "ip",
-                    "-n",
-                    &side.namespace,
-                    "route",
-                    "replace",
-                    subnet,
-                    "via",
-                    &via.to_string(),
-                ])?;
-            }
-            self.own.insert(network.clone(), *aside);
-            self.boxed.push(network.clone());
-        }
-        Ok(())
-    }
-
     /// A listener in every namespace: on the crossing port, and on every
     /// port a route forwards to its network.
     fn listening(&mut self, claims: &[Claim]) -> Result<(), String> {
@@ -2707,23 +2495,14 @@ impl Prober {
             .and_then(|side| self.own.get(&side.network.name).copied())
     }
 
-    /// The root a site's certificate is trusted by, by whose it is: the
-    /// world's ACME server's for a site of Let's Encrypt's, the instance's for
-    /// one of the internal CA's -- or why the prober has none.
-    fn root_of(&self, whose: &str) -> Result<&Path, String> {
-        if whose == "public" {
-            self.acme_root.as_deref().ok_or_else(|| {
-                "the world runs no ACME server, as the machine's world names no site of Let's \
-                 Encrypt's"
-                    .to_owned()
-            })
-        } else {
-            self.instance_root.as_deref().ok_or_else(|| {
-                "the test was handed no root of the instance's CA: `atomos test` hands the one in \
-                 the configuration's keys directory, and an image's with `--keys` (Q-198)"
-                    .to_owned()
-            })
-        }
+    /// The instance's root, which a server of the internal CA's is trusted
+    /// by -- or why the prober has none.
+    fn instance_root(&self) -> Result<&Path, String> {
+        self.instance_root.as_deref().ok_or_else(|| {
+            "the test was handed no root of the instance's CA: `atomos test` hands the one in \
+             the configuration's keys directory, and an image's with `--keys` (Q-198)"
+                .to_owned()
+        })
     }
 
     /// Where the prober stands on `network`, and the machine's address on
@@ -2790,13 +2569,6 @@ impl Prober {
     fn answered(&self, claim: &Claim, afresh: bool) -> Option<Answer> {
         let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
-        // What crosses from a network containers join is asked by the
-        // machine's daemon, from the test's device there.
-        if let ("routes" | "no-route", [from, ..]) = (claim.kind.as_str(), &fields[..])
-            && self.boxed.iter().any(|boxed| boxed == from)
-        {
-            return None;
-        }
         Some(match (claim.kind.as_str(), &fields[..]) {
             (kind @ ("port-open" | "port-closed"), [network, port, on]) => {
                 self.approached((network, on), port, kind == "port-open", afresh)
@@ -2836,24 +2608,9 @@ impl Prober {
                 Ok((directory, target)) => kept(directory, domain, *target),
                 Err(why) => unasked(why.clone()),
             },
-            ("trusted", [network, name, on, whose @ ("public" | "internal")]) => {
-                self.as_a_client((network, on), name, whose)
+            ("tls-audited", [network, name, on, port, how @ ("bare" | "postgresql")]) => {
+                self.as_an_auditor((network, on), name, port, how)
             }
-            (
-                "tls-audited",
-                [
-                    network,
-                    name,
-                    on,
-                    whose @ ("public" | "internal"),
-                    port,
-                    how @ ("page" | "bare" | "postgresql"),
-                ],
-            ) => self.as_an_auditor((network, on), name, whose, port, how),
-            ("clients-refused", [network, name, on]) => match self.approach(network, on) {
-                Ok((from, address)) => clients_refused(&from.namespace, address, name),
-                Err(why) => Answer::Failed(format!("not asked: {why}")),
-            },
             ("postgres-connects", [network, name, on, port, role, database]) => {
                 self.as_a_client_of_postgres((network, on), name, port, (role, database))
             }
@@ -3432,49 +3189,28 @@ impl Prober {
         }
     }
 
-    /// The roots a page over TLS is trusted by, in one file: the world's
-    /// ACME server's and the instance's, whichever the prober has.
+    /// The roots a page over TLS is trusted by, in one file: the instance's,
+    /// where the prober has it.
     fn roots(&self) -> Result<String, String> {
-        let mut bundle = String::new();
-        for root in [&self.acme_root, &self.instance_root].into_iter().flatten() {
-            bundle.push_str(
-                &std::fs::read_to_string(root)
-                    .map_err(|error| format!("reading {}: {error}", root.display()))?,
-            );
-        }
-        if bundle.is_empty() {
-            return Err(
-                "the prober has no root to trust a page over TLS by: the world's ACME \
-                        server's, where the machine asks Let's Encrypt for a certificate, or the \
-                        instance's, which `atomos test` hands from the keys directory (Q-198)"
-                    .to_owned(),
-            );
-        }
+        let root = self
+            .instance_root()
+            .map_err(|why| format!("the prober has no root to trust a page over TLS by: {why}"))?;
+        let bundle = std::fs::read_to_string(root)
+            .map_err(|error| format!("reading {}: {error}", root.display()))?;
         let file = Path::new(RUN).join("page-roots.pem");
         std::fs::write(&file, bundle)
             .map_err(|error| format!("writing {}: {error}", file.display()))?;
         Ok(file.display().to_string())
     }
 
-    /// The site `name` at the machine's address on `on`, asked from
-    /// `network` by the root `whose` certificate it is, as a browser trusts
-    /// it.
-    fn as_a_client(&self, (network, on): (&str, &str), name: &str, whose: &str) -> Answer {
-        match (self.approach(network, on), self.root_of(whose)) {
-            (Ok((from, address)), Ok(root)) => self::trusted(&from.namespace, address, name, root),
-            (Err(why), _) | (Ok(_), Err(why)) => Answer::Failed(format!("not asked: {why}")),
-        }
-    }
-
     /// The TLS server for `name` on `port` at the machine's address on `on`,
-    /// audited from `network` by the root `whose` certificate it is, met as
-    /// `how` says: its headers asked where it serves a `page`, its protocol
-    /// named where it is `postgresql`.
+    /// audited from `network` by the instance's root, met as `how` says: its
+    /// protocol named where it is `postgresql`. Without the root it is
+    /// audited all the same, but for its chain.
     fn as_an_auditor(
         &self,
         (network, on): (&str, &str),
         name: &str,
-        whose: &str,
         port: &str,
         how: &str,
     ) -> Answer {
@@ -3482,16 +3218,15 @@ impl Prober {
         let Ok(port) = port.parse::<u16>() else {
             return unasked(format!("{port:?} is no port"));
         };
-        match (self.approach(network, on), self.root_of(whose)) {
-            (Ok((from, address)), Ok(root)) => {
-                tls_audited(&from.namespace, (address, port), name, Some(root), how)
-            }
-            // A server of the internal CA's without its root: audited all the
-            // same, but for its chain.
-            (Ok((from, address)), Err(_)) if whose == "internal" => {
-                tls_audited(&from.namespace, (address, port), name, None, how)
-            }
-            (Err(why), _) | (Ok(_), Err(why)) => unasked(why),
+        match self.approach(network, on) {
+            Ok((from, address)) => tls_audited(
+                &from.namespace,
+                (address, port),
+                name,
+                self.instance_root().ok(),
+                how,
+            ),
+            Err(why) => unasked(why),
         }
     }
 
@@ -3513,7 +3248,7 @@ impl Prober {
                  one from its copy of the vault"
             ));
         };
-        match (self.approach(network, on), self.root_of("internal")) {
+        match (self.approach(network, on), self.instance_root()) {
             (Ok((from, address)), Ok(root)) => postgres_connects(
                 &from.namespace,
                 (address, port),
@@ -4022,9 +3757,8 @@ fn handshaken(joined: &Joined) -> Answer {
 const AUDITING: Duration = Duration::from_mins(3);
 
 /// What the TLS checker finds of the server for `name` at `at`, asked from
-/// inside `namespace` as a client meets it -- trusting `root`, the world's
-/// for a server of Let's Encrypt's and the instance's for one of the
-/// internal CA's, where the prober holds it; met as `how` says, `page`,
+/// inside `namespace` as a client meets it -- trusting `root`, the
+/// instance's, where the prober holds it; met as `how` says, `page`,
 /// `bare` or `postgresql` (Q-249, Q-264): held where it found nothing.
 fn tls_audited(
     namespace: &str,
@@ -4085,102 +3819,6 @@ fn checked(said: &str, worked: bool) -> Result<Vec<String>, String> {
         None => Err("the TLS checker found something and said nothing".to_owned()),
         Some(line) if line.starts_with("audit-tls: ") => Err(line.clone()),
         Some(_) => Ok(lines),
-    }
-}
-
-/// The root the world's ACME server in `namespace` issues under, once it
-/// answers for it: Pebble makes one at every start, and says which when asked.
-fn issuing_root(namespace: &str, directory: &Path) -> Result<PathBuf, String> {
-    let root = directory.join("root.pem");
-    let written = root.to_string_lossy().into_owned();
-    let started = std::time::Instant::now();
-    loop {
-        let fetched = run(&[
-            "ip",
-            "netns",
-            "exec",
-            namespace,
-            "curl",
-            "-sk",
-            "-o",
-            &written,
-            "https://127.0.0.1:15000/roots/0",
-        ])
-        .is_ok()
-            && std::fs::read_to_string(&root).is_ok_and(|text| text.contains("BEGIN CERTIFICATE"));
-        if fetched {
-            return Ok(root);
-        }
-        if started.elapsed() > PATIENCE {
-            return Err(
-                "the world's ACME server did not say which root it issues under".to_owned(),
-            );
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    }
-}
-
-/// Whether the site `name` at `address`, asked for from `namespace` as a
-/// browser asks, is served with a certificate that chains to `root` and names
-/// it: asked as this daemon again inside the namespace, with the TLS
-/// checker's handshake (Q-249), judged at the handshake -- which a site whose
-/// clients show a certificate (Q-180) refuses this client after.
-fn trusted(namespace: &str, address: Ipv4Addr, name: &str, root: &Path) -> Answer {
-    let program = match itself() {
-        Ok(program) => program,
-        Err(why) => return Answer::Failed(why),
-    };
-    let (at, root) = (address.to_string(), root.display().to_string());
-    let argv = [
-        "ip",
-        "netns",
-        "exec",
-        namespace,
-        &program,
-        "trusted-tls",
-        &at,
-        "443",
-        name,
-        &root,
-    ];
-    match output_within(&argv, PATIENCE) {
-        Ok(ran) if ran.worked => Answer::Ok,
-        Ok(ran) => Answer::Failed(
-            Some(ran.said.trim())
-                .filter(|said| !said.is_empty())
-                .unwrap_or("no certificate the world trusts")
-                .to_owned(),
-        ),
-        Err(why) => Answer::Failed(why),
-    }
-}
-
-/// Whether the site `name` at `address` on 443, asked from inside
-/// `namespace` by a client that shows no certificate, refuses it (Q-180):
-/// the handshake made -- the server showed what it serves -- and the request
-/// answered with TLS's alert that a certificate is required. Asked as this
-/// daemon again inside the namespace, with the TLS checker's handshake.
-fn clients_refused(namespace: &str, address: Ipv4Addr, name: &str) -> Answer {
-    let program = match itself() {
-        Ok(program) => program,
-        Err(why) => return Answer::Failed(why),
-    };
-    let at = address.to_string();
-    let argv = [
-        "ip",
-        "netns",
-        "exec",
-        namespace,
-        &program,
-        "refused-tls",
-        &at,
-        "443",
-        name,
-    ];
-    match output_within(&argv, PATIENCE) {
-        Ok(ran) if ran.worked => Answer::Ok,
-        Ok(ran) => Answer::Failed(ran.said.trim().to_owned()),
-        Err(why) => Answer::Failed(why),
     }
 }
 
@@ -4732,8 +4370,8 @@ mod tests {
                 .stderr(std::process::Stdio::null())
                 .spawn()
                 .expect("openssl's server runs"),
-            // One that serves a site by its name and refuses any other, as
-            // Caddy does: with an alert.
+            // One that serves a site by its name and refuses any other, with
+            // an alert.
             std::process::Command::new("openssl")
                 .args(["s_server", "-www", "-accept", &format!("127.0.0.1:{named}")])
                 .args(["-servername", "site.example", "-servername_fatal", "-cert"])
@@ -5075,34 +4713,22 @@ mod tests {
     }
 
     #[test]
-    fn the_world_s_acme_server_stands_at_a_name_of_the_world_s() {
-        assert!(
-            atomos_engine::world::NAMES
-                .iter()
-                .any(|(name, _)| *name == super::ACME),
-            "{}",
-            super::ACME
-        );
-    }
-
-    #[test]
     fn the_world_is_the_resolvers_and_what_the_vault_is_handed() {
         // The lines of docs/boot/testd.md, as they are written there.
         assert_eq!(
             super::world(
                 "resolver\t9.9.9.9\nresolver\t149.112.112.112\nprovider\tuplink\t\
                  office@isp.example\tisp\nclock\tptbtime1.ptb.de\nclock\t10.0.0.123\n\
-                 acme\twiki.office.example.com\ntunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n\
+                 tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n\
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
-                 container\tpods\t10.88.0.1/24\t10.88.0.254\ngateway\tuplink\t198.51.100.1\n\
+                 gateway\tuplink\t198.51.100.1\n\
                  vault\thypervisor\n"
             )
             .expect("read"),
             super::Beyond {
                 resolvers: vec![Ipv4Addr::new(9, 9, 9, 9), Ipv4Addr::new(149, 112, 112, 112)],
                 clocks: vec!["ptbtime1.ptb.de".to_owned(), "10.0.0.123".to_owned()],
-                acme: vec!["wiki.office.example.com".to_owned()],
                 tunnels: vec![super::Network {
                     name: "vpn".to_owned(),
                     provider: true,
@@ -5114,11 +4740,6 @@ mod tests {
                     public: false,
                     range: None,
                 }],
-                containers: vec![(
-                    "pods".to_owned(),
-                    "10.88.0.0/24".to_owned(),
-                    Ipv4Addr::new(10, 88, 0, 254)
-                )],
                 gateways: vec![("uplink".to_owned(), Ipv4Addr::new(198, 51, 100, 1))],
             },
             "neither the vault, the domain's provider -- which comes with its secret, from \
@@ -5129,10 +4750,7 @@ mod tests {
         assert!(super::world("resolver\tnine").is_err());
         assert!(super::world("clock").is_err());
         assert!(super::world("clock\t").is_err());
-        assert!(super::world("acme\t").is_err());
         assert!(super::world("gateway\tuplink\trouter").is_err());
-        assert!(super::world("container\tpods\t10.88.0.1\t10.88.0.254").is_err());
-        assert!(super::world("container\tpods\t10.88.0.1/24\tnowhere").is_err());
         assert!(super::world("time\t10.0.0.1").is_err());
         assert!(
             super::world("vault\ttpm").is_err(),
@@ -5354,8 +4972,7 @@ mod tests {
         // after, one by one -- and every answer in its claim's place, as one
         // by one would have put it.
         use super::Asker::{Client, Scanner};
-        let mut prober = standing(Vec::new());
-        prober.boxed.push("pods".to_owned());
+        let prober = standing(Vec::new());
         let claim = |kind: &str, fields: &[&str]| crate::claim::Claim {
             id: format!("{kind}/{}", fields.join("/")),
             live: true,
@@ -5382,7 +4999,6 @@ mod tests {
                 Some(Client("external")),
             ),
             (claim("no-route", &["lab", "external"]), None),
-            (claim("no-route", &["pods", "office"]), None),
             (claim("routes", &["office", "external"]), None),
             (
                 claim("routes", &["office", "lab", "desk", "10.0.0.9"]),
@@ -5405,10 +5021,6 @@ mod tests {
             super::answered_beside_each_other(&prober, &asked),
             one_by_one
         );
-        assert!(
-            one_by_one[6].is_none(),
-            "a container network's is the daemon's"
-        );
     }
 
     /// A prober on `sides` that has started nothing.
@@ -5419,49 +5031,16 @@ mod tests {
             others: std::collections::BTreeMap::new(),
             own: std::collections::BTreeMap::new(),
             leased: std::collections::BTreeMap::new(),
-            boxed: Vec::new(),
             narrowed: std::collections::BTreeMap::new(),
             members: std::collections::BTreeMap::new(),
             running: Vec::new(),
             served: Vec::new(),
-            acme_root: None,
             instance_root: None,
             joined: Ok(Vec::new()),
             provided: Err("none".to_owned()),
             logins: std::collections::BTreeMap::new(),
             clients: std::collections::BTreeMap::new(),
         }
-    }
-
-    #[test]
-    fn a_crossing_from_a_container_network_is_left_to_the_machine_s_daemon() {
-        // The prober stands on no network containers join: what crosses
-        // from one, the machine's daemon asks from the test's device there --
-        // and what crosses into one is the prober's again.
-        let mut prober = standing(Vec::new());
-        prober.boxed.push("pods".to_owned());
-        let claim = |kind: &str, fields: &[&str]| crate::claim::Claim {
-            id: format!("firewall:{kind}"),
-            live: true,
-            origin: "firewall.routes:-".to_owned(),
-            kind: kind.to_owned(),
-            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-        };
-        for (kind, fields) in [
-            ("no-route", &["pods", "office"][..]),
-            ("routes", &["pods", "wan"][..]),
-        ] {
-            assert!(
-                prober.answer(&claim(kind, fields)).is_none(),
-                "{kind} {fields:?}"
-            );
-        }
-        assert!(
-            prober
-                .answer(&claim("no-route", &["office", "pods"]))
-                .is_some(),
-            "into a container network, the prober's"
-        );
     }
 
     #[test]

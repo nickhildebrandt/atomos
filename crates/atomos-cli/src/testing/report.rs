@@ -759,11 +759,6 @@ mod tests {
             every_broken(&said),
             vec![
                 claim(
-                    "apps:running/intranet",
-                    "apps.name:31",
-                    Broken::Held("it held while it was broken".to_owned())
-                ),
-                claim(
                     "dns:forwards",
                     "dns.upstream:12",
                     Broken::None(
@@ -771,6 +766,11 @@ mod tests {
                          it, or why it cannot"
                             .to_owned()
                     )
+                ),
+                claim(
+                    "hardening:running/chrony.service",
+                    "hardening:-",
+                    Broken::Held("it held while it was broken".to_owned())
                 ),
                 claim("system:hostname/live", "system.hostname:4", Broken::Failed),
                 claim(

@@ -97,10 +97,6 @@ exclude_re = [
     # the resolver's files, units and system files are asked for by the
     # modules that know why -- so no steps is what each says already.
     'replace <impl Module for (AccountModule|Apt|Dnsmasq|SystemdUnit|SystemFileModule)>::steps -> Result<Vec<Step>, Error> with Ok\(vec!\[\]\)$',
-    # A firewall with nothing open and a port forwarded: a port is forwarded
-    # to a network of containers this machine serves, whose resolver and
-    # clock are open on it -- nothing open is nothing forwarded.
-    'replace match guard forwarded == 0 with true in <impl Module for Firewall>::steps$',
     # A digest's two hexadecimal digits put together: the high one shifted
     # past the low one's four bits.
     'replace \| with \^ in Digest::parse',
@@ -119,7 +115,7 @@ exclude_re = [
     # source says -- the one answer of the two that is the table's own; the
     # other is caught by the test that holds every module to the table.
     'replace <impl Module for (Apt|Dnsmasq|Drivers|Firewall|Networks|Packages|Time)>::installs_packages -> bool with true$',
-    'replace <impl Module for (AccountModule|Apps|Hardening|Hostname|SystemdUnit|SystemFileModule|Users)>::installs_packages -> bool with false$',
+    'replace <impl Module for (AccountModule|Hardening|Hostname|SystemdUnit|SystemFileModule|Users)>::installs_packages -> bool with false$',
     # A qcow2 file's first guess at its refcount blocks, which the second
     # round settles from the guess and the table: two clusters more or less
     # in the guess leave the answer where it was, at every count of clusters

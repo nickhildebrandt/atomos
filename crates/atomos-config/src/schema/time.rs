@@ -63,7 +63,7 @@ pub fn served_names(config: &super::Config) -> Option<Vec<String>> {
     }
     let host = config.hostname_or_default();
     let mut names = Vec::new();
-    for network in config.hosts_networks() {
+    for network in &config.networks {
         if network.role.value != super::Role::Provider {
             continue;
         }

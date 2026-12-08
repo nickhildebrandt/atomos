@@ -106,7 +106,7 @@ than Caddy warming up — the next slowest handshake there took 3.8 ms.
 - **`libnss3-tools` comes with Debian's Caddy**, which it uses to install its
   root into a browser's store — what `skip_install_trust` turns off. It is a
   dependency of the package, and stays ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians));
-  the [module's page](../modules/caddy.md) says so.
+  the module's page says so.
 
 ## What is not measured here
 

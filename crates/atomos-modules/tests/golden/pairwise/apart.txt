@@ -1,48 +1,36 @@
 target=vm storage=two disks
   refused at storage.pools.disks: a pool on a virtual machine asks for more than one disk
-  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=two disks journal=default time=default dns=default users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
+  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=two disks journal=default time=default dns=default users and ssh=none postgres=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
 target=network_boot storage=one disk
   refused at storage.pools.name: a network-booted system declares storage pools
-  in target=network_boot networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=one disk journal=default time=default dns=default users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
+  in target=network_boot networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=one disk journal=default time=default dns=default users and ssh=none postgres=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
 target=network_boot storage=two disks
   refused at storage.pools.name: a network-booted system declares storage pools
-  in target=network_boot networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=two disks journal=default time=default dns=default users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
+  in target=network_boot networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=two disks journal=default time=default dns=default users and ssh=none postgres=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
 storage=none journal=kept
   refused at journal.size: the journal is given a size on a machine with no pool
-  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=kept time=default dns=default users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
+  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=kept time=default dns=default users and ssh=none postgres=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
 target=network_boot journal=kept
   refused at journal.size: the journal is given a size on a machine with no pool
-  in target=network_boot networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=kept time=default dns=default users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
+  in target=network_boot networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=kept time=default dns=default users and ssh=none postgres=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
 target=vm vault=tpm
   refused at vault.unlock: the vault opens by tpm, which a target of vm cannot
-  in target=vm networks:uplink=none networks:served=none networks:wlan=joined vault=tpm storage=none journal=default time=default dns=default users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
+  in target=vm networks:uplink=none networks:served=none networks:wlan=joined vault=tpm storage=none journal=default time=default dns=default users and ssh=none postgres=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
 target=network_boot vault=tpm
   refused at vault.unlock: the vault opens by tpm, which a target of network_boot cannot
-  in target=network_boot networks:uplink=none networks:served=none networks:wlan=joined vault=tpm storage=none journal=default time=default dns=default users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
+  in target=network_boot networks:uplink=none networks:served=none networks:wlan=joined vault=tpm storage=none journal=default time=default dns=default users and ssh=none postgres=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
 target=installation vault=hypervisor
   refused at vault.unlock: the vault opens by hypervisor, which a target of installation cannot
-  in target=installation networks:uplink=none networks:served=none networks:wlan=joined vault=hypervisor storage=none journal=default time=default dns=default users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
+  in target=installation networks:uplink=none networks:served=none networks:wlan=joined vault=hypervisor storage=none journal=default time=default dns=default users and ssh=none postgres=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
 target=network_boot vault=hypervisor
   refused at vault.unlock: the vault opens by hypervisor, which a target of network_boot cannot
-  in target=network_boot networks:uplink=none networks:served=none networks:wlan=joined vault=hypervisor storage=none journal=default time=default dns=default users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
-storage=none apps=with state
-  refused at apps.subvolume: "keeper" keeps its state on a subvolume nobody declares
-  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=default users and ssh=none apps=with state containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
-target=network_boot apps=with state
-  refused at apps.subvolume: "keeper" keeps state on a machine that keeps nothing between boots
-  in target=network_boot networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=default users and ssh=none apps=with state containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
-containers and pods=a container on a port domain and sites=a site
-  refused at containers.port: "echo" has 80 forwarded to it from "lan", where Caddy answers on it for the sites
-  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=default users and ssh=none apps=none containers and pods=a container on a port postgres=none kiosk=none drivers=none wireguard=none domain and sites=a site firewall=closed system=default dyndns=none packages=none tests=none
-containers and pods=a container on a port domain and sites=a public site
-  refused at containers.port: "echo" has 80 forwarded to it from "lan", where Caddy answers on it for the sites
-  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=default users and ssh=none apps=none containers and pods=a container on a port postgres=none kiosk=none drivers=none wireguard=none domain and sites=a public site firewall=closed system=default dyndns=none packages=none tests=none
+  in target=network_boot networks:uplink=none networks:served=none networks:wlan=joined vault=hypervisor storage=none journal=default time=default dns=default users and ssh=none postgres=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
 networks:uplink=none dns=upstream
   refused at dns.upstream: nothing on this machine reaches the resolver "9.9.9.9": no network of its holds the address, and none is its way out
-  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=upstream users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
+  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=upstream users and ssh=none postgres=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
 networks:uplink=none dns=unchecked
   refused at dns.upstream: nothing on this machine reaches the resolver "9.9.9.9": no network of its holds the address, and none is its way out
-  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=unchecked users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
+  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=passphrase storage=none journal=default time=default dns=unchecked users and ssh=none postgres=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none
 vault=hypervisor storage=two disks
   refused at storage.pools.disks: a pool on a virtual machine asks for more than one disk
-  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=hypervisor storage=two disks journal=default time=default dns=default users and ssh=none apps=none containers and pods=none postgres=none kiosk=none drivers=none wireguard=none domain and sites=none firewall=closed system=default dyndns=none packages=none tests=none
+  in target=vm networks:uplink=none networks:served=none networks:wlan=none vault=hypervisor storage=two disks journal=default time=default dns=default users and ssh=none postgres=none kiosk=none drivers=none wireguard=none firewall=closed system=default dyndns=none packages=none tests=none

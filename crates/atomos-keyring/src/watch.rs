@@ -9,7 +9,6 @@
 //! the new root given to every device that trusts the old one. From
 //! [`WARNED`] days before it ends, the watch says so every day, as critical,
 //! which the keyring's unit puts on the console as well as in the journal.
-//! The claim `sites:root_lasts` asks the same of a machine under test.
 //!
 //! The intermediate lasts a year from the start it was issued at, and a
 //! machine up for longer is not left serving one that has ended: [`RENEWED`]
@@ -31,9 +30,8 @@ use crate::credentials::Table;
 use crate::issue::{self, Ends, Issued};
 use crate::periods::Periods;
 
-/// How many days before the root ends the watch begins to say so: when the
-/// claim `sites:root_lasts` begins to fail, which `tests/watch.rs` holds it
-/// to.
+/// How many days before the root ends the watch begins to say so: two months,
+/// time to make another and give it to every device before the old one ends.
 pub const WARNED: i64 = 60;
 
 /// How many days before the intermediate ends the watch issues another.
@@ -204,14 +202,13 @@ fn due(ends: Ends, now: i64, renewed: i64) -> bool {
 }
 
 /// Whether `entry` is the intermediate, a server's certificate issued from
-/// it, an app's client intermediate or the PostgreSQL clients' authority,
+/// it or the PostgreSQL clients' authority,
 /// which change when they are issued again; the root's certificate does not.
 fn intermediate(entry: &str) -> bool {
     entry == SERVERS_CERTIFICATE
         || entry == SERVERS_KEY
         || entry == crate::credentials::POSTGRES_CLIENTS
         || entry.starts_with(crate::credentials::ISSUED)
-        || entry.starts_with(crate::credentials::CLIENTS)
 }
 
 /// Asks systemd on the bus at `bus` -- the system's, where it is none -- to

@@ -91,7 +91,7 @@ fn every_claim_of_every_module_is_broken_by_its_kind_by_its_module_or_says_why_n
 fn every_drop_in_a_breaker_writes_is_one_systemd_reads() {
     // A drop-in under a section systemd has no such name for is a file it
     // ignores, and the claim then holds while it is "broken" -- which a
-    // rename of the word Service once did to the apps' temporary files.
+    // rename of the word Service once did to a breaker's temporary files.
     const SECTIONS: &[&str] = &[
         "[Unit]",
         "[Service]",

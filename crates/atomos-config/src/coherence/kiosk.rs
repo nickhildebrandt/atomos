@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The kiosk against itself and the rest of the file (Q-109, Q-113): which of
-//! its fields go together, whom it runs as, and what it waits for.
+//! its fields go together, and whom it runs as.
 
 use super::Anchor;
 use crate::error::{ConfigError, Contradiction, Location};
@@ -20,7 +20,6 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     its_own_page_is_allowed(path, kiosk)?;
     let user = it_runs_as_one_account(path, kiosk, block)?;
     it_runs_as_a_service_user(path, config, user)?;
-    what_it_waits_for_is_declared(path, config, kiosk)?;
     Ok(())
 }
 
@@ -207,44 +206,4 @@ fn it_runs_as_a_service_user(
             .to_owned(),
     }
     .at())
-}
-
-/// The service it waits for is one `services` declares: a requirement.
-fn what_it_waits_for_is_declared(
-    path: &str,
-    config: &Config,
-    kiosk: &Kiosk,
-) -> Result<(), ConfigError> {
-    let Some(named) = &kiosk.app else {
-        return Ok(());
-    };
-    if config
-        .apps
-        .iter()
-        .any(|service| service.name.value == named.value)
-    {
-        return Ok(());
-    }
-    let declared: Vec<&str> = config
-        .apps
-        .iter()
-        .map(|service| service.name.value.as_str())
-        .collect();
-    Err(refused(
-        path,
-        &format!(
-            "the kiosk waits for {:?}, which no app declares",
-            named.value
-        ),
-        (
-            location(named),
-            "kiosk.app",
-            "this is a reference, never a declaration (§11c)",
-        ),
-        &if declared.is_empty() {
-            "declare the app that serves the page under `apps`".to_owned()
-        } else {
-            format!("the apps declared are: {}", declared.join(", "))
-        },
-    ))
 }

@@ -9,16 +9,12 @@
 //! reader wants to hear about immediately, not a setting silently ignored.
 
 pub mod acknowledge;
-pub mod acme;
-mod apps;
 pub mod backup;
 pub mod bonds;
-pub mod containers;
 mod delivery;
 pub mod dns;
 pub mod drivers;
 pub mod dyndns;
-pub mod exposure;
 pub(crate) mod files;
 pub mod firewall;
 pub mod journal;
@@ -27,8 +23,6 @@ pub mod mounts;
 pub mod networks;
 mod packages;
 pub mod postgres;
-mod served;
-pub mod sites;
 mod ssh;
 pub mod storage;
 pub(crate) mod system;
@@ -42,7 +36,6 @@ mod vault_ref;
 pub mod vm;
 pub mod wireguard;
 
-pub use apps::{APPS, Access, App, Certificate, Preset, RUNTIMES, Runtime, Source, UsedDatabase};
 pub use delivery::{Artefact, DEFAULT_OUTPUT, DEFAULT_VM_OUTPUT, Target, artefacts};
 pub use dns::{Dns, RESILIENT};
 pub use drivers::Driver;
@@ -54,7 +47,6 @@ pub use firewall::{
 pub use kiosk::Kiosk;
 pub use mounts::Mount;
 pub use networks::{Authentication, Clients, Dhcp, Network, Pppoe, Role, Wlan};
-pub use served::{Runs, Served};
 pub use ssh::{GENERATE, Ssh, SshUser};
 pub use storage::{Mounted, Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, Sleep, System};
@@ -147,34 +139,10 @@ pub struct Config<N = Network> {
     #[serde(default)]
     pub firewall: Firewall,
 
-    /// The programs the operator runs (Q-217): one built from a source, or
-    /// one a package put into the image.
-    #[serde(default)]
-    pub apps: Vec<App>,
-
-    /// Images from a registry the machine runs, each alone or in a pod
-    /// (Q-142, master prompt §16).
-    #[serde(default)]
-    pub containers: Vec<containers::Container>,
-
-    /// Containers run as one: one network namespace, one address, one port.
-    #[serde(default)]
-    pub pods: Vec<containers::Pod>,
-
     /// The operator's own tests (Q-186): each a claim the image carries
     /// beside the ones the configuration implies.
     #[serde(default)]
     pub tests: Vec<tests::Test>,
-
-    /// Who the certificates every browser trusts are asked for by (Q-247):
-    /// needed where a site's certificate is `public`, and nowhere else.
-    #[serde(default)]
-    pub acme: Option<Spanned<acme::Acme>>,
-
-    /// The services the internet reaches (Q-018, Q-132). Absent means none:
-    /// nothing but `WireGuard` is reached from outside.
-    #[serde(default)]
-    pub exposure: Option<Spanned<exposure::Exposure>>,
 
     /// One page, shown on the machine's screen as one user. Absent means the
     /// machine shows nothing of its own accord.
@@ -272,15 +240,11 @@ pub struct Config<N = Network> {
     pub written_empty: Option<Box<crate::ConfigError>>,
 
     /// The instance's own root this machine trusts, where a machine of its
-    /// project serves a site of the internal CA: never in a file, derived as
+    /// project serves NTS with a certificate of the internal CA: never in a
+    /// file, derived as
     /// the project is assembled ([`crate::project::assemble_every`]).
     #[serde(skip)]
     pub trust: Option<crate::project::Trust>,
-
-    /// The sites of the project's other machines this one reaches: never in
-    /// a file, derived as the project is assembled.
-    #[serde(skip)]
-    pub reaches: Vec<crate::project::Reached>,
 
     /// The project's tests this machine asks of the others, `from` naming
     /// it: never in a file, taken from the project's as it is assembled.
@@ -326,25 +290,6 @@ impl Config {
                 .wireguard
                 .iter()
                 .any(|access| access.network.value == network.name.value)
-    }
-
-    /// Whether `network` is one containers and pods join (Q-219): Podman
-    /// makes its bridge, no wire carries it, nothing hands out its addresses,
-    /// and the prober, which stands on wires, asks nothing from it.
-    #[must_use]
-    pub fn is_for_containers(&self, network: &Network) -> bool {
-        network.vlan.is_none()
-            && self
-                .container_networks()
-                .contains(&network.name.value.as_str())
-    }
-
-    /// Every network but those containers and pods join: the networks the
-    /// machine's hosts are on, in the order the file lists them.
-    pub fn hosts_networks(&self) -> impl Iterator<Item = &Network> {
-        self.networks
-            .iter()
-            .filter(|network| !self.is_for_containers(network))
     }
 
     /// The interface an access's tunnel is (Q-132): the network's own, for a
@@ -398,19 +343,6 @@ impl Config {
         self.storage
             .as_ref()
             .and_then(|storage| storage.pools.first())
-    }
-
-    /// The pool Caddy keeps the sites' certificates on (Q-202): the first,
-    /// where a site asks Let's Encrypt for one. None for a stateless machine,
-    /// and for one whose sites are all the internal CA's, whose certificates
-    /// are made anew at every boot anyway.
-    #[must_use]
-    pub fn sites_pool(&self) -> Option<&storage::Pool> {
-        self.served()
-            .iter()
-            .any(|served| served.site() && served.certificate() == Certificate::Public)
-            .then(|| self.storage.as_ref()?.pools.first())
-            .flatten()
     }
 
     /// The pool PostgreSQL keeps its data on, where it runs and the machine
@@ -488,87 +420,6 @@ impl Config {
         networks::subnet(written)?;
         written.split('/').next().map(str::to_owned)
     }
-
-    /// Everything the machine runs that is reached on a port, or could be:
-    /// each app, each container not in a pod, and each pod, in the order the
-    /// file lists them.
-    #[must_use]
-    pub fn served(&self) -> Vec<Served<'_>> {
-        self.apps
-            .iter()
-            .map(App::served)
-            .chain(
-                self.containers
-                    .iter()
-                    .filter(|container| container.pod.is_none())
-                    .map(containers::Container::served),
-            )
-            .chain(self.pods.iter().map(containers::Pod::served))
-            .collect()
-    }
-
-    /// The networks containers and pods join, each once, as the file names
-    /// them -- whether or not one is declared, which the check asks.
-    #[must_use]
-    pub fn container_networks(&self) -> Vec<&str> {
-        let mut out: Vec<&str> = Vec::new();
-        let named = self
-            .containers
-            .iter()
-            .filter_map(|container| container.network.as_ref())
-            .chain(self.pods.iter().map(|pod| &pod.network));
-        for network in named {
-            if !out.contains(&network.value.as_str()) {
-                out.push(&network.value);
-            }
-        }
-        out
-    }
-
-    /// Where the exposure block names `served`, if it does (Q-132): the
-    /// internet reaches it.
-    #[must_use]
-    pub fn exposed(&self, served: &Served<'_>) -> Option<&Spanned<String>> {
-        self.exposure.as_ref().and_then(|exposure| {
-            exposure
-                .value
-                .list(served.runs)
-                .iter()
-                .find(|name| name.value == served.name.value)
-        })
-    }
-
-    /// The networks `served` is reached from: those its `reachable_from`
-    /// names, and the public one where the exposure block names it.
-    #[must_use]
-    pub fn reaching<'a>(&'a self, served: &Served<'a>) -> Vec<&'a str> {
-        let mut out: Vec<&str> = served
-            .reachable_from
-            .iter()
-            .map(|network| network.value.as_str())
-            .collect();
-        if let Some(public) = self
-            .public_network()
-            .filter(|_| self.exposed(served).is_some())
-        {
-            out.push(&public.name.value);
-        }
-        out
-    }
-
-    /// Every network 443 is open on for a site (Q-161), once each, in order.
-    #[must_use]
-    pub fn sited(&self) -> Vec<&str> {
-        let mut out: Vec<&str> = self
-            .served()
-            .iter()
-            .filter(|served| served.site())
-            .flat_map(|served| self.reaching(served))
-            .collect();
-        out.sort_unstable();
-        out.dedup();
-        out
-    }
 }
 
 impl Config {
@@ -594,25 +445,18 @@ impl Config {
         }
         packages::validate(path, &self.packages)?;
         files::validate(path, &self.files)?;
-        apps::validate(path, &self.apps)?;
-        containers::validate(path, &self.containers, &self.pods)?;
         tests::validate(path, &self.tests)?;
         if let Some(postgres) = &self.postgres {
             postgres::validate(path, postgres)?;
         }
-        if let Some(exposure) = &self.exposure {
-            exposure::validate(path, exposure)?;
-        }
         users::validate(path, &self.users)?;
         bonds::validate(path, &self.bonds)?;
         // A network an access names may be a tunnel of its own, which has no
-        // VLAN: what makes it one is the access. So may one a container or a
-        // pod joins, whose bridge Podman makes (Q-219).
+        // VLAN: what makes it one is the access.
         let tunnels: Vec<&str> = self
             .wireguard
             .iter()
             .map(|access| access.network.value.as_str())
-            .chain(self.container_networks())
             .collect();
         networks::validate(path, &self.networks, &self.bonds, &tunnels)?;
         drivers::validate(path, &self.drivers)?;
@@ -622,9 +466,6 @@ impl Config {
         variables::validate(path, &self.variables)?;
         if let Some(dns) = &self.dns {
             dns::validate(path, dns)?;
-        }
-        if let Some(acme) = &self.acme {
-            acme::validate(path, acme)?;
         }
         firewall::validate(path, &self.firewall)?;
         if let Some(domain) = &self.domain {
@@ -953,39 +794,18 @@ impl Config {
             });
         }
         // The internal CA's root, which `atomos vault ca` puts in the vault
-        // and the keyring issues every site's intermediate from (Q-201): read
-        // for the first site, whose port makes it one -- or, where there is
-        // none, for the clock this machine serves over NTS, whose keys the
-        // keyring issues a certificate for from it (Q-263).
-        let sited = self
-            .served()
-            .into_iter()
-            .any(|served| served.site() && served.port.is_some());
-        if !sited
-            && time::served_names(self).is_some()
+        // and the keyring issues the servers' intermediate from (Q-201): read
+        // for the clock this machine serves over NTS, whose keys the keyring
+        // issues a certificate for from it (Q-263).
+        if time::served_names(self).is_some()
             && let Some(provider) = self
-                .hosts_networks()
+                .networks
+                .iter()
                 .find(|network| network.role.value == Role::Provider)
         {
             out.push(Reference {
                 field: "networks.role",
                 at: at(&provider.role),
-                entry: vault::CA_ROOT.into(),
-            });
-        }
-        if let Some((runs, port)) = self
-            .served()
-            .into_iter()
-            .find(Served::site)
-            .and_then(|served| served.port.map(|port| (served.runs, port)))
-        {
-            out.push(Reference {
-                field: match runs {
-                    Runs::App => "apps.port",
-                    Runs::Container => "containers.port",
-                    Runs::Pod => "pods.port",
-                },
-                at: at(port),
                 entry: vault::CA_ROOT.into(),
             });
         }

@@ -49,16 +49,16 @@ fn vault(made: SystemTime) -> (Arc<Vault>, Root) {
     (Arc::new(vault), root)
 }
 
-/// Caddy given the root's certificate and the intermediate; a browser the
-/// root's certificate alone; a unit something else.
+/// A unit that signs given the root's certificate and the intermediate; a
+/// browser the root's certificate alone; a unit something else.
 fn table() -> Table {
     let mut table = Table::default();
     table
         .read(
             "watched",
-            "give\tcaddy.service\troot.pem\tca_root_certificate\n\
-             give\tcaddy.service\tservers.pem\tca_servers_certificate\n\
-             give\tcaddy.service\tservers.key\tca_servers_key\n\
+            "give\tsigner.service\troot.pem\tca_root_certificate\n\
+             give\tsigner.service\tservers.pem\tca_servers_certificate\n\
+             give\tsigner.service\tservers.key\tca_servers_key\n\
              give\tbrowser.service\troot.pem\tca_root_certificate\n\
              give\tother.service\ttoken\ttoken\n",
         )
@@ -145,7 +145,7 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
         "{said:?}"
     );
     assert!(
-        said[1].starts_with("<2>atomos-keyring: caddy.service was not restarted"),
+        said[1].starts_with("<2>atomos-keyring: signer.service was not restarted"),
         "{said:?}"
     );
     let (second, second_key) = given(&issued);
@@ -177,14 +177,14 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
     assert_eq!(
         said,
         vec![
-            "<5>atomos-keyring: asked systemd to restart caddy.service, which takes the new \
+            "<5>atomos-keyring: asked systemd to restart signer.service, which takes the new \
              intermediate as it starts"
                 .to_owned()
         ]
     );
     assert_eq!(
         restarts.recv_timeout(PATIENCE).expect("asked"),
-        ("caddy.service".to_owned(), "replace".to_owned())
+        ("signer.service".to_owned(), "replace".to_owned())
     );
     assert!(
         restarts.try_recv().is_err(),
@@ -236,14 +236,6 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
         assert!(said[0].contains(says), "{says}: {said:?}");
         assert!(said[0].contains("`atomos vault ca --renew`"), "{said:?}");
     }
-}
-
-#[test]
-fn the_watch_says_the_root_ends_when_the_claim_begins_to_fail() {
-    assert_eq!(
-        atomos_keyring::watch::WARNED,
-        atomos_config::schema::sites::ROOT_WARNED_DAYS
-    );
 }
 
 #[test]

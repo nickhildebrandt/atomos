@@ -260,9 +260,6 @@ fn ready(
         let handed = peers::handed(&mut read.config, &made);
         (made, handed)
     };
-    let made = crate::pins::pinning(&read.config, place.home(), made, route)?;
-    // A build that is tested runs the apps' own tests too (Q-253).
-    let made = made.testing(matches!(wanted, Wanted::ATest(_)));
     if asked.settings.is_some() || !read.config.networks.is_empty() {
         let step = match asked.settings {
             Some(settings) => format!("Bind machine settings from {}", settings.display()),
@@ -299,7 +296,7 @@ fn ready(
     // of it is to distrust what is stored, not to stop storing.
     let root = crate::cache_root(asked.cache)?;
     let (store, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
-        let store = opened(&root, fresh, asked.cache_size, (config, place.home()))?;
+        let store = opened(&root, fresh, asked.cache_size)?;
         Ok::<_, anyhow::Error>((store, sandbox_for(&root, fresh)?))
     })?;
 
@@ -671,28 +668,15 @@ fn sandbox_for(root: &Path, fresh: bool) -> Result<atomos_engine::sandbox::Sandb
 }
 
 /// The cache at `root`, fresh or not, keeping what `--cache-size` says or
-/// the tool's own -- and where an app of `config` is built, its builds kept
-/// with the project, beside `home` (Q-213).
-fn opened(
-    root: &Path,
-    fresh: bool,
-    size: Option<u64>,
-    (config, home): (&atomos_config::Config, &Path),
-) -> Result<Cache> {
+/// the tool's own.
+fn opened(root: &Path, fresh: bool, size: Option<u64>) -> Result<Cache> {
     let ceiling = crate::cache_ceiling(size)?;
-    let cache = if fresh {
+    if fresh {
         Cache::fresh_within(root, ceiling)
     } else {
         Cache::within(root, ceiling)
     }
-    .context("opening the cache")?;
-    if atomos_engine::runtimes::wanted(config).is_empty() {
-        return Ok(cache);
-    }
-    let project = home.parent().unwrap_or_else(|| Path::new("."));
-    cache
-        .with_project(project)
-        .with_context(|| format!("opening the project's cache in {}", project.display()))
+    .context("opening the cache")
 }
 
 /// A size as a person reads it, and as a script compares it.
@@ -745,19 +729,6 @@ fn summary(
         &format!("{} paths, {}", built.entries, sized(built.root)),
     ]);
     summary.row(["Boot image", &sized(built.bytes)]);
-    // What the containers' images cost (Q-177): their share of the root,
-    // which the machine holds in memory as it is packed.
-    if let Some(store) = built.containers {
-        let images = built.manifest.containers.len();
-        summary.row([
-            "Containers",
-            &format!(
-                "{images} {}, {} of the root filesystem, held in memory",
-                if images == 1 { "image" } else { "images" },
-                sized(store)
-            ),
-        ]);
-    }
     summary.row([
         "Secure Boot",
         &if signed {

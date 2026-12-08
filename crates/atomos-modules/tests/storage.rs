@@ -68,16 +68,9 @@ fn text(image: &Rootfs, path: &str) -> String {
     .expect("a text file")
 }
 
-/// Two subvolumes with mounts of their own, and one a service keeps its
-/// state on.
+/// Three subvolumes, each with a mount of its own.
 const INSTALLED: &str = "\
 name: gw
-apps:
-  - name: metrics
-    description: Counts things
-    command: [/usr/bin/metrics]
-    isolated: false
-    subvolume: metrics
 storage:
   pools:
     - name: system
@@ -88,6 +81,7 @@ storage:
         - name: srv
           mount: /srv
         - name: metrics
+          mount: /var/lib/metrics
 ";
 
 #[test]
@@ -101,11 +95,7 @@ fn every_subvolume_is_mounted_by_a_unit_of_its_own_from_the_pool_s_label() {
             "postgres",
         ),
         ("srv.mount", "/srv", "srv"),
-        (
-            "var-lib-private-metrics.mount",
-            "/var/lib/private/metrics",
-            "metrics",
-        ),
+        ("var-lib-metrics.mount", "/var/lib/metrics", "metrics"),
     ] {
         let mount = text(&image, &format!("/etc/systemd/system/{unit}"));
         for line in [
@@ -266,8 +256,6 @@ fn a_step_with_nothing_to_mount_is_refused_rather_than_guessed_at() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
         written: &atomos_modulekit::Written::default(),
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
     let Err(error) = atomos_modules::storage::Storage.run(
         &Step::new(

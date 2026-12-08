@@ -700,4 +700,28 @@ pub(super) mod tests {
         });
         assert!(understood.made_by(&ed_key, &[data]));
     }
+
+    #[test]
+    fn each_kind_is_the_one_rfc_9580_gives_its_byte_and_the_rest_are_other() {
+        // RFC 9580, 5.2.1: the four certifications are one kind here, and a
+        // certification's revocation (0x30), a timestamp (0x40) and a third
+        // party's confirmation (0x50) are nothing this accepts.
+        for (byte, kind) in [
+            (0x00, Kind::Binary),
+            (0x01, Kind::Text),
+            (0x10, Kind::Certification),
+            (0x13, Kind::Certification),
+            (0x18, Kind::SubkeyBinding),
+            (0x19, Kind::PrimaryBinding),
+            (0x1f, Kind::Direct),
+            (0x20, Kind::KeyRevocation),
+            (0x28, Kind::SubkeyRevocation),
+            (0x02, Kind::Other),
+            (0x30, Kind::Other),
+            (0x40, Kind::Other),
+            (0x50, Kind::Other),
+        ] {
+            assert_eq!(Kind::of(byte), kind, "{byte:#04x}");
+        }
+    }
 }

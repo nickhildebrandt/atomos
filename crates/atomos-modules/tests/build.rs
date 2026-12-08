@@ -15,7 +15,6 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::Build;
 use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::Content;
 
 /// An image of its own per test.
 ///
@@ -48,19 +47,6 @@ impl Workspace {
             .entry(&path)
             .unwrap_or_else(|| panic!("{path} is not in the image"))
             .mode
-    }
-
-    fn links_to(&self, path: &str) -> String {
-        let path = format!("/{}", path.trim_start_matches('/'));
-        match &self
-            .0
-            .entry(&path)
-            .unwrap_or_else(|| panic!("{path} is not in the image"))
-            .content
-        {
-            Content::Symlink(target) => target.clone(),
-            other => panic!("{path} is {other:?}, not a symbolic link"),
-        }
     }
 }
 
@@ -295,8 +281,6 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
             sources: &base::nothing_to_read(),
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
     ) else {
         panic!("a step for a module with no steps should be refused");
@@ -358,8 +342,6 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
             sources: &base::nothing_to_read(),
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
     ) else {
         panic!("a step with no hostname in it should be refused");
@@ -383,8 +365,6 @@ fn run_alone(
             sources: &base::nothing_to_read(),
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
     )
 }
@@ -394,15 +374,10 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
     use atomos_modulekit::Step;
 
     let modules: Vec<(&str, Box<dyn atomos_modulekit::Module>)> = vec![
-        ("caddy", Box::new(atomos_modules::caddy::Caddy)),
         ("files", Box::new(atomos_modules::files::Files)),
         ("backup", Box::new(atomos_modules::backup::Backup)),
         ("identity", Box::new(atomos_modules::identity::Identity)),
         ("dyndns", Box::new(atomos_modules::dyndns::Dyndns)),
-        (
-            "containers",
-            Box::new(atomos_modules::containers::Containers),
-        ),
         ("postgres", Box::new(atomos_modules::postgres::Postgres)),
         ("trust", Box::new(atomos_modules::trust::TrustModule)),
         ("keyring", Box::new(atomos_modules::keyring::Keyring)),
@@ -656,9 +631,7 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
         .filter(|module| module.installs_packages())
         .map(|module| module.id())
         .collect();
-    // And the one that builds apps, which installs what a runtime's program
-    // needs beside the base image: Node's libatomic1.
-    for installs in ["apt", "packages", "kernel", "apps"] {
+    for installs in ["apt", "packages", "kernel"] {
         assert!(installing.contains(&installs), "{installs}: {installing:?}");
     }
     // Nor a module that names the package modules only to be ordered after
@@ -670,163 +643,6 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
         );
     }
 }
-
-// --- services ----------------------------------------------------------
-
-#[test]
-fn a_declared_service_becomes_a_unit_with_the_baseline_in_it() {
-    // The whole of §5b in one assertion: the configuration says five things,
-    // and the unit says everything a unit has to say.
-    let mut workspace = Workspace::new();
-    let report = build(
-        &mut workspace,
-        "name: gw\napps:\n  - name: metrics\n    description: A thing\n    \
-         command: [/usr/bin/thing, --flag]\n    isolated: false\n    subvolume: metrics\n\
-         storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
-         subvolumes:\n        - name: metrics\n",
-    );
-    assert!(
-        report
-            .ran
-            .contains(&"Install service unit: metrics".to_owned()),
-        "{report:?}"
-    );
-
-    let unit = workspace.read("etc/systemd/system/metrics.service");
-    assert!(unit.contains("ExecStart=/usr/bin/thing --flag"), "{unit}");
-    assert!(unit.contains("Description=A thing"), "{unit}");
-    assert!(unit.contains("StateDirectory=metrics"), "{unit}");
-    // Kept on its subvolume, and started once that is where it should be.
-    assert!(
-        unit.contains("RequiresMountsFor=/var/lib/private/metrics"),
-        "{unit}"
-    );
-    assert!(unit.contains("NoNewPrivileges=yes"), "{unit}");
-    assert!(unit.contains("DynamicUser=yes"), "{unit}");
-    assert!(
-        unit.contains("RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6"),
-        "a service that is not isolated may reach the network: {unit}"
-    );
-
-    assert_eq!(
-        workspace.links_to("etc/systemd/system/multi-user.target.wants/metrics.service"),
-        "../metrics.service",
-        "the service is enabled, by the link that enables it"
-    );
-}
-
-#[test]
-fn a_service_on_a_port_below_1024_may_bind_it_and_no_other_may() {
-    // Without the capability a service declared on port 389 fails to listen
-    // at boot; with it on every service, every service could. So it is
-    // granted where the port asks for it, and only there (§12).
-    let mut workspace = Workspace::new();
-    build(
-        &mut workspace,
-        "name: gw\nnetworks:\n  - name: office\n    role: consumer\n    \
-         address: dhcp\napps:\n  - name: directory\n    description: LDAP\n    \
-         command: [/usr/bin/directory]\n    isolated: false\n    port: 389\n    \
-         proxied: false\n    reachable_from: [office]\n  - name: metrics\n    \
-         description: Numbers\n    command: [/usr/bin/numbers]\n    isolated: false\n    \
-         port: 9100\n    proxied: false\n    reachable_from: [office]\n",
-    );
-
-    let directory = workspace.read("etc/systemd/system/directory.service");
-    assert!(
-        directory.contains("AmbientCapabilities=CAP_NET_BIND_SERVICE"),
-        "{directory}"
-    );
-    assert!(
-        directory.contains("CapabilityBoundingSet=CAP_NET_BIND_SERVICE"),
-        "{directory}"
-    );
-    let metrics = workspace.read("etc/systemd/system/metrics.service");
-    assert!(!metrics.contains("AmbientCapabilities"), "{metrics}");
-    assert!(metrics.contains("CapabilityBoundingSet=\n"), "{metrics}");
-}
-
-#[test]
-fn one_switch_in_the_configuration_decides_three_things_in_the_unit() {
-    // `isolated: true` is a network namespace of its own, no state directory,
-    // and nothing to be reached on -- and none of those three appears in the
-    // configuration.
-    let mut workspace = Workspace::new();
-    build(
-        &mut workspace,
-        "name: gw\napps:\n  - name: once\n    description: A thing\n    \
-         command: [/usr/bin/thing]\n    isolated: true\n",
-    );
-
-    let unit = workspace.read("etc/systemd/system/once.service");
-    assert!(unit.contains("PrivateNetwork=yes"), "{unit}");
-    assert!(unit.contains("RestrictAddressFamilies=none"), "{unit}");
-    assert!(!unit.contains("StateDirectory"), "{unit}");
-}
-
-#[test]
-fn two_services_are_two_units_and_two_steps() {
-    let mut workspace = Workspace::new();
-    let report = build(
-        &mut workspace,
-        "name: gw\napps:\n  - name: one\n    description: One\n    \
-         command: [/usr/bin/one]\n    isolated: true\n  - name: two\n    description: Two\n    \
-         command: [/usr/bin/two]\n    isolated: true\n",
-    );
-    let services: Vec<&String> = report
-        .ran
-        .iter()
-        .filter(|summary| summary.starts_with("Install service unit: "))
-        .collect();
-    assert_eq!(
-        services,
-        [
-            &"Install service unit: one".to_owned(),
-            &"Install service unit: two".to_owned()
-        ],
-        "in the order the file lists them: {report:?}"
-    );
-    assert!(
-        workspace
-            .read("etc/systemd/system/one.service")
-            .contains("/usr/bin/one")
-    );
-    assert!(
-        workspace
-            .read("etc/systemd/system/two.service")
-            .contains("/usr/bin/two")
-    );
-}
-
-#[test]
-fn a_service_step_without_what_it_needs_is_refused() {
-    use atomos_modulekit::{Module as _, Step};
-
-    let mut workspace = Workspace::new();
-    for missing in ["name", "command", "description"] {
-        let mut step = Step::new("apps", "run something", atomos_modulekit::Limit::minutes(1))
-            .with("name", "thing")
-            .with("command", "/usr/bin/thing")
-            .with("description", "A thing");
-        step.inputs.remove(missing);
-
-        let Err(error) = atomos_modules::apps::Apps.run(
-            &step,
-            &mut Build {
-                image: workspace.rootfs(),
-                sources: &base::nothing_to_read(),
-                sandbox: &base::Nothing,
-                written: &atomos_modulekit::Written::default(),
-                images: &atomos_modulekit::images::NoImages,
-                builds: &atomos_modulekit::builds::NoBuilds,
-            },
-        ) else {
-            panic!("a step with no {missing} should be refused");
-        };
-        assert!(error.to_string().contains(missing), "{error}");
-    }
-}
-
-// --- users -------------------------------------------------------------
 
 #[test]
 fn a_declared_user_becomes_an_account_with_its_keys_in_place() {
@@ -962,8 +778,6 @@ fn a_user_step_without_what_it_needs_is_refused() {
                 sources: &base::nothing_to_read(),
                 sandbox: &base::Nothing,
                 written: &atomos_modulekit::Written::default(),
-                images: &atomos_modulekit::images::NoImages,
-                builds: &atomos_modulekit::builds::NoBuilds,
             },
         ) else {
             panic!("a step with no {missing} should be refused");
@@ -980,21 +794,20 @@ fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
     let registry = atomos_modules::registry().expect("the standard library registers");
     let at_line = |blank_lines: usize| {
         let source = format!(
-            "name: gw\n{}apps:\n  - name: metrics\n    description: A thing\n    \
-             command: [/usr/bin/thing]\n    isolated: true\n",
+            "name: gw\n{}system:\n  sleep: never\n",
             "\n".repeat(blank_lines)
         );
         plan::derive(&config(&source), &registry, &Auxiliary::new()).expect("a plan")
     };
     let (near, far) = (at_line(0), at_line(4));
-    let service = |plan: &plan::Plan| {
+    let asked = |plan: &plan::Plan| {
         plan.steps
             .iter()
-            .find(|planned| planned.module == "apps")
-            .expect("the service is a step")
+            .find(|planned| planned.module == "sleep")
+            .expect("never sleeping is a step")
             .clone()
     };
-    let (near, far) = (service(&near), service(&far));
+    let (near, far) = (asked(&near), asked(&far));
 
     let declared = near.step.declared.as_ref().expect("a declared step");
     assert_eq!(
@@ -1003,7 +816,7 @@ fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
             declared.at.line,
             declared.at.column
         ),
-        ("apps", 3, 11)
+        ("system.sleep", 3, 10)
     );
     assert_eq!(far.step.declared.as_ref().map(|d| d.at.line), Some(7));
     assert_eq!(near.key, far.key, "the same work, wherever it is written");

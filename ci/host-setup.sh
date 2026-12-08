@@ -26,14 +26,8 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     iperf3 netsniff-ng conntrack tcpdump tshark nghttp2-client hyperfine \
     linux-perf \
     ssh-audit bind9-utils wireguard-tools python3-virt-firmware \
-    pebble caddy chromium \
+    chromium \
     cargo-mutants
-
-# Caddy is installed only so the tests can ask it about the configuration a
-# build writes. Debian's package starts it on port 80 as it installs -- its
-# first install unmasks the unit, so masking it beforehand does not hold --
-# and this stops it again and keeps it from starting at boot.
-systemctl disable --now caddy.service caddy-api.service
 
 # The virtual 10 GbE links between test machines are fast only with the
 # kernel's vhost-net, which Debian gives the kvm group alone. Given to the

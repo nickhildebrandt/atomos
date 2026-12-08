@@ -169,11 +169,7 @@ networks' secrets are in a vault a TPM opens, which the installer seals and is
 not built. The first boots found what building in process cannot: an app whose
 program no package brought, which the build now refuses, a domain kept by a
 program the image did not have where the vault waits for the installer, and a
-claim that could not find the far end of a PPPoE session. Booted with every
-disturbance, as the release tier boots them, they found a site of Let's Encrypt's
-on a machine that keeps nothing validated at the address its session had
-before a reset: the test world's ACME server is now told where the machine is
-as soon as it has dialed again.
+claim that could not find the far end of a PPPoE session.
 
 ## Breakers
 
@@ -367,11 +363,9 @@ the test daemon's own TLS checker replaced (Q-249).
 
 The running machine is asked the same question, by the
 [assertion daemon](../boot/testd.md), with the same list — dpkg asked on the
-machine whether each file is as shipped — and two exemptions of its own: the
+machine whether each file is as shipped — and an exemption of its own: the
 host keys `sshd` made for itself on first boot, which the image does not ship
-and the machine is supposed to have, and what Caddy keeps for the sites on the
-pool — the keys of the certificates Let's Encrypt gave it, made on the
-machine.
+and the machine is supposed to have.
 
 **Nothing anybody may write to.** A file or directory with the world-write bit
 is one any account on the machine can replace: a configuration somebody else
@@ -412,8 +406,8 @@ for the machine under `/etc/systemd/system`, and every drop-in over one, starts
 its programs by path: each `ExecStart=` and its siblings, past what systemd
 reads before the path (`-`, `@`, `+`, `!`), and a bare name in the directories
 systemd searches. Each is looked for through every link on the way — `/bin` is
-one in every Debian image — and has to be a file that may be run. An app whose
-program came from no package is a service that fails every time it starts,
+one in every Debian image — and has to be a file that may be run. A service
+whose program came from no package is a service that fails every time it starts,
 and nothing but its boot would say so; a module writes its unit before every
 package is in, and a `files:` copy may bring the program after it, so this is
 the one place that can ask. What only the machine resolves — a specifier

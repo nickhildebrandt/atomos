@@ -14,7 +14,7 @@
 //! acceptance test's to see: it reads the guest's display, and a machine
 //! cannot look at its own screen from inside.
 
-use super::apps::BASELINE_AS_SYSTEMD_SHOWS;
+use super::hardening::BASELINE_AS_SYSTEMD_SHOWS;
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, quoted};
 use crate::schema::Config;
 use crate::schema::kiosk::{Display, Kiosk, UNIT};
@@ -105,25 +105,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out.push(shown_on(kiosk, account, &program));
-    if let Some(service) = &kiosk.app {
-        out.push(Expectation {
-            breaker: Breaker::OfItsKind,
-            id: "kiosk:waits".to_owned(),
-            level: Level::Two,
-            origin: Origin::declared("kiosk.app", service.defined.line()),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "systemctl show --property=After --value {UNIT}.service | tr ' ' '\\n' \
-                         | grep -qx {}",
-                        quoted(&format!("{}.service", service.value))
-                    ),
-                ],
-            },
-        });
-    }
     out.push(hardened(as_whom, kiosk.url.is_some()));
     out.push(kept_in_memory_of_its_own());
     out.push(what_it_may_open(

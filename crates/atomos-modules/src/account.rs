@@ -90,9 +90,6 @@ pub enum Realm {
     Person,
     /// Something that runs.
     Service,
-    /// The id a container runs as (Q-262): the container's, not one this
-    /// module chooses.
-    Container,
 }
 
 /// What an account may log in with.
@@ -167,25 +164,6 @@ impl Account {
             wanted: derived(&name, SERVICES),
             name,
             realm: Realm::Service,
-            shell: Shell::None,
-            home: Home::None,
-            groups: Vec::new(),
-        }
-    }
-
-    /// The account for the id a container runs as (Q-262): the first of its
-    /// range and the one its image runs as within it. Its id is the
-    /// container's and no other -- one an account has already is refused,
-    /// not moved -- and it has no home, no shell and no way in: what it is
-    /// for is a name, which PostgreSQL's `peer` asks the machine for.
-    #[must_use]
-    pub fn of_a_container(name: impl Into<String>, id: u32) -> Self {
-        let name = name.into();
-        Self {
-            comment: format!("the container {name} (atomos containers)"),
-            wanted: id,
-            name,
-            realm: Realm::Container,
             shell: Shell::None,
             home: Home::None,
             groups: Vec::new(),
@@ -316,8 +294,6 @@ pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
     let range = match account.realm {
         Realm::Person => PEOPLE,
         Realm::Service => SERVICES,
-        // Its own id or none: a container runs as it whatever this says.
-        Realm::Container => account.wanted..account.wanted.saturating_add(1),
     };
     // The id it wants, or the next free one after it where an account the
     // image already has holds it -- which the build says once the tree is

@@ -302,8 +302,6 @@ fn a_tree_that_will_not_take_that_decision_says_so() {
             sources: &Sources::new("/nonexistent"),
             sandbox: &sandbox,
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &atomos_modules::apt::Request {
             packages: vec!["tcpdump".to_owned()],
@@ -431,8 +429,6 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
         written: &atomos_modulekit::Written::default(),
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) = atomos_modules::packages::Packages.run(
@@ -461,8 +457,6 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
         written: &atomos_modulekit::Written::default(),
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) = atomos_modules::apt::Apt.run(
@@ -492,8 +486,6 @@ fn asking_for_nothing_installs_nothing_and_writes_nothing() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
         written: &atomos_modulekit::Written::default(),
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     atomos_modules::apt::install(&mut build, &atomos_modules::apt::Request::default())
@@ -523,8 +515,6 @@ fn a_tree_that_refuses_the_sources_file_says_which_file() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
         written: &atomos_modulekit::Written::default(),
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) = atomos_modules::apt::install(
@@ -562,8 +552,6 @@ fn the_sources_name_the_release_the_image_actually_is() {
             sources: &Sources::new("/nonexistent"),
             sandbox: &sandbox,
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &atomos_modules::apt::Request {
             packages: vec!["tcpdump".to_owned()],
@@ -600,8 +588,6 @@ fn an_image_that_does_not_say_what_it_is_gets_no_packages() {
             sources: &Sources::new("/nonexistent"),
             sandbox: &Recording::default(),
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &atomos_modules::apt::Request {
             packages: vec!["tcpdump".to_owned()],
@@ -672,8 +658,6 @@ fn install_vim(sandbox: &dyn Sandbox) -> Result<(), atomos_modulekit::Error> {
         sources: &sources,
         sandbox,
         written: &written,
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
     atomos_modules::apt::install(
         &mut build,

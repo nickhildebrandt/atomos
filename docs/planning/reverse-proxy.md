@@ -52,7 +52,7 @@ machine, and the keyring issues the intermediates from it at every boot.
    against every name it can reach. *Built, the audit among it (the claim
    `sites:audited`, the daemon's own checker since Q-249), but for the warning where the internet reaches a
    `proxied: false` port, which no configuration can say yet
-   ([`caddy`](../modules/caddy.md)). The firewall's
+   (`caddy`). The firewall's
    limits per client are what stands before Caddy; size limits on a request
    are each service's to know.*
 4. **Each service's certificate, and ACME** (Q-202). *Begun: the exposure

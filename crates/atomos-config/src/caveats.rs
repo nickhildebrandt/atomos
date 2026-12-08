@@ -34,50 +34,18 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         }
     }
     out.extend(pools_without_integrity(config));
-    out.extend(on_the_internet(config));
     out.extend(root_over_ssh(config));
-    out.extend(writable_roots(config));
-    out.extend(node_without_pnpm(config));
-    out.extend(not_kept(config));
-    // A site's certificate is the internal CA's (Q-202): a device that has
-    // not been told to trust its root warns its user at every visit.
-    if let Some(domain) = &config.domain {
-        for site in config.served().iter().filter(|served| {
-            served.site() && served.certificate() == crate::schema::Certificate::Internal
-        }) {
-            out.push(Warning::new(
-                &warnings::INTERNAL_CERTIFICATE,
-                format!(
-                    "{} is served with a certificate of the internal CA ({}, line {}): every \
-                     device that reaches it has to trust the CA's root, ca-root.crt beside \
-                     the configuration's keys, or it warns its user",
-                    site.site_name(&domain.value),
-                    site.field("port"),
-                    site.port.map_or(0, |port| port.defined.line())
-                ),
-            ));
-        }
-    }
     out.extend(unproved(config));
     // The project's machines trust its own root, and it is not made.
     if let Some(trust) = config.trust.as_ref().filter(|trust| trust.root.is_none()) {
         out.push(Warning::new(
             &warnings::INSTANCE_ROOT_NOT_MADE,
             format!(
-                "every machine of the project is to trust the internal CA's root, as {} {} \
-                 served with a certificate of it -- and the root is not made: this image \
-                 trusts it not, until `atomos vault ca` makes it and the image is built again",
-                trust
-                    .for_sites
-                    .iter()
-                    .map(|(machine, site)| format!("{machine}'s {site}"))
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                if trust.for_sites.len() == 1 {
-                    "is"
-                } else {
-                    "are"
-                },
+                "every machine of the project is to trust the internal CA's root, as the clock \
+                 of {} is served with a certificate of it -- and the root is not made: this \
+                 image trusts it not, until `atomos vault ca` makes it and the image is built \
+                 again",
+                trust.for_clocks.join(", "),
             ),
         ));
     }
@@ -130,40 +98,6 @@ fn databases_in_memory(config: &Config) -> Option<Warning> {
             postgres.defined.line()
         ),
     ))
-}
-
-/// The certificates of Let's Encrypt's nothing on the machine keeps, which
-/// it asks for again at every boot (Q-202): on a machine with no pool.
-fn not_kept(config: &Config) -> Vec<Warning> {
-    let Some(domain) = config
-        .domain
-        .as_ref()
-        .filter(|_| config.sites_pool().is_none())
-    else {
-        return Vec::new();
-    };
-    config
-        .served()
-        .iter()
-        .filter(|served| served.site())
-        .filter_map(|served| {
-            let certificate = served
-                .certificate
-                .filter(|certificate| certificate.value == crate::schema::Certificate::Public)?;
-            Some(Warning::new(
-                &warnings::CERTIFICATE_NOT_KEPT,
-                format!(
-                    "{} has a certificate of Let's Encrypt's ({}, line {}), and nothing on \
-                     this machine keeps it: it is asked for again at every boot, and Let's \
-                     Encrypt gives the same name five certificates a week -- a machine that \
-                     boots more often goes without one until the week is over",
-                    served.site_name(&domain.value),
-                    served.field("certificate"),
-                    certificate.defined.line()
-                ),
-            ))
-        })
-        .collect()
 }
 
 /// Names and time taken without proof of who gave them, which the
@@ -252,117 +186,6 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
         )
         .at("ssh.users.name", crate::schema::at(&root.name)),
     )
-}
-
-/// A container whose root may be written (Q-261): what it writes there is
-/// written over the image it was started from, where whatever runs in it --
-/// an exploit among it -- can leave a program it runs again.
-fn writable_roots(config: &Config) -> Vec<Warning> {
-    config
-        .containers
-        .iter()
-        .filter_map(|container| {
-            let writable = container
-                .writable
-                .as_ref()
-                .filter(|writable| writable.value)?;
-            Some(
-                Warning::new(
-                    &warnings::WRITABLE_CONTAINER_ROOT,
-                    format!(
-                        "the container {:?} may write to its own root (containers.writable, \
-                         line {}): whatever runs in it can change the programs it runs, until \
-                         it is started again from its image",
-                        container.name.value,
-                        writable.defined.line()
-                    ),
-                )
-                .at("containers.writable", crate::schema::at(writable)),
-            )
-        })
-        .collect()
-}
-
-/// A web app built on Node by a command that runs no pnpm (Q-220): npm and
-/// yarn run every dependency's install scripts as they come, and let the
-/// app reach packages it never named.
-fn node_without_pnpm(config: &Config) -> Vec<Warning> {
-    config
-        .apps
-        .iter()
-        .filter(|app| {
-            app.preset.is_some()
-                && app
-                    .runtime
-                    .as_ref()
-                    .is_some_and(|runtime| runtime.value == crate::schema::Runtime::Node)
-        })
-        .filter_map(|app| {
-            let build = app.build.as_ref()?;
-            let pnpm = build
-                .value
-                .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-                .any(|word| word == "pnpm");
-            (!pnpm).then(|| {
-                Warning::new(
-                    &warnings::NODE_WITHOUT_PNPM,
-                    format!(
-                        "{:?} is built on Node by a command that runs no pnpm (apps.build, line \
-                         {}): npm and yarn run every dependency's install scripts as they \
-                         come, and let the app reach packages it never named -- pnpm runs \
-                         only the scripts the project allows, and keeps each package to its \
-                         own",
-                        app.name.value,
-                        build.defined.line()
-                    ),
-                )
-                .at("apps.build", crate::schema::at(build))
-            })
-        })
-        .collect()
-}
-
-/// What the internet reaches besides `WireGuard` (Q-132): the user's own,
-/// which the operator decided and this project cannot vouch for -- a site
-/// behind Caddy, or a port with nothing in front of it (Q-200).
-fn on_the_internet(config: &Config) -> Vec<Warning> {
-    let mut out = Vec::new();
-    for service in config.served() {
-        let Some(exposed) = config.exposed(&service) else {
-            continue;
-        };
-        let (entry, what) = match (&config.domain, service.site()) {
-            (Some(domain), true) => (
-                &warnings::PUBLIC_SITE,
-                format!(
-                    "{} is reachable from the internet",
-                    service.site_name(&domain.value)
-                ),
-            ),
-            _ => (
-                &warnings::SERVICE_ON_THE_INTERNET,
-                format!(
-                    "{:?} is reachable from the internet on its own port, {}, with no proxy in \
-                     front of it",
-                    service.name.value,
-                    service.port.map_or(0, |port| port.value)
-                ),
-            ),
-        };
-        out.push(
-            Warning::new(
-                entry,
-                format!(
-                    "{what} ({}, line {}): everybody can try it, and every flaw in it is one the \
-                     internet finds",
-                    service.exposure_field(),
-                    exposed.defined.line()
-                ),
-            )
-            .at(service.exposure_field(), crate::schema::at(exposed)),
-        );
-    }
-    out
 }
 
 #[cfg(test)]
@@ -471,99 +294,6 @@ mod tests {
     }
 
     #[test]
-    fn what_the_internet_reaches_besides_wireguard_is_said() {
-        // Q-132, Q-200: a site of the user's own, and a port with no proxy
-        // in front of it; what the block does not name, nothing.
-        let config = crate::parse(
-            "gw.yaml",
-            "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-             consumer\n    address: dhcp\n    public: true\n  - name: lan\n    role: \
-             provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  upstream: \
-             [9.9.9.9, 149.112.112.112]\napps:\n  - name: shop\n    description: A \
-             thing\n    command: [/usr/bin/thing]\n    isolated: false\n    port: 8080\n    \
-             reachable_from: [lan]\n  - name: mqtt\n    description: A thing\n    command: \
-             [/usr/bin/thing]\n    isolated: false\n    port: 8883\n    proxied: false\n    \
-             reachable_from: [lan]\n  - name: wiki\n    description: A thing\n    command: \
-             [/usr/bin/thing]\n    isolated: false\n    port: 8081\n    reachable_from: [lan]\n\
-             exposure:\n  apps: [shop, mqtt]\nvault:\n  unlock: passphrase\n",
-        )
-        .expect("parses");
-        let said: Vec<(String, String)> = super::derive(&config)
-            .into_iter()
-            .filter(|warning| warning.id() != "internal-certificate")
-            .map(|warning| (warning.id().to_owned(), warning.text))
-            .collect();
-        assert_eq!(said.len(), 2, "{said:?}");
-        assert_eq!(said[0].0, "public-site");
-        assert!(
-            said[0].1.starts_with(
-                "shop.office.example.com is reachable from the internet (exposure.apps, line 35)"
-            ),
-            "{}",
-            said[0].1
-        );
-        assert_eq!(said[1].0, "service-on-the-internet");
-        assert!(said[1].1.contains("on its own port, 8883"), "{}", said[1].1);
-    }
-
-    #[test]
-    fn a_web_app_built_on_node_without_pnpm_is_said() {
-        // Q-220: warned, never refused -- and only where atomos builds it.
-        let app = |runtime: &str, build: &str| {
-            crate::parse(
-                "gw.yaml",
-                &format!(
-                    "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    \
-                     role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: \
-                     wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  \
-                     upstream: [9.9.9.9, 149.112.112.112]\napps:\n  - name: shop\n    \
-                     description: The shop\n    source: {{ path: shop }}\n    preset: web\n    \
-                     runtime: {runtime}\n    build: {build}\n    artifact: dist\n    start: \
-                     index.js\n    isolated: false\n    port: 3000\n    reachable_from: [lan]\n\
-                     vault:\n  unlock: passphrase\n"
-                ),
-            )
-            .expect("parses")
-        };
-        let said = |config: &crate::Config| -> Vec<crate::warnings::Warning> {
-            super::derive(config)
-                .into_iter()
-                .filter(|warning| warning.id() == "node-without-pnpm")
-                .collect()
-        };
-        let npm = said(&app("node", "npm ci && npm run build"));
-        assert_eq!(npm.len(), 1, "{npm:?}");
-        assert!(
-            npm[0].text.starts_with(
-                "\"shop\" is built on Node by a command that runs no pnpm (apps.build, line 20)"
-            ),
-            "{}",
-            npm[0].text
-        );
-        assert_eq!(
-            npm[0].at.as_ref().map(|(field, _)| field.as_str()),
-            Some("apps.build")
-        );
-        for quiet in [
-            app("node", "pnpm install --frozen-lockfile && pnpm build"),
-            app("node", "corepack-free;pnpm run build"),
-            app("bun", "bun build index.ts --outdir dist"),
-        ] {
-            assert_eq!(said(&quiet), Vec::new());
-        }
-        // A word that only holds pnpm is not pnpm.
-        assert_eq!(said(&app("node", "npm run pnpm-like")).len(), 1);
-        // Read without the check step, which refuses it: no build, nothing
-        // built, nothing said.
-        let unbuilt: crate::Config = serde_saphyr::from_str(
-            "name: gw\napps:\n  - name: x\n    description: d\n    preset: web\n    \
-             runtime: node\n    isolated: true\n",
-        )
-        .expect("read");
-        assert_eq!(said(&unbuilt), Vec::new());
-    }
-
-    #[test]
     fn root_let_in_over_ssh_is_said_and_nobody_else_is() {
         // Q-178: allowed, by key alone, and said with the line that lets it.
         let rooted = |also: &str| {
@@ -616,93 +346,6 @@ mod tests {
         ] {
             let said = super::derive(&rooted(&format!("    - name: root\n      keys: {keys}\n")));
             assert!(said[0].text.contains(by), "{keys}: {}", said[0].text);
-        }
-    }
-
-    #[test]
-    fn a_certificate_of_let_s_encrypt_s_nothing_keeps_is_said_and_needs_no_root() {
-        let config = crate::parse(
-            "gw.yaml",
-            "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-             consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
-             description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    \
-             port: 8080\n    certificate: public\nacme:\n  email: ops@office.example.com\nvault:\n  unlock: passphrase\n",
-        )
-        .expect("parses");
-        let said = super::derive(&config);
-        assert_eq!(said.len(), 1, "{said:?}");
-        assert_eq!(said[0].id(), "certificate-not-kept");
-        assert!(
-            said[0].text.starts_with(
-                "shop.office.example.com has a certificate of Let's Encrypt's \
-                 (apps.certificate, line 14)"
-            ),
-            "{}",
-            said[0].text
-        );
-        assert!(
-            said[0].text.contains("five certificates a week"),
-            "{}",
-            said[0].text
-        );
-        // A machine with a pool keeps it there, and asks for it once.
-        let kept = crate::parse(
-            "gw.yaml",
-            "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-             consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
-             description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    \
-             port: 8080\n    certificate: public\nacme:\n  email: ops@office.example.com\nvault:\n  unlock: passphrase\nstorage:\n  \
-             pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
-             subvolumes:\n        - name: srv\n          mount: /srv\n",
-        )
-        .expect("parses");
-        assert!(
-            !super::derive(&kept)
-                .iter()
-                .any(|warning| warning.id() == "certificate-not-kept")
-        );
-    }
-
-    #[test]
-    fn every_site_is_said_to_need_its_devices_to_trust_the_root() {
-        // Q-202: a device that does not trust the internal CA's root warns
-        // its user at every visit -- once a site, and a port that is no site
-        // is nothing to say.
-        let service = |name: &str, port: u16, proxied: &str| {
-            format!(
-                "  - name: {name}\n    description: A thing\n    command: [/usr/bin/thing]\n    \
-                 isolated: false\n    port: {port}\n{proxied}"
-            )
-        };
-        let config = crate::parse(
-            "gw.yaml",
-            &format!(
-                "name: gw\ndomain: office.example.com\napps:\n{}{}{}vault:\n  unlock: \
-                 passphrase\n",
-                service("wiki", 8080, ""),
-                service("books", 8081, "    proxied: true\n"),
-                service("postgres", 5432, "    proxied: false\n")
-            ),
-        )
-        .expect("parses");
-        let said: Vec<(String, String)> = super::derive(&config)
-            .into_iter()
-            .map(|warning| (warning.id().to_owned(), warning.text))
-            .collect();
-        assert_eq!(said.len(), 2, "{said:?}");
-        for ((id, text), (name, line)) in said.iter().zip([
-            ("wiki.office.example.com", 8),
-            ("books.office.example.com", 13),
-        ]) {
-            assert_eq!(id, "internal-certificate");
-            assert!(
-                text.starts_with(&format!(
-                    "{name} is served with a certificate of the internal CA (apps.port, line \
-                     {line})"
-                )),
-                "{text}"
-            );
-            assert!(text.contains("ca-root.crt"), "{text}");
         }
     }
 }

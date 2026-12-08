@@ -60,9 +60,8 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
     assert_eq!(mode(&at.join("atomos.project.keys")), 0o700);
     assert_eq!(
         std::fs::read_to_string(at.join(".gitignore")).expect("there"),
-        "target/\n# The private halves of the keys atomos makes, and what a build makes again.\n\
-         /atomos.project.keys/\n/.atomos/\n",
-        "the keys and the project's cache, and not the vault, which is committed"
+        "target/\n# The private halves of the keys atomos makes.\n/atomos.project.keys/\n",
+        "the keys, and not the vault, which is committed"
     );
     // What it wrote is a project, taken from the directory as it is.
     let (ok, said) = run(&at, &["validate"], &[]);
@@ -93,18 +92,18 @@ fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
 #[test]
 fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_refused() {
     let at = project("kept");
-    // The keys directory made by hand, and a .gitignore that says both.
+    // The keys directory made by hand, and a .gitignore that says it.
     std::fs::create_dir(at.join("atomos.project.keys")).expect("made");
     std::fs::set_permissions(
         at.join("atomos.project.keys"),
         std::fs::Permissions::from_mode(0o700),
     )
     .expect("the operator's alone");
-    let gitignore = "/atomos.project.keys/\n/.atomos/\n";
+    let gitignore = "/atomos.project.keys/\n";
     std::fs::write(at.join(".gitignore"), gitignore).expect("written");
     let (ok, said) = run(&at, &["init"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
-    assert!(said.contains("said both already"), "{said}");
+    assert!(said.contains("said it already"), "{said}");
     assert_eq!(
         std::fs::read_to_string(at.join(".gitignore")).expect("there"),
         gitignore,

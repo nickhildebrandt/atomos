@@ -478,10 +478,10 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
     let mut table = Table::default();
     table
         .read(
-            "caddy",
-            "give\tcaddy.service\troot.pem\tca_root_certificate\n\
-             give\tcaddy.service\tservers.pem\tca_servers_certificate\n\
-             give\tcaddy.service\tservers.key\tca_servers_key\n",
+            "signer",
+            "give\tsigner.service\troot.pem\tca_root_certificate\n\
+             give\tsigner.service\tservers.pem\tca_servers_certificate\n\
+             give\tsigner.service\tservers.key\tca_servers_key\n",
         )
         .expect("a table");
     let issued = issue::issued(&table, &vault, std::time::SystemTime::now()).expect("issued");
@@ -504,16 +504,16 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
         )),
         issued: Arc::new(RwLock::new(issued)),
         user: rustix::process::getuid().as_raw(),
-        unit_of: |_| Some("caddy.service".to_owned()),
+        unit_of: |_| Some("signer.service".to_owned()),
     };
     std::thread::spawn(move || give::serve(&listener, &giver));
-    let caddy_has = |credential: &str| {
-        String::from_utf8(asked_as_systemd(&socket, "caddy.service", credential)).expect("text")
+    let signer_has = |credential: &str| {
+        String::from_utf8(asked_as_systemd(&socket, "signer.service", credential)).expect("text")
     };
     let (root_pem, servers_pem, key_pem) = (
-        caddy_has("root.pem"),
-        caddy_has("servers.pem"),
-        caddy_has("servers.key"),
+        signer_has("root.pem"),
+        signer_has("servers.pem"),
+        signer_has("servers.key"),
     );
     assert_eq!(root_pem, root.certificate().expect("its certificate"));
     let root_certificate = openssl::x509::X509::from_pem(root_pem.as_bytes()).expect("a root");
@@ -619,8 +619,8 @@ fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
     let mut asking = Table::default();
     asking
         .read(
-            "caddy",
-            &format!("give\tcaddy.service\tservers.key\t{SERVERS_KEY}\n"),
+            "signer",
+            &format!("give\tsigner.service\tservers.key\t{SERVERS_KEY}\n"),
         )
         .expect("a table");
     let why = issue::issued(&asking, &vault, std::time::SystemTime::now())
@@ -644,57 +644,6 @@ fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
     let before = std::time::SystemTime::UNIX_EPOCH - std::time::Duration::from_secs(1);
     let why = issue::issued(&asking, &rooted, before).expect_err("no time to issue at");
     assert!(why.contains("before 1970"), "{why}");
-}
-
-#[test]
-fn an_app_s_client_intermediate_is_issued_with_the_key_it_had_at_the_start_before() {
-    // Q-279: the certificate issued afresh at every start, its key the same,
-    // so that a device's certificate from one start verifies at the next.
-    use atomos_vault::authority::{ENTRY, Root};
-    use openssl::x509::X509;
-
-    let mut vault = a_vault();
-    let root =
-        Root::made("gw", "office.example.com", std::time::SystemTime::now()).expect("a root");
-    vault
-        .put(ENTRY, &root.entry().expect("written"))
-        .expect("put");
-    let mut table = Table::default();
-    table
-        .read(
-            "clients",
-            "clients\tcaddy.service\tclients_notes.pem\t-\tnotes\n\
-             clients\tnotes.service\tclients.pem\tclients.key\tnotes\n",
-        )
-        .expect("a table");
-    let now = std::time::SystemTime::now();
-    let public = |issued: &Issued| {
-        let entry = atomos_keyring::credentials::clients_as("notes");
-        let certificate =
-            X509::from_pem(issued.get(&entry).expect("issued").expose_secret()).expect("PEM");
-        let key = openssl::pkey::PKey::private_key_from_pem(
-            issued
-                .get(&format!("{entry}/key"))
-                .expect("issued")
-                .expose_secret(),
-        )
-        .expect("PEM");
-        assert!(certificate.public_key().expect("its key").public_eq(&key));
-        certificate
-            .public_key()
-            .and_then(|key| key.public_key_to_der())
-            .expect("DER")
-    };
-    let first = issue::issued(&table, &vault, now).expect("issued");
-    let later =
-        issue::issued(&table, &vault, now + std::time::Duration::from_hours(1)).expect("issued");
-    assert_eq!(public(&first), public(&later));
-    // A table that names no app's issues none.
-    assert!(
-        issue::issued(&Table::default(), &vault, now)
-            .expect("nothing")
-            .is_empty()
-    );
 }
 
 #[test]

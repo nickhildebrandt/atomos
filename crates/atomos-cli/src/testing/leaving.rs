@@ -33,7 +33,7 @@ pub(crate) enum LeftOut {
     /// A clean reboot.
     Reboot,
     /// Claims: the one of this id, or -- ending in `:` or `/` -- every one
-    /// whose id begins so, a kind (`sites:`) or a family (`sites:audited/`).
+    /// whose id begins so, a kind (`time:`) or a family (`time:nts_audited/`).
     Claims(String),
 }
 
@@ -68,8 +68,8 @@ impl std::str::FromStr for LeftOut {
         Err(format!(
             "{word:?} is neither the breaking run nor a disturbance -- {} -- nor claims, which \
              have a colon: an id as \
-             `tests:<name>`, or every claim of a kind or a family as `sites:` or \
-             `sites:audited/`",
+             `tests:<name>`, or every claim of a kind or a family as `time:` or \
+             `time:nts_audited/`",
             DISTURBANCES
                 .iter()
                 .map(|(known, _)| *known)
@@ -193,8 +193,8 @@ mod tests {
         assert_eq!("dhcp".parse(), Ok(LeftOut::Dhcp));
         assert_eq!("air".parse(), Ok(LeftOut::Air));
         assert_eq!(
-            "sites:audited/".parse(),
-            Ok(LeftOut::Claims("sites:audited/".to_owned()))
+            "time:nts_audited/".parse(),
+            Ok(LeftOut::Claims("time:nts_audited/".to_owned()))
         );
         assert_eq!(
             "tests:the-page".parse(),
@@ -208,15 +208,15 @@ mod tests {
 
     #[test]
     fn claims_are_left_out_by_their_id_or_by_how_their_id_begins_and_none_left_is_refused() {
-        let claims = "sites:audited/whoami/from/office\tL3\tcontainers.port:56\n\
-                      sites:audited/wiki/from/office\tL3\tpods.port:82\n\
-                      sites:trusted/wiki/from/office\tL4\tpods.port:82\n\
+        let claims = "time:nts_audited/office\tL4\tnetworks.role:56\n\
+                      time:nts_audited/lan\tL4\tnetworks.role:82\n\
+                      time:nts/lan\tL4\tnetworks.role:82\n\
                       tests:the-page\tL4\ttests.http:91\n\
                       tests:the-page-two\tL4\ttests.http:95\n";
         let left = left_claims(
             &[
                 LeftOut::Cables,
-                LeftOut::Claims("sites:audited/".to_owned()),
+                LeftOut::Claims("time:nts_audited/".to_owned()),
                 LeftOut::Claims("tests:the-page".to_owned()),
             ],
             claims,
@@ -225,15 +225,15 @@ mod tests {
         assert_eq!(
             left.into_iter().collect::<Vec<_>>(),
             [
-                (
-                    "sites:audited/whoami/from/office".to_owned(),
-                    "sites:audited/".to_owned()
-                ),
-                (
-                    "sites:audited/wiki/from/office".to_owned(),
-                    "sites:audited/".to_owned()
-                ),
                 ("tests:the-page".to_owned(), "tests:the-page".to_owned()),
+                (
+                    "time:nts_audited/lan".to_owned(),
+                    "time:nts_audited/".to_owned()
+                ),
+                (
+                    "time:nts_audited/office".to_owned(),
+                    "time:nts_audited/".to_owned()
+                ),
             ],
             "an id is that claim and no other that begins with it"
         );

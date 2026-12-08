@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What this machine answers on, on each network: every port the ruleset
-//! opens, and every port it forwards to a container, decided once (§11c).
+//! opens, decided once (§11c).
 //!
 //! The firewall writes its rules from this, each with the ceiling of what it
 //! is for; the claims hold the machine to it -- that what answers at its
 //! address on a network, asked from that network, is this and nothing else.
 //! Two writers of one list would be two lists.
 
-use crate::schema::{Certificate, Config, Protocol, Role, Runs};
+use crate::schema::{Config, Protocol, Role};
 
 /// What an opening is for.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -23,12 +23,6 @@ pub enum Of {
     Clock,
     /// The keys of its clock, over NTS (Q-263).
     ClockKeys,
-    /// An app the configuration declares, by its name.
-    App(String),
-    /// The sites, through Caddy.
-    Site,
-    /// The challenge of a certificate every browser trusts.
-    Acme,
     /// SSH.
     Ssh,
     /// The machine's PostgreSQL, for the clients a network reaches it from
@@ -127,57 +121,11 @@ fn served(config: &Config) -> Vec<Opening> {
 #[must_use]
 pub fn echoed(config: &Config) -> Vec<&str> {
     config
-        .hosts_networks()
+        .networks
+        .iter()
         .filter(|network| network.role.value == Role::Provider && network.marked_public().is_none())
         .map(|network| network.name.value.as_str())
         .collect()
-}
-
-/// The sites' openings (Q-161): 443, and 80 to be redirected there, once on
-/// each network a site may be reached from; and the challenge of a
-/// certificate every browser trusts.
-fn sites(config: &Config) -> Vec<Opening> {
-    let mut out = Vec::new();
-    // Once on each network any site may be reached from -- the public one
-    // where the exposure block names a site -- however many sites that is:
-    // Caddy keeps each to its own networks by its clients' addresses.
-    for network in config.sited() {
-        for (port, because) in [
-            (443, "the sites, through Caddy"),
-            (80, "the sites' redirect to 443"),
-        ] {
-            out.push(Opening {
-                from: network.to_owned(),
-                protocol: Protocol::Tcp,
-                port,
-                because: because.to_owned(),
-                of: Of::Site,
-            });
-        }
-    }
-
-    // The challenge of a certificate every browser trusts (Q-202, §11d):
-    // Let's Encrypt asks for it on 80, from the internet, whether the
-    // internet reaches the site or not -- unless 80 is open there for a site
-    // already.
-    if let Some(public) = config.public_network().filter(|public| {
-        config
-            .served()
-            .iter()
-            .any(|served| served.site() && served.certificate() == Certificate::Public)
-            && !config.sited().contains(&public.name.value.as_str())
-    }) {
-        out.push(Opening {
-            from: public.name.value.clone(),
-            protocol: Protocol::Tcp,
-            port: 80,
-            because: "the challenge of a certificate every browser trusts, which Let's \
-                      Encrypt asks from the internet"
-                .to_owned(),
-            of: Of::Acme,
-        });
-    }
-    out
 }
 
 /// Everything the configuration asks to be reachable on this machine, and
@@ -186,32 +134,6 @@ fn sites(config: &Config) -> Vec<Opening> {
 #[must_use]
 pub fn openings(config: &Config) -> Vec<Opening> {
     let mut out = served(config);
-
-    // What the operator asked to be reachable. A service says from where, and
-    // a service that says nowhere is reachable from nowhere -- which is the
-    // default and needs no rule.
-    for app in &config.apps {
-        let Some(port) = &app.port else {
-            continue;
-        };
-        // A site's own port is the loopback's: Caddy answers for it.
-        if app.site() {
-            continue;
-        }
-        // The networks it names, and the public one where the exposure block
-        // names it (Q-132).
-        for network in config.reaching(&app.served()) {
-            out.push(Opening {
-                from: network.to_owned(),
-                protocol: Protocol::Tcp,
-                port: port.value,
-                because: format!("the {} service", app.name.value),
-                of: Of::App(app.name.value.clone()),
-            });
-        }
-    }
-
-    out.extend(sites(config));
 
     if let Some(ssh) = &config.ssh {
         for network in &ssh.reachable_from.value {
@@ -275,55 +197,5 @@ pub fn openings(config: &Config) -> Vec<Opening> {
 
     out.sort();
     out.dedup();
-    out
-}
-
-/// A container's or a pod's port opened as it is (`proxied: false`):
-/// forwarded to it from each network it is reached from (Q-219).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Forward {
-    /// The network it is reached from.
-    pub from: String,
-    /// Its port, the same on the machine and in the container.
-    pub port: u16,
-    /// The network of containers it is on, by its bridge's name.
-    pub to: String,
-    /// Its address there.
-    pub address: String,
-    /// What it is, for the comment beside its rules.
-    pub because: String,
-}
-
-/// Every port forwarded to a container or a pod, in the order they are
-/// placed.
-#[must_use]
-pub fn forwards(config: &Config) -> Vec<Forward> {
-    let mut out = Vec::new();
-    for place in config.placed() {
-        let (Some(port), Some(address)) = (place.served.port, place.address_text()) else {
-            continue;
-        };
-        if place.served.site() {
-            continue;
-        }
-        for from in config.reaching(&place.served) {
-            out.push(Forward {
-                from: from.to_owned(),
-                port: port.value,
-                to: place.network.value.clone(),
-                address: address.clone(),
-                // Placed is a container in no pod, or a pod.
-                because: format!(
-                    "{} {}",
-                    if place.served.runs == Runs::Pod {
-                        "pod"
-                    } else {
-                        "container"
-                    },
-                    place.served.name.value
-                ),
-            });
-        }
-    }
     out
 }

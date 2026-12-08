@@ -20,7 +20,6 @@ parser boundary):
 | `read_dns_answer` | What a DNS server answers `atomos-dyndns`: the SOA a zone is found by, and the signed answer to an update | The zone's primary server, over a network anybody between can write to |
 | `render_template` | A template, compiled and rendered against a value of every kind | Whoever writes one: a configuration, a module, a file it ships |
 | `render_operator_template` | atomos's layer over the engine: a template rendered as a file's and as a configuration's YAML, against a value of every kind -- an unset name an error, a value printed into YAML one value | Whoever writes one: a configuration, a file it ships |
-| `read_zip` | A zip archive: its central directory, each entry's header, a deflated or stored entry and its CRC-32 | A runtime's release, Bun's, from the internet |
 | `read_image` | An image file as `atomos test` reads it: a UKI, a raw disk, a fixed VHD, a qcow2, a stream-optimised VMDK; then the GPT for the ESP, and FAT32 for the boot file. Its seeds are a small disk in the two formats that hold one in less than its size | Whoever hands `atomos test` an image |
 | `read_pppoe_frame` | What a PPPoE server sends a machine that dials out: an Ethernet frame, a discovery packet and its tags, a PPP control packet and its options, a PAP request | The provider's server, or anybody on the segment |
 | `read_https_head` | The head of the HTTP answer the test daemon's TLS checker reads | The server under test |

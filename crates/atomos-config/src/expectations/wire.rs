@@ -55,7 +55,8 @@ pub fn write(claims: &[Expectation]) -> String {
 pub fn networks(config: &Config) -> String {
     let mut out = String::new();
     for network in config
-        .hosts_networks()
+        .networks
+        .iter()
         .filter(|network| !config.is_tunnel(network))
     {
         let name = network.name.value.as_str();
@@ -205,8 +206,6 @@ pub struct World {
     /// The time servers it keeps its clock from, by name or address, which
     /// the world's clock is certified for.
     pub clocks: Vec<String>,
-    /// The sites it asks the world's ACME server a certificate for.
-    pub acme: Vec<String>,
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135, Q-170).
     pub keeper: Option<Keeper>,
@@ -223,27 +222,10 @@ pub struct World {
     /// The WLANs it joins, whose access points a test stands for on radios
     /// of its own.
     pub radios: Vec<Radio>,
-    /// The networks its containers join, which a test stands on as a
-    /// container does.
-    pub containers: Vec<ContainerNetwork>,
     /// Each public network the machine is on at a fixed address, with the
     /// provider's router it leaves through (Q-275): where the world stands
     /// on it.
     pub gateways: Vec<(String, String)>,
-}
-
-/// A network containers join: the machine's address on it, with its
-/// prefix, and the address set aside there for a device of the test's own,
-/// which stands on it as a container does -- asking what crosses from it,
-/// and answering what is sent into it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ContainerNetwork {
-    /// The network, by its name: its bridge's too.
-    pub network: String,
-    /// The machine's address on it, with its prefix: its containers' way out.
-    pub address: String,
-    /// The address the build sets aside on it for the test's own device.
-    pub aside: String,
 }
 
 /// A WLAN the machine joins: what an access point of the test's own
@@ -332,7 +314,6 @@ pub fn world_read(text: &str) -> Result<World, String> {
         match &fields[..] {
             [kind, _] if kind == "resolver" => {}
             [kind, server] if kind == "clock" => read.clocks.push(server.clone()),
-            [kind, site] if kind == "acme" => read.acme.push(site.clone()),
             [kind, name, address] if kind == "name" => read
                 .names
                 .push((name.clone(), (address != "-").then(|| address.clone()))),
@@ -363,13 +344,6 @@ pub fn world_read(text: &str) -> Result<World, String> {
             }
             [kind, network, address] if kind == "gateway" => {
                 read.gateways.push((network.clone(), address.clone()));
-            }
-            [kind, network, address, aside] if kind == "container" => {
-                read.containers.push(ContainerNetwork {
-                    network: network.clone(),
-                    address: address.clone(),
-                    aside: aside.clone(),
-                });
             }
             [kind, protocol, server, domain, account, entry, from] if kind == "dyndns" => {
                 let protocol =
@@ -408,9 +382,8 @@ pub fn world_read(text: &str) -> Result<World, String> {
             }
             _ => {
                 return Err(format!(
-                    "line {}: neither a resolver, a provider, a clock, a site asking for a \
-                     certificate, a tunnel, the domain's provider, a name, a radio, a container \
-                     network nor a vault",
+                    "line {}: neither a resolver, a provider, a clock, a tunnel, the domain's \
+                     provider, a name, a radio nor a vault",
                     index + 1
                 ));
             }
@@ -426,9 +399,7 @@ pub fn world_read(text: &str) -> Result<World, String> {
 /// in -- never the password -- which a test stands in front of the network
 /// (Q-157); a line for each time server it keeps its clock from, where it has
 /// a way to one, `clock` and its name or address, which the prober stands
-/// for (Q-150); a line for each site of Let's Encrypt's, `acme` and its name,
-/// which the prober stands for Let's Encrypt for (Q-202); a line for each
-/// network of its own `WireGuard` makes, `tunnel`, its name and the
+/// for (Q-150); a line for each network of its own `WireGuard` makes, `tunnel`, its name and the
 /// machine's address on it, which the world joins through the tunnel and
 /// the prober stands on as a device does (Q-159); for a domain kept by
 /// `dyndns`, `dyndns`, the protocol, the server, the domain, the account or
@@ -439,10 +410,7 @@ pub fn world_read(text: &str) -> Result<World, String> {
 /// address the test names or `-`, which the world has (Q-186); for each
 /// WLAN it joins, `radio`, the network, the name it is broadcast under and
 /// the vault entry its passphrase is in -- never the passphrase -- which a
-/// test stands for the access point of; for each network containers join,
-/// `container`, the network, the machine's address there with its prefix and
-/// the address set aside for a device of the test's own, which the test
-/// stands on it as; and, for a vault opened at boot, `vault` and how,
+/// test stands for the access point of; and, for a vault opened at boot, `vault` and how,
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
 /// console hands it, which a test hands it instead (Q-170).
 #[must_use]
@@ -456,13 +424,6 @@ pub fn world(config: &Config) -> String {
     }
     for server in super::time::reached(config).unwrap_or_default() {
         line(&mut out, &["clock", server]);
-    }
-    if let Some(domain) = &config.domain {
-        for site in config.served().iter().filter(|served| {
-            served.site() && served.certificate() == crate::schema::Certificate::Public
-        }) {
-            line(&mut out, &["acme", &site.site_name(&domain.value)]);
-        }
     }
     for network in config
         .networks
@@ -490,20 +451,6 @@ pub fn world(config: &Config) -> String {
                 aside.as_deref().unwrap_or("-"),
             ],
         );
-    }
-    for network in config.container_networks() {
-        let declared = config
-            .networks
-            .iter()
-            .find(|declared| declared.name.value == network);
-        if let (Some(declared), Some(aside)) =
-            (declared, super::containers::set_aside(config, network))
-        {
-            line(
-                &mut out,
-                &["container", network, &declared.address.value, &aside],
-            );
-        }
     }
     kept_with(&mut out, config);
     // The target the machine backs up to, where it backs up: its vault opens
@@ -766,11 +713,9 @@ fn check(check: &Check) -> Vec<String> {
             port.written(),
             within.to_string(),
         ],
-        Check::Trusted(site) => from_outside("trusted", site),
         Check::JoinedAs { network, peer, out } => {
             two(if *out { "joined-out" } else { "joined" }, network, peer)
         }
-        Check::ClientsRefused { network, on, name } => three("clients-refused", network, name, on),
         Check::PostgresRefused {
             network,
             on,
@@ -805,7 +750,6 @@ fn check(check: &Check) -> Vec<String> {
             server.network.clone(),
             server.name.clone(),
             server.on.clone(),
-            either(server.public, "public", "internal"),
             server.port.to_string(),
             server.speaks.written().to_owned(),
         ],
@@ -886,18 +830,6 @@ fn paged(asked: &super::PageFrom) -> Vec<String> {
     ];
     fields.extend(asked.contains.clone());
     fields
-}
-
-/// A site asked for from a network: the kind, the network, the site's name,
-/// the network whose address is asked, and whose certificate it is.
-fn from_outside(kind: &str, site: &super::SiteFrom) -> Vec<String> {
-    vec![
-        kind.to_owned(),
-        site.network.clone(),
-        site.name.clone(),
-        site.on.clone(),
-        either(site.public, "public", "internal"),
-    ]
 }
 
 /// A flag, as the one of its two words it is written as.
@@ -1316,13 +1248,11 @@ mod tests {
                     .iter()
                     .map(|server| (*server).to_owned())
                     .collect(),
-                acme: Vec::new(),
                 keeper: None,
                 backup: None,
                 tunnels: Vec::new(),
                 names: Vec::new(),
                 radios: Vec::new(),
-                containers: Vec::new(),
                 gateways: Vec::new(),
             })
         );
@@ -1342,25 +1272,6 @@ mod tests {
         assert_eq!(
             super::world_read(&super::world(&fixed)).map(|read| read.gateways),
             Ok(vec![("uplink".to_owned(), "198.51.100.1".to_owned())])
-        );
-        // A site of Let's Encrypt's, which the world's ACME server issues
-        // for (Q-202).
-        let public = crate::parse(
-            "gw.yaml",
-            "name: gw\ntarget: vm\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
-             role: consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
-             description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    \
-             port: 8080\n    certificate: public\nacme:\n  email: ops@office.example.com\nvault:\n  unlock: hypervisor\n",
-        )
-        .expect("parses");
-        let written = super::world(&public);
-        assert!(
-            written.contains("\nacme\tshop.office.example.com\n"),
-            "{written}"
-        );
-        assert_eq!(
-            super::world_read(&written).map(|read| read.acme),
-            Ok(vec!["shop.office.example.com".to_owned()])
         );
         assert_eq!(super::world_read(""), Ok(super::World::default()));
         assert!(super::world_read("dyndns\tddclient\ta\tb\tc\td\t-").is_err());
@@ -1462,37 +1373,17 @@ mod tests {
     }
 
     #[test]
-    fn a_site_asked_from_outside_is_its_network_its_name_where_and_whose_certificate() {
-        for (public, whose) in [(true, "public"), (false, "internal")] {
-            let written = write(&[claim(Check::Trusted(crate::expectations::SiteFrom {
-                network: "uplink".to_owned(),
-                on: "uplink".to_owned(),
-                name: "wiki.office.example.com".to_owned(),
-                public,
-            }))]);
-            assert!(
-                written.ends_with(&format!(
-                    "\ttrusted\tuplink\twiki.office.example.com\tuplink\t{whose}\n"
-                )),
-                "{written}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_tls_server_audited_is_a_site_s_fields_and_then_its_port_and_whether_it_serves_pages() {
+    fn a_tls_server_audited_is_its_network_its_name_where_its_port_and_what_it_speaks() {
         use crate::expectations::Speaks;
-        for (public, speaks, port, said) in [
-            (true, Speaks::Pages, 443, "public\t443\tpage"),
-            (false, Speaks::Bare, 4460, "internal\t4460\tbare"),
-            (false, Speaks::Postgres, 5432, "internal\t5432\tpostgresql"),
+        for (speaks, port, said) in [
+            (Speaks::Bare, 4460, "4460\tbare"),
+            (Speaks::Postgres, 5432, "5432\tpostgresql"),
         ] {
             let written = write(&[claim(Check::TlsAudited(crate::expectations::TlsFrom {
                 network: "office".to_owned(),
                 on: "office".to_owned(),
                 name: "gw.office.example.com".to_owned(),
                 port,
-                public,
                 speaks,
             }))]);
             assert!(
@@ -1658,19 +1549,12 @@ mod tests {
     /// client does.
     fn met_from_outside() -> Vec<Check> {
         vec![
-            Check::Trusted(crate::expectations::SiteFrom {
-                network: String::new(),
-                on: String::new(),
-                name: String::new(),
-                public: true,
-            }),
             Check::TlsAudited(crate::expectations::TlsFrom {
                 network: String::new(),
                 on: String::new(),
                 name: String::new(),
-                port: 443,
-                public: true,
-                speaks: crate::expectations::Speaks::Pages,
+                port: 4460,
+                speaks: crate::expectations::Speaks::Bare,
             }),
             Check::PostgresRefused {
                 network: String::new(),

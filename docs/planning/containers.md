@@ -121,8 +121,8 @@ file as the base image's is (§13).
    (Q-259); the network's modules loaded at boot; and a drop-in of the
    baseline over each unit the generator makes, each loosening measured --
    by laying each directive alone over the generator's unit, and taking each
-   grant away under the whole drop-in -- and named ([the
-   module](../modules/containers.md#hardening)). Booted: the units score 5.9
+   grant away under the whole drop-in -- and named (the
+   module). Booted: the units score 5.9
    and 5.7, under a ceiling of 6.2.
 5. **The claims. Built**: each container runs from its baked image, nothing
    was fetched, each is at its address in its range asking the machine's

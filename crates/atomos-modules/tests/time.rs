@@ -326,8 +326,6 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
         written: &atomos_modulekit::Written::default(),
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     for step in [
@@ -367,8 +365,6 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
         written: &atomos_modulekit::Written::default(),
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) = atomos_modules::time::Time.run(

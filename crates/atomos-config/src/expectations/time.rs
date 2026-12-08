@@ -54,7 +54,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // A network this machine runs has an address with a prefix; validation
     // refuses one that has not, so there is always one to ask.
     let served = config
-        .hosts_networks()
+        .networks
+        .iter()
         .filter(|network| network.role.value == Role::Provider)
         .filter_map(|network| {
             parse_cidr(&network.address.value).map(|(octets, _)| Expectation {
@@ -113,7 +114,8 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
         return Vec::new();
     }
     let runs: Vec<&crate::schema::Network> = config
-        .hosts_networks()
+        .networks
+        .iter()
         .filter(|network| network.role.value == Role::Provider)
         .collect();
     let mut out: Vec<Expectation> = runs
@@ -150,7 +152,6 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                         on: on.clone(),
                         name,
                         port: NTS_KE,
-                        public: false,
                         speaks: Speaks::Bare,
                     }),
                 },

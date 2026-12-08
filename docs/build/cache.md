@@ -86,18 +86,6 @@ a build that cannot ask names its indexes, so such a build still records each
 package's checksum, checks every name a step installs (Q-090), and has the
 rescue shell, which is **kept as well**, under its package's hash (Q-094).
 
-**And, from the first step that writes a container image, on what each image's
-reference names** ([Q-260](../QUESTIONS.md#settled)).
-A step says which images it writes; before any step runs, the build asks each
-reference's registry what it names, as it asks for the base image -- with a
-`HEAD` a registry does not count as a pull, and for a reference by digest not
-at all where the cache holds what it names. The digests of every document a
-step's references name go into where that step's result is kept, and every step
-after it carries them: a tag that moved is an image the step writes again, and
-the image is fetched and folded only then. A step that writes an image the
-build did not ask about is neither kept nor served, and the build report says
-why.
-
 A file whose signature does not hold is no answer — the same as one that never
 came — and so is one a mirror serves past the moment the archive said it would
 stop standing: that is how a security update is kept from a machine without a
@@ -212,9 +200,8 @@ an entry read is.
 
 A package step's layer is tens of megabytes and every other step's is a couple
 of kilobytes ([measurement 0006](../measurements/0006-the-package-step.md)), a
-base image or a runtime a few hundred megabytes: fifty gibibytes is months of
-a build machine's work, which the apps' builds and their runtimes fill faster
-than images alone did. Walking that many entries takes a quarter of a second,
+base image a few hundred megabytes: fifty gibibytes is months of a build
+machine's work. Walking that many entries takes a quarter of a second,
 once per build ([measurement 0072](../measurements/0072-a-cache-of-fifty-gibibytes.md)).
 
 **It may be set**, by `--cache-size` or `ATOMOS_CACHE_SIZE` -- a size as a
@@ -225,18 +212,6 @@ because the disk it is on is the build machine's operator's to know and the
 tool's is not; it stays a setting of the tool, never a field of a
 configuration, which describes a machine rather than where it is built.
 `--fresh` keeps what it makes under the same ceiling.
-
-**A project's apps' builds are kept with the project** (Q-213): in
-`.atomos/cache` beside its file, under twenty gibibytes of their own, what has
-gone longest unused going first, as here. An app's build is the project's own
-work -- its source, its command -- and weighs on the project's disk rather than
-the build machine's; `atomos init` has `.gitignore` leave `.atomos/` out, and a
-build reads no dot folder of a source. Every other step, the runtimes the
-builds run on among them, is kept here. The folder is made by the first build
-that builds an app, and by no other. A project is somebody's repository, so the folder
-has to be the project's own: `.atomos` or `.atomos/cache` committed as a link,
-as a file, or found to be another user's is refused, rather than keep -- and,
-full, throw away -- wherever it points.
 
 **What is thrown away is only ever an entry**: a file named in hexadecimal in
 a folder of two hexadecimal characters, beginning with the store's own header.

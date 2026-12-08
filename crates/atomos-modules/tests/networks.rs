@@ -196,36 +196,6 @@ fn this_machine_s_name_is_its_address_on_the_network_that_asks() {
     assert!(itself.contains("localise-queries"), "{itself}");
 }
 
-#[test]
-fn a_site_s_name_is_this_machine_s_address_on_each_network_that_may_reach_it() {
-    // Q-161: a client asks the machine's resolver for the site and is told
-    // the address Caddy answers it on there -- where the site may be reached
-    // from, and nowhere else.
-    let source = format!(
-        "{}apps:\n  - name: wiki\n    description: The wiki\n    \
-         command: [/usr/bin/wiki]\n    isolated: false\n    port: 8080\n    \
-         reachable_from: [private]\n  - name: postgres\n    description: The database\n    \
-         command: [/usr/bin/postgres]\n    isolated: false\n    port: 5432\n    \
-         proxied: false\n    reachable_from: [private, guest]\n",
-        GATEWAY.replace(
-            "  - name: external\n",
-            "  - name: guest\n    role: provider\n    vlan: 40\n    address: 10.20.30.1/24\n  \
-             - name: external\n",
-        )
-    );
-    let image = build(&source);
-    let private = text(&image, "/etc/dnsmasq.d/10-private.conf");
-    assert!(
-        private.contains("interface-name=wiki.office.example.com,private\n"),
-        "{private}"
-    );
-    // A port opened as it is has no name of its own, and the guests reach no
-    // site.
-    assert!(!private.contains("postgres"), "{private}");
-    let guest = text(&image, "/etc/dnsmasq.d/10-guest.conf");
-    assert!(!guest.contains("wiki"), "{guest}");
-}
-
 // --- a network we joined -----------------------------------------------
 
 #[test]
@@ -297,8 +267,6 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &base::Nothing,
         written: &atomos_modulekit::Written::default(),
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) = atomos_modules::networks::Networks.run(
@@ -403,8 +371,6 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &base::Nothing,
         written: &atomos_modulekit::Written::default(),
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) = atomos_modules::dnsmasq::Dnsmasq.run(
@@ -589,8 +555,6 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
         written: &atomos_modulekit::Written::default(),
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) = atomos_modules::dnsmasq::ask(
@@ -635,8 +599,6 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
             sources: &Sources::new("/nonexistent"),
             sandbox: &sandbox,
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         };
         let Err(error) = atomos_modules::dnsmasq::ask(
             &mut build,
@@ -786,8 +748,7 @@ fn a_router_of_a_project_without_a_domain_answers_its_neighbours_by_their_names(
 
 /// dnsmasq itself, running, asked the names a router is told of its
 /// project's other machines: one at an address of its own by its record, and
-/// a site of one that takes its address by DHCP by the name its lease
-/// answers -- which a hosts file stands for here, as a lease is a name
+/// one that takes its address by DHCP by the name its lease answers -- which a hosts file stands for here, as a lease is a name
 /// dnsmasq knows by the same table.
 #[test]
 #[ignore = "an oracle: needs dnsmasq and dig, and the mechanism stage runs it"]
@@ -802,7 +763,7 @@ fn dnsmasq_answers_the_project_s_other_machines_as_it_is_told() {
         .filter(|line| line.starts_with("host-record=") || line.starts_with("cname="))
         .flat_map(|line| [line, "\n"])
         .collect();
-    assert_eq!(told.lines().count(), 3, "{told}");
+    assert_eq!(told.lines().count(), 2, "{told}");
 
     let directory =
         std::env::temp_dir().join(format!("atomos-dnsmasq-told-{}", std::process::id()));
@@ -856,8 +817,6 @@ fn dnsmasq_answers_the_project_s_other_machines_as_it_is_told() {
     let answers: Vec<(String, String)> = [
         "files",
         "files.office.example.com",
-        "wiki.office.example.com",
-        "board.office.example.com",
         "desk.office.example.com",
     ]
     .iter()
@@ -875,11 +834,6 @@ fn dnsmasq_answers_the_project_s_other_machines_as_it_is_told() {
                 "files.office.example.com".to_owned(),
                 "192.168.10.5".to_owned()
             ),
-            (
-                "wiki.office.example.com".to_owned(),
-                "192.168.10.5".to_owned()
-            ),
-            ("board.office.example.com".to_owned(), lease.to_owned()),
             ("desk.office.example.com".to_owned(), lease.to_owned()),
         ]
     );
@@ -1132,8 +1086,6 @@ fn a_binding_step_the_planner_did_not_make_is_refused_naming_the_file() {
                     sources: &Sources::new("/nonexistent"),
                     sandbox: &base::Nothing,
                     written: &atomos_modulekit::Written::default(),
-                    images: &atomos_modulekit::images::NoImages,
-                    builds: &atomos_modulekit::builds::NoBuilds,
                 },
             )
             .map_err(|error| atomos_modulekit::said(&error))

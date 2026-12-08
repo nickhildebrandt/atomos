@@ -74,15 +74,14 @@ pub struct Subvolume {
     /// Subvolume name inside the pool.
     pub name: Spanned<String>,
 
-    /// Absolute path it is mounted at -- or nothing, for a subvolume a
-    /// service names with `subvolume`: it is then mounted where that service
-    /// keeps its state, and the operator never works the path out (Q-093).
-    #[serde(default)]
-    pub mount: Option<Spanned<String>>,
+    /// Absolute path it is mounted at.
+    pub mount: Spanned<String>,
 }
 
-/// A subvolume, and the path it is mounted at: where its own `mount` says,
-/// or -- for one a service names -- where that service keeps its state.
+/// The field that says where a subvolume is mounted.
+pub const MOUNT: &str = "storage.pools.subvolumes.mount";
+
+/// A subvolume, and the path it is mounted at: where its own `mount` says.
 #[derive(Debug)]
 pub struct Mounted<'a> {
     /// The pool it is in.
@@ -91,56 +90,25 @@ pub struct Mounted<'a> {
     pub subvolume: &'a Subvolume,
     /// Where it is mounted.
     pub path: String,
-    /// Where the configuration says so.
+    /// Where the configuration says so, in [`MOUNT`].
     pub said: crate::error::Location,
-    /// The field that says so.
-    pub field: &'static str,
 }
 
 impl Storage {
-    /// Every subvolume that is mounted somewhere, with the path. One with
-    /// no `mount` that no service names is mounted nowhere, and the check
-    /// step refuses it -- as it refuses a name two pools' subvolumes share,
-    /// which no service is taken to mean either of.
+    /// Every subvolume, with where it is mounted.
     #[must_use]
-    pub fn mounted<'a>(&'a self, services: &'a [super::App]) -> Vec<Mounted<'a>> {
-        let called = |name: &str| {
-            self.pools
-                .iter()
-                .flat_map(|pool| &pool.subvolumes)
-                .filter(|subvolume| subvolume.name.value == name)
-                .count()
-        };
-        let mut out = Vec::new();
-        for pool in &self.pools {
-            for subvolume in &pool.subvolumes {
-                if let Some(mount) = &subvolume.mount {
-                    out.push(Mounted {
-                        pool,
-                        subvolume,
-                        path: mount.value.clone(),
-                        said: at(mount),
-                        field: "storage.pools.subvolumes.mount",
-                    });
-                    continue;
-                }
-                for service in services {
-                    let Some(named) = &service.subvolume else {
-                        continue;
-                    };
-                    if named.value == subvolume.name.value && called(&named.value) == 1 {
-                        out.push(Mounted {
-                            pool,
-                            subvolume,
-                            path: service.state_path(),
-                            said: at(named),
-                            field: "apps.subvolume",
-                        });
-                    }
-                }
-            }
-        }
-        out
+    pub fn mounted(&self) -> Vec<Mounted<'_>> {
+        self.pools
+            .iter()
+            .flat_map(|pool| {
+                pool.subvolumes.iter().map(move |subvolume| Mounted {
+                    pool,
+                    subvolume,
+                    path: subvolume.mount.value.clone(),
+                    said: at(&subvolume.mount),
+                })
+            })
+            .collect()
     }
 }
 
@@ -212,10 +180,9 @@ pub(super) fn validate(path: &str, storage: &Storage) -> Result<(), ConfigError>
         validate_disk_count(path, pool)?;
         for subvolume in &pool.subvolumes {
             validate_subvolume_name(path, &subvolume.name)?;
-            if let Some(mount) = &subvolume.mount {
-                super::validate_absolute_path(path, mount, "storage.pools.subvolumes.mount")?;
-                super::mounts::validate_mount_point(path, mount, "storage.pools.subvolumes.mount")?;
-            }
+            let mount = &subvolume.mount;
+            super::validate_absolute_path(path, mount, MOUNT)?;
+            super::mounts::validate_mount_point(path, mount, MOUNT)?;
         }
     }
     Ok(())
@@ -234,9 +201,9 @@ fn validate_pool_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigEr
     )
 }
 
-/// A name by the one grammar, and none of atomos's own: the journal, Caddy,
-/// PostgreSQL and the vault's runtime half keep subvolumes named `atomos-`
-/// on the first pool.
+/// A name by the one grammar, and none of atomos's own: the journal,
+/// PostgreSQL and the vault's runtime half keep subvolumes named `atomos-` on
+/// the first pool.
 fn validate_subvolume_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
     super::units::named(
         path,
@@ -255,9 +222,8 @@ fn validate_subvolume_name(path: &str, name: &Spanned<String>) -> Result<(), Con
         problem: "a name atomos keeps for its own subvolumes".to_owned(),
         expected: "a name that does not begin with atomos-".to_owned(),
         found: format!("{:?}", name.value),
-        remedy: "atomos keeps the journal, Caddy's store, PostgreSQL's data and the vault's \
-                 runtime half in subvolumes named atomos- on the first pool; name this one by \
-                 what it holds"
+        remedy: "atomos keeps the journal, PostgreSQL's data and the vault's runtime half in \
+                 subvolumes named atomos- on the first pool; name this one by what it holds"
             .to_owned(),
     }
     .at())

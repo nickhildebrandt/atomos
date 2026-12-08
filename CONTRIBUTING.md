@@ -188,7 +188,7 @@ to fill a variable, **never through a shell**, because a template that could rea
 would reopen this door from inside the operator's own configuration.
 
 Two things are unaffected. This governs our own code, not the software in the
-image: dnsmasq, Caddy, PostgreSQL, systemd and the kernel are C and that is
+image: dnsmasq, PostgreSQL, systemd and the kernel are C and that is
 fine. And it governs build paths, not the test environment — a test may invoke
 a reference implementation as an oracle, because a test runs on our machines and
 a build runs on the operator's.
@@ -301,7 +301,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-modulekit` | Traits and helpers that modules use |
 | `atomos-modules` | The module standard library |
 | `atomos-cache` | The store a build keeps its results in |
-| `atomos-oci` | Fetching and unpacking container images, and fetching what Debian's archive signs about itself: the one place with network load (§14) |
+| `atomos-oci` | Fetching and unpacking the base image from its registry, and fetching what Debian's archive signs about itself: the one place with network load (§14) |
 | `atomos-image` | squashfs, initramfs, UKI |
 | `atomos-testkit` | Test harness, QEMU, level hierarchy, the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the image |
@@ -484,7 +484,7 @@ engine.run_yaml(&fragment)?;
 
 **Enforcement:** the `contract` stage. A module that constructs a string
 containing a schema key and hands it to a parser fails; a module that writes a
-`[Unit]`, `[Service]` or `[Container]` section without going through the shared
+`[Unit]` or `[Service]` section without going through the shared
 module fails (§12 already checks the directives, this checks the route).
 
 ## §5b Two levels: rich inside, curated outside
@@ -515,9 +515,9 @@ not be able to produce a combination nobody has tested.
 ### The inside is large on purpose, and that is not a contradiction
 
 A base module is used by other modules, and they need very different things
-from it. The one that installs a web application, the one that runs a
-container, the one that keeps the address record current and the one that
-serves DNS all want a unit — and they want different units.
+from it. The one that runs the database, the one that shows a kiosk's page,
+the one that keeps the address record current and the one that serves DNS all
+want a unit — and they want different units.
 
 **A base module that could only do the simplified user subset would undermine
 [§5a](#5a-shared-logic-is-a-module-not-a-copy).** The module that needed the
@@ -700,8 +700,8 @@ The owner's rule (2026-10-18):
   acknowledged** (the owner's rule 3.1, 2026-10-25): its catalogue entry says
   it weakens, and `validate` and `build` refuse it at its line, naming the
   acknowledgement that lets it build. Every module's weakening setting is one —
-  `enforce_integrity: false`, NTS or DNSSEC off, a container that writes its
-  root, a desktop's home without a pool — and a new one is added to the
+  `enforce_integrity: false`, NTS or DNSSEC off, a desktop's home without a
+  pool — and a new one is added to the
   catalogue as weakening, not as a warning. What cannot work stays a hard
   error and is never acknowledgeable.
 - A warning without an entry, or an entry no code raises, is a defect.
@@ -826,7 +826,6 @@ asking is mandatory:
 | dnsmasq's fragments | `dnsmasq --test` |
 | chrony's fragment | `chronyd -p`, from a copy of the program, which Debian's `AppArmor` profile would otherwise keep from reading it |
 | sshd's fragment | `sshd -t`, and `sshd -T` for what it would do for a declared account |
-| The Caddyfile, and the internal CA it serves the sites with | Caddy itself, running the file with what the keyring issues from the vault's root, in a namespace of its own -- every site's claims asked of it, each broken and mended |
 | The file a generated `WireGuard` peer is handed | `wg-quick strip`, and `wg setconf` on a `WireGuard` interface in a namespace of its own, whose `wg show` says back the keys, the endpoint and the network |
 | NetworkManager's settings | `NetworkManager --print-config` against empty directories |
 | An SSH key pair | `ssh-keygen -y` derives the public half from ours and the two lines have to match; `ssh-keygen -l` says what it is |
@@ -900,7 +899,7 @@ enough for much of it, and an unprivileged harness is one more thing a
 contributor does not have to be trusted with.
 
 The things outside the image are simulated by **our own software, written in
-Rust**: PPPoE, a DNS provider, ACME, external DHCP, and the traffic that
+Rust**: PPPoE, a DNS provider, external DHCP, and the traffic that
 exercises the firewall. Simulators are test code, never shipped, and §3's rule
 about external commands does not reach them.
 
@@ -909,7 +908,7 @@ Two rules govern them, and the second is the one that gets forgotten:
 - **A simulator must behave like the original.** Simple is good; convenient is
   not. The moment it diverges, the test stops being about the system.
 - **A simulator must model the ugly cases**, because that is what it is for.
-  ACME with rate limits and nonce errors. DHCP with lease expiry. PPPoE with
+  DHCP with lease expiry. PPPoE with
   the connection dropping and a different address coming back. A simulator that
   behaves more nicely than the original produces green tests and false
   confidence, which is worse than no test at all — a missing test is a known
@@ -991,7 +990,7 @@ What follows from it:
   it promises and how that can fail.
 - **The environment is emulated, all of it**: a PPPoE provider, DHCP and DNS
   upstream, networks, machines with several disks and cards, cables plugged
-  and pulled, DynDNS, ACME, bit flips — the simulators above.
+  and pulled, DynDNS, bit flips — the simulators above.
 - **A user's own test costs a few lines.**
 
 Whoever finds a gap widens the strategy; it applies to everything that exists,
@@ -1470,8 +1469,8 @@ belong to creation live there too, and a reference is always just a name.
 **Referencing is unrestricted.** Declaring is what belongs in one block;
 *using* what was declared belongs wherever it is used, and no block is closed to
 a name. A service user is declared under `users` like every other account, with
-one line saying what kind it is, and the service that runs as it names it under
-`apps.user`. Both halves follow from the same sentence: the account comes
+one line saying what kind it is, and the kiosk that runs as it names it under
+`kiosk.user`. Both halves follow from the same sentence: the account comes
 into being in the accounts block, and the service refers to it.
 
 It also gives contradictions somewhere to be found. Two definitions of one thing
@@ -1537,16 +1536,13 @@ carries no address of its own.
 ## §11d atomos's own services always work
 
 The services atomos runs to do its job — the resolver, the DHCP server, the time
-service, the reverse proxy, the certificate client — are **infrastructure, not
-content**. They are a documented black box: the configuration says what the
+service, the keyring — are **infrastructure, not content**. They are a documented black box: the configuration says what the
 operator wants, and atomos is responsible for the machinery that delivers it
 working.
 
 The operator cannot misconfigure them into failure, because the configuration
 has no way to reach them (§11b). They are not weakened by a user-facing setting
-either: if the exposure block says "nothing but WireGuard", the certificate
-client still gets its challenge answered, because answering it is atomos's own
-business and not the operator's exposure.
+either: what keeps them working is atomos's own business, not the operator's.
 
 **What the operator expresses in the configuration is their own business, and it
 is considered as a whole.** Not a set of ports and processes to be assembled —
@@ -1621,13 +1617,12 @@ knowingly, and every build that does says so (§6a).
 | Forbidden | Warned |
 | --- | --- |
 | SSH with password login, for any account | DNSSEC turned off by its field |
-| Plaintext logins — telnet, FTP and the like — as services atomos writes | The operator's own HTTP software reachable without the proxy, on any network |
-| Plain NTP for the machine's own clock (Q-243), and unvalidated DNS without the explicit opt-out field | Another own service reachable from the internet |
-| TLS below 1.3 wherever atomos writes the TLS | A site made public |
-| A kiosk running as root | No Secure Boot keys |
-| A service the configuration declares running as root | PostgreSQL or other persistent data without a pool |
-| An unsigned package, or a runtime whose signature or checksum does not match | Node without pnpm; a build step run on the host |
-| | A self-signed or internal certificate; a missing CAA record; no public DNS for ACME |
+| Plaintext logins — telnet, FTP and the like — as services atomos writes | No Secure Boot keys |
+| Plain NTP for the machine's own clock (Q-243), and unvalidated DNS without the explicit opt-out field | PostgreSQL or other persistent data without a pool |
+| TLS below 1.3 wherever atomos writes the TLS | |
+| A kiosk running as root | |
+| A service the configuration declares running as root | |
+| An unsigned package | |
 
 What is insecure or unsupported and on neither list is forbidden. **NTS is
 always on** for the machine's own clock, and has no field (Q-243); **DNSSEC is
@@ -1644,9 +1639,9 @@ The owner's rule (2026-10-18), as Q-183 and Q-200 settled it:
   certificate of the internal CA where nothing else is chosen, and plaintext is
   redirected to the encrypted port where that can be done. Exempt by protocol:
   DHCP, DNS (with DNSSEC), NTP (with NTS).
-- **The operator's own HTTP software reachable without the proxy warns on
-  every network**; another own service only when the internet can reach it.
-  atomos's own SSH, WireGuard, Caddy and PostgreSQL are known to be encrypted.
+- **atomos's own SSH, WireGuard, NTS and PostgreSQL are known to be
+  encrypted**; the configuration declares no service of the operator's own
+  (F12).
 - **Security is tested from outside as well as inside**: every port from every
   network, the protocols on them, and the traffic of a test run looked
   through, on the user's side as on ours.
@@ -1781,11 +1776,10 @@ may do once it is compromised.
 
 `MemoryDenyWriteExecute=yes` **is in the baseline.** It stops a process making a
 page both writable and executable, which is also what every just-in-time
-compiler does — so the runtimes that cannot live without one (a JVM, Node, .NET,
-anything with a modern JavaScript engine) are a **named exception under
-[§15.6](#15-exceptions)**, listed one by one. The exception is the list, not a
-field: a caller cannot ask for the directive to be dropped, it can only be one
-of the runtimes this project has looked at.
+compiler does — so what cannot live without one, a web browser, is a **named
+exception under [§15.6](#15-exceptions)**. The exception is the case, not a
+field: a caller cannot ask for the directive to be dropped, it can only be a
+case this project has looked at.
 
 `PrivateDevices=yes` **is not in the baseline.** Taking every device away and
 handing some back is the shape this paragraph argues against: a blanket the
@@ -2085,28 +2079,22 @@ written before this rule are listed in `ci/run-all.sh` and reported as skipped
 until they have the section — a list that only shrinks: one with the section
 that is still on it fails.
 
-## §12f Certificates come from Caddy
+## §12f Certificates come from the internal CA
 
-The owner's rule (2026-10-18), and not one to argue with:
+The owner's rule of 2026-10-18 made Caddy the one ACME client, for
+everything. Caddy went with the apps (F12, 2026-12-08); in a cluster, Traefik
+and cert-manager are the ACME client once they are built
+([decision 0047](docs/decisions/0047-k3s-and-the-cluster-stack.md)).
 
-> **Caddy is the one ACME client, for everything** — also for services with no
-> web page of their own. Self-signed certificates stay selectable, always with
-> a warning.
+- Until then, every certificate a machine serves is the internal CA's:
+  `atomos-keyring` issues it from the vault's root at every start and again
+  before it ends -- chrony's for NTS, PostgreSQL's for its clients -- and
+  every machine of the project trusts the root
+  ([trust](docs/modules/trust.md)).
+- Tests never reach a real ACME server; the keyring's expiry watch speaks
+  before the root runs out.
 
-- Caddy may run with no site at all, as the ACME client alone. It hands its
-  certificates to every service that needs one — other web services,
-  PostgreSQL, NTS — renews them, and has the services reload.
-- Per service, Let's Encrypt or the internal CA; a certificate of the internal
-  CA, or a self-signed one, warns for every service, because every device must
-  trust it.
-- Tests never reach the real Let's Encrypt, only a local Pebble; ZeroSSL is
-  the reserve issuer; an expiry watch speaks before a certificate runs out;
-  CAA and public DNS are checked at build time.
-
-**Status:** decided; built for sites -- Let's Encrypt's or the internal CA's per
-site, by Caddy alone, tested against Pebble -- and the rest still to come
-([round 14](docs/planning/round-14.md#w5--caddy-acme-and-the-internal-ca),
-[the plan](docs/planning/reverse-proxy.md)).
+**Status:** built for NTS and PostgreSQL; ACME waits for the cluster.
 
 ## §13 Reproducibility and cache
 
@@ -2366,7 +2354,7 @@ waits on processes, not on network I/O; an async runtime buys nothing here and
 costs readability and debuggability. A stack trace through a synchronous call
 chain is a stack trace; through an executor it is a puzzle.
 
-atomos's own HTTP is encapsulated: container images in `atomos-oci`, and
+atomos's own HTTP is encapsulated: the base image in `atomos-oci`, and
 nothing else speaks HTTP without the same treatment — no async type crosses the
 crate boundary, and every wait is bounded on purpose. Most of a build's traffic
 is apt's, inside the sandbox, where apt decides.
@@ -2402,11 +2390,9 @@ the design originally specified is gone with the rest.
 **A build composes; it runs nothing.** What runs in the sandbox is what
 installing a package runs -- its maintainer scripts -- and what a step that
 builds from source runs to compile. No service is started in a build, and no
-container: a container image is fetched and checked by atomos itself, outside
-the sandbox, and runs on the finished machine (in k3s) or when a test boots
-the image, never while it is built. So nothing in a build needs a sandbox of
-its own inside this one -- Podman, bwrap, `unshare`, a second seccomp
-listener -- and none is offered: the kernel takes one listener at a time,
+container. So nothing in a build needs a sandbox of its own inside this one --
+a container runtime, bwrap, `unshare`, a second seccomp listener -- and none
+is offered: the kernel takes one listener at a time,
 and what the sandbox answers for owners is its own namespace's. A step that
 would need one is designed another way.
 
@@ -2544,16 +2530,14 @@ still finds it; the eighth place is one withdrawn:
    Debian. It does not widen: one module, two binaries, and the conditions are
    the module's own contract rather than a promise made elsewhere.
 
-6. **`MemoryDenyWriteExecute` may be lifted for a named runtime, and a web
-   browser is a named case of its own.** A just-in-time compiler cannot run
-   under it, and the runtimes that have one are listed in the unit module, one
-   by one, each with the reason. A browser — the kiosk's (Q-109) — has one too,
-   and three needs beside it, each measured, because Chromium does not start
+6. **`MemoryDenyWriteExecute` may be lifted for a web browser, a named case of
+   its own.** A just-in-time compiler cannot run under it, and a browser — the
+   kiosk's (Q-109) — has one, and three needs beside it, each measured, because Chromium does not start
    without any of them: `ProcSubset` lifted, since it reads the processor and
    the memory from `/proc`; `RestrictNamespaces` narrowed to `user pid net`,
    the three its own sandbox confines every page in, rather than lifted; and
    `chroot`, the one system call it makes beyond the baseline's set. A caller
-   asks for the runtime or the case, never for a directive — which is what
+   asks for the case, never for a directive — which is what
    keeps this an exception rather than a switch (§12).
 
 7. **A variable may be filled by running a command** — and only that, under
@@ -2614,21 +2598,9 @@ still finds it; the eighth place is one withdrawn:
    missing, and that KVM is, before it builds anything. No build starts
    QEMU: an image is built without it.
 
-10. **An app's build command runs through a shell, in the sandbox** (Q-252)
-    -- `/bin/sh -c`, in a copy of the app's source, in an environment made from
-    the build's own base image with the app's runtime in it, never the host's.
-    Only the artifact the app names leaves it; nothing else of the
-    environment reaches the image. The command is said in the build's log,
-    and what it says there as it says it.
-
-    A build command is the app's own -- `bun install && bun run build` -- and
-    a shell is what it is written for: the alternative is an operator who
-    writes it into a script atomos never sees. The owner granted it with the
-    internet; how the sandbox reaches it is Q-280, and until then a build has
-    a network of its own with nothing in it.
-
-    It does not widen: one module's step, the sandbox's conditions, and the
-    environment thrown away after.
+10. **Withdrawn** with the apps module (F12, 2026-12-08). An app's build
+    command ran through a shell in the sandbox (Q-252); atomos builds no app
+    any more. The number stays, so that the exceptions after it keep theirs.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

@@ -464,9 +464,9 @@ fn hung_up(dialed: &[(&str, &atomos_pppoe::Concentrator)]) {
 
 /// The prober told where the machine is as soon as a session dialed again
 /// after `what` is up, rather than after the machine's round: what the
-/// machine asks itself may need the world to have found it there -- a site of
-/// Let's Encrypt's, validated at the address its certificate is asked for
-/// from. Waited for as its console is, every session at another address than
+/// machine asks itself may need the world to have found it there -- the
+/// record its domain is kept as, which the world's provider holds to the
+/// address the session brought. Waited for as its console is, every session at another address than
 /// `before`: a vault that asks for its passphrase there is answered while it
 /// is waited for. One that does not come up is told after the round.
 fn told_early(

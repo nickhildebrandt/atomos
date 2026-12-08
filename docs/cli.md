@@ -49,9 +49,8 @@ with one site and one machine of the same name; that machine's file,
 `<name>.atomos.yaml`, every block commented out, the schema's own words; the
 project's vault beside it, under a passphrase asked for twice and held to
 what a committed vault needs; its keys directory, for the operator alone; and
-the lines `.gitignore` needs, added where it does not say them yet: the keys
-directory, whose private halves are in the clear, and `.atomos/`, the
-project's cache. A single machine is a project of one: a second machine joins
+the line `.gitignore` needs, added where it does not say it yet: the keys
+directory, whose private halves are in the clear. A single machine is a project of one: a second machine joins
 it with a line in the project's file and a file of its own. **The vault is
 committed, not ignored**: it is sealed, and whoever builds the project needs
 it -- which is why its passphrase is held to twelve characters at least, and
@@ -74,16 +73,12 @@ Create vault ./atomos.project.vault · 2 steps
 │ Machine     ./office.atomos.yaml                                                                 │
 │ Vault       ./atomos.project.vault                                                               │
 │ Keys        ./atomos.project.keys                                                                │
-│ .gitignore  /atomos.project.keys/, /.atomos/                                                     │
+│ .gitignore  /atomos.project.keys/                                                                │
 ├─ Next ───────────────────────────────────────────────────────────────────────────────────────────┤
 │ atomos validate           what it describes                                                      │
 │ atomos vault set <entry>  a secret a block names as vault:<entry>                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
-
-An app the directory holds already -- a `package.json`, a `Cargo.toml` -- is
-to be written into the configuration as one, with its preset (Q-223); that
-waits on how an app is written (Q-253).
 
 ## `atomos validate [config]`
 
@@ -155,12 +150,12 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 ┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
 │ File          examples/office/gateway.atomos.yaml                                                │
 │ Name          gw01                                                                               │
-│ Description   Gateway and app host for the Berlin office                                         │
-│ Packages      3                                                                                  │
+│ Description   Gateway for the Berlin office                                                      │
+│ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  254                                                                                │
-│ Build steps   29                                                                                 │
-│ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
+│ Expectations  229                                                                                │
+│ Build steps   27                                                                                 │
+│ Secrets       1 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver     this machine, on the loopback   because it serves private                           │
@@ -177,22 +172,13 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
 │              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
 │              sth2.nts.netnod.se, over NTS    outvoted                                            │
-│ sites        intranet.office.example.com on  because each is a service on a port, which no       │
-│              443 through Caddy, 80           network reaches itself, and none says `proxied:     │
-│              redirecting, with certificates  false`                                              │
-│              of the internal CA                                                                  │
-│ names        on private: files,              because this machine runs private, and the          │
-│              wiki.office.example.com as      project's other machines on it are asked for there, │
-│              192.168.10.5                    by their names and their sites'                     │
-│ trust        nothing of the instance's yet:  because gw01's intranet, files's wiki are served    │
-│              its root is not made            with a certificate of the internal CA, and every    │
-│                                              machine of the project may reach them               │
-│ exposure     nothing                         because external is the public network, and no      │
-│                                              `exposure` block is written                         │
+│ names        on private: files as            because this machine runs private, and the          │
+│              192.168.10.5                    project's other machines on it are asked for there, │
+│                                              by their names                                      │
+│ exposure     nothing                         because external is the public network, and nothing │
+│                                              but WireGuard is reached from it                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
-note: warning[internal-certificate] is acknowledged: the office's laptops are given ca-root.crt by their management
-warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as gw01's intranet, files's wiki are served with a certificate of it -- and the root is not made: this image trusts it not, until `atomos vault ca` makes it and the image is built again
 warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built
@@ -252,9 +238,9 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   bus        41a58d80856c  2 min  Install the system bus (dbus)
-│ 2.   firewall   c1a969bc64dc  2 min  Configure firewall (nftables): deny everything
-│ 3.   health     f8b543b8d78e  2 min  Watch the hardware's health (smartmontools)
+│ 1.   bus        92803ee3872a  2 min  Install the system bus (dbus)
+│ 2.   firewall   f525e546a9df  2 min  Configure firewall (nftables): deny everything
+│ 3.   health     dd8ee28d0653  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -407,62 +393,68 @@ machine can be started from: a Unified Kernel Image.
 
 ```
 $ atomos build examples/office/gateway.atomos.yaml --output gw.efi
-Build examples/office/gateway.atomos.yaml · 43 steps
- ✓ [ 1/43] Read configuration and resolve variables                                            0.0 s
- ✓ [ 2/43] Check schema and coherence                                                          0.0 s
- ✓ [ 3/43] Check build inputs on this machine                                                  0.0 s
- ✓ [ 4/43] Check secret references against the vault                                           0.0 s
- ✓ [ 5/43] Bind networks to their sockets                                                      0.0 s
- ✓ [ 6/43] Check output paths and boot programs                                                0.0 s
- ✓ [ 7/43] Open build cache in /home/nick/.cache/atomos                                        0.0 s
- ✓ [ 8/43] Derive build plan                                                                   0.0 s
- ✓ [ 9/43] Check build sandbox                                                                 0.0 s
- ✓ [10/43] Fetch base image debian:trixie-slim                                                 3.6 s
- ✓ [11/43] Verify signed Debian archive release                                                0.1 s
- ✓ [12/43] Read package indexes                                                                5.5 s
- ✓ [13/43] Fetch rescue shell (busybox-static)                                                 0.2 s
- ✓ [14/43] Configure firewall (nftables): deny by default, 6 openings, 1 forwarding route      3.1 s
- ✓ [15/43] Install Linux kernel and microcode                                                 16.3 s
- ✓ [16/43] Install manual page viewer (man-db)                                                 3.0 s
- ✓ [17/43] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24           5.9 s
- ✓ [18/43] Set keyboard layout: de                                                             3.7 s
- ✓ [19/43] Set system locale: de_DE.UTF-8                                                      3.1 s
- ✓ [20/43] Install NetworkManager to manage the interfaces, and pppd to dial                   6.9 s
- ✓ [21/43] Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112                        3.8 s
- ✓ [22/43] Install packages: busybox, tcpdump, vim                                             4.1 s
- ✓ [23/43] Install OpenSSH server                                                              3.1 s
- ✓ [24/43] Configure mounts: /var/lib/postgresql, /srv, /var/log/journal                       2.1 s
- ✓ [25/43] Harden kernel settings, and enable IP forwarding                                    0.0 s
- ✓ [26/43] Configure the journal: on the pool system, 90 days                                  0.0 s
- ✓ [27/43] Set hostname: gw01                                                                  0.0 s
- ✓ [28/43] Write OS identification: gw01                                                       0.0 s
- ✓ [29/43] Configure DHCP and DNS for network private                                          0.0 s
- ✓ [30/43] Install service unit: intranet                                                      0.0 s
- ✓ [31/43] Allow SSH login: nick                                                               0.0 s
- ✓ [32/43] Set timezone: Europe/Berlin                                                         0.0 s
- ✓ [33/43] Create user account: nick                                                           0.0 s
- ✓ [34/43] Copy file: ./motd to /etc/motd                                                      0.0 s
- ✓ [35/43] Authorize SSH keys for nick: 2 keys                                                 0.0 s
- ✓ [36/43] Extract kernel for boot image                                                       0.0 s
- ✓ [37/43] Audit root filesystem for shipping                                                  0.0 s
- ✓ [38/43] Record installed packages                                                           0.0 s
- ✓ [39/43] Compress root filesystem (squashfs, zstd)                                          13.9 s
- ✓ [40/43] Assemble initramfs and unified kernel image                                         1.2 s
- ✓ [41/43] Write unified kernel image                                                          5.7 s
- ✓ [42/43] Write build record and SBOM                                                         0.0 s
- ✓ [43/43] Move outputs into place                                                             0.0 s
+Build examples/office/gateway.atomos.yaml · 48 steps
+ ✓ [ 1/48] Read configuration and resolve variables                                            0.0 s
+ ✓ [ 2/48] Check schema and coherence                                                          0.0 s
+ ✓ [ 3/48] Check build inputs on this machine                                                  0.0 s
+ ✓ [ 4/48] Check secret references against the vault                                           0.0 s
+ ✓ [ 5/48] Bind networks to their sockets                                                      0.0 s
+ ✓ [ 6/48] Check output paths and boot programs                                                0.0 s
+ ✓ [ 7/48] Open build cache in /home/nick/.cache/atomos                                        0.0 s
+ ✓ [ 8/48] Derive build plan                                                                   0.0 s
+ ✓ [ 9/48] Check build sandbox                                                                 0.0 s
+ ✓ [10/48] Fetch base image debian:trixie-slim                                                 0.6 s
+ ✓ [11/48] Verify signed Debian archive release                                                0.2 s
+ ✓ [12/48] Read package indexes                                                                0.2 s
+ ✓ [13/48] Fetch rescue shell (busybox-static)                                                 0.0 s
+ ✓ [14/48] Install the system bus (dbus)                                                      cached
+ ✓ [15/48] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
+ ✓ [16/48] Watch the hardware's health (smartmontools)                                        cached
+ ✓ [17/48] Install Linux kernel and microcode                                                 cached
+ ✓ [18/48] Install manual page viewer (man-db)                                                cached
+ ✓ [19/48] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
+ ✓ [20/48] Find the accounts systemd makes up by name (libnss-systemd)                        cached
+ ✓ [21/48] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
+ ✓ [22/48] Set keyboard layout: de                                                            cached
+ ✓ [23/48] Install the libraries atomos-keyring links                                         cached
+ ✓ [24/48] Set system locale: de_DE.UTF-8                                                     cached
+ ✓ [25/48] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
+ ✓ [26/48] Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112                       cached
+ ✓ [27/48] Install packages: tcpdump, vim                                                     cached
+ ✓ [28/48] Install OpenSSH server                                                             cached
+ ✓ [29/48] Configure mounts: /var/lib/postgresql, /srv, /var/log/journal                      cached
+ ✓ [30/48] Harden kernel settings, and enable IP forwarding                                   cached
+ ✓ [31/48] Set hostname: gw01                                                                 cached
+ ✓ [32/48] Configure the journal: on the pool system, 90 days                                 cached
+ ✓ [33/48] Write OS identification: gw01                                                      cached
+ ✓ [34/48] Configure DHCP and DNS for network private                                         cached
+ ✓ [35/48] Allow SSH login: nick                                                              cached
+ ✓ [36/48] Set timezone: Europe/Berlin                                                        cached
+ ✓ [37/48] Create user account: nick                                                          cached
+ ✓ [38/48] Copy file: ./motd to /etc/motd                                                     cached
+ ✓ [39/48] Authorize SSH keys for nick: 2 keys                                                cached
+ ✓ [40/48] Never sleep: lid, keys and idling ignored                                          cached
+ ✓ [41/48] Extract kernel for boot image                                                       0.0 s
+ ✓ [42/48] Audit root filesystem for shipping                                                  0.0 s
+ ✓ [43/48] Record installed packages                                                           0.0 s
+ ✓ [44/48] Compress root filesystem (squashfs, zstd)                                           0.4 s
+ ✓ [45/48] Assemble initramfs and unified kernel image                                         1.2 s
+ ✓ [46/48] Write unified kernel image                                                          0.1 s
+ ✓ [47/48] Write build record and SBOM                                                         0.0 s
+ ✓ [48/48] Move outputs into place                                                             0.2 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
 │ Configuration    examples/office/gateway.atomos.yaml                                             │
-│ Base image       sha256:d405c1e1d9eecbf30022d23766a0eea235e7f499aa33e357dfd29271a839f82a         │
+│ Base image       sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d         │
 │ Debian           trixie, the one this atomos builds on                                           │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
-│ Steps            22 run, 0 from the cache                                                        │
-│ From base        3270 paths                                                                      │
-│ Root filesystem  18921 paths, 237.8 MiB (249360384 bytes)                                        │
-│ Boot image       272.5 MiB (285754368 bytes)                                                     │
-│ Took             1 min 25 s                                                                      │
-│ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
+│ Steps            0 run, 27 from the cache                                                        │
+│ From base        3268 paths                                                                      │
+│ Root filesystem  19954 paths, 235.4 MiB (246788096 bytes)                                        │
+│ Boot image       273.6 MiB (286882304 bytes)                                                     │
+│ Secure Boot      NOT SIGNED: no db key in examples/office/atomos.project.keys/gw01               │
+│ Took             3.2 s                                                                           │
+│ Secrets          1 named; no vault at examples/office/atomos.project.vault                       │
 │ Vault            opened by the TPM, sealed by the installer to this machine's boot measurements  │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver     this machine, on the loopback   because it serves private                           │
@@ -479,26 +471,17 @@ Build examples/office/gateway.atomos.yaml · 43 steps
 │              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
 │              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
 │              sth2.nts.netnod.se, over NTS    outvoted                                            │
-│ sites        intranet.office.example.com on  because each is a service on a port, which no       │
-│              443 through Caddy, 80           network reaches itself, and none says `proxied:     │
-│              redirecting, with certificates  false`                                              │
-│              of the internal CA                                                                  │
-│ names        on private: files,              because this machine runs private, and the          │
-│              wiki.office.example.com as      project's other machines on it are asked for there, │
-│              192.168.10.5                    by their names and their sites'                     │
-│ trust        nothing of the instance's yet:  because gw01's intranet, files's wiki are served    │
-│              its root is not made            with a certificate of the internal CA, and every    │
-│                                              machine of the project may reach them               │
-│ exposure     nothing                         because external is the public network, and no      │
-│                                              `exposure` block is written                         │
+│ names        on private: files as            because this machine runs private, and the          │
+│              192.168.10.5                    project's other machines on it are asked for there, │
+│                                              by their names                                      │
+│ exposure     nothing                         because external is the public network, and nothing │
+│                                              but WireGuard is reached from it                    │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ uki     272.5 MiB (285754368 bytes)  gw.efi                                                      │
+│ uki     273.6 MiB (286882304 bytes)  gw.efi                                                      │
 │ record                               gw.manifest.json                                            │
-│ sbom                                 gw.cdx.json                                                │
+│ sbom                                 gw.cdx.json                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
-note: warning[internal-certificate] is acknowledged: the office's laptops are given ca-root.crt by their management
-warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as gw01's intranet, files's wiki are served with a certificate of it -- and the root is not made: this image trusts it not, until `atomos vault ca` makes it and the image is built again
 warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built
@@ -515,10 +498,7 @@ squashfs, and the **boot image** that carries it — kernel, initramfs, command
 line and the root filesystem inside it, in one `.efi` the firmware loads
 directly ([the UKI](output/uki.md)). Copy it to an EFI System Partition as
 `EFI/BOOT/BOOTX64.EFI` and the machine boots it. Each size is said as a person
-reads it and, in brackets, to the byte. A machine that runs containers has a
-third, **Containers**: how many images it carries and how much of the root
-filesystem their store takes -- what they cost it in memory, as it holds the
-root there as packed ([containers](modules/containers.md)). Then one row per
+reads it and, in brackets, to the byte. Then one row per
 file the build wrote: the UKI here, and for a configuration whose `outputs`
 names disks, each disk — written from the one system, at once, each a step of
 its own on the route ([the disks](output/disks.md)).
@@ -861,9 +841,9 @@ of the project is on too, are not booted together yet.
 
 One machine of such a project -- `atomos test desk`, or the file that
 describes it -- is tested alone, and the others are built and booted beside
-it as in the project's test: what it reaches of them, a site of another
-machine's by its name and its certificate (`sites:reaches/<site>`), is there
-to be reached.
+it as in the project's test: what it asks of them -- a router's clock over
+NTS, by its name and its certificate, the project's own tests -- is there to
+be asked.
 
 A class -- a machine entered `instances: many` -- is tested as a sample of
 two: another device of its image is booted before the one under test, so
@@ -999,9 +979,9 @@ did not all hold the first time is not disturbed: it fails as it is.
 
 `--leave-out` also takes claims (Q-187) — anything with a colon in it, as
 every claim's id has one: `tests:nightly-check`, one claim by its id, or
-every claim whose id begins so where it ends in `:` or `/` — `sites:`, a
-kind, `sites:audited/`, a family, the audits of every site, which are the
-slow ones. Neither machine asks a claim left out: the image is handed their
+every claim whose id begins so where it ends in `:` or `/` — `time:`, a
+kind, `time:nts_audited/`, a family, the audits of the clock's keys on every
+network, which are among the slow ones. Neither machine asks a claim left out: the image is handed their
 ids as a system credential, `atomos.left-out`, which its daemon reads before
 it asks anything, and the prober as a file beside its claims. The summary
 lists each under **Not asked**, saying which `--leave-out` left it out, and a
@@ -1010,7 +990,7 @@ claims the image makes is refused before anything boots: a mistyped id would
 leave out nothing.
 
 ```text
-atomos test gw.qcow2 --leave-out sites:audited/ --leave-out tests:nightly-check
+atomos test gw.qcow2 --leave-out time:nts_audited/ --leave-out tests:nightly-check
 ```
 
 ### What crossed the wires
@@ -1023,12 +1003,9 @@ looks through what the machine said for plaintext (round 14's security scan)
 and answers the claim every image with a network makes, `traffic:encrypted`:
 
 - **What it answers on its own ports** is what each is: SSH on 22, TLS on
-  443 — a refusal is a TLS record too — and on 80 a redirect, or the token an
-  ACME server asked a site of Let's Encrypt's for at
-  `/.well-known/acme-challenge/`, which that protocol carries over HTTP. The
-  resolver, DHCP and the clock are exempt by protocol. An operator's own port opened as
-  it is (`proxied: false`) speaks the operator's protocol, which the build
-  warned of.
+  80 and 443 — a refusal is a TLS record too. The resolver, DHCP and the clock
+  are exempt by protocol. Every other port speaks its own protocol, which the
+  claims of the module that opened it hold to TLS where it is to speak it.
 - **What it opens itself** is TLS or SSH, or DNS, DHCP and NTP; a WireGuard
   datagram is encrypted.
 - **What it only passes on** is not its own: a conversation is the machine's
@@ -1038,9 +1015,7 @@ and answers the claim every image with a network makes, `traffic:encrypted`:
 
 A finding names the port, the other end and the first line of what was said
 in the clear. The captures are `card<N>.pcap` in the run's directory, which
-a failed run keeps: any tool that reads pcap reads them. A container's own
-traffic out to the world is masqueraded by the machine without a frame of
-it on a wire, and so is judged as the machine's.
+a failed run keeps: any tool that reads pcap reads them.
 
 ### Breaking what it claims
 
@@ -1074,7 +1049,7 @@ note: 131 claims, each said as it is broken
      ...
  ✗ [6/6] Break each claim that held, ask it, mend it and ask it again                       1 min 52 s
      ✓ system:hostname/live [system.hostname:4] 31 of 131
-     ✗ apps:running/intranet [apps.name:31] 32 of 131: it held while it was broken
+     ✗ hardening:running/chrony.service [hardening:-] 32 of 131: it held while it was broken
      - hardening:kexec [hardening:-] 33 of 131: a latch the kernel keeps once set: cleared to break the claim, it would not set again without a reboot
      ...
 ```
@@ -1148,7 +1123,7 @@ that is removed.
 | `--leave-out <what>` | Leave out what is done to the machine once every claim held: `breaking`, the image booted again to [break each claim](#breaking-what-it-claims), which runs unless left out (Q-239) -- an image made for a test already is booted as it is and not broken, and says so; [`disturbing`](#disturbing-it), all of it; `time`, `cables`, `provider`, `air`, `dhcp`, `dns`, `disk`, `reset` or `reboot`, one each. Or [claims](#leaving-out-what-it-asks), which neither machine asks: an id, or every claim it begins where it ends in `:` or `/`. Given again for each |
 | `--unbroken <claims>` | Claims the breaking run answers and does not break -- one by its id, or every claim whose id begins so where it ends in `:` or `/` (`firewall:answers/`) -- said among what was not broken, with the flag that said it. For a run that leaves to another the proof that they can fail: the merge tier's tests leave `firewall:answers/`, a scan of every port twice for each network, to the gateway's ([measurement 0073](measurements/0073-where-a-breaking-boot-spends-its-time.md)). One that names no claim the image makes is refused, and so is any beside `--leave-out breaking`; given again for each |
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
-| `--keys <dir>` | The keys directory: for a configuration, the one its build keeps its material in, beside it unless said; for an image, the one it was built with. The instance's root there, `ca-root.crt`, is handed to the prober, which asks every site of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |
+| `--keys <dir>` | The keys directory: for a configuration, the one its build keeps its material in, beside it unless said; for an image, the one it was built with. The instance's root there, `ca-root.crt`, is handed to the prober, which asks every server of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |
 | `--peer <network>/<name>=<file>` | A device's own file, as wg-quick reads it, which the prober stands on that network as instead of the test's own device there (Q-251): its key has to be the one the image lets in for that device, at the address it lets it in at, or the test is refused before anything boots. Given again for each device; and the keys directory need not hold anything for that network |
 | `--keyring`, `--dyndns`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 

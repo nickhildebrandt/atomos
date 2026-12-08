@@ -64,8 +64,7 @@
 //! adds in an update among them. The build sandbox keeps owners as data
 //! (decision 0050), and this is the check that what it kept is whom the image
 //! knows -- and that its record of them, `user.atomos.owner`, stayed in its
-//! own tree. The one place owners are not accounts is Podman's store, whose
-//! files are a container's own ids moved into a range of the machine's.
+//! own tree.
 //!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
@@ -346,27 +345,6 @@ fn first_holding_a_private_key(image: &Rootfs) -> Option<&String> {
     })
 }
 
-/// Whether a path is in the store the build bakes a machine's container
-/// images into. Their files belong to a container's own ids: those of a
-/// layer as it was pulled, below [`IDS`], and those of a layer moved into a
-/// range of the machine's that no account is ([`MOVED_TO`]) -- the one place
-/// an image's owners are not its accounts. Podman's own store, under `/var`,
-/// is memory on the machine, and empty in the image.
-///
-/// [`IDS`]: atomos_config::schema::containers::IDS
-/// [`MOVED_TO`]: atomos_config::schema::containers::MOVED_TO
-fn in_the_baked_store(path: &str) -> bool {
-    let store = atomos_config::schema::containers::STORE.trim_start_matches('/');
-    path.strip_prefix(store)
-        .is_some_and(|rest| rest.starts_with('/'))
-}
-
-/// Whether an id is one a container's file in the baked store may have.
-fn a_container_s(id: u32) -> bool {
-    use atomos_config::schema::containers::{IDS, MOVED_TO};
-    id < IDS || MOVED_TO.contains(&id)
-}
-
 /// The ids a table of the image's -- `etc/passwd`, `etc/group` -- defines:
 /// the third field of each line.
 fn defined(image: &Rootfs, table: &str) -> std::collections::BTreeSet<u32> {
@@ -399,10 +377,6 @@ fn every_owner_is_defined(image: &Rootfs) -> Result<(), Carries> {
             });
         }
         let Owner { uid, gid } = entry.owner;
-        let stored = in_the_baked_store(path);
-        if stored && a_container_s(uid) && a_container_s(gid) {
-            continue;
-        }
         if uid != 0 && !users.contains(&uid) {
             return Err(Carries::Unowned {
                 path: format!("/{path}"),

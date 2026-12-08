@@ -70,18 +70,6 @@ impl Plan {
         self.steps.iter().any(|step| step.installs)
     }
 
-    /// Every container image a step writes, by reference, each once.
-    #[must_use]
-    pub fn pulls(&self) -> Vec<String> {
-        let mut all: Vec<String> = Vec::new();
-        for reference in self.steps.iter().flat_map(|planned| &planned.step.pulls) {
-            if !all.contains(reference) {
-                all.push(reference.clone());
-            }
-        }
-        all
-    }
-
     /// The key of the last step, which names the finished tree.
     ///
     /// A plan with no steps is the base image unchanged, so its key is the

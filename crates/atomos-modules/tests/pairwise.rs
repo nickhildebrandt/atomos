@@ -46,7 +46,7 @@ impl std::fmt::Display for Outcome {
 
 /// `source` read, planned, built in process and its claims derived -- twice
 /// for the claims, which have to be the same -- or refused.
-fn tried(source: &str, cache: &atomos_engine::store::Cache) -> Result<Outcome, String> {
+fn tried(source: &str) -> Result<Outcome, String> {
     let config = match atomos_config::parse("variant.yaml", source) {
         Ok(config) => config,
         Err(atomos_config::ConfigError::Invalid(invalid)) => {
@@ -79,22 +79,12 @@ fn tried(source: &str, cache: &atomos_engine::store::Cache) -> Result<Outcome, S
         .map_err(|error| format!("the plan: {error}"))?;
     let mut image = base::image();
     let sandbox = base::Recording::default();
-    let fetching = atomos_engine::images::Fetching::asked(plan.pulls(), cache)
-        .map_err(|(reference, error)| format!("{reference}: {error}"))?;
-    let catalogue = atomos_engine::index::Catalogue::default();
-    let fetch = |_: &str, _: u64| -> Result<Vec<u8>, String> { Err("no archive".to_owned()) };
-    let supplies = atomos_engine::run::Supplies {
-        catalogue: &catalogue,
-        fetch: &fetch,
-        images: Some(&fetching),
-        builds: None,
-    };
     atomos_engine::run::watched(
         &plan,
         &registry,
         &mut image,
         &sources,
-        (&sandbox, Some(&supplies)),
+        (&sandbox, None),
         &atomos_engine::store::Cache::none(),
         &atomos_engine::progress::Silent,
     )
@@ -110,9 +100,8 @@ fn tried(source: &str, cache: &atomos_engine::store::Cache) -> Result<Outcome, S
     let networks = atomos_config::expectations::wire::networks(&config);
     atomos_config::expectations::wire::bindings(&networks)
         .map_err(|why| format!("its networks do not read back: {why}"))?;
-    // What it warns of, as a build says it: but for what public DNS says of
-    // a site of Let's Encrypt's, which no level has, and for a network's
-    // port, which only a configuration bound to its machine has -- the
+    // What it warns of, as a build says it: but for a network's port, which
+    // only a configuration bound to its machine has -- the
     // command line's binding, which a booted variant has and one built in
     // process does not.
     let raised = atomos_config::caveats::derive(&config)
@@ -137,21 +126,17 @@ fn tried(source: &str, cache: &atomos_engine::store::Cache) -> Result<Outcome, S
 #[test]
 fn every_variant_builds() {
     let rows = variants::rows();
-    let cache_dir = std::env::temp_dir().join(format!("atomos-pairwise-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&cache_dir);
-    let cache = atomos_engine::store::Cache::at(&cache_dir).expect("a usable cache");
-    let image = base::kept_image(&cache, "whoami");
     let mut golden = String::new();
     let mut wrong = Vec::new();
     for variant in &rows {
-        let source = variant.source.replace(variants::CONTAINER_IMAGE, &image);
+        let source = variant.source.clone();
         let name = source
             .lines()
             .next()
             .and_then(|line| line.strip_prefix("name: "))
             .unwrap_or_default()
             .to_owned();
-        let outcome = match std::panic::catch_unwind(|| tried(&source, &cache)) {
+        let outcome = match std::panic::catch_unwind(|| tried(&source)) {
             Ok(Ok(outcome)) => outcome,
             Ok(Err(why)) => {
                 wrong.push(format!("{name}: {why}\n{source}"));
@@ -176,7 +161,6 @@ fn every_variant_builds() {
         }
         let _ = writeln!(golden, "{name} {}\n  {outcome}", variant.levels);
     }
-    let _ = std::fs::remove_dir_all(&cache_dir);
     assert!(
         wrong.is_empty(),
         "{} of {} variants did not build:\n{}",
@@ -283,7 +267,7 @@ fn every_two_levels_apart_are_refused_with_what_they_say() {
     let mut wrong = Vec::new();
     for refusal in variants::apart() {
         let source = &refusal.variant.source;
-        let outcome = tried(source, &atomos_engine::store::Cache::none());
+        let outcome = tried(source);
         match &outcome {
             Ok(Outcome::Refused(_, why)) if why.contains(refusal.says) => {}
             _ => wrong.push(format!(

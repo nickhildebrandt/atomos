@@ -311,9 +311,10 @@ fn itself(config: &Config) -> Vec<Expectation> {
     // Decided by the roles: the first network this machine runs, when it runs
     // one, and otherwise the first it joins.
     let Some(decided_by) = config
-        .hosts_networks()
+        .networks
+        .iter()
         .find(|network| network.role.value == Role::Provider)
-        .or_else(|| config.hosts_networks().next())
+        .or_else(|| config.networks.first())
     else {
         return Vec::new();
     };

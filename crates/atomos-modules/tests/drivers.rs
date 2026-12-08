@@ -231,8 +231,6 @@ fn a_step_that_names_something_that_is_not_a_category_is_refused() {
             sources: &base::nothing_to_read(),
             sandbox: &Recording::default(),
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
     ) else {
         panic!("a category the configuration cannot say should be refused");
@@ -256,8 +254,6 @@ fn a_step_with_nothing_in_it_says_so() {
             sources: &base::nothing_to_read(),
             sandbox: &Recording::default(),
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
     ) else {
         panic!("a step with no categories should be refused");
@@ -279,8 +275,6 @@ fn asking_for_nothing_directly_is_not_an_error() {
             sources: &base::nothing_to_read(),
             sandbox: &Recording::default(),
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &[],
         "DE",
@@ -401,8 +395,6 @@ fn a_tree_that_will_not_take_the_country_says_which_file() {
             sources: &base::nothing_to_read(),
             sandbox: &Recording::default(),
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &[atomos_config::schema::Driver::Wifi],
         "DE",
@@ -440,8 +432,6 @@ fn a_tree_that_will_not_take_the_packages_says_so() {
             sources: &base::nothing_to_read(),
             sandbox: &Recording::default(),
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &[atomos_config::schema::Driver::AmdGraphics],
         "DE",
@@ -521,8 +511,6 @@ fn a_step_that_lost_its_country_falls_back_to_the_world_domain() {
                 sources: &base::nothing_to_read(),
                 sandbox: &Recording::default(),
                 written: &atomos_modulekit::Written::default(),
-                images: &atomos_modulekit::images::NoImages,
-                builds: &atomos_modulekit::builds::NoBuilds,
             },
         )
         .expect("it installs");

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What a machine that runs a network answers there of the project's other
-//! machines (round 15, the project's derivation): each one's name, and each
-//! of its sites, as the address it has there.
+//! machines (round 15, the project's derivation): each one's name, as the
+//! address it has there.
 //!
 //! Asked by the prober from the network, as a client there asks. A machine
 //! that takes its address by DHCP is answered by its lease, which only a
@@ -79,26 +79,17 @@ fn answered(config: &Config) -> Vec<Expectation> {
             let Some(address) = neighbour.address() else {
                 continue;
             };
-            let mut names = vec![(neighbour.name.clone(), None)];
+            let mut names = vec![neighbour.name.clone()];
             if let Some(domain) = &config.domain {
-                names.push((format!("{}.{}", neighbour.name, domain.value), None));
-                names.extend(
-                    neighbour
-                        .sites
-                        .iter()
-                        .map(|site| (format!("{site}.{}", domain.value), Some(site.as_str()))),
-                );
+                names.push(format!("{}.{}", neighbour.name, domain.value));
             }
-            for (name, site) in names {
+            for name in names {
                 // Derived from the project's entry of the machine: a line of
                 // the project file.
                 let mut origin = Origin::declared("machines.name", neighbour.entered.line);
                 origin.in_project = true;
                 out.push(Expectation {
-                    id: match site {
-                        Some(site) => format!("networks:answers/{on}/{}/{site}", neighbour.name),
-                        None => format!("networks:answers/{on}/{name}"),
-                    },
+                    id: format!("networks:answers/{on}/{name}"),
                     level: Level::Four,
                     origin,
                     check: Check::Resolves(NameFrom {

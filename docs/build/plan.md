@@ -21,7 +21,7 @@ deliberately *not* an input. A cache that is invalidated by rewording a log
 line is a cache that stops log lines being improved.
 
 Nor is **where it was declared**. A step asked for by a field carries the field
-and its line and column — `apps` at line 4, column 11 — so that a step that
+and its line and column — `ssh` at line 4, column 11 — so that a step that
 fails, a second writer, or a file a step cannot read is reported against the
 line that asked for it ([§6](../../CONTRIBUTING.md)), with the configuration's
 file named in front. The same work asked for from another line is the same

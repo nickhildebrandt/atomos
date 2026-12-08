@@ -18,8 +18,8 @@ openssl = "0.10.81"
 rustix = { version = "1.1.5", features = ["fs"] }
 
 [dev-dependencies]
-# Where the build has Caddy keep what it is given, which the claim that no
-# private key is left anywhere excuses: one name for both.
+# What a kept domain is, as the configuration says it: the provider's tests
+# stand for the one the machine keeps it with.
 atomos-config = { version = "0.1.0", path = "../atomos-config" }
 # The program that keeps a domain, whose own client asks the provider the
 # daemon stands for (tests/provider.rs, Q-135).

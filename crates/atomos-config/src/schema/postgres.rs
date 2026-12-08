@@ -26,39 +26,9 @@ pub const DIRECTORY: &str = "/var/lib/postgresql";
 /// through.
 pub const SOCKET: &str = "/run/postgresql";
 
-/// The unit that declares the databases, and the role of each app and
-/// container that uses one, which waits for it.
+/// The unit that declares the databases, and the role of each client that
+/// uses one.
 pub const DECLARING: &str = "atomos-postgresql-databases";
-
-/// What an app or a container that uses `databases` as `role` is told of
-/// them (Q-214), a variable and its value each: for one, the URL libpq and
-/// the drivers that follow it read -- over the server's socket, as the role
-/// -- and libpq's own variables; for several, a URL for each,
-/// `DATABASE_URL_<NAME>`, and no plain one, so that nothing takes one for all
-/// of them.
-#[must_use]
-pub fn told(role: &str, databases: &[&str]) -> Vec<(String, String)> {
-    let url = |database: &str| format!("postgresql://{role}@localhost/{database}?host={SOCKET}");
-    let mut told = match databases {
-        [] => return Vec::new(),
-        [only] => vec![
-            ("DATABASE_URL".to_owned(), url(only)),
-            ("PGDATABASE".to_owned(), (*only).to_owned()),
-        ],
-        several => several
-            .iter()
-            .map(|database| {
-                (
-                    format!("DATABASE_URL_{}", database.to_ascii_uppercase()),
-                    url(database),
-                )
-            })
-            .collect(),
-    };
-    told.push(("PGHOST".to_owned(), SOCKET.to_owned()));
-    told.push(("PGUSER".to_owned(), role.to_owned()));
-    told
-}
 
 /// The port the server listens on, where a client reaches it over a network
 /// (Q-264): PostgreSQL's own.
@@ -156,14 +126,47 @@ pub struct DatabaseClient {
     /// The networks of this machine it connects from, a range each that
     /// the image says.
     pub reachable_from: Vec<Spanned<String>>,
-    /// The databases it uses, as an app's: `write`, which reads too, unless
-    /// it says `read`.
-    pub databases: Vec<super::UsedDatabase>,
+    /// The databases it uses: `write`, which reads too, unless it says
+    /// `read`.
+    pub databases: Vec<UsedDatabase>,
+}
+
+/// A database a client uses.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UsedDatabase {
+    /// The database, as `postgres.databases` names it.
+    pub name: Spanned<String>,
+    /// What it does with it: `write`, which reads too, unless it says `read`.
+    #[serde(default)]
+    pub access: Option<Spanned<Access>>,
+}
+
+/// What a client does with a database.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Access {
+    /// Reads what is there, and what is made there after.
+    Read,
+    /// Reads and writes, making and changing tables -- working as the role
+    /// that owns the database, so that what one writing client makes,
+    /// another can change (Q-216).
+    Write,
+}
+
+impl UsedDatabase {
+    /// Whether the client writes it.
+    #[must_use]
+    pub fn writes(&self) -> bool {
+        self.access
+            .as_ref()
+            .is_none_or(|access| access.value == Access::Write)
+    }
 }
 
 /// PostgreSQL's share of the machine's memory where nothing says (Q-258):
-/// an eighth, near enough -- a database beside the apps that use it, not a
-/// machine of its own (measurement 0055).
+/// an eighth, near enough -- a database beside what else the machine runs,
+/// not a machine of its own (measurement 0055).
 pub const MEMORY: Memory = Memory::Share(Share::EIGHTH);
 
 /// How many may be connected at once where nothing says: PostgreSQL's own.
@@ -220,7 +223,7 @@ pub struct Database {
 }
 
 impl Database {
-    /// The role that owns it, and logs in as nobody: what every app that
+    /// The role that owns it, and logs in as nobody: what every client that
     /// writes it works as (Q-216).
     #[must_use]
     pub fn owner(&self) -> String {

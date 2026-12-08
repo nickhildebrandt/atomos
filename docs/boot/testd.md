@@ -29,7 +29,7 @@ the thing that asks.
 | Which keyboard layout the console has loaded | It reads the map the kernel is holding with `dumpkeys` and compares it with what `ckbcomp` makes of the named layout, key by key and letters included — the letters are what a layout is about, and `dumpkeys` writes them in the kernel's own encoding, which is read as the character. True whichever service applied it, false when nothing did, and false when either program fails: nothing to compare is not agreement |
 | Which time zone the machine is in | It asks the C library for the time twice — once as the machine sees it, once with the zone named — and compares. Correct in every season, and no table of zone abbreviations to keep. Two zones that keep the same time today, Berlin and Paris, are not told apart: what is asked is the time every program reads, and the zone's name is what the `/etc/localtime` claim asks |
 | Whether the clock answers a time request on an address | It asks, the way a client does: one NTP request from a socket of its own, and only a server's reply to that request counts — mode 4, with the request's transmit time given back as its origin. A clock that has nobody to ask yet still answers, saying so, and that is an answer: whether it is synchronised is a question about the networks it asks |
-| That no private key material is under a directory | It can walk it: every regular file, a text file up to 16 MiB and a binary by its beginning, links not followed, and not into `/proc`, `/sys`, `/dev` or `/run`, which are the kernel talking rather than the image. A directory or a file it cannot read fails the claim — what could not be looked at was not seen to hold no key. The machine's own host keys are excused only in its own `/etc/ssh`; what Caddy keeps for the sites under `/var/lib/caddy/caddy`; and a file of the build's list of published keys (Q-249) while `dpkg-query` says its package is installed and `dpkg --verify` names no change to it |
+| That no private key material is under a directory | It can walk it: every regular file, a text file up to 16 MiB and a binary by its beginning, links not followed, and not into `/proc`, `/sys`, `/dev` or `/run`, which are the kernel talking rather than the image. A directory or a file it cannot read fails the claim — what could not be looked at was not seen to hold no key. The machine's own host keys are excused only in its own `/etc/ssh`; and a file of the build's list of published keys (Q-249) while `dpkg-query` says its package is installed and `dpkg --verify` names no change to it |
 | That nothing under a directory keeps a log of its own | It can walk it: every regular file but the excused ones, which are the journal's, is a file somebody writes a log into beside the journal. A link is neither followed nor counted — `README` points at systemd's documentation, and a log that is a link to `/dev/null` is a log of nothing — and a directory is no log. A directory it cannot read fails the claim |
 
 | It cannot answer | Who can |
@@ -102,25 +102,23 @@ a carriage return is part of the field it is in.
 | `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`, and — sent as a client of a group — its address and its hardware address or `-`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
 | `no-route` | from, to, and a port where only that port is meant: sent by a host on `from` that is in no group, which a route narrowed to groups does not let through there |
 | `echoed`, `not-echoed` | from, to; the claim is that an echo (ICMP) sent from a host on `from` to one on `to` is answered through this machine -- or, `not-echoed`, is not |
-| `http`, `http-not` | network, the network whose address of this machine is asked, the URL, the status, the seconds it is given, and a text where it is to hold one; the claim is that the page, asked by `curl` from that network with its host at the machine's address there -- over TLS, trusting the world's ACME root and the instance's, whichever the prober has -- is answered with that status and holds the text, or, `http-not`, is answered otherwise. A page that is not answered at all fails either |
-| `tls`, `tls-not` | network, the network whose address of this machine is asked, the name, the port; the claim is that OpenSSL's client, from that network, naming the name, is served a certificate for it that the world's ACME root or the instance's trusts, whichever the prober has -- or, `tls-not`, one neither trusts. A port that serves no certificate fails either |
+| `http`, `http-not` | network, the network whose address of this machine is asked, the URL, the status, the seconds it is given, and a text where it is to hold one; the claim is that the page, asked by `curl` from that network with its host at the machine's address there -- over TLS, trusting the instance's root where the prober has it -- is answered with that status and holds the text, or, `http-not`, is answered otherwise. A page that is not answered at all fails either |
+| `tls`, `tls-not` | network, the network whose address of this machine is asked, the name, the port; the claim is that OpenSSL's client, from that network, naming the name, is served a certificate for it that the instance's root trusts, where the prober has it -- or, `tls-not`, one it does not trust. A port that serves no certificate fails either |
 | `clocked`, `not-clocked` | network, the network whose address of this machine is asked; the claim is that its clock answers a time request sent from that network -- the daemon asking it in the network's namespace, `ask-time` -- or, `not-clocked`, that nothing answers |
 | `leased`, `not-leased` | network, where the address is to be: `any`, a range `first-last` or a network; the claim is that a DHCP client on that network, busybox's, is handed an address within it by this machine -- or, `not-leased`, is handed none within it |
 | `apart` | network; the claim is that the machine under test, a class's device, and another device of its class booted beside it are answered there by the network's router as two: each found by its card, by ARP, and each address's name asked of the router (`nslookup`, its reverse) -- both answered, and not with the same name. A name is one lease's, and the device that asked for it last takes it from the other, which is answered by none |
 | `exposed`, `exposed-not` | network, the network whose address of this machine is asked, the ports joined by commas or `-` for none; the claim is that nmap, from that network, finds exactly those ports answering -- every TCP port, and of UDP the ports named and the ones a scanner can tell answering -- or, `exposed-not`, none of them. Asked at 15,000 ports a second, each twice: fourteen seconds a scan on a machine that drops what it does not answer ([measurement 0060](../measurements/0060-every-port-from-every-network.md)) |
 | `encrypted`, `encrypted-not` | network, the network whose address of this machine is asked, `tcp/<port>`; the claim is that OpenSSL's client, from that network, makes a handshake there, whatever the certificate -- or, `encrypted-not`, connects and makes none. A port that does not answer fails either |
 | `latency`, `latency-not` | network, the network whose address of this machine is asked, `tcp/<port>`, milliseconds; the claim is that a TCP connection there, made from that network, is made within that many milliseconds -- the middle of five, each closed before the next, timed as `time-connections <address> <port>` inside the network's namespace -- or, `latency-not`, takes longer. A connection not made at all fails either |
-| `audited`, `audited-not` | network, the network whose address of this machine is asked, `ssh` or a site's name; the claim is that `ssh-audit`, or the TLS checker against the site on 443 as `tls-audited` asks a page, trusting the roots the prober has, finds nothing it counts weak -- or, `audited-not`, finds something. An auditor that could not audit fails either |
+| `audited`, `audited-not` | network, the network whose address of this machine is asked, `ssh` or a TLS server's name; the claim is that `ssh-audit`, or the TLS checker against the server on 443 as it asks a page, trusting the instance's root where the prober has it, finds nothing it counts weak -- or, `audited-not`, finds something. An auditor that could not audit fails either |
 | `resolves`, `resolves-not` | network, the network whose address of this machine is asked, the name, an address or `-`, `dnssec` or `plain`; the claim is that the machine's resolver there, asked by `dig` from that network, answers the name with an address -- that one among them, where one is named, and marked authenticated where `dnssec` -- or, `resolves-not`, answers and gives no address, or not that one. A resolver that does not answer at all fails either |
 | `ssh-audited` | network, the network whose address is audited; the claim is that `ssh-audit`, run from that network against this machine's SSH server, fails and warns about nothing |
 | `logs-in` | the network, the account; the claim is that the account logs in over SSH from that network at the machine's address there, with the private half of the key the build made it, which the prober was handed, and the server says it let that account in |
 | `kept` | the domain; the claim is that the provider the machine keeps it with -- which the prober stands for -- holds it at the machine's address as the world sees it, and at nothing else, put there by an update it took with the password or the key the machine was given |
 | `joined`, `joined-out` | the network, the device's name; the claim is that the prober, as that device -- its tunnel's interface made on the side the internet is, where the machine is reached, with the key, the machine's key and what goes through as the device's file says, and moved into a namespace of the device's own -- makes its handshake with the machine, which the machine's firewall lets no echo answer but WireGuard records; or, for `joined-out`, reaches the world's listener through the tunnel, the machine its way out |
-| `trusted` | network, the site's name, the network whose address is asked, `public` or `internal` -- whose certificate it is; the claim is that the site, asked for on 443 from that network as a browser asks, offering TLS 1.2 and 1.3, is served with a certificate for its name that chains to the root its clients trust: for a public site the world's -- in a test, the world's ACME server's -- and for an internal one the instance's, `authority`, which the prober was handed or else does not ask. Judged at the handshake by the daemon's own checker, as `trusted-tls` -- a site whose clients show a certificate (Q-180) refuses this client after it |
-| `clients-refused` | network, the site's name, the network whose address is asked; the claim is that a client that shows no certificate makes its handshake with the site on 443 and is refused at its first request, with TLS's alert that a certificate is required (Q-180), asked as `refused-tls` |
 | `postgres-connects` | network, the name the server's certificate is for, the network whose address is asked, the port, a role, a database; the claim is that the machine's PostgreSQL there, met over its direct TLS with the certificate and key of the client of that name -- which `atomos test` issued from its copy of the vault and handed the prober as `postgres` -- shows a certificate for the name chained to the instance's root, and lets the client into the database: asked `select session_user`, it says the role (Q-264), asked as `connects-postgres` |
 | `postgres-refused` | network, the name the server's certificate is for, the network whose address is asked, the port, a role, a database; the claim is that the machine's PostgreSQL there, met over its direct TLS (ALPN `postgresql`) by a client that shows no certificate, makes its handshake and refuses the client's start for the database as the role, with an error of PostgreSQL's class 28 that names its certificate (Q-264), asked as `refused-postgres` |
-| `tls-audited` | network, the name, the network whose address is audited, `public` or `internal` -- whose certificate it is -- the port, and `page`, `bare` or `postgresql`; the claim is that the TLS server there, asked from that network by the daemon's own checker (Q-249, [A TLS server, audited](#a-tls-server-audited)), holds: TLS 1.3 agreed and nothing older, no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime, of a key strong enough and signed with neither SHA-1 nor MD5, chained to the world's ACME root for a public one and the instance's for an internal one where the prober was handed it -- else its chain is not asked, as the machine's own `sites:serves` checks it against the vault's -- and, for a `page`, Strict-Transport-Security for a year at least. A `postgresql` server is met over its direct TLS, every handshake naming the protocol `postgresql` (ALPN), as PostgreSQL asks of a client that does not ask it for TLS first |
+| `tls-audited` | network, the name, the network whose address is audited, the port, and `bare` or `postgresql`; the claim is that the TLS server there, asked from that network by the daemon's own checker (Q-249, [A TLS server, audited](#a-tls-server-audited)), holds: TLS 1.3 agreed and nothing older, no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime, of a key strong enough and signed with neither SHA-1 nor MD5, chained to the instance's root where the prober was handed it -- else its chain is not asked. A `postgresql` server is met over its direct TLS, every handshake naming the protocol `postgresql` (ALPN), as PostgreSQL asks of a client that does not ask it for TLS first |
 | `answers-for` | network, an address that is not this machine's; the claim is that a host on that network's wire asking for the address as a neighbour (ARP) is answered by this machine, with the hardware address it answers for its own there |
 | `answers-not-for` | network, an address that is not this machine's; the claim is that this machine does not answer for it there |
 | `nft-narrowed` | from, to, `tcp/<port>` or `udp/<port>` — or `any` for every port but the exempt ones —, the exempt ports joined by commas or `-` for none, the sets joined by commas; asked of what `nft -j list ruleset` answers: every rule of atomos's forward chain that accepts the port from one network to the other matches one of the sets, and one does. A rule this daemon cannot read fails the claim rather than passing it |
@@ -159,13 +157,9 @@ as any other, and checked by the test to have failed; only the machine is
 not given the rest of its ninety seconds for it, which every round of such
 a machine would otherwise wait out.
 
-Ninety seconds is as long as Caddy takes to try again for a certificate it
-could not keep, and a margin: a minute after it failed. Debian's Caddy 2.6.2
-cleans its storage as it starts, while it already obtains the sites'
-certificates, and about once in fifteen boots under load the cleaning took a
-certificate's directory away while it was being saved — the site had no
-certificate until the try a minute later
-([`caddy`](../modules/caddy.md#pitfalls)). Before, it was forty-five seconds,
+Ninety seconds was set for Caddy, which atomos no longer ships, to try again
+for a certificate it could not keep; it stays until it is measured again.
+Before, it was forty-five seconds,
 how long NetworkManager waits for a lease before it gives up
 (`ipv4.dhcp-timeout`'s default), which ninety still covers: a lease within that
 is one the machine was meant to wait for. Twenty were too few for one over a
@@ -214,9 +208,7 @@ each time server it keeps its clock from, by name or address, where it has a
 way to one — a network marked `public` for atomos's own, any network for
 those `time.servers` names — which
 the prober stands for too (Q-150, [the world's clock](#the-worlds-clock));
-each site that asks Let's Encrypt for a certificate, `acme` and its name,
-which the prober issues for in Let's Encrypt's place (Q-202,
-[the world's ACME server](#the-worlds-acme-server)); for each network of the
+for each network of the
 machine's own that `WireGuard` makes, `tunnel`, its name, the machine's
 address on it, the port and the address set aside for the test's own device
 there, or `-` where it has no room for one, which the prober stands on as a
@@ -235,11 +227,7 @@ prober stands at as the world;
 for each WLAN it joins, `radio`, the network, the name it is broadcast under
 and the vault entry its passphrase is in -- never the passphrase -- whose
 access point [`atomos test`](../cli.md#a-wlan) stands for
-([the test's own access points](#the-tests-own-access-points)); for each
-network its containers join, `container`, the network, the machine's address
-there with its prefix, and the highest address nobody is given, set aside
-for the test's own device
-([on a container network](#the-tests-own-device-on-a-container-network));
+([the test's own access points](#the-tests-own-access-points));
 and, for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
 hypervisor or a person at its console hands it, which
 [`atomos test`](../cli.md#a-vault) hands it instead (Q-170):
@@ -298,33 +286,6 @@ profile names and no others. Its key is made from the network's name, the
 same at every run, so a test image is still made once and kept; the prober
 is handed the private half where it stands on the network as that device.
 An image that ships has neither the list nor the daemon.
-
-### The test's own device on a container network
-
-The prober stands on no network the machine's containers join: each is a
-bridge inside the machine. So the daemon keeps a device of the test's own on
-every one the world lists, as a container is on it -- a network namespace,
-`box<n>`, with a veth pair whose other end is on the network's bridge, at the
-address the build set aside, its way out the machine's address there. The
-bridge is Podman's, made when the first container on the network starts; the
-daemon looks every two seconds and puts the device on it, again where
-something made it anew. In the namespace it runs itself again as `listen`,
-on the crossing port, `tcp/7`.
-
-What crosses **into** a container network the prober asks as it asks any
-crossing: from its namespace on the other network, routed to the container
-network's subnet through the machine, to the device's listener. What crosses
-**out of** one the daemon asks itself, for a `routes` or `no-route` claim
-whose first network is a container network: three datagrams from the
-device, by itself again as `knock`, to an address on the other network that
-is not the machine's -- the first host address of the network's own, or the
-other container network's device -- empty, so that the look through what
-crossed the wires finds nothing of the test's said in the clear; each
-counted, in a table of the test's own,
-`inet atomos_crossing`, as it arrives and as it leaves the machine having
-come in from the container network. Left is crossed: routed, and let through
-by every rule on the way. Arrived and not left is closed. Neither is a device
-that is not there, which says so; and the table is gone again afterwards.
 
 ### The test's own access points
 
@@ -393,7 +354,7 @@ about something not built yet as the claim inside it:
 | `timezone` | Another zone, whose offset is no other zone's |
 | `keymap` | Another keymap |
 | `machine-id-kept` | Another machine ID |
-| `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes -- so a port forwarded to a container is dropped too, which no input hook sees -- in a table of the breaker's own |
+| `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes, in a table of the breaker's own |
 | `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it |
 | `echo-answered` | Its echo dropped as it arrives from the network, in a table of the breaker's own, as `port-open` |
 | `echo-unanswered` | Its echo let in from the network ahead of atomos's own rules, for the kernel to answer |
@@ -456,7 +417,7 @@ summary:
 
 ```
 TESTD broken failed system:hostname/live [system.hostname:4]
-TESTD broken held apps:running/intranet [apps.name:31]	it held while it was broken
+TESTD broken held hardening:running/chrony.service [hardening:-]	it held while it was broken
 TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: nothing in the output matched "root L "
 TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
 TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
@@ -543,9 +504,7 @@ after a disturbance is handed the next address, as a provider's are, and
 world asks the machine there, the record the machine keeps with its domain's
 provider is held to it, each device that joins from the internet sends to
 it — as a device that reaches the machine by its name must look the name up
-again (see [`wireguard`](../modules/wireguard.md#pitfalls)) — and the world's
-ACME server validates the machine's sites there, as a site of Let's Encrypt's
-on a machine that keeps nothing asks for its certificate again after a reset. It says
+again (see [`wireguard`](../modules/wireguard.md#pitfalls)). It says
 `TESTD probed at external 203.0.113.3`, or after a tab why it could not.
 
 **`gone dhcp`** and **`back dhcp`**, to the prober, take away the DHCP
@@ -690,8 +649,7 @@ under another key, and dnsmasq, the validator every machine runs, marks what
 it forwards authenticated and refuses it under another key. One name,
 `bogus.example`, is served with the signature over its address broken, and
 both refuse it: what a validating machine refuses and one that does not
-validate passes on. And Let's Encrypt's name, `acme-v02.api.letsencrypt.org`, at its
-real address, where the world's ACME server stands.
+validate passes on.
 
 After its summary it goes on serving what it serves on each wire until it is
 stopped: the machine on the other end still asks it for names, an address and
@@ -705,18 +663,14 @@ stays on.
 
 ### A TLS server, audited
 
-Every TLS server a machine runs -- its sites on 443, the keys of its clock
-on 4460 -- is audited from a network it serves by the daemon's own checker
+Every TLS server a machine runs -- the keys of its clock on 4460, PostgreSQL
+on 5432 -- is audited from a network it serves by the daemon's own checker
 (Q-249), run in the namespace it asks from as `audit-tls <address> <port>
 <name> <root|-> <page|bare|postgresql>`, a finding a line and none where it
-found none. The same handshake answers `trusted` as `trusted-tls <address>
-<port> <name> <root>`, `clients-refused` as `refused-tls <address> <port>
-<name>`, `postgres-refused` as `refused-postgres <address> <port> <name>
+found none. The same handshake answers `postgres-refused` as `refused-postgres <address> <port> <name>
 <role> <database>`, which sends PostgreSQL's start after it, and
 `postgres-connects` as `connects-postgres <address> <port> <name> <role>
-<database> <root> <certificate> <key>`, which shows the client's own. A
-site whose clients show a certificate (Q-180) is audited `bare`: its page is
-for clients that show one, which the prober is not.
+<database> <root> <certificate> <key>`, which shows the client's own.
 What it holds a server to is deliberately narrow:
 
 | Asked | Holds where |
@@ -732,27 +686,8 @@ What it holds a server to is deliberately narrow:
 Not asked, by design: whether a certificate was revoked -- no CA atomos uses
 for a machine's server says where to ask, and its certificates live hours or
 days; SSL 3 and 2, which Debian's OpenSSL cannot offer; and the keys of the
-CA's own chain, which are the CA's choice -- Let's Encrypt's intermediates of
-RSA are 2048 bits. Every connection is given ten seconds a step; against a
+CA's own chain, which are the CA's choice. Every connection is given ten seconds a step; against a
 server that answers, the audit takes well under a second.
-
-### The world's ACME server
-
-Where the machine's world names a site that asks Let's Encrypt for a
-certificate (`acme` and the site's name, Q-202), the prober is Let's Encrypt
-too, on the side of the public network -- the machine's way to the internet,
-where it hands the machine its address or stands beyond its provider:
-Pebble, Let's Encrypt's own test server, at Let's Encrypt's name and address,
-served with the certificate the world's clock is, and Pebble's
-`pebble-challtestsrv` as the resolver Pebble asks for a site's address,
-which answers every name with the machine's address there. Pebble's
-directory is `/dir` where Let's Encrypt's is `/directory`; the test's layer
-tells the machine's Caddy so, in a drop-in of its own, and that the world's
-authority certifies that server, beside every authority the machine trusts.
-Pebble makes a root of its own at every start, which the prober asks it for,
-and asks by it whether the world trusts a site's certificate (`trusted`) and
-audits the site against it (`tls-audited`). It issues for ninety days, as Let's
-Encrypt does: its own default, five years, is longer than any browser accepts.
 
 ### The world's clock
 

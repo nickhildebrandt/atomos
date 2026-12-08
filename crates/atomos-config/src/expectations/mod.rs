@@ -14,12 +14,10 @@
 //! **Negative expectations are derived as systematically as positive ones.** A
 //! rule tested only from the side that should succeed is not tested.
 
-mod apps;
 mod asks;
 mod backup;
 mod base;
 mod bus;
-mod containers;
 mod delivery;
 mod dns;
 mod drivers;
@@ -39,8 +37,6 @@ mod networks;
 mod nss;
 mod packages;
 mod postgres;
-mod reaches;
-mod sites;
 mod ssh;
 mod storage;
 mod system;
@@ -53,11 +49,10 @@ pub mod wire;
 mod wireguard;
 pub mod world;
 
-pub use apps::BASELINE_AS_SYSTEMD_SHOWS;
 pub use hardening::{
-    AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, CONTAINER_EXPOSURE, DATABASE_EXPOSURE,
+    AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DATABASE_EXPOSURE,
     DYNDNS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, RESOLVER_EXPOSURE,
-    SERVED_DATABASE_EXPOSURE, SITES_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
+    SERVED_DATABASE_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
 };
 pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
@@ -492,14 +487,14 @@ pub enum Check {
         answered: bool,
     },
     /// An auditor run from `network` against this machine's address on `on`
-    /// -- `ssh-audit` for `ssh`, the TLS checker for a site by its name -- finds
+    /// -- `ssh-audit` for `ssh`, the TLS checker for a server by its name -- finds
     /// nothing weak; or, where not `answered`, finds something.
     Audited {
         /// The network it is asked from.
         network: String,
         /// The network whose address of this machine is asked.
         on: String,
-        /// `ssh`, or a site's name.
+        /// `ssh`, or a TLS server's name.
         target: String,
         /// Whether it is to find nothing.
         answered: bool,
@@ -517,19 +512,7 @@ pub enum Check {
         /// The network whose address of this machine is audited.
         on: String,
     },
-    /// The site `name`, asked for on 443 at this machine's address on `on`
-    /// from `network`, is served with a certificate for the name that chains
-    /// to the root its clients trust: for a site of Let's Encrypt's
-    /// (`public`), the world's -- its ACME server's, and in a test the
-    /// prober's own (Q-202); for one of the internal CA's, the instance's
-    /// root, which the operator gives the devices and a test is handed from
-    /// the keys directory (Q-198).
-    ///
-    /// Asked from outside, as a browser asks: the root a certificate is
-    /// trusted by is the client's to have, and the machine has no business
-    /// holding a test's.
-    Trusted(SiteFrom),
-    /// A TLS server of this machine's -- a site, the keys of its clock --
+    /// A TLS server of this machine's -- the keys of its clock, PostgreSQL --
     /// at its address on `on`, asked from `network` as a client meets it,
     /// holds to atomos's narrow idea of safe (Q-249): TLS 1.3 agreed and
     /// nothing older; no suite with a short tag, no group under 128 bits; a
@@ -537,8 +520,7 @@ pub enum Check {
     /// enough, signed with neither SHA-1 nor MD5, and chained to the root
     /// its clients trust where the prober holds it -- for a server of the
     /// internal CA's, the instance's root, which a test is handed from the
-    /// keys directory (Q-198); and a page answered with
-    /// Strict-Transport-Security for a year at least ([`TlsFrom`]).
+    /// keys directory (Q-198) ([`TlsFrom`]).
     ///
     /// Asked from outside, as a client meets the server: what is served is
     /// what a client sees, not what a configuration says.
@@ -560,21 +542,6 @@ pub enum Check {
         within: u64,
         /// Whether it is to answer within that -- else to take longer.
         answered: bool,
-    },
-    /// The site `name`, on 443 at this machine's address on `on`, asked from
-    /// `network` by a client that shows no certificate, refuses it (Q-180):
-    /// the handshake made, and the request answered with TLS's alert that a
-    /// certificate is required.
-    ///
-    /// Asked from outside, as a stranger asks: what Caddy asks of a client
-    /// is what it does at the handshake, not what its file says.
-    ClientsRefused {
-        /// The network it is asked from.
-        network: String,
-        /// The network whose address of this machine is asked.
-        on: String,
-        /// The site's name.
-        name: String,
     },
     /// The machine's PostgreSQL, on its port at this machine's address on
     /// `on`, asked from `network` over its direct TLS for `database` as
@@ -787,21 +754,6 @@ pub enum Check {
     },
 }
 
-/// A site, asked for from a network as a client asks: what
-/// [`Check::Trusted`] asks of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SiteFrom {
-    /// The logical network to ask from.
-    pub network: String,
-    /// The network whose address of this machine is asked.
-    pub on: String,
-    /// The site's name.
-    pub name: String,
-    /// Whether its certificate is Let's Encrypt's -- else the internal
-    /// CA's.
-    pub public: bool,
-}
-
 /// A TLS server, asked from a network as a client meets it: what
 /// [`Check::TlsAudited`] asks of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -814,9 +766,6 @@ pub struct TlsFrom {
     pub name: String,
     /// The port it is asked on.
     pub port: u16,
-    /// Whether its certificate is Let's Encrypt's -- else the internal
-    /// CA's.
-    pub public: bool,
     /// What it speaks once the handshake is made.
     pub speaks: Speaks,
 }
@@ -825,10 +774,7 @@ pub struct TlsFrom {
 /// client meets it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Speaks {
-    /// Pages, whose headers are asked as well.
-    Pages,
-    /// Something met by its handshake alone: the keys of a clock, or a site
-    /// whose clients show a certificate the prober has none of.
+    /// Something met by its handshake alone: the keys of a clock.
     Bare,
     /// PostgreSQL, over its direct TLS (Q-264): the handshake names its
     /// protocol, `postgresql`, as PostgreSQL asks of a client that does not
@@ -837,11 +783,10 @@ pub enum Speaks {
 }
 
 impl Speaks {
-    /// How the wire writes it: `page`, `bare` or `postgresql`.
+    /// How the wire writes it: `bare` or `postgresql`.
     #[must_use]
     pub fn written(self) -> &'static str {
         match self {
-            Self::Pages => "page",
             Self::Bare => "bare",
             Self::Postgres => "postgresql",
         }
@@ -987,7 +932,7 @@ pub enum Breaker {
 /// compile, and a new kind is a variant here, which a reviewer reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Why {
-    /// Set as the kernel, a daemon, a device or a container started: only
+    /// Set as the kernel, a daemon or a device started: only
     /// another start changes it.
     SetAtStart,
     /// A setting the kernel moves one way only: broken, it stays so until
@@ -1218,7 +1163,6 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(networks::derive(config));
     out.extend(neighbours::derive(config));
     out.extend(trust::derive(config));
-    out.extend(reaches::derive(config));
     out.extend(dns::derive(config));
     out.extend(time::derive(config));
     out.extend(drivers::derive(
@@ -1230,13 +1174,10 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
             .and_then(|system| system.country.as_ref()),
     ));
     out.extend(firewall::derive(config));
-    out.extend(apps::derive(config));
     out.extend(tests::derive(config));
     out.extend(asks::derive(config));
     out.extend(links::derive(config));
-    out.extend(sites::derive(config));
     out.extend(postgres::derive(config));
-    out.extend(containers::derive(config));
     out.extend(kiosk::derive(config));
     out.extend(ssh::derive(config));
     out.extend(wireguard::derive(config));
@@ -1295,11 +1236,10 @@ fn in_the_project(config: &Config, mut claims: Vec<Expectation>) -> Vec<Expectat
 /// Why a pool is not there yet.
 const UNMADE_POOL: &str = "the pool is the installer's to make, and the installer is not built";
 
-/// Every claim a pool declares -- its own, the journal's and the vault's
-/// runtime half kept on it, the sites' certificates, an app's state -- and
-/// those of what starts only once its subvolume is mounted -- PostgreSQL and
-/// its unit, which keeps its databases on the first pool, and an app that
-/// keeps its state on one -- said to be not built where it does not hold, on
+/// Every claim a pool declares -- its own, and the journal's and the vault's
+/// runtime half kept on it -- and those of what starts only once its
+/// subvolume is mounted -- PostgreSQL and its unit, which keeps its databases
+/// on the first pool -- said to be not built where it does not hold, on
 /// an installation: the installer makes and encrypts the pools, and is not
 /// built (`unbuilt-storage-pools`).
 fn unmade_pools(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation> {
@@ -1312,26 +1252,11 @@ fn unmade_pools(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation> {
         return claims;
     }
     let databases = config.postgres_pool().is_some();
-    let kept: Vec<&str> = config
-        .apps
-        .iter()
-        .filter(|app| app.subvolume.is_some())
-        .map(|app| app.name.value.as_str())
-        .collect();
     claims
         .into_iter()
         .map(|mut claim| {
             let unbuilt = matches!(claim.check, Check::Unbuilt { .. });
-            // An app's claims name it after their kind: `apps:running/keeper`.
-            let an_app_kept = claim.id.starts_with("apps:")
-                && claim
-                    .id
-                    .split('/')
-                    .nth(1)
-                    .is_some_and(|name| kept.contains(&name));
             let on_the_pool = claim.origin.field.starts_with("storage.pools")
-                || claim.origin.field == "apps.subvolume"
-                || an_app_kept
                 || (databases
                     && (claim.id.starts_with("postgres:") || claim.id.ends_with(postgres::SERVER)));
             if on_the_pool && !unbuilt {
@@ -1354,8 +1279,7 @@ const SEALED_TUNNEL: &str = "WireGuard is given its server key from the vault, w
 /// in a vault a TPM opens: nothing gives the interface its key until the
 /// installer that seals the vault is built, so the tunnel does not come up.
 /// A claim is about a network where its id names it --
-/// `services:resolver/vpn`, `firewall:closed/vpn->lan`,
-/// `apps:closed/board/from/vpn`.
+/// `services:resolver/vpn`, `firewall:closed/vpn->lan`.
 fn sealed_tunnels(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation> {
     let sealed = config
         .vault

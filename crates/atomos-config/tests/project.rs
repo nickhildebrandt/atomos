@@ -555,19 +555,6 @@ networks:
   - name: lan
     role: consumer
     address: 192.168.10.5
-users:
-  - name: wiki
-    service: true
-apps:
-  - name: wiki
-    description: The office's wiki
-    command: [/usr/bin/sleep, infinity]
-    user: wiki
-    isolated: false
-    port: 8080
-    reachable_from: [lan]
-vault:
-  unlock: passphrase
 ";
 
 const DESK: &str = "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n";
@@ -648,25 +635,13 @@ fn the_machine_that_runs_a_network_is_told_of_the_others_on_it() {
     ])
     .expect("the office assembles");
     let lan = &machines[0].networks[0];
-    let told: Vec<(&str, Option<&str>, Vec<&str>)> = lan
+    let told: Vec<(&str, Option<&str>)> = lan
         .neighbours
         .iter()
-        .map(|neighbour| {
-            (
-                neighbour.name.as_str(),
-                neighbour.address(),
-                neighbour.sites.iter().map(String::as_str).collect(),
-            )
-        })
+        .map(|neighbour| (neighbour.name.as_str(), neighbour.address()))
         .collect();
     // The class is not among them: any number of machines is no name.
-    assert_eq!(
-        told,
-        [
-            ("files", Some("192.168.10.5"), vec!["wiki"]),
-            ("desk", None, vec![]),
-        ]
-    );
+    assert_eq!(told, [("files", Some("192.168.10.5")), ("desk", None)]);
     // Derived from where each is entered in the project file.
     assert_eq!(lan.neighbours[0].entered.line, 17);
     // Only the provider is told; nobody else runs a resolver to answer.
@@ -690,18 +665,17 @@ fn the_machine_that_runs_a_network_is_told_of_the_others_on_it() {
         [
             "networks:answers/lan/files",
             "networks:answers/lan/files.office.example.com",
-            "networks:answers/lan/files/wiki",
         ]
     );
-    let wiki = claims
+    let files = claims
         .iter()
-        .find(|claim| claim.id == "networks:answers/lan/files/wiki")
-        .expect("the wiki's name");
+        .find(|claim| claim.id == "networks:answers/lan/files")
+        .expect("the server's name");
     assert_eq!(
         (
-            wiki.origin.file(),
-            wiki.origin.field.as_str(),
-            wiki.origin.line
+            files.origin.file(),
+            files.origin.field.as_str(),
+            files.origin.line
         ),
         (
             "atomos.project.yaml: ".to_owned(),
@@ -716,94 +690,13 @@ fn the_machine_that_runs_a_network_is_told_of_the_others_on_it() {
         .expect("the names decided");
     assert_eq!(
         names.decided,
-        "on lan: files, wiki.office.example.com as 192.168.10.5; desk as its lease"
+        "on lan: files as 192.168.10.5; desk as its lease"
     );
     assert!(!names.because.contains("  "), "{}", names.because);
 }
 
 #[test]
-fn a_name_a_network_would_answer_for_two_things_is_refused() {
-    // A site called as a machine on the network is.
-    let desk_s_site = SERVER.replace("name: wiki\n    description", "name: desk\n    description");
-    let Err(ConfigError::Contradiction(two)) = office(&[
-        ("gw", ROUTER),
-        ("files", &desk_s_site),
-        ("desk", DESK),
-        ("kiosk", KIOSK),
-    ]) else {
-        panic!("a site called desk beside a machine called desk");
-    };
-    assert!(
-        two.problem.contains("\"desk\"") && two.problem.contains("files's"),
-        "{}",
-        two.problem
-    );
-    // Said at the later of the two, in the project's order: the desk's
-    // entry, beside the server's site.
-    assert_eq!(two.primary.field, "machines.name");
-    assert_eq!(two.path, "atomos.project.yaml");
-    assert_eq!(two.related[0].field, "files.atomos.yaml: apps.name");
-
-    // Two machines' sites of one name are.
-    let desk_with_a_wiki = format!(
-        "{}{}",
-        DESK,
-        &SERVER[SERVER.find("users:").expect("the server's account")..]
-    );
-    let Err(ConfigError::Contradiction(two)) = office(&[
-        ("gw", ROUTER),
-        ("files", SERVER),
-        ("desk", &desk_with_a_wiki),
-        ("kiosk", KIOSK),
-    ]) else {
-        panic!("two wikis on lan");
-    };
-    assert!(two.problem.contains("\"wiki\""), "{}", two.problem);
-    assert_eq!(two.path, "desk.atomos.yaml");
-    assert!(
-        two.related[0].field.starts_with("files.atomos.yaml: "),
-        "{two}"
-    );
-}
-
-#[test]
 fn what_only_a_single_machine_may_say_is_refused_in_a_class() {
-    // A site of the internal CA: its certificate is issued with the CA's
-    // key, which is on the one machine that issues.
-    let site = "networks:\n  - name: lan\n    role: consumer\nusers:\n  - name: board\n    \
-                service: true\napps:\n  - name: board\n    description: A board\n    command: \
-                [/usr/bin/sleep, infinity]\n    user: board\n    isolated: false\n    port: \
-                8080\n    reachable_from: [lan]\nvault:\n  unlock: passphrase\n";
-    let refused_site = refused(machine("desk", site));
-    assert_eq!(refused_site.field, "apps.name");
-    assert_eq!(refused_site.path, "desk.atomos.yaml");
-    assert!(
-        refused_site.problem.contains("internal CA on a class"),
-        "{}",
-        refused_site.problem
-    );
-    // The same app on a port of its own is no site, and no certificate is
-    // issued for it: every device may run it.
-    machine(
-        "desk",
-        &site
-            .replace(
-                "    reachable_from",
-                "    proxied: false\n    reachable_from",
-            )
-            .replace("vault:\n  unlock: passphrase\n", ""),
-    )
-    .expect("a class runs an app on a port of its own");
-    // And as a single machine, it serves the site.
-    machine(
-        "files",
-        &site.replace(
-            "role: consumer\n",
-            "role: consumer\n    address: 192.168.10.7\n",
-        ),
-    )
-    .expect("a single machine serves a site of the internal CA");
-
     // The instance's domain kept pointing at a class.
     let keeping = "networks:\n  - name: lan\n    role: consumer\n  - name: uplink\n    role: \
                    consumer\nvault:\n  unlock: passphrase\ndyndns:\n  protocol: rfc2136\n  \
@@ -819,7 +712,7 @@ fn what_only_a_single_machine_may_say_is_refused_in_a_class() {
 }
 
 #[test]
-fn every_machine_of_a_project_trusts_its_root_where_a_site_is_of_the_internal_ca() {
+fn every_machine_of_a_project_trusts_its_root_where_a_clock_is_of_the_internal_ca() {
     let mut machines = office(&[
         ("gw", ROUTER),
         ("files", SERVER),
@@ -827,20 +720,11 @@ fn every_machine_of_a_project_trusts_its_root_where_a_site_is_of_the_internal_ca
         ("kiosk", KIOSK),
     ])
     .expect("the office assembles");
-    // Every one, the class among them, and the server itself -- for the
-    // wiki, and for the router's clock, served over NTS from the same CA
-    // (Q-263).
+    // Every one, the class among them, and the router itself -- for the
+    // router's clock, served over NTS from the CA (Q-263).
     for machine in &machines {
         let trust = machine.trust.as_ref().expect("trusted");
-        assert_eq!(
-            trust.for_sites,
-            [
-                ("gw".to_owned(), "clock".to_owned()),
-                ("files".to_owned(), "wiki".to_owned())
-            ],
-            "{}",
-            machine.name.value
-        );
+        assert_eq!(trust.for_clocks, ["gw"], "{}", machine.name.value);
         assert_eq!(trust.entered.line, 15);
     }
 
@@ -853,7 +737,7 @@ fn every_machine_of_a_project_trusts_its_root_where_a_site_is_of_the_internal_ca
         .collect();
     assert_eq!(warned.len(), 1);
     assert!(
-        warned[0].contains("gw's clock, files's wiki are served") && !warned[0].contains("  "),
+        warned[0].contains("the clock of gw is served") && !warned[0].contains("  "),
         "{}",
         warned[0]
     );
@@ -891,21 +775,15 @@ fn every_machine_of_a_project_trusts_its_root_where_a_site_is_of_the_internal_ca
         "{trusted:?}"
     );
 
-    // No site of the internal CA, and no machine that serves a network --
-    // which, with a domain, serves it NTS from the CA (Q-263): nothing to
-    // trust.
+    // No machine that serves a network -- which, with a domain, serves it
+    // NTS from the CA (Q-263): nothing to trust.
     let none = office(&[
         (
             "gw",
             "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n  - name: \
              uplink\n    role: consumer\n    address: dhcp\n",
         ),
-        (
-            "files",
-            &SERVER
-                .replace("    port: 8080\n", "    port: 8080\n    proxied: false\n")
-                .replace("vault:\n  unlock: passphrase\n", ""),
-        ),
+        ("files", SERVER),
         ("desk", DESK),
         ("kiosk", KIOSK),
     ]);
@@ -2077,72 +1955,5 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
         argv.last()
             .is_some_and(|asked| asked.contains("ahostsv4 \"$(hostname)\" |")),
         "{argv:?}"
-    );
-}
-
-#[test]
-fn every_machine_on_a_site_s_network_reaches_it_where_the_root_is_trusted() {
-    let mut machines = office(&[
-        ("gw", ROUTER),
-        ("files", SERVER),
-        ("desk", DESK),
-        ("kiosk", KIOSK),
-    ])
-    .expect("the office assembles");
-    // Every machine on `lan` but the server itself: the router, the desk,
-    // and the class's devices.
-    let reaching: Vec<(&str, Vec<&str>)> = machines
-        .iter()
-        .map(|machine| {
-            (
-                machine.name.value.as_str(),
-                machine
-                    .reaches
-                    .iter()
-                    .map(|reached| reached.site.as_str())
-                    .collect(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        reaching,
-        [
-            ("gw", vec!["wiki.office.example.com"]),
-            ("files", vec![]),
-            ("desk", vec!["wiki.office.example.com"]),
-            ("kiosk", vec!["wiki.office.example.com"]),
-        ]
-    );
-    assert_eq!(machines[2].reaches[0].machine, "files");
-    assert_eq!(machines[2].reaches[0].entered.line, 17);
-
-    // Asked only where the root is there to trust.
-    let reaches = |config: &atomos_config::Config| -> Vec<String> {
-        atomos_config::expectations::derive(config)
-            .into_iter()
-            .filter(|claim| claim.id.starts_with("sites:reaches/"))
-            .map(|claim| claim.id)
-            .collect()
-    };
-    let desk = &mut machines[2];
-    assert_eq!(reaches(desk), Vec::<String>::new());
-    desk.trust.as_mut().expect("trusted").root =
-        Some("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n".to_owned());
-    assert_eq!(reaches(desk), ["sites:reaches/wiki.office.example.com"]);
-    let claim = atomos_config::expectations::derive(desk)
-        .into_iter()
-        .find(|claim| claim.id.starts_with("sites:reaches/"))
-        .expect("the claim");
-    assert_eq!(
-        (
-            claim.origin.file(),
-            claim.origin.field.as_str(),
-            claim.origin.line
-        ),
-        (
-            "atomos.project.yaml: ".to_owned(),
-            "machines.name",
-            Some(17)
-        )
     );
 }

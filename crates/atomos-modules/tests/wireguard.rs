@@ -132,8 +132,6 @@ fn a_step_that_does_not_say_its_tunnels_is_refused() {
             sources: &Sources::new("/nonexistent"),
             sandbox: &sandbox,
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
     ) else {
         panic!("a step with no tunnels in it");

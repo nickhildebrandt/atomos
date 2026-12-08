@@ -59,9 +59,9 @@ pub struct Service {
     ///
     /// Written as it is, with `%` escaped. A line break or a backslash at the
     /// end would make it more than one line, and nothing here can write
-    /// that: the check step refuses such a description (`apps.description`)
-    /// and such a kiosk program (`kiosk.command`), which the kiosk's names, and
-    /// every other caller writes its own literal.
+    /// that: the check step refuses such a kiosk program (`kiosk.command`),
+    /// which the kiosk's names, and every other caller writes its own
+    /// literal.
     pub description: String,
     /// The program and its arguments, as the program is to receive them.
     ///
@@ -159,10 +159,6 @@ pub enum User {
     /// afterwards. Nothing in `/etc/passwd`, nothing to clean up, and nothing
     /// for a later service to inherit.
     Dynamic,
-    /// The same, under a name of its own -- not the unit's -- which
-    /// `libnss-systemd` answers for while the service runs: what a server
-    /// that names its clients' accounts knows it by (Q-232).
-    DynamicNamed(String),
     /// A named account, for a service that has to own files between boots.
     /// The account is another module's business; this only runs as it.
     Fixed(String),
@@ -186,15 +182,9 @@ pub enum User {
 /// [§5a]: ../../../CONTRIBUTING.md
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Exception {
-    /// A runtime that compiles while it runs, and therefore cannot live under
-    /// `MemoryDenyWriteExecute` (§15.6).
-    ///
-    /// The argument is the runtime, never the directive: a caller says what it
-    /// is running and this module decides what that costs. The list is the
-    /// exception, and adding to it is a diff in this file.
-    JustInTime(Runtime),
     /// A web browser (Q-109). It compiles the pages' scripts while it runs,
-    /// as [`Exception::JustInTime`] does, reads what processor and memory the
+    /// which `MemoryDenyWriteExecute` exists to stop, reads what processor and
+    /// memory the
     /// machine has from `/proc`, and confines every page it shows in
     /// namespaces of its own, behind a root of nothing: so
     /// `MemoryDenyWriteExecute` and `ProcSubset` are lifted, `RestrictNamespaces`
@@ -205,46 +195,13 @@ pub enum Exception {
     Browser,
 }
 
-/// The runtimes that compile while they run.
-///
-/// Each of them makes a page writable and then executable, which is what
-/// `MemoryDenyWriteExecute` exists to stop — and stopping it stops the runtime
-/// rather than an attack. They are listed one by one so that a service running
-/// one is visible as such in review and in its own unit.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Runtime {
-    /// A Java virtual machine: `HotSpot` compiles bytecode to machine code in
-    /// the process it is running in.
-    Java,
-    /// Node, or anything else on V8: the same, for JavaScript.
-    Node,
-    /// Bun, on `JavaScriptCore`: the same, for JavaScript again.
-    Bun,
-    /// .NET: the same again, and also for anything that hosts the CLR.
-    Dotnet,
-}
-
-impl Runtime {
-    /// What it is, for the line the unit carries.
-    fn name(self) -> &'static str {
-        match self {
-            Self::Java => "a Java virtual machine",
-            Self::Node => "a JavaScript engine",
-            Self::Bun => "Bun's JavaScript engine",
-            Self::Dotnet => "the .NET runtime",
-        }
-    }
-}
-
 impl Exception {
     /// Whether one baseline directive is lifted for this case.
     fn lifts(self, directive: &str) -> bool {
         match self {
-            // One directive, and only that one: a runtime that compiles while
-            // it runs keeps every other thing the baseline decided.
-            Self::JustInTime(_) => directive == "MemoryDenyWriteExecute",
-            // And it reads what processor and how much memory the machine
-            // has, which /proc says beside the processes.
+            // It compiles while it runs, and it reads what processor and how
+            // much memory the machine has, which /proc says beside the
+            // processes.
             Self::Browser => matches!(directive, "MemoryDenyWriteExecute" | "ProcSubset"),
         }
     }
@@ -252,7 +209,6 @@ impl Exception {
     /// System calls beyond the baseline's set this case makes.
     fn calls(self) -> &'static [&'static str] {
         match self {
-            Self::JustInTime(_) => &[],
             // Its sandbox shuts each page's process out of the file system by
             // changing its root to an empty directory.
             Self::Browser => &["chroot"],
@@ -274,11 +230,6 @@ impl Exception {
     /// What is lifted, in the unit, for whoever reads it there.
     fn because(self) -> String {
         match self {
-            Self::JustInTime(runtime) => format!(
-                "runs {} and therefore has MemoryDenyWriteExecute lifted, because a runtime \
-                 that compiles while it runs makes a page writable and then executable",
-                runtime.name()
-            ),
             Self::Browser => "runs a web browser and therefore has MemoryDenyWriteExecute \
                               lifted, because it compiles the scripts of the pages it shows; \
                               ProcSubset lifted, because it reads the processor and the memory \
@@ -377,23 +328,13 @@ pub enum Capability {
     SignalOthers,
     /// Write to the audit log: what a daemon that logs a session in does.
     WriteAudit,
-    /// Mount file systems and make namespaces: what starting a container is
-    /// (Q-218).
+    /// Administer the system: what snapshotting a pool for its backup and
+    /// asking a solid-state disk for its health take (Q-218).
     Administer,
-    /// Change its root: what entering a container's file system is.
-    ChangeRoot,
-    /// Narrow what a program it starts may hold: what a container's runtime
-    /// does with each container's capabilities.
-    NarrowCapabilities,
-    /// Give a file capabilities: what a container's image may carry.
-    FileCapabilities,
     /// Act on a file as its owner, whoever owns it.
     ActAsOwner,
     /// Keep a file's set-user-id bit when changing it.
     KeepSetId,
-    /// Reach into another process: what binding a container's network
-    /// namespace from `/proc/<pid>/ns/net` is.
-    TraceProcesses,
     /// Speak to a device's hardware in its own commands: what asking a disk
     /// for its health through SCSI and ATA pass-through is (V5).
     ReachHardware,
@@ -546,9 +487,9 @@ impl Service {
 /// is here because turning it off would need an argument, and there is nowhere
 /// to make one.
 ///
-/// `MemoryDenyWriteExecute` is in it, and the runtimes that cannot live under it
-/// are a **named exception** ([`Exception::JustInTime`], §15.6) rather than a
-/// field: a caller says what it is running, not which directive to drop.
+/// `MemoryDenyWriteExecute` is in it, and what cannot live under it is a
+/// **named exception** ([`Exception::Browser`], §15.6) rather than a field: a
+/// caller says what it is running, not which directive to drop.
 ///
 /// One that is **deliberately absent** is worth saying out loud, because its
 /// absence looks like an oversight. `PrivateDevices` takes away
@@ -620,12 +561,8 @@ impl Capability {
             Self::SignalOthers => "CAP_KILL",
             Self::WriteAudit => "CAP_AUDIT_WRITE",
             Self::Administer => "CAP_SYS_ADMIN",
-            Self::ChangeRoot => "CAP_SYS_CHROOT",
-            Self::NarrowCapabilities => "CAP_SETPCAP",
-            Self::FileCapabilities => "CAP_SETFCAP",
             Self::ActAsOwner => "CAP_FOWNER",
             Self::KeepSetId => "CAP_FSETID",
-            Self::TraceProcesses => "CAP_SYS_PTRACE",
             Self::ReachHardware => "CAP_SYS_RAWIO",
         }
     }
@@ -730,10 +667,6 @@ fn what_it_does(out: &mut String, service: &Service) {
     match &service.user {
         User::Dynamic => {
             let _ = writeln!(out, "DynamicUser=yes");
-        }
-        User::DynamicNamed(name) => {
-            let _ = writeln!(out, "DynamicUser=yes");
-            let _ = writeln!(out, "User={name}");
         }
         User::Fixed(name) => {
             let _ = writeln!(out, "User={name}");
@@ -1974,41 +1907,6 @@ pub fn bound(rootfs: &mut Rootfs, bounded: &Bounded<'_>) -> Result<(), Error> {
             because: format!("what everything in {} may hold together", bounded.unit),
         },
     )
-}
-
-/// What Podman's generator makes a unit of (`podman-systemd.unit(5)`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Quadlet {
-    /// A network of containers: its unit makes it and runs nothing.
-    Network,
-    /// A pod: started by its containers, which need it.
-    Pod,
-    /// A container: started at boot, and again whenever it stops.
-    Container,
-}
-
-/// A Quadlet file's text: a `[Unit]` with the description and the units it
-/// `needs` -- wanted, and started after -- the kind's own section with `keys`
-/// -- lines, each ending in a line break -- and, for a container, what makes
-/// it a service the machine starts. Written here so that every `[Unit]` an
-/// image has has one writer; the unit the generator makes of it is not
-/// atomos's, and [`harden`] hardens it as a package's.
-#[must_use]
-pub fn quadlet(kind: Quadlet, description: &str, needs: &[String], keys: &str) -> String {
-    let section = match kind {
-        Quadlet::Network => "Network",
-        Quadlet::Pod => "Pod",
-        Quadlet::Container => "Container",
-    };
-    let mut out = format!("[Unit]\nDescription={description}\n");
-    for unit in needs {
-        let _ = write!(out, "Wants={unit}\nAfter={unit}\n");
-    }
-    let _ = write!(out, "\n[{section}]\n{keys}");
-    if kind == Quadlet::Container {
-        out.push_str("\n[Service]\nRestart=always\n\n[Install]\nWantedBy=multi-user.target\n");
-    }
-    out
 }
 
 /// Write a service's unit and enable it.

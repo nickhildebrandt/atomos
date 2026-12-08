@@ -22,9 +22,6 @@ atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { version = "0.1.0", path = "../atomos-keyring" }
-# The vault the internal CA's root is in, which the keyring issues Caddy's
-# intermediate from: the caddy module's oracle runs Caddy with what it gives.
-atomos-vault = { version = "0.1.0", path = "../atomos-vault" }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { version = "0.1.0", path = "../atomos-oci" }
@@ -32,7 +29,6 @@ atomos-oci = { version = "0.1.0", path = "../atomos-oci" }
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations).
 atomos-testkit = { version = "0.1.0", path = "../atomos-testkit" }
-secrecy = "0.10.3"
 serde_json = "1.0.145"
 # A configuration read as the schema reads it and checked by nothing, which
 # the in-file tests hand a module to see it refuse what the check would.
@@ -41,11 +37,6 @@ serde-saphyr = "1.3.0"
 # ids with: the module contract's reverse check, exact where a text search
 # misses ids in helpers and macros (decision 0007).
 syn = { version = "3.0.6", default-features = false, features = ["full", "parsing", "visit"] }
-# The container images the tests put in a cache for a build to fetch: layers
-# written by a tar implementation that is not the reader under test,
-# compressed as a registry serves them.
-tar = "0.4.46"
-flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 
 [[test]]
 name = "apt"

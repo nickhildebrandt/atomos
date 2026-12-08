@@ -401,9 +401,9 @@ ssh:
 ```
 
 **Not from the public network.** Naming the network marked `public: true` is
-refused: what the internet reaches is the
-[`exposure`](../schema/README.md#what-the-internet-reaches) block's to say, and
-it names apps, containers and pods — not SSH.
+refused: nothing but WireGuard is reached from the internet
+([the schema](../schema/README.md#what-the-internet-reaches)), and SSH is
+reached through it.
 
 ```yaml refused ssh.reachable_from
 # exposed.atomos.yaml

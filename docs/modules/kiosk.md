@@ -42,7 +42,6 @@ atomos's own (§12a).
 | `kiosk.command` | list of words | — | this or `url` | An application: its program by its absolute path, then its arguments, run as written — no shell, no `PATH` lookup. Installed with `packages`, put there with `files`. A word with a control character is refused, and so is a program whose path ends in a backslash: the unit's description names it, and systemd would join the next line onto that one |
 | `kiosk.display` | `weston` or `console` | `weston` | no | What it is shown on: Weston's kiosk shell, or the first console with no display server, for a command that draws in text. A page needs Weston |
 | `kiosk.user` | account name | — | always | The account the kiosk runs as. **A requirement**: it has to be declared under `users`, and as a service account (`service: true`) — the kiosk is shown to whoever walks past, so the account it runs as has no password, shell, home or key that would let somebody in as it. Refused otherwise, at this field, naming the service accounts there are |
-| `kiosk.app` | an app's name | none | no | The app on this machine that serves what it shows — a page on `localhost`, say: a reference to `apps`, which the kiosk wants and starts after |
 
 Absent, the machine shows nothing of its own accord.
 
@@ -292,7 +291,6 @@ in-memory image with a stand-in for the sandbox:
 | The policy refuses every address but the page's origin, as this host and not its subdomains, and the allowed ones, lowered | Where a page may go (Q-113) |
 | An application on Weston runs in it as the account, with none of a browser's exceptions, no policy, no `chromium` installed | Any application |
 | An application on the console is the command alone, `simple`, its output the console's, a `tty` session, no `weston` installed | With or without a display |
-| A kiosk that names a service wants it and starts after it | What it waits for |
 
 The unit writer's own tests (`crates/atomos-modules/tests/systemd.rs`) hold the
 browser's case to its three differences and one system call, with every other
@@ -308,7 +306,6 @@ that is not one, a console that is not one — is refused.
 | `kiosk:shows` | L3 | A process of the account's, started as `chromium` with the page's address among its words — or as the command's program — the process, not the unit file. Split at spaces as well as at NULs, because Chromium writes its command line back as one string; not matched by the process's name, which Chromium changes to its main thread's |
 | `kiosk:as` | L3 | `systemctl show --property=User` names the account |
 | `kiosk:display` | L3 | On Weston: a `weston` of the account's runs. On the console: the program's process has `/dev/tty1` as its standard input |
-| `kiosk:waits` | L2 | The unit starts after the service the block names |
 | `kiosk:kept` | L3 | `/var/lib/atomos-kiosk` is on a tmpfs of nine or ten percent of `MemTotal`, as the kernel answers for the file system the directory is on | What the kiosk keeps is bounded, and its own. Broken by remounting it at the size of the writable layer, 80 %, and mended at 10 % |
 | `kiosk:devices` | L3 | Inside the kiosk's own mount namespace, by `nsenter`: no block device, no `/dev/mem`, no `/dev/kmsg`; the console there, and for one that draws `/dev/input` | What its processes can open, as they see it. Broken by a drop-in with `PrivateDevices=no` and a restart |
 | `kiosk:hardened` | L2 | `systemctl show` for every property of the baseline, compared whole: for a page the browser's three differences, for an application none, and nothing else moved |

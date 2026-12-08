@@ -50,7 +50,7 @@ On each wire it stands for what the network is:
   address, the prober takes one beside it.
 - **The public network**: the prober is everything outside — Let's Encrypt
   included, where a site asks for a certificate every browser trusts
-  ([the world's ACME server](../boot/testd.md#the-worlds-acme-server)), and
+  (the world's ACME server, withdrawn with the sites in F12), and
   the provider the machine keeps its domain with
   ([the world's provider of the domain](../boot/testd.md#the-worlds-provider-of-the-domain)).
 

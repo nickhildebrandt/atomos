@@ -85,12 +85,6 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = about_the_clock(kind, &fields) {
         return answer;
     }
-    // What crosses from a network the machine's containers join is asked
-    // here, from the test's device on it: the prober stands on no such
-    // network.
-    if let Some(answer) = crate::boxes::about(kind, &fields) {
-        return answer;
-    }
     if let Some(answer) = not_from_here(kind) {
         return answer;
     }
@@ -456,17 +450,9 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "an SSH server is audited as a client meets it, from a network, and not by \
              reading its configuration",
         ),
-        "trusted" => Answer::Elsewhere(
-            "a certificate is trusted as a browser meets it, from a network, by a root the \
-             world has and this machine does not",
-        ),
         "tls-audited" => Answer::Elsewhere(
             "a site is audited as a client meets it, from a network, and not by reading its \
              configuration",
-        ),
-        "clients-refused" => Answer::Elsewhere(
-            "a site refuses a client without a certificate as a stranger meets it, from a \
-             network, and not by reading its configuration",
         ),
         "postgres-connects" => Answer::Elsewhere(
             "a client reaches PostgreSQL with its certificate as it does, from a network, and \
@@ -1031,13 +1017,6 @@ const NOT_THE_IMAGE: &[&str] = &["/proc", "/sys", "/dev", "/run"];
 /// called `ssh_host_something` somewhere else is excused.
 const THE_MACHINES_OWN: &[(&str, &str)] = &[("/etc/ssh", "ssh_host_")];
 
-/// And what Caddy keeps for the sites on the machine's pool, under its home:
-/// the keys of the certificates Let's Encrypt gave it, and of the account it
-/// asks with -- made on the machine, for the machine, every one of them
-/// (Q-202). Caddy names the files after the sites and the account, so the
-/// directory is what is excused, and everything under it.
-const KEPT_BY_CADDY: &str = "/var/lib/caddy/caddy";
-
 /// Whether this is a file the machine is supposed to have made for itself:
 /// in that directory of the tree being asked about, not in one of the same
 /// name further down -- a root filesystem kept inside this one has an
@@ -1086,10 +1065,7 @@ fn private_key_under(root: &Path) -> Result<Option<String>, String> {
             // for the read -- one into a directory already being walked is a
             // walk that does not end -- and a pipe, a socket or a device holds
             // no key, and opening a pipe waits for a writer that never comes.
-            if !kind.is_file()
-                || the_machines_own(root, &path)
-                || path.starts_with(root.join(KEPT_BY_CADDY.trim_start_matches('/')))
-            {
+            if !kind.is_file() || the_machines_own(root, &path) {
                 continue;
             }
             if holds_a_private_key(&path).map_err(|error| unreadable(&path, error))? {
@@ -1672,37 +1648,6 @@ mod tests {
     }
 
     #[test]
-    fn what_caddy_keeps_for_the_sites_on_the_pool_is_not_a_leak() {
-        // Q-202: the keys of the certificates Let's Encrypt gave it, and of
-        // the account it asks with, under Caddy's home on the pool -- and a
-        // key beside that, outside what Caddy keeps, is still found.
-        let scratch = directory("caddy");
-        let root = scratch.directory.clone();
-        let kept = root.join("var/lib/caddy/caddy/certificates/acme/shop.example.net");
-        std::fs::create_dir_all(&kept).expect("a writable temporary directory");
-        std::fs::write(
-            kept.join("shop.example.net.key"),
-            "-----BEGIN EC PRIVATE KEY-----\nmade here\n",
-        )
-        .expect("a writable file");
-        assert_eq!(super::private_key_under(&root), Ok(None));
-        std::fs::write(
-            root.join("var/lib/caddy/left.key"),
-            "-----BEGIN PRIVATE KEY-----\nsomething else\n",
-        )
-        .expect("a writable file");
-        let found = super::private_key_under(&root)
-            .expect("readable")
-            .expect("the other key is found");
-        assert!(found.ends_with("left.key"), "{found}");
-        // Where Caddy keeps it: its data under the home the build mounts.
-        assert_eq!(
-            super::KEPT_BY_CADDY,
-            format!("{}/caddy", atomos_config::schema::sites::DIRECTORY)
-        );
-    }
-
-    #[test]
     fn what_cannot_be_looked_at_is_not_a_pass() {
         // A root that is not there, or is a file rather than a directory, was
         // seen to hold no key by nobody.
@@ -1880,9 +1825,7 @@ mod tests {
             "audited",
             "audited-not",
             "ssh-audited",
-            "trusted",
             "tls-audited",
-            "clients-refused",
             "postgres-refused",
             "postgres-connects",
             "joined",

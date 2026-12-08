@@ -153,10 +153,7 @@ sandbox run, each of these is checked, and a difference makes the build fail
   answered, only the owners are. Whether a file may also be as a program
   explicitly asked is put to the owner);
 - every owner an image's file carries is an account or group the image
-  defines, the store the build bakes container images into excepted,
-  whose files carry a container's own ids: below 65536 as a layer was
-  pulled, or moved into the range systemd leaves to containers, and no
-  other (built: the finished image's audit, `Carries::Unowned`);
+  defines (built: the finished image's audit, `Carries::Unowned`);
 - no file in the image carries `user.atomos.owner` (built:
   `Carries::OwnerRecord`);
 - the layer below is unchanged (built: a fingerprint of the kept tree --
@@ -165,7 +162,7 @@ sandbox run, each of these is checked, and a difference makes the build fail
   `Error::LowerLayerChanged` and nothing of it kept);
 - two builds of the same input give the same bytes (built: the effect
   stage's `the_same_configuration_built_twice_is_the_same_image`, the
-  office gateway with its packages and apps built twice, each in a cache
+  office gateway with its packages built twice, each in a cache
   of its own so that every step runs again, one image byte for byte).
 
 ## Residuals

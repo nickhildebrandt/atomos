@@ -1,4 +1,4 @@
-# The office's router and application host, gw01. Everything not written here
+# The office's router, gw01. Everything not written here
 # is a default -- the hardening, the journal, the kernel and the rate limits are
 # not options and so do not appear -- or the project's: its name, its domain,
 # its clock and its networks are in atomos.project.yaml beside this file.
@@ -7,7 +7,7 @@
 # implemented, and a test asserts that it reads. The shape it is growing
 # towards is in docs/schema/README.md.
 
-description: Gateway and app host for the Berlin office
+description: Gateway for the Berlin office
 
 system:
   keyboard: de
@@ -18,7 +18,6 @@ system:
 packages:
   - vim
   - tcpdump
-  - busybox
 
 files:
   - from: ./motd
@@ -79,24 +78,6 @@ ssh:
 # cut with nobody at its console. There is no default (Q-123).
 vault:
   unlock: tpm
-
-# What it runs besides being a gateway. The hardening is the same for every
-# service and so is not written here; what is written is what differs. On a
-# port, it is a site: intranet.office.example.com on 443 through Caddy, with a
-# certificate of the internal CA, whose root `atomos vault ca` puts in the
-# vault (Q-161).
-apps:
-  - name: intranet
-    description: The office's intranet pages
-    command: [/usr/bin/busybox, httpd, -f, -p, "8080", -h, /srv]
-    isolated: false
-    port: 8080
-    reachable_from: [private]
-
-# Every device that reaches the intranet trusts that root: said, with why.
-acknowledge:
-  - warning: internal-certificate
-    because: the office's laptops are given ca-root.crt by their management
 
 # No device paths and no serial numbers: the pool says what it needs, and the
 # installer decides which disks those are against the machine in front of it.

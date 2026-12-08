@@ -65,7 +65,7 @@ Before the change, every run that reached the cables:
 | Three at once (the other two stopped earlier, at a race between two tests building the prober, since fixed) | 1 | 0 | |
 | Three at once | 1 | 2 | `services:resolver/office` |
 | Three at once, with a test that `192.168.10.1:53` is bound | 2 | 1 | `services:resolver/office`, and the test |
-| Three at once, with the loop (the third failed its first round, at the [Caddy race](../modules/caddy.md#pitfalls)) | 1 | 1 | `services:resolver/office` |
+| Three at once, with the loop (the third failed its first round, at the Caddy race) | 1 | 1 | `services:resolver/office` |
 
 Of nine runs under load, four did not come back whole; always the same claim,
 asked by the prober from `office`: `udp/53 at 192.168.10.1 does not answer`.

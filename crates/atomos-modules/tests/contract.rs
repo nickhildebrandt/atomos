@@ -170,15 +170,6 @@ const ROWS: &[Row] = &[
         faults: Tests(BROKEN),
     },
     Row {
-        id: "apps",
-        claims: Claimed::Ids(&["apps:"]),
-        oracle: Tests(&["systemd_reads_every_unit_shape_without_a_complaint"]),
-        scenario: Tests(&[
-            "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
-        ]),
-        faults: Tests(BROKEN),
-    },
-    Row {
         id: "users",
         claims: Claimed::Ids(&["users:"]),
         oracle: Tests(&["shadow_s_own_checkers_find_nothing_wrong_with_the_accounts"]),
@@ -385,46 +376,17 @@ const ROWS: &[Row] = &[
         faults: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
     },
     Row {
-        id: "caddy",
-        claims: Claimed::Ids(&["sites:"]),
-        oracle: Tests(&[
-            "caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim",
-            "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
-        ]),
-        scenario: Tests(&[
-            "a_virtual_machine_opens_its_vault_from_its_hypervisor",
-            "a_prober_asks_a_gateway_what_only_its_networks_can_answer",
-        ]),
-        // The service behind a site stopped and the answer asked, Caddy
-        // restarted on a file that offers what it must not: in the oracle,
-        // and by the breaking run of the vaulted machine.
-        faults: Tests(&[
-            "caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim",
-            "a_virtual_machine_opens_its_vault_from_its_hypervisor",
-        ]),
-    },
-    Row {
         id: "postgres",
         claims: Claimed::Ids(&["postgres:"]),
         oracle: Tests(&[
             "postgresql_reads_what_the_build_writes_and_declares_each_database",
-            "each_app_works_in_its_database_as_it_is_given",
+            "each_client_works_in_its_database_as_it_is_given",
             "systemd_analyze_scores_the_server_under_its_ceiling",
         ]),
         scenario: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),
         // The server stopped and a database renamed, and each asked back, by
         // the breaking run of the machine that keeps its databases.
         faults: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),
-    },
-    Row {
-        id: "containers",
-        claims: Claimed::Ids(&["containers:", "pods:"]),
-        oracle: Tests(&["quadlet_makes_units_systemd_scores_under_their_ceiling"]),
-        scenario: Tests(&["a_machine_runs_its_containers_from_the_images_its_build_baked"]),
-        // Each container, its pod and its site stopped, the address of its
-        // network taken away, an image put in Podman's own store: each asked
-        // back, by the breaking run of the machine with containers.
-        faults: Tests(&["a_machine_runs_its_containers_from_the_images_its_build_baked"]),
     },
     Row {
         id: "keyring",
@@ -587,7 +549,7 @@ fn every_claim_the_derivation_makes_is_a_module_s_or_said_whose() {
     // nobody's module's. Read as Rust, not as text: an id handed to a
     // helper, chosen in a `match` or written in a macro is a string all
     // the same, and the tests' made-up ids are not the derivation's. An id
-    // whose facet is filled in at once (`apps:{}/...`) is matched by its
+    // whose facet is filled in at once (`networks:answers/{on}/{name}`) is matched by its
     // area here; the claims every variant derives hold its whole id.
     let named = named_beginnings();
     let mut unowned = BTreeSet::new();

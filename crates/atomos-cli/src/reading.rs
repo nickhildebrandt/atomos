@@ -543,9 +543,8 @@ impl Read {
         }
     }
 
-    /// Every warning the configuration raises by itself -- its caveats, what
-    /// it says that nothing builds yet, and what public DNS says of its sites
-    /// of Let's Encrypt's -- each with its acknowledgement. Not every one a
+    /// Every warning the configuration raises by itself -- its caveats, and
+    /// what it says that nothing builds yet -- each with its acknowledgement. Not every one a
     /// build raises: what the image and the archive say is the build's to
     /// add.
     pub(crate) fn warnings(&self) -> Vec<Said> {
@@ -556,7 +555,6 @@ impl Read {
                     .iter()
                     .map(atomos_config::unbuilt::Unbuilt::warning),
             )
-            .chain(atomos_config::public::checked(&self.config))
             .chain((!self.unused.is_empty()).then(|| {
                 atomos_config::warnings::Warning::new(
                     &atomos_config::warnings::VAULT_ENTRY_UNUSED,

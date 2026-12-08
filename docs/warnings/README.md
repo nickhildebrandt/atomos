@@ -61,17 +61,11 @@ reason at every build, as every acknowledged warning is. They are marked
 | Identifier | Category | What it warns of | Acknowledgeable |
 | --- | --- | --- | --- |
 | [`clients-isolated-on-a-wire`](clients-isolated-on-a-wire.md) | security | Isolated clients on a wire reach each other through the switch | yes |
-| [`internal-certificate`](internal-certificate.md) | security | A site is served with a certificate of the internal CA | yes |
 | [`instance-root-not-made`](instance-root-not-made.md) | security | The project's machines are to trust a root that is not made yet | no |
 | [`vault-entry-unused`](vault-entry-unused.md) | security | The project's vault holds an entry no machine refers to | no |
-| [`caa-missing`](caa-missing.md) | security | No CAA record says who may issue a site's certificate | yes |
-| [`public-site`](public-site.md) | security | A site is reachable from the internet | yes |
-| [`service-on-the-internet`](service-on-the-internet.md) | security | A service's own port is reachable from the internet | yes, required |
 | [`pool-without-integrity`](pool-without-integrity.md) | security | A pool finds its checksum errors and does not repair them | yes, required |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | yes, required |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | yes, required |
-| [`writable-container-root`](writable-container-root.md) | security | A container may write to its own root | yes, required |
-| [`node-without-pnpm`](node-without-pnpm.md) | security | A web app is built on Node without pnpm | yes |
 | [`archive-not-asked`](archive-not-asked.md) | security | The archive could not be asked: security updates since may be missing | no |
 | [`archive-never-answered`](archive-never-answered.md) | security | The archive has never answered on this machine | no |
 | [`packages-not-checked`](packages-not-checked.md) | security | Packages from the cache were not checked against the archive | no |
@@ -79,10 +73,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | yes |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | yes |
 | [`raw-image-is-only-the-esp`](raw-image-is-only-the-esp.md) | configuration sense | The raw image is a boot stick, not an installed system | yes |
-| [`certificate-not-kept`](certificate-not-kept.md) | configuration sense | A site's certificate is asked for again at every boot | yes |
 | [`databases-in-memory`](databases-in-memory.md) | configuration sense | PostgreSQL keeps its databases in memory, and loses them at every reboot | yes |
-| [`public-name-unknown`](public-name-unknown.md) | configuration sense | A site of Let's Encrypt's has no address in public DNS | yes |
-| [`caa-refuses-lets-encrypt`](caa-refuses-lets-encrypt.md) | configuration sense | A CAA record keeps Let's Encrypt from issuing a site's certificate | yes |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A warning is acknowledged that nothing raises | no |
 | [`unbuilt-live-installer`](unbuilt-live-installer.md) | not built yet | The live installer is not built yet | yes |
 | [`unbuilt-storage-pools`](unbuilt-storage-pools.md) | not built yet | An installation's pools are not made yet | yes |

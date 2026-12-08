@@ -94,49 +94,6 @@ fn backup() {
 }
 
 #[test]
-fn caddy() {
-    // Two sites on two networks, one kept from the other's clients, and a
-    // port that is none.
-    let sites = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
-                 role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: lab\n    \
-                 role: provider\n    vlan: 20\n    address: 192.168.20.1/24\napps:\n  - name: wiki\n    \
-                 description: The wiki\n    command: [/usr/bin/wiki]\n    isolated: false\n    \
-                 port: 8080\n    reachable_from: [private]\n  - name: books\n    \
-                 description: The books\n    command: [/usr/bin/books]\n    isolated: false\n    \
-                 port: 8081\n    reachable_from: [private, lab]\n  - name: postgres\n    \
-                 description: The database\n    command: [/usr/bin/postgres]\n    \
-                 isolated: false\n    port: 5432\n    proxied: false\n    \
-                 reachable_from: [private]\nvault:\n  unlock: passphrase\n";
-    built(sites).golden("caddy", "caddy/sites");
-    // And on a machine with an uplink: the wiki the internet reaches, with a
-    // certificate of Let's Encrypt's, the books with one too, their
-    // challenge on 80 alone -- and the resolvers it asks through it.
-    let public = sites
-        .replace(
-            "apps:\n",
-            "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\napps:\n",
-        )
-        .replace(
-            "  - name: lab\n",
-            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
-             - name: lab\n",
-        )
-        .replace(
-            "    port: 8080\n",
-            "    port: 8080\n    certificate: public\n",
-        )
-        .replace(
-            "    port: 8081\n",
-            "    port: 8081\n    certificate: public\n",
-        )
-        .replace(
-            "vault:\n",
-            "exposure:\n  apps: [wiki]\nacme:\n  email: ops@office.example.com\nvault:\n",
-        );
-    built(&public).golden("caddy", "caddy/public");
-}
-
-#[test]
 fn postgres() {
     // Two databases on a machine with nothing to keep them on, and the same
     // on one with a pool, which the server waits for.
@@ -149,20 +106,6 @@ fn postgres() {
                 subvolumes:\n        - name: srv\n          mount: /srv\nvm:\n  pools:\n    \
                 - pool: data\n      size: 1GiB\n";
     built(kept).golden("postgres", "postgres/kept");
-    // And two apps of one database, one writing, one reading, each told
-    // where it is.
-    let used = "name: gw\nusers:\n  - name: keeper\n    service: true\n  - name: seer\n    \
-                service: true\npostgres:\n  databases:\n    - name: notes\n    - name: \
-                archive\napps:\n  - name: notekeeper\n    description: Keeps the notes\n    \
-                command: [/usr/bin/sleep, infinity]\n    isolated: true\n    user: keeper\n    \
-                databases:\n      - name: notes\n  - name: noteseer\n    description: Reads \
-                the notes\n    command: [/usr/bin/sleep, infinity]\n    isolated: true\n    user: \
-                seer\n    databases:\n      - name: notes\n        access: read\n      - name: \
-                archive\nacknowledge:\n  - warning: databases-in-memory\n    because: a test \
-                bench, which begins empty\n";
-    let built = built(used);
-    built.golden("postgres", "postgres/apps");
-    built.golden("apps", "apps/databases");
 }
 
 #[test]
@@ -178,19 +121,20 @@ fn the_office_gateway() {
 
 #[test]
 fn a_router_answers_the_other_machines_of_its_project() {
-    // One with an address of its own and a site, one that takes its address
-    // by DHCP and serves one too: answered as its address, and by its lease.
+    // One with an address of its own, one that takes its address by DHCP:
+    // answered as its address, and by its lease.
     built_assembled(base::neighbouring_router()).golden("networks", "networks/neighbours");
 }
 
 #[test]
 fn a_machine_of_a_project_trusts_the_instance_s_root() {
-    // The router of a project whose file server serves a site of the
-    // internal CA, with the root `atomos vault ca` made bound to it.
+    // The router of a project, which serves its network NTS with a
+    // certificate of the internal CA, with the root `atomos vault ca` made
+    // bound to it.
     let mut gw = base::neighbouring_router();
     gw.trust
         .as_mut()
-        .expect("the wiki is of the internal CA")
+        .expect("the router's clock is of the internal CA")
         .root =
         Some("-----BEGIN CERTIFICATE-----\nMIIBroot\n-----END CERTIFICATE-----\n".to_owned());
     let built = built_assembled(gw);
@@ -222,13 +166,6 @@ fn a_machine_whose_root_is_not_made_trusts_nothing_of_the_instance_s() {
 #[test]
 fn the_kiosk() {
     built_example("lobby/kiosk.atomos.yaml").golden("kiosk", "kiosk/example");
-}
-
-#[test]
-fn a_service() {
-    let source = "name: gw\napps:\n  - name: app\n    description: The office's app\n    \
-                  command: [/usr/bin/app, --serve]\n    isolated: true\n";
-    built(source).golden("apps", "apps/isolated");
 }
 
 #[test]

@@ -9,7 +9,8 @@
 //! domain it is for: what `atomos vault ca` makes, and what `atomos-keyring`
 //! reads when the vault opens. From it the keyring issues the **servers'**
 //! intermediate afresh at every boot -- no stored state, nothing renewed by
-//! hand -- which signs what Caddy serves. Here, rather than on either side,
+//! hand -- which signs what the machine's TLS servers show: its time
+//! server's NTS keys and PostgreSQL. Here, rather than on either side,
 //! because both the command and the keyring link this crate and neither may
 //! link the other.
 //!
@@ -198,8 +199,8 @@ impl Issued {
 
     /// A certificate for a client, `name` -- a device, an account; no name a
     /// server is known by -- issued by this intermediate at `now` for `days`
-    /// (Q-180): what an app that issues hands a device, or `atomos` on the
-    /// build machine. It outlives the intermediate's certificate, which is
+    /// (Q-180): what `atomos` issues a client on the build machine. It
+    /// outlives the intermediate's certificate, which is
     /// issued again at every boot with the same key (Q-279) and verifies it
     /// as the one before did.
     ///
@@ -409,63 +410,19 @@ impl Root {
         })
     }
 
-    /// The client intermediate of the app `app` (Q-180, Q-181), issued now
-    /// as the servers' is -- from an hour ago for [`INTERMEDIATE_DAYS`], or
-    /// until the root ends -- but with a key that is the same at every issue,
-    /// derived from the root's for `app` alone (Q-279): what it signed at one
-    /// boot verifies at the next, and it vouches for clients alone.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] if its key cannot be derived or it cannot be signed.
-    pub fn clients(&self, app: &str, now: SystemTime) -> Result<Issued, Error> {
-        let from = seconds(now)? - SKEW;
-        let until = (from + INTERMEDIATE_DAYS * DAY).min(self.ends()?);
-        let key = derived(&self.key, CLIENTS, app)?;
-        let certificate = signed(
-            &format!("{} clients of {app}", self.named()),
-            (from, until),
-            &key,
-            Some((&self.certificate, &self.key)),
-            Usage::Authority,
-            |builder| {
-                builder.append_extension(
-                    BasicConstraints::new().critical().ca().pathlen(0).build()?,
-                )?;
-                builder.append_extension(ExtendedKeyUsage::new().client_auth().build()?)?;
-                within(builder, &self.domain)
-            },
-        )
-        .map_err(failed("signing a client intermediate"))?;
-        Ok(Issued {
-            certificate: pem(&certificate).map_err(failed("writing an intermediate"))?,
-            key: SecretString::from(
-                String::from_utf8(
-                    key.private_key_to_pem_pkcs8()
-                        .map_err(failed("writing an intermediate's key"))?,
-                )
-                .map_err(|_| Error {
-                    what: "writing an intermediate's key",
-                    why: "it is not text".to_owned(),
-                })?,
-            ),
-            ends: until,
-        })
-    }
-
     /// The authority of the machine's PostgreSQL's clients (Q-264), issued
     /// now: its own root -- signed by itself, so that the server, which
     /// takes no chain short of a root, trusts it and nothing else of the
     /// instance's -- with a key derived from the root's for it alone, the
-    /// same at every issue, as a client intermediate's (Q-279). What it
+    /// same at every issue (Q-279). What it
     /// signed at one boot, or on the build machine, verifies at the next.
     /// Valid from an hour ago for [`INTERMEDIATE_DAYS`], or until the root
     /// ends.
     ///
     /// Beside the instance's root rather than under it: OpenSSL, which the
     /// server verifies with, takes a certificate as an anchor only where it
-    /// is a root, and with the instance's root as the anchor every client
-    /// intermediate's client -- whatever an app issues -- would be one too.
+    /// is a root, and with the instance's root as the anchor every
+    /// certificate an intermediate of the instance's issued would be one too.
     ///
     /// # Errors
     ///
@@ -473,7 +430,7 @@ impl Root {
     pub fn postgres_clients(&self, now: SystemTime) -> Result<Issued, Error> {
         let from = seconds(now)? - SKEW;
         let until = (from + INTERMEDIATE_DAYS * DAY).min(self.ends()?);
-        let key = derived(&self.key, POSTGRES_CLIENTS, "")?;
+        let key = derived(&self.key, POSTGRES_CLIENTS)?;
         let certificate = signed(
             &format!("{} PostgreSQL clients", self.named()),
             (from, until),
@@ -640,22 +597,18 @@ fn tagged(tag: u8, contents: &[u8]) -> Vec<u8> {
     out
 }
 
-/// What a client intermediate's key is derived for, before the app's name
-/// (Q-279): one purpose, ended by a byte no name holds.
-const CLIENTS: &[u8] = b"atomos client intermediate\0";
-
 /// What the key of the PostgreSQL clients' authority is derived for (Q-264):
-/// a purpose of its own, which no app's name after [`CLIENTS`] makes.
+/// a purpose of its own, ended by a byte no purpose holds.
 const POSTGRES_CLIENTS: &[u8] = b"atomos postgres clients\0";
 
-/// The P-384 key of what `purpose` and `name` say -- the client
-/// intermediate of an app, for [`CLIENTS`] and the app's name -- derived from
-/// the root's (Q-279): HKDF-SHA-384 (RFC 5869) over the root's private
-/// scalar, for the purpose and the name, and the 64 bytes it gives made a
+/// The P-384 key of what `purpose` says -- the PostgreSQL clients'
+/// authority, for [`POSTGRES_CLIENTS`] -- derived from the root's (Q-279):
+/// HKDF-SHA-384 (RFC 5869) over the root's private scalar, for the
+/// purpose, and the 64 bytes it gives made a
 /// scalar as FIPS 186-5 makes one from extra random bits (A.2.1): reduced
 /// modulo the group's order less one, and one added, so that it is never
 /// zero and its bias is 2^-128.
-fn derived(root: &PKey<Private>, purpose: &[u8], name: &str) -> Result<PKey<Private>, Error> {
+fn derived(root: &PKey<Private>, purpose: &[u8]) -> Result<PKey<Private>, Error> {
     use openssl::bn::BigNumContext;
     use openssl::ec::EcPoint;
     use openssl::md::Md;
@@ -663,7 +616,7 @@ fn derived(root: &PKey<Private>, purpose: &[u8], name: &str) -> Result<PKey<Priv
     use openssl::pkey_ctx::PkeyCtx;
     use secrecy::ExposeSecretMut as _;
 
-    let deriving = failed("deriving a client intermediate's key");
+    let deriving = failed("deriving an authority's key");
     let secret = SecretBox::new(Box::new(
         root.ec_key().map_err(&deriving)?.private_key().to_vec(),
     ));
@@ -674,7 +627,6 @@ fn derived(root: &PKey<Private>, purpose: &[u8], name: &str) -> Result<PKey<Priv
     hkdf.set_hkdf_key(secret.expose_secret())
         .map_err(&deriving)?;
     hkdf.add_hkdf_info(purpose).map_err(&deriving)?;
-    hkdf.add_hkdf_info(name.as_bytes()).map_err(&deriving)?;
     hkdf.derive(Some(bytes.expose_secret_mut()))
         .map_err(&deriving)?;
     let group = EcGroup::from_curve_name(Nid::SECP384R1).map_err(&deriving)?;

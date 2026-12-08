@@ -28,20 +28,19 @@ version of the format: a file says what this atomos reads, or it is refused.
 - **Keys are English words in `snake_case`**: `reachable_from`,
   `working_directory`. A key is a whole word, never an abbreviation, but for
   the abbreviations that are the thing's own name: `dns`, `dhcp`, `vlan`,
-  `mac`, `ssh`, `tls`, `url`, `vm`, `nts`, `uki`, `acme`, `pppoe`, `wlan`,
+  `mac`, `ssh`, `tls`, `url`, `vm`, `nts`, `uki`, `pppoe`, `wlan`,
   `ssid`.
 - **One word for one thing, everywhere.** An address is `address` — a
   client's in a firewall group as much as a machine's on a network; a network
   named is `network`; a port is `port`. The [glossary](#the-glossary) lists the
   words, and a new field takes one of them before it takes a new one.
 - **Enumerated values are `snake_case` English words** (`consumer`,
-  `together`), and a proper noun or a term of its owner's keeps its owner's
-  spelling: `nextjs`, `sveltekit`, the kernel's bonding modes
-  `active-backup` and `balance-rr`.
+  `together`), and a term of its owner's keeps its owner's spelling: the
+  kernel's bonding modes `active-backup` and `balance-rr`.
 
 ## Blocks
 
-- **A block that is a list is named by a plural noun** — `networks`, `apps`,
+- **A block that is a list is named by a plural noun** — `networks`, `users`,
   `tests`, `outputs`; **a block that is one map by a singular noun** — `ssh`,
   `storage`, `postgres`. The one block named for what the file does rather
   than what it holds is `acknowledge`.
@@ -49,18 +48,18 @@ version of the format: a file says what this atomos reads, or it is refused.
   subvolumes, a network its peers. Nothing is nested to group fields that
   merely sit well together.
 - **What only one kind of thing has is said on that thing**, and what every
-  kind has is said the same way on each: a site's `port`, `certificate` and
-  `reachable_from` are spelled alike on an app, a container and a pod.
+  kind has is said the same way on each: `reachable_from` is spelled alike on
+  SSH and on a client of PostgreSQL.
 
 ## Names
 
-What the operator names — a machine, a network, an app, a pool, a peer, a
+What the operator names — a machine, a network, a pool, a peer, a
 vault entry, a test — is one grammar:
 
 - **lowercase letters `a`–`z`, digits and hyphens**, beginning with a letter
   and not ending with a hyphen;
-- **at most 63 characters**, which is one DNS label: apps, containers and
-  pods become `<name>.<domain>`, machines become host names;
+- **at most 63 characters**, which is one DNS label: machines become host
+  names, `<name>.<domain>`;
 - **at most 15 for a network**, which is what an interface name holds.
 
 No underscore anywhere: a name that becomes a host name cannot carry one,
@@ -75,9 +74,7 @@ a network's WireGuard interface ends in `-wg`, which no network's name may.
 So nothing the operator names is ever one of atomos's own.
 
 A name is **unique among the things of its kind** — machines, networks and
-sites in a project; apps, containers, pods, pools, users and tests on a
-machine — and **apps, containers and pods share one space**, since each is a
-unit and a site of that name.
+sites in a project; pools, users and tests on a machine.
 
 ## Values
 
@@ -97,12 +94,11 @@ unit and a site of that name.
 | **A network's range** | its first address and prefix length: `192.168.10.0/24` | a host bit set |
 | **A run of addresses** | first and last, joined by `-`: `192.168.10.100-192.168.10.200` | a count |
 | **A port with its protocol** | `tcp/22`, `udp/53` | `22/tcp`, `ssh` |
-| **A port whose protocol the field says** | the number: an app's `port: 3000` (HTTP, TCP), WireGuard's `port: 51820` (UDP) | `tcp/3000` |
+| **A port whose protocol the field says** | the number: WireGuard's `port: 51820` (UDP) | `udp/51820` |
 | **A path on the machine** | absolute: `/srv/backup` | relative, `~` |
 | **A path on the build machine** | relative to the file that names it, or absolute | `~`, a variable of the shell |
 | **A URL** | absolute, with its scheme: `https://intranet.example.com/` | a host alone |
 | **A program to run** | a list: the program by its absolute path, then each argument — `[/usr/bin/git, rev-parse, HEAD]` | a string, a name looked up on `PATH` |
-| **A shell line** | text, only where a build environment's shell runs it: an app's `build` and `test` (Q-252) | anywhere else |
 | **A secret** | a reference, `vault:<entry>` | the secret itself |
 | **A time of day** | `HH:MM`, 24 hours, in the machine's timezone: `03:30` | `3:30am` |
 
@@ -116,8 +112,7 @@ with one.
   shapes are two syntaxes to learn and two paths to test.
 - **Where a thing comes from one of several sources, each source is a field of
   its own, and exactly one is written**: a variable's `value`, `file` or
-  `command`; a mount's `uuid` or `label`; an app's source's `git` or `path`; a
-  test's kind. Two are refused, and so is none, naming both.
+  `command`; a mount's `uuid` or `label`; a test's kind. Two are refused, and so is none, naming both.
 - **A rate held each way alike is `rate`; held apart, `upload` and
   `download`** — each a field of its own, never `rate` as a map.
 - **A reserved word inside a field's own domain** is not a second type: a
@@ -127,15 +122,14 @@ with one.
 
 ## Yes, no, or one of several
 
-- **A yes/no names the property, positively**: `isolated`, `public`,
-  `encrypted`, `writable`, `tagged`. Never `enable_…`, `disable_…`, `no_…`,
+- **A yes/no names the property, positively**: `public`, `tagged`,
+  `service`, `dot_files`. Never `enable_…`, `disable_…`, `no_…`,
   `use_…`.
 - **Its default is the safe answer.** A yes/no whose other answer weakens the
   machine is written only to say that answer, and only beside an
   acknowledgement ([below](#acknowledging-a-deviation)).
 - **Where neither answer is safe for everyone, there is no default** and the
-  field is required: `isolated` on an app, `dot_files` on a copied tree,
-  `instances` on a machine. A thing nobody decided about is refused rather
+  field is required: `dot_files` on a copied tree, `instances` on a machine. A thing nobody decided about is refused rather
   than guessed.
 - **An enumeration, not a yes/no**, where the two answers are not "with" and
   "without" one thing, or where a third answer is conceivable:
@@ -160,7 +154,7 @@ with one.
   everywhere else (§11c). A reference is the bare name; there is no path, no
   quoting, no `$`.
 - **A field holding a reference is named for what it refers to** — `network`,
-  `user`, `pool`, `app`, `machine` — and the plural for a list of them;
+  `user`, `pool`, `machine` — and the plural for a list of them;
   **or for the relation, where the relation is the point**: `reachable_from`,
   `from`, `to`, `only`.
 - **Across files, a reference names a machine or a project's thing** — a
@@ -187,8 +181,8 @@ told apart by the installer.
 - **What reaches a thing is said on the thing reached**, by
   `reachable_from: [<network>, …]`, naming networks the project declares and
   that are not public. Absent, nothing reaches it.
-- **What the internet reaches is said once per machine**, in `exposure`, by
-  the names of what it reaches (Q-018).
+- **The internet reaches nothing but WireGuard** (Q-018, Q-132): there is no
+  field to say otherwise.
 - **What one network may reach of another through a machine** is that
   machine's `firewall.routes`.
 - There is no other way to open anything: no port field that opens, no

@@ -8,5 +8,5 @@ NAME="Debian GNU/Linux"
 VERSION_ID="13"
 VERSION_CODENAME=trixie
 ID=debian
-PRETTY_NAME="Gateway and app host for the Berlin office"
+PRETTY_NAME="Gateway for the Berlin office"
 IMAGE_ID=gw01

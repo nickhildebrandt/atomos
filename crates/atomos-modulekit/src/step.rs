@@ -110,16 +110,6 @@ pub struct Step {
     /// the step's inputs or in its module's code, and the code is in the
     /// epoch.
     pub installs: Vec<String>,
-    /// The container images this step writes, by reference as the
-    /// configuration wrote it (Q-142). What each names is asked before any
-    /// step runs, and the step's result is kept under the answer as well as
-    /// its key. Not part of the key: a reference is in the step's inputs, as
-    /// everything that decides the result is.
-    pub pulls: Vec<String>,
-    /// Whether its result is kept with the project rather than on the build
-    /// machine (Q-213): an app's build, which is the project's own work. Not
-    /// part of the key: where a result is kept does not decide what it is.
-    pub kept_with_project: bool,
 }
 
 impl Step {
@@ -137,8 +127,6 @@ impl Step {
             reads: None,
             writes: None,
             installs: Vec::new(),
-            pulls: Vec::new(),
-            kept_with_project: false,
         }
     }
 
@@ -147,14 +135,6 @@ impl Step {
     #[must_use]
     pub fn limited(mut self, limit: Limit) -> Self {
         self.limit = limit;
-        self
-    }
-
-    /// Keep its result with the project rather than on the build machine
-    /// (Q-213).
-    #[must_use]
-    pub fn kept_with_its_project(mut self) -> Self {
-        self.kept_with_project = true;
         self
     }
 
@@ -230,13 +210,6 @@ impl Step {
     #[must_use]
     pub fn write_set(&self) -> &Places {
         self.writes.as_ref().unwrap_or(&Places::Everything)
-    }
-
-    /// Say that this step writes a container image, by reference.
-    #[must_use]
-    pub fn pulling(mut self, reference: impl Into<String>) -> Self {
-        self.pulls.push(reference.into());
-        self
     }
 
     /// Record something this step reads from the tree the configuration came

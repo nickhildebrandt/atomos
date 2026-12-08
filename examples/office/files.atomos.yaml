@@ -1,31 +1,21 @@
 # The office's file server, files: a second machine of the project, on the
 # network the gateway runs. Its address is written, so the gateway answers its
-# name and its wiki's as that address -- nobody writes that down twice: the
-# gateway is told, because both are machines of one project.
+# name as that address -- nobody writes that down twice: the gateway is told,
+# because both are machines of one project.
 
-description: File server and wiki for the Berlin office
-
-packages:
-  - busybox
+description: File server for the Berlin office
 
 networks:
   - name: private
     role: consumer
     address: 192.168.10.5
 
-# The wiki: a site, wiki.office.example.com, reached from the office network.
-# Its name is answered by the gateway, which runs the network's resolver.
-apps:
-  - name: wiki
-    description: The office's wiki
-    command: [/usr/bin/busybox, httpd, -f, -p, "8080", -h, /srv]
-    isolated: false
-    port: 8080
-    reachable_from: [private]
-
-vault:
-  unlock: tpm
-
-acknowledge:
-  - warning: internal-certificate
-    because: the office's laptops are given ca-root.crt by their management
+# What it keeps, on a pool of two disks that mirror each other: the shares
+# under /srv, which outlive every update of the image.
+storage:
+  pools:
+    - name: data
+      disks: 2
+      subvolumes:
+        - name: srv
+          mount: /srv

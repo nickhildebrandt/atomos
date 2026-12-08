@@ -130,7 +130,7 @@ pub struct Test {
     #[serde(default)]
     pub encrypted: Option<Spanned<String>>,
     /// What an auditor finds nothing weak in, asked from `from` at `at`:
-    /// `ssh`, the SSH server, or a site by its name, on 443.
+    /// `ssh`, the SSH server, or a TLS server by its name, on 443.
     #[serde(default)]
     pub audit: Option<Spanned<String>>,
     /// A TCP port of the machine's that answers `within` a time, asked from
@@ -935,7 +935,7 @@ fn queried(path: &str, test: &Test, query: &Spanned<String>) -> Result<(), Confi
     Ok(())
 }
 
-/// What an auditor is asked of: `ssh`, or a site by its name.
+/// What an auditor is asked of: `ssh`, or a TLS server by its name.
 fn audited(path: &str, target: &Spanned<String>) -> Result<(), ConfigError> {
     if target.value == "ssh" || named(&target.value) {
         return Ok(());
@@ -945,9 +945,9 @@ fn audited(path: &str, target: &Spanned<String>) -> Result<(), ConfigError> {
         at(target),
         "tests.audit",
         "nothing an auditor is asked of",
-        "ssh, the SSH server, or a site by its name: wiki.example.org",
+        "ssh, the SSH server, or a TLS server by its name: wiki.example.org",
         format!("{:?}", target.value),
-        "write ssh, or the name a site is served for",
+        "write ssh, or the name a TLS server is served for",
     ))
 }
 

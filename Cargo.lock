@@ -245,7 +245,6 @@ dependencies = [
 name = "atomos-keyring"
 version = "0.1.0"
 dependencies = [
- "atomos-config",
  "atomos-image",
  "atomos-vault",
  "dbus",
@@ -277,13 +276,9 @@ dependencies = [
  "atomos-oci",
  "atomos-template",
  "atomos-testkit",
- "atomos-vault",
- "flate2",
- "secrecy",
  "serde-saphyr",
  "serde_json",
  "syn 3.0.6",
- "tar",
  "tracing",
 ]
 

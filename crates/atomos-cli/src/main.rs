@@ -483,7 +483,6 @@ mod install;
 mod machine;
 mod material;
 mod peers;
-mod pins;
 mod placing;
 mod reading;
 mod testing;
@@ -996,7 +995,7 @@ struct TestArguments {
     /// one of `time`, `cables`, `provider`, `air`, `dhcp`, `dns`, `disk`,
     /// `reset` and `reboot` -- or claims, which neither
     /// machine asks: one by its id (`tests:nightly-check`), or every claim
-    /// whose id begins so where it ends in `:` or `/` (`sites:audited/`).
+    /// whose id begins so where it ends in `:` or `/` (`time:nts_audited/`).
     /// Given again for each.
     #[arg(long = "leave-out", value_name = "WHAT")]
     leave_out: Vec<testing::LeftOut>,

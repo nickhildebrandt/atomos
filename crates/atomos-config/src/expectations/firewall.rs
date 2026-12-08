@@ -41,11 +41,6 @@ const CORE_SERVICES: &[(&str, u16)] = &[("resolver", 53), ("ntp", 123)];
 const DHCP: u16 = 67;
 
 /// One claim per ordered pair, plus the narrowings and the standing promises.
-///
-/// Every pair, the networks containers join among them: what crosses from a
-/// container network to the machine's other networks, and into it, is a
-/// route like any other -- asked from where a test stands on it, as a
-/// container does (the world's `container` lines).
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
 
@@ -76,7 +71,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(echoes(config));
     out.extend(ceilings(config));
     out.extend(answering(config));
-    if let Some(first) = config.hosts_networks().next() {
+    if let Some(first) = config.networks.first() {
         out.push(Expectation {
             breaker: Breaker::Unbreakable(
                 Why::Elsewhere,
@@ -97,8 +92,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 }
 
 /// What answers at this machine's address on each of its networks, asked
-/// from that network: what the ruleset opens there and what it forwards to a
-/// container, and nothing else -- every TCP port asked, round 14's security
+/// from that network: what the ruleset opens there, and nothing else -- every
+/// TCP port asked, round 14's security
 /// scan by default, so that a port nobody declared is found whatever opened
 /// it. Of UDP only what a scanner can tell answering is listed, the
 /// resolver, DHCP and the clock: a port that answers nothing it is not asked
@@ -107,29 +102,19 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 fn answering(config: &Config) -> Vec<Expectation> {
     use crate::openings::Of;
     let openings = crate::openings::openings(config);
-    let forwards = crate::openings::forwards(config);
-    // Caddy, where it is not built yet -- given the internal CA from a vault
-    // nothing opens at boot -- answers on none of the ports opened for it.
-    let caddy = super::sites::unbuilt(config).is_none();
     config
-        .hosts_networks()
+        .networks
+        .iter()
         .map(|network| {
             let name = &network.name.value;
             let mut ports: Vec<Port> = openings
                 .iter()
                 .filter(|opening| &opening.from == name)
                 .filter(|opening| !matches!(opening.of, Of::WireGuard(_) | Of::Link(_)))
-                .filter(|opening| caddy || !matches!(opening.of, Of::Site | Of::Acme))
                 .map(|opening| Port {
                     protocol: opening.protocol,
                     number: opening.port,
                 })
-                .chain(
-                    forwards
-                        .iter()
-                        .filter(|forward| &forward.from == name)
-                        .map(|forward| Port::tcp(forward.port)),
-                )
                 .collect();
             ports.sort();
             ports.dedup();
@@ -769,7 +754,7 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
 /// answer where something does.
 fn core_services(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
-    for served in config.hosts_networks() {
+    for served in &config.networks {
         if served.role.value != Role::Provider {
             continue;
         }
@@ -809,7 +794,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
         }
 
         for (service, port) in CORE_SERVICES {
-            for from in config.hosts_networks() {
+            for from in &config.networks {
                 if from.name.value == *target {
                     // On the network it serves, the service answers.
                     out.push(Expectation {
@@ -861,7 +846,8 @@ fn core_services(config: &Config) -> Vec<Expectation> {
 fn echoes(config: &Config) -> Vec<Expectation> {
     let echoed = crate::openings::echoed(config);
     let mut out: Vec<Expectation> = config
-        .hosts_networks()
+        .networks
+        .iter()
         .map(|network| {
             let name = &network.name.value;
             let answered = echoed.contains(&name.as_str());
@@ -884,17 +870,8 @@ fn echoes(config: &Config) -> Vec<Expectation> {
             }
         })
         .collect();
-    // Between the networks the prober stands on: a container's network is
-    // asked from where a container stands, which sends no echo.
-    let hosted: Vec<&str> = config
-        .hosts_networks()
-        .map(|network| network.name.value.as_str())
-        .collect();
     for route in &config.firewall.routes {
         let (from, to) = (&route.from.value, &route.to.value);
-        if !hosted.contains(&from.as_str()) || !hosted.contains(&to.as_str()) {
-            continue;
-        }
         let entries: Vec<&Route> = config
             .firewall
             .routes

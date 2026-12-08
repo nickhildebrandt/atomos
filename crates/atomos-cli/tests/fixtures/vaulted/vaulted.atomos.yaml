@@ -8,8 +8,8 @@
 # password -- and the key its domain is kept with (Q-135), which the keyring
 # gives atomos-dyndns, which learns its address from the PPPoE session -- and
 # the internal CA's root (Q-201), whose servers' intermediate the keyring
-# issues at every boot and gives Caddy, which serves the office's wiki as a
-# site (Q-161).
+# issues at every boot and signs the certificate of the clock the machine
+# serves over NTS with (Q-263).
 #
 # A machine of a project (round 15): the vault it carries is its own, made
 # from the project's -- those entries and no other, under a passphrase of its
@@ -41,34 +41,8 @@ dns:
 users:
   - name: nick
 
-packages:
-  - busybox
-
-apps:
-  - name: wiki
-    description: The office's wiki
-    command: [/usr/bin/busybox, httpd, -f, -p, "8080", -h, /srv]
-    isolated: false
-    port: 8080
-    reachable_from: [office]
-  # A site whose clients show a certificate it issues itself (Q-180, Q-181):
-  # the keyring gives it its client intermediate, to sign the office's
-  # devices' certificates with, and Caddy lets in no client that shows none.
-  - name: notes
-    description: The office's notes
-    command: [/usr/bin/busybox, httpd, -f, -p, "8081", -h, /srv]
-    isolated: false
-    port: 8081
-    reachable_from: [office]
-    clients: notes
-
 vault:
   unlock: hypervisor
-
-# The office's devices are told to trust the internal CA's root.
-acknowledge:
-  - warning: internal-certificate
-    because: the office's laptops are given ca-root.crt by their management
 
 dyndns:
   protocol: rfc2136

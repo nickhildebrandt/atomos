@@ -245,18 +245,18 @@ pub(crate) fn built(source: &str) -> Built {
 /// copies beside it.
 pub(crate) fn built_example(example: &str) -> Built {
     let (config, sources) = assembled(example);
-    built_config(config, &sources, None)
+    built_config(config, &sources)
 }
 
 /// The router of a project of three, `lan`'s provider, told of the other
-/// two: `files` at an address of its own serving `wiki`, and `desk`, which
-/// takes its address by DHCP, serving `board`.
+/// two: `files` at an address of its own, and `desk`, which takes its
+/// address by DHCP.
 pub(crate) fn neighbouring_router() -> atomos_config::Config {
     router_of(true)
 }
 
 /// The router of [`neighbouring_router`]'s project -- or, not `named`, of
-/// one with no domain and no subdomain, whose machines serve no site.
+/// one with no domain and no subdomain.
 pub(crate) fn router_of(named: bool) -> atomos_config::Config {
     office(named).swap_remove(0)
 }
@@ -340,16 +340,8 @@ fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::Config> {
         },
         if named { "    subdomain: lan\n" } else { "" },
     );
-    let serving = |address: &str, app: &str| {
-        let on = format!("networks:\n  - name: lan\n    role: consumer\n    address: {address}\n");
-        if !named {
-            return on;
-        }
-        format!(
-            "{on}apps:\n  - name: {app}\n    description: A site\n    command: \
-             [/usr/bin/sleep, infinity]\n    isolated: false\n    port: 8080\n    \
-             reachable_from: [lan]\nvault:\n  unlock: passphrase\n"
-        )
+    let on = |address: &str| {
+        format!("networks:\n  - name: lan\n    role: consumer\n    address: {address}\n")
     };
     let files = [
         // No way out: the router answers its own names and the project's
@@ -361,8 +353,8 @@ fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::Config> {
             "networks:\n  - name: lan\n    role: provider\n"
         }
         .to_owned(),
-        serving("192.168.10.5", "wiki"),
-        serving("dhcp", "board"),
+        on("192.168.10.5"),
+        on("dhcp"),
     ];
     let office = project::read("atomos.project.yaml", &source).expect("the project");
     let read = office
@@ -384,35 +376,16 @@ fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::Config> {
 /// A configuration already read -- a machine of a project, assembled --
 /// built as [`built`] builds a case.
 pub(crate) fn built_assembled(config: atomos_config::Config) -> Built {
-    built_config(config, &nothing_to_read(), None)
+    built_config(config, &nothing_to_read())
 }
 
 fn built_from(source: &str, sources: &Sources) -> Built {
-    built_with(source, sources, None)
-}
-
-/// [`built`], for a configuration whose containers' images are kept in
-/// `cache`, each named by digest ([`kept_image`]): asked what each names,
-/// and fetched and folded from there as a build does.
-pub(crate) fn built_with_images(source: &str, cache: &atomos_engine::store::Cache) -> Built {
-    built_with(source, &nothing_to_read(), Some(cache))
-}
-
-fn built_with(
-    source: &str,
-    sources: &Sources,
-    kept: Option<&atomos_engine::store::Cache>,
-) -> Built {
     let config = atomos_config::parse("case.yaml", source)
         .unwrap_or_else(|error| panic!("the case parses: {error}"));
-    built_config(config, sources, kept)
+    built_config(config, sources)
 }
 
-fn built_config(
-    config: atomos_config::Config,
-    sources: &Sources,
-    kept: Option<&atomos_engine::store::Cache>,
-) -> Built {
+fn built_config(config: atomos_config::Config, sources: &Sources) -> Built {
     let registry = atomos_modules::registry().expect("it registers");
     let auxiliary = atomos_engine::plan::gather(
         &config,
@@ -424,24 +397,12 @@ fn built_config(
     let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
     let mut image = image();
     let sandbox = Recording::default();
-    let fetching = kept.map(|cache| {
-        atomos_engine::images::Fetching::asked(plan.pulls(), cache)
-            .unwrap_or_else(|(reference, error)| panic!("{reference}: {error}"))
-    });
-    let catalogue = atomos_engine::index::Catalogue::default();
-    let fetch = |_: &str, _: u64| -> Result<Vec<u8>, String> { Err("no archive".to_owned()) };
-    let supplies = atomos_engine::run::Supplies {
-        catalogue: &catalogue,
-        fetch: &fetch,
-        images: fetching.as_ref(),
-        builds: None,
-    };
     let report = atomos_engine::run::watched(
         &plan,
         &registry,
         &mut image,
         sources,
-        (&sandbox, kept.map(|_| &supplies)),
+        (&sandbox, None),
         &atomos_engine::store::Cache::none(),
         &atomos_engine::progress::Silent,
     )
@@ -600,71 +561,4 @@ fn difference(golden: &str, written: &str) -> String {
         }
     }
     out
-}
-
-/// An image whose parts are kept in `cache`, named by the digest of its
-/// manifest: one layer, a program file and what it says.
-pub(crate) fn kept_image(cache: &atomos_engine::store::Cache, says: &str) -> String {
-    kept_image_as(cache, says, "", None)
-}
-
-/// [`kept_image`], whose configuration says it runs as `user` -- empty for
-/// root, as it says nothing -- with an `/etc/passwd` of `passwd` where there
-/// is one.
-pub(crate) fn kept_image_as(
-    cache: &atomos_engine::store::Cache,
-    says: &str,
-    user: &str,
-    passwd: Option<&str>,
-) -> String {
-    use std::io::Write as _;
-    let digest = |bytes: &[u8]| -> String {
-        let mut out = "sha256:".to_owned();
-        for byte in atomos_engine::keys::digest(bytes) {
-            let _ = write!(out, "{byte:02x}");
-        }
-        out
-    };
-    let mut tar = tar::Builder::new(Vec::new());
-    let mut files = vec![
-        ("bin/serve", &b"#!/bin/sh\n"[..], 0o755),
-        ("etc/says", says.as_bytes(), 0o644),
-    ];
-    if let Some(passwd) = passwd {
-        files.push(("etc/passwd", passwd.as_bytes(), 0o644));
-    }
-    for (path, contents, mode) in files {
-        let mut header = tar::Header::new_gnu();
-        header.set_entry_type(tar::EntryType::Regular);
-        header.set_mode(mode);
-        header.set_size(contents.len() as u64);
-        header.set_cksum();
-        tar.append_data(&mut header, path, contents).expect("added");
-    }
-    let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
-    gzip.write_all(&tar.into_inner().expect("a tar"))
-        .expect("compressed");
-    let layer = gzip.finish().expect("compressed");
-    let runs_as = if user.is_empty() {
-        String::new()
-    } else {
-        format!(r#","User":"{user}""#)
-    };
-    let config = format!(
-        r#"{{"architecture":"amd64","os":"linux","created":"2026-10-22T00:00:00Z","config":{{"Cmd":["/bin/serve"]{runs_as}}},"rootfs":{{"type":"layers","diff_ids":[]}}}}"#
-    )
-    .into_bytes();
-    let manifest = format!(
-        r#"{{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"{}","size":{}}},"layers":[{{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"{}","size":{}}}]}}"#,
-        digest(&config),
-        config.len(),
-        digest(&layer),
-        layer.len()
-    )
-    .into_bytes();
-    for bytes in [&layer, &config, &manifest] {
-        let wanted = atomos_oci::Digest::parse(&digest(bytes)).expect("a digest");
-        cache.keep_blob(&wanted, bytes).expect("kept");
-    }
-    format!("ghcr.io/atomos-test/{says}@{}", digest(&manifest))
 }

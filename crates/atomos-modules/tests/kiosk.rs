@@ -256,8 +256,6 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
         written: &atomos_modulekit::Written::default(),
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
     let Err(error) = atomos_modules::kiosk::Kiosk.run(
         &Step::new("kiosk", "show nothing", atomos_modulekit::Limit::minutes(1)),
@@ -356,29 +354,6 @@ fn an_application_on_the_console_draws_in_text_with_no_compositor() {
     assert!(
         asked.iter().any(|word| word == "libpam-systemd"),
         "{asked:?}"
-    );
-}
-
-#[test]
-fn a_kiosk_that_waits_for_its_service_waits() {
-    let waiting = text(
-        &build(
-            &kiosk(
-                "apps:\n  - name: dashboard\n    description: The dashboard\n    command: \
-                 [/usr/bin/dashboard]\n    isolated: true\n",
-            )
-            .replace(
-                "  url: https://intranet.example.com/lobby\n",
-                "  url: http://localhost:8080/\n  app: dashboard\n",
-            ),
-            &Recording::default(),
-        ),
-        UNIT,
-    );
-    assert!(
-        waiting.contains("Wants=network-online.target dashboard.service\n")
-            && waiting.contains("After=network-online.target dashboard.service"),
-        "{waiting}"
     );
 }
 

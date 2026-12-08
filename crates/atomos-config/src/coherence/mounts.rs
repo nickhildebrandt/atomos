@@ -72,7 +72,7 @@ fn one_path_is_one_mount(path: &str, config: &Config) -> Result<(), ConfigError>
                 one.path.as_str(),
                 (
                     one.said,
-                    one.field,
+                    crate::schema::storage::MOUNT,
                     format!(
                         "the subvolume {} of the pool {}",
                         one.subvolume.name.value, one.pool.name.value

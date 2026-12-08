@@ -22,16 +22,6 @@
 
 use std::collections::BTreeMap;
 
-/// A runtime's release, as the project's lock file pins it (Q-168): its
-/// version, and the SHA-256 of the archive it is fetched as, in hex.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Pinned {
-    /// The version, as its project numbers it: `1.4.4`.
-    pub version: String,
-    /// The SHA-256 of its archive, in lower-case hex.
-    pub digest: String,
-}
-
 /// The public halves of everything this build generated, by name.
 ///
 /// The name is the one the material is stored under beside the configuration —
@@ -40,15 +30,9 @@ pub struct Pinned {
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Generated {
     halves: BTreeMap<String, String>,
-    /// The releases of the runtimes the build is pinned to (Q-168), by the
-    /// runtime's name.
-    pins: BTreeMap<String, Pinned>,
     /// Whether anything produced this, which is not the same question as
     /// whether there is anything in it.
     produced: bool,
-    /// Whether the build is tested -- `build --test`, `atomos test` -- where
-    /// an app's own test runs too (Q-253).
-    tested: bool,
 }
 
 impl Generated {
@@ -70,43 +54,14 @@ impl Generated {
     pub fn of(halves: impl IntoIterator<Item = (String, String)>) -> Self {
         Self {
             halves: halves.into_iter().collect(),
-            pins: BTreeMap::new(),
             produced: true,
-            tested: false,
         }
-    }
-
-    /// This, with the runtimes' releases the build is pinned to: what a
-    /// step built on one carries, so that another release is another step.
-    #[must_use]
-    pub fn pinning(mut self, pins: impl IntoIterator<Item = (String, Pinned)>) -> Self {
-        self.pins.extend(pins);
-        self
-    }
-
-    /// The release of `runtime` the build is pinned to, where it is pinned.
-    #[must_use]
-    pub fn pinned(&self, runtime: &str) -> Option<&Pinned> {
-        self.pins.get(runtime)
     }
 
     /// Whether a build produced this.
     #[must_use]
     pub fn produced(&self) -> bool {
         self.produced
-    }
-
-    /// This, for a build that is tested.
-    #[must_use]
-    pub fn testing(mut self) -> Self {
-        self.tested = true;
-        self
-    }
-
-    /// Whether the build is tested: an app's own test runs where it is.
-    #[must_use]
-    pub fn tested(&self) -> bool {
-        self.tested
     }
 
     /// One public half, by the name it is stored under.

@@ -27,3 +27,19 @@ machines:
     instances: one
   - name: desk
     instances: one
+
+# What the desk asks of the router as any client of the network asks it: the
+# port its clock's keys are agreed on, by its whole name, the certificate it
+# shows there, which the instance's root vouches for, and the router's name.
+tests:
+  - name: router-serves-nts
+    on: router
+    port: tcp/4460
+    from: desk
+  - name: router-clock-is-trusted
+    tls: router.behind.example.com:4460
+    from: desk
+  - name: router-is-named
+    resolves: router.behind.example.com
+    address: 192.168.31.1
+    from: desk

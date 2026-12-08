@@ -46,15 +46,6 @@ pub const CREDENTIAL_TABLES: &str = "/etc/atomos/credentials.d";
 /// `atomos vault ca` makes them.
 pub const CA_ROOT: &str = "ca_root";
 
-/// What the keyring gives a unit in the root's name, issued from it at every
-/// boot rather than kept: the root's certificate, and the servers'
-/// intermediate's certificate and key.
-pub const CA_ROOT_CERTIFICATE: &str = "ca_root_certificate";
-/// The servers' intermediate's certificate.
-pub const CA_SERVERS_CERTIFICATE: &str = "ca_servers_certificate";
-/// The servers' intermediate's key.
-pub const CA_SERVERS_KEY: &str = "ca_servers_key";
-
 /// The `vault` block.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -191,7 +191,7 @@ gate's load changed was only whether the announcement arrived in time.
 ## What it decides
 
 - **`netavark` and `gpg` are named** beside `podman` and `catatonit`
-  ([the module](../modules/containers.md)): apt then takes what Podman runs
+  (the module): apt then takes what Podman runs
   and nothing it would only satisfy a dependency with. The image is 23.7 MB
   smaller, and the memory at rest 23.1 MB, as the root filesystem is in
   memory; ten packages fewer are ten fewer to update. Naming one

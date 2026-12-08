@@ -1,8 +1,8 @@
 # 0043 — The keys atomos trusts a runtime's release by
 
-**Date:** 2026-10-29 · **Status:** accepted, being built — Bun's key, Node's
-releasers' keys and Rust's release key carried and held to their
-fingerprints, Rust's anchored by it (Q-283) ·
+**Date:** 2026-10-29 · **Status:** withdrawn on 2026-12-08 with the apps
+module (F12): atomos builds no app on a runtime of its own any more, and
+carries none of these keys; the record stays as what was decided then ·
 **Paragraphs:** §12, §13, §14 · Q-168, Q-206, Q-212, Q-283
 
 ## Context

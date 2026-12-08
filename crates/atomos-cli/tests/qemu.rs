@@ -74,64 +74,12 @@ fn a_configuration_becomes_a_machine_that_starts() {
     the_system_came_up(&said);
     every_claim_it_makes_about_itself(&said, NOT_BUILT_YET, 40);
     nothing_failed_to_start(&said, NOT_MOUNTED_YET);
-    // The instance's root, which its build was given: among the
-    // authorities every client on the machine reads (round 15).
-    let reported = reported(&said);
-    for claim in ["trust:root_installed", "trust:root_trusted"] {
-        assert!(
-            reported
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} was not asked and held:\n{}",
-            tail(&said)
-        );
-    }
 }
 
 /// Build the flagship example as it ships, and the image made from it for a
-/// test: its UKI. With the instance's root made -- its file server serves a
-/// site of the internal CA, so the gateway trusts the root -- in the keys
-/// directory the build is given, where `atomos vault ca` writes it.
+/// test: its UKI.
 fn build_the_image(at: &Path) -> Vec<u8> {
-    with_a_root(at);
     build_from(at, CONFIGURATION)
-}
-
-/// The instance's root, as `atomos vault ca` makes one, in the keys
-/// directory a build in `at` is given: a certificate OpenSSL made, which is
-/// all a machine that trusts it needs.
-fn with_a_root(at: &Path) -> PathBuf {
-    let keys = at.join("keys");
-    std::fs::create_dir_all(&keys).expect("a keys directory");
-    let root = keys.join("ca-root.crt");
-    let made = Command::new("openssl")
-        .args([
-            "req",
-            "-x509",
-            "-newkey",
-            "ec",
-            "-pkeyopt",
-            "ec_paramgen_curve:P-384",
-        ])
-        .args([
-            "-nodes",
-            "-keyout",
-            "/dev/null",
-            "-subj",
-            "/CN=office root",
-            "-days",
-            "30",
-        ])
-        .arg("-out")
-        .arg(&root)
-        .output()
-        .expect("openssl runs");
-    assert!(
-        made.status.success(),
-        "{}",
-        String::from_utf8_lossy(&made.stderr)
-    );
-    root
 }
 
 /// `atomos build`: the program itself, from its arguments to the file and its
@@ -623,7 +571,7 @@ fn the_system_came_up(said: &str) {
     for what in [
         // The build's own description, out of os-release, which is the
         // `identity` module's claim made true.
-        "Welcome to Gateway and app host for the Berlin office!",
+        "Welcome to Gateway for the Berlin office!",
         // The hostname, from `system.hostname`.
         "gw01",
         // The host key made on the machine rather than in the build
@@ -709,12 +657,6 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
     (
         "time:synchronised",
         "and so does following a time server, which only a network reaches",
-    ),
-    // Of its project, it is booted alone: what it reaches of the others is
-    // asked in the project's test, which boots them beside it.
-    (
-        "sites:reaches/",
-        "and so does reaching the file server's wiki, which is not booted beside it",
     ),
 ];
 
@@ -1921,10 +1863,6 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     // needs what the acceptance tests need: the archive, and a merge run's time.
     let first = workspace("reproducible-first");
     let second = workspace("reproducible-second");
-    // One root, which both images trust.
-    let root = with_a_root(&first);
-    std::fs::create_dir_all(second.join("keys")).expect("a keys directory");
-    std::fs::copy(&root, second.join("keys/ca-root.crt")).expect("the same root");
     let mut one = built(&first, CONFIGURATION, false, None);
     let other = built(&second, CONFIGURATION, false, None);
     if archive_state(&record_of(&first)) != archive_state(&record_of(&second)) {
@@ -2106,8 +2044,8 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
         ],
         &[PASSPHRASE, "the shop floor's passphrase"],
     );
-    // The world's resolvers gone are the containers' router's to disturb:
-    // the same to every machine. Its cables, its DHCP, a reset and a reboot
+    // The world's resolvers gone are the gateway's to disturb: the same to
+    // every machine. Its cables, its DHCP, a reset and a reboot
     // are the WLAN's own here.
     let (said, passed) = atomos_test_told(
         &configuration,
@@ -2294,7 +2232,7 @@ fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> PathBuf {
         &["vault".as_ref(), "set".as_ref(), project, "tsig".as_ref()],
         &[PASSPHRASE, "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="],
     );
-    // The internal CA's root, which the site is served from.
+    // The internal CA's root, which the clock is served over NTS from.
     atomos_typed(&["vault".as_ref(), "ca".as_ref(), project], &[PASSPHRASE]);
     configuration
 }
@@ -2360,19 +2298,13 @@ const VAULTED_CLAIMS: &[&str] = &[
     "dyndns:learns/external",
     "hardening:confined/atomos-dyndns.service",
     "hardening:running/atomos-dyndns.service",
-    // And the site: Caddy given the internal CA by the keyring, confined,
-    // serving the wiki over a chain to the vault's root, TLS 1.3 alone, with
-    // its headers and its redirect, and nothing it was not asked to offer --
-    // the root lasting longer than sixty days.
-    "sites:serves/wiki",
-    "sites:headers/wiki",
-    "sites:tls13_only/wiki",
-    "sites:redirects/wiki",
-    "sites:admin_closed",
-    "sites:no_http3",
-    "sites:root_lasts",
-    "hardening:confined/caddy.service",
-    "hardening:running/caddy.service",
+    // And the clock served over NTS (Q-263): chrony given the certificate
+    // the keyring issues from the internal CA's servers' intermediate at
+    // every boot, and the office's clients shown a chain to the vault's
+    // root, which holds up to an auditor.
+    "time:nts_given",
+    "time:nts/office",
+    "time:nts_audited/office",
 ];
 
 /// The machine that backs its pool up (V6).
@@ -2637,7 +2569,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // With the operator's own tests, which `atomos test` asks below: one
     // project and one build for both, so that the test's build is the
     // cache's.
-    let configuration = vaulted(&at, |fixture| fixture + OPERATORS_TESTS_OF_THE_WIKI);
+    let configuration = vaulted(&at, |fixture| fixture + OPERATORS_TESTS_OF_THE_CLOCK);
     let (disk, own) = vaulted_built(&at, &configuration);
     assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
     the_sensor_is_handed_its_file(&at);
@@ -2735,18 +2667,13 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
 }
 
-/// The operator's own tests of the vaulted machine's site (Q-186): its
-/// certificate, trusted as a device given the instance's root trusts it;
-/// its page, over TLS, which answers that nothing is published; its port,
-/// which speaks TLS; and what an auditor finds of it, nothing.
-const OPERATORS_TESTS_OF_THE_WIKI: &str = "\ntests:\n  - name: the-wiki-is-trusted\n    tls: \
-                                           wiki.office.example.com\n    from: office\n  - \
-                                           name: the-wiki-answers\n    http: \
-                                           https://wiki.office.example.com/\n    status: \
-                                           404\n    from: office\n  - name: \
-                                           the-wiki-is-encrypted\n    encrypted: tcp/443\n    \
-                                           from: office\n  - name: the-wiki-holds-up\n    \
-                                           audit: wiki.office.example.com\n    from: office\n";
+/// The operator's own tests of the vaulted machine's clock (Q-186): the
+/// certificate it agrees NTS keys with, trusted as a device given the
+/// instance's root trusts it, and the port, which speaks TLS.
+const OPERATORS_TESTS_OF_THE_CLOCK: &str = "\ntests:\n  - name: the-clock-is-trusted\n    tls: \
+                                            vaulted.office.example.com:4460\n    from: office\n  \
+                                            - name: the-clock-is-encrypted\n    encrypted: \
+                                            tcp/4460\n    from: office\n";
 
 /// The vaulted configuration built above as `atomos test` tests it -- its
 /// build the cache's -- booted twice, the second time to break what it
@@ -2757,8 +2684,7 @@ const OPERATORS_TESTS_OF_THE_WIKI: &str = "\ntests:\n  - name: the-wiki-is-trust
 /// made it (Q-159), and the provider of its domain, which the prober stands
 /// for (Q-135).
 fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configuration: &Path) {
-    // Its cables and the world's resolvers are the containers' router's to
-    // disturb: a session's keepalive outlasts ten seconds of cable, and a
+    // Its cables and the world's resolvers are the gateway's to disturb: a session's keepalive outlasts ten seconds of cable, and a
     // resolver gone is the same to both. What only this machine is -- its
     // provider hanging up, after which it dials again at another address
     // its domain and its devices follow -- is disturbed here. A reset and a
@@ -2787,31 +2713,22 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configuration: &Path) 
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(said.contains("Breaking passed"), "{said}");
     assert!(said.contains("Disturbing passed"), "{said}");
-    // The site of the internal CA's, asked by the instance's root from the
+    // The clock of the internal CA's, asked by the instance's root from the
     // keys directory beside the configuration (Q-198): trusted as a device
-    // that was given it trusts it, and audited with its chain, by the claim
-    // and by the operator's own audit of it (Q-249). The notes, whose clients
-    // show a certificate the notes issue (Q-180): asked on the machine with
-    // one its claims make from the notes' intermediate, and refused from the
-    // office without one. The sensor, joined from the internet with its own
-    // file. And the domain, kept at
-    // the provider the prober stands for with the key the vault holds: the
+    // that was given it trusts it, and audited with its chain (Q-249), by
+    // the claims and by the operator's own tests of it. The sensor, joined
+    // from the internet with its own file. And the domain, kept at the
+    // provider the prober stands for with the key the vault holds: the
     // address the PPPoE session brought (Q-135). And the lab, whose camera's
     // key is its own, asked from as the test's own device there (Q-251).
     for claim in [
-        "sites:trusted/wiki/from/office",
-        "sites:audited/wiki/from/office",
-        "sites:serves/notes",
-        "sites:issues/notes",
-        "sites:trusted/notes/from/office",
-        "sites:clients_refused/notes/from/office",
+        "time:nts/office",
+        "time:nts_audited/office",
         "wireguard:joined/vpn/sensor-hall",
         "dyndns:kept",
         "firewall:closed/lab->external",
-        "tests:the-wiki-is-trusted",
-        "tests:the-wiki-answers",
-        "tests:the-wiki-is-encrypted",
-        "tests:the-wiki-holds-up",
+        "tests:the-clock-is-trusted",
+        "tests:the-clock-is-encrypted",
     ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),
@@ -3413,29 +3330,18 @@ const UNTRUE: [(&str, &str); 4] = [
     ),
 ];
 
-/// What makes the gateway the prober asks one with a vault (Q-132, Q-161):
-/// a site, `wiki.office.example.com`, served through Caddy with a certificate
-/// of Let's Encrypt's -- the prober's ACME server's, kept on the machine's pool
-/// -- to the private network
-/// and, by the exposure block, to the internet the prober is on the uplink,
-/// the internal CA's root in the vault all the same -- appended to the services,
-/// which the fixture keeps last -- the vault, opened at boot from the
-/// hypervisor's credential, and a `WireGuard` access beside the private
+/// What makes the gateway the prober asks one with a vault (Q-132, Q-263):
+/// its domain, under which it serves its clock over NTS with a certificate
+/// the internal CA's root in the vault vouches for, the vault, opened at
+/// boot from the hypervisor's credential, and a `WireGuard` access beside the private
 /// network's wire, a camera whose address the wire answers for, which only a
 /// host on the wire can ask.
-const GATEWAY_WIREGUARD: &str = "  - name: wiki\n    description: The private network's \
-     wiki, a site\n    command: [/usr/bin/busybox, httpd, -f, -p, \"8081\", -h, /srv]\n    isolated: \
-     false\n    port: 8081\n    certificate: public\n    reachable_from: [private]\n\nexposure:\n  apps: [wiki]\n\n\
-     acme:\n  email: ops@office.example.com\n\n\
-     domain: office.example.com\n\nvault:\n  unlock: hypervisor\n\nwireguard:\n  - network: private\n    peers:\n      \
-     - name: camera-lobby\n        address: 192.168.10.30\n        \
-     key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n\n\
-     storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
-     subvolumes:\n        - name: srv\n          mount: /srv\n\nacknowledge:\n  - warning: \
-     public-site\n    because: the internet it is reached from is the test's prober\n  - \
-     warning: pool-without-integrity\n    because: the test's disk is thrown away after it\n";
+const GATEWAY_WIREGUARD: &str = "\ndomain: office.example.com\n\nvault:\n  unlock: \
+                                 hypervisor\n\nwireguard:\n  - network: private\n    peers:\n      \
+                                 - name: camera-lobby\n        address: 192.168.10.30\n        \
+                                 key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
 
-/// The gateway with its site and its `WireGuard` access, written into `at`
+/// The gateway with its clock and its `WireGuard` access, written into `at`
 /// as the project of one machine, with its vault made as an operator makes
 /// it -- its internal CA too: the machine's file.
 fn gateway_with_wireguard(at: &Path) -> PathBuf {
@@ -3561,7 +3467,7 @@ fn the_prober_asked_every_one(
                     | Check::DoesNotRouteFrom { .. }
                     | Check::ForwardsPort { .. }
                     | Check::SshAudited { .. }
-                    | Check::Trusted(_)
+                    | Check::Certified(_)
                     | Check::TlsAudited(_)
                     | Check::AnswersFor { .. }
             )
@@ -4451,17 +4357,6 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             "postgres:kept",
             "hardening:confined/atomos-postgresql.service",
             "hardening:running/atomos-postgresql.service",
-            // And the two apps of the database, each as its own account:
-            // the writer's declared, the reader's the one systemd makes up
-            // under its name, found by it while it runs (Q-232).
-            "postgres:connects/notekeeper/notes",
-            "postgres:writes/notekeeper/notes",
-            "postgres:connects/noteseer/notes",
-            "postgres:reads/noteseer/notes",
-            "apps:given/notekeeper",
-            "apps:given/noteseer",
-            "apps:runs_as/noteseer",
-            "apps:named/noteseer",
             "nss:installed",
             "nss:asked",
         ] {
@@ -4645,40 +4540,15 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
     );
 }
 
-/// A machine that runs a container and a pod, each a site.
-const BOXES_CONFIGURATION: &str = "tests/fixtures/boxes.atomos.yaml";
+/// A machine that serves its database to the office (Q-264).
+const DATABASE_CONFIGURATION: &str = "tests/fixtures/database.atomos.yaml";
 
-/// What the containers' router is claimed to do and was answered as doing.
-const BOXES_HELD: &[&str] = &[
-    "containers:runs/whoami",
-    "containers:baked/whoami",
-    // Each root read-only (Q-261).
-    "containers:read_only/whoami",
-    "containers:read_only/wikiweb",
-    "containers:read_only/echo",
-    "containers:address/whoami",
-    "containers:resolver/whoami",
-    "containers:ids/whoami",
-    "containers:runs/wikiweb",
-    "containers:in_pod/wikiweb",
-    "containers:ids/wikiweb",
-    "pods:runs/wiki",
-    "containers:address/wiki",
-    "containers:bridge/pods",
-    "containers:fetched_nothing",
-    "containers:no_dhcp_proxy",
-    "containers:known_as/whoami",
-    "containers:given/whoami",
-    "postgres:connects/whoami/notes",
-    "postgres:writes/whoami/notes",
-    "containers:known_as/wikiweb",
-    "containers:given/wikiweb",
-    "postgres:connects/wikiweb/notes",
-    "postgres:reads/wikiweb/notes",
-    // And the office's client of the database (Q-264): TLS 1.3 alone, by a
-    // certificate alone, the server audited from the office over its direct
-    // TLS, a stranger refused there, and the client's role given what it
-    // reads.
+/// What the database's machine is claimed to do and was answered as doing.
+const DATABASE_HELD: &[&str] = &[
+    // The office's client of the database: TLS 1.3 alone, by a certificate
+    // alone, the server audited from the office over its direct TLS, a
+    // stranger refused there, the client's role given what it reads -- and
+    // no port on the internet.
     "postgres:tls_only",
     "postgres:certificate_only",
     "postgres:audited/office",
@@ -4686,26 +4556,13 @@ const BOXES_HELD: &[&str] = &[
     "postgres:reached/reporting/office",
     "postgres:reads/reporting/notes",
     "postgres:no_port/wan",
-    "containers:reachable/whoami/from/office",
-    "containers:runs/echo",
-    "containers:reachable/echo/from/wan",
-    "containers:closed/whoami/from/wan",
-    "containers:reachable/wiki/from/office",
-    "sites:serves/whoami",
-    "sites:serves/wiki",
-    "hardening:confined/whoami.service",
-    "hardening:confined/wikiweb.service",
-    "hardening:confined/wiki-pod.service",
-    "tests:the-page",
-    "tests:the-site-quick",
-    "tests:the-pod-s-page",
-    // From the containers' network to the internet and to nothing else of
-    // the machine's, asked by the machine's daemon from the test's device
-    // there -- and nothing into it, asked by the prober of that device.
-    "firewall:routes/pods->wan",
-    "firewall:closed/pods->office",
-    "firewall:closed/wan->pods",
-    "firewall:closed/office->pods",
+    "tests:the-database-quick",
+    // From the lab to the internet and to nothing else of the machine's, and
+    // nothing into it: each asked by the prober, which stands on every wire.
+    "firewall:routes/lab->wan",
+    "firewall:closed/lab->office",
+    "firewall:closed/wan->lab",
+    "firewall:closed/office->lab",
 ];
 
 /// That `atomos test` said each of `claims` was left out by `selector`, and
@@ -4734,23 +4591,22 @@ fn left_out(said: &str, selector: &str, claims: &[&str]) {
 }
 
 #[test]
-fn a_machine_runs_its_containers_from_the_images_its_build_baked() {
-    // Q-142, Q-218, Q-259: the image fetched by the build and baked in, root's
-    // Podman running it in each container's own range of ids, under the
-    // drop-in the build lays over each unit Podman's generator makes; each a
-    // site the office reaches through Caddy. Every claim asked, then broken
-    // and mended.
-    let at = workspace("atomos-test-boxes");
+fn a_machine_serves_its_database_to_the_office_by_a_certificate_alone() {
+    // Q-262, Q-264: PostgreSQL served to a client of the office over TLS 1.3
+    // by a certificate the internal CA's servers' intermediate vouches for,
+    // its cables pulled and the world's resolvers gone. Every claim asked,
+    // then broken and mended.
+    let at = workspace("atomos-test-database");
     let configuration = as_a_project(
         &at,
-        &std::fs::read_to_string(BOXES_CONFIGURATION).expect("the fixture"),
+        &std::fs::read_to_string(DATABASE_CONFIGURATION).expect("the fixture"),
     );
     let named = configuration.as_os_str();
     atomos_typed(
         &["vault".as_ref(), "init".as_ref(), named],
         &[PASSPHRASE, PASSPHRASE],
     );
-    // The internal CA's root, which each site is served from.
+    // The internal CA's root, which the database's certificate is of.
     atomos_typed(&["vault".as_ref(), "ca".as_ref(), named], &[PASSPHRASE]);
     // The microcode's claims, which the machine answers itself and every
     // other test asks: left out of what its own daemon asks.
@@ -4771,41 +4627,17 @@ fn a_machine_runs_its_containers_from_the_images_its_build_baked() {
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(said.contains("Breaking passed"), "{said}");
     assert!(said.contains("Disturbing passed"), "{said}");
-    for claim in [
-        "sites:audited/whoami/from/office",
-        "sites:audited/wiki/from/office",
-    ] {
-        assert!(
-            said.contains(&format!("\u{2713} {claim} [")),
-            "{claim} did not hold:\n{said}"
-        );
-    }
     left_out(
         &said,
         "base:microcode/",
         &["base:microcode/intel", "base:microcode/amd"],
     );
-    for claim in BOXES_HELD {
+    for claim in DATABASE_HELD {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),
             "{claim} was not answered:\n{said}"
         );
     }
-    // And the build says what the images cost the machine: their share of
-    // the root, which it holds in memory -- in the summary of the build the
-    // test made, which `atomos test` says as `atomos build` does.
-    let containers = report_line(&said, "Containers");
-    assert!(
-        containers.starts_with("1 image, ") && containers.ends_with(" held in memory"),
-        "{containers}"
-    );
-    let share = containers
-        .split_once('(')
-        .and_then(|(_, inside)| inside.split_once(" bytes)"))
-        .and_then(|(bytes, _)| bytes.parse::<u64>().ok())
-        .expect("a size in bytes");
-    let root = bytes_in(report_line(&said, "Root filesystem"));
-    assert!(share > 0 && share < root, "{share} of {root}");
 }
 
 #[test]
@@ -4889,11 +4721,6 @@ fn broke_as_it_should(said: &str) {
 }
 
 // --- the pairwise variants ---------------------------------------------------
-
-/// The image the variants' containers run, pinned as the containers'
-/// acceptance test pins it.
-const WHOAMI: &str = "docker.io/traefik/whoami@sha256:\
-                      1699d99cb4b9acc17f74ca670b3d8d0b7ba27c948b3445f0593b58ebece92f04";
 
 /// How many variants the release tier boots at once, each a machine and its
 /// prober, beside the acceptance tests the stage runs at once.
@@ -5025,9 +4852,7 @@ fn booted(
     variant: &atomos_testkit::variants::Variant,
     name: &str,
 ) -> Result<(), String> {
-    let source = variant
-        .source
-        .replace(atomos_testkit::variants::CONTAINER_IMAGE, WHOAMI);
+    let source = variant.source.clone();
     let directory = at.join(name);
     std::fs::create_dir_all(&directory).expect("a directory for the variant");
     let configuration = as_a_project(&directory, &source);
@@ -5202,8 +5027,20 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         "both clocks, the desk's through the router:\n{said}"
     );
     // And the desk asks the router's own clock first, over NTS, by its name
-    // on the network -- a source chrony can use (Q-243).
-    for claim in ["time:router/lan", "time:router_reached/lan", "time:nts/lan"] {
+    // on the network -- a source chrony can use (Q-243) -- trusting the root
+    // its build was given; the router answers the desk's name with its
+    // lease; and the project's tests the desk asks of the router.
+    for claim in [
+        "time:router/lan",
+        "time:router_reached/lan",
+        "time:nts/lan",
+        "trust:root_installed",
+        "trust:root_trusted",
+        "networks:named/lan",
+        "tests:router-serves-nts",
+        "tests:router-clock-is-trusted",
+        "tests:router-is-named",
+    ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),
             "{claim} did not hold:\n{said}"
@@ -5214,71 +5051,6 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         1,
         "the desk's way out, the router's network:\n{said}"
     );
-}
-
-/// A desk that reaches a site the router serves with a certificate of the
-/// instance's own CA (round 15, docs/planning/the-project-test-world.md).
-const REACHED: &str = "tests/fixtures/reached";
-
-#[test]
-fn a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root() {
-    // The claims between machines: one machine of a project tested -- the
-    // desk, named by its file -- and the other booted beside it, as the
-    // project's test boots it. The router opens its vault, the keyring
-    // issues Caddy the wiki's certificate from the instance's CA, and the
-    // router's resolver answers the wiki's name on the network it runs; the
-    // desk, which trusts the root its build was given, connects to the wiki
-    // by that name and verifies the certificate it is shown.
-    let at = workspace("atomos-test-reached");
-    let project = at.join("reached");
-    std::fs::create_dir_all(&project).expect("a directory for the project");
-    for file in [
-        "atomos.project.yaml",
-        "router.atomos.yaml",
-        "desk.atomos.yaml",
-    ] {
-        std::fs::copy(Path::new(REACHED).join(file), project.join(file)).expect("the fixture");
-    }
-    let vault = project.as_os_str();
-    atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), vault],
-        &[PASSPHRASE, PASSPHRASE],
-    );
-    atomos_typed(&["vault".as_ref(), "ca".as_ref(), vault], &[PASSPHRASE]);
-    // The project's passphrase asked once, for both builds.
-    let (said, passed) = atomos_test_told(
-        &project.join("desk.atomos.yaml"),
-        &at,
-        &["--yes", "--leave-out", "breaking", "--leave-out", "disk"],
-        &[PASSPHRASE],
-    );
-    assert!(passed, "the claims did not all hold:\n{said}");
-    assert_eq!(
-        said.matches("Test passed").count(),
-        1,
-        "the desk's alone:\n{said}"
-    );
-    assert_eq!(
-        held_when_first_told(&said, "sites:reaches/wiki.lab.example.com"),
-        1,
-        "the desk reached the router's wiki:\n{said}"
-    );
-    // And the desk's name, which the router answers with its lease; and the
-    // project's tests the desk asks of the router.
-    for claim in [
-        "trust:root_installed",
-        "trust:root_trusted",
-        "networks:named/lan",
-        "tests:router-serves-https",
-        "tests:wiki-is-trusted",
-        "tests:wiki-answers",
-        "tests:router-is-named",
-    ] {
-        assert!(
-            said.contains(&format!("\u{2713} {claim} [")),
-            "{claim}:\n{said}"
-        );
-    }
 }
 
 /// Two sites' routers joined by a link between them (round 15, Q-274).
@@ -5349,12 +5121,13 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
 #[test]
 fn a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds() {
     // The long run (Q-266, docs/planning/the-long-run.md), a test of ageing
-    // in the nightly tier alone (P3): the router of the reached fixture, which issues its site's
-    // certificate from the instance's CA, on the virtual clock with its
-    // periods short -- its intermediate an hour long -- left to itself for
-    // three quarters of an hour of the host's, a day and a half and more of
-    // its own, and asked every claim again: each intermediate renewed and
-    // handed to Caddy, which serves it, and nothing else moved.
+    // in the nightly tier alone (P3): the router of the behind fixture,
+    // which issues its clock's NTS certificate from the instance's CA, on the
+    // virtual clock with its periods short -- its intermediate an hour long
+    // -- left to itself for three quarters of an hour of the host's, a day
+    // and a half and more of its own, and asked every claim again: each
+    // intermediate renewed and handed to chrony, which serves it, and
+    // nothing else moved.
     if !nightly_tier() {
         println!(
             "\nskipped: the long run is the nightly tier's: an hour of the night, the machine's \
@@ -5363,14 +5136,14 @@ fn a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds() 
         return;
     }
     let at = workspace("atomos-test-long-run");
-    let project = at.join("reached");
+    let project = at.join("behind");
     std::fs::create_dir_all(&project).expect("a directory for the project");
     for file in [
         "atomos.project.yaml",
         "router.atomos.yaml",
         "desk.atomos.yaml",
     ] {
-        std::fs::copy(Path::new(REACHED).join(file), project.join(file)).expect("the fixture");
+        std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
     }
     let vault = project.as_os_str();
     atomos_typed(

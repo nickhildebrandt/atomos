@@ -138,39 +138,6 @@ fn persistence_follows_the_pools_and_says_whether_the_target_was_written() {
 }
 
 #[test]
-fn a_pool_keeps_the_certificates_let_s_encrypt_gives_the_sites() {
-    // Q-202: said among what the pool keeps, where a site asks for one.
-    let source = format!(
-        "{WITH_A_POOL}domain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-         consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
-         description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    port: \
-         8080\n    certificate: public\nacme:\n  email: ops@office.example.com\nvault:\n  unlock: passphrase\n"
-    );
-    let kept = about(&decided(&source), "persistence").clone();
-    assert!(
-        kept.because
-            .contains("the certificates Let's Encrypt gives its sites"),
-        "{kept:?}"
-    );
-    assert!(
-        !about(&decided(WITH_A_POOL), "persistence")
-            .because
-            .contains("certificates")
-    );
-    // Nor for a site of the internal CA's, whose certificate is made anew at
-    // every boot.
-    let internal = source
-        .replace("certificate: public", "certificate: internal")
-        .replace("acme:\n  email: ops@office.example.com\n", "");
-    assert!(
-        !about(&decided(&internal), "persistence")
-            .because
-            .contains("certificates"),
-        "{internal}"
-    );
-}
-
-#[test]
 fn a_stateless_image_says_it_is_one_and_a_persistent_one_names_its_pool() {
     let stateless = decided("name: gw\n");
     let said = about(&stateless, "persistence");
@@ -245,114 +212,27 @@ fn the_clock_says_whose_servers_it_keeps_time_from_and_how_they_prove_it() {
 }
 
 #[test]
-fn the_sites_are_said_with_their_names_and_a_port_that_is_none_is_not() {
-    // Q-161: each service on a port is a site unless it says it is not.
-    let service = |name: &str, port: u16, proxied: &str| {
-        format!(
-            "  - name: {name}\n    description: A thing\n    command: [/usr/bin/thing]\n    \
-             isolated: false\n    port: {port}\n{proxied}"
-        )
-    };
-    let with = |services: &str| {
-        decided(&format!(
-            "name: gw\ndomain: office.example.com\napps:\n{services}vault:\n  unlock: \
-             passphrase\n"
-        ))
-    };
-    let sites = with(&format!(
-        "{}{}",
-        service("wiki", 8080, ""),
-        service("postgres", 5432, "    proxied: false\n")
-    ));
-    let said = about(&sites, "sites");
-    assert_eq!(
-        said.decided,
-        "wiki.office.example.com on 443 through Caddy, 80 redirecting, with certificates of the \
-         internal CA"
-    );
-    assert!(said.because.contains("`proxied: false`"), "{said:?}");
-    // Nothing on a port that is a site, and nothing on no port at all.
-    for none in [
-        service("postgres", 5432, "    proxied: false\n"),
-        String::new(),
-    ] {
-        let source = if none.is_empty() {
-            "name: gw\n".to_owned()
-        } else {
-            format!("name: gw\ndomain: office.example.com\napps:\n{none}")
-        };
-        assert!(
-            !decided(&source)
-                .iter()
-                .any(|decision| decision.about == "sites"),
-            "{source}"
-        );
-    }
-}
-
-#[test]
-fn the_sites_say_whose_certificates_they_are_served_with() {
-    // Q-202: Let's Encrypt's for some, or for all, and the internal CA's for
-    // the rest.
-    let decided_with = |wiki: &str, books: &str| {
-        let source = format!(
-            "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-             consumer\n    address: dhcp\n    public: true\napps:\n  - name: wiki\n    \
-             description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    \
-             port: 8080\n{wiki}  - name: books\n    description: A thing\n    command: \
-             [/usr/bin/thing]\n    isolated: false\n    port: 8081\n{books}vault:\n  unlock: \
-             passphrase\n"
-        );
-        // The address the certificates of Let's Encrypt's are asked for
-        // under, where one is (Q-247).
-        let source = if source.contains("certificate: public") {
-            format!("{source}acme:\n  email: ops@office.example.com\n")
-        } else {
-            source
-        };
-        about(&decided(&source), "sites").decided.clone()
-    };
-    let public = "    certificate: public\n";
-    assert_eq!(
-        decided_with(public, ""),
-        "wiki.office.example.com, books.office.example.com on 443 through Caddy, 80 \
-         redirecting, with certificates of Let's Encrypt's for wiki and of the internal CA for \
-         the rest"
-    );
-    assert_eq!(
-        decided_with(public, public),
-        "wiki.office.example.com, books.office.example.com on 443 through Caddy, 80 \
-         redirecting, with certificates of Let's Encrypt's"
-    );
-}
-
-#[test]
 fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
-    // Q-132: WireGuard, what the block names, and in so many words nothing
-    // else -- or nothing at all.
+    // Q-132: WireGuard, and in so many words nothing else -- or nothing at
+    // all.
     let public = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
                   role: consumer\n    address: dhcp\n    public: true\n  - name: lan\n    \
                   role: provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  \
                   upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n";
     let said = about(&decided(public), "exposure").clone();
     assert_eq!(said.decided, "nothing");
-    assert!(said.because.contains("no `exposure` block"), "{said:?}");
+    assert!(
+        said.because
+            .contains("uplink is the public network, and nothing but WireGuard"),
+        "{said:?}"
+    );
     let exposed = format!(
-        "{public}apps:\n  - name: shop\n    description: A thing\n    command: \
-         [/usr/bin/thing]\n    isolated: false\n    port: 8080\n    reachable_from: [lan]\n  \
-         - name: mqtt\n    description: A thing\n    command: [/usr/bin/thing]\n    isolated: \
-         false\n    port: 8883\n    proxied: false\n    reachable_from: [lan]\nexposure:\n  \
-         apps: [shop, mqtt]\nwireguard:\n  - network: lan\n    peers:\n      - name: \
+        "{public}wireguard:\n  - network: lan\n    peers:\n      - name: \
          phone\n        address: 192.168.10.30\n        key: \
          AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
     );
     let said = about(&decided(&exposed), "exposure").clone();
-    assert_eq!(
-        said.decided,
-        "WireGuard on udp/51820, shop.office.example.com on 443 and 80, mqtt on tcp/8883, and \
-         nothing else"
-    );
-    assert!(said.because.contains("at line 31"), "{said:?}");
+    assert_eq!(said.decided, "WireGuard on udp/51820, and nothing else");
     // A machine on no internet has nothing to say of it.
     assert!(
         !decided("name: gw\n")

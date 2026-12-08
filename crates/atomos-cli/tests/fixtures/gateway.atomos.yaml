@@ -15,9 +15,6 @@ target: vm
 system:
   sleep: never
 
-packages:
-  - busybox
-
 users:
   - name: ada
   # The account a service runs as, and nobody logs in as.
@@ -143,17 +140,6 @@ tests:
     address: 192.168.50.5
     from: private
     not: true
-  # The private network's pages, asked as a browser there asks: nothing is
-  # published yet, which the server says as it should.
-  - name: the-web-answers
-    http: http://web.gateway.example:8080/
-    status: 404
-    contains: Not Found
-    from: private
-  - name: the-web-has-no-page-yet
-    http: http://web.gateway.example:8080/
-    from: private
-    not: true
   # The time and an address, as a client asks for them: told on the private
   # network and not from the DMZ, an address within the range on one and
   # none on the other.
@@ -172,8 +158,8 @@ tests:
     from: dmz
     not: true
   # What a stranger finds: from the internet nothing at all, from the
-  # private network no remote desktop, the web app in the clear, and an SSH
-  # server an auditor finds nothing weak in.
+  # private network no remote desktop, and an SSH server an auditor finds
+  # nothing weak in.
   - name: the-internet-reaches-nothing
     exposed: []
     from: uplink
@@ -181,28 +167,6 @@ tests:
     exposed: [tcp/3389, tcp/5900]
     from: private
     not: true
-  - name: the-web-is-in-the-clear
-    encrypted: tcp/8080
-    from: private
-    not: true
   - name: ssh-holds-up
     audit: ssh
     from: private
-
-# Last in the file: the prober's run adds a site to it, with the vault the
-# internal CA's root is in (Q-161) -- which the image `atomos test` boots has
-# none of, so this service's port is opened as it is.
-apps:
-  - name: web
-    description: Pages for the private network alone
-    command: [/usr/bin/busybox, httpd, -f, -p, "8080", -h, /srv]
-    isolated: false
-    port: 8080
-    proxied: false
-    reachable_from: [private]
-  # One that reaches no network at all, as an account of its own.
-  - name: tidy
-    description: Clears what yesterday left behind
-    command: [/usr/bin/busybox, sleep, "86400"]
-    isolated: true
-    user: tidy

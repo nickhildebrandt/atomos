@@ -25,7 +25,7 @@ use crate::schema::{
 mod introduce;
 mod links;
 
-pub use introduce::{NamedBy, Neighbour, Reached, Trust};
+pub use introduce::{NamedBy, Neighbour, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};
 
 /// The project file's name, one in a project's directory.
@@ -769,12 +769,7 @@ pub fn assemble(
         drivers: machine.drivers,
         dns: machine.dns,
         firewall: machine.firewall,
-        apps: machine.apps,
-        containers: machine.containers,
-        pods: machine.pods,
         tests: with_the_project_s(machine.tests, project, entry),
-        acme: machine.acme,
-        exposure: machine.exposure,
         kiosk: machine.kiosk,
         ssh: machine.ssh,
         wireguard,
@@ -794,7 +789,6 @@ pub fn assemble(
         from_the_project: Vec::new(),
         written_empty: None,
         trust: None,
-        reaches: Vec::new(),
         asks: asked_by(project, entry).cloned().collect(),
         links: links::of(project, entry),
     };
@@ -984,22 +978,6 @@ fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), ConfigEr
             format!("{:?}", port.value),
             "a hardware address is one device's card: every other device of the class has \
              another",
-        ));
-    }
-    if let Some(site) = config.served().into_iter().find(|served| {
-        served.site() && served.certificate() == crate::schema::Certificate::Internal
-    }) {
-        return Err(refused(
-            path,
-            at(site.name),
-            &site.field("name"),
-            (
-                "a site of the internal CA on a class",
-                "a single machine that serves it, or `certificate: public`",
-            ),
-            format!("{:?}", site.name.value),
-            "issuing its certificate needs the CA's key in the machine's vault, and the CA's key \
-             is on the one machine that issues -- not on every device of a class",
         ));
     }
     if let Some(dyndns) = &config.dyndns {
@@ -1399,7 +1377,7 @@ pub fn assemble_every<'p>(
                 .map(|config| (entry, path, config))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    introduce::introduce(project_path, &mut assembled)?;
+    introduce::introduce(&mut assembled)?;
     links::linked(project, project_path, &mut assembled)?;
     Ok(assembled)
 }

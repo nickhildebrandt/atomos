@@ -62,11 +62,7 @@ subvolume a configuration declares can have — that this module mounts at
 also holds the runtime vault: a subvolume `atomos-keyring`, mounted at
 `/var/lib/atomos-keyring/vault` for the keyring alone, `nodev`, `nosuid` and
 `noexec`. The build writes that mount with the keyring's unit
-([decision 0033](../decisions/0033-the-runtime-vault.md)). And where a site is
-of Let's Encrypt's, the first pool holds what Caddy is given for it: a
-subvolume `atomos-caddy`, which this module mounts at `/var/lib/caddy`,
-`noexec`, so that a boot finds the certificates the last one was given
-([`caddy`](caddy.md)). Each is made where the build makes a virtual machine's
+([decision 0033](../decisions/0033-the-runtime-vault.md)). Each is made where the build makes a virtual machine's
 pool, which is why its first pool holds at most fifteen of the configuration's
 own subvolumes — one fewer for each of atomos's beside the journal's — and
 every other pool sixteen. None of their mount points can be a
@@ -259,5 +255,4 @@ Realistic: [the office gateway](../../examples/office/gateway.atomos.yaml).
 ## See also
 
 - [`systemd-unit`](systemd-unit.md) — the mount writer
-- [`apps`](apps.md) — a service's state on a subvolume
 - [the installer](../planning/the-installer.md) — who makes the pool

@@ -69,18 +69,13 @@ accident — which is how ports get left open.
 | `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build ([dnsmasq](../modules/dnsmasq.md)) |
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
 | `web_apps` | list | **Planned, refused today.** `name`, `framework`, `source`, `domain`, `reachable_from` |
-| `apps` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, `databases` it uses of the machine's PostgreSQL, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161), with a certificate of the internal CA or, by `certificate: public`, of Let's Encrypt's, and by `clients: <app>` asking its clients for a certificate that app issues (Q-180) |
-| `containers` | list | Images from a registry the machine runs, baked in by the build: `name`, `image` (a tag, asked at every build, or a digest), and `network` -- a network of containers the file declares -- or `pod`; `address`, derived from the name where left out; and, as an app's, `port`, `certificate`, `clients` and `reachable_from` for a site through Caddy -- or `proxied: false`, its port forwarded to it from the networks it is reached from -- and `databases` it uses of the machine's PostgreSQL; its root read-only unless it says `writable: true`, acknowledged ([containers](#containers-run-from-images-the-build-baked)) |
-| `pods` | list | Containers run as one: `name`, `network`, `address`, and a site's `port`, `certificate`, `clients` and `reachable_from` |
-| `acme` | map | `email`: the address Let's Encrypt and ZeroSSL are told for the account a machine asks them with (Q-247). Needed where a site's certificate is `public`, refused where none is ([caddy](../modules/caddy.md)) |
-| `exposure` | map | `apps`, `containers` and `pods`: what the internet reaches besides WireGuard, each by name in the list of its kind -- a site on 443 and 80, an app's port opened as it is on that port. Each warns. Absent means nothing ([what the internet reaches](#what-the-internet-reaches)) |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out). Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `backup` | map | Where the machine's pools are backed up (V6, [the backup](../planning/backup.md)): `to`, a target the project's `backups` names -- or, in a machine's file without a project, an SFTP address `sftp://user@host/path` with `host_key` beside it -- `key` and `repository` as `vault:` references, and `every` (`daily`, the default, or `weekly`). Only on a machine with a pool; run where the vault opens at boot, said not built where a TPM opens it (`unbuilt-backup`) ([`backup`](../modules/backup.md)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket -- and by `clients` over a network, each a `name`, `reachable_from` and `databases`, by a certificate alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
-| `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root — and the `app` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
+| `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `target`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `exposed`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `not`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
 | `vm` | map | `pools`: each pool's partition on a virtual machine's disk, a `pool` by its name and its `size`. Only with `target: vm` |
@@ -406,7 +401,7 @@ scrolling past packaging detail to reach the substance.
 
 ## A whole configuration
 
-A router with two networks, a printer group, a web application and a database.
+A router with two networks, a printer group and a pool of two disks.
 If it cannot be understood in one pass, the schema is wrong and the schema is
 what changes.
 
@@ -419,7 +414,7 @@ domain, its clock and what is the networks' own are the project's.
 
 ```yaml
 # gw01.atomos.yaml
-description: Gateway and app host for the Berlin office
+description: Gateway for the Berlin office
 
 
 system:
@@ -497,12 +492,7 @@ outputs:
   - uki
 ```
 
-### Still to come
-
-These blocks are specified and not yet implemented, so they are described
-rather than shown: `web_apps`. It arrives with its phase, and its examples
-arrive with it — held to the same rule, that an example which does not
-validate fails the build.
+### WireGuard
 
 The **WireGuard** block is built
 ([below](#wireguard-joins-a-network-it-never-makes-one)). What it is, is
@@ -512,25 +502,10 @@ settled — WireGuard joins a network and never creates one
 
 ### What the internet reaches
 
-One block for the whole machine names it, while every service's
-`reachable_from` names internal networks alone (Q-018, Q-132):
-
-```yaml
-exposure:
-  apps: [shop]
-```
-
-A site named here is served on 443 to the public network too, 80 redirecting;
-a service whose port is opened as it is, on that port. WireGuard's port needs
-no line: reaching it from outside is what an access is for. Without the block,
-nothing else is reached from outside, and every build says so among its
-decisions. A name that is no service, a service with no port, and a machine
-with no `public: true` network are refused; each service named warns
-([`public-site`](../warnings/public-site.md),
-[`service-on-the-internet`](../warnings/service-on-the-internet.md)). A site the
-block does not name, on a machine where it names another, lets in its own
-networks' clients by their ranges and nobody else -- so its networks' addresses
-have to be the machine's own ([`caddy`](../modules/caddy.md)).
+Nothing but WireGuard (Q-018, Q-132): every `reachable_from` names internal
+networks alone, and one that names a public network is refused. WireGuard's
+port needs no line: reaching it from outside is what an access is for. Every
+build says so among its decisions.
 
 `domains`, plural, is gone rather than pending: there is **one** domain for the
 whole instance, inside and out, and networks take subdomains below it.
@@ -541,7 +516,7 @@ code cannot drift.
 
 | | |
 | --- | --- |
-| [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gateway.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH -- and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file server with a wiki on the network it runs, whose names it answers |
+| [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gateway.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH -- and [`files.atomos.yaml`](../../examples/office/files.atomos.yaml), a file server with a pool of two disks on the network it runs |
 | [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk.atomos.yaml) | The other end of the range: booted over the network, no disks, no SSH, one network it does not run, and one page on its screen |
 | [`ci/`](../../examples/ci/atomos.project.yaml), [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml) | A pipeline runner: a virtual machine, built as one `qcow2` disk with a partition per pool |
 
@@ -550,168 +525,6 @@ only some machines. A network-booted system has nowhere to record that
 first-boot work already happened, so it cannot declare storage pools and cannot
 ship a live installer — and those refusals are only exercised by a
 configuration that would want to.
-
-## Apps say what they are, not how they are hardened
-
-```yaml
-apps:
-  - name: metrics
-    description: Node exporter for the office dashboard
-    command: [/usr/bin/node_exporter, --web.listen-address=:9100]
-    isolated: false
-    port: 9100
-    reachable_from: [private]
-    subvolume: metrics
-```
-
-Thirteen fields and no more — the six above; `state`, or `subvolume` to keep
-it between boots; the `user` it runs as; the `runtime` it is, for a program
-that compiles while it runs; `proxied: false` for one that does not speak
-HTTP; `certificate` for a site, whose certificate is the internal CA's unless
-it says `public`; and `clients` for a site whose clients are to show a
-certificate, naming the app under `apps` that issues them (Q-180, Q-181) —
-its own name, or another's.
-
-A service on a port is a **site** unless it says that (Q-161): Caddy serves it
-as `metrics.<domain>` on 443 to the networks it names, 80 redirecting, with a
-certificate of the internal CA, and proxies to the port on the loopback, which
-no network reaches itself ([`caddy`](../modules/caddy.md)). So a site needs the
-instance's `domain`, and a `vault` for the CA's root. A site with `clients`
-refuses a client that shows no certificate the issuing app's client
-intermediate signed, and hands the app what a client showed, verified, as
-`X-Client-Subject` and `X-Client-Fingerprint`; the app is given that
-intermediate's key by the keyring, the same at every boot (Q-279), to issue
-them with.
-There is no field for a hardening directive, for a
-capability or for a resource limit, because the answer is the same for every
-service ([§12](../../CONTRIBUTING.md)).
-
-### An app atomos builds
-
-```yaml
-apps:
-  - name: shop
-    description: The shop
-    source: { path: shop }
-    preset: web
-    runtime: bun
-    build: bun build index.ts --outdir dist --target bun
-    artifact: dist
-    start: index.js
-    isolated: false
-    port: 3000
-    reachable_from: [private]
-```
-
-An app with a `preset` is built by atomos (Q-253) and needs no `command`:
-`preset: web` is a web app, built on its runtime and run by it, always a site
-behind Caddy. Its `source` is a folder beside the configuration -- `.` for the
-configuration's own, where it sits in the app's project -- read as its working
-folder is (Q-211), but for its dot files, `.git` and `.env` among them, and the
-project's vault, keys and lock file. `build` is what a shell runs in a copy of
-the source, in an environment of the build's base image with the runtime in
-it, in the sandbox (Q-252) -- with no network yet, which Q-280 asks how it
-reaches. `artifact` is the file or folder the build leaves that the image takes,
-under `/usr/lib/atomos/apps/<name>/`, root's; `start` the file under it the
-runtime starts. `test`, where written, is the app's own test, run there after
-the build where the build is tested -- `build --test`, `atomos test` -- and
-never otherwise. `runtime: bun` is Bun and `runtime: node` Node, which atomos
-fetches from its project, checks against its project's keys and pins in the
-project's lock file, `atomos.project.lock`
-([decision 0043](../decisions/0043-runtime-signing-keys.md)), and places
-under `/usr/lib/atomos/runtimes/<runtime>/`, its program in `bin/`; Node
-with the one package of Debian's its program needs, `libatomic1`, and a
-warning where its `build` runs no pnpm
-([`node-without-pnpm`](../warnings/node-without-pnpm.md)). `preset: rust` is
-an app cargo builds on the Rust project's toolchain, which atomos fetches and
-pins the same way (Q-212), with Debian's `build-essential` and `pkg-config`
-beside it in the environment alone -- the newest stable release, or the one
-its source's `rust-toolchain.toml` names; it names no `runtime`, and runs as
-the program its build leaves -- `artifact: target/release/<name>`, or `start`
-under a folder. A `command` written beside a preset wins.
-
-### The one thing that can be chosen about the user
-
-A service runs as a user of its own either way. What `user` decides is whether
-that user has a **name**:
-
-```yaml
-users:
-  - name: backups
-    service: true          # a system account for a unit, not for a person
-
-apps:
-  - name: nightly
-    description: Copies what matters somewhere else
-    command: [/usr/local/bin/backup, --once]
-    isolated: false
-    subvolume: nightly     # its state, kept between boots
-    user: backups          # a reference, never a declaration
-```
-
-Without it, systemd invents a user for the life of the service and takes it away
-again — nothing in `/etc/passwd`, nothing to clean up, nothing for a later
-service to inherit — which is the right answer for anything that computes and
-exits. With it, the service runs as the **service user** declared under `users`,
-which is what something needs when a file it writes has to be recognisable to
-anybody else afterwards.
-
-`service: true` is one line and six decisions
-([§12b](../../CONTRIBUTING.md)): a system id, a group of its own containing only
-it, no password, no login shell, no home directory, and nothing anywhere that
-would let anybody log in. The point of the marker is that nobody assembles those
-by hand — and the check step refuses the fields that would contradict it (a
-shell, a key, being granted SSH access) rather than ignoring them.
-
-The account is declared where accounts are declared and the service names it,
-which is [§11c](../../CONTRIBUTING.md) in both directions: a thing comes into
-being in one block, and any block may refer to it. A service naming an account
-that does not exist, or one that belongs to a person, is refused — the second
-because an account that is both is an account whose files somebody can read by
-logging in.
-
-The module underneath can express everything the unit format can
-([§5b](../../CONTRIBUTING.md)). This block exposes the coarse decisions,
-because somebody reading the file should be able to see what the machine will
-do without knowing what `ProtectKernelTunables` is.
-
-### `isolated` is one switch over several things
-
-It does **not** mean "less hardened" — nothing here does, and nothing here
-could. It says what the service needs:
-
-| | `isolated: true` | `isolated: false` |
-| --- | --- | --- |
-| The network | A namespace of its own with nothing in it | It may reach the network |
-| Somewhere to write | Nothing that survives a boot | `subvolume: <name>` keeps `/var/lib/<name>` on a subvolume; `state: true` alone is refused, because on the writable layer it would not outlive a boot |
-| Being reached | Nothing reaches it | `port` and `reachable_from` |
-
-So it has **no default**. A service that reaches the network because nobody
-said otherwise is a service nobody decided about, and asking for both — an
-isolated service with a port, or with state — is refused rather than resolved
-by picking one.
-
-### The command is run, not interpreted
-
-A list: the program by its absolute path, then each argument, as every program
-to run is written ([the rules](rules.md#values)). There is no shell: systemd
-hands the program the words as they are, so a `|`, a `>` or a `&&` is an
-argument like any other and nothing a shell would have made of it happens. A
-command that needs a shell wants a small script in the image, and that script
-is visible where the command is not.
-
-### Reachability
-
-`reachable_from` names **internal** networks only, and a service that may be
-reached has to say on which `port` — the firewall opens a port, not a service.
-Naming the network marked `public: true` is a contradiction for the same reason
-it is for SSH: whether anything outside reaches this machine is one decision
-for the whole machine.
-
-What that derives is a claim per network in **both** directions: reachable from
-the ones named, and closed from every other. The second half is where most of
-the claims come from, and it is the half that catches an opening nobody asked
-for.
 
 ## A kiosk shows one thing
 
@@ -730,9 +543,8 @@ A kiosk is three choices that combine freely (Q-109, Q-113), and everything
 else about it is decided ([the kiosk module](../modules/kiosk.md)): on the
 first console, confined as far as what it shows goes.
 
-**What it shows.** A web page, `url` — on the network, or served on the machine
-itself by an app the kiosk then waits for, `app: <name>` — shown by
-Chromium in kiosk mode. The page goes nowhere but **its own origin and what
+**What it shows.** A web page on the network, `url`, shown by Chromium in
+kiosk mode. The page goes nowhere but **its own origin and what
 `allow` lists, and not to what `deny` lists** (Q-153, Q-194): an entry is a
 scheme, a host — `*.example.com` for the domain and every name under it — a
 port if not the scheme's, and the start of a path, `https://example.com/docs/`.
@@ -908,137 +720,19 @@ statement may run, and `slow`, how long before one is logged with its text
 JIT is off, always, and no field: it would need memory written and then
 run.
 
-An app names the databases it uses, and reaches them as the account it runs
-as -- one of its own, which the server's `peer` check names:
-
-```yaml
-# notes.atomos.yaml
-target: vm
-users:
-  - name: keeper
-    service: true
-postgres:
-  databases:
-    - name: notes
-apps:
-  - name: notekeeper
-    description: Keeps the notes
-    command: [/usr/bin/sleep, infinity]
-    isolated: true
-    user: keeper
-    databases:
-      - name: notes          # access: write, the default
-storage:
-  pools:
-    - name: data
-      disks: 1
-      enforce_integrity: false
-      subvolumes:
-        - name: srv
-          mount: /srv
-vm:
-  pools:
-    - pool: data
-      size: 4GiB
-acknowledge:
-  - warning: pool-without-integrity
-    because: the hypervisor keeps the virtual disk on redundant storage
-```
-
-A writer works as the database's owner; one that says `access: read` reads
-what is there and what is made there after. Each is told where in its
-environment: `DATABASE_URL`, over the socket, and libpq's `PGHOST`, `PGUSER`
-and `PGDATABASE` ([the module](../modules/postgres.md)).
-
 Over a network, only a client the block names connects (Q-264), and only
 with a certificate: `clients`, each a `name` -- the role it connects as,
 which no account of the machine's may be called -- the networks it connects
-from, `reachable_from`, and the `databases` it uses, as an app's. The server
+from, `reachable_from`, and the `databases` it uses -- each a declared
+database's `name` and its `access`: `write`, the default, works as the
+database's owner, and `read` reads what is there and what is made there
+after. The server
 then listens on 5432 over TLS 1.3 alone, opened on those networks alone,
 with a certificate the internal CA issues at every start; `atomos vault
 postgres <client>` issues the client its own ([the
 module](../modules/postgres.md#a-client-over-a-network)). It needs the
 machine's domain and a vault it opens at boot, and a network with a range
 the image says: never the public one.
-
-## Containers run from images the build baked
-
-A container is an image from a registry the machine runs (Q-142): fetched
-while the machine is built and baked into it -- nothing is fetched at boot --
-run by root's Podman from the units its generator makes of the files the
-build writes, each container in a user namespace of its own (Q-259). It joins
-a network of containers, declared as every network is, at an address derived
-from its name or written; several share one in a pod.
-
-```yaml
-# boxes.atomos.yaml
-vault:
-  unlock: passphrase
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
-networks:
-  - name: private
-    role: provider
-  - name: pods
-    role: provider
-  - name: external
-    role: consumer
-    address: dhcp
-containers:
-  - name: whoami
-    image: docker.io/traefik/whoami:v1.10
-    network: pods
-    port: 80
-    reachable_from: [private]
-```
-
-On a port, it is a site as an app is: `whoami.office.example.com`, through
-Caddy, which reaches it at its address on `pods`. A network of containers is
-a range in the project and nothing else, which the machine provides -- no
-wire carries it, and Podman makes its bridge ([the module](../modules/containers.md)).
-
-A container names the databases it uses as an app does, and reaches them as
-the role of its name (Q-262): the machine is given an account of that name
-for the id the container runs as -- the first of its range, and the one its
-image says it runs as, its `User`, within it -- which the server's `peer`
-check names. The server's socket is mounted into it, read-only, and it is told
-where its databases are as an app is:
-
-```yaml
-# jotting.atomos.yaml
-target: vm
-networks:
-  - name: pods
-    role: provider
-postgres:
-  databases:
-    - name: notes
-containers:
-  - name: jotter
-    image: docker.io/library/redis:7
-    network: pods
-    databases:
-      - name: notes          # access: write, the default
-storage:
-  pools:
-    - name: data
-      disks: 1
-      enforce_integrity: false
-      subvolumes:
-        - name: srv
-          mount: /srv
-vm:
-  pools:
-    - pool: data
-      size: 4GiB
-acknowledge:
-  - warning: pool-without-integrity
-    because: the hypervisor keeps the virtual disk on redundant storage
-```
-
-Its name is then no account the machine has already, and not `postgres`; two
-containers of one pod that run as one id would be one role, and the build
-refuses them.
 
 ## DynDNS keeps the domain pointing at the machine
 
@@ -1651,8 +1345,8 @@ expression: `reachable_from` on the service — and it answers one question only
 there is a contradiction, not a shortcut to exposing the service outward.
 Whether anything outside reaches this machine at all is one decision for the
 whole machine, in one place, precisely so that it cannot be assembled by hand
-out of parts that each look harmless: the
-[`exposure`](#what-the-internet-reaches) block (Q-018, Q-132).
+out of parts that each look harmless: nothing but WireGuard
+([what the internet reaches](#what-the-internet-reaches), Q-018, Q-132).
 
 ## Pools decide what the first boot remembers
 
@@ -1852,14 +1546,14 @@ vault:
 | `route` | A connection from a host on `from` reaches a host on the network `route` names, through the machine; with `port`, on that port |
 | `ping` | An echo from a host on `from` is answered by a host on the network `ping` names, through the machine. A route carries TCP and UDP and no echo, so today it holds only turned round (Q-255) |
 | `resolves` | The machine's resolver at its address on `network` -- on `from` where `network` names none -- answers the name with an address, asked from `from`; with `address`, that one among them; with `dnssec: true`, marked authenticated. Turned round, it answers and gives no address, or not that one |
-| `tls` | The name, on 443 or the port after a colon, asked from `from` at the machine's address on `network`, is served with a certificate for it that the root the world's ACME server issues under or the instance's trusts. Turned round, it is served one neither trusts; a port that serves none fails either way |
+| `tls` | The name, on 443 or the port after a colon, asked from `from` at the machine's address on `network`, is served with a certificate for it that the instance's root trusts. Turned round, it is served one the root does not trust; a port that serves none fails either way |
 | `ntp` | The machine's clock, at its address on the network `ntp` names, answers a time request sent from `from`. Turned round, nothing answers |
 | `dhcp` | A client on `from` is handed an address by the machine within what `dhcp` says: `any`, a range `first-last`, or a network `address/prefix`. Turned round, it is handed none within it |
 | `exposed` | Exactly these ports answer at the machine's address on `network`, asked from `from` -- of every TCP port, and of UDP the ones named and those a scanner can tell answering: a resolver, DHCP, the clock, WireGuard and the like; `[]` for none. Turned round, none of them answers. A scan takes up to a minute |
 | `encrypted` | The TCP port at the machine's address on `network`, asked from `from`, speaks TLS, whatever its certificate (`tls` asks whom it is trusted by). Turned round, it answers in the clear; a port that does not answer fails either way |
-| `audit` | An auditor run from `from` against the machine's address on `network` finds nothing it counts weak: `ssh`, by `ssh-audit`, or a site by its name, on 443, by the test daemon's own TLS checker (Q-249) trusting the roots the world's ACME server and the instance issue under. Turned round, it finds something; an auditor that could not audit fails either way |
+| `audit` | An auditor run from `from` against the machine's address on `network` finds nothing it counts weak: `ssh`, by `ssh-audit`, or a TLS server by its name, on 443, by the test daemon's own TLS checker (Q-249) trusting the instance's root. Turned round, it finds something; an auditor that could not audit fails either way |
 | `latency` | A connection to the TCP port at the machine's address on `network`, made from `from`, is made `within` a time, `5ms`: the middle of five (Q-256). Turned round, it takes longer; one that is not made at all is neither. Broken by the port dropped there. A port the firewall holds one client to a rate on -- SSH's, thirty connections a minute -- counts the five, and whatever else that client opened: time a service's port |
-| `http` | The page, by its URL, asked from `from` with its host at the machine's address on `network`, is answered with `status` -- 200 unless written -- within `timeout` (ten seconds unless written, ten minutes at most), and, with `contains`, holds that text. Over TLS it is trusted by the root the world's ACME server issues under or the instance's. Turned round, it is answered otherwise; a page not answered at all fails either way, and what is not to be reached at all is asked with `port` |
+| `http` | The page, by its URL, asked from `from` with its host at the machine's address on `network`, is answered with `status` -- 200 unless written -- within `timeout` (ten seconds unless written, ten minutes at most), and, with `contains`, holds that text. Over TLS it is trusted by the instance's root. Turned round, it is answered otherwise; a page not answered at all fails either way, and what is not to be reached at all is asked with `port` |
 
 Each names networks a wire carries: a `WireGuard` network of its own is
 asked as its devices are, not from it. A port is given twenty seconds, an
@@ -1890,7 +1584,7 @@ a name the resolver is told otherwise, a port answered that is not to be or
 in the clear, an audit given something weak to find, a negated one made true
 for a moment -- but for a page, a certificate, a clock, an address or a port
 that is to be answered otherwise or not at all, which nothing can make the
-machine serve without serving it, and an audit of a site this file does not
+machine serve without serving it, and an audit of a TLS server this file does not
 serve. A directory something is mounted on cannot be moved aside, and
 its test then says it could not be broken: test it with `mount`.
 

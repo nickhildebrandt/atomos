@@ -107,20 +107,6 @@ pub trait Sandbox: Sync {
         Ok(Vec::new())
     }
 
-    /// Another sandbox beside this one, for another tree: an app's build
-    /// environment (Q-252). A sandbox knows which tree it last ran on, and a
-    /// second tree run in between would be a tree it no longer knows.
-    ///
-    /// # Errors
-    ///
-    /// [`Refusal`], where this sandbox can make none -- one that runs
-    /// nothing, a test's.
-    fn sibling(&self) -> Result<Box<dyn Sandbox + Send>, Refusal> {
-        Err(Refusal(
-            "this sandbox makes no other beside it: a build environment needs one".to_owned(),
-        ))
-    }
-
     /// Fetch for the programs, which reach no network, the files they are
     /// about to install from: each into [`Sandbox::kept_packages`], held to
     /// what the indexes the build verified say of it (§15.5).
@@ -200,16 +186,12 @@ mod tests {
     }
 
     #[test]
-    fn a_sandbox_that_says_nothing_more_is_ready_fetches_nothing_and_has_no_sibling() {
+    fn a_sandbox_that_says_nothing_more_is_ready_and_fetches_nothing() {
         assert!(Willing.ready().is_ok());
         assert!(Willing.fetch(&[]).is_ok());
         let mut started = None;
         Willing.running(&mut |ids| started = Some(ids.to_vec()));
         assert_eq!(started, Some(Vec::new()));
-        let Err(Refusal(said)) = Willing.sibling() else {
-            panic!("a sibling of a sandbox that makes none");
-        };
-        assert!(said.contains("makes no other beside it"), "{said}");
         // The one a build has when it has none refuses even to be ready.
         assert!(Refusing.ready().is_err());
     }

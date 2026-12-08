@@ -13,7 +13,7 @@ use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::{Rootfs, Sources};
 use atomos_modules::systemd::{
     self, Bounded, Capability, Changed, Conditions, Device, Directories, Exception, Kind, Limits,
-    Mount, Network, Restart, Runtime, Service, Session, Timer, User,
+    Mount, Network, Restart, Service, Session, Timer, User,
 };
 
 /// The directives of a rendered unit, by name, with the last value winning —
@@ -55,7 +55,7 @@ fn the_hardening_baseline_is_there_whatever_the_caller_asked_for() {
         Service {
             capabilities: vec![Capability::BindPrivilegedPort],
             writable: vec!["/srv/data".to_owned()],
-            user: User::Fixed("caddy".to_owned()),
+            user: User::Fixed("postgres".to_owned()),
             ..plain()
         },
     ] {
@@ -110,12 +110,12 @@ fn a_service_runs_as_a_user_of_its_own() {
 #[test]
 fn a_named_account_is_rendered_for_a_service_that_owns_files() {
     let service = Service {
-        user: User::Fixed("caddy".to_owned()),
+        user: User::Fixed("postgres".to_owned()),
         ..plain()
     };
     let rendered = directives(&unit_of(&service));
-    assert_eq!(rendered.get("User").map(String::as_str), Some("caddy"));
-    assert_eq!(rendered.get("Group").map(String::as_str), Some("caddy"));
+    assert_eq!(rendered.get("User").map(String::as_str), Some("postgres"));
+    assert_eq!(rendered.get("Group").map(String::as_str), Some("postgres"));
     assert!(!rendered.contains_key("DynamicUser"));
 }
 
@@ -484,8 +484,6 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
             sources: &Sources::new("/nonexistent"),
             sandbox: &Refusing,
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
     ) else {
         panic!("a step for a module with no steps should be refused");
@@ -502,44 +500,6 @@ fn nothing_may_make_a_page_writable_and_then_executable() {
     // downloading. It is in the baseline, so every unit has it.
     let rendered = directives(&unit_of(&plain()));
     assert_eq!(rendered["MemoryDenyWriteExecute"], "yes");
-}
-
-#[test]
-fn a_runtime_that_compiles_while_it_runs_is_a_named_case_rather_than_a_field() {
-    // §15.6: the caller says what it is running, never which directive to
-    // drop, and what that costs is decided here.
-    for runtime in [Runtime::Java, Runtime::Node, Runtime::Dotnet] {
-        let unit = unit_of(&plain().excepted(Exception::JustInTime(runtime)));
-        assert!(
-            !unit.contains("MemoryDenyWriteExecute=yes"),
-            "the one directive it cannot live under is gone: {unit}"
-        );
-        assert!(
-            unit.contains("Excepted from the baseline"),
-            "and the unit says so: {unit}"
-        );
-
-        // And nothing else moved. A runtime that compiles is still a service
-        // with its own user, no privileges it did not ask for, and every other
-        // line of the baseline: each one compared with the unit that has no
-        // exception, rather than a few of them by name.
-        let rendered = directives(&unit);
-        let baseline = directives(&unit_of(&plain()));
-        assert!(
-            baseline.len() > 20,
-            "the baseline is all here: {baseline:?}"
-        );
-        for (directive, value) in &baseline {
-            if directive == "MemoryDenyWriteExecute" {
-                continue;
-            }
-            assert_eq!(
-                rendered.get(directive),
-                Some(value),
-                "{directive} moved for {runtime:?}"
-            );
-        }
-    }
 }
 
 #[test]
@@ -1263,12 +1223,7 @@ fn every_shape() -> Vec<Service> {
             ..program(&format!("restart{n}"))
         });
     }
-    for (n, runtime) in [Runtime::Java, Runtime::Node, Runtime::Dotnet]
-        .into_iter()
-        .enumerate()
-    {
-        shapes.push(program(&format!("runtime{n}")).excepted(Exception::JustInTime(runtime)));
-    }
+    shapes.push(program("browser").excepted(Exception::Browser));
     shapes
 }
 

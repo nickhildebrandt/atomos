@@ -10,9 +10,8 @@ cannot, because there is no argument for it.
 
 It is a base module with two faces of very different sizes
 ([§5b](../../CONTRIBUTING.md#5b-two-levels-rich-inside-curated-outside)). The
-configuration reaches it only through the [`apps`](apps.md) block, which
-says five or six things. Other modules reach it through Rust, where it can
-express what a service *is* — how it starts, what it may reach, what it needs to
+configuration does not reach it at all: no field writes a unit of its own.
+The modules that run something reach it through Rust, where it can express what a service *is* — how it starts, what it may reach, what it needs to
 write, which capabilities and devices it was granted — but never how much of the
 baseline it may skip.
 
@@ -23,28 +22,10 @@ and `systemctl disable` write. It contributes no build step of its own.
 
 ## Parameters
 
-None directly. The fields that lead here are the `apps` block's
-([the schema](../schema/README.md#apps-say-what-they-are-not-how-they-are-hardened)),
-and this is what each becomes in the unit:
-
-| Field | Type | Default | Required | In the unit |
-| --- | --- | --- | --- | --- |
-| `apps.name` | a [name](../schema/rules.md#names) | — | yes | The file `/etc/systemd/system/<name>.service` |
-| `apps.description` | string | — | yes | `Description=` |
-| `apps.command` | a [program to run](../schema/rules.md#values): a list, the program by its absolute path, then each argument | — | yes | `ExecStart=`, each word escaped so systemd reads it back as itself; no shell |
-| `apps.isolated` | boolean | none — it must be written | yes | `true`: `PrivateNetwork=yes` and `RestrictAddressFamilies=none`. `false`: `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` |
-| `apps.state` | boolean | `false` | no | `true`: `StateDirectory=<name>`, which is `/var/lib/<name>`, made and owned by systemd |
-| `apps.user` | the name of a service user under `users` | none | no | Absent: `DynamicUser=yes`. Named: `User=` and `Group=` with that name |
-
-Every service the block declares is also `Type=simple`, `Restart=on-failure`,
-and wanted by `multi-user.target`, through a relative link
-`multi-user.target.wants/<name>.service -> ../<name>.service`.
-
-`apps.reachable_from` does not reach the unit at all, and `apps.port`
-reaches it in one way only: a port below 1024 grants `CAP_NET_BIND_SERVICE`,
-the one capability such a service demonstrably needs. The firewall opens a
-port, not a service, so both go to [the firewall](firewall.md), and the unit
-says nothing about where it may be reached from.
+None. No field of the configuration writes a unit: a service runs because a
+module that needs it -- [dyndns](dyndns.md), [postgres](postgres.md), the
+[kiosk](kiosk.md) -- describes it, and a port is opened by
+[the firewall](firewall.md), never by the unit.
 
 ### The interface other modules call
 
@@ -73,7 +54,7 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `netlink` | Whether it asks the kernel over netlink — an interface's addresses, and each change of them — which adds `AF_NETLINK` to whatever the network allows |
 | `credentials` | One `LoadCredential=` each: a name, and the file or socket systemd reads it from into the unit's own credential directory as it starts it — the keyring's socket for a secret the vault holds ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
 | `environment` | One `Environment=` each: a variable's name, and a value of one word with no quote, backslash, `$` or `%` in it — never a secret, which a credential is for |
-| `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit`, `Administer`, `ChangeRoot`, `NarrowCapabilities`, `FileCapabilities`, `ActAsOwner`, `KeepSetId`, `TraceProcesses`, `ReachHardware` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE`, `CAP_SYS_ADMIN`, `CAP_SYS_CHROOT`, `CAP_SETPCAP`, `CAP_SETFCAP`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_SYS_PTRACE`, `CAP_SYS_RAWIO` |
+| `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit`, `Administer`, `ActAsOwner`, `KeepSetId`, `ReachHardware` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE`, `CAP_SYS_ADMIN`, `CAP_FOWNER`, `CAP_FSETID`, `CAP_SYS_RAWIO` |
 | `devices` | A closed list: `Tunnel` (`/dev/net/tun`), `Virtualisation` (`/dev/kvm`), `Tpm` (`/dev/tpmrm0`), `GraphicsCompute` (`/dev/dri/renderD128`) |
 | `directories` | `state`, `cache`, `logs`, `runtime`, `configuration` — systemd makes them with the right owner |
 | `writable` | Further paths it may write: the escape from `ProtectSystem=strict`, as a list of exceptions visible in the unit |
@@ -94,14 +75,13 @@ with a control character, a directory's name with a double quote, a
 credential's name with a slash or a colon or read from a path that is not
 absolute.
 
-The `apps` block, the [kiosk](kiosk.md), [dyndns](dyndns.md) and
-[postgres](postgres.md) are the callers of `install`. `enable` is called
+The [kiosk](kiosk.md), [dyndns](dyndns.md) and [postgres](postgres.md) are
+the callers of `install`. `enable` is called
 by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
 [networkmanager](networkmanager.md), [dnsmasq](dnsmasq.md) and
 [health](health.md) for the units their packages ship; `harden` by [time](time.md),
 [networkmanager](networkmanager.md), [dnsmasq](dnsmasq.md), [ssh](ssh.md),
-[drivers](drivers.md), [caddy](caddy.md), [containers](containers.md) and
-[health](health.md) for the daemons Debian ships; `timer` by
+[drivers](drivers.md) and [health](health.md) for the daemons Debian ships; `timer` by
 [storage](storage.md), for each pool's scrub and its error counters' check --
 a `.timer` beside a service of atomos's own, on its calendar, spread at random
 by `RandomizedDelaySec=`, `Persistent=yes`, enabled for `timers.target` by a
@@ -125,20 +105,20 @@ a share of memory of none or more than all of it.
 ## Prerequisites
 
 It runs after [system-file](system-file.md), because every unit is a system file
-and is written through it. `apps` runs after this module and after
-[packages](packages.md), because a service usually runs something a package put
-there, and a unit pointing at a path nothing installed fails at boot rather than
-at build.
+and is written through it. A module that installs a unit runs after this one
+and after [packages](packages.md), because a service usually runs something a
+package put there, and a unit pointing at a path nothing installed fails at
+boot rather than at build.
 
-A unit names a user; it does not create one. A named `apps.user` is created
-by [users](users.md) through [account](account.md). `enable` does not check that
+A unit names a user; it does not create one. A fixed user is created by the
+module that names it, through [account](account.md). `enable` does not check that
 the packaged unit exists: the module that calls it installs the package first.
 
 ## Declared ports
 
-None. A unit opens nothing and says nothing about ports. A service that should
-be reached says so with `apps.port` and `apps.reachable_from`, and the
-[firewall](firewall.md) opens that port, for TCP, on exactly the networks named.
+None. A unit opens nothing and says nothing about ports. The module whose
+service is reached declares its port, and the [firewall](firewall.md) opens it
+on exactly the networks the configuration names.
 
 ## Hardening
 
@@ -221,10 +201,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 - **A way to lift a directive.** The exceptions are a closed list of *cases*,
   each writing into the unit what was lifted and why
   ([§15](../../CONTRIBUTING.md#15-exceptions), item 6). A caller names the case,
-  never the directive:
-  - `Exception::JustInTime(Runtime)` for a Java virtual machine, a JavaScript
-    engine or the .NET runtime, which lifts `MemoryDenyWriteExecute` and nothing
-    else;
+  never the directive -- one case today:
   - `Exception::Browser` (Q-109), each part measured — Chromium does not start
     without it: `MemoryDenyWriteExecute` and `ProcSubset` lifted, because it
     compiles the pages' scripts and reads the processor and the memory from
@@ -243,7 +220,6 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `a_service_that_reaches_nothing_gets_a_network_of_its_own`, `what_a_service_may_reach_decides_the_families_it_may_open` | L1 | The three network answers and the address families each one allows; netlink added to them, a service that reaches nothing keeping its network of its own |
 | `a_capability_is_granted_positively_and_never_by_default`, `the_same_capabilities_written_two_ways_are_one_grant` | L1 | An empty bounding set written out; grants sorted and deduplicated |
 | `a_device_is_something_a_service_asks_for_and_nothing_else_reaches`, `the_same_devices_asked_for_twice_are_one_grant`, `every_device_in_the_list_names_a_path_the_kernel_has` | L1 | `DeviceAllow` only for what was asked, under a closed policy whether anything was or not |
-| `a_runtime_that_compiles_while_it_runs_is_a_named_case_rather_than_a_field` | L1 | Each runtime lifts `MemoryDenyWriteExecute` only, the unit says so, and every other line of the baseline stays |
 | `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `user pid net`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
 | `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, makes its getty make way, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |
 | `a_mount_is_named_as_systemd_names_its_path_and_where_matches_it` | L1 | Dashes, a leading dot, characters beyond ASCII, doubled slashes and `.` are named as systemd names them, and `Where=` is the path the name says |
@@ -269,25 +245,17 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `a_directory_in_memory_of_its_own_is_a_tmpfs_of_a_share_of_the_memory`, `a_directory_in_memory_that_cannot_be_said_is_refused` | L1 | `in_memory` writes a tmpfs mount at the path, its share with the `%` doubled, and enables it; a path that is not absolute, a reason with a `%` and a share of none or more than all are refused, and nothing is written |
 | `systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share` | oracle | systemd, in test mode, reads it as a tmpfs where it was asked, its options with the share as a share, and complains about no line |
 | `systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory` | oracle | systemd, in test mode, reads the drop-in over a slice as a quarter of the memory of the machine it runs on, to the page, and no swap, and complains about no line |
-| `a_declared_service_becomes_a_unit_with_the_baseline_in_it`, `one_switch_in_the_configuration_decides_three_things_in_the_unit` | L1 | A `apps` entry, planned and run, becomes this unit |
 
-The first group is in `crates/atomos-modules/tests/systemd.rs`, the last in
-`tests/build.rs`. They read the unit back, which is level one and proves only
-that the text is what was meant — except the eight oracles, which ask systemd
-itself (§7) and run in the mechanism stage. What the machine does with it is
-claimed by the expectations the `apps` block derives, answered on the booted
-machine; the office gateway example declares a service, so the acceptance boot
-answers them:
+They are in `crates/atomos-modules/tests/systemd.rs`. They read the unit
+back, which is level one and proves only that the text is what was meant --
+except the eight oracles, which ask systemd itself (§7) and run in the
+mechanism stage. What the machine does with a unit is claimed by the
+expectations of the module that installed it, answered on the booted machine:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `apps:unit/<name>` | L1 | The unit exists |
-| `apps:command/<name>`, `apps:description/<name>` | L2 | systemd read the command word for word, and the description, as they were written |
-| `apps:state/<name>` | L2 | `/var/lib/<name>` is a directory — `/var/lib/private/<name>` for a service with no `user` |
-| `apps:running/<name>` | L3 | systemd, asked on the machine, says the unit is active |
-| `apps:runs_as/<name>` | L3 | `systemctl show --property=User` names the declared service user — a `User=` written and not applied would be a service running as root |
-| `apps:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does not say `no` |
-| `apps:reachable/…`, `apps:closed/…` | L4 | The port answers from the networks named and from no other |
+| `hardening:confined/<unit>` | L3 | systemd's own measure of what the unit may do, `systemd-analyze security`, held under its ceiling on the running machine (Q-091) |
+| `hardening:running/<unit>` | L3 | systemd, asked on the machine, says the unit is active |
 
 For units that `enable` linked, the acceptance boot of the office gateway
 example (`crates/atomos-cli/tests/qemu.rs`) waits for `Started ssh.service`,
@@ -298,54 +266,49 @@ the machine (L3).
 
 ## Pitfalls
 
-- **`isolated` has no default.** Leaving it out is refused, and so is asking for
-  an isolated service with a `port`, a `reachable_from`, `state: true` or a
-  `subvolume` — one
-  switch over several things contradicts each of them rather than quietly
-  winning.
 - **The command is not run by a shell.** It is a list of words, and each
   reaches the program as written: a `|`, a `$`, a quote or a space inside an
   argument is that character, and nothing a shell would have made of it
-  happens. A command that needs a shell wants a small script in the image.
-  Each word is escaped on its way into `ExecStart=`.
-- **The command has to be an absolute path**, the one the image has. systemd has
-  no `PATH` to search here.
+  happens. Each word is escaped on its way into `ExecStart=`.
+- **The command is an absolute path**, the one the image has. systemd has no
+  `PATH` to search here.
 - **A service writes nowhere but its state directory.** `ProtectSystem=strict`
   makes the rest of the filesystem read-only and `ProtectHome=yes` hides `/home`;
-  its state directory, on the subvolume it names, is the one place it may keep
-  anything between boots.
-- **A runtime that compiles while it runs says so.** A JVM, Node or .NET under
-  `MemoryDenyWriteExecute=yes` fails at its first compiled function; a service
-  that names its `runtime` has that one directive lifted (§15.6, Q-092).
-- **The network a non-isolated service reaches is IPv4, IPv6 and local sockets.**
+  its state directory is the one place it may keep anything between boots.
+- **A program that compiles while it runs fails under the baseline.** A JVM,
+  Node or .NET under `MemoryDenyWriteExecute=yes` fails at its first compiled
+  function; the one such program atomos runs, the kiosk's browser, is a named
+  case of its own (§15.6, Q-092, Q-109).
+- **The network a service on the internet reaches is IPv4, IPv6 and local sockets.**
   Anything that needs another address family — netlink, raw packets — is refused
   by `RestrictAddressFamilies`.
-- **`apps.user` is a reference, never a declaration.** It must name an
-  account under `users` with `service: true`; a person's account and a name
-  nothing declares are both refused.
+- **A fixed user is a reference, never a declaration.** The module that names
+  it makes the account first, through [account](account.md); there is no
+  `root`.
 
 ## Example
 
 ### Minimal
 
-A service that computes and exits, with no network, no state and a user systemd
-makes up for it:
+PostgreSQL, the one unit a block of a single line leads to:
+`atomos-postgresql.service`, written by [postgres](postgres.md) through this
+module with the whole baseline:
 
 ```yaml
-# worker.atomos.yaml
-apps:
-  - name: rotate
-    description: Rotates the reports nobody reads
-    command: [/usr/local/bin/rotate, --once]
-    isolated: true
+# notes.atomos.yaml
+postgres:
+  databases:
+    - name: notes
+
+acknowledge:
+  - warning: databases-in-memory
+    because: a machine to try things on, whose notes need not outlive it
 ```
 
 ### Realistic
 
-A service that keeps state, runs as a named service user and is reachable from
-one network. The unit gets `User=metrics`, `StateDirectory=metrics` and the
-whole baseline; Caddy serves it as `metrics.office.example.com`, and the
-firewall opens 443 for it ([`caddy`](caddy.md)):
+The same server on a pool, as an office keeps it: the unit waits for the
+pool's subvolume, made at the first boot, and writes nowhere else:
 
 ```yaml
 # gw01.atomos.yaml
@@ -359,25 +322,12 @@ networks:
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
-packages:
-  - prometheus-node-exporter
-
-users:
-  - name: metrics
-    service: true
-
-apps:
-  - name: metrics
-    description: Node exporter for the office dashboard
-    command: [/usr/bin/prometheus-node-exporter, --web.listen-address=:9100]
-    isolated: false
-    subvolume: metrics
-    user: metrics
-    port: 9100
-    reachable_from: [private]
-
 vault:
   unlock: passphrase
+
+postgres:
+  databases:
+    - name: notes
 
 storage:
   pools:
@@ -385,57 +335,19 @@ storage:
       disks: 1
       enforce_integrity: false
       subvolumes:
-        - name: metrics
+        - name: srv
+          mount: /srv
+
 acknowledge:
   - warning: pool-without-integrity
     because: its one disk is backed up every night, and that copy is the repair
 ```
 
-### Refused
-
-An isolated service has no network to be reached on:
-
-```yaml refused apps.port
-# worker.atomos.yaml
-networks:
-  - name: private
-    role: provider
-
-  - name: external
-    role: consumer
-    address: dhcp
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
-
-apps:
-  - name: worker
-    description: Works
-    command: [/usr/local/bin/worker]
-    isolated: true
-    port: 8080
-    reachable_from: [private]
-```
-
-A service never runs as a person's account
-([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)):
-
-```yaml refused apps.user
-# worker.atomos.yaml
-users:
-  - name: ada
-
-apps:
-  - name: worker
-    description: Works
-    command: [/usr/local/bin/worker]
-    isolated: false
-    user: ada
-```
-
 ## See also
 
-- [apps](apps.md) — the small face on this module
-- [account](account.md) — where a named service user comes from
+- [postgres](postgres.md), [dyndns](dyndns.md), [kiosk](kiosk.md) — the
+  modules that install a unit through this one
+- [account](account.md) — where a fixed user comes from
 - [firewall](firewall.md) — where a service's port is opened
 - [system-file](system-file.md) — how the unit file itself is written
 - [apt](apt.md) — what disables the timers Debian's packages enable

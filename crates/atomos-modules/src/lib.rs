@@ -16,12 +16,9 @@
 #![warn(missing_docs)]
 
 pub mod account;
-pub mod apps;
 pub mod apt;
 pub mod backup;
 pub mod bus;
-pub mod caddy;
-pub mod containers;
 pub mod dnsmasq;
 pub mod drivers;
 pub mod dyndns;
@@ -92,7 +89,6 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(keyboard::Keyboard))?;
     registry.add(Box::new(locale::Locale))?;
     registry.add(Box::new(hardening::Hardening))?;
-    registry.add(Box::new(apps::Apps))?;
     registry.add(Box::new(users::Users))?;
     registry.add(Box::new(packages::Packages))?;
     registry.add(Box::new(manuals::Manuals))?;
@@ -114,9 +110,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(journal::Journal))?;
     registry.add(Box::new(dyndns::Dyndns))?;
     registry.add(Box::new(keyring::Keyring))?;
-    registry.add(Box::new(caddy::Caddy))?;
     registry.add(Box::new(postgres::Postgres))?;
-    registry.add(Box::new(containers::Containers))?;
     registry.add(Box::new(trust::TrustModule))?;
     Ok(registry)
 }
@@ -181,10 +175,7 @@ mod tests {
             "wireguard",
         ],
         &[
-            "apps",
             "backup",
-            "caddy",
-            "containers",
             "dnsmasq",
             "dyndns",
             "firewall",

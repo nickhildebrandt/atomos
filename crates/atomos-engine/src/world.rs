@@ -95,11 +95,10 @@ pub struct World {
     pub anchor: String,
     /// The zone as an RFC 1035 master file, for the programs that check it.
     pub master: String,
-    /// What the prober serves the world's clock with, its ACME server and
-    /// the provider the machine keeps its domain with: a certificate for every
-    /// server the world was asked to serve -- the time servers the machine
-    /// keeps time from, and the provider's -- and for Let's Encrypt's name,
-    /// signed by the test world's authority ([`authority`]), and its key --
+    /// What the prober serves the world's clock with, and the provider the
+    /// machine keeps its domain with: a certificate for every server the world
+    /// was asked to serve -- the time servers the machine keeps time from, and
+    /// the provider's -- signed by the test world's authority ([`authority`]), and its key --
     /// PEM, the certificate first. Empty where it serves none.
     pub clock: String,
 }
@@ -377,8 +376,6 @@ fn clock(now: SystemTime, clocks: &[String]) -> Result<String, Error> {
                 .build()?,
         )?;
         let mut names = openssl::x509::extension::SubjectAlternativeName::new();
-        // And the world's ACME server, which serves with the same.
-        names.dns(atomos_config::expectations::world::ACME.0);
         for clock in clocks {
             if clock.parse::<Ipv4Addr>().is_ok() {
                 names.ip(clock);
@@ -992,8 +989,6 @@ mod tests {
             ("rebinding.example.", "NSEC"),
             ("bogus.example.", "A"),
             ("bogus.example.", "NSEC"),
-            ("acme-v02.api.letsencrypt.org.", "A"),
-            ("acme-v02.api.letsencrypt.org.", "NSEC"),
         ] {
             assert!(
                 world
@@ -1016,8 +1011,7 @@ mod tests {
             (".", "bogus.example."),
             ("bogus.example.", "rebinding.example."),
             ("rebinding.example.", "a.root-servers.net."),
-            ("a.root-servers.net.", "acme-v02.api.letsencrypt.org."),
-            ("acme-v02.api.letsencrypt.org.", "."),
+            ("a.root-servers.net.", "."),
         ] {
             assert!(
                 world
@@ -1181,9 +1175,7 @@ mod tests {
                 )
             })
             .collect();
-        // And the world's ACME server's name first, which serves with it.
-        assert_eq!(names[0], atomos_config::expectations::world::ACME.0);
-        assert_eq!(names[1..], clocks);
+        assert_eq!(names, clocks);
         // Signed by the authority a test image trusts, and valid now.
         let authority =
             openssl::x509::X509::from_pem(authority().expect("certified").as_bytes()).expect("it");

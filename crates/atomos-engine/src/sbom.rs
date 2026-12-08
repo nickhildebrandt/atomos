@@ -5,8 +5,8 @@
 //!
 //! Made from the build's record and nothing else, so that the two cannot say
 //! different things: the image, every file a build wrote it into, every
-//! package `dpkg` says the image holds and the initramfs carries, and each
-//! container's image -- each with its version, a package URL, and, where it
+//! package `dpkg` says the image holds and the initramfs carries -- each with
+//! its version, a package URL, and, where it
 //! is known, its SHA-256 and where it came from. CycloneDX because it is the
 //! one format atomos writes a bill of materials in, for images, for itself
 //! and for a scan's findings alike (ECMA-424).
@@ -148,13 +148,6 @@ pub fn cyclonedx(record: &Manifest) -> String {
         components.push(debians(&reference, package, &record.base.release, part));
         contained.push(reference);
     }
-    // Each container's image, which the image carries (Q-142): named by its
-    // manifest's digest, its package URL OCI's.
-    for (number, container) in record.containers.iter().enumerate() {
-        let reference = format!("container-{number}-{}", identifier(&container.reference));
-        components.push(an_oci_image(&reference, container));
-        contained.push(reference);
-    }
     dependencies.insert(
         0,
         Dependency {
@@ -244,39 +237,6 @@ fn debians(
     }
 }
 
-/// A container image, as its registry names it: by repository and by the
-/// digest of its manifest, which is also its checksum.
-fn an_oci_image(reference: &str, container: &crate::manifest::ContainerImage) -> Component {
-    // The repository, as the reference names it, and its last part, which a
-    // package URL names an image by.
-    let repository = container
-        .reference
-        .split_once('@')
-        .map_or(container.reference.as_str(), |(name, _)| name);
-    let repository = match repository.rsplit_once(':') {
-        Some((name, tag)) if !tag.contains('/') => name,
-        _ => repository,
-    };
-    let last = repository.rsplit('/').next().unwrap_or(repository);
-    Component {
-        kind: "container",
-        reference: reference.to_owned(),
-        name: container.reference.clone(),
-        version: Some(container.manifest.clone()),
-        hashes: container
-            .manifest
-            .strip_prefix("sha256:")
-            .map_or_default(sha256),
-        purl: Some(format!(
-            "pkg:oci/{}@{}?repository_url={}",
-            encoded(last),
-            encoded(&container.manifest),
-            encoded(repository)
-        )),
-        ..Component::default()
-    }
-}
-
 /// The document's serial number: a UUID made from the image's hash, so that
 /// the same image is always described under the same number (RFC 9562's
 /// version 8, whose bits are the maker's own).
@@ -340,7 +300,7 @@ fn encoded(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{an_oci_image, encoded, identifier, serial_number};
+    use super::{encoded, identifier, serial_number};
 
     #[test]
     fn what_a_package_is_called_survives_into_a_reference_and_a_purl() {
@@ -371,39 +331,5 @@ mod tests {
             serial_number(""),
             "urn:uuid:00000000-0000-8000-8000-000000000000"
         );
-    }
-
-    #[test]
-    fn a_registry_s_port_is_no_tag_and_a_tag_is_no_part_of_the_repository() {
-        let manifest = format!("sha256:{}", "b".repeat(64));
-        for (reference, repository) in [
-            (
-                "registry.example.com:5000/team/app",
-                "registry.example.com:5000/team/app",
-            ),
-            (
-                "registry.example.com:5000/team/app:7",
-                "registry.example.com:5000/team/app",
-            ),
-            (
-                "registry.example.com:5000/team/app@sha256:aa",
-                "registry.example.com:5000/team/app",
-            ),
-        ] {
-            let image = crate::manifest::ContainerImage {
-                reference: reference.to_owned(),
-                digest: "sha256:aa".to_owned(),
-                manifest: manifest.clone(),
-            };
-            assert_eq!(
-                an_oci_image("app", &image).purl,
-                Some(format!(
-                    "pkg:oci/app@{}?repository_url={}",
-                    encoded(&manifest),
-                    encoded(repository)
-                )),
-                "{reference}"
-            );
-        }
     }
 }

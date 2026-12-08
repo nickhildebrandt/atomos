@@ -36,8 +36,7 @@
 //!   state directory of its own, opens the graphics card's render node when
 //!   `drivers` names one, and holds no other device: the screen and the input
 //!   are logind's to hand over.
-//! - **Waits for what it shows**: the service the block names as serving its
-//!   page, and the network.
+//! - **Waits for the network**, which a page is shown from.
 //!
 //! ## What it takes from where it already lives
 //!
@@ -254,7 +253,7 @@ impl Module for Kiosk {
                 plain.dedup();
                 (allowed, denied, plain)
             });
-        let mut step = apt::installing(
+        let step = apt::installing(
             Step::new(
                 ID,
                 format!("Configure kiosk session: {summary} as {account}"),
@@ -278,9 +277,6 @@ impl Module for Kiosk {
         .with("keyboard", keyboard)
         .with("graphics", if graphics { "yes" } else { "no" })
         .with("packages", packages.join(" "));
-        if let Some(service) = &kiosk.app {
-            step = step.with("service", service.value.as_str());
-        }
         Ok(vec![step])
     }
 
@@ -306,7 +302,6 @@ impl Module for Kiosk {
             },
             text: input("display")? == "console",
             graphics: input("graphics")? == "yes",
-            service: step.inputs.get("service").map(String::as_str),
         };
 
         apt::install(
@@ -378,7 +373,6 @@ struct Shown<'a> {
     /// On the console, in text, rather than in Weston.
     text: bool,
     graphics: bool,
-    service: Option<&'a str>,
 }
 
 /// What a kiosk installs: a session always, the compositor on Weston, and for
@@ -538,10 +532,6 @@ fn unit(shown: &Shown<'_>) -> Service {
     // service of its own.
     service.wants.push("network-online.target".to_owned());
     service.after.push("network-online.target".to_owned());
-    if let Some(serving) = shown.service {
-        service.wants.push(format!("{serving}.service"));
-        service.after.push(format!("{serving}.service"));
-    }
     if shown.graphics && !shown.text {
         service.devices.push(Device::GraphicsCompute);
     }

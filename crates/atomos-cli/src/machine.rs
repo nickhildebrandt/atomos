@@ -243,10 +243,10 @@ pub(crate) fn every_network_is_bound(
     if config.is_persistent() {
         return Ok(());
     }
-    // A WireGuard network of its own is on no socket by what it is, and nor
-    // is one containers join, whose bridge Podman makes.
+    // A WireGuard network of its own is on no socket by what it is.
     let unbound: Vec<&atomos_config::schema::Network> = config
-        .hosts_networks()
+        .networks
+        .iter()
         .filter(|network| !config.is_tunnel(network))
         .filter(|network| {
             !settings.is_some_and(|settings| {
@@ -364,11 +364,11 @@ pub(crate) fn file_fits(path: &std::path::Path, config: &Config, file: &Settings
 }
 
 /// Every network the configuration declares, as the profiles need it: what it
-/// is, without where. Not one containers join: Podman makes its bridge, and a
-/// profile of NetworkManager's would be a second owner of it (Q-219).
+/// is, without where.
 fn declared(config: &Config) -> Vec<Declared> {
     config
-        .hosts_networks()
+        .networks
+        .iter()
         .map(|network| Declared {
             name: network.name.value.clone(),
             address: match (tunnel_of(config, network), network.address.value.as_str()) {

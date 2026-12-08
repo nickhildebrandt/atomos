@@ -226,7 +226,7 @@ fn named(test: &Test, name: &Spanned<String>) -> Made {
         .as_ref()
         .map_or_else(String::new, |address| address.value.clone());
     let breaker = if test.negated() {
-        super::reaches::pointed(
+        pointed(
             &name.value,
             if address.is_empty() {
                 ELSEWHERE
@@ -278,7 +278,30 @@ fn pointed_unless_turned(host: &str, turned: bool, why: &'static str) -> Breaker
     if turned {
         Breaker::Unbreakable(Why::TurnedRound, why)
     } else {
-        super::reaches::pointed(host, super::reaches::NOWHERE)
+        pointed(host, NOWHERE)
+    }
+}
+
+/// Where a name is pointed while a claim that asks it is broken: TEST-NET-1's,
+/// which nothing answers.
+const NOWHERE: &str = "192.0.2.1";
+
+/// A breaker that points `host` at `address` for a moment, in the hosts
+/// file the C library reads before it asks a resolver.
+fn pointed(host: &str, address: &str) -> Breaker {
+    Breaker::Commands {
+        // First, as the first line of a name is the one that answers it --
+        // whether the hosts file had it or not.
+        breaks: format!(
+            "{{ echo '{address} {host}'; cat /etc/hosts; }} > /run/atomos-hosts && \
+             cat /run/atomos-hosts > /etc/hosts && rm /run/atomos-hosts"
+        ),
+        // Written in place rather than renamed over: the file stays the one
+        // it is.
+        mends: format!(
+            "grep -vx '{address} {host}' /etc/hosts > /run/atomos-hosts; \
+             cat /run/atomos-hosts > /etc/hosts && rm /run/atomos-hosts"
+        ),
     }
 }
 

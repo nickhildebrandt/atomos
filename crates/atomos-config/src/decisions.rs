@@ -35,7 +35,6 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.push(persistence(config));
     out.push(journal(config));
     out.push(clock(config));
-    out.extend(sites(config));
     out.extend(neighbours(config));
     out.extend(trust(config));
     out.extend(exposure(config));
@@ -171,17 +170,12 @@ fn persistence(config: &Config) -> Decision {
         } else {
             "a pool"
         };
-        let certificates = if config.sites_pool().is_some() {
-            ", the certificates Let's Encrypt gives its sites"
-        } else {
-            ""
-        };
         return Decision {
             about: "persistence",
             decided: format!("on the pool {}", pool.name.value),
             because: format!(
                 "{named} has {on}, so what it keeps there -- its journal, its runtime vault, the \
-                 subvolumes it mounts{certificates} -- outlives a boot"
+                 subvolumes it mounts -- outlives a boot"
             ),
         };
     }
@@ -269,48 +263,8 @@ fn clock(config: &Config) -> Decision {
     }
 }
 
-/// The sites, where there are any (Q-161): which names Caddy serves, with
-/// what, and from where -- each service on a port that does not say it is
-/// not one.
-fn sites(config: &Config) -> Option<Decision> {
-    let domain = &config.domain.as_ref()?.value;
-    let served = config.served();
-    let names: Vec<String> = served
-        .iter()
-        .filter(|service| service.site())
-        .map(|service| service.site_name(domain))
-        .collect();
-    let public: Vec<&str> = served
-        .iter()
-        .filter(|service| {
-            service.site() && service.certificate() == crate::schema::Certificate::Public
-        })
-        .map(|service| service.name.value.as_str())
-        .collect();
-    (!names.is_empty()).then(|| Decision {
-        about: "sites",
-        decided: format!(
-            "{} on 443 through Caddy, 80 redirecting, with certificates of {}",
-            names.join(", "),
-            if public.is_empty() {
-                "the internal CA".to_owned()
-            } else if public.len() == names.len() {
-                "Let's Encrypt's".to_owned()
-            } else {
-                format!(
-                    "Let's Encrypt's for {} and of the internal CA for the rest",
-                    public.join(", ")
-                )
-            }
-        ),
-        because: "each is a service on a port, which no network reaches itself, and none says \
-                  `proxied: false`"
-            .to_owned(),
-    })
-}
-
 /// What a machine that runs a network answers there of its project's other
-/// machines (round 15): one decision a network, each machine with its names
+/// machines (round 15): one decision a network, each machine with its name
 /// and the address it is answered as.
 fn neighbours(config: &Config) -> impl Iterator<Item = Decision> + '_ {
     config
@@ -321,20 +275,9 @@ fn neighbours(config: &Config) -> impl Iterator<Item = Decision> + '_ {
             let told: Vec<String> = network
                 .neighbours
                 .iter()
-                .map(|neighbour| {
-                    let names = std::iter::once(neighbour.name.clone())
-                        .chain(config.domain.iter().flat_map(|domain| {
-                            neighbour
-                                .sites
-                                .iter()
-                                .map(move |site| format!("{site}.{}", domain.value))
-                        }))
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    match neighbour.address() {
-                        Some(address) => format!("{names} as {address}"),
-                        None => format!("{names} as its lease"),
-                    }
+                .map(|neighbour| match neighbour.address() {
+                    Some(address) => format!("{} as {address}", neighbour.name),
+                    None => format!("{} as its lease", neighbour.name),
                 })
                 .collect();
             Decision {
@@ -342,7 +285,7 @@ fn neighbours(config: &Config) -> impl Iterator<Item = Decision> + '_ {
                 decided: format!("on {}: {}", network.name.value, told.join("; ")),
                 because: format!(
                     "this machine runs {}, and the project's other machines on it are asked for \
-                     there, by their names and their sites'",
+                     there, by their names",
                     network.name.value
                 ),
             }
@@ -350,7 +293,8 @@ fn neighbours(config: &Config) -> impl Iterator<Item = Decision> + '_ {
 }
 
 /// What a machine of a project trusts of its own (round 15): the internal
-/// CA's root, where a machine of the project serves a site of it.
+/// CA's root, where a machine of the project serves NTS with a certificate
+/// of it.
 fn trust(config: &Config) -> Option<Decision> {
     let trust = config.trust.as_ref()?;
     Some(Decision {
@@ -361,53 +305,23 @@ fn trust(config: &Config) -> Option<Decision> {
             "nothing of the instance's yet: its root is not made".to_owned()
         },
         because: format!(
-            "{} {} served with a certificate of the internal CA, and every machine of the \
-             project may reach {}",
-            trust
-                .for_sites
-                .iter()
-                .map(|(machine, site)| format!("{machine}'s {site}"))
-                .collect::<Vec<_>>()
-                .join(", "),
-            if trust.for_sites.len() == 1 {
-                "is"
-            } else {
-                "are"
-            },
-            if trust.for_sites.len() == 1 {
-                "it"
-            } else {
-                "them"
-            },
+            "the clock of {} is served with a certificate of the internal CA, and every \
+             machine of the project may ask it",
+            trust.for_clocks.join(", ")
         ),
     })
 }
 
 /// What the internet reaches, on a machine with a public network (Q-132):
-/// `WireGuard`'s ports, which are what an access is for, and what the exposure
-/// block names -- and, said in so many words, nothing else.
+/// `WireGuard`'s ports, which are what an access is for -- and, said in so
+/// many words, nothing else.
 fn exposure(config: &Config) -> Option<Decision> {
     let public = config.public_network()?;
-    let mut reached: Vec<String> = config
+    let reached: Vec<String> = config
         .wireguard
         .iter()
         .map(|access| format!("WireGuard on udp/{}", access.port_or_default()))
         .collect();
-    reached.extend(
-        config
-            .served()
-            .iter()
-            .filter(|service| config.exposed(service).is_some())
-            .filter_map(|service| {
-                let port = service.port?;
-                Some(match &config.domain {
-                    Some(domain) if service.site() => {
-                        format!("{} on 443 and 80", service.site_name(&domain.value))
-                    }
-                    _ => format!("{} on tcp/{}", service.name.value, port.value),
-                })
-            }),
-    );
     let decided = if reached.is_empty() {
         "nothing".to_owned()
     } else {
@@ -416,31 +330,10 @@ fn exposure(config: &Config) -> Option<Decision> {
     Some(Decision {
         about: "exposure",
         decided,
-        because: match &config.exposure {
-            Some(exposure) => {
-                let lists: Vec<String> = exposure
-                    .value
-                    .written()
-                    .iter()
-                    .map(|(runs, names)| {
-                        format!(
-                            "`exposure.{}` at line {}",
-                            runs.block(),
-                            names.defined.line()
-                        )
-                    })
-                    .collect();
-                format!(
-                    "{} is the public network, and {} names the rest",
-                    public.name.value,
-                    lists.join(" and ")
-                )
-            }
-            None => format!(
-                "{} is the public network, and no `exposure` block is written",
-                public.name.value
-            ),
-        },
+        because: format!(
+            "{} is the public network, and nothing but WireGuard is reached from it",
+            public.name.value
+        ),
     })
 }
 

@@ -189,11 +189,6 @@ fn record() -> atomos_engine::manifest::Manifest {
                 release: "trixie".to_owned(),
             },
             archive: None,
-            containers: vec![atomos_engine::manifest::ContainerImage {
-                reference: "docker.io/traefik/whoami:v1.10".to_owned(),
-                digest: format!("sha256:{}", "01".repeat(32)),
-                manifest: format!("sha256:{}", "23".repeat(32)),
-            }],
             variables: Vec::new(),
             steps: Vec::new(),
             packages,
@@ -249,9 +244,9 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     let components = sbom["components"].as_array().expect("components");
     assert_eq!(
         components.len(),
-        5,
-        "the qcow2 that holds the image, two packages installed, the one the initramfs \
-         carries and a container's image"
+        4,
+        "the qcow2 that holds the image, two packages installed and the one the \
+         initramfs carries"
     );
     let qcow2 = components
         .iter()
@@ -287,24 +282,7 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
         other.get("hashes").is_none() && other.get("externalReferences").is_none(),
         "no checksum and no place said where none is known"
     );
-    // A container's image, by the digest of its manifest, with OCI's
-    // package URL (Q-142).
-    let whoami = components
-        .iter()
-        .find(|component| component["type"] == "container")
-        .expect("listed");
-    assert_eq!(whoami["name"], "docker.io/traefik/whoami:v1.10");
-    assert_eq!(whoami["version"], format!("sha256:{}", "23".repeat(32)));
-    assert_eq!(whoami["hashes"][0]["content"], "23".repeat(32));
-    assert_eq!(
-        whoami["purl"],
-        format!(
-            "pkg:oci/whoami@sha256%3A{}?repository_url=docker.io%2Ftraefik%2Fwhoami",
-            "23".repeat(32)
-        )
-    );
-    // The image holds each package and the container's image; the disk
-    // holds the image. Every reference named is one the document has.
+    // The image holds each package; the disk holds the image. Every reference named is one the document has.
     let dependencies = sbom["dependencies"].as_array().expect("dependencies");
     assert_eq!(dependencies.len(), 2);
     assert_eq!(dependencies[0]["ref"], "image");
@@ -313,7 +291,7 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
             .as_array()
             .expect("a list")
             .len(),
-        4
+        3
     );
     assert_eq!(dependencies[1]["ref"], "output-qcow2");
     assert_eq!(dependencies[1]["dependsOn"], serde_json::json!(["image"]));
@@ -412,7 +390,6 @@ fn the_sbom_is_valid_cyclonedx() {
         .map(|error| format!("{} at {}", error, error.instance_path()))
         .collect();
     assert!(errors.is_empty(), "{errors:#?}");
-    record.containers.clear();
     record.outputs.clear();
     for package in &mut record.packages {
         package.sha256 = None;

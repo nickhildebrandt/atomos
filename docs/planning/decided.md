@@ -396,7 +396,7 @@ advance — fleets.
 environment that may use the internet; Deno is struck —
 [round 14](#apps).
 
-**Researched:** [the seven under Bun](../web-apps/bun.md) — four build and run
+**Researched:** the seven under Bun — four build and run
 as they come; Angular's SSR build, Vue's type-check and SvelteKit's Unix
 socket do not work under Bun, and the Next.js starter fetches fonts at build
 time: Q-166, Q-167, and Q-168 for Bun's signing key.
@@ -410,7 +410,7 @@ time: Q-166, Q-167, and Q-168 for Bun's signing key.
   checked against its hash; the framework's build then runs in the sandbox with
   **no network** (2a).
 - **First, the research:** whether all seven frameworks of
-  [the research](../web-apps/README.md) build *and* run under Bun. One that
+  the research build *and* run under Bun. One that
   does not becomes a new question.
 
 ## Q-141 — PostgreSQL
@@ -558,7 +558,7 @@ machine runs.
 - **Web services go through Caddy** as `<name>.<domain>` on 443, 80
   redirecting, their own port closed (Q-161). `proxied: false` is for a
   service of the user's own that does not speak HTTP. **Built**
-  ([`caddy`](../modules/caddy.md)): every service on a port is a site, with a
+  (`caddy`): every service on a port is a site, with a
   certificate of the internal CA, TLS 1.3 alone, kept to its own networks, the
   machine's resolver answering its name on each; a port, 443 and 80 included,
   is one listener's. The exposure block opens what it names to the internet,
@@ -591,6 +591,9 @@ machine runs.
 
 ### Certificates and ACME
 
+*Superseded on 2026-12-08 (F12): Caddy and ACME went with the apps module;
+what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-come-from-the-internal-ca).*
+
 - **Caddy is the one ACME client** (Q-202, CONTRIBUTING §12f), for every
   service, also those without a web page; it may run with no site at all, only
   to obtain certificates. It hands them to whatever needs one — other web
@@ -599,13 +602,13 @@ machine runs.
   selectable. Every self-signed or internal certificate warns, for every
   service and not only web pages: devices must trust it. **Built for sites**:
   `certificate: public` or the internal CA's, which warns
-  ([`caddy`](../modules/caddy.md)); self-signed asks Q-246.
+  (`caddy`); self-signed asks Q-246.
 - **Let's Encrypt needs** the name in public DNS pointing at the machine and
   port 80 or 443 reachable from outside; the build warns where either is
   missing. CAA is checked at build time; a missing record warns. **Built**:
   both asked of public DNS by the build, each warned of
-  ([`public-name-unknown`](../warnings/public-name-unknown.md),
-  [`caa-missing`](../warnings/caa-missing.md)); the reachability is the
+  (`public-name-unknown`,
+  `caa-missing`); the reachability is the
   exposure block's and the firewall's.
 - **Tests never reach the real Let's Encrypt**, only a local Pebble. ZeroSSL is
   the second issuer, for when Let's Encrypt is down. **An expiry watch**: a

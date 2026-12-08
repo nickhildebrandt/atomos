@@ -276,29 +276,47 @@ fn scored(built: &base::Built, ceiling: u32) {
     assert!(out.status.success(), "over {ceiling}: {score}\n{said}");
 }
 
-/// Two apps of one database: one that writes it, one that reads it -- with
-/// hyphens in every name, which every name may have and SQL takes only
-/// quoted.
-const USED: &str = "name: gw\nusers:\n  - name: note-keeper\n    service: true\n  - name: \
-                    note-seer\n    service: true\npostgres:\n  databases:\n    - name: \
-                    team-notes\napps:\n  - name: notekeeper\n    description: Keeps the notes\n    \
-                    command: [/usr/bin/sleep, infinity]\n    isolated: true\n    user: note-keeper\n    \
-                    databases:\n      - name: team-notes\n  - name: noteseer\n    description: \
-                    Reads the notes\n    command: [/usr/bin/sleep, infinity]\n    isolated: true\n    \
-                    user: note-seer\n    databases:\n      - name: team-notes\n        access: \
-                    read\n";
+/// Two clients of one database over a network: one that writes it, one that
+/// reads it -- with hyphens in every name, which every name may have and SQL
+/// takes only quoted.
+const USED: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
+                    provider\n    vlan: 10\n    address: 192.168.10.1/24\nvault:\n  unlock: \
+                    passphrase\npostgres:\n  databases:\n    - name: team-notes\n  clients:\n    \
+                    - name: note-keeper\n      reachable_from: [lan]\n      databases:\n        \
+                    - name: team-notes\n    - name: note-seer\n      reachable_from: [lan]\n      \
+                    databases:\n        - name: team-notes\n          access: read\n";
+
+/// The built configuration, served on the socket alone: what a test asks is
+/// the roles, not the network or the TLS, whose certificates the keyring
+/// issues at a boot.
+fn on_the_socket_alone(file: &std::path::Path) {
+    let configuration = std::fs::read_to_string(file).expect("written");
+    assert!(
+        configuration.contains("listen_addresses = '*'\n"),
+        "{configuration}"
+    );
+    assert!(configuration.contains("\nssl = on\n"), "{configuration}");
+    std::fs::write(
+        file,
+        configuration
+            .replace("listen_addresses = '*'\n", "listen_addresses = ''\n")
+            .replace("\nssl = on\n", "\nssl = off\n"),
+    )
+    .expect("written");
+}
 
 #[test]
 #[ignore = "an oracle: needs Debian's PostgreSQL 17, and the mechanism stage runs it"]
-fn each_app_works_in_its_database_as_it_is_given() {
-    // Q-214, Q-216: the declarations as the build writes them, run by the
-    // server, and each app's role logged in -- by `trust` in the test's copy
-    // of the access file, as `peer` would need the test to be each account.
+fn each_client_works_in_its_database_as_it_is_given() {
+    // Q-216, Q-264: the declarations as the build writes them, run by the
+    // server, and each client's role logged in -- by `trust` in the test's
+    // copy of the access file, as `cert` would need a certificate for each.
     // The writer works as the owner, and makes a table; the reader reads it,
     // as itself, and may not write it.
     let at = prepared(&base::built(USED), "used");
     let place = |name: &str| at.join(name).display().to_string();
     std::fs::write(at.join("pg_hba.conf"), "local\tall\tall\ttrust\n").expect("written");
+    on_the_socket_alone(&at.join("postgresql.conf"));
     let (made, said) = ran(
         "initdb",
         &[

@@ -83,7 +83,7 @@ with what each machine says, until a segment can be told its ports' modes.
    network another single machine's site of the internal CA is reachable
    from, where it trusts the instance's root -- OpenSSL's client connects by
    the name and verifies the chain against the bundle
-   ([trust](../modules/trust.md#reaching-the-others-sites)); the `reached`
+   ([trust](../modules/trust.md); withdrawn with the sites in F12); the `reached`
    fixture's desk holds it, the router booted beside it
    (`a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root`).
    And `atomos test` of one machine of a project of several -- named, or by

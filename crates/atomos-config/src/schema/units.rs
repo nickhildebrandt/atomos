@@ -596,8 +596,8 @@ impl<'de> Deserialize<'de> for Program {
     }
 }
 
-/// The longest name: one DNS label, since apps, containers and pods become
-/// `<name>.<domain>` and machines host names.
+/// The longest name: one DNS label, since a machine's name becomes its host
+/// name and `<name>.<domain>`.
 pub const NAME: usize = 63;
 
 /// The longest name of a network: what an interface name holds.

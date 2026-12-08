@@ -19,11 +19,3 @@ pub const WRITES: Limit = Limit::seconds(30);
 /// maintainer scripts and its configuration. The slowest measured, the
 /// kernel's with its microcode, took 17 seconds.
 pub const INSTALLS: Limit = Limit::minutes(2);
-
-/// Container images baked into the image: fetched from their registries
-/// and written into the store, a few hundred megabytes at most measured.
-pub const BAKES: Limit = Limit::minutes(10);
-
-/// An app built by its own toolchain in a sandbox of its own (the apps
-/// module, which goes, M1.6).
-pub const BUILDS: Limit = Limit::minutes(30);

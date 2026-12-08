@@ -95,7 +95,6 @@ domain-needed
 bogus-priv
 interface-name=gw01,private
 interface-name=gw01.office.example.com,private
-interface-name=intranet.office.example.com,private
 dhcp-range=set:private,192.168.10.100,192.168.10.200,12h
 dhcp-option=tag:private,option:router,192.168.10.1
 dhcp-option=tag:private,option:dns-server,192.168.10.1
@@ -106,7 +105,7 @@ domain=lan.office.example.com,192.168.10.0/24
 interface-name=gw01.lan.office.example.com,private
 local=/lan.office.example.com/
 expand-hosts
-host-record=files,files.office.example.com,wiki.office.example.com,192.168.10.5
+host-record=files,files.office.example.com,192.168.10.5
 == /etc/resolv.conf  file, 0644, 0:0
 # Written by atomos: this machine provides a network, so it runs the resolver (Q-053).
 # Changes here are replaced on the next build; change the configuration instead.

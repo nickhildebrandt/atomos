@@ -21,15 +21,6 @@
 //! issue\tchrony.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com
 //! ```
 //!
-//! and `clients` a unit the client intermediate of an app (Q-180, Q-181):
-//! its certificate, and its key where a second credential is named -- `-`
-//! where it is not, for whoever only checks what it signed:
-//!
-//! ```text
-//! clients\tcaddy.service\tclients_notes.pem\t-\tnotes
-//! clients\tnotes.service\tclients.pem\tclients.key\tnotes
-//! ```
-//!
 //! and `postgres` a unit the certificate of the authority the machine's
 //! PostgreSQL's clients are issued by (Q-264) -- which only checks what it
 //! signed, so never its key:
@@ -58,8 +49,6 @@ pub struct Table {
     /// the unit and the credential its certificate is -- and the names it
     /// is for.
     issues: BTreeMap<String, Vec<String>>,
-    /// The apps whose client intermediate to issue.
-    clients: BTreeSet<String>,
 }
 
 /// The entry a certificate the keyring issues for `unit` is given as, under
@@ -72,19 +61,9 @@ pub fn issued_as(unit: &str, credential: &str) -> String {
 /// What the entries the keyring issues a server's certificate as begin with.
 pub const ISSUED: &str = "issued/";
 
-/// The entry the client intermediate of `app` is given as, its certificate:
-/// a name with a slash in it, as [`issued_as`]'s.
-#[must_use]
-pub fn clients_as(app: &str) -> String {
-    format!("{CLIENTS}{app}")
-}
-
-/// What the entries the keyring issues a client intermediate as begin with.
-pub const CLIENTS: &str = "clients/";
-
 /// The entry the certificate of the PostgreSQL clients' authority is given
-/// as (Q-264): a name with a slash in it, and none [`clients_as`] makes, as
-/// no app's name has one.
+/// as (Q-264): a name with a slash in it, which no vault's entry can have,
+/// and none [`issued_as`] makes.
 pub const POSTGRES_CLIENTS: &str = "postgres/clients";
 
 /// A line of a table that is not one.
@@ -125,17 +104,11 @@ impl Table {
     }
 
     /// Whether the table gives or keeps nothing. Every certificate it
-    /// issues and every client intermediate is given to a unit, so a table
+    /// issues is given to a unit, so a table
     /// that gives nothing issues nothing either.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.gives.is_empty() && self.keeps.is_empty()
-    }
-
-    /// The apps whose client intermediate to issue, each once: what the
-    /// entries [`clients_as`] names are issued for.
-    pub fn clients(&self) -> impl Iterator<Item = &str> {
-        self.clients.iter().map(String::as_str)
     }
 
     /// Every entry the table gives a unit.
@@ -200,25 +173,6 @@ impl Table {
                     }
                     self.issues.insert(entry, names);
                 }
-                ["clients", unit, certificate, key, app] => {
-                    unit_name(unit).map_err(malformed)?;
-                    credential_name(certificate).map_err(malformed)?;
-                    if *key != "-" {
-                        credential_name(key).map_err(malformed)?;
-                    }
-                    if app.contains('.') || !server_name(app) {
-                        return Err(malformed(format!("{app:?} is no app's name")));
-                    }
-                    let entry = clients_as(app);
-                    let mut given = vec![(*certificate, entry.clone())];
-                    if *key != "-" {
-                        given.push((*key, format!("{entry}{KEY}")));
-                    }
-                    for (credential, entry) in given {
-                        self.give(unit, credential, entry).map_err(malformed)?;
-                    }
-                    self.clients.insert((*app).to_owned());
-                }
                 ["postgres", unit, certificate] => {
                     unit_name(unit).map_err(malformed)?;
                     credential_name(certificate).map_err(malformed)?;
@@ -235,7 +189,6 @@ impl Table {
                     return Err(malformed(
                         "a line is `give`, a unit, a credential and an entry, `keep`, a unit \
                          and an entry, `issue`, a unit, two credentials and names, or \
-                         `clients`, a unit, a credential, another or `-`, and an app, or \
                          `postgres`, a unit and a credential, apart by tabs"
                             .to_owned(),
                     ));
@@ -257,8 +210,8 @@ impl Table {
     }
 }
 
-/// What the entry a server's key -- or a client intermediate's -- is given
-/// as ends with, after its certificate's.
+/// What the entry a server's key is given as ends with, after its
+/// certificate's.
 pub(crate) const KEY: &str = "/key";
 
 /// Whether `name` is a server's name a certificate can be for: labels of
@@ -401,58 +354,6 @@ mod tests {
             (
                 "issue\tchrony\tnts.pem\tnts.key\tgw.example.com\n",
                 "no unit's name",
-            ),
-        ] {
-            let refused = Table::default().read("t", line).expect_err("refused");
-            assert!(refused.to_string().contains(why), "{line}: {refused}");
-        }
-    }
-
-    #[test]
-    fn a_table_says_whose_client_intermediate_a_unit_is_given() {
-        let mut table = Table::default();
-        table
-            .read(
-                "clients",
-                "clients\tcaddy.service\tclients_notes.pem\t-\tnotes\n\
-                 clients\tnotes.service\tclients.pem\tclients.key\tnotes\n",
-            )
-            .expect("a table");
-        // The certificate to Caddy, which checks what it signed; and to the
-        // app, with the key it signs with.
-        let certificate = super::clients_as("notes");
-        assert_eq!(
-            table.given("caddy.service", "clients_notes.pem"),
-            Some(certificate.as_str())
-        );
-        assert_eq!(table.given("caddy.service", "-"), None);
-        assert_eq!(
-            table.given("notes.service", "clients.pem"),
-            Some(certificate.as_str())
-        );
-        assert_eq!(
-            table.given("notes.service", "clients.key"),
-            Some(format!("{certificate}/key").as_str())
-        );
-        assert_eq!(table.clients().collect::<Vec<_>>(), ["notes"]);
-        assert!(!table.is_empty());
-        for (line, why) in [
-            (
-                "clients\tcaddy.service\tc.pem\t-\tnotes.example\n",
-                "no app's name",
-            ),
-            (
-                "clients\tcaddy.service\tc.pem\t-\t-notes\n",
-                "no app's name",
-            ),
-            (
-                "clients\tcaddy.service\tc.pem\tc.pem\tnotes\n",
-                "given twice",
-            ),
-            ("clients\tcaddy\tc.pem\t-\tnotes\n", "no unit's name"),
-            (
-                "clients\tcaddy.service\ta/b\t-\tnotes\n",
-                "no credential's name",
             ),
         ] {
             let refused = Table::default().read("t", line).expect_err("refused");

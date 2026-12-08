@@ -22,11 +22,6 @@ networks:
 
 users:
   - name: ada
-  # The account the writer of the database runs as, which PostgreSQL knows
-  # it by. The reader names none: it runs as the one systemd makes up under
-  # its name, which libnss-systemd finds while it runs (Q-232).
-  - name: keeper
-    service: true
 
 ssh:
   reachable_from: [lan]
@@ -104,25 +99,6 @@ tests:
 postgres:
   databases:
     - name: notes
-
-# One app that writes the database, one that reads it, each told where it is
-# (Q-214, Q-216) -- one as an account of its own, one as an account systemd
-# makes up (Q-232).
-apps:
-  - name: notekeeper
-    description: Keeps the notes
-    command: [/usr/bin/sleep, infinity]
-    isolated: true
-    user: keeper
-    databases:
-      - name: notes
-  - name: noteseer
-    description: Reads the notes
-    command: [/usr/bin/sleep, infinity]
-    isolated: true
-    databases:
-      - name: notes
-        access: read
 
 storage:
   pools:

@@ -33,8 +33,6 @@ mod limits {
     pub(super) const SANDBOX: Limit = Limit::seconds(30);
     /// The base image, about thirty mebibytes.
     pub(super) const FETCH: Limit = Limit::minutes(2);
-    /// A manifest for each container image.
-    pub(super) const IMAGES: Limit = Limit::minutes(1);
     /// The release file, a few hundred kilobytes.
     pub(super) const RELEASE: Limit = Limit::seconds(30);
     /// The indexes, about ten mebibytes compressed and fifty-six unpacked.
@@ -112,8 +110,6 @@ pub(crate) struct At {
     /// Asking whether the sandbox can be made, for a plan that installs.
     pub(crate) sandbox: Option<usize>,
     pub(crate) fetch: usize,
-    /// Asking what each container image names, for a plan that writes one.
-    pub(crate) images: Option<usize>,
     pub(crate) release: usize,
     pub(crate) indexes: usize,
     pub(crate) rescue: usize,
@@ -144,8 +140,6 @@ impl Stages {
             &format!("Fetch base image {}", crate::bootstrap::BASE_IMAGE),
             limits::FETCH,
         );
-        let images = (!plan.pulls().is_empty())
-            .then(|| next("Ask what each container image names", limits::IMAGES));
         let release = next("Verify signed Debian archive release", limits::RELEASE);
         let indexes = next("Read package indexes", limits::INDEXES);
         let rescue = next("Fetch rescue shell (busybox-static)", limits::RESCUE);
@@ -192,7 +186,6 @@ impl Stages {
             at: At {
                 sandbox,
                 fetch,
-                images,
                 release,
                 indexes,
                 rescue,

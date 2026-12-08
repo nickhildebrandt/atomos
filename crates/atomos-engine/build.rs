@@ -41,10 +41,6 @@ const READS_AN_INDEX: &[&str] = &["src/index.rs"];
 /// program is taken out of it.
 const TAKES_THE_RESCUE_SHELL: &[&str] = &["src/rescue.rs"];
 
-/// The source that decides what is kept of a runtime's release: how it is
-/// verified and how its program is taken out of it.
-const TAKES_A_RUNTIME: &[&str] = &["src/runtimes.rs", "src/zip.rs", "src/openpgp"];
-
 /// The source that decides a kept compressed block besides libzstd's version
 /// and the level, which its name already says: the compressor that calls
 /// libzstd -- a frame written with other parameters is another block.
@@ -57,7 +53,6 @@ fn main() {
         .chain(MAKES_A_BLOCK)
         .chain(READS_AN_INDEX)
         .chain(TAKES_THE_RESCUE_SHELL)
-        .chain(TAKES_A_RUNTIME)
     {
         println!("cargo:rerun-if-changed={source}");
     }
@@ -76,16 +71,12 @@ fn main() {
          pub(crate) const INDEX: u64 = {};\n\
          /// What a kept rescue shell is named by besides its package's hash:\n\
          /// the source that takes it out of the package.\n\
-         pub(crate) const RESCUE: u64 = {};\n\
-         /// What a kept runtime is named by besides its archive's hash: the\n\
-         /// source that verifies it and takes its program out.\n\
-         pub(crate) const RUNTIMES: u64 = {};\n",
+         pub(crate) const RESCUE: u64 = {};\n",
         literal(epoch_of(MAKES_THE_TREE)),
         literal(epoch_of(MAKES_A_STEP)),
         literal(epoch_of(MAKES_A_BLOCK)),
         literal(epoch_of(READS_AN_INDEX)),
         literal(epoch_of(TAKES_THE_RESCUE_SHELL)),
-        literal(epoch_of(TAKES_A_RUNTIME)),
     );
     let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
     std::fs::write(out.join("epoch.rs"), generated).expect("a writable output directory");

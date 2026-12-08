@@ -30,10 +30,6 @@ pub struct Variant {
     pub source: String,
 }
 
-/// The container image a level names: a test that builds one replaces it
-/// with an image it keeps.
-pub const CONTAINER_IMAGE: &str = "docker.io/traefik/whoami:v1";
-
 /// Two levels the schema refuses together, in a variant of their own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
@@ -99,15 +95,9 @@ struct Draft {
     top: Vec<String>,
     networks: Vec<String>,
     users: Vec<String>,
-    apps: Vec<String>,
-    containers: Vec<String>,
-    pods: Vec<String>,
     drivers: BTreeSet<&'static str>,
     /// What a level installs: the program it runs, or the packages' level's.
     packages: BTreeSet<&'static str>,
-    /// The subvolumes, with no mount, an app keeps its state on: on the
-    /// first pool, where there is one.
-    kept: BTreeSet<&'static str>,
     routes: Vec<String>,
     acknowledge: Vec<String>,
     /// How the vault opens, where something needs it to.
@@ -170,19 +160,6 @@ impl Draft {
             self.top
                 .push(format!("vault:\n  unlock: {}\n", self.unlock));
         }
-        // A subvolume the state is kept on, which an app names, the pool's
-        // last: the storage block ends with its subvolumes.
-        for subvolume in &self.kept {
-            if let Some(block) = self
-                .top
-                .iter_mut()
-                .find(|block| block.starts_with("storage:"))
-            {
-                block.push_str("        - name: ");
-                block.push_str(subvolume);
-                block.push('\n');
-            }
-        }
         if pooled && has(&self.top, "target: vm") {
             self.top
                 .push("vm:\n  pools:\n    - pool: data\n      size: 8GiB\n".to_owned());
@@ -207,9 +184,6 @@ impl Draft {
         };
         list("networks", &self.networks);
         list("users", &self.users);
-        list("apps", &self.apps);
-        list("containers", &self.containers);
-        list("pods", &self.pods);
         list("acknowledge", &self.acknowledge);
         if !self.packages.is_empty() {
             let packages: Vec<&str> = self.packages.iter().copied().collect();
@@ -404,70 +378,6 @@ const FACTORS: &[Factor] = &[
         ],
     },
     Factor {
-        name: "apps",
-        levels: &[
-            ("none", nothing),
-            ("isolated", |d| {
-                d.apps.push(
-                    "  - name: worker\n    description: Works alone\n    command: [/usr/bin/sleep, \
-                     infinity]\n    isolated: true\n"
-                        .into(),
-                );
-            }),
-            ("on a port", |d| {
-                d.apps.push(
-                    "  - name: board\n    description: A board\n    command: [/usr/bin/busybox, \
-                     httpd, -f, -p, \"8080\", -h, /srv]\n    isolated: false\n    port: 8080\n    proxied: \
-                     false\n    reachable_from: [lan]\n"
-                        .into(),
-                );
-                d.packages.insert("busybox");
-                d.needs.insert("lan");
-            }),
-            ("with state", |d| {
-                d.apps.push(
-                    "  - name: keeper\n    description: Keeps what it learns\n    command: \
-                     [/usr/bin/sleep, infinity]\n    isolated: false\n    subvolume: keeper\n"
-                        .into(),
-                );
-                d.kept.insert("keeper");
-            }),
-        ],
-    },
-    Factor {
-        name: "containers and pods",
-        levels: &[
-            ("none", nothing),
-            ("a container", |d| {
-                d.networks
-                    .push("  - name: pods\n    role: provider\n    address: 10.88.0.1/24\n".into());
-                d.containers.push(
-                    "  - name: echo\n    image: docker.io/traefik/whoami:v1\n    network: pods\n"
-                        .into(),
-                );
-            }),
-            ("a pod", |d| {
-                d.networks
-                    .push("  - name: pods\n    role: provider\n    address: 10.88.0.1/24\n".into());
-                d.pods.push("  - name: wiki\n    network: pods\n".into());
-                d.containers.push(
-                    "  - name: wikiweb\n    image: docker.io/traefik/whoami:v1\n    pod: wiki\n"
-                        .into(),
-                );
-            }),
-            ("a container on a port", |d| {
-                d.networks
-                    .push("  - name: pods\n    role: provider\n    address: 10.88.0.1/24\n".into());
-                d.containers.push(
-                    "  - name: echo\n    image: docker.io/traefik/whoami:v1\n    network: pods\n    \
-                     port: 80\n    proxied: false\n    reachable_from: [lan]\n"
-                        .into(),
-                );
-                d.needs.insert("lan");
-            }),
-        ],
-    },
-    Factor {
         name: "postgres",
         levels: &[
             ("none", nothing),
@@ -475,18 +385,6 @@ const FACTORS: &[Factor] = &[
                 d.top
                     .push("postgres:\n  databases:\n    - name: notes\n".into());
                 d.databases = true;
-            }),
-            ("used by an app", |d| {
-                d.top
-                    .push("postgres:\n  databases:\n    - name: notes\n".into());
-                d.databases = true;
-                d.users.push("  - name: reader\n    service: true\n".into());
-                d.apps.push(
-                    "  - name: notes-reader\n    description: Reads the notes\n    command: \
-                     [/usr/bin/sleep, infinity]\n    isolated: true\n    user: reader\n    \
-                     databases:\n      - name: notes\n        access: read\n"
-                        .into(),
-                );
             }),
         ],
     },
@@ -537,53 +435,6 @@ const FACTORS: &[Factor] = &[
         ],
     },
     Factor {
-        name: "domain and sites",
-        levels: &[
-            ("none", nothing),
-            ("a site", |d| {
-                d.top.push("domain: office.example.com\n".into());
-                d.apps.push(
-                    "  - name: intranet\n    description: The office's pages\n    command: \
-                     [/usr/bin/busybox, httpd, -f, -p, \"8090\", -h, /srv]\n    isolated: false\n    port: \
-                     8090\n    reachable_from: [lan]\n"
-                        .into(),
-                );
-                d.acknowledge.push(
-                    "  - warning: internal-certificate\n    because: the office's devices trust \
-                     it\n"
-                        .into(),
-                );
-                d.packages.insert("busybox");
-                d.needs.insert("lan");
-                // The internal CA's root, which the vault holds.
-                d.secrets = true;
-            }),
-            ("a public site", |d| {
-                d.top.push("domain: office.example.com\n".into());
-                d.apps.push(
-                    "  - name: intranet\n    description: The office's pages\n    command: \
-                     [/usr/bin/busybox, httpd, -f, -p, \"8090\", -h, /srv]\n    isolated: false\n    port: \
-                     8090\n    reachable_from: [lan]\n    certificate: public\n"
-                        .into(),
-                );
-                d.top.push("exposure:\n  apps: [intranet]\n".into());
-                // The address its certificate is asked for under (Q-247).
-                d.top
-                    .push("acme:\n  email: ops@office.example.com\n".into());
-                d.acknowledge.push(
-                    "  - warning: public-site\n    because: the office's shop is on the internet\n"
-                        .into(),
-                );
-                d.packages.insert("busybox");
-                // Reached from the internet, through the public network, and
-                // from its own.
-                d.needs.insert("lan");
-                d.needs.insert("wan");
-                d.secrets = true;
-            }),
-        ],
-    },
-    Factor {
         name: "firewall",
         levels: &[
             ("closed", nothing),
@@ -619,9 +470,7 @@ const FACTORS: &[Factor] = &[
                 );
                 d.needs.insert("wan");
                 d.secrets = true;
-                if !d.top.iter().any(|block| block.starts_with("domain:")) {
-                    d.top.push("domain: office.example.com\n".into());
-                }
+                d.top.push("domain: office.example.com\n".into());
             }),
         ],
     },
@@ -664,14 +513,6 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ),
     ("bonds", "the settings' and the router's acceptance test's"),
     (
-        "exposure",
-        "brought by the sites' factor, with a public site",
-    ),
-    (
-        "acme",
-        "brought by the sites' factor, with a public site, whose certificate is asked for under it",
-    ),
-    (
         "mounts",
         "filesystems somebody else made, which the runner's acceptance test mounts",
     ),
@@ -685,12 +526,13 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "checked and not run yet: varied once the snapshot and the run are built (V6)",
     ),
     ("outputs", "what a target writes by default"),
-    ("domain", "brought by the sites' factor"),
+    (
+        "domain",
+        "a name the networks' and dyndns' records are given under",
+    ),
     ("users", "brought by the users' and the kiosk's factors"),
     ("ssh", "brought by the users' factor"),
     ("networks", "four factors of their own"),
-    ("containers", "brought by the containers' factor"),
-    ("pods", "brought by the containers' factor"),
     ("firewall", "a factor of its own: closed, or a route out"),
     ("machine", "the settings file's, not the configuration's"),
     (
@@ -702,10 +544,6 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "a refusal a machine's file is read with, never written",
     ),
     ("trust", "derived as a project is assembled, never written"),
-    (
-        "reaches",
-        "derived as a project is assembled, never written",
-    ),
     (
         "asks",
         "taken from the project's tests as it is assembled, never written",
@@ -776,35 +614,6 @@ const APART: &[Apart] = &[
         pair: [("target", "network_boot"), ("vault", "hypervisor")],
         with: A_SECRET,
         says: "the vault opens by hypervisor, which a target of network_boot cannot",
-    },
-    // An app's state is kept on a subvolume of a pool.
-    Apart {
-        pair: [("storage", "none"), ("apps", "with state")],
-        with: &[],
-        says: "keeps its state on a subvolume nobody declares",
-    },
-    Apart {
-        pair: [("target", "network_boot"), ("apps", "with state")],
-        with: &[],
-        says: "keeps state on a machine that keeps nothing between boots",
-    },
-    // Caddy answers on 80 for the sites, where a container's port would be
-    // forwarded.
-    Apart {
-        pair: [
-            ("containers and pods", "a container on a port"),
-            ("domain and sites", "a site"),
-        ],
-        with: &[],
-        says: "where Caddy answers on it for the sites",
-    },
-    Apart {
-        pair: [
-            ("containers and pods", "a container on a port"),
-            ("domain and sites", "a public site"),
-        ],
-        with: &[],
-        says: "where Caddy answers on it for the sites",
     },
     // A resolver on the internet, from a machine with no way to it (Q-268).
     Apart {

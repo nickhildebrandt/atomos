@@ -29,7 +29,6 @@ pub mod machine;
 pub mod near;
 pub mod openings;
 pub mod project;
-pub mod public;
 pub mod schema;
 pub mod unbuilt;
 pub mod warnings;

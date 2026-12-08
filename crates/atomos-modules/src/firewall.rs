@@ -90,7 +90,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
-use atomos_config::openings::{Of, forwards};
+use atomos_config::openings::Of;
 use atomos_config::schema::firewall::{
     AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND,
 };
@@ -495,9 +495,8 @@ impl Module for Firewall {
         // together, and no one line asked for it.
         let openings = openings(config);
         let crossings = config.firewall.routes.len();
-        let forwarded = forwards(config).len();
-        let mut summary = match (openings.len(), crossings) {
-            (0, 0) if forwarded == 0 => "Configure firewall (nftables): deny everything".to_owned(),
+        let summary = match (openings.len(), crossings) {
+            (0, 0) => "Configure firewall (nftables): deny everything".to_owned(),
             (open, 0) => format!(
                 "Configure firewall (nftables): deny by default, {}",
                 counted(open, "opening")
@@ -508,9 +507,6 @@ impl Module for Firewall {
                 counted(across, "forwarding route")
             ),
         };
-        if forwarded > 0 {
-            let _ = write!(summary, ", {}", counted(forwarded, "forwarded port"));
-        }
 
         Ok(vec![
             apt::installing(Step::new(ID, summary, crate::limits::INSTALLS), [PACKAGE])
@@ -690,24 +686,6 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
             NTS_RATE,
             "key exchanges for the clock from one client",
         ),
-        Of::App(name) => (
-            format!("service.{name}.{from}"),
-            Who::Address,
-            SERVICE_RATE,
-            "connections from one client",
-        ),
-        Of::Site => (
-            format!("sites.{}.{from}", opening.port),
-            Who::Address,
-            SERVICE_RATE,
-            "connections from one client",
-        ),
-        Of::Acme => (
-            format!("acme.80.{from}"),
-            Who::Address,
-            SERVICE_RATE,
-            "connections from one client",
-        ),
         Of::Ssh => (
             format!("ssh.{from}"),
             Who::Address,
@@ -717,7 +695,7 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
         Of::Database => (
             format!("postgres.{from}"),
             Who::Address,
-            SERVICE_RATE,
+            DATABASE_RATE,
             "connections from one client",
         ),
         // The ceiling counts the flows a peer starts, never what they carry.
@@ -798,16 +776,16 @@ const SSH_RATE: &str = "30/minute";
 /// behind one address -- an office's NAT -- coming up together.
 const WIREGUARD_RATE: &str = "30/minute";
 
-/// How often one client may open a connection to a service the operator
-/// declared.
+/// How often one client may open a connection to the database (Q-264).
 ///
-/// This project does not know what the service is, so the number is the one
-/// that cannot plausibly be reached by using it: three hundred new connections
-/// a second from one address is not a client, it is a test. It counts
-/// connections rather than packets precisely because the traffic *inside* a
-/// connection is the operator's business and not something to cap by guess.
-/// A browser opens several at once, which the burst lets through.
-const SERVICE_RATE: &str = "300/second burst 50 packets";
+/// This project does not know what the client does with it, so the number is
+/// the one that cannot plausibly be reached by using it: three hundred new
+/// connections a second from one address is not a client, it is a test. It
+/// counts connections rather than packets precisely because the traffic
+/// *inside* a connection is the operator's business and not something to cap
+/// by guess. A pool of connections opens several at once, which the burst
+/// lets through.
+const DATABASE_RATE: &str = "300/second burst 50 packets";
 
 /// How many echoes one client may send this machine (Q-255).
 ///
@@ -1629,25 +1607,6 @@ fn forwarding(config: &Config) -> String {
         }
     }
 
-    // A port forwarded to a container, and nothing else to it: only what
-    // was translated on the way in passes, so the container's address is no
-    // way to it from a network that would otherwise route there.
-    for forward in forwards(config) {
-        let _ = writeln!(
-            out,
-            "\n\t\t# The {}'s port, forwarded from {}.",
-            forward.because, forward.from
-        );
-        for device in devices(config, &forward.from) {
-            let _ = writeln!(
-                out,
-                "\t\tiifname \"{}\" oifname \"{}\" ip daddr {} tcp dport {} ct status dnat \
-                 accept",
-                device.name, forward.to, forward.address, forward.port
-            );
-        }
-    }
-
     // A network's clients reach each other through this machine where the
     // network says they do (Q-199) -- WireGuard's peers among them, on the
     // network's own interface or beside its wire (Q-017). Isolated, nothing
@@ -1674,37 +1633,6 @@ fn forwarding(config: &Config) -> String {
             );
         }
     }
-    out
-}
-
-/// The chain that forwards a container's port to it: what arrives on a
-/// network it is reached from, for this machine, on its port. Only TCP, as an
-/// app's port is.
-fn forwarded(config: &Config) -> String {
-    let forwards = forwards(config);
-    if forwards.is_empty() {
-        return String::new();
-    }
-    let mut out = String::new();
-    let _ = writeln!(
-        out,
-        "\n\tchain forwarded {{\n\t\ttype nat hook prerouting priority dstnat; policy accept;"
-    );
-    for forward in &forwards {
-        let _ = writeln!(
-            out,
-            "\n\t\t# The {}'s port, reached from {}.",
-            forward.because, forward.from
-        );
-        for device in devices(config, &forward.from) {
-            let _ = writeln!(
-                out,
-                "\t\tiifname \"{}\" fib daddr type local tcp dport {} dnat ip to {}:{}",
-                device.name, forward.port, forward.address, forward.port
-            );
-        }
-    }
-    let _ = writeln!(out, "\t}}");
     out
 }
 
@@ -1740,17 +1668,14 @@ fn groups_of<'a>(config: &'a Config, route: &Route) -> Vec<&'a Group> {
         .collect()
 }
 
-/// The address translation a route to the outside needs, and a port
-/// forwarded to a container.
+/// The address translation a route to the outside needs.
 ///
 /// A machine that routes to a network somebody else runs has to translate, and
 /// the rule names the interface rather than an address: a public address
 /// changes, and a rule that named one would be stale the moment it did
-/// (master prompt section 12). A forwarded port is the machine's own address
-/// on the network it is reached from -- whatever that address is, by the
-/// kernel's own table -- translated to the container's, which is fixed.
+/// (master prompt section 12).
 fn translation(config: &Config) -> String {
-    let mut out = forwarded(config);
+    let mut out = String::new();
 
     let outward: Vec<&str> = config
         .networks

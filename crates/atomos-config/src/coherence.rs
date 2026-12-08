@@ -23,18 +23,12 @@ use std::collections::BTreeMap;
 use crate::error::{Anchor, ConfigError, Contradiction, Location};
 mod accounts;
 mod acknowledge;
-mod builds;
-mod containers;
 mod dyndns;
-mod exposure;
 mod firewall;
 mod kiosk;
 mod mounts;
 mod network;
-mod ports;
 mod postgres;
-mod sites;
-mod state;
 mod tests;
 mod vault;
 mod wireguard;
@@ -81,26 +75,11 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     files_land_somewhere_that_persists(path, config)?;
     accounts::validate(path, config)?;
 
-    services_are_named_once(path, config)?;
     a_service_user_is_not_a_person(path, config)?;
     a_service_user_has_no_way_in(path, config)?;
-    a_service_runs_as_a_service_user(path, config)?;
-    an_isolated_service_is_not_also_reachable(path, config)?;
-    a_reachable_service_says_on_which_port(path, config)?;
-    services_reach_declared_networks(path, config)?;
-    containers::validate(path, config)?;
     tests::validate(path, config)?;
     postgres::validate(path, config)?;
-    exposure::validate(path, config)?;
-    // After the networks a service names are known to be this machine's and
-    // not the public one, which sites are told apart by.
-    builds::validate(path, config)?;
-    sites::validate(path, config)?;
-    ports::validate(path, config)?;
     kiosk::validate(path, config)?;
-    // After what a service is, because a state that an isolated service
-    // could not have anyway is that service's contradiction first.
-    state::validate(path, config)?;
 
     artefacts_are_asked_for_once(path, config)?;
     a_network_booted_system_has_no_installer(path, config)?;
@@ -393,9 +372,8 @@ fn ssh_reaches_declared_networks(path: &str, config: &Config) -> Result<(), Conf
 /// service by service — that is what keeps "reachable from the internet" from
 /// being assembled by hand out of parts that each look harmless.
 ///
-/// That setting is `exposure` (Q-018, Q-132), which names apps, containers and
-/// pods and not SSH: naming the public network here is refused rather than
-/// quietly honoured. Silently opening a port outward because a list contains a
+/// Nothing but `WireGuard` is reached from the internet (Q-018, Q-132): naming
+/// the public network here is refused rather than quietly honoured. Silently opening a port outward because a list contains a
 /// name is exactly the side effect the file is meant to make impossible.
 fn ssh_is_not_reachable_from_outside(path: &str, config: &Config) -> Result<(), ConfigError> {
     let Some(ssh) = &config.ssh else {
@@ -481,38 +459,6 @@ fn the_hostname_does_not_argue_with_the_domain(
 
 // --- services ----------------------------------------------------------
 
-/// Two services under one name are two units with one file name.
-fn services_are_named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let mut seen: Vec<&crate::schema::App> = Vec::with_capacity(config.apps.len());
-    for service in &config.apps {
-        if let Some(first) = seen
-            .iter()
-            .find(|candidate| candidate.name.value == service.name.value)
-        {
-            return Err(Contradiction {
-                path: path.to_owned(),
-                problem: format!("two services are called {:?}", service.name.value),
-                primary: Anchor {
-                    location: location(&service.name),
-                    field: "apps.name".to_owned(),
-                    note: "the second".to_owned(),
-                },
-                related: vec![Anchor {
-                    location: location(&first.name),
-                    field: "apps.name".to_owned(),
-                    note: "the first".to_owned(),
-                }],
-                remedy: "a name becomes a unit file, so the second would overwrite the first \
-                         and the machine would run one of them"
-                    .to_owned(),
-            }
-            .at());
-        }
-        seen.push(service);
-    }
-    Ok(())
-}
-
 /// A service user is not a person, and neither half of that is a default.
 ///
 /// The marker decides six things at once (§12b), and two of the fields a person
@@ -589,237 +535,6 @@ fn a_service_user_has_no_way_in(path: &str, config: &Config) -> Result<(), Confi
     Ok(())
 }
 
-/// A service names the account it runs as, and that account is a service user.
-///
-/// §12b: a service never runs as a person's account. And a name nothing
-/// declares is a service that would not start at all, which is worth saying now
-/// rather than at the first boot.
-fn a_service_runs_as_a_service_user(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for service in &config.apps {
-        let Some(named) = &service.user else {
-            continue;
-        };
-        let Some(account) = config
-            .users
-            .iter()
-            .find(|user| user.name.value == named.value)
-        else {
-            let declared: Vec<&str> = config
-                .users
-                .iter()
-                .filter(|user| user.is_a_service())
-                .map(|user| user.name.value.as_str())
-                .collect();
-            return Err(Contradiction {
-                path: path.to_owned(),
-                problem: format!(
-                    "the service {:?} runs as {:?}, which no account declares",
-                    service.name.value, named.value
-                ),
-                primary: Anchor {
-                    location: location(named),
-                    field: "apps.user".to_owned(),
-                    note: "this is a reference, never a declaration (§11c)".to_owned(),
-                },
-                related: Vec::new(),
-                remedy: if declared.is_empty() {
-                    "declare it under `users` with `service: true`, which is where accounts \
-                     come into being"
-                        .to_owned()
-                } else {
-                    format!(
-                        "the service users declared are: {}. Or declare this one under \
-                         `users` with `service: true`",
-                        declared.join(", ")
-                    )
-                },
-            }
-            .at());
-        };
-
-        if !account.is_a_service() {
-            return Err(Contradiction {
-                path: path.to_owned(),
-                problem: format!(
-                    "the service {:?} runs as {:?}, which is a person's account",
-                    service.name.value, named.value
-                ),
-                primary: Anchor {
-                    location: location(named),
-                    field: "apps.user".to_owned(),
-                    note: "a service never runs as a person's account (§12b)".to_owned(),
-                },
-                related: vec![Anchor {
-                    location: location(&account.name),
-                    field: "users.name".to_owned(),
-                    note: "this account is somebody's".to_owned(),
-                }],
-                remedy: "mark it `service: true` if it exists for the service, or declare a \
-                         service user of its own -- an account that is both is an account \
-                         whose files somebody can read by logging in"
-                    .to_owned(),
-            }
-            .at());
-        }
-    }
-    Ok(())
-}
-
-/// `isolated` is one switch over several things, so it contradicts each of
-/// them rather than quietly winning.
-fn an_isolated_service_is_not_also_reachable(
-    path: &str,
-    config: &Config,
-) -> Result<(), ConfigError> {
-    for service in &config.apps {
-        if !service.isolated.value {
-            continue;
-        }
-        let conflict = if let Some(port) = &service.port {
-            Some((location(port), "apps.port", "a port to listen on"))
-        } else if let Some(network) = service.reachable_from.first() {
-            Some((
-                location(network),
-                "apps.reachable_from",
-                "a network that may reach it",
-            ))
-        } else if let Some(subvolume) = &service.subvolume {
-            Some((
-                location(subvolume),
-                "apps.subvolume",
-                "somewhere to keep its state",
-            ))
-        } else {
-            service
-                .keeps_state()
-                .map(|state| (location(state), "apps.state", "somewhere to write"))
-        };
-
-        let Some((at, field, what)) = conflict else {
-            continue;
-        };
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "{:?} is isolated and also asks for {what}",
-                service.name.value
-            ),
-            primary: Anchor {
-                location: at,
-                field: field.to_owned(),
-                note: what.to_owned(),
-            },
-            related: vec![Anchor {
-                location: location(&service.isolated),
-                field: "apps.isolated".to_owned(),
-                note: "which says it has none of those".to_owned(),
-            }],
-            remedy: "isolated means cut off from the network and keeping nothing between \
-                     boots. A service that needs one of those is not isolated, and saying \
-                     both leaves the machine to pick"
-                .to_owned(),
-        }
-        .at());
-    }
-    Ok(())
-}
-
-/// Something reachable has to say where.
-fn a_reachable_service_says_on_which_port(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for service in config.served() {
-        let Some(network) = service.reachable_from.first() else {
-            continue;
-        };
-        if service.port.is_some() {
-            continue;
-        }
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "{:?} may be reached and does not say on which port",
-                service.name.value
-            ),
-            primary: Anchor {
-                location: location(network),
-                field: service.field("reachable_from"),
-                note: format!("names {:?}, and no `port` is written", network.value),
-            },
-            // The other half is the absent `port`, which has no line.
-            related: Vec::new(),
-            remedy: "the firewall opens a port, not a service. Without one there is nothing \
-                     to open and nothing to check afterwards"
-                .to_owned(),
-        }
-        .at());
-    }
-    Ok(())
-}
-
-/// A service answers on networks the file describes, and never outward.
-fn services_reach_declared_networks(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for service in config.served() {
-        for wanted in service.reachable_from {
-            let found = config
-                .networks
-                .iter()
-                .find(|network| network.name.value == wanted.value);
-
-            let Some(network) = found else {
-                let known: Vec<&str> = config
-                    .networks
-                    .iter()
-                    .map(|n| n.name.value.as_str())
-                    .collect();
-                return Err(Contradiction {
-                    path: path.to_owned(),
-                    problem: format!(
-                        "{:?} answers on a network called {:?}, which is not declared",
-                        service.name.value, wanted.value
-                    ),
-                    primary: Anchor {
-                        location: location(wanted),
-                        field: service.field("reachable_from"),
-                        note: format!("names {:?}", wanted.value),
-                    },
-                    related: Vec::new(),
-                    remedy: if known.is_empty() {
-                        "no networks are declared at all; add one under `networks`".to_owned()
-                    } else {
-                        format!("the declared networks are: {}", known.join(", "))
-                    },
-                }
-                .at());
-            };
-
-            if let Some(public) = network.marked_public() {
-                return Err(Contradiction {
-                    path: path.to_owned(),
-                    problem: format!(
-                        "{:?} answers on {:?}, which is the network the public address comes from",
-                        service.name.value, wanted.value
-                    ),
-                    primary: Anchor {
-                        location: location(wanted),
-                        field: service.field("reachable_from"),
-                        note: "makes it reachable from outside".to_owned(),
-                    },
-                    related: vec![Anchor {
-                        location: location(public),
-                        field: "networks.public".to_owned(),
-                        note: "this network faces outward".to_owned(),
-                    }],
-                    remedy: "name the inward networks the service answers on. Reaching it \
-                             from outside is a decision about the whole machine, not one a \
-                             service list makes on the side"
-                        .to_owned(),
-                }
-                .at());
-            }
-        }
-    }
-    Ok(())
-}
-
 /// Refuse access granted to an account nobody creates.
 fn granted_accounts_exist(path: &str, config: &Config) -> Result<(), ConfigError> {
     let Some(ssh) = &config.ssh else {
@@ -864,14 +579,13 @@ fn granted_accounts_exist(path: &str, config: &Config) -> Result<(), ConfigError
 
 // --- storage -----------------------------------------------------------
 
-/// Every subvolume that is mounted, with where -- its own `mount`, or the
-/// state directory of the service that names it -- flattened, because most of
+/// Every subvolume that is mounted, with where, flattened, because most of
 /// the storage contradictions are between pools rather than inside one.
 fn mounted(config: &Config) -> Vec<Mounted<'_>> {
     config
         .storage
         .as_ref()
-        .map_or_default(|storage| storage.mounted(&config.apps))
+        .map_or_default(crate::schema::storage::Storage::mounted)
 }
 
 /// Two pools under one name: the label is how the installer and the settings
@@ -1005,12 +719,12 @@ fn mount_points_are_not_shared(path: &str, config: &Config) -> Result<(), Config
                 problem: format!("two subvolumes are both mounted at {mount}"),
                 primary: Anchor {
                     location: one.said,
-                    field: one.field.to_owned(),
+                    field: crate::schema::storage::MOUNT.to_owned(),
                     note: format!("from pool {:?}", one.pool.name.value),
                 },
                 related: vec![Anchor {
                     location: other.said,
-                    field: other.field.to_owned(),
+                    field: crate::schema::storage::MOUNT.to_owned(),
                     note: format!("from pool {:?}", other.pool.name.value),
                 }],
                 remedy: "whichever mounts second hides the first, and the file does not say \
@@ -1046,12 +760,12 @@ fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), Co
                 problem: format!("{inner} is inside {outer}, and they are on different pools"),
                 primary: Anchor {
                     location: one.said,
-                    field: one.field.to_owned(),
+                    field: crate::schema::storage::MOUNT.to_owned(),
                     note: format!("{inner}, from pool {:?}", one.pool.name.value),
                 },
                 related: vec![Anchor {
                     location: other.said,
-                    field: other.field.to_owned(),
+                    field: crate::schema::storage::MOUNT.to_owned(),
                     note: format!("{outer}, from pool {:?}", other.pool.name.value),
                 }],
                 remedy: "if the outer pool is missing, the inner mount point is an empty \
@@ -1079,7 +793,7 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
             problem: format!("pool {:?} mounts data over {mount}", one.pool.name.value),
             primary: Anchor {
                 location: one.said,
-                field: one.field.to_owned(),
+                field: crate::schema::storage::MOUNT.to_owned(),
                 note: if itself {
                     format!("{mount} belongs to the image")
                 } else {
@@ -1235,7 +949,7 @@ fn files_are_not_hidden_by_a_mount(path: &str, config: &Config) -> Result<(), Co
                 },
                 related: vec![Anchor {
                     location: one.said,
-                    field: one.field.to_owned(),
+                    field: crate::schema::storage::MOUNT.to_owned(),
                     note: format!("{mount} is mounted from pool {:?}", one.pool.name.value),
                 }],
                 remedy: "the copy would succeed and the running system would never see it. \
@@ -1569,15 +1283,14 @@ fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Resul
             .at());
         }
         // The first pool holds atomos's own beside them: the journal's
-        // (Q-136), the runtime vault's where the vault opens at boot
-        // (Q-128), and Caddy's where a site is of Let's Encrypt's (Q-202).
+        // (Q-136), and the runtime vault's where the vault opens at boot
+        // (Q-128).
         let first = |kept: Option<&crate::schema::Pool>| {
             kept.is_some_and(|first| std::ptr::eq(first, pool))
         };
         let ours: Vec<&str> = [
             first(config.journal_pool()).then_some("the journal's"),
             first(config.runtime_vault_pool()).then_some("the runtime vault's"),
-            first(config.sites_pool()).then_some("Caddy's"),
         ]
         .into_iter()
         .flatten()

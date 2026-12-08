@@ -523,7 +523,7 @@ warning `instance-root-not-made`, and an image that trusts nothing of the
 instance's. Booted: the office gateway, built with a root, holds both its
 claims, and breaks and mends them. And every machine on a network such a
 site is reachable from, another's, claims to reach it by its name
-(`sites:reaches/<site>`, [trust](../modules/trust.md#reaching-the-others-sites)).
+(`sites:reaches/<site>`, [trust](../modules/trust.md); withdrawn with the sites in F12).
 
 ### What is a whole configuration, internally
 

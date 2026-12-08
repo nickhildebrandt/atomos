@@ -36,16 +36,6 @@ key of its own. The certificate is the chain a client is handed, the server's
 first and the intermediate after it. chrony serves NTS with one (Q-263,
 [`time`](../modules/time.md)).
 
-And where a table says `clients` — a unit, the credential a certificate is,
-the credential its key is or `-` for none, and an app — the keyring issues
-that app's client intermediate at every start (Q-180, Q-181): signed by the
-root, for clients alone, a year at most and never past the root, and with a
-key that is the same at every start — derived from the root's, by HKDF-SHA-384
-for the app's name (Q-279) — so that a certificate the app issued a device at
-one start verifies at the next. Caddy is given its certificate, which what a
-site's clients show is checked against; the app that issues is given its key
-as well ([`caddy`](../modules/caddy.md)).
-
 And where a table says `postgres` — a unit and the credential a certificate
 is — the keyring issues the authority of the machine's PostgreSQL's clients
 at every start (Q-264): its own root, signed by itself, for clients alone, a
@@ -65,16 +55,13 @@ Where it issues, the keyring watches what it issued for as long as it runs
   changed, and the new root given to every device that trusts the old one.
   From sixty days before it ends, the keyring says so every day as critical,
   which its unit puts on the console as well as in the journal — the date it
-  ends, how many days are left, and what to do. The claim `sites:root_lasts`
-  fails from the same day ([`caddy`](../modules/caddy.md#tests)); a test holds
-  the two sixties to one another.
+  ends, how many days are left, and what to do.
 - **The intermediate** lasts a year from the start it was issued at. On a
   machine up for longer, thirty days before it ends the keyring issues
   another, gives it from then on, and asks systemd over the system bus
   (`TryRestartUnit`) to restart the units given it, which take it as they
-  start: Caddy, for a fraction of a second, and chrony, whose certificate
-  is issued from it anew. A client intermediate is issued again with it,
-  with the same key, and the units given it are restarted the same way. A unit systemd did not restart is
+  start: chrony and PostgreSQL, whose certificates are issued from it anew.
+  A unit systemd did not restart is
   said as critical, with the date the intermediate it still serves ends, and
   asked for again the next day. Not where the root ends first, as another
   would end with it: the root's line is the one to heed then. Nothing is
@@ -82,9 +69,8 @@ Where it issues, the keyring watches what it issued for as long as it runs
 
 That the keyring, root without a capability, may restart a unit over the bus
 was asked of a booted image under its confinement: systemd grants a caller of
-its own user, as the bus reports no capabilities, and Caddy was restarted in
-about fifty milliseconds. A watch over Let's Encrypt's certificates, which
-Caddy renews itself, is a question of its own (Q-248).
+its own user, as the bus reports no capabilities: the unit asked then, a web
+server since removed, was restarted in about fifty milliseconds.
 
 **Short, in the long run** ([Q-266](../planning/the-long-run.md)): where its
 environment says `ATOMOS_PERIODS=short`, the intermediate it issues ends an

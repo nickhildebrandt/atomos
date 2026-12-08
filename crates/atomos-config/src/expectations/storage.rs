@@ -33,7 +33,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(storage) = &config.storage else {
         return Vec::new();
     };
-    let mounted = storage.mounted(&config.apps);
+    let mounted = storage.mounted();
     let mut out = Vec::new();
     for pool in &storage.pools {
         let first = mounted.iter().find(|one| std::ptr::eq(one.pool, pool));
@@ -251,13 +251,8 @@ fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
             breaker: covered(mount),
             id: format!("storage:mounted{mount}"),
             level: Level::Three,
-            // Where the configuration says where it goes: its own mount, or
-            // the service that keeps its state on it.
-            origin: if one.field == "apps.subvolume" {
-                Origin::declared("apps.subvolume", one.said.line)
-            } else {
-                Origin::declared("storage.pools.subvolumes.mount", one.said.line)
-            },
+            // Where the configuration says where it goes: its own mount.
+            origin: Origin::declared("storage.pools.subvolumes.mount", one.said.line),
             // What is mounted there last, which is what everything that
             // looks there sees: another filesystem laid over the pool hides it.
             check: answers(&visible(mount, "FSTYPE"), "btrfs"),

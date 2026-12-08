@@ -3,14 +3,13 @@
 //! `atomos init`: a project (Q-223, round 15) -- its file, named after the
 //! directory, with one site and one machine, and that machine's file, every
 //! block commented out; the project's vault beside it under a passphrase
-//! strong enough to be committed, the keys directory, and the lines
-//! `.gitignore` needs so that neither the keys nor the project's cache are.
+//! strong enough to be committed, the keys directory, and the line
+//! `.gitignore` needs so that the keys are not.
 //! A single machine is a project of one: a second joins without anything of
 //! the first rewritten.
 //!
 //! The vault is committed, not ignored: it is sealed, and whoever builds the
-//! project needs it. The keys directory holds private halves in the clear,
-//! and the project's cache what a build can make again.
+//! project needs it. The keys directory holds private halves in the clear.
 
 use std::path::{Path, PathBuf};
 
@@ -56,10 +55,7 @@ pub(crate) fn init(directory: &Path, asking: &crate::vault::Asking, output: &Out
     }
     let keys = crate::material::beside(&project);
     keys_directory(&keys)?;
-    let ignored = ignored(
-        directory,
-        &[format!("/{}/", file_name(&keys)), "/.atomos/".to_owned()],
-    )?;
+    let ignored = ignored(directory, &[format!("/{}/", file_name(&keys))])?;
 
     let mut summary = Summary::new("Project made");
     summary.row(["Project", &project.display().to_string()]);
@@ -72,7 +68,7 @@ pub(crate) fn init(directory: &Path, asking: &crate::vault::Asking, output: &Out
     summary.row([
         ".gitignore",
         &if ignored.is_empty() {
-            "said both already".to_owned()
+            "said it already".to_owned()
         } else {
             ignored.join(", ")
         },
@@ -152,7 +148,7 @@ fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>> {
     if !said.is_empty() && !said.ends_with('\n') {
         said.push('\n');
     }
-    said.push_str("# The private halves of the keys atomos makes, and what a build makes again.\n");
+    said.push_str("# The private halves of the keys atomos makes.\n");
     for line in &added {
         said.push_str(line);
         said.push('\n');
@@ -236,14 +232,6 @@ fn machine_file(name: &str) -> String {
          # packages:\n\
          #   - htop\n\
          \n\
-         # apps:\n\
-         #   - name: wiki\n\
-         #     description: The office's wiki\n\
-         #     command: [/usr/bin/wiki]\n\
-         #     isolated: false\n\
-         #     port: 8080\n\
-         #     reachable_from: [office]\n\
-         \n\
          # How the machine opens the project's secrets it is given, at boot:\n\
          # vault:\n\
          #   unlock: passphrase\n"
@@ -313,6 +301,6 @@ mod tests {
         )
         .expect("it assembles");
         assert_eq!(config.name.value, "office");
-        assert!(config.apps.is_empty() && config.networks.is_empty());
+        assert!(config.users.is_empty() && config.networks.is_empty());
     }
 }

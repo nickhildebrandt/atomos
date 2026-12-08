@@ -25,7 +25,6 @@ from 1.0 on atomos keeps every field it once wrote meaning what it meant
 | `outputs` | Every file written, one per format the configuration names — `uki`, `qcow2`, `vmdk`, `vhd`, `raw` — with its size and the SHA-256 `sha256sum` gives it, the holes of a sparse disk included. What says that this record is about those files ([the disks](../output/disks.md)) |
 | `base` | `debian:trixie-slim`, the digest its manifest was served under, and the release the image says it is |
 | `archive` | What the archive packages came from was asked, whether this build got an answer, the state it was in, and — when the answer was an earlier one — when that was ([Q-079](../QUESTIONS.md)). `null` for a build that installs nothing |
-| `containers` | Each container image the image carries: its `reference` as the configuration names it, the `digest` of what that named when the build asked, and the digest of the image's own `manifest` for this machine ([Q-260](../QUESTIONS.md#settled)). Left out for a build that carries none |
 | `variables` | Every variable the configuration was rendered with: its name, where its value came from — a literal, a path, or the command with its arguments — and the value. An input like a package version, and the one way to tell later what a command answered on the day ([§15.7](../../CONTRIBUTING.md)) |
 | `steps` | Every step of the plan in order: the module, what it did, its whole key, and whether its result came from the cache |
 | `initramfs` | Every package the initramfs carries something of, which no root filesystem installs: `busybox-static`, the rescue shell's (Q-094), with the same fields as a package. Empty when the build could not have it, which it says |
@@ -52,8 +51,7 @@ as a file by its own, which depends on the image; every package of the record
 with its version, a package URL
 (`pkg:deb/debian/<name>@<version>?arch=amd64&distro=<release>`), the SHA-256 of
 its `.deb` and where that is, supplied by Debian, the initramfs's marked as
-such; and each container image by the digest of its manifest, with OCI's
-package URL. Licences are not asserted, because nothing here reads them. Made
+such. Licences are not asserted, because nothing here reads them. Made
 from the record, so the two cannot say different things, and held to
 CycloneDX's own JSON schema, vendored with its checksums, by a unit test --
 which also refuses a broken one. The serial number is a UUID made from the

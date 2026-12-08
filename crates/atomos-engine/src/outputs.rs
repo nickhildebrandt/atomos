@@ -402,14 +402,6 @@ fn pool_partition(
                     .filter(|first| std::ptr::eq(*first, pool))
                     .map(|_| atomos_config::schema::journal::SUBVOLUME),
             )
-            // And Caddy's, where a site of Let's Encrypt's is kept
-            // (Q-202).
-            .chain(
-                config
-                    .sites_pool()
-                    .filter(|first| std::ptr::eq(*first, pool))
-                    .map(|_| atomos_config::schema::sites::SUBVOLUME),
-            )
             // And PostgreSQL's, where it runs (Q-141).
             .chain(
                 config
@@ -563,41 +555,6 @@ storage:
         assert!(holds(&opening, 0));
         assert!(!holds(&opening, 1));
         assert!(!holds(TWO_POOLS, 0));
-    }
-
-    #[test]
-    fn the_first_pool_holds_caddy_s_where_a_site_is_of_let_s_encrypt_s() {
-        // Q-202: made where the pool is made, on the first pool alone, and
-        // only where a site asks Let's Encrypt for a certificate.
-        let holds = |source: &str, which: usize| {
-            layout(&config(source), b"a uki")
-                .expect("laid out")
-                .data
-                .remove(which)
-                .filesystem
-                .expect("made")
-                .pieces
-                .iter()
-                .any(|(_, bytes)| {
-                    let name = atomos_config::schema::sites::SUBVOLUME.as_bytes();
-                    bytes.windows(name.len()).any(|window| window == name)
-                })
-        };
-        let site = |certificate: &str| {
-            format!(
-                "{TWO_POOLS}domain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-                 consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
-                 description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    \
-                 port: 8080\n{certificate}vault:\n  unlock: hypervisor\n"
-            )
-        };
-        let public = site("    certificate: public\nacme:\n  email: ops@office.example.com\n");
-        assert!(holds(&public, 0));
-        assert!(!holds(&public, 1));
-        assert!(
-            !holds(&site(""), 0),
-            "the internal CA's are made at every boot"
-        );
     }
 
     #[test]

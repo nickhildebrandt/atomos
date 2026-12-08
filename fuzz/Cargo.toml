@@ -25,10 +25,6 @@ atomos-template = { path = "../crates/atomos-template" }
 atomos-vault = { path = "../crates/atomos-vault" }
 
 [[bin]]
-name = "read_zip"
-path = "targets/read_zip.rs"
-
-[[bin]]
 name = "parse_config"
 path = "targets/parse_config.rs"
 

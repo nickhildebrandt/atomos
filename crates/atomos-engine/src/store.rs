@@ -43,24 +43,6 @@ use crate::layer;
 /// How much a cache may keep where nothing says otherwise (Q-213).
 pub use atomos_cache::CEILING;
 
-/// What is at `place` where it is not a folder of user `me`'s, nor nothing
-/// yet -- in words, for the refusal.
-fn not_its_own(place: &std::path::Path, me: u32) -> Option<String> {
-    use std::os::unix::fs::MetadataExt as _;
-    match std::fs::symlink_metadata(place) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => Some(error.to_string()),
-        Ok(found) if found.file_type().is_symlink() => Some("a link".to_owned()),
-        Ok(found) if !found.is_dir() => Some("no folder".to_owned()),
-        Ok(found) if found.uid() != me => Some(format!("a folder of user {}'s", found.uid())),
-        Ok(_) => None,
-    }
-}
-
-/// How much a project's own cache may keep: twenty gibibytes (Q-213, the
-/// owner's twenty gigabytes, in the unit atomos writes every size in).
-pub const PROJECT_CEILING: u64 = 20 << 30;
-
 /// Where a build looks first and leaves its results.
 ///
 /// Two stores, in two directories, because they hold two kinds of thing and
@@ -76,10 +58,6 @@ pub struct Cache {
     steps: Option<Store>,
     /// What the registry served, by the digest it was served under.
     blobs: Option<Store>,
-    /// What the project's own steps produced -- its apps' builds -- beside
-    /// the project, under a ceiling of their own (Q-213): see
-    /// [`Cache::with_project`].
-    project: Option<Store>,
     /// The manifest digest of the base image this build stands on, once it is
     /// known — see [`Cache::on`].
     base: Option<String>,
@@ -136,7 +114,6 @@ impl Cache {
         Self {
             steps: None,
             blobs: None,
-            project: None,
             base: None,
             beyond: Beyond::Nothing,
             serves: false,
@@ -173,7 +150,6 @@ impl Cache {
         Ok(Self {
             steps: Some(Store::within(root.join("steps"), &ceiling)?),
             blobs: Some(Store::within(root.join("blobs"), &ceiling)?),
-            project: None,
             base: None,
             beyond: Beyond::Nothing,
             serves: true,
@@ -206,60 +182,6 @@ impl Cache {
             serves: false,
             ..Self::within(root, ceiling)?
         })
-    }
-
-    /// The same cache, keeping what the project's own steps produce -- the
-    /// steps that say they are kept with it ([`atomos_modulekit::Step`]'s
-    /// `kept_with_project`), its apps' builds -- in `.atomos/cache` under
-    /// `project`, the project's folder, at most [`PROJECT_CEILING`]: a
-    /// project's builds weigh on its own disk, and go with it (Q-213).
-    ///
-    /// **Only in a folder of the project's own**: the project is somebody's
-    /// repository, and `.atomos` or `.atomos/cache` committed as a link would
-    /// have the cache keep -- and, full, throw away -- wherever it points. A
-    /// link, a file, or another user's folder there is refused.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::at`], for the project's folder; and
-    /// [`atomos_cache::Error::Unusable`] for one that is not the project's
-    /// own folder, saying what it is.
-    pub fn with_project(
-        self,
-        project: impl Into<std::path::PathBuf>,
-    ) -> Result<Self, atomos_cache::Error> {
-        let dot = project.into().join(".atomos");
-        let at = dot.join("cache");
-        for place in [&dot, &at] {
-            if let Some(wrong) = not_its_own(place, rustix::process::getuid().as_raw()) {
-                return Err(atomos_cache::Error::Unusable {
-                    path: place.display().to_string(),
-                    source: std::io::Error::other(format!(
-                        "it is {wrong}, and a project's cache is a folder of its own: take it \
-                         away, and the next build makes one"
-                    )),
-                });
-            }
-        }
-        let ceiling = atomos_cache::Ceiling::new(PROJECT_CEILING);
-        Ok(Self {
-            project: Some(Store::within(at, &ceiling)?),
-            ..self
-        })
-    }
-
-    /// The cache `step`'s result is restored from and kept in: the project's,
-    /// for a step kept with its project where this has one, and the build
-    /// machine's otherwise.
-    #[must_use]
-    pub fn of(&self, step: &atomos_modulekit::Step) -> Self {
-        match (&self.project, step.kept_with_project, &self.steps) {
-            (Some(project), true, Some(_)) => Self {
-                steps: Some(project.clone()),
-                ..self.clone()
-            },
-            _ => self.clone(),
-        }
     }
 
     /// The same cache, for steps built on one base image (Q-078).
@@ -599,56 +521,6 @@ impl Cache {
         kept_in(store, &under, &sealed(&under, program))
     }
 
-    /// The files of a runtime whose archive had this hash, by path below its
-    /// root, if a build kept them (Q-168): verified against its project's
-    /// keys when it was fetched, and held to the hash they are kept under now.
-    #[must_use]
-    pub fn runtime(
-        &self,
-        runtime: &str,
-        sha256: &str,
-    ) -> Option<Vec<(String, atomos_modulekit::rootfs::Entry)>> {
-        if !self.serves {
-            return None;
-        }
-        let under = runtime_key(runtime, sha256);
-        let bytes = self.steps.as_ref()?.get(&under).ok()??;
-        let layer = opened(&under, &bytes)?;
-        let mut restored = Rootfs::new();
-        layer::apply(&mut restored, layer).ok()?;
-        Some(restored.into_entries().into_iter().collect())
-    }
-
-    /// Keep a runtime's files taken out of its release, so that the next
-    /// build need not fetch and unpack the release again.
-    ///
-    /// # Errors
-    ///
-    /// The message the cache gave, or a path a tree cannot hold. Never
-    /// fatal, like every other write to it.
-    pub fn keep_runtime(
-        &self,
-        runtime: &str,
-        sha256: &str,
-        files: &[(String, atomos_modulekit::rootfs::Entry)],
-    ) -> Result<(), String> {
-        let Some(store) = &self.steps else {
-            return Ok(());
-        };
-        let mut tree = Rootfs::new();
-        for (path, entry) in files {
-            tree.put(&format!("/{path}"), entry.clone())
-                .map_err(|error| error.to_string())?;
-        }
-        let under = runtime_key(runtime, sha256);
-        let everything: BTreeSet<String> = tree.entries().keys().cloned().collect();
-        kept_in(
-            store,
-            &under,
-            &sealed_layer(&under, &tree, &everything, &BTreeSet::new()),
-        )
-    }
-
     /// What the registry served under a digest, if it is still here.
     ///
     /// A blob is addressed by the digest of its contents, so an entry cannot
@@ -915,15 +787,6 @@ fn index_key(sha256: &str) -> String {
 
 /// Where a rescue shell is kept: its own domain, the code that takes it out
 /// of its package, and the package's hash.
-fn runtime_key(runtime: &str, sha256: &str) -> String {
-    named(&[
-        b"atomos runtime",
-        &crate::epoch::RUNTIMES.to_le_bytes(),
-        runtime.as_bytes(),
-        sha256.as_bytes(),
-    ])
-}
-
 fn rescue_key(sha256: &str) -> String {
     named(&[
         b"atomos rescue shell",
@@ -1034,88 +897,6 @@ mod tests {
     }
 
     #[test]
-    fn a_runtime_whose_files_are_no_tree_is_not_kept() {
-        // A file below a file: refused by the tree, named, and nothing kept.
-        let root = std::env::temp_dir().join(format!("atomos-untree-{}", std::process::id()));
-        let cache = Cache::at(&root).expect("a cache");
-        let digest = "f".repeat(64);
-        let files = vec![
-            (
-                "bin".to_owned(),
-                atomos_modulekit::rootfs::Entry::file("a file", 0o755),
-            ),
-            (
-                "bin/bun".to_owned(),
-                atomos_modulekit::rootfs::Entry::file("bun", 0o755),
-            ),
-        ];
-        let said = cache
-            .keep_runtime("bun", &digest, &files)
-            .expect_err("refused");
-        let served = cache.runtime("bun", &digest);
-        let _ = std::fs::remove_dir_all(&root);
-        assert!(said.contains("\"/bin/bun\""), "{said}");
-        assert_eq!(served, None);
-    }
-
-    #[test]
-    fn a_runtime_is_kept_by_its_hash_and_served_only_by_a_cache_that_serves() {
-        let root = std::env::temp_dir().join(format!("atomos-runtime-{}", std::process::id()));
-        let digest = "c".repeat(64);
-        let cache = Cache::at(&root).expect("a cache");
-        assert_eq!(cache.runtime("bun", &digest), None);
-        let files = vec![
-            (
-                "bin".to_owned(),
-                atomos_modulekit::rootfs::Entry::directory(0o755),
-            ),
-            (
-                "bin/bun".to_owned(),
-                atomos_modulekit::rootfs::Entry::file("bun", 0o755),
-            ),
-        ];
-        cache.keep_runtime("bun", &digest, &files).expect("kept");
-        assert_eq!(cache.runtime("bun", &digest), Some(files.clone()));
-        assert_eq!(
-            cache.runtime("node", &digest),
-            None,
-            "by its runtime as well"
-        );
-        // Told to be fresh, it keeps and serves nothing it finds; with no
-        // cache at all, nothing is kept and nothing is wrong.
-        let fresh = Cache::fresh(&root).expect("a cache");
-        assert_eq!(fresh.runtime("bun", &digest), None);
-        assert_eq!(Cache::none().keep_runtime("bun", &digest, &files), Ok(()));
-        assert_eq!(Cache::none().runtime("bun", &digest), None);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn a_project_s_cache_is_a_folder_of_the_user_s_own_or_nothing_yet() {
-        use std::os::unix::fs::MetadataExt as _;
-        let root = std::env::temp_dir().join(format!("atomos-own-{}", std::process::id()));
-        std::fs::create_dir_all(&root).expect("a folder");
-        let me = std::fs::metadata(&root).expect("there").uid();
-        assert_eq!(super::not_its_own(&root, me), None, "its own");
-        assert_eq!(
-            super::not_its_own(&root.join("none"), me),
-            None,
-            "nothing yet"
-        );
-        assert_eq!(
-            super::not_its_own(&root, me + 1),
-            Some(format!("a folder of user {me}'s"))
-        );
-        // Below a file: what the system says.
-        std::fs::write(root.join("file"), "x").expect("a file");
-        assert!(
-            super::not_its_own(&root.join("file/below"), me)
-                .is_some_and(|said| said.contains("Not a directory")),
-        );
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
     fn the_cache_keeps_its_packages_under_the_one_ceiling_it_keeps_the_rest_under() {
         // Q-213: Debian's packages beside the steps are the cache's too --
         // the oldest of them goes when a result is kept in a full cache, and
@@ -1127,17 +908,13 @@ mod tests {
         std::fs::write(archives.join("lock"), vec![0u8; 4_000]).expect("apt's lock");
         std::thread::sleep(std::time::Duration::from_millis(20));
         let cache = Cache::within(&root, 4_000).expect("a small cache");
-        let files = [(
-            "bin/bun".to_owned(),
-            atomos_modulekit::rootfs::Entry::file(vec![1u8; 500], 0o755),
-        )];
         cache
-            .keep_runtime("bun", &"d".repeat(64), &files)
+            .keep_rescue_shell(&"d".repeat(64), &[1u8; 500])
             .expect("kept");
         assert!(!archives.join("old_1_amd64.deb").exists(), "the oldest");
         assert!(archives.join("lock").exists(), "no package");
         assert!(
-            cache.runtime("bun", &"d".repeat(64)).is_some(),
+            cache.rescue_shell(&"d".repeat(64)).is_some(),
             "what was kept"
         );
         // And told to be fresh, under the same one.

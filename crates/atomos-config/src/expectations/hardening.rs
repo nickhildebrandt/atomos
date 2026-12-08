@@ -139,8 +139,7 @@ pub const KERNEL_COMMAND_LINE: &[&str] = &[
     // after they were freed, cheaply enough for a machine in use.
     "kfence.sample_interval=100",
     // No 32-bit program runs, nor any 32-bit system call (Q-267): a second
-    // way into the kernel nothing an atomos image ships uses -- in a
-    // container a 32-bit program is refused as it is outside one.
+    // way into the kernel nothing an atomos image ships uses.
     "ia32_emulation=0",
 ];
 
@@ -184,12 +183,6 @@ pub const DYNDNS_EXPOSURE: u32 = 20;
 /// under Debian's own score, so a drop-in that did not apply fails.
 pub const CLOCK_EXPOSURE: u32 = 32;
 
-/// The ceiling for the sites' server, Caddy, in tenths (Q-161): Debian's
-/// unit scores 8.8, the drop-in brings it to 1.6 -- the account `caddy`,
-/// binding its two ports with one ambient capability, writing its home alone.
-/// 2.0 leaves the room a systemd update moving a weight needs.
-pub const SITES_EXPOSURE: u32 = 20;
-
 /// The ceiling for PostgreSQL's server, `atomos-postgresql` (Q-141), in
 /// tenths: a unit of atomos's own, written through the unit module and so
 /// under its baseline, scoring 0.9 -- the account `postgres`, in a network
@@ -217,14 +210,6 @@ pub const SUPPLICANT_EXPOSURE: u32 = 28;
 /// root still, with the two capabilities asking a disk takes and the disks to
 /// read (V5). 2.5 leaves the room a systemd update moving a weight needs.
 pub const SMART_EXPOSURE: u32 = 25;
-
-/// The ceiling for a container's unit, in tenths (Q-218): the unit Podman's
-/// generator makes, under atomos's drop-in, scores 6.0 -- root's Podman
-/// mounting the container's file systems, making its namespaces and its
-/// network, which no confinement of the unit takes away; each grant beyond
-/// the baseline measured by taking it away. 6.2 leaves the room a systemd
-/// update moving a weight needs.
-pub const CONTAINER_EXPOSURE: u32 = 62;
 
 /// The services that run as their packages ship them, each with why (Q-091).
 ///
@@ -345,26 +330,9 @@ fn confinement(config: &Config) -> Vec<Expectation> {
                      it",
                 )
             } else {
-                // A pod's unit started again with its containers', which the
-                // pod does not wait for.
-                let mended: Vec<String> = config
-                    .pods
-                    .iter()
-                    .find(|pod| format!("{}-pod.service", pod.name.value) == unit)
-                    .map_or_else(
-                        || vec![unit.to_owned()],
-                        |pod| config.units_of(&pod.served()),
-                    );
                 Breaker::Commands {
                     breaks: format!("systemctl stop {}", quoted(unit)),
-                    mends: format!(
-                        "systemctl start {}",
-                        mended
-                            .iter()
-                            .map(|unit| quoted(unit))
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                    ),
+                    mends: format!("systemctl start {}", quoted(unit)),
                 }
             },
             id: format!("hardening:running/{unit}"),
@@ -397,9 +365,8 @@ fn confined_under(config: &Config, unit: &str, ceiling: u32) -> Check {
     }
 }
 
-/// That `unit` is running -- or, for Caddy where the vault it is given its
-/// CA from is not opened at boot yet, and the program that keeps the domain
-/// where the vault its secret is in is not, not built.
+/// That `unit` is running -- or, for the program that keeps the domain where
+/// the vault its secret is in is not opened at boot yet, not built.
 fn running(config: &Config, unit: &str) -> Check {
     let claim = Check::CommandOutputContains {
         argv: vec![
@@ -410,12 +377,7 @@ fn running(config: &Config, unit: &str) -> Check {
         ],
         needle: "ActiveState=active".to_owned(),
     };
-    let why = match unit {
-        CADDY => super::sites::unbuilt(config),
-        crate::schema::dyndns::UNIT => super::dyndns::unbuilt(config),
-        _ => None,
-    };
-    match why {
+    match super::dyndns::unbuilt(config).filter(|_| unit == crate::schema::dyndns::UNIT) {
         Some(why) => Check::Unbuilt {
             why: why.to_owned(),
             claim: Box::new(claim),
@@ -426,9 +388,6 @@ fn running(config: &Config, unit: &str) -> Check {
 
 /// The keyring's unit, which runs where the vault opens at boot.
 const KEYRING: &str = "atomos-keyring.service";
-
-/// The sites' server's.
-const CADDY: &str = "caddy.service";
 
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine, the
@@ -481,28 +440,6 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
             },
         ));
     }
-    // And the sites' server, where there are sites.
-    if config.domain.is_some() && config.served().iter().any(crate::schema::Served::site) {
-        daemons.push((CADDY.to_owned(), SITES_EXPOSURE));
-    }
-    // And each container, and each pod, under the drop-in its unit is given.
-    daemons.extend(
-        config
-            .containers
-            .iter()
-            .map(|container| {
-                (
-                    format!("{}.service", container.name.value),
-                    CONTAINER_EXPOSURE,
-                )
-            })
-            .chain(config.pods.iter().map(|pod| {
-                (
-                    format!("{}-pod.service", pod.name.value),
-                    CONTAINER_EXPOSURE,
-                )
-            })),
-    );
     daemons
 }
 
@@ -911,6 +848,36 @@ fn modprobe(module: &str) -> Vec<String> {
         module.to_owned(),
     ]
 }
+
+/// The §12 baseline as systemd reads it for every service unit: the values
+/// `systemctl show` reports, one property a line. `SystemCallFilter` is not
+/// among them, because systemd prints the whole set it expands to, and that
+/// set changes with systemd rather than with anything this project decides.
+/// Held to the unit module's own list by that module's tests.
+pub const BASELINE_AS_SYSTEMD_SHOWS: &[(&str, &str)] = &[
+    ("NoNewPrivileges", "yes"),
+    ("ProtectSystem", "strict"),
+    ("ProtectHome", "yes"),
+    ("PrivateTmpEx", "disconnected"),
+    ("TemporaryFileSystem", "/dev/shm:mode=1777"),
+    ("ProtectProc", "invisible"),
+    ("ProcSubset", "pid"),
+    ("ProtectKernelTunables", "yes"),
+    ("ProtectKernelModules", "yes"),
+    ("ProtectKernelLogs", "yes"),
+    ("ProtectControlGroups", "yes"),
+    ("ProtectClock", "yes"),
+    ("ProtectHostname", "yes"),
+    ("RestrictSUIDSGID", "yes"),
+    ("RemoveIPC", "yes"),
+    ("RestrictRealtime", "yes"),
+    ("RestrictNamespaces", "yes"),
+    ("LockPersonality", "yes"),
+    ("SystemCallArchitectures", "native"),
+    ("MemoryDenyWriteExecute", "yes"),
+    ("UMask", "0077"),
+    ("DevicePolicy", "closed"),
+];
 
 #[cfg(test)]
 mod tests {

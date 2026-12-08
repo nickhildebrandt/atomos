@@ -70,11 +70,6 @@ networks:
     public: true
     vlan: 7
 
-  # Where a machine's containers are: no wire carries it, and the machine
-  # that runs them provides it.
-  - name: pods
-    range: 10.88.0.0/24
-
   # A network of the VPN's own: the devices that reach it through a tunnel
   # are its only clients.
   - name: vpn
@@ -118,21 +113,11 @@ machines:
     instances: one
   - name: web
     instances: one
-  - name: worker
-    instances: one
   - name: notes
-    instances: one
-  - name: boxes
     instances: one
   - name: names
     instances: one
   - name: bench
     instances: one
-  - name: controller
-    instances: one
   - name: exposed
-    instances: one
-  - name: shop
-    instances: one
-  - name: jotting
     instances: one

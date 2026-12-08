@@ -81,8 +81,6 @@ fn installed_after(
             sources: &base::nothing_to_read(),
             sandbox: &sandbox,
             written,
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &Request {
             packages: vec!["something".to_owned()],
@@ -277,8 +275,6 @@ fn a_file_this_very_step_wrote_is_guarded_too() {
             sources: &base::nothing_to_read(),
             sandbox: &sandbox,
             written: &Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &Request {
             packages: vec!["console-setup".to_owned()],
@@ -315,8 +311,6 @@ fn a_host_key_a_package_s_script_makes_in_the_sandbox_is_taken_out() {
             sources: &base::nothing_to_read(),
             sandbox: &sandbox,
             written: &Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &Request {
             packages: vec!["openssh-server".to_owned()],
@@ -351,8 +345,6 @@ fn refused_in(image: &mut Rootfs, sandbox: &dyn Sandbox) -> String {
             sources: &base::nothing_to_read(),
             sandbox,
             written: &Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &Request {
             packages: vec!["something".to_owned()],

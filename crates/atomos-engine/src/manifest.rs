@@ -42,10 +42,6 @@ pub struct Manifest {
     pub base: Base,
     /// The archive its packages came from, when a step installed any.
     pub archive: Option<Archive>,
-    /// The container images it carries, each as the build found it
-    /// (Q-142, Q-260). Left out of the record where there are none.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub containers: Vec<ContainerImage>,
     /// Every variable the configuration was rendered with, and where each one
     /// came from: an input like a package version (§13, §15.7).
     pub variables: Vec<Variable>,
@@ -102,18 +98,6 @@ pub struct Base {
     pub digest: String,
     /// Which Debian release `stable` meant, as the image says.
     pub release: String,
-}
-
-/// A container image a build carries.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct ContainerImage {
-    /// The image as the configuration names it.
-    pub reference: String,
-    /// What that named when the build asked: the digest of the index or the
-    /// manifest its registry served for it.
-    pub digest: String,
-    /// The digest of the image's own manifest, for this machine.
-    pub manifest: String,
 }
 
 /// What a build knew about the archive (Q-079).

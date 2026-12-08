@@ -596,8 +596,6 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
                 sources: &base::nothing_to_read(),
                 sandbox: &sandbox,
                 written: &atomos_modulekit::Written::default(),
-                images: &atomos_modulekit::images::NoImages,
-                builds: &atomos_modulekit::builds::NoBuilds,
             },
         )
         .unwrap_or_else(|error| panic!("{error}"));

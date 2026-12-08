@@ -3,12 +3,10 @@
 //! What the keyring issues rather than keeps (Q-201): the internal CA's
 //! servers' intermediate, issued from the root the vault holds afresh at every
 //! start -- nothing stored, nothing renewed by hand -- and given, with the
-//! root's certificate, to the units the table says may have them. And each
-//! app's client intermediate the table names (Q-180, Q-181), issued at every
-//! start as well, with the key derived from the root's that it has at every
-//! one (Q-279). And the authority the machine's PostgreSQL's clients are
-//! issued by (Q-264), its own root, its key derived from the instance's
-//! root's as well.
+//! root's certificate, to the units the table says may have them. And the
+//! authority the machine's PostgreSQL's clients are issued by (Q-264), its
+//! own root, issued at every start as well, with the key derived from the
+//! instance's root's that it has at every one (Q-279).
 //!
 //! Issued only where the table gives one of the CA's names to a unit: a
 //! machine whose units ask for none of them makes no key for nobody.
@@ -63,15 +61,13 @@ impl Issued {
 const NAMES: [&str; 3] = [ROOT_CERTIFICATE, SERVERS_CERTIFICATE, SERVERS_KEY];
 
 /// Whether `name` is one the keyring issues rather than finds in a vault: the
-/// CA's, each server's certificate a table asks for (Q-263), and each app's
-/// client intermediate (Q-180) -- and the PostgreSQL clients' authority
-/// (Q-264).
+/// CA's, each server's certificate a table asks for (Q-263), and the
+/// PostgreSQL clients' authority (Q-264).
 #[must_use]
 pub fn issues(name: &str) -> bool {
     NAMES.contains(&name)
         || name == crate::credentials::POSTGRES_CLIENTS
         || name.starts_with(crate::credentials::ISSUED)
-        || name.starts_with(crate::credentials::CLIENTS)
 }
 
 /// What `table` asks the keyring to issue, issued from the root in `vault`,
@@ -128,17 +124,6 @@ pub fn issued_lasting(
             .map_err(|error| error.to_string())?;
         given.insert(certificate.to_owned(), bytes(server.certificate()));
         given.insert(key, bytes(server.key().expose_secret()));
-    }
-    // Each app's client intermediate: its certificate for whoever checks
-    // what it signs, and its key for the app that signs.
-    for app in table.clients() {
-        let clients = root.clients(app, now).map_err(|error| error.to_string())?;
-        let entry = crate::credentials::clients_as(app);
-        given.insert(
-            format!("{entry}{}", crate::credentials::KEY),
-            bytes(clients.key().expose_secret()),
-        );
-        given.insert(entry, bytes(clients.certificate()));
     }
     // The PostgreSQL clients' authority, for the server that checks what it
     // signed: its certificate alone, as the key is the build machine's.

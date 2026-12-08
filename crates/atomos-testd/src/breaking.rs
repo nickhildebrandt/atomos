@@ -446,9 +446,8 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
     };
     Ok(match (kind, fields) {
         // Dropped as it arrives, before anything decides where it goes: a
-        // port the machine answers on itself, and one forwarded to a
-        // container -- whose connections pass no input hook, but forward.
-        // And a connection timed, dropped the same: none is made in time.
+        // port the machine answers on itself. And a connection timed,
+        // dropped the same: none is made in time.
         ("port-open", [network, asked, _]) | ("latency", [network, _, asked, _]) => dropped(
             "prerouting",
             format!("iifname {} {}", device(network)?, port(asked)?),

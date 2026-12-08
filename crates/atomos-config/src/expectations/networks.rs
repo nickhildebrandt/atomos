@@ -75,7 +75,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
     }
 
-    for network in config.hosts_networks() {
+    for network in &config.networks {
         out.extend(connection(network));
         out.extend(up(network));
         out.extend(on_its_port(network));

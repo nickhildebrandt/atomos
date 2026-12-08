@@ -62,37 +62,19 @@ build says so: `databases-in-memory` (Q-172).
 | `postgres.connections` | How many may be connected at once: 1 to 10000, 100 -- PostgreSQL's own -- where nothing says. Each is a process |
 | `postgres.timeout` | How long a statement may run before it is stopped: a duration, or `unlimited`, which it is where nothing says -- a migration may run long |
 | `postgres.slow` | How long a statement runs before it is written to the journal with its text: a duration, or `unlimited` -- none is, where nothing says, as a statement's text may carry what a person wrote |
-| `postgres.clients[].name` | A client over a network (Q-264): the role it connects as, and the name its certificate is for. A name, as every name of the configuration is, and not `postgres` -- nor any account the machine has: one declared, one Debian makes, an app's or a container's, each of which reaches the server through its socket as the role of its own name |
+| `postgres.clients[].name` | A client over a network (Q-264): the role it connects as, and the name its certificate is for. A name, as every name of the configuration is, and not `postgres` -- nor any account the machine has: one declared or one Debian makes, each of which reaches the server through its socket as the role of its own name |
 | `postgres.clients[].reachable_from` | The networks of the machine's it connects from, one at least: each declared, inward -- never the public one -- and with a range the image says, which the access file lets it in from |
-| `postgres.clients[].databases` | What it uses, as an app's: `name`, a declared database, and `access`, `write` -- the default -- or `read` |
+| `postgres.clients[].databases` | What it uses: `name`, a declared database, and `access`, `write` -- the default -- or `read` |
 
-An app names the databases it uses, under `apps[].databases` ([`apps`](apps.md)),
-and reaches them as the role of the account it runs as -- a `user` of its
-own, or without one the account systemd makes up under the app's name, which
-`libnss-systemd` names while the app runs (Q-232, [`nss`](nss.md)) -- either
-way one the `peer` check names. The declarations give each such role `LOGIN` and the
-right to connect, and:
+A client's role is given `LOGIN`, the right to connect to what it uses, and:
 
-- **a writer** (`access: write`, the default) is a member of the database's
-  owner and works as it from the moment it logs in -- `ALTER ROLE ... IN
-  DATABASE ... SET role` -- so what one writing app makes, another can change
-  (Q-216);
-- **a reader** (`access: read`) works as itself, and is given `SELECT` on what
-  is there and, by the owner's default privileges, on whatever the owner makes
-  there after.
-
-It is told where (Q-214): `DATABASE_URL`, a libpq URI over the socket --
-`postgresql://<account>@localhost/<database>?host=/run/postgresql`, which
-libpq, Prisma and node-postgres read alike -- with `PGDATABASE`, `PGHOST` and
-`PGUSER`; with several databases a `DATABASE_URL_<NAME>` for each and no plain
-one, so that no app takes one for all of them. An isolated app reaches no
-network, and still the socket, which is the machine's own.
-
-A container names its databases the same way, under `containers[].databases`
-([`containers`](containers.md)), and reaches them as the role of its own
-name: the machine has an account of that name for the id the container runs
-as (Q-262), and the server's socket is mounted into it. Its role is declared,
-and given what it uses, as an app's is.
+- **as a writer** (`access: write`, the default), membership of the
+  database's owner, working as it from the moment it logs in -- `ALTER ROLE
+  ... IN DATABASE ... SET role` -- so what one writing client makes, another
+  can change (Q-216);
+- **as a reader** (`access: read`), `SELECT` on what is there and, by the
+  owner's default privileges, on whatever the owner makes there after; it
+  works as itself.
 
 ## A client over a network
 
@@ -158,7 +140,7 @@ What the build writes for it, beside the rest:
 - **An access file line for each of its networks**: `hostssl`, the databases
   it uses, its role, the network's range, `cert` -- its certificate verified
   and its name the role's. A client is let in from its own networks' ranges,
-  and the role is given what it uses, as an app's is.
+  and the role is given what it uses.
 - **The server reaching the network**: `AF_INET` and `AF_INET6` beside
   `AF_UNIX`, and the keyring started before it.
 
@@ -230,8 +212,8 @@ maintainer scripts and units.
 
 - **Security**: no address listened on, the socket by `peer` alone, no
   `trust`, no password over a socket; every database closed to `PUBLIC`;
-  an owner per database that logs in as nobody; each app a role of its own
-  account, given what it uses; the server under the baseline in a network
+  an owner per database that logs in as nobody; each client a role of its
+  own, given what it uses; the server under the baseline in a network
   namespace of its own, scoring 0.9; no key the package's scripts made left
   in the image.
 - **Stability**: the data area made once, at the first boot that finds it
@@ -240,7 +222,7 @@ maintainer scripts and units.
   shutdown, given as long as a recovery takes.
 - **Speed**: its shared buffers are 12% of the machine's memory where
   nothing says -- an eighth, near enough, as atomos's databases run beside
-  the apps that use them -- worked out at every start on the machine it
+  the rest of the machine -- worked out at every start on the machine it
   starts on, from what the kernel says it has (Q-258). Four times
   PostgreSQL's own 128 MB bought a tenth more of a write load and a fifth
   more of a read load that fitted in them, for 245 MB of a 2 GiB machine
@@ -274,11 +256,8 @@ Debian tested.
 | `postgres:timeout` | L3 | A statement may run as long as the configuration gives, in milliseconds, 0 for no limit. Broken by another set, and the configuration read again |
 | `postgres:slow` | L3 | A statement is logged after as long as the configuration gives, -1 for never. Broken as `timeout` is |
 | `postgres:no_port/<network>` | L4 | 5432 does not answer from the network, asked by the prober. Broken by a listener there, ahead of atomos's rules |
-| `postgres:connects/<app>/<database>` | L4 | The app's account, by `peer` over the socket, reaches the database, as the owner for a writer and as itself for a reader. Broken by the role told it may not log in. A container's, once the socket is seen in the container ([`containers`](containers.md)) |
-| `postgres:writes/<app>/<database>` | L3 | A writer's role is a member of the database's owner. Broken by taking the membership away |
-| `postgres:reads/<app>/<database>` | L3 | The owner's default privileges give a reader `SELECT` on what it makes. Broken by taking them away |
-| `postgres:writes/<client>/<database>`, `postgres:reads/<client>/<database>` | L3 | A client's role, as an app's (Q-264) |
-| `apps:given/<app>` | L3 | The running app holds its databases' URLs, `PGHOST` and `PGUSER` in its environment ([`apps`](apps.md)) |
+| `postgres:writes/<client>/<database>` | L3 | A writer's role is a member of the database's owner (Q-264). Broken by taking the membership away |
+| `postgres:reads/<client>/<database>` | L3 | The owner's default privileges give a reader `SELECT` on what it makes. Broken by taking them away |
 | `postgres:kept` | L3 | Where the machine has a pool: the data area's subvolume is mounted at `/var/lib/postgresql`. Not broken: the server holds it open |
 | `hardening:confined/atomos-postgresql.service`, `hardening:running/atomos-postgresql.service` | L3 | The server runs, under its ceiling |
 
@@ -293,12 +272,12 @@ The module's tests, `crates/atomos-modules/tests/postgres.rs`:
   owner logs in, and a role nobody granted anything has no right to connect.
   The `mechanism` stage runs it. It found that the files every module writes
   begin with a `#` comment, which SQL does not read: the declarations carry a
-  header of their own. And `each_app_works_in_its_database_as_it_is_given`: the
-  declarations for a writing and a reading app, run by the server, and each
-  app's role logged in -- by `trust` in the test's copy of the access file, as
-  `peer` would need the test to be each account: the writer works as the
-  owner and makes a table; the reader reads it, as itself, and may not write
-  it. And `systemd_analyze_scores_the_server_under_its_ceiling`: the server's
+  header of their own. And `each_client_works_in_its_database_as_it_is_given`: the
+  declarations for a writing and a reading client, run by the server, and
+  each client's role logged in -- by `trust` over the socket in the test's
+  copy of the access file, as the certificate would need the test to be
+  each client: the writer works as the owner and makes a table; the reader
+  reads it, as itself, and may not write it. And `systemd_analyze_scores_the_server_under_its_ceiling`: the server's
   unit as the build writes it, scored offline.
 
 The golden copies are `tests/golden/postgres/`. On a booted machine, the kept
@@ -306,7 +285,7 @@ machine of `atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s`
 declares a database on its pool: every claim above held, broken and mended
 -- and held again after the machine lost its power with the server running,
 its reset button pressed, which the server's own recovery brings the data
-back from. And the machine of `a_machine_runs_its_containers_from_the_images_its_build_baked`
+back from. And the machine of `a_machine_serves_its_database_to_the_office_by_a_certificate_alone`
 names a client from the office (Q-264): the server audited there over its
 direct TLS, a stranger refused and the client let in with its certificate,
 held, broken and mended, with the rest.
@@ -315,12 +294,9 @@ held, broken and mended, with the rest.
 
 **A database is made, never dropped**: one taken out of the block stays in the
 data area, with its owner, until somebody drops it by hand. The block says
-what must be there, not what must not -- and so does an app's list: a
+what must be there, not what must not -- and so does a client's list: a
 database it no longer names keeps the rights it was given until they are
 taken away by hand.
-
-**An app that uses a database names its account**: the configuration is
-refused otherwise, saying why.
 
 **Root is nobody to the server**: `psql` as root is refused, by `peer`, as no
 role is called `root`. `runuser -u postgres -- psql` is the superuser.

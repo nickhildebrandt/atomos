@@ -295,8 +295,6 @@ fn install_of(
             sources: &Sources::new("/nonexistent"),
             sandbox,
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &atomos_modules::apt::Request {
             packages: packages.iter().map(|name| (*name).to_owned()).collect(),
@@ -1084,205 +1082,6 @@ fn what_owners_debian_gives(
 
 /// The real base image, because the question is whether apt is content with a
 /// root filesystem this project produced.
-/// A web app built on Node (Q-253), as its step builds it: what Node's
-/// program needs beside the base image -- `libatomic1` -- installed by apt in
-/// the image and handed to the environment the build runs in, where Node's
-/// newest release, fetched and held to its keys, writes the app and npm --
-/// a link into the release -- says its version.
-#[cfg(feature = "network")]
-fn built_on_node(
-    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    given: &dyn atomos_modulekit::Sandbox,
-    sandbox: &atomos_engine::sandbox::Sandbox,
-    work: &std::path::Path,
-) -> Vec<(String, bool)> {
-    use atomos_engine::runtimes;
-    use atomos_modulekit::{Build, Sources};
-
-    let fetch = runtimes::fetched;
-    let pin = match runtimes::newest("node", &fetch)
-        .and_then(|version| runtimes::pin("node", &version, &fetch, std::time::SystemTime::now()))
-    {
-        Ok(pin) => pin,
-        Err(error) => {
-            return vec![(
-                format!("Node's newest release is pinned: {}", why(&error)),
-                false,
-            )];
-        }
-    };
-    let source = work.join("project");
-    let written = std::fs::create_dir_all(source.join("web")).and_then(|()| {
-        std::fs::write(
-            source.join("web/build.js"),
-            "const fs = require(\"fs\");\nfs.mkdirSync(\"dist\");\n\
-             fs.writeFileSync(\"dist/index.js\", `console.log(${JSON.stringify(process.version)});\\n`);\n",
-        )
-    });
-    if let Err(error) = written {
-        return vec![(
-            format!("the app's source is written: {}", why(&error)),
-            false,
-        )];
-    }
-    let mut image = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
-    let cache = atomos_engine::store::Cache::none();
-    let building = atomos_engine::builds::Building::new(&image, &cache, &fetch, sandbox);
-    let step = atomos_modulekit::Step::new(
-        "apps",
-        "Build app: web on node",
-        atomos_modulekit::Limit::minutes(1),
-    )
-    .with("name", "web")
-    .with("build", "node build.js && npm --version > dist/npm")
-    .with("artifact", "dist")
-    .with("runtime", "node")
-    .with("source", "web")
-    .with("version", &pin.version)
-    .with("digest", &pin.digest);
-    let built = atomos_modulekit::Module::run(
-        &atomos_modules::apps::Apps,
-        &step,
-        &mut Build {
-            image: &mut image,
-            sources: &Sources::new(&source),
-            sandbox: given,
-            written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &building,
-        },
-    );
-    if let Err(error) = built {
-        return vec![(
-            format!(
-                "a web app is built on Node: {}",
-                atomos_modulekit::said(&error)
-            ),
-            false,
-        )];
-    }
-    let read = |path: &str| image.read(path).map(String::from_utf8_lossy);
-    vec![
-        (
-            "a web app is built on Node, with what its program needs beside it".to_owned(),
-            read("/usr/lib/atomos/apps/web/index.js").as_deref()
-                == Some(format!("console.log(\"v{}\");\n", pin.version).as_str()),
-        ),
-        (
-            "and npm, a link into Node's release, runs there".to_owned(),
-            read("/usr/lib/atomos/apps/web/npm").is_some_and(|said| !said.trim().is_empty()),
-        ),
-        (
-            "Node's program and what it needs are in the image it runs in".to_owned(),
-            image.exists("/usr/lib/atomos/runtimes/node/bin/node")
-                && image.exists("/usr/lib/x86_64-linux-gnu/libatomic.so.1"),
-        ),
-    ]
-}
-
-/// A Rust app built as its step builds it (Q-212): the Rust project's
-/// newest stable toolchain, held to its key, and what it links with --
-/// `build-essential` -- installed by apt in the environment the build runs
-/// in and in no image; cargo building a program of a few lines with nothing
-/// to fetch, and the program, alone, what the image has of it.
-#[cfg(feature = "network")]
-fn built_with_rust(
-    entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    given: &dyn atomos_modulekit::Sandbox,
-    sandbox: &atomos_engine::sandbox::Sandbox,
-    work: &std::path::Path,
-) -> Vec<(String, bool)> {
-    use atomos_engine::runtimes;
-    use atomos_modulekit::{Build, Sources};
-
-    let fetch = runtimes::fetched;
-    let pin = match runtimes::newest("rust", &fetch)
-        .and_then(|version| runtimes::pin("rust", &version, &fetch, std::time::SystemTime::now()))
-    {
-        Ok(pin) => pin,
-        Err(error) => {
-            return vec![(
-                format!("Rust's newest stable is pinned: {}", why(&error)),
-                false,
-            )];
-        }
-    };
-    let source = work.join("rusty");
-    let written = std::fs::create_dir_all(source.join("hello/src"))
-        .and_then(|()| {
-            std::fs::write(
-                source.join("hello/Cargo.toml"),
-                "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
-            )
-        })
-        .and_then(|()| {
-            std::fs::write(
-                source.join("hello/src/main.rs"),
-                "fn main() {\n    println!(\"hello from a build\");\n}\n",
-            )
-        });
-    if let Err(error) = written {
-        return vec![(
-            format!("the app's source is written: {}", why(&error)),
-            false,
-        )];
-    }
-    let mut image = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
-    let cache = atomos_engine::store::Cache::none();
-    let building = atomos_engine::builds::Building::new(&image, &cache, &fetch, sandbox);
-    let step = atomos_modulekit::Step::new(
-        "apps",
-        "Build app: hello on rust",
-        atomos_modulekit::Limit::minutes(1),
-    )
-    .with("name", "hello")
-    .with("build", "cargo build --release --offline")
-    .with("artifact", "target/release/hello")
-    .with("runtime", "rust")
-    .with("source", "hello")
-    .with("version", &pin.version)
-    .with("digest", &pin.digest);
-    let built = atomos_modulekit::Module::run(
-        &atomos_modules::apps::Apps,
-        &step,
-        &mut Build {
-            image: &mut image,
-            sources: &Sources::new(&source),
-            sandbox: given,
-            written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &building,
-        },
-    );
-    if let Err(error) = built {
-        return vec![(
-            format!(
-                "a Rust app is built by cargo: {}",
-                atomos_modulekit::said(&error)
-            ),
-            false,
-        )];
-    }
-    let program = image.read("/usr/lib/atomos/apps/hello/hello");
-    vec![
-        (
-            "a Rust app is built by cargo, linked by what its environment was given".to_owned(),
-            program.is_some_and(|program| {
-                program.starts_with(b"\x7fELF")
-                    && program
-                        .windows(b"hello from a build".len())
-                        .any(|window| window == b"hello from a build")
-            }),
-        ),
-        (
-            "and the image has the program, and neither the toolchain nor the compiler".to_owned(),
-            !image.exists("/usr/lib/atomos/runtimes/rust")
-                && !image.exists("/usr/bin/gcc")
-                && !image.exists("/usr/bin/cc"),
-        ),
-    ]
-}
-
 #[cfg(feature = "network")]
 fn the_base_image() -> atomos_modulekit::Rootfs {
     atomos_engine::bootstrap::fetch(
@@ -1555,8 +1354,6 @@ fn run() -> ExitCode {
     let supplies = atomos_engine::run::Supplies {
         catalogue: &archive.catalogue,
         fetch: &packages,
-        images: None,
-        builds: None,
     };
     archive.given_to(&sandbox, &fetch);
     let given = atomos_engine::run::Supplied {
@@ -1578,8 +1375,6 @@ fn run() -> ExitCode {
     let for_identity = base_entries.clone();
     let for_user_units = base_entries.clone();
     let for_cache = base_entries.clone();
-    let for_node = base_entries.clone();
-    let for_rust = base_entries.clone();
     let for_owners = base_entries.clone();
     let for_answers = base_entries.clone();
     let again = match install_again(base_entries, &given) {
@@ -1617,11 +1412,7 @@ fn run() -> ExitCode {
         check(&claim, ok);
     }
 
-    for (claim, ok) in through_the_cache(for_cache, &work, (&archive, &supplies, &fetch))
-        .into_iter()
-        .chain(built_on_node(for_node, &given, &sandbox, &work))
-        .chain(built_with_rust(for_rust, &given, &sandbox, &work))
-    {
+    for (claim, ok) in through_the_cache(for_cache, &work, (&archive, &supplies, &fetch)) {
         check(&claim, ok);
     }
     // Last: every install above goes through it.

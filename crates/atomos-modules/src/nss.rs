@@ -6,7 +6,7 @@
 //! A service that names no account of its own runs as one systemd makes up
 //! for it while it runs, `DynamicUser=`; without systemd's module of the
 //! name service switch nothing on the machine can say its name. PostgreSQL
-//! asks exactly that, to know who an app reaching it by peer is -- and
+//! asks exactly that, to know who a service reaching it by peer is -- and
 //! `ps`, the journal and every other tool show a number where a name was.
 //! Debian's `libnss-systemd`, which writes itself into `nsswitch.conf` when it
 //! is installed: one way to find an account, on every image.

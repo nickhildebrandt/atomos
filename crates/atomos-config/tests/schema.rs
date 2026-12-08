@@ -958,27 +958,6 @@ fn an_address_with_a_sign_in_front_is_not_an_address() {
 }
 
 #[test]
-fn a_service_cannot_take_the_name_of_a_unit_the_image_runs() {
-    for name in [
-        "nftables",
-        "ssh",
-        "dnsmasq",
-        "systemd-resolved",
-        "atomos-testd",
-    ] {
-        let invalid = expect_invalid(&format!(
-            "apps:\n  - name: {name}\n    description: x\n    command: [/bin/true]\n    isolated: true\n"
-        ));
-        assert_eq!(invalid.field, "apps.name", "for {name}");
-        assert!(
-            invalid.problem.contains("already runs"),
-            "{}",
-            invalid.problem
-        );
-    }
-}
-
-#[test]
 fn root_is_not_an_account_to_declare() {
     let invalid = expect_invalid("users:\n  - name: root\n");
     assert_eq!(invalid.field, "users.name");
@@ -1091,6 +1070,59 @@ fn a_key_written_twice_is_said_without_the_library_s_advice_to_itself() {
 }
 
 #[test]
+fn every_program_to_run_is_a_list_its_program_first_by_its_absolute_path() {
+    // One type for a kiosk's and a test's: refused where it is read.
+    for (body, shown) in [
+        ("kiosk:\n  command: []\n", "[]"),
+        ("kiosk:\n  command: [foot]\n", "foot"),
+        ("kiosk:\n  command: [/usr/bin/foot, \"a\\nb\"]\n", "a\\nb"),
+        ("tests:\n  - name: x\n    command: [true]\n", "true"),
+    ] {
+        let said = expect_unreadable(body);
+        assert!(said.contains("a program to run"), "{body}: {said}");
+        assert!(said.contains(shown), "{body}: {said}");
+    }
+}
+
+#[test]
+fn a_command_is_a_list_its_program_handed_each_word_as_written() {
+    let kiosk = |command: &str| {
+        format!(
+            "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+             command: {command}\n  display: console\n"
+        )
+    };
+    // A shell's characters are words like any other: no shell reads them.
+    let config = parse(
+        "lobby.yaml",
+        &kiosk(r#"[/usr/bin/echo, "two words", "|", it\s]"#),
+    )
+    .expect("a list of words");
+    let command = config
+        .kiosk
+        .as_ref()
+        .and_then(|kiosk| kiosk.value.command.as_ref())
+        .expect("its command");
+    assert_eq!(
+        command.value.words(),
+        ["/usr/bin/echo", "two words", "|", "it\\s"]
+    );
+    // Text is no list, a program is found by its absolute path, and a line
+    // break ends a directive in a unit.
+    for (command, said) in [
+        ("/usr/bin/report > /var/log/report.txt", "the text"),
+        ("[report, --daily]", "absolute path"),
+        (r#"["/usr/bin/thing\nsecond"]"#, "absolute path"),
+    ] {
+        let error = parse("lobby.yaml", &kiosk(command)).expect_err("refused");
+        let ConfigError::Parse { message, .. } = &error else {
+            panic!("{command}: {error}");
+        };
+        assert!(message.contains(said), "{command}: {message}");
+    }
+}
+
+#[test]
 fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
     // "expected mapping start" is accurate, and names nothing anybody typed;
     // "use Option<String>" and "use from_multiple" are advice to the program
@@ -1112,7 +1144,7 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
             "a whole number from 0 to 65535",
         ),
         (
-            "name: gw\napps:\n  - name: m\n    isolated: maybe\n",
+            "name: gw\nstorage:\n  pools:\n    - name: data\n      enforce_integrity: maybe\n",
             "expected true or false here",
         ),
         ("name:\n", "expected a value here, and found none"),
@@ -1142,19 +1174,16 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         ("/etc/sysctl.d", None),
         ("/etc/modprobe.d/allow.conf", Some("`drivers`")),
         ("/lib/modprobe.d/allow.conf", Some("`drivers`")),
-        ("/etc/systemd/system/door.service", Some("`apps`")),
-        (
-            "/etc/systemd/system/ssh.service.d/lift.conf",
-            Some("`apps`"),
-        ),
-        ("/usr/lib/systemd/user/door.service", Some("`apps`")),
+        ("/etc/systemd/system/door.service", None),
+        ("/etc/systemd/system/ssh.service.d/lift.conf", None),
+        ("/usr/lib/systemd/user/door.service", None),
         // Outranking /etc/systemd/system, beside it, or running before it.
         (
             "/etc/systemd/system.control/web.service.d/override.conf",
-            Some("`apps`"),
+            None,
         ),
-        ("/usr/local/lib/systemd/system/door.service", Some("`apps`")),
-        ("/etc/systemd/system-generators/door", Some("`apps`")),
+        ("/usr/local/lib/systemd/system/door.service", None),
+        ("/etc/systemd/system-generators/door", None),
         ("/usr/local/lib/modprobe.d/allow.conf", Some("`drivers`")),
         ("/etc/shadow", Some("`users`")),
         ("/etc/passwd", Some("`users`")),
@@ -2157,176 +2186,6 @@ fn both_answers_are_accepted_and_carried() {
 
 // --- services ----------------------------------------------------------
 
-#[test]
-fn a_service_is_four_things_and_no_more() {
-    let source = indoc! {"
-        name: gw
-        apps:
-          - name: metrics
-            description: Node exporter for the dashboard
-            command: [/usr/bin/node_exporter, --web.listen-address=:9100]
-            isolated: false
-            port: 9100
-            proxied: false
-            state: true
-            subvolume: metrics
-        storage:
-          pools:
-            - name: data
-              disks: 1
-              enforce_integrity: false
-              subvolumes:
-                - name: metrics
-    "};
-    let config = parse("gw.yaml", source).expect("a complete service");
-    let service = &config.apps[0];
-    assert_eq!(service.name.value, "metrics");
-    assert!(!service.isolated.value);
-    assert_eq!(service.port.as_ref().expect("a port").value, 9100);
-    assert!(!service.site(), "its port is opened as it is");
-    assert!(service.keeps_state().is_some());
-    assert_eq!(
-        service.argv(),
-        ["/usr/bin/node_exporter", "--web.listen-address=:9100"]
-    );
-}
-
-#[test]
-fn whether_a_service_is_isolated_has_no_default() {
-    // A service that reaches the network because nobody said otherwise is a
-    // service nobody decided about, and the two answers have very different
-    // consequences.
-    let source = indoc! {"
-        name: gw
-        apps:
-          - name: metrics
-            description: A thing
-            command: [/usr/bin/thing]
-    "};
-    assert!(
-        parse("gw.yaml", source).is_err(),
-        "a service without an answer should be refused"
-    );
-}
-
-#[test]
-fn every_program_to_run_is_a_list_its_program_first_by_its_absolute_path() {
-    // One type for an app's, a kiosk's and a test's: refused where it is read.
-    for (body, shown) in [
-        (
-            "apps:\n  - name: thing\n    description: A thing\n    command: []\n    \
-             isolated: true\n",
-            "[]",
-        ),
-        (
-            "apps:\n  - name: thing\n    description: A thing\n    command: \
-             [node_exporter]\n    isolated: true\n",
-            "node_exporter",
-        ),
-        ("kiosk:\n  command: [foot]\n", "foot"),
-        ("kiosk:\n  command: [/usr/bin/foot, \"a\\nb\"]\n", "a\\nb"),
-        ("tests:\n  - name: x\n    command: [true]\n", "true"),
-    ] {
-        let said = expect_unreadable(body);
-        assert!(said.contains("a program to run"), "{body}: {said}");
-        assert!(said.contains(shown), "{body}: {said}");
-    }
-}
-
-#[test]
-fn a_service_description_is_one_line_of_a_unit() {
-    for (description, expected) in [
-        (r#""two\nlines""#, "more than one line"),
-        // One line, and still not a description: a tab is not "two lines".
-        (r#""a\ttab""#, "a tab or another control character"),
-        (r"'ends in a backslash\'", "backslash at the end"),
-    ] {
-        let invalid = expect_invalid(&format!(
-            "apps:\n  - name: thing\n    description: {description}\n    \
-             command: [/usr/bin/thing]\n    isolated: true\n"
-        ));
-        assert_eq!(invalid.field, "apps.description", "for {description}");
-        assert!(invalid.problem.contains(expected), "{}", invalid.problem);
-    }
-    for (description, expected) in [
-        (r#""two\nlines""#, "more than one line"),
-        (r#""a\ttab""#, "a tab or another control character"),
-    ] {
-        let invalid = expect_invalid(&format!("description: {description}\n"));
-        assert_eq!(invalid.field, "description", "for {description}");
-        assert!(invalid.problem.contains(expected), "{}", invalid.problem);
-    }
-    let source = with_preamble(
-        "apps:\n  - name: thing\n    description: Done 100% for $HOME\n    \
-         command: [/usr/bin/thing]\n    isolated: true\n",
-    );
-    parse("test.yaml", &source).expect("anything printable is written so systemd shows it");
-}
-
-#[test]
-fn a_command_is_a_list_its_program_handed_each_word_as_written() {
-    let app = |command: &str| {
-        format!(
-            "name: gw\napps:\n  - name: thing\n    description: A thing\n    \
-             command: {command}\n    isolated: true\n"
-        )
-    };
-    // A shell's characters are words like any other: no shell reads them.
-    let config = parse(
-        "gw.yaml",
-        &app(r#"[/usr/bin/echo, "two words", "|", it\s]"#),
-    )
-    .expect("a list of words");
-    assert_eq!(
-        config.apps[0].argv(),
-        ["/usr/bin/echo", "two words", "|", "it\\s"]
-    );
-    // Text is no list, a program is found by its absolute path, and a line
-    // break ends a directive in a unit.
-    for (command, said) in [
-        ("/usr/bin/report > /var/log/report.txt", "the text"),
-        ("[report, --daily]", "absolute path"),
-        (r#"["/usr/bin/thing\nsecond"]"#, "absolute path"),
-    ] {
-        let error = parse("gw.yaml", &app(command)).expect_err("refused");
-        let ConfigError::Parse { message, .. } = &error else {
-            panic!("{command}: {error}");
-        };
-        assert!(message.contains(said), "{command}: {message}");
-    }
-}
-
-#[test]
-fn a_service_name_becomes_a_unit_file_so_it_has_to_be_one() {
-    for name in ["Metrics", "my service", "-leading", "a".repeat(65).as_str()] {
-        let source = format!(
-            "name: gw\napps:\n  - name: \"{name}\"\n    description: A thing\n    \
-             command: [/usr/bin/thing]\n    isolated: true\n"
-        );
-        assert!(
-            parse("gw.yaml", &source).is_err(),
-            "{name:?} is not a unit name"
-        );
-    }
-}
-
-#[test]
-fn a_port_of_zero_is_not_a_port_anybody_can_be_told_to_reach() {
-    let source = indoc! {"
-        name: gw
-        apps:
-          - name: thing
-            description: A thing
-            command: [/usr/bin/thing]
-            isolated: false
-            port: 0
-    "};
-    let ConfigError::Invalid(invalid) = parse("gw.yaml", source).expect_err("port zero") else {
-        panic!("expected a validation error");
-    };
-    assert_eq!(invalid.field, "apps.port");
-}
-
 // --- where this machine asks -------------------------------------------
 
 /// A configuration with a served network, so that a `dns` block is in place.
@@ -2491,66 +2350,43 @@ fn a_configuration_that_names_no_secret_names_none() {
 }
 
 #[test]
-fn a_site_names_the_internal_ca_s_root_at_the_port_that_makes_it_one() {
-    // Every site is served from an intermediate of the CA's root, which the
-    // vault keeps: asked for at the first site's port, whatever runs behind
-    // it -- a container in no pod, or a pod, as an app's.
-    let machine = indoc! {"
-        domain: office.example.com
-        vault:
-          unlock: passphrase
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        networks:
-          - name: office
-            role: provider
-            address: 192.168.10.1/24
-            vlan: 10
-            port: pci-0000:00:10.0
-            tagged: false
-          - name: pods
-            role: provider
-            address: 10.88.0.1/24
-          - name: wan
-            role: consumer
-            address: dhcp
-            public: true
-    "};
-    let image = "docker.io/traefik/whoami@sha256:\
-                 1699d99cb4b9acc17f74ca670b3d8d0b7ba27c948b3445f0593b58ebece92f04";
-    for (block, field) in [
-        (
-            format!(
-                "containers:\n  - name: wiki\n    image: {image}\n    network: pods\n    \
-                 port: 80\n    reachable_from: [office]\n"
-            ),
-            "containers.port",
-        ),
-        (
-            format!(
-                "containers:\n  - name: web\n    image: {image}\n    pod: wiki\n\
-                 pods:\n  - name: wiki\n    network: pods\n    port: 80\n    \
-                 reachable_from: [office]\n"
-            ),
-            "pods.port",
-        ),
-    ] {
-        let config =
-            parse("t.yaml", &with_preamble(&format!("{machine}{block}"))).expect("it parses");
-        let references = config.references();
-        let named: Vec<(&str, &str)> = references
-            .iter()
-            .map(|reference| (reference.field, &*reference.entry))
-            .collect();
-        assert_eq!(named, [(field, "ca_root")], "{block}");
-    }
+fn a_clock_served_over_nts_names_the_internal_ca_s_root_at_the_network_it_serves() {
+    // Q-263: the keyring issues the certificate the clock's keys are agreed
+    // under from an intermediate of the CA's root, which the vault keeps:
+    // asked for at the first network the machine provides.
+    let config = parse(
+        "t.yaml",
+        &with_preamble(indoc! {"
+            domain: office.example.com
+            vault:
+              unlock: passphrase
+            dns:
+              upstream: [9.9.9.9, 149.112.112.112]
+            networks:
+              - name: office
+                role: provider
+                address: 192.168.10.1/24
+                vlan: 10
+              - name: wan
+                role: consumer
+                address: dhcp
+                public: true
+        "}),
+    )
+    .expect("it parses");
+    let references = config.references();
+    let named: Vec<(&str, &str)> = references
+        .iter()
+        .map(|reference| (reference.field, &*reference.entry))
+        .collect();
+    assert_eq!(named, [("networks.role", "ca_root")]);
 }
 
 #[test]
 fn a_postgresql_client_names_the_internal_ca_s_root_where_nothing_else_does() {
     // Q-264: the keyring issues the server's certificate and its clients'
     // authority from the root -- read for the first client, on a machine
-    // that serves no site and runs no network whose clock it would serve.
+    // that runs no network whose clock it would serve.
     let config = parse(
         "t.yaml",
         &with_preamble(indoc! {"
@@ -3064,37 +2900,12 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
             "ssh.reachable_from",
             8,
         ),
-        (
-            format!(
-                "{network}apps:\n  - name: m\n    description: d\n    command: [/usr/bin/m]\n    \
-                 isolated: false\n    port: 9100\n    reachable_from: [private, private]\n"
-            ),
-            "apps.reachable_from",
-            13,
-        ),
     ] {
         let invalid = expect_invalid(&body);
         assert_eq!(invalid.field, field, "for {body:?}");
         assert_eq!(invalid.location.line, line, "the second, for {field}");
         assert!(invalid.problem.contains("twice"), "{}", invalid.problem);
     }
-}
-
-#[test]
-fn a_runtime_is_one_of_three_and_nothing_else() {
-    let service = |runtime: &str| {
-        format!(
-            "apps:\n  - name: app\n    description: x\n    command: [/usr/bin/app]\n    \
-             isolated: true\n    runtime: {runtime}\n"
-        )
-    };
-    for runtime in ["java", "node", "dotnet"] {
-        parse("gw.yaml", &with_preamble(&service(runtime)))
-            .unwrap_or_else(|error| panic!("{runtime}: {error}"));
-    }
-    // A runtime this project has not decided about is no runtime: the list is
-    // the exception (§15.6).
-    assert!(parse("gw.yaml", &with_preamble(&service("python"))).is_err());
 }
 
 // --- mounts (Q-114) ------------------------------------------------------

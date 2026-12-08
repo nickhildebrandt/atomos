@@ -769,12 +769,12 @@ check_hardening() {
         if [ "$relpath" = "$writer" ] || [[ " ${excepted[*]} " == *" $relpath "* ]]; then
             continue
         fi
-        fail "$relpath writes a [Unit], [Service] or [Container] section itself (§5a, §12)"
+        fail "$relpath writes a [Unit] or [Service] section itself (§5a, §12)"
         action "a unit goes through systemd::install, a packaged unit's conditions through systemd::condition"
     # Unit text, not the Rust type `&[Service]`: the section header beside a
     # quote or a written-out line break.
     done < <(tracked_files 'crates/*/src/*.rs' \
-        | xargs -r grep -lE '("|\\n)\[(Unit|Service|Container)\]|\[(Unit|Service|Container)\]\\n' 2>/dev/null)
+        | xargs -r grep -lE '("|\\n)\[(Unit|Service)\]|\[(Unit|Service)\]\\n' 2>/dev/null)
 
     if [ ! -f "$REPO_ROOT/$writer" ]; then
         fail "$writer is gone, and with it the one place the §12 baseline is written"
@@ -1067,7 +1067,7 @@ derivation_dir, exempt_file = sys.argv[1], sys.argv[2]
 # carry so a failure can point at the declaration, so the check binds to
 # something the code has to get right anyway -- rather than to the field name
 # appearing anywhere, which a `use` path or a comment would satisfy. The whole
-# path, not its last part: `apps.command` says nothing about a variable's
+# path, not its last part: `kiosk.command` says nothing about a variable's
 # `command`.
 #
 # An escape is stepped over rather than stopped at: a literal with `\n` in it
@@ -2281,11 +2281,8 @@ oracle_tests() {
         # The instance's root, put in the bundle by Debian's own program in a
         # namespace of its own, and asked as its claim asks (round 15).
         "atomos-modules:/usr/sbin/update-ca-certificates openssl unshare:update_ca_certificates_puts"
-        # And a site it issued for, reached by its name from a machine that
-        # trusts it, as the claim between two machines asks (round 15).
-        "atomos-modules:/usr/sbin/dnsmasq openssl unshare:a_site_of_the_instance_s_root_is_reached"
-        # And the project's tests a machine asks of another -- a port, the
-        # site's certificate and page, names -- each broken and mended.
+        # And the project's tests a machine asks of another -- a port, a
+        # server's certificate and page, names -- each broken and mended.
         "atomos-modules:/usr/sbin/dnsmasq /usr/sbin/nft openssl getent ip unshare:a_machine_asks_another_of_its_project"
         # And a link between sites, its claims asked of two tunnels as its
         # ends set them up, the internet between them, broken and mended.
@@ -2312,34 +2309,12 @@ oracle_tests() {
         "atomos-modules:dpkg:debian_says_the_keyring_s_libraries"
         "atomos-modules:/usr/sbin/sshd ssh-keygen:sshd_reads"
         "atomos-modules:/usr/sbin/NetworkManager:networkmanager_reads"
-        # Caddy serving the sites from the file the build writes, with what the
-        # keyring issues from the table the build writes, each claim held,
-        # broken and mended, in a namespace of its own (Q-161).
-        "atomos-modules:/usr/bin/caddy openssl python3 bash unshare:caddy_serves_every_site"
         # What the PostgreSQL module writes, read by Debian's PostgreSQL itself in a
         # directory of the test's own: the server started on its configuration, the
         # databases declared twice (Q-141, Q-257).
         "atomos-modules:/usr/lib/postgresql/17/bin/initdb /usr/lib/postgresql/17/bin/postgres /usr/lib/postgresql/17/bin/psql:postgresql_reads_what_the_build_writes"
-        # And what each app is given there, each app's role logged in (Q-214, Q-216).
-        "atomos-modules:/usr/lib/postgresql/17/bin/initdb /usr/lib/postgresql/17/bin/postgres /usr/lib/postgresql/17/bin/psql:each_app_works_in_its_database"
-        # The Quadlet files the containers module writes, made into units by Podman's own
-        # generator, each scored with its drop-in, offline, under its ceiling
-        # (Q-218).
-        "atomos-modules:/usr/libexec/podman/quadlet systemd-analyze:quadlet_makes_units"
-        # And each site to the clients it is for, asked from an address of each
-        # network and of the internet (Q-132).
-        "atomos-modules:/usr/bin/caddy curl python3 ip unshare:caddy_keeps_each_site"
-        # And a certificate every browser trusts, by ACME from Pebble -- Let's
-        # Encrypt's own test server -- at Let's Encrypt's name in a world of its
-        # own, every claim of a site of it held, broken and mended (Q-202).
-        "atomos-modules:/usr/bin/caddy /usr/bin/pebble /usr/bin/pebble-challtestsrv curl openssl python3 nsenter ip unshare:caddy_obtains_certificates"
-        # And a site whose clients show a certificate an app issues (Q-180): let
-        # in with one its intermediate signed, refused without, its claims held,
-        # broken and mended -- and certified by Pebble all the same, by both
-        # challenges, which never meet a request for one.
-        "atomos-modules:/usr/bin/caddy curl openssl python3 sha256sum unshare:caddy_lets_in_a_client"
-        "atomos-modules:/usr/bin/caddy openssl python3 bash unshare:caddy_serves_a_site_whose_clients"
-        "atomos-modules:/usr/bin/caddy /usr/bin/pebble /usr/bin/pebble-challtestsrv curl openssl python3 nsenter ip unshare:acme_s_challenges_never"
+        # And what each client is given there, each client's role logged in (Q-216, Q-264).
+        "atomos-modules:/usr/lib/postgresql/17/bin/initdb /usr/lib/postgresql/17/bin/postgres /usr/lib/postgresql/17/bin/psql:each_client_works_in_its_database"
         # Where a kiosk's page may go, asked of Chromium itself under the
         # policy a build writes, in a namespace of its own (Q-153, Q-194).
         "atomos-modules:chromium unshare:chromium_goes_where"
@@ -2596,11 +2571,10 @@ stage_mechanism() {
 registry_tests() {
     # The conversation with a registry; one whole build from a configuration
     # to an image, which is the only place all four pieces of a build are
-    # asked whether they fit together; a runtime's newest release fetched and
-    # held to its project's key (Q-168); a package installed for real; and a
+    # asked whether they fit together; a package installed for real; and a
     # name the archive does not have, refused against its real indexes.
     local suite
-    for suite in "atomos-oci registry" "atomos-engine build" "atomos-engine runtimes" "atomos-modules apt" "atomos-modules names"; do
+    for suite in "atomos-oci registry" "atomos-engine build" "atomos-modules apt" "atomos-modules names"; do
         network_test_suite ${suite}
     done
 }
@@ -2680,7 +2654,6 @@ CORE_PATHS=(
     "crates/atomos-modules/src/hostname.rs"
     "crates/atomos-modules/src/systemd.rs"
     "crates/atomos-modules/src/hardening.rs"
-    "crates/atomos-modules/src/apps.rs"
     "crates/atomos-image/src/fat.rs"
     "crates/atomos-image/src/gpt.rs"
     "crates/atomos-image/src/qcow2.rs"
@@ -2690,8 +2663,6 @@ CORE_PATHS=(
     "crates/atomos-settings/src/lib.rs"
     "crates/atomos-settings/src/check.rs"
     "crates/atomos-settings/src/text.rs"
-    "crates/atomos-config/src/schema/apps.rs"
-    "crates/atomos-config/src/expectations/apps.rs"
     "crates/atomos-oci/src/reference.rs"
     "crates/atomos-oci/src/manifest.rs"
     "crates/atomos-oci/src/digest.rs"

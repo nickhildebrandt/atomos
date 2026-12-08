@@ -193,13 +193,6 @@ users:
     groups: [sudo]
   - name: backups
     service: true
-apps:
-  - name: nightly
-    description: Copies what matters somewhere else
-    command: [/usr/local/bin/backup, --once]
-    isolated: false
-    subvolume: nightly
-    user: backups
 ssh:
   reachable_from: [office]
   users:
@@ -221,6 +214,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: nightly
+          mount: /srv/nightly
 acknowledge:
   - warning: pool-without-integrity
     because: its one disk is backed up every night, and that copy is the repair
@@ -230,6 +224,4 @@ acknowledge:
 
 - [account](account.md) — where everything an account is gets decided
 - [ssh](ssh.md) — who may log in, and with which key
-- [apps](apps.md) — what runs as a service user
 - [files](files.md) — files owned by a declared account
-- [The schema on service users](../schema/README.md#the-one-thing-that-can-be-chosen-about-the-user)

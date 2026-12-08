@@ -67,13 +67,6 @@ ssh:
     - name: ada
       keys:
         - \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada@somewhere\"
-apps:
-  - name: nightly
-    description: Copies what matters somewhere else
-    command: [/usr/local/bin/backup, --once]
-    isolated: false
-    subvolume: nightly
-    user: backups
 storage:
   pools:
     - name: data
@@ -81,6 +74,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: nightly
+          mount: /srv/nightly
 vault:
   unlock: tpm
 ";
@@ -116,78 +110,6 @@ fn a_person_beside_it_is_still_a_person() {
     assert_eq!(passwd[6], "/bin/bash");
     assert!(passwd[5].starts_with("/home/ada"));
     assert!(image.exists("/home/ada/.ssh/authorized_keys"));
-}
-
-#[test]
-fn the_service_runs_as_the_user_it_names() {
-    let image = build(A_SERVICE_AND_ITS_USER);
-    let unit = String::from_utf8(
-        image
-            .read("/etc/systemd/system/nightly.service")
-            .expect("the unit")
-            .to_vec(),
-    )
-    .expect("text");
-
-    assert!(unit.contains("User=backups"), "{unit}");
-    assert!(
-        !unit.contains("DynamicUser=yes"),
-        "a named user and an invented one are two different answers:\n{unit}"
-    );
-}
-
-#[test]
-fn a_service_that_names_nobody_gets_a_user_systemd_invents() {
-    // Which is the right answer for anything that computes and exits: nothing in
-    // /etc/passwd, nothing to clean up, and nothing for a later service to
-    // inherit.
-    let image = build(
-        "name: gw\napps:\n  - name: once\n    description: Does a thing\n    \
-         command: [/usr/local/bin/thing]\n    isolated: true\n",
-    );
-    let unit = String::from_utf8(
-        image
-            .read("/etc/systemd/system/once.service")
-            .expect("the unit")
-            .to_vec(),
-    )
-    .expect("text");
-    assert!(unit.contains("DynamicUser=yes"), "{unit}");
-}
-
-#[test]
-fn a_service_that_uses_a_database_gets_one_under_its_own_name() {
-    // Q-232: the account systemd makes up is still made up, and named after
-    // the app -- the role PostgreSQL's peer check knows it by, which
-    // libnss-systemd answers for while it runs.
-    let image = build(
-        "name: gw
-postgres:
-  databases:
-    - name: notes
-apps:
-  - name: notes
-    \
-         description: Keeps notes
-    command: [/usr/local/bin/notes]
-    isolated: false
-    \
-         databases:
-      - name: notes
-",
-    );
-    let unit = String::from_utf8(
-        image
-            .read("/etc/systemd/system/notes.service")
-            .expect("the unit")
-            .to_vec(),
-    )
-    .expect("text");
-    assert!(unit.contains("DynamicUser=yes\nUser=notes\n"), "{unit}");
-    assert!(
-        !unit.contains("Group="),
-        "systemd makes the group up with the account:\n{unit}"
-    );
 }
 
 #[test]
@@ -263,8 +185,6 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
             sources: &Sources::new("/nonexistent"),
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
     ) else {
         panic!("an account is a person's or a service's");

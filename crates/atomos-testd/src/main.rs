@@ -34,7 +34,6 @@
 
 mod answer;
 mod asked;
-mod boxes;
 mod breaking;
 mod claim;
 mod dhcp;
@@ -78,11 +77,9 @@ const FAILING: &str = "/run/credentials/@system/atomos.failing";
 /// its way, a socket getting its network's name, a service binding it -- and
 /// what is claimed is the machine it settles into, not the moment before.
 ///
-/// As long as Caddy takes to try again for a certificate it could not keep,
-/// and a margin: a minute after it failed, when the storage cleaning Debian's
-/// Caddy 2.6.2 does as it starts took the certificate's directory away while
-/// it was being saved -- about once in fifteen boots under load. Before, it
-/// was as long as NetworkManager waits for a lease before it gives up, its
+/// Set for Caddy, which atomos no longer ships, to try again for a
+/// certificate it could not keep; it stays until it is measured again.
+/// Before, it was as long as NetworkManager waits for a lease before it gives up, its
 /// default `ipv4.dhcp-timeout` of 45 s, which this still covers: over a bond
 /// in LACP a lease takes about twenty seconds -- the bond carries nothing for
 /// the eight its aggregator selection takes, and by then the DHCP client has
@@ -106,31 +103,16 @@ fn main() -> ExitCode {
         Some("ask-time") => return asking_the_time(&arguments[2..]),
         // What a server of the machine's shows a client there (Q-249).
         Some("audit-tls") => return tls::audit(&arguments[2..]),
-        // And whether a site refuses a client that shows no certificate.
-        Some("refused-tls") => return tls::refused(&arguments[2..]),
         // And whether PostgreSQL refuses a client that shows none (Q-264).
         Some("refused-postgres") => return tls::refused_postgres(&arguments[2..]),
         // And whether a client is let in with its certificate (Q-264).
         Some("connects-postgres") => return tls::connects_postgres(&arguments[2..]),
-        // And whether its certificate is trusted, as a browser trusts it.
-        Some("trusted-tls") => return tls::trusted(&arguments[2..]),
         // And on a machine that joins a WLAN, the access points the test
         // stands for, before NetworkManager looks for them.
         Some("air") => return radios::air(&arguments[2..]),
         // How long a connection to the machine takes, as a client waits for
         // it (Q-256).
         Some("time-connections") => return probe::time_connections(&arguments[2..]),
-        // From the test's device on a container network, a datagram for
-        // the machine to count as it crosses.
-        Some("knock") => {
-            return match boxes::knock(&arguments[2..]) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(why) => {
-                    eprintln!("knock: {why}");
-                    ExitCode::FAILURE
-                }
-            };
-        }
         _ => {}
     }
     let path = arguments
@@ -151,9 +133,8 @@ fn main() -> ExitCode {
         &std::fs::read_to_string(LEFT_OUT).unwrap_or_default(),
     );
     // The test's own devices in the machine's tunnels, before anything is
-    // asked through them (Q-251), and on the networks its containers join.
+    // asked through them (Q-251).
     tunnels::keep();
-    boxes::keep();
     let failing = std::fs::read_to_string(FAILING).unwrap_or_default();
     let (held, failed) = round(&claims, &unreadable, &failing);
 

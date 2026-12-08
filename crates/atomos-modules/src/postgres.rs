@@ -93,10 +93,6 @@ const DATABASES: &str = "databases";
 /// The step's input that names the pool the data is kept on.
 const KEPT: &str = "kept_on";
 
-/// The step's input that names what each app is given: its role, the
-/// database and `read` or `write`, a line each.
-const CONNECTORS: &str = "connectors";
-
 /// The settings the configuration may give (Q-258), as the step's inputs:
 /// the shared buffers -- `share <per cent>` or `size <KiB>` -- the
 /// connections, and the two limits in milliseconds, nothing for none.
@@ -181,32 +177,6 @@ impl Module for Postgres {
         .with(CONNECTIONS, block.value.connections().to_string())
         .with(TIMEOUT, limit(block.value.timeout()))
         .with(SLOW, limit(block.value.slow()));
-        // Each role and what it uses: an app's account's, and a container's
-        // own name's -- the account the machine has for the id it runs as
-        // (Q-262).
-        let users = config
-            .apps
-            .iter()
-            .map(|app| (app.account(), &app.databases))
-            .chain(
-                config
-                    .containers
-                    .iter()
-                    .map(|container| (container.name.value.as_str(), &container.databases)),
-            );
-        let connectors: Vec<String> = users
-            .flat_map(|(role, databases)| {
-                databases.iter().map(move |used| {
-                    let access = if used.writes() { "write" } else { "read" };
-                    format!("{role}\t{}\t{access}", used.name.value)
-                })
-            })
-            .collect();
-        let step = if connectors.is_empty() {
-            step
-        } else {
-            step.with(CONNECTORS, connectors.join("\n"))
-        };
         let step = match postgres::served_names(config) {
             Some(names) => step
                 .with(CLIENTS, clients(config, &block.value))
@@ -267,13 +237,7 @@ impl Module for Postgres {
             build.image,
             &SystemFile {
                 path: DECLARED.to_owned(),
-                contents: declared(
-                    &databases,
-                    &step.inputs.get(CONNECTORS).map_or_default(|lines| {
-                        lines.lines().filter_map(connector).collect::<Vec<_>>()
-                    }),
-                    &clients,
-                ),
+                contents: declared(&databases, &clients),
                 because: "the databases postgres.databases declares, each with the role that \
                           owns it"
                     .to_owned(),
@@ -750,23 +714,12 @@ fn cluster(major: u32) -> String {
     )
 }
 
-/// One line of the connectors' input: the role, the database, and whether
-/// it writes.
-fn connector(line: &str) -> Option<(&str, &str, bool)> {
-    let mut fields = line.split('\t');
-    let (role, database, access) = (fields.next()?, fields.next()?, fields.next()?);
-    Some((role, database, access == "write"))
-}
-
 /// The databases and their owners, made where missing, at every boot; no
-/// database open to every role, and nothing ever dropped -- and each app's
-/// role, given what it uses: a writer works as the database's owner (Q-216),
-/// a reader reads what is there and what the owner makes there after.
-fn declared(
-    databases: &[&str],
-    connectors: &[(&str, &str, bool)],
-    clients: &[Client<'_>],
-) -> String {
+/// database open to every role, and nothing ever dropped -- and each
+/// client's role, given what it uses: a writer works as the database's owner
+/// (Q-216), a reader reads what is there and what the owner makes there
+/// after.
+fn declared(databases: &[&str], clients: &[Client<'_>]) -> String {
     let mut out = String::from(
         "-- Written by atomos: the databases postgres.databases declares (Q-141).\n\
          -- Changes here are replaced on the next build; change the configuration instead.\n\
@@ -784,26 +737,15 @@ fn declared(
              REVOKE ALL ON DATABASE \"{name}\" FROM PUBLIC;\n"
         );
     }
-    let reached = clients
-        .iter()
-        .map(|client| (client.role, client.database, client.writes, true));
-    for (role, database, writes, remote) in connectors
-        .iter()
-        .map(|(role, database, writes)| (*role, *database, *writes, false))
-        .chain(reached)
-    {
+    for client in clients {
+        let (role, database, writes) = (client.role, client.database, client.writes);
         let owner = format!("{database}_owner");
         let _ = write!(
             out,
-            "\n-- {role}, {}, {} {database}.\n\
+            "\n-- {role}, a client over a network, {} {database}.\n\
              SELECT format('CREATE ROLE %I LOGIN', '{role}')\n\
              \x20 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{role}')\\gexec\n\
              GRANT CONNECT ON DATABASE \"{database}\" TO \"{role}\";\n",
-            if remote {
-                "a client over a network"
-            } else {
-                "an app's or a container's account"
-            },
             if writes { "writing" } else { "reading" }
         );
         if writes {
@@ -999,7 +941,7 @@ mod tests {
 
     #[test]
     fn each_database_is_made_where_missing_and_closed_to_every_role() {
-        let sql = declared(&["wiki", "shop"], &[], &[]);
+        let sql = declared(&["wiki", "shop"], &[]);
         for line in [
             "WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'wiki_owner')\\gexec\n",
             "SELECT format('CREATE DATABASE %I OWNER %I', 'shop', 'shop_owner')\n",
@@ -1060,9 +1002,9 @@ mod tests {
             assert!(written.contains(line), "{line:?} in:\n{written}");
         }
         assert!(!written.contains("ssl = off"), "{written}");
-        // Each client's role logs in, and is given what it uses as an app's
-        // is.
-        let sql = declared(&["notes", "shop"], &[], &clients);
+        // Each client's role logs in, and is given what it uses: a writer
+        // the owner's membership, a reader what the owner makes.
+        let sql = declared(&["notes", "shop"], &clients);
         for line in [
             "-- reporting, a client over a network, reading notes.\n",
             "SELECT format('CREATE ROLE %I LOGIN', 'reporting')\n",

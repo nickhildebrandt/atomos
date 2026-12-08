@@ -59,12 +59,7 @@ never excused by another one that happens to share its last name.
 | `mounts` | A container, not a setting. Every claim comes from the mounts in it: that something is mounted at the path, that it is the filesystem the UUID or label names, the subvolume where one is named, and that it carries no device nodes and no set-user-ID. |
 | `vm` | A container, not a setting. It holds only `pools`, and every claim comes from the partitions in it — each at the size written, as the running kernel sees it on its disk. |
 | `system` | A container, not a setting. It carries no value of its own; every claim comes from the five fields inside it: four asserted twice — once against the file and once against the running system — and `country` as the regulatory domain the running kernel reports, where a wireless driver is there to use it. Asserting the block itself would mean asserting that its children exist, which is what they already do. |
-| `apps` | A container, not a setting. The list carries no value; every claim comes from the services in it — that the unit exists and carries the command that was written, that the service is running, that it keeps state where it said it would, and that it is reachable from exactly the networks it named and from no others. |
 | `tests` | A container, not a setting: every claim comes from the tests in it, each its own, `tests:<name>`. |
-| `containers` | A list, not a setting. Every claim comes from the containers in it -- that each runs from the image the build baked and from nothing fetched, in ids of its own, at its address with the machine as its resolver, and is reachable from exactly the networks it named. |
-| `pods` | A list, not a setting. Every claim comes from the pods in it -- that each runs with the containers that name it, in ids of its own, at its address, and is reachable from exactly the networks it named. |
-| `apps.databases` | The list itself: each entry is claimed by its name, `apps.databases.name` -- the app's account reaching the database, and what it is given there. |
-| `containers.databases` | The list itself: each entry is claimed by its name, `containers.databases.name` -- the container's account reaching the database through the socket mounted into it, and what it is given there. |
 | `postgres.databases` | The list itself: each entry is claimed by its name, `postgres.databases.name` -- the database there, its owner's and open to nobody else. |
 | `postgres.clients` | The list itself: each entry is claimed by its name, `postgres.clients.name` -- the server on TLS 1.3 alone for it -- and by its networks, `postgres.clients.reachable_from`, where the server is audited and a stranger refused (Q-264). |
 | `postgres.clients.databases` | The list itself: each entry is claimed by its name, `postgres.clients.databases.name` -- a stranger refused who asks for it as the client -- and its access, what the client's role is given there (Q-264). |
@@ -85,7 +80,6 @@ never excused by another one that happens to share its last name.
 | `wireguard.peers.name` | A name for the files the build writes and for the claims' ids: `WireGuard` has no name for a peer, so the machine holds none to ask about. Each peer is asserted by its key and its address (`wireguard:peer/<network>/<name>`). |
 | `backup` | A container, not a setting: every claim comes from its fields -- each pool's timer from `every`, the settings from `to` and `host_key`, the unit's credentials from `key` and `repository`. |
 | `dyndns` | A container, not a setting: every claim comes from its fields, each asked of what the program says it read as it starts, and the secret asked of the unit's credential directory. That the record is kept is the prober's (Q-169, Q-170). |
-| `exposure` | A container, not a setting. It holds only `apps`, `containers` and `pods`, and every claim comes from the names in them: each service reached from the public network on its port, or on 443 for a site, asked by the prober from there. |
 
 ## Asserted, but named by another field
 
@@ -97,6 +91,3 @@ written down where the check can see it.
 | Field | The claim that asserts it |
 | --- | --- |
 | `firewall.routes.to` | `firewall:routes/<from>-><to>`, which tests that traffic from one network reaches the other. It is a claim about the pair, and it names `firewall.routes.from` — the first line of the entry — as its origin. The narrowing claims on the same entry (`ports`, `only`, `rate`) approach the service on the `to` side, so a wrong destination fails those too. |
-| `apps.source` | A container, not a setting: `path` is its one field. |
-| `apps.test` | Build-time alone, and only where the build is tested: an app's own test command, run in its build environment after the build (Q-253). A test that failed is a build that failed, so no image of it exists to be asked; one that passed left nothing on the machine. |
-| `apps.source.path` | Build-time alone: where an app's build reads its source from, beside the configuration. What came of it is in the image and claimed there -- the artifact the build left (`apps:built`, `apps:artifact`, `apps:starts`); a source that changed is a step that runs again, as its contents are in the step's key. |

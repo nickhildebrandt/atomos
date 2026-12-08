@@ -37,7 +37,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // SSH is off. That is itself a claim, and the strongest one here: if
         // nothing declared it, nothing may answer on 22 from anywhere.
         return config
-            .hosts_networks()
+            .networks
+            .iter()
             .map(|network| Expectation {
                 breaker: Breaker::OfItsKind,
                 id: format!("ssh:closed/{}", network.name.value),
@@ -212,7 +213,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             .first()
             .map(|first| first.defined.line()),
     );
-    for network in config.hosts_networks() {
+    for network in &config.networks {
         if ssh
             .reachable_from
             .value

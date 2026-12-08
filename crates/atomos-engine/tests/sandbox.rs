@@ -82,10 +82,6 @@ const TESTS: &[(&str, Test)] = &[
     ),
     ("a program that fails is a step that fails", refused),
     (
-        "an app is built in an environment of its own, and only its artifact comes back",
-        builds_an_app,
-    ),
-    (
         "a program that fails leaves no tree nobody could remove",
         fails_and_leaves_nothing,
     ),
@@ -159,6 +155,10 @@ const TESTS: &[(&str, Test)] = &[
     (
         "a program past its stage's limit is ended, and named by package and script",
         ended_past_its_limit,
+    ),
+    (
+        "a module's step runs the same sandbox, and hears its refusal as a module's",
+        as_a_module_runs_it,
     ),
 ];
 
@@ -732,329 +732,6 @@ fn left_a_pipe(work: &Path) {
     );
 }
 
-/// An app's build (Q-252, Q-253): its source copied into an environment of
-/// the base tree with its runtime in it -- here a script standing for Bun,
-/// as the cache keeps a runtime it fetched once -- and what of the image the
-/// runtime needs beside it, a library and its link; its build command run
-/// there by a shell in a sandbox beside the build's own, and what it left at
-/// its artifact handed back, and nothing else. A build that fails, and one
-/// that leaves no artifact, are refused, saying which.
-fn builds_an_app(work: &Path) {
-    use atomos_engine::builds::Building;
-    use atomos_modulekit::builds::{Builds as _, Request};
-
-    let cache = atomos_engine::store::Cache::at(work.join("cache")).expect("a cache");
-    let pin = bun_kept_in(&cache);
-    let fetch = |_: &str, _: u64| -> Result<Vec<u8>, String> { Err("offline".to_owned()) };
-    let beside = sandbox_in(&work.join("sandboxes"));
-    let building = Building::new(&image(), &cache, &fetch, &beside);
-    let (mut source, given) = (app_source().to_vec(), libatomic());
-    source.push((
-        "current".to_owned(),
-        atomos_modulekit::sources::Source::Symlink {
-            target: "lib".to_owned(),
-        },
-    ));
-    let request = |command: &'static str, artifact: &'static str| Request {
-        runtime: ("bun", &pin),
-        source: &source,
-        command,
-        test: None,
-        artifact,
-        given: &given,
-        prepare: None,
-    };
-    // As a step's module is handed it.
-    let made = building
-        .builds()
-        .built(&request(
-            "mkdir -p dist/assets\n\
-             bun build index.ts > dist/index.js\n\
-             readlink /usr/local/bin/bunx > dist/runtime-link\n\
-             readlink current > dist/source-link\n\
-             cp lib/a.ts dist/assets/\n\
-             printf '%s %s %s' \"$HOME\" \"$CI\" \"$(pwd)\" > dist/env\n\
-             cat /usr/lib/x86_64-linux-gnu/libatomic.so.1 > dist/given\n\
-             chmod 755 dist/index.js\n\
-             touch ../left-outside",
-            "dist",
-        ))
-        .expect("built");
-    let paths: Vec<&str> = made.iter().map(|(path, _)| path.as_str()).collect();
-    assert_eq!(
-        paths,
-        [
-            "assets",
-            "assets/a.ts",
-            "env",
-            "given",
-            "index.js",
-            "runtime-link",
-            "source-link"
-        ]
-    );
-    let read = |path: &str| {
-        let (_, entry) = made.iter().find(|(at, _)| at == path).expect("there");
-        match &entry.content {
-            Content::File(contents) => String::from_utf8_lossy(contents).into_owned(),
-            other => panic!("{path}: {other:?}"),
-        }
-    };
-    assert_eq!(read("index.js"), "bun build index.ts\n", "the runtime ran");
-    assert_eq!(read("env"), "/root 1 /src");
-    assert_eq!(
-        read("given"),
-        "the library\n",
-        "what the runtime needs, by its link"
-    );
-    assert_eq!(read("assets/a.ts"), "export {}\n");
-    // The runtime's links and the source's, each where it was.
-    assert_eq!(read("runtime-link"), "bun\n");
-    assert_eq!(read("source-link"), "lib\n");
-    let (_, index) = made.iter().find(|(at, _)| at == "index.js").expect("there");
-    assert_eq!(
-        index.mode & 0o111,
-        0o111,
-        "what the build made executable says so"
-    );
-    // One file is handed back by its own name.
-    let one = building
-        .built(&request("mkdir out && echo hi > out/app.js", "out/app.js"))
-        .expect("built");
-    assert_eq!(
-        one.iter()
-            .map(|(path, _)| path.as_str())
-            .collect::<Vec<_>>(),
-        ["app.js"]
-    );
-    // A build that fails, and one that leaves nothing where it says.
-    let failed = building
-        .built(&request("exit 3", "dist"))
-        .expect_err("failed");
-    assert!(failed.starts_with("the build: "), "{failed}");
-    let missing = building
-        .built(&request("true", "dist"))
-        .expect_err("nothing left");
-    assert!(missing.contains("left no dist"), "{missing}");
-    tested_after_the_build(&building, &pin);
-    prepared_before_the_source(&building, &pin);
-    linked_into_the_artifact(&building, &pin);
-    runtimes_not_kept(&building);
-}
-
-/// A script standing for Bun, and a second name for it as Bun ships bunx,
-/// kept in `cache` as a runtime fetched once is; and its pin.
-fn bun_kept_in(cache: &atomos_engine::store::Cache) -> atomos_modulekit::material::Pinned {
-    let digest = "a".repeat(64);
-    cache
-        .keep_runtime(
-            "bun",
-            &digest,
-            &[
-                ("bin".to_owned(), Entry::directory(0o755)),
-                (
-                    "bin/bun".to_owned(),
-                    Entry::file(b"#!/bin/sh\necho bun $*\n".to_vec(), 0o755),
-                ),
-                (
-                    "bin/bunx".to_owned(),
-                    Entry {
-                        content: Content::Symlink("bun".to_owned()),
-                        ..Entry::file(Vec::new(), 0o777)
-                    },
-                ),
-            ],
-        )
-        .expect("kept");
-    atomos_modulekit::material::Pinned {
-        version: "1.4.4".to_owned(),
-        digest,
-    }
-}
-
-/// A runtime atomos does not fetch is none; one that is not in the cache is
-/// fetched, and offline is not there -- and with every runtime from the
-/// cache or from nowhere, there is nothing the build could not keep.
-fn runtimes_not_kept(building: &atomos_engine::builds::Building<'_>) {
-    use atomos_modulekit::builds::Builds as _;
-    use atomos_modulekit::material::Pinned;
-
-    let elsewhere = Pinned {
-        version: "1.4.5".to_owned(),
-        digest: "b".repeat(64),
-    };
-    assert!(building.runtime("deno", &elsewhere).is_err());
-    let unfetched = building.runtime("bun", &elsewhere).expect_err("offline");
-    assert!(unfetched.contains("offline"), "{unfetched}");
-    assert_eq!(building.unkept(), []);
-}
-
-/// An app's test, where the build is tested (Q-253): run after the build,
-/// on what it left, without what it writes reaching the artifact; one that
-/// fails is the build's failure, saying it was the test.
-fn tested_after_the_build(
-    building: &atomos_engine::builds::Building<'_>,
-    pin: &atomos_modulekit::material::Pinned,
-) {
-    use atomos_modulekit::builds::{Builds as _, Request};
-
-    let (source, given) = (app_source(), libatomic());
-    let tested = |test: &'static str| {
-        building.built(&Request {
-            runtime: ("bun", pin),
-            source: &source,
-            command: "mkdir dist && echo built > dist/app.js",
-            test: Some(test),
-            artifact: "dist",
-            given: &given,
-            prepare: None,
-        })
-    };
-    let passed =
-        tested("grep -q built dist/app.js && echo tested > dist/app.js && touch dist/more")
-            .expect("tested");
-    assert_eq!(
-        passed
-            .iter()
-            .map(|(path, _)| path.as_str())
-            .collect::<Vec<_>>(),
-        ["app.js"]
-    );
-    let Content::File(contents) = &passed[0].1.content else {
-        panic!("a file");
-    };
-    assert_eq!(contents, b"built\n", "the artifact as the build left it");
-    let failed = tested("echo two tests failed; exit 1").expect_err("failed");
-    assert!(failed.starts_with("the test: "), "{failed}");
-    assert!(failed.contains("two tests failed"), "{failed}");
-}
-
-/// What a module does to an environment before the source is in it (Q-212):
-/// there for the build -- here a compiler of a script's -- and a preparation
-/// that fails is the build's failure, saying it was the environment.
-fn prepared_before_the_source(
-    building: &atomos_engine::builds::Building<'_>,
-    pin: &atomos_modulekit::material::Pinned,
-) {
-    use atomos_modulekit::builds::{Builds as _, Request};
-
-    let (source, given) = (app_source(), libatomic());
-    let request = |prepare: atomos_modulekit::builds::Prepare<'_>| {
-        building.built(&Request {
-            runtime: ("bun", pin),
-            source: &source,
-            command: "mkdir out && cc > out/compiled",
-            test: None,
-            artifact: "out",
-            given: &given,
-            prepare: Some(prepare),
-        })
-    };
-    let compiler = |environment: &mut Rootfs| {
-        let cc = Entry::file("#!/bin/sh\necho compiled\n", 0o755);
-        let saw_the_source = environment.exists("/src");
-        environment
-            .put("/usr/bin/cc", cc)
-            .map_err(|error| error.to_string())?;
-        if saw_the_source {
-            Err("the source was there before it".to_owned())
-        } else {
-            Ok(())
-        }
-    };
-    let made = request(&compiler).expect("built with what was prepared");
-    let Content::File(said) = &made[0].1.content else {
-        panic!("a file");
-    };
-    assert_eq!(said, b"compiled\n");
-    let refused = |_: &mut Rootfs| Err("no such package".to_owned());
-    let failed = request(&refused).expect_err("not prepared");
-    assert_eq!(failed, "the environment: no such package");
-}
-
-/// An artifact that is another name for a file -- cargo leaves its program
-/// as a hard link to one under `deps/` -- is that file: by itself, or in a
-/// folder, wherever the file it names is.
-fn linked_into_the_artifact(
-    building: &atomos_engine::builds::Building<'_>,
-    pin: &atomos_modulekit::material::Pinned,
-) {
-    use atomos_modulekit::builds::{Builds as _, Request};
-
-    let (source, given) = (app_source(), libatomic());
-    let request = |artifact: &'static str| {
-        building.built(&Request {
-            runtime: ("bun", pin),
-            source: &source,
-            command: "mkdir -p deps out && echo program > deps/p && chmod 755 deps/p && ln deps/p \
-                      out/p",
-            test: None,
-            artifact,
-            given: &given,
-            prepare: None,
-        })
-    };
-    for artifact in ["out/p", "out"] {
-        let made = request(artifact).expect("built");
-        let (path, entry) = &made[0];
-        assert_eq!(path, "p", "{artifact}");
-        assert_eq!(
-            entry.content,
-            Content::File(b"program\n".to_vec()),
-            "{artifact}"
-        );
-        assert_eq!(
-            entry.mode & 0o111,
-            0o111,
-            "{artifact}: as executable as its file"
-        );
-    }
-}
-
-/// The source [`builds_an_app`] builds: a file, and a folder with one in it.
-fn app_source() -> [(String, atomos_modulekit::sources::Source); 3] {
-    use atomos_modulekit::sources::Source;
-    [
-        (
-            "index.ts".to_owned(),
-            Source::File {
-                contents: b"console.log(1)\n".to_vec(),
-                mode: 0o644,
-            },
-        ),
-        ("lib".to_owned(), Source::Directory { mode: 0o755 }),
-        (
-            "lib/a.ts".to_owned(),
-            Source::File {
-                contents: b"export {}\n".to_vec(),
-                mode: 0o644,
-            },
-        ),
-    ]
-}
-
-/// What of the image a runtime needs, as a build is given it: a library
-/// and its link -- and the folder they are in, which the environment has.
-fn libatomic() -> [(String, Entry); 3] {
-    [
-        (
-            "/usr/lib/x86_64-linux-gnu".to_owned(),
-            Entry::directory(0o700),
-        ),
-        (
-            "/usr/lib/x86_64-linux-gnu/libatomic.so.1.2.0".to_owned(),
-            Entry::file("the library\n", 0o644),
-        ),
-        (
-            "/usr/lib/x86_64-linux-gnu/libatomic.so.1".to_owned(),
-            Entry {
-                content: Content::Symlink("libatomic.so.1.2.0".to_owned()),
-                ..Entry::file("", 0o777)
-            },
-        ),
-    ]
-}
-
 /// A program that fails is a step that fails, and says which program -- and
 /// what it said last, which is read rather than let through to the terminal.
 fn refused(work: &Path) {
@@ -1381,6 +1058,27 @@ impl Ran for Sandbox {
     ) -> Result<Rootfs, sandbox::Error> {
         self.run(&mut tree, commands, environment).map(|()| tree)
     }
+}
+
+/// What a module's step holds is the sandbox behind the trait, which runs
+/// it as the sandbox itself does and says a failure as a module's refusal.
+fn as_a_module_runs_it(work: &Path) {
+    let sandbox = sandbox_in(work);
+    let asked: &dyn atomos_modulekit::Sandbox = &sandbox;
+    let mut tree = image();
+    asked
+        .run(&mut tree, &shell("echo made > /made"), &path_only())
+        .expect("ran");
+    assert_eq!(
+        tree.read("/made").map(<[u8]>::to_vec),
+        Some(b"made\n".to_vec())
+    );
+    let Err(atomos_modulekit::sandbox::Refusal(said)) =
+        asked.run(&mut tree, &shell("exit 3"), &path_only())
+    else {
+        panic!("a program that failed was a success");
+    };
+    assert!(said.contains("exit"), "{said}");
 }
 
 /// A sandbox of its own in `work`, beside any others there.

@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The container images a build's steps write (Q-142, Q-260).
-//!
-//! What has to hold: an image named by digest whose parts the cache holds is
-//! had without asking anybody; it reaches the step folded, as the base image
-//! is; a step that writes it is kept under what it names and served the
-//! second time; and a step that writes an image nobody asked about is
-//! neither kept nor served, and says why.
+//! The base image, had from what a cache keeps (Q-142, Q-260): a reference by
+//! digest names what it names for good, so a build that keeps every part of
+//! it asks no registry -- through an index to the manifest for this machine,
+//! and on to each layer.
 
 use std::fmt::Write as _;
 use std::io::Write as _;
 
-use atomos_engine::images::Fetching;
+use atomos_engine::images;
 use atomos_engine::store::Cache;
-use atomos_engine::{plan, run};
-use atomos_modulekit::rootfs::Content;
-use atomos_modulekit::{Build, Module, Registry, Rootfs, Sources, Step};
 use atomos_oci::Digest;
 
 /// A cache directory of its own per test.
@@ -50,28 +44,17 @@ fn digest(bytes: &[u8]) -> String {
     out
 }
 
-/// A layer: these files, and these names taken away.
-fn layer(files: &[(&str, &[u8])], gone: &[&str]) -> Vec<u8> {
+/// A layer holding these files, compressed as a registry serves one.
+fn layer(files: &[(&str, &[u8])]) -> Vec<u8> {
     let mut tar = tar::Builder::new(Vec::new());
-    let mut add = |path: &str, contents: &[u8]| {
+    for (path, contents) in files {
         let mut header = tar::Header::new_gnu();
         header.set_entry_type(tar::EntryType::Regular);
         header.set_mode(0o644);
         header.set_size(contents.len() as u64);
         header.set_cksum();
-        tar.append_data(&mut header, path, contents).expect("added");
-    };
-    for (path, contents) in files {
-        add(path, contents);
-    }
-    for path in gone {
-        let (directory, name) = path.rsplit_once('/').unwrap_or(("", path));
-        let marker = if directory.is_empty() {
-            format!(".wh.{name}")
-        } else {
-            format!("{directory}/.wh.{name}")
-        };
-        add(&marker, b"");
+        tar.append_data(&mut header, path, *contents)
+            .expect("added");
     }
     let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     gzip.write_all(&tar.into_inner().expect("a tar"))
@@ -79,15 +62,19 @@ fn layer(files: &[(&str, &[u8])], gone: &[&str]) -> Vec<u8> {
     gzip.finish().expect("compressed")
 }
 
-/// An image whose parts are kept in a cache, named by the digest of its
-/// manifest: two layers, the second taking a file of the first away. `says`
-/// is what its one file says, so two images can differ.
-fn kept_image(cache: &Cache, says: &str) -> String {
-    let layers = [
-        layer(&[("etc/says", says.as_bytes()), ("etc/gone", b"x")], &[]),
-        layer(&[], &["etc/gone"]),
-    ];
-    let config = br#"{"architecture":"amd64","os":"linux","created":"2026-10-21T00:00:00Z","config":{},"rootfs":{"type":"layers","diff_ids":[]}}"#.to_vec();
+/// Keep these bytes in the cache under their digest, which is returned.
+fn keep(cache: &Cache, bytes: &[u8]) -> String {
+    let named = digest(bytes);
+    cache
+        .keep_blob(&Digest::parse(&named).expect("a digest"), bytes)
+        .expect("kept");
+    named
+}
+
+/// An image's manifest naming these layers, each by its digest and size.
+fn manifest(layers: &[Vec<u8>]) -> Vec<u8> {
+    let config =
+        br#"{"architecture":"amd64","os":"linux","rootfs":{"type":"layers","diff_ids":[]}}"#;
     let descriptors: Vec<String> = layers
         .iter()
         .map(|bytes| {
@@ -98,182 +85,136 @@ fn kept_image(cache: &Cache, says: &str) -> String {
             )
         })
         .collect();
-    let manifest = format!(
-        r#"{{"schemaVersion":2,"config":{{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"{}","size":{}}},"layers":[{}]}}"#,
-        digest(&config),
+    format!(
+        r#"{{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"{}","size":{}}},"layers":[{}]}}"#,
+        digest(config),
         config.len(),
         descriptors.join(",")
     )
-    .into_bytes();
-    for bytes in layers.iter().chain([&config, &manifest]) {
-        let wanted = Digest::parse(&digest(bytes)).expect("a digest");
-        cache.keep_blob(&wanted, bytes).expect("kept");
-    }
-    format!("atomos.invalid/kept@{}", digest(&manifest))
+    .into_bytes()
 }
 
-#[test]
-fn an_image_named_by_digest_and_kept_is_had_without_asking_and_comes_folded() {
-    let workspace = Workspace::new("kept");
-    let cache = workspace.cache();
-    let reference = kept_image(&cache, "hello");
-    let fetching = Fetching::asked([reference.clone()], &cache).expect("nobody asked");
-    let manifest = reference.split_once('@').expect("by digest").1.to_owned();
-    assert_eq!(
-        fetching.named(),
-        [(reference.clone(), manifest.clone(), manifest)]
-    );
-    let pulled = atomos_modulekit::images::Images::pulled(&fetching, &reference).expect("had");
-    assert_eq!(pulled.name, reference);
-    assert_eq!(pulled.created.as_deref(), Some("2026-10-21T00:00:00Z"));
-    let files: Vec<&str> = pulled.files.iter().map(|(path, _)| path.as_str()).collect();
-    assert_eq!(
-        files,
-        ["etc/says"],
-        "the file the second layer took away is gone"
-    );
-    assert_eq!(pulled.folded.len(), 64);
-    assert_eq!(fetching.unkept(), Vec::new(), "everything kept");
-}
-
-#[test]
-fn what_a_step_is_kept_under_is_what_its_images_name() {
-    let workspace = Workspace::new("state");
-    let cache = workspace.cache();
-    let one = kept_image(&cache, "one");
-    let other = kept_image(&cache, "other");
-    let fetching = Fetching::asked([one.clone(), other.clone()], &cache).expect("asked");
-    let first = fetching
-        .state(std::slice::from_ref(&one))
-        .expect("asked about");
-    assert_ne!(Some(first), fetching.state(std::slice::from_ref(&other)));
-    assert_ne!(Some(first), fetching.state(&[one.clone(), other]));
-    assert_eq!(fetching.state(&["atomos.invalid/never".to_owned()]), None);
-}
-
-/// A module whose one step writes an image's file into the tree, or -- for
-/// `reads` false -- only says it writes the image.
-struct Pulls {
-    reference: String,
-    reads: bool,
-}
-
-impl Module for Pulls {
-    fn id(&self) -> &'static str {
-        "pulls"
-    }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
-    fn steps(
-        &self,
-        _: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
-        Ok(vec![
-            Step::new(
-                "pulls",
-                "write the image",
-                atomos_modulekit::Limit::minutes(1),
-            )
-            .with("image", &self.reference)
-            .pulling(&self.reference)
-            .reads_nothing()
-            .writes(atomos_modulekit::Place::path("/etc/says")),
-        ])
-    }
-    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
-        if !self.reads {
-            return Ok(());
-        }
-        let pulled = build.images.pulled(&step.pulls[0]).map_err(|problem| {
-            atomos_modulekit::Error::Unsupported {
-                module: "pulls",
-                problem,
-            }
-        })?;
-        let says = pulled
-            .files
-            .into_iter()
-            .find_map(|(path, entry)| match (path.as_str(), entry.content) {
-                ("etc/says", Content::File(bytes)) => Some(bytes),
-                _ => None,
-            })
-            .expect("the image's file");
-        build
-            .image
-            .write("/etc/says", &says, 0o644)
-            .map_err(|source| atomos_modulekit::Error::tree("pulls", "writing", source))
-    }
-}
-
-/// Build the one step, with the images asked about or not.
-fn built(module: Pulls, cache: &Cache, images: Option<&Fetching<'_>>) -> (run::Report, Rootfs) {
-    let mut registry = Registry::new();
-    registry.add(Box::new(module)).expect("registers");
-    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
-    let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
-    assert_eq!(plan.pulls().len(), 1);
-    let catalogue = atomos_engine::index::Catalogue::default();
-    let fetch = |_: &str, _: u64| -> Result<Vec<u8>, String> { Err("no archive".to_owned()) };
-    let supplies = run::Supplies {
-        catalogue: &catalogue,
-        fetch: &fetch,
-        images,
-        builds: None,
-    };
-    let mut image = Rootfs::new();
-    let report = run::watched(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        (&atomos_modulekit::sandbox::Refusing, Some(&supplies)),
-        cache,
-        &atomos_engine::progress::Silent,
+/// An index naming this document for this machine, by this media type.
+fn index(media_type: &str, named: &[u8]) -> Vec<u8> {
+    format!(
+        r#"{{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[{{"mediaType":"{media_type}","digest":"{}","size":{},"platform":{{"architecture":"amd64","os":"linux"}}}}]}}"#,
+        digest(named),
+        named.len()
     )
-    .expect("it builds");
-    (report, image)
+    .into_bytes()
 }
 
 #[test]
-fn a_step_that_writes_an_image_is_kept_and_served_under_what_it_names() {
-    let workspace = Workspace::new("served");
+fn a_kept_image_named_by_digest_is_had_without_asking_any_registry() {
+    let workspace = Workspace::new("manifest");
     let cache = workspace.cache();
-    let reference = kept_image(&cache, "hello");
-    let fetching = Fetching::asked([reference.clone()], &cache).expect("asked");
-    let module = || Pulls {
-        reference: reference.clone(),
-        reads: true,
-    };
-    let (first, image) = built(module(), &cache, Some(&fetching));
-    assert_eq!(first.ran.len(), 1);
-    assert!(first.unstored.is_empty(), "{:?}", first.unstored);
-    assert_eq!(image.read("/etc/says"), Some(&b"hello"[..]));
-    let (second, image) = built(module(), &cache, Some(&fetching));
-    assert_eq!(second.reused.len(), 1, "served the second time");
-    assert_eq!(image.read("/etc/says"), Some(&b"hello"[..]));
-}
-
-#[test]
-fn a_step_that_writes_an_image_nobody_asked_about_is_neither_kept_nor_served() {
-    let workspace = Workspace::new("unasked");
-    let cache = workspace.cache();
-    let reference = kept_image(&cache, "hello");
-    for _ in 0..2 {
-        let (report, _) = built(
-            Pulls {
-                reference: reference.clone(),
-                reads: false,
-            },
-            &cache,
-            None,
-        );
-        assert_eq!(report.ran.len(), 1, "never served");
-        let why = &report.unstored.first().expect("not kept").why;
-        assert!(why.contains("did not ask"), "{why}");
+    let layers = [
+        layer(&[("etc/os-release", b"ID=debian\n")]),
+        layer(&[("etc/hostname", b"base\n")]),
+    ];
+    for bytes in &layers {
+        keep(&cache, bytes);
     }
+    let named = keep(&cache, &manifest(&layers));
+    // A registry that is nowhere: asking it at all would fail the test.
+    let mut unkept = Vec::new();
+    let mut resolved = images::resolve(&format!("127.0.0.1:1/base@{named}"), &cache, &mut unkept)
+        .expect("had from the cache");
+    assert_eq!(resolved.digest(), named);
+    assert_eq!(
+        resolved.manifest_digest(),
+        named,
+        "the manifest is what it names"
+    );
+    let read = resolved.layers(&cache, &mut unkept).expect("kept layers");
+    let paths: Vec<Vec<String>> = read
+        .iter()
+        .map(|entries| {
+            entries
+                .iter()
+                .map(|entry| match entry {
+                    atomos_oci::layer::Entry::Present(present) => present.path.clone(),
+                    other => panic!("only files were written: {other:?}"),
+                })
+                .collect()
+        })
+        .collect();
+    assert_eq!(
+        paths,
+        [["etc/os-release"], ["etc/hostname"]],
+        "oldest first"
+    );
+    // Each as the tree holds it: the mode the layer gave, and the bytes.
+    let atomos_oci::layer::Entry::Present(first) = read[0][0].clone() else {
+        unreachable!("said above");
+    };
+    let entry = images::entry_of(first);
+    assert_eq!(entry.mode, 0o644);
+    assert_eq!(
+        entry.content,
+        atomos_modulekit::rootfs::Content::File(b"ID=debian\n".to_vec())
+    );
+    assert!(unkept.is_empty(), "nothing to keep: {unkept:?}");
+}
+
+#[test]
+fn a_kept_index_leads_to_the_manifest_for_this_machine_and_both_are_said() {
+    let workspace = Workspace::new("index");
+    let cache = workspace.cache();
+    let bytes = layer(&[("etc/os-release", b"ID=debian\n")]);
+    keep(&cache, &bytes);
+    let image = manifest(std::slice::from_ref(&bytes));
+    let manifest_digest = keep(&cache, &image);
+    let named = keep(
+        &cache,
+        &index("application/vnd.oci.image.manifest.v1+json", &image),
+    );
+    let mut unkept = Vec::new();
+    let resolved = images::resolve(&format!("127.0.0.1:1/base@{named}"), &cache, &mut unkept)
+        .expect("had from the cache");
+    assert_eq!(
+        resolved.digest(),
+        named,
+        "what the reference names: the index"
+    );
+    assert_eq!(resolved.manifest_digest(), manifest_digest);
+    assert_eq!(resolved.documents.len(), 2);
+    assert_eq!(resolved.manifest.layers.len(), 1);
+}
+
+#[test]
+fn an_index_that_names_another_index_is_not_followed() {
+    let workspace = Workspace::new("nested");
+    let cache = workspace.cache();
+    let image = manifest(&[]);
+    let inner = index("application/vnd.oci.image.manifest.v1+json", &image);
+    keep(&cache, &inner);
+    let named = keep(
+        &cache,
+        &index("application/vnd.oci.image.index.v1+json", &inner),
+    );
+    let Err(error) = images::resolve(
+        &format!("127.0.0.1:1/base@{named}"),
+        &cache,
+        &mut Vec::new(),
+    ) else {
+        panic!("an index of an index was followed");
+    };
+    assert!(matches!(error, images::Error::Unfollowed(_)), "{error:?}");
+    assert!(error.to_string().contains("names another index"), "{error}");
+}
+
+#[test]
+fn a_layer_the_cache_does_not_keep_is_asked_of_the_registry_and_its_failure_said() {
+    let workspace = Workspace::new("missing");
+    let cache = workspace.cache();
+    // The layer is named and never kept, and the registry refuses at once.
+    let named = keep(&cache, &manifest(&[layer(&[("etc/x", b"x")])]));
+    let mut unkept = Vec::new();
+    let mut resolved = images::resolve(&format!("127.0.0.1:1/base@{named}"), &cache, &mut unkept)
+        .expect("the manifest is kept");
+    let Err(error) = resolved.layers(&cache, &mut unkept) else {
+        panic!("a layer came from nowhere");
+    };
+    assert!(matches!(error, images::Error::Registry(_)), "{error:?}");
 }

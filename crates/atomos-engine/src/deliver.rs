@@ -942,13 +942,9 @@ const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 const CLOCK: &str = "/etc/chrony/conf.d/90-atomos-test-world.conf";
 const CLOCK_AUTHORITY: &str = "/etc/chrony/atomos-test-world.pem";
 
-/// Where Caddy, asking the world's ACME server for a certificate, is told
-/// where its directory is -- Pebble's `/dir` at Let's Encrypt's name, where
-/// Let's Encrypt's is `/directory` -- and the authority that server's
-/// certificate is certified by: a drop-in of the test's over its unit,
-/// naming the directory beside the machine's own certificates the authority
-/// is in (Q-202).
-const CERTIFICATES: &str = "/etc/systemd/system/caddy.service.d/95-atomos-test-world.conf";
+/// The authority the world's servers are certified by, as a test image
+/// keeps it for a program that asks one of them over HTTPS: in a directory
+/// of its own, which `SSL_CERT_DIR` names beside the machine's.
 const CERTIFICATES_AUTHORITY: &str = "/usr/lib/atomos/test-world/authority.pem";
 
 /// Where `atomos-dyndns`, asking the world's provider of its domain over
@@ -966,12 +962,9 @@ const RESOLVERS: [&str; 2] = [
 
 /// What a test image is told of the world's authority, by each program that
 /// asks the world for something it certifies: chrony, for the world's clock
-/// (Q-150), beside every authority the machine trusts; Caddy, where a site
-/// asks Let's Encrypt for a certificate -- `world` says so -- for the world's
-/// ACME server, with where its directory is (Q-202); and `atomos-dyndns`,
+/// (Q-150), beside every authority the machine trusts; and `atomos-dyndns`,
 /// where it asks its domain's provider over HTTPS, for the provider the world
-/// stands for (Q-135). Go reads every file of the directories
-/// `SSL_CERT_DIR` names; OpenSSL, which the program's HTTPS is (Q-237), looks
+/// stands for (Q-135). OpenSSL, which the program's HTTPS is (Q-237), looks
 /// a certificate up there by the hash of its subject, and so finds the
 /// authority under that name too.
 ///
@@ -991,24 +984,10 @@ fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
         (CLOCK_AUTHORITY.to_owned(), authority.clone()),
     ];
     let read = atomos_config::expectations::wire::world_read(world).ok();
-    let asks = read.as_ref().is_some_and(|world| !world.acme.is_empty());
     let keeps = read.and_then(|world| world.keeper).is_some_and(|keeper| {
         keeper.protocol == atomos_config::schema::dyndns::Protocol::Dyndns2
             || keeper.address_from.is_some()
     });
-    if asks {
-        out.push((
-            CERTIFICATES.to_owned(),
-            format!(
-                "# Written by atomos for a test: where the world's ACME server answers, and the \
-                 authority it is certified by.\n[Service]\n\
-                 Environment=ATOMOS_ACME_DIRECTORY=https://{}/dir\n\
-                 Environment=SSL_CERT_DIR=/etc/ssl/certs:{}\n",
-                atomos_config::expectations::world::ACME.0,
-                CERTIFICATES_AUTHORITY.trim_end_matches("/authority.pem")
-            ),
-        ));
-    }
     if keeps {
         out.push((
             DYNDNS_TRUSTS.to_owned(),
@@ -1019,8 +998,6 @@ fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
                 CERTIFICATES_AUTHORITY.trim_end_matches("/authority.pem")
             ),
         ));
-    }
-    if asks || keeps {
         let directory = CERTIFICATES_AUTHORITY.trim_end_matches("/authority.pem");
         out.push((
             format!("{directory}/{}", crate::world::authority_looked_up_as()?),

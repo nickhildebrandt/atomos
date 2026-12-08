@@ -230,8 +230,7 @@ fn the_step_is_there_whatever_the_configuration_says() {
 
 #[test]
 fn the_step_says_what_the_ruleset_lets_in() {
-    // In the build's log: nothing at all, or what is open, what crosses and
-    // what is forwarded to a container.
+    // In the build's log: nothing at all, or what is open and what crosses.
     let said = |source: &str| {
         let config = parse("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
@@ -242,17 +241,15 @@ fn the_step_says_what_the_ruleset_lets_in() {
         said("name: gw\n"),
         "Configure firewall (nftables): deny everything"
     );
-    let forwarded = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-                     public: true\n  - name: pods\n    role: provider\n    address: 10.88.0.1/24\n\
-                     containers:\n  - name: echo\n    image: docker.io/traefik/whoami@sha256:\
-                     1699d99cb4b9acc17f74ca670b3d8d0b7ba27c948b3445f0593b58ebece92f04\n    \
-                     network: pods\n    port: 80\n    proxied: false\nexposure:\n  containers: \
-                     [echo]\nacknowledge:\n  - warning: service-on-the-internet\n    because: what a \
-                     test asks of the internet\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
-    // The network of containers is served, its resolver and its clock open.
+    let routed = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
+                  public: true\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+                  192.168.10.1/24\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n\
+                  dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+    // The network it serves has its resolver and its clock open, and the one
+    // route crosses.
     assert_eq!(
-        said(forwarded),
-        "Configure firewall (nftables): deny by default, 3 openings, 1 forwarded port"
+        said(routed),
+        "Configure firewall (nftables): deny by default, 3 openings, 1 forwarding route"
     );
 }
 
@@ -322,8 +319,6 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
         written: &atomos_modulekit::Written::default(),
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) = atomos_modules::firewall::Firewall.run(&closing(), &mut build) else {
@@ -377,8 +372,6 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
             sources: &Sources::new("/nonexistent"),
             sandbox: &sandbox,
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
     ) else {
         panic!("a step that fills one slot of eight");
@@ -401,8 +394,6 @@ fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
             sources: &Sources::new("/nonexistent"),
             sandbox: &sandbox,
             written: &atomos_modulekit::Written::default(),
-            images: &atomos_modulekit::images::NoImages,
-            builds: &atomos_modulekit::builds::NoBuilds,
         },
     ) else {
         panic!("a step that does not say what brings the networks up");
@@ -1341,207 +1332,6 @@ fn every_opening_says_why_it_is_there() {
     );
 }
 
-#[test]
-fn a_service_is_reachable_from_where_it_said_and_nowhere_else() {
-    let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 100\n    \
-         address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-         address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         apps:\n  - name: metrics\n    description: A thing\n    \
-         command: [/usr/bin/thing]\n    isolated: false\n    port: 9100\n    \
-         proxied: false\n    reachable_from: [private]\n",
-        &sandbox,
-    ));
-
-    assert!(
-        baseline.contains("iifname \"private\" tcp dport 9100 accept"),
-        "{baseline}"
-    );
-    assert!(
-        !baseline.contains("iifname \"external\""),
-        "nothing was opened on the network nobody named:\n{baseline}"
-    );
-}
-
-/// Three networks of this machine's own, and the sites on them: `wiki` from
-/// private and lab, `books` from private -- guests reach neither.
-const SITES: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
-     role: provider\n    vlan: 100\n    address: 192.168.10.1/24\n  - name: lab\n    \
-     role: provider\n    vlan: 110\n    address: 192.168.20.1/24\n  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  - name: guests\n    \
-     role: provider\n    vlan: 120\n    address: 192.168.30.1/24\ndns:\n  upstream: [9.9.9.9, \
-     149.112.112.112]\napps:\n  - name: wiki\n    description: The wiki\n    \
-     command: [/usr/bin/wiki]\n    isolated: false\n    port: 8080\n    \
-     reachable_from: [private, lab]\n  - name: books\n    description: The books\n    \
-     command: [/usr/bin/books]\n    isolated: false\n    port: 8081\n    \
-     reachable_from: [private]\nvault:\n  unlock: passphrase\n";
-
-/// A machine with a container reached on its own port from `private`, and a
-/// pod the internet reaches on its own, `image` the image both run.
-fn forwarded(image: &str) -> String {
-    format!(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 100\n    address: \
-         192.168.10.1/24\n  - name: uplink\n    role: consumer\n    address: dhcp\n    public: \
-         true\n  - name: pods\n    role: provider\n    address: 10.88.0.1/24\ndns:\n  upstream: \
-         [9.9.9.9, 149.112.112.112]\ncontainers:\n  - name: broker\n    image: {image}\n    \
-         network: pods\n    port: 1883\n    proxied: false\n    reachable_from: [private]\n  - \
-         name: gameweb\n    image: {image}\n    pod: game\npods:\n  - name: game\n    network: \
-         pods\n    port: 25565\n    proxied: false\nexposure:\n  pods: [game]\n"
-    )
-}
-
-/// The ruleset of [`forwarded`], built with the image it runs, kept in a
-/// cache of the test's own.
-fn forwarded_rules() -> String {
-    let at = std::env::temp_dir().join(format!("atomos-firewall-forwarded-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    let cache = atomos_engine::store::Cache::at(&at).expect("a usable cache");
-    let image = base::kept_image(&cache, "forwarded");
-    let written = rules(&base::built_with_images(&forwarded(&image), &cache).image);
-    let _ = std::fs::remove_dir_all(&at);
-    written
-}
-
-#[test]
-fn a_container_s_own_port_is_forwarded_to_it_from_where_it_is_reached() {
-    // Q-219: what arrives for this machine on the port, on a network it is
-    // reached from, is translated to the container's address; and only what
-    // was translated passes to it.
-    let written = forwarded_rules();
-    let address = |name: &str| {
-        let [a, b, c, d] = atomos_config::schema::containers::derived_address("10.88.0.1/24", name)
-            .expect("an address");
-        format!("{a}.{b}.{c}.{d}")
-    };
-    let (broker, game) = (address("broker"), address("game"));
-    for held in [
-        "\tchain forwarded {\n\t\ttype nat hook prerouting priority dstnat; policy accept;\n"
-            .to_owned(),
-        format!(
-            "iifname \"private\" fib daddr type local tcp dport 1883 dnat ip to {broker}:1883\n"
-        ),
-        format!(
-            "iifname \"uplink\" fib daddr type local tcp dport 25565 dnat ip to {game}:25565\n"
-        ),
-        format!(
-            "iifname \"private\" oifname \"pods\" ip daddr {broker} tcp dport 1883 ct status dnat \
-             accept\n"
-        ),
-        format!(
-            "iifname \"uplink\" oifname \"pods\" ip daddr {game} tcp dport 25565 ct status dnat \
-             accept\n"
-        ),
-    ] {
-        assert_eq!(written.matches(&held).count(), 1, "{held}in:\n{written}");
-    }
-    // From nowhere else: each is forwarded from its own networks alone.
-    for kept in [
-        "iifname \"uplink\" fib daddr type local tcp dport 1883",
-        "iifname \"private\" fib daddr type local tcp dport 25565",
-        "iifname \"pods\" fib daddr type local",
-    ] {
-        assert!(!written.contains(kept), "{kept} in:\n{written}");
-    }
-}
-
-#[test]
-fn the_sites_are_reached_on_443_and_80_and_their_own_ports_on_none() {
-    // Q-161: Caddy answers for every site on 443, and 80 redirects there --
-    // opened once on each network a site may be reached from, however many
-    // sites that is; each site's own port is the loopback's.
-    let baseline = rules(&build(SITES, &Recording::default()));
-    for network in ["private", "lab"] {
-        for (port, because) in [
-            (443, "the sites, through Caddy"),
-            (80, "the sites' redirect to 443"),
-        ] {
-            let rule = format!("iifname \"{network}\" tcp dport {port} accept\t# {because}");
-            assert_eq!(baseline.matches(&rule).count(), 1, "{rule}:\n{baseline}");
-            // Counted per client, as every service's openings are.
-            let flood = format!("add @sites.{port}.{network} {{ ip saddr limit rate over");
-            assert!(baseline.contains(&flood), "{flood}:\n{baseline}");
-        }
-    }
-    for kept in [
-        "iifname \"guests\" tcp dport 443",
-        "iifname \"guests\" tcp dport 80 ",
-        "dport 8080",
-        "dport 8081",
-    ] {
-        assert!(!baseline.contains(kept), "{kept}:\n{baseline}");
-    }
-}
-
-#[test]
-fn what_the_exposure_block_names_is_opened_on_the_public_network_and_nothing_else() {
-    // Q-132: a site on 443 and 80, a port opened as it is on its own port,
-    // each counted per client as everything is; and nothing else on the
-    // public network.
-    let source = SITES.replace(
-        "vault:\n",
-        "  - name: postgres\n    description: The database\n    \
-             command: [/usr/bin/postgres]\n    isolated: false\n    port: 5432\n    \
-             proxied: false\n    reachable_from: [private]\nexposure:\n  \
-             apps: [wiki, postgres]\nvault:\n",
-    );
-    assert!(source.contains("exposure:"), "{source}");
-    let baseline = rules(&build(&source, &Recording::default()));
-    for rule in [
-        "iifname \"uplink\" tcp dport 443 accept\t# the sites, through Caddy",
-        "iifname \"uplink\" tcp dport 80 accept\t# the sites' redirect to 443",
-        "iifname \"uplink\" tcp dport 5432 accept\t# the postgres service",
-        "add @service.postgres.uplink { ip saddr limit rate over",
-        "add @sites.443.uplink { ip saddr limit rate over",
-    ] {
-        assert!(baseline.contains(rule), "{rule}:\n{baseline}");
-    }
-    assert_eq!(
-        baseline.matches("iifname \"uplink\"").count(),
-        6,
-        "three openings and their limits, and nothing else:\n{baseline}"
-    );
-}
-
-#[test]
-fn the_challenge_of_a_certificate_every_browser_trusts_is_let_in_from_the_internet() {
-    // Q-202, §11d: 80 on the public network, for Let's Encrypt to ask --
-    // whether the internet reaches the site or not, and once.
-    let source = SITES
-        .replace(
-            "    port: 8080\n",
-            "    port: 8080\n    certificate: public\n",
-        )
-        .replace(
-            "vault:\n",
-            "acme:\n  email: ops@office.example.com\nvault:\n",
-        );
-    let baseline = rules(&build(&source, &Recording::default()));
-    let challenge = "iifname \"uplink\" tcp dport 80 accept\t# the challenge of a certificate \
-                     every browser trusts, which Let's Encrypt asks from the internet";
-    assert!(baseline.contains(challenge), "{baseline}");
-    assert!(
-        baseline.contains("add @acme.80.uplink { ip saddr limit rate over"),
-        "{baseline}"
-    );
-    assert!(
-        !baseline.contains("iifname \"uplink\" tcp dport 443"),
-        "{baseline}"
-    );
-    // Exposed, the site's own 80 answers the challenge; nothing twice.
-    let exposed = rules(&build(
-        &source.replace("vault:\n", "exposure:\n  apps: [wiki]\nvault:\n"),
-        &Recording::default(),
-    ));
-    assert!(!exposed.contains("acme.80"), "{exposed}");
-    assert_eq!(
-        exposed
-            .matches("iifname \"uplink\" tcp dport 80 accept")
-            .count(),
-        1,
-        "{exposed}"
-    );
-}
-
 /// A gateway with a `WireGuard` network of its own on a port of its own.
 const TUNNELLED: &str = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    \
      address: dhcp\n    public: true\n  - name: vpn\n    role: provider\n    \
@@ -1589,25 +1379,19 @@ fn the_same_configuration_written_twice_opens_the_same_ports() {
     // writing one configuration have to produce one file.
     let one = Recording::default();
     let other = Recording::default();
-    let source = |services: &str| {
+    let source = |reached_from: &str| {
         format!(
-            "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
-             role: provider\n    vlan: 110\n    address: 192.168.10.1/24\n  - name: lab\n    \
-             role: provider\n    vlan: 120\n    address: 192.168.20.1/24\napps:\n{services}vault:\n  \
-             unlock: passphrase\n"
+            "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 110\n    \
+             address: 192.168.10.1/24\n  - name: lab\n    role: provider\n    vlan: 120\n    \
+             address: 192.168.20.1/24\nusers:\n  - name: nick\nssh:\n  reachable_from: \
+             {reached_from}\n  users:\n    - name: nick\n      keys:\n        - ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n"
         )
     };
-    // A site and a port opened as it is, each from both networks in another
-    // order.
-    let thing = "  - name: thing\n    description: A\n    command: [/usr/bin/a]\n    \
-                 isolated: false\n    port: 8080\n    reachable_from: [private, lab]\n";
-    let other_thing = "  - name: other\n    description: B\n    command: [/usr/bin/b]\n    \
-                       isolated: false\n    port: 9090\n    proxied: false\n    \
-                       reachable_from: [lab, private]\n";
-
+    // SSH from both networks, named in either order.
     assert_eq!(
-        rules(&build(&source(&format!("{thing}{other_thing}")), &one)),
-        rules(&build(&source(&format!("{other_thing}{thing}")), &other))
+        rules(&build(&source("[private, lab]"), &one)),
+        rules(&build(&source("[lab, private]"), &other))
     );
 }
 
@@ -1625,8 +1409,6 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
         written: &atomos_modulekit::Written::default(),
-        images: &atomos_modulekit::images::NoImages,
-        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) = atomos_modules::firewall::Firewall.run(
@@ -1841,12 +1623,13 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
             "name: gw\n",
         ),
         ("a machine that serves a network", serving),
-        ("a machine with sites on its networks", SITES),
         (
-            "a site the internet reaches, and the challenge of one it does not",
-            &SITES
-                .replace("    port: 8080\n", "    port: 8080\n    certificate: public\n")
-                .replace("vault:\n", "exposure:\n  apps: [books]\nacme:\n  email: ops@office.example.com\nvault:\n"),
+            "a machine reached over SSH from the network it serves",
+            &format!(
+                "{serving}users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
+                 - name: nick\n      keys:\n        - ssh-ed25519 \
+                 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n"
+            ),
         ),
         ("a gateway with a WireGuard network of its own", TUNNELLED),
         (
@@ -1906,10 +1689,6 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         let sandbox = Recording::default();
         nftables_accepts(what, &rules(&build(source, &sandbox)));
     }
-    nftables_accepts(
-        "a container's port and a pod's forwarded, one from the internet",
-        &forwarded_rules(),
-    );
     nftables_accepts(
         "an end of a link between sites",
         &rules(&base::built_assembled(base::linked_router()).image),

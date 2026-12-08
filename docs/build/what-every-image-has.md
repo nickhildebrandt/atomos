@@ -43,8 +43,7 @@ their ids from Debian's own lists, never from the build machine
 0026](../decisions/0026-the-accounts-debian-makes.md)). atomos itself makes no
 account but those `users:` declares; a service that names none runs with
 systemd's `DynamicUser=`, an account that exists only while it runs and is
-found by name meanwhile -- an app that uses a database under its own name,
-which is the role it reaches the server as (Q-232).
+found by name meanwhile (Q-232).
 
 ### Files atomos writes
 
@@ -110,10 +109,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `wireguard` | `wireguard-tools`, UDP 51820 unless written on the public network, loose reverse-path filtering on the tunnel and proxy ARP on the wire beside it | [`wireguard`](../modules/wireguard.md) |
 | an end of a project's link between sites | `wireguard-tools` and `iputils-ping`; the link's tunnel and its port on the public network, as an access's; what its networks and the other site's send each other let through, and the other end's echo to this one | [`wireguard`](../modules/wireguard.md), [`firewall`](../modules/firewall.md) |
 | `vault` opening at boot | `atomos-keyring` and its unit, `libssl3t64` and `libdbus-1-3` it is linked against, the vault file, the runtime vault's subvolume and mount on the first pool; with `unlock: passphrase`, `atomos-ask-password-serial.service` asking on the serial line | [`keyring`](../modules/keyring.md), [`atomos-keyring`](../boot/atomos-keyring.md), [decision 0031](../decisions/0031-the-vault-opened-at-boot.md) |
-| `storage` | the subvolumes `atomos-keyring` and `atomos-journal` on the first pool, with their mounts; and `atomos-caddy`, mounted at `/var/lib/caddy`, where a site is of Let's Encrypt's | [`storage`](../modules/storage.md), [`journal`](../modules/journal.md), [`caddy`](../modules/caddy.md) |
-| a service on a `port` that says no `proxied: false` -- a site | Debian's `caddy`, and what it depends on: `libnss3-tools`, `libnss3`, `libnspr4`, `media-types`; the Caddyfile, its drop-ins and the keyring's table for it; TCP 443 and 80 opened where a site is reached, and 80 on the public network for a site of Let's Encrypt's; the site's name answered by the machine's resolver | [`caddy`](../modules/caddy.md), [`apps`](../modules/apps.md) |
+| `storage` | the subvolumes `atomos-keyring` and `atomos-journal` on the first pool, with their mounts | [`storage`](../modules/storage.md), [`journal`](../modules/journal.md) |
 | `kiosk` | `weston` (or nothing, on the console), `chromium` for a page, `libpam-systemd`, its PAM file, `weston.ini`, Chromium's managed policy, `/var/lib/atomos-kiosk` and `/run/atomos-kiosk` | [`kiosk`](../modules/kiosk.md) |
-| a site of the internal CA on any machine of the project | on every machine of the project, `ca-certificates`, the instance's root in `/usr/local/share/ca-certificates/` and in the bundle every client reads | [`trust`](../modules/trust.md) |
+| a clock served over NTS from the internal CA on any machine of the project | on every machine of the project, `ca-certificates`, the instance's root in `/usr/local/share/ca-certificates/` and in the bundle every client reads | [`trust`](../modules/trust.md) |
 | `dyndns` | `atomos-dyndns` and its unit, `libssl3t64` it is linked against, `ca-certificates` for HTTPS | [`dyndns`](../modules/dyndns.md) |
 | `drivers: wifi` | the wireless country, from the time zone or the locale | [`drivers`](../modules/drivers.md) |
 

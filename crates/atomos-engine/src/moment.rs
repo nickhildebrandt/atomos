@@ -59,7 +59,8 @@ pub(crate) fn of_release(text: &str) -> Option<SystemTime> {
 }
 
 /// A day as a manifest writes one, `2026-10-15`: its first moment, in UTC.
-/// None for anything else.
+/// None for anything else. Asked by the tests of the record alone.
+#[cfg(test)]
 pub(crate) fn of_day(text: &str) -> Option<SystemTime> {
     let fields: Vec<&str> = text.split('-').collect();
     let [year, month, day] = fields.as_slice() else {
