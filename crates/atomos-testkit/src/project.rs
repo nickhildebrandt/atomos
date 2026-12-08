@@ -228,7 +228,18 @@ fn halves(network: &[String], tunnels: &[Vec<String>]) -> (String, String) {
 
 #[cfg(test)]
 mod tests {
-    use super::split;
+    use super::{items, split};
+
+    #[test]
+    fn a_list_s_items_are_its_dashed_lines_and_what_is_below_them() {
+        assert_eq!(
+            items("networks:\n  # before any item\n  - name: lan\n    kind: lan\n  - name: wan\n"),
+            [
+                vec!["  - name: lan".to_owned(), "    kind: lan".to_owned()],
+                vec!["  - name: wan".to_owned()],
+            ]
+        );
+    }
 
     #[test]
     fn the_project_s_lines_go_to_its_file_and_the_machine_s_stay() {

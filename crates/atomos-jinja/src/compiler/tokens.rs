@@ -134,3 +134,24 @@ pub(crate) struct Span {
     pub(crate) end_col: u16,
     pub(crate) end_offset: u32,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Token;
+
+    #[test]
+    fn a_token_is_named_in_a_message_as_a_reader_knows_it() {
+        for (token, said) in [
+            (Token::TemplateData("text"), "template-data"),
+            (Token::VariableStart, "start of variable block"),
+            (Token::VariableEnd, "end of variable block"),
+            (Token::BlockStart, "start of block"),
+            (Token::BlockEnd, "end of block"),
+            (Token::BracketClose, "`]`"),
+            (Token::ParenOpen, "`(`"),
+            (Token::ParenClose, "`)`"),
+        ] {
+            assert_eq!(token.to_string(), said);
+        }
+    }
+}
