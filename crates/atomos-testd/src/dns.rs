@@ -680,6 +680,61 @@ mod tests {
             .expect("unshare and dnsmasq run; the mechanism stage checks that they are installed")
     }
 
+    /// What `dig` says when it asks dnsmasq on `port` for `name`, once.
+    fn dig(port: u16, name: &str) -> String {
+        let out = std::process::Command::new("dig")
+            .args(["@127.0.0.1", "-p", &port.to_string(), "+dnssec", "+tries=1"])
+            .arg("+time=2")
+            .arg(name)
+            .output()
+            .expect("dig runs");
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    /// [`validating`] on a port found free, once it answers. The port can be
+    /// taken between being found and dnsmasq binding it, and dnsmasq then
+    /// ends at once: started again, on another. A dnsmasq that never answers
+    /// is named with what it said and how it ended.
+    fn started(upstream: u16, anchor: &str) -> (std::process::Child, u16) {
+        use std::io::Read as _;
+        let said = |dnsmasq: &mut std::process::Child| {
+            let mut text = String::new();
+            if let Some(mut pipe) = dnsmasq.stderr.take() {
+                let _ = pipe.read_to_string(&mut text);
+            }
+            text
+        };
+        let mut tries = Vec::new();
+        for _ in 0..3 {
+            let port = std::net::UdpSocket::bind("127.0.0.1:0")
+                .and_then(|socket| socket.local_addr())
+                .expect("a free port")
+                .port();
+            let mut dnsmasq = validating(port, upstream, anchor);
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                if let Ok(Some(status)) = dnsmasq.try_wait() {
+                    tries.push(format!("port {port}, {status}: {}", said(&mut dnsmasq)));
+                    break;
+                }
+                if dig(port, "a.root-servers.net").contains("status:") {
+                    return (dnsmasq, port);
+                }
+                if std::time::Instant::now() > until {
+                    let _ = dnsmasq.kill();
+                    let status = dnsmasq.wait().map(|status| status.to_string());
+                    tries.push(format!(
+                        "port {port}, no answer in 10 s, {status:?}: {}",
+                        said(&mut dnsmasq)
+                    ));
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+        }
+        panic!("dnsmasq did not start answering: {tries:#?}");
+    }
+
     #[test]
     #[ignore = "an oracle: needs dnsmasq, dig and a user namespace, and the mechanism stage runs it"]
     fn dnsmasq_validates_the_world_it_forwards_to_and_refuses_it_under_another_key() {
@@ -710,21 +765,11 @@ mod tests {
             .expect("signed");
         let upstream = served(Zone::read(&world.zone).expect("read"));
         for (anchor, trusted) in [(&world.anchor, true), (&other.anchor, false)] {
-            let port = std::net::UdpSocket::bind("127.0.0.1:0")
-                .and_then(|socket| socket.local_addr())
-                .expect("a free port")
-                .port();
-            let mut dnsmasq = validating(port, upstream, anchor);
+            let (mut dnsmasq, port) = started(upstream, anchor);
             let asked = |name: &str| -> String {
                 let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
                 loop {
-                    let out = std::process::Command::new("dig")
-                        .args(["@127.0.0.1", "-p", &port.to_string(), "+dnssec", "+tries=1"])
-                        .arg("+time=2")
-                        .arg(name)
-                        .output()
-                        .expect("dig runs");
-                    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+                    let said = dig(port, name);
                     if said.contains("status:") || std::time::Instant::now() > until {
                         return said;
                     }
