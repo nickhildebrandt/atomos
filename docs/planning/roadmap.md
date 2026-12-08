@@ -29,17 +29,25 @@ Blocked items are interleaved while a block waits.
 | M0.5 | Gate runner: merge tier in the background on develop, main fast-forwarded on green | 1 | 0 | round 16 |
 | M0.6 | Split the slowest acceptance tests, run in parallel, faster without dropping checks. Done: the three slowest read for where their time goes (2026-12-07: the breaking boot, the disturbances' full rounds, a second build); the containers test's second build gone; the gateway's tampered image asked only what it tampers with; the vaulted machine built once; the router and its client built at once; each network's ports asked beside the others'; a claim a test says fails where it runs not waited for; a broken page or handshake refused with a reset rather than dropped; coverage built once. The merge tier 3574 s -> 3198 s (effect 2446 s, peak memory 35.8 -> 30.7 GiB; the router 844 -> 525 s, the vaulted machine 1271 -> 1041 s). Read again (2026-12-07): the gateway's test is its breaking round, 84 claims of the prober's in 422 s one after another -- six scans of every port 27.5 s each; the containers test is its six full rounds after the disturbances, about 480 s, each scanning every port again (Q-187). Left: breaking the claims of different networks beside each other (a line that carries several asks, a table per claim, the breakers that swap the whole ruleset alone; about a day, 10 to 15 % of the test-seconds); the WLAN test (822 s) read | 3 | 60 | round 16 |
 | M0.7 | Coverage measured once per run; one rule, 100 %, exceptions documented. Done: every line of a crate's own source, by fixed tests, in one run (the workspace's second run gone, 96 s); `ci/coverage-exceptions.tsv` (atomos-init's main, sys and machine_id, each with what, why and how instead) and `ci/coverage-gaps.tsv` (each file short when the rule came in, only ever lowered) | 1 | 100 | round 16 |
-| M0.8 | Coverage gap closed to 100 %. Measured 2026-12-07: 12,933 lines in 199 files (engine, testd and cli the most); the list of gaps empty when done, lines a test reaches only by its timing (watchdog, log) made certain | 6 | 0 | round 16 |
+| M0.8 | Coverage gap closed to 100 %. Measured 2026-12-07: 12,933 lines in 199 files (engine, testd and cli the most); 10,458 on 2026-12-08, each line closed by a test that claims it; the list of gaps empty when done, lines a test reaches only by its timing (watchdog, log) made certain | 6 | 20 | round 16 |
 | M0.9 | Mutation testing over the whole workspace, 7 nightly shards | 1 | 0 | round 16 |
 | M0.10 | Every surviving mutant closed | 6 | 0 | round 16 |
-| M0.11 | Nightly long tier on main, made to pass | 2 | 0 | round 16 |
-| M0.12 | Build caching regression found and fixed; cache-hit gate with a time bound. Done: the gate (the flagship built again where it was built: every step from the cache, within a minute, the same bytes); on develop the regression is not reproduced (2026-12-07: `ci` 16 of 16 steps from the cache in 4.3 s, the office gateway 28 of 28 in 1.4 s). Left: how the owner built when he saw it (F10) | 2 | 80 | round 16 (owner's finding) |
+| M0.11 | The nightly run on the dedicated test laptop (Q-313): mutation testing, long fuzzing with a growing corpus kept, what stage 2 cannot afford; triggered from the laptop, results analysed, failures turned into tasks and crashes into regression tests | 2 | 0 | round 16, Q-313 |
+| M0.12 | Build caching regression found and fixed; cache-hit gate with a time bound. Done: the gate (the flagship built again where it was built: every step from the cache, within a minute, the same bytes); on develop the regression is not reproduced (2026-12-07: `ci` 16 of 16 steps from the cache in 4.3 s, the office gateway 28 of 28 in 1.4 s); settled by the owner (Q-312) | 2 | 100 | round 16 (owner's finding) |
 | M0.13 | Booted-cluster snapshots for tests, readiness gates, one cold boot kept | 4 | 0 | analysis point 3 |
 | M0.14 | Fresh-agent review per block | 0.5 | 0 | round 16 |
 | M0.15 | Status page (German, Gantt, realistic date) and its phone artifact | 1 | 50 | round 16 |
 | M0.16 | Each test shown as it passes, never in waves; test runs parallelized further | 1 | 50 | 2026-12-06 |
 | M0.17 | Every test kind on both sides (atomos, and the images it builds) inventoried; hard gates that every component has its required kinds and each passes. Done: the inventory; the core list fails on a path that is not there; the image reader fuzzed (a bug found and fixed); property tests for pppoe, keyring, https; the installer stub tested; unbroken claims only of a fixed list of kinds; each module names its claims, and every claim is a module's, read from the derivation as Rust and from every configuration's derived claims (two claims found nobody's); each crate's test kinds a table held to the tree. Readers of foreign input made core: the PPPoE frames, the DNS messages, the disk images, the ESP and modules.dep, the package indexes, the registry conversation (against a registry the tests stand up); the HTTP head, the vault file, the systemd name and the control group read to the line, beside glue that is not. Mutants: frame.rs 114, none surviving. The core held to fixed tests, measured without the property tests. The distro release stage, its first run passing (M15.8). Left: mutants for the other readers | 4 | 92 | owner's rule 2026-12-06 |
 | M0.18 | The codebase kept tidy: dead and outdated code removed whenever a decision changes | 1 | 0 | owner's rule 2026-12-06 |
+| M0.19 | The build report names, for each step not taken from the cache, why: atomos changed, the archive moved, `--fresh` | 0.5 | 0 | Q-312 |
+| M0.20 | Three CI stages and a nightly run (Q-313): CONTRIBUTING §9 and the CI docs rewritten; stage 1 the fast stages and the tests of the changed crates and their dependents, in 1-3 min; stage 2 per finished feature, stage 3 per release; every check placed, none dropped; each stage's time measured and an overrun reported | 3 | 0 | Q-313 |
+| M0.21 | The test laptop's image, built with atomos: booted from a USB disk, SSH by key alone, firewall, the toolchains and QEMU/KVM, Linux 6.6 or newer, lid closed without sleep, no secrets; a short guide | 1.5 | 0 | Q-313 |
+| M0.22 | The QEMU acceptance runs instrumented, their coverage merged with stage 1's (Q-316); `qemu.rs` and the host parts of the CLI off the list of gaps; a measurement of the code in the guest (testd) | 2 | 0 | Q-316 |
+| M0.23 | Fault injection for every error branch (Q-315): data and security first (vault, keys, image writing, permissions), seams in test builds only, exceptions single and justified per line | 8 | 0 | Q-315 |
+| M0.24 | The test kinds placed in the stages, with each one's duration, and the coverage matrix of kind against crate and module, as a page for the owner's acceptance | 0.5 | 80 | owner, 2026-12-08 |
+| M0.25 | Ageing tests in the nightly run: hundreds of reboots and resets, clock jumps across expiries, the new year and a leap day, disks and logs filled and emptied many times, growing data, btrfs over time, updates and rollbacks once V7 exists; every claim still holds and growth stays bounded | 3 | 0 | owner, 2026-12-08 |
+| M0.26 | 100 % coverage and mutation testing for all code, the 80 % bound an intermediate state; the test-kind gates (M0.17) raised to it; modules without fault injection or with the boot test alone closed (Q-318) | 4 | 0 | Q-318 |
 
 ## M1 -- Bookkeeping and the brain
 
@@ -50,7 +58,7 @@ Blocked items are interleaved while a block waits.
 | M1.3 | CONTRIBUTING: round 15's rules (3.1, 3.4, 3.5, the ninth exception) and round 16's | 1 | 0 | V0, round 16 |
 | M1.4 | Superseded docs and modules marked (Podman, Caddy, dnsmasq, apps, SPDX). Done: the containers, caddy, dnsmasq and apps pages and the containers, reverse-proxy and apps plans each say what replaces them; the last SPDX mentions say CycloneDX | 1 | 100 | round 16 |
 | M1.5 | Architecture review of the crate structure, refactored where sensible | 4 | 0 | round 16 |
-| M1.6 | The apps module removed; building and testing other software is not atomos's | 1.5 | 0 | 2026-12-06 |
+| M1.6 | The apps module, Podman and Caddy removed with their tests, now and without rewriting (Q-314) | 1.5 | 0 | 2026-12-06, Q-314 |
 
 ## M2 -- Releases
 
@@ -87,6 +95,9 @@ Blocked items are interleaved while a block waits.
 | M3.18 | Module scope widened: a far more complete OS-level surface | 8 | 0 | round 16 |
 | M3.19 | `--json` on every command: a versioned schema, documented exit codes | 3 | 0 | 2026-12-06 |
 | M3.20 | Everything interactive in the TUI, easy to navigate; every action also a command | 4 | 0 | 2026-12-06 |
+| M3.21 | `atomos doctor`: every requirement and its state; checked by capability before every build and command that needs it, the version in the message; one place in the code, the docs generated from it (Q-318) | 2 | 0 | Q-318 |
+| M3.22 | Native services (Q-314): software brought in with a checksum or signature, its own systemd units under safe defaults, device access without root, data by subvolume name, logs into the pipeline, updates the atomos way, dependencies between services; a guide with a web service, a kiosk with a desktop application and an IoT device on GPIO | 5 | 0 | Q-314 |
+| M3.23 | `atomos doc` with the target hardware and its changes over time; the actual state from fleet management (scoped in a question of its own) | 3 | 0 | owner, 2026-12-08 |
 
 ## M4 -- Security
 
@@ -110,6 +121,7 @@ Blocked items are interleaved while a block waits.
 | M5.1 | k3s module, upstream binary verified, only where containers run | 4 | 0 | 0047 |
 | M5.2 | Podman module retired, its tests moved to k3s | 2 | 0 | 0047 |
 | M5.3 | Traefik ingress and cert-manager (ACME and the project CA); Caddy retired | 4 | 0 | 0047 |
+| M5.3a | Client certificates per site through Traefik, with tests (Q-314) | 1 | 0 | Q-314 |
 | M5.4 | Kea DHCP and Unbound DNS; dnsmasq retired | 4 | 0 | 0047 |
 | M5.5 | keepalived VIPs: routers and the cluster entry | 2 | 0 | 0047 |
 | M5.6 | Bonding; multi-WAN with priorities, failover and failback | 3 | 0 | Q-272 |
@@ -169,13 +181,14 @@ Blocked items are interleaved while a block waits.
 | M8.6 | The interactive installer (screens), its steps 6 and 7 | 5 | 30 | V4 |
 | M8.7 | Pools for large artifacts (VM and container images) | 1.5 | 0 | round 16 |
 | M8.8 | Installer refuses below the boot memory | 0.5 | 0 | Q-289 |
+| M8.9 | The installer's tests, its check of the image's hardware requirements before it installs included (Q-318) | 1.5 | 0 | Q-318 |
 
-## M9 -- The build service and updates
+## M9 -- The management service: building, publishing, updates (Q-319)
 
 | ID | Item | Days | Done | Source |
 | --- | --- | --- | --- | --- |
-| M9.1 | Slots, several versions on disk, automatic rollback, the version command | 4 | 0 | V7, master prompt 19 |
-| M9.2 | Build-service role, set up at install (project, TPM vault and key) | 3 | 0 | V11, round 16 |
+| M9.1 | Slots, several versions on disk, automatic rollback (systemd-boot's boot counting), the version command | 4 | 0 | V7, master prompt 19 |
+| M9.2 | The management service's role (it replaces the build service, Q-319), set up at install (project, TPM vault and key); updates work without it, straight from the signed images | 3 | 0 | V11, round 16 |
 | M9.3 | `atomos publish`: Kanidm login, plan, confirm | 3 | 0 | round 16 |
 | M9.4 | The chain: trigger, build, test, scan, sign, publish; daily rescans | 3 | 0 | round 16 |
 | M9.5 | Machines pull and verify; waves, canary, maintenance windows, health gates | 5 | 0 | round 16 |
@@ -245,14 +258,41 @@ Blocked items are interleaved while a block waits.
 | M15.3 | No ACL in an image (Q-305): answered `EOPNOTSUPP`, each refused attempt logged with package and path, the journal's ACL tested after boot. Left: the boot claim seen to hold in the merge tier | 1 | 90 | Q-305 |
 | M15.4 | Provenance check: a build that meets a known residual is invalid, by name | 1 | 100 | 2026-12-06 |
 | M15.5 | Security analysis of the sandbox, every residual assessed | 2 | 100 | 2026-12-06 |
-| M15.6 | Integrity after every sandbox run: the packages' tar headers, statoverride, ids, no record attribute, the lower layer, two builds one result. Done: every owner defined and no record attribute (the finished image's audit); the layer below fingerprinted before and after each run, its root too; the .deb reader (xz, gz, none; fuzzed); each path a package installed held to its .deb's header, statoverride and diversions, the .deb to its verified SHA-256, measured on 46 of Debian's packages, none unlike; two builds one result, the standing effect test of the office gateway built twice. Left: the sandbox recording what each program asked for (chmod answered, as chown is), a file held to its header or to that, and the check run after every step; taken out of the steps on 2026-12-07, since openssh-client's postinst sets ssh-agent's group and mode itself (owner's question F9) | 3 | 80 | 2026-12-06 |
+| M15.6 | Integrity after every sandbox run: the packages' tar headers, statoverride, ids, no record attribute, the lower layer, two builds one result. Done: every owner defined and no record attribute (the finished image's audit); the layer below fingerprinted before and after each run, its root too; the .deb reader (xz, gz, none; fuzzed); each path a package installed held to its .deb's header, statoverride and diversions, the .deb to its verified SHA-256, measured on 46 of Debian's packages, none unlike; two builds one result, the standing effect test of the office gateway built twice. Left: the sandbox recording what each program asked for (chmod answered, as chown is), a file held to its header or to that, and the check run after every step; taken out of the steps on 2026-12-07, since openssh-client's postinst sets ssh-agent's group and mode itself (owner's question F9, answered: Q-311) | 3 | 80 | 2026-12-06 |
 | M15.7 | Build time won back: the answers cost at most 1 % (about 9 % measured) | 3 | 0 | 2026-12-06 |
-| M15.8 | Ubuntu, Fedora, Arch and openSUSE Leap tested once in VMs; a release QA stage for them. Done: the release stage `distros` (`ci/distros.sh`), which no tier runs; its first full run 2026-12-07, Ubuntu 24.04 and Fedora 43 passing the sandbox's and the package tests. Left: Arch and openSUSE once their images may be fetched (F7) | 2 | 85 | 2026-12-06 |
+| M15.8 | Ubuntu, Fedora, Arch and openSUSE Leap tested once in VMs; a release QA stage for them. Done: the release stage `distros` (`ci/distros.sh`), which no tier runs; its first full run 2026-12-07, Ubuntu 24.04 and Fedora 43 passing the sandbox's and the package tests. Left: Arch and openSUSE, their images approved (Q-309) | 2 | 85 | 2026-12-06 |
 | M15.9 | A timeout for every step of a build, modules and plugins included: declared by the step, none missing, the abort naming step, module, package and last script. Left: the plugin manifest field, when plugins are built | 3 | 90 | Q-303 |
 | M15.10 | The emulation efficient under a flood of calls and links, measured; the mechanism adapted if need be. Done: measurement 0083, an answer from 14.7 to 8.4 microseconds. Left: answering on several threads, once a build that asks from many processes is there to measure it on (0083) | 2 | 80 | Q-303 |
-| M15.11 | Every build's directory its own and bounded in space and inodes | 1 | 0 | Q-303 |
+| M15.11 | Every build's upper layer a tmpfs bounded by the kernel, with a bound per step worked out as the timeouts are, a step without one an error (Q-308); Linux 6.6 for a build machine; the RAM and swap the bounds need documented and checked | 2 | 0 | Q-303, Q-308 |
 | M15.12 | EROFS against squashfs, measured on real images (size, speed, memory, build time, verity, a writer in Rust): a recommendation (F3) | 3 | 0 | owner 2026-12-06 |
-| M15.13 | Every download from one content-addressed cache, verified on every read, `--fresh` included (F5); the uncached path tested on its own; every future source through it | 1 | 0 | owner, 2026-12-07 |
+| M15.13 | Every download from one content-addressed cache, verified on every read, `--fresh` included (Q-307); Debian's packages in it under its bound; the uncached path tested on its own; every future source through it; `atomos cache clean` | 1.5 | 0 | owner, 2026-12-07; Q-307 |
+| M15.14 | Who a process was at `connect`, `listen` and `socketpair`, answered for `SO_PEERCRED`, `SO_PEERGROUPS` and `SCM_CREDENTIALS` (Q-306); cost at connection setup only, measured; a switch of ids after connecting tested | 2 | 0 | Q-306 |
+| M15.15 | The package audit from the verified .debs of the step's plan, dependencies included (Q-310): file lists cached per version, dpkg's database held to the plan, every dpkg special case handled and tested, breakers both ways over every package of the example images, the report listing every deviation, statoverride and diversion | 3 | 0 | Q-310, Q-311 |
+| M15.16 | Integrity checks while building, each with a breaker and a measured cost: package files' contents against their .debs, a step changing only what it declared, setuid only from packages or the configuration, links that resolve, ELF dependencies found, each service's account, caches in step with the contents, no build leftovers, every file a package's or a step's | 4 | 0 | Q-317 |
+| M15.17 | Dearer integrity checks measured first: the programs' own checks of their configurations at build time, `systemd-analyze verify` over the enabled units | 1.5 | 0 | Q-317 |
+| M15.18 | The build engine as good as it can be (Q-317): order, parallelism and caching optimal; cold and warm build time, cache hit rate and utilisation measured, reported and held by CI | 6 | 0 | Q-317 |
+
+## M17 -- Fleet (Q-319)
+
+Mostly feedback and control: what runs where, at which state, healthy or
+deviating. Everything an established fleet tool does as standard, atomos does
+too; its own strengths -- the immutable image, reproducibility, the planned
+state held to the actual one, documentation -- shown plainly.
+
+| ID | Item | Days | Done | Source |
+| --- | --- | --- | --- | --- |
+| M17.1 | The market compared (Mender, balena, Fleet/osquery, Foreman, Landscape, Intune, Jamf, Rancher Fleet): every standard feature listed, each planned here | 1 | 0 | Q-319 |
+| M17.2 | `atomos-node` on every device: outbound only, no open port, enrolment with the device's certificate, long-poll with jitter | 3 | 0 | Q-319 |
+| M17.3 | Inventory from the kernel (DMI/SMBIOS, PCI, USB, disks, batteries, network, TPM, firmware through fwupd); changes alone reported; the hardware history | 3 | 0 | Q-319 |
+| M17.4 | The management service's fleet core: devices, groups and targets from the project and by filter, versions, PostgreSQL, roles, an append-only audit | 4 | 0 | Q-319 |
+| M17.5 | Runtime state: the writable layer, data made while running -- what is worth managing settled, and managed | 2 | 0 | Q-319 |
+| M17.6 | Deviation from the planned state: the version, the writable layer, the claims run on the device in operation | 2 | 0 | Q-319 |
+| M17.7 | Remote actions: restart, rollback, logs, claims, retire with the certificate revoked and the disks crypto-erased | 2 | 0 | Q-319 |
+| M17.8 | Lifecycle from enrolment to retirement; servers' cluster management: k3s nodes drained and cordoned, etcd quorum kept, KubeVirt machines moved | 3 | 0 | Q-319 |
+| M17.9 | Grafana: dashboards from PostgreSQL and VictoriaMetrics beside the cluster's data; panel actions reaching the service as the real person (Kanidm/OIDC) | 3 | 0 | Q-319 |
+| M17.10 | Reports from the devices' reports: audit, CRA, vulnerabilities per device; regular, and at every change and migration | 2 | 0 | Q-319 |
+| M17.11 | `atomos doc`'s actual state from the service, the planned state from the project, hand-kept facts in a versioned file per device | 2 | 0 | Q-319 |
+| M17.12 | Scale and tenancy: tens of thousands of devices, several projects; the docs say from which size the service is recommended | 2 | 0 | Q-319 |
 
 ## M16 -- Migration, status, a project that runs itself
 
