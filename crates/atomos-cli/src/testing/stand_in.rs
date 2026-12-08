@@ -148,11 +148,13 @@ fn filesystem(disk: &Disk<'_>) -> Result<Written, btrfs::Error> {
     })
 }
 
-/// A UUID made from what `disk` is found by and `role`, as RFC 9562 has it:
-/// version 8, its variant.
+/// A UUID made from what `disk` is found by -- the kind of name and the
+/// name, so that a label that is another's UUID is another disk throughout
+/// -- and `role`, as RFC 9562 has it: version 8, its variant.
 fn derived(disk: &Disk<'_>, role: &str) -> [u8; 16] {
+    let found = if disk.by_uuid { "uuid" } else { "label" };
     let digest =
-        atomos_engine::keys::digest(format!("atomos test:{}:{role}", disk.name).as_bytes());
+        atomos_engine::keys::digest(format!("atomos test:{found}:{}:{role}", disk.name).as_bytes());
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&digest[..16]);
     bytes[6] = (bytes[6] & 0x0f) | 0x80;
@@ -209,6 +211,8 @@ mod tests {
     /// magic and its label are.
     const SUPERBLOCK: usize = 0x1_0000;
     const FSID: usize = 0x20;
+    /// The device's UUID: 66 bytes into the device item at 201.
+    const DEVICE: usize = 201 + 66;
     const MAGIC: usize = 0x40;
     const LABEL: usize = 0x12b;
 
@@ -306,6 +310,13 @@ mod tests {
         assert_eq!(&numbered[MAGIC..MAGIC + 8], b"_BHRfS_M");
         assert_eq!(numbered[FSID..FSID + 16], uuid(UUID).expect("a UUID"));
         assert_eq!(numbered[LABEL], 0, "no label");
+        // A label that is another's UUID is another file system, on another
+        // device, throughout.
+        let other = made(&at, &[stand_in(false, UUID, None, "/mnt/other")]).expect("other");
+        let other = superblock(&other[0]);
+        for field in [FSID..FSID + 16, DEVICE..DEVICE + 16] {
+            assert_ne!(other[field.clone()], numbered[field], "{other:?}");
+        }
         // The same disk at every run.
         let again = made(
             &at,
