@@ -295,7 +295,8 @@ fn run(work: &Path, script: &str) -> Result<Rootfs, sandbox::Error> {
 
 /// What a program sets of its capabilities is what it and what it runs read
 /// back, as the kernel keeps them: an inheritable one root holds, an ambient
-/// one only where it is inheritable too. And under the sandbox's
+/// one only where it is inheritable too, lowered one by one, and gone once
+/// root becomes somebody else. And under the sandbox's
 /// `no_new_privs`, a set-user-ID or set-group-ID program makes nobody anybody
 /// else, as the kernel ignores the bits there.
 fn credentials_read_back(work: &Path) {
@@ -309,6 +310,11 @@ fn credentials_read_back(work: &Path) {
          busybox setpriv --inh-caps=+chown --ambient-caps=+chown busybox setpriv --dump \\
              > /said/ambient
          busybox setpriv --ambient-caps=+chown busybox true 2> /said/not-inheritable
+         busybox setpriv --inh-caps=+chown,+kill --ambient-caps=+chown,+kill busybox setpriv \\
+             --ambient-caps=-kill busybox setpriv --dump > /said/lowered
+         busybox setpriv --inh-caps=+chown --ambient-caps=+chown su -s /bin/sh u -c \\
+             'busybox setpriv --dump' > /said/switched
+         busybox setpriv --nnp busybox setpriv --dump > /said/nnp
          cp /usr/bin/busybox /busybox-suid
          chmod 4755 /busybox-suid
          su -s /bin/sh u -c '/busybox-suid setpriv --dump' > /said/setuid
@@ -347,6 +353,34 @@ fn credentials_read_back(work: &Path) {
     let setuid = said("setuid");
     assert!(setuid.contains("no_new_privs: 1"), "{setuid}");
     assert!(setuid.lines().any(|seen| seen == "euid: 42"), "{setuid}");
+    // Lowered, one ambient capability goes and the inheritable stays.
+    let lowered = said("lowered");
+    assert!(
+        lowered.contains("Inheritable capabilities: chown,kill"),
+        "{lowered}"
+    );
+    assert!(
+        lowered.contains("Ambient capabilities: chown\n"),
+        "{lowered}"
+    );
+    // Root becoming somebody else loses the ambient ones, and keeps the
+    // inheritable ones through what it runs next.
+    let switched = said("switched");
+    assert!(
+        switched.lines().any(|seen| seen == "euid: 42"),
+        "{switched}"
+    );
+    assert!(
+        switched.contains("Inheritable capabilities: chown"),
+        "{switched}"
+    );
+    assert!(
+        switched.contains("Ambient capabilities: [none]"),
+        "{switched}"
+    );
+    // Asking for no_new_privs again, where it holds already, is no error.
+    let nnp = said("nnp");
+    assert!(nnp.contains("no_new_privs: 1"), "{nnp}");
     let setgid = said("setgid");
     assert_eq!(setgid.trim(), "uid=42(u) gid=43(g) groups=43(g)");
 }
