@@ -3834,6 +3834,16 @@ fn what_answers_what_speaks_tls_and_what_an_auditor_finds_are_asked_as_written()
             "nothing an auditor",
         ),
         (
+            "  - name: x\n    audit: gw.example.org:0\n    from: lan\n",
+            "tests.audit",
+            "nothing an auditor",
+        ),
+        (
+            "  - name: x\n    audit: gw.example.org:ntske\n    from: lan\n",
+            "tests.audit",
+            "nothing an auditor",
+        ),
+        (
             "  - name: x\n    audit: ssh\n",
             "tests.from",
             "from nowhere",
@@ -3843,6 +3853,15 @@ fn what_answers_what_speaks_tls_and_what_an_auditor_finds_are_asked_as_written()
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
+    // A TLS server on a port of its own, as `tls` names one.
+    parse(
+        "test.yaml",
+        &with_preamble(&format!(
+            "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n{}",
+            tests("  - name: x\n    audit: gw.example.org:4460\n    from: lan\n")
+        )),
+    )
+    .expect("an audit of the clock's key exchange");
 }
 
 // --- PostgreSQL (Q-141, Q-257) ---------------------------------------------

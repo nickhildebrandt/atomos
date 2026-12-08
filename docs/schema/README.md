@@ -1530,8 +1530,11 @@ tests:
     exposed: [tcp/3389, tcp/5900]
     from: private
     not: true
-  - name: the-wiki-is-encrypted
-    encrypted: tcp/443
+  - name: the-clock-keys-are-encrypted
+    encrypted: tcp/4460
+    from: private
+  - name: the-clock-keys-hold-up
+    audit: gw01.office.example.com:4460
     from: private
   - name: ssh-holds-up
     audit: ssh
@@ -1551,7 +1554,7 @@ vault:
 | `dhcp` | A client on `from` is handed an address by the machine within what `dhcp` says: `any`, a range `first-last`, or a network `address/prefix`. Turned round, it is handed none within it |
 | `exposed` | Exactly these ports answer at the machine's address on `network`, asked from `from` -- of every TCP port, and of UDP the ones named and those a scanner can tell answering: a resolver, DHCP, the clock, WireGuard and the like; `[]` for none. Turned round, none of them answers. A scan takes up to a minute |
 | `encrypted` | The TCP port at the machine's address on `network`, asked from `from`, speaks TLS, whatever its certificate (`tls` asks whom it is trusted by). Turned round, it answers in the clear; a port that does not answer, or closes or resets the connection before any handshake with no alert, fails either way: neither is evidence of what it speaks |
-| `audit` | An auditor run from `from` against the machine's address on `network` finds nothing it counts weak: `ssh`, by `ssh-audit`, or a TLS server by its name, on 443, by the test daemon's own TLS checker (Q-249) trusting the instance's root. Turned round, it finds something; an auditor that could not audit fails either way |
+| `audit` | An auditor run from `from` against the machine's address on `network` finds nothing it counts weak: `ssh`, by `ssh-audit`, or a TLS server by its name and a port after a colon where it is not 443, as `tls` writes it, by the test daemon's own TLS checker (Q-249) trusting the instance's root: met as a page on 443, its headers asked, as PostgreSQL on 5432, its protocol named, and bare on any other, the clock's key exchange on 4460 among them. Turned round, it finds something; an auditor that could not audit fails either way |
 | `latency` | A connection to the TCP port at the machine's address on `network`, made from `from`, is made `within` a time, `5ms`: the middle of five (Q-256). Turned round, it takes longer; one that is not made at all is neither. Broken by the port dropped there. A port the firewall holds one client to a rate on -- SSH's, thirty connections a minute -- counts the five, and whatever else that client opened: time a service's port |
 | `http` | The page, by its URL, asked from `from` with its host at the machine's address on `network`, is answered with `status` -- 200 unless written -- within `timeout` (ten seconds unless written, ten minutes at most), and, with `contains`, holds that text. Over TLS it is trusted by the instance's root. Turned round, it is answered otherwise; a page not answered at all fails either way, and what is not to be reached at all is asked with `port` |
 

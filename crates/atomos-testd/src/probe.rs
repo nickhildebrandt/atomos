@@ -1112,6 +1112,35 @@ fn s_client_speaking(connect: &str) -> [&str; 7] {
     ]
 }
 
+/// A TLS server an audit names, as `tls` writes one: its name, its port --
+/// 443 where none is written -- and how it is met: as a page on 443, with
+/// its headers asked; as PostgreSQL on 5432, its protocol named; bare on any
+/// other, the clock's key exchange on 4460 among them.
+fn tls_target(target: &str) -> Option<(&str, u16, &'static str)> {
+    let (name, port) = match target.rsplit_once(':') {
+        Some((name, port)) => (name, port.parse::<u16>().ok().filter(|port| *port > 0)?),
+        None => (target, 443),
+    };
+    let how = match port {
+        443 => "page",
+        5432 => "postgresql",
+        _ => "bare",
+    };
+    Some((name, port, how))
+}
+
+/// What an audit answers, from whether it `should` find nothing and what it
+/// found -- nothing, what it counts weak, or why it could not audit, which
+/// fails either way -- of what was `asked`.
+fn audit_answer(should: bool, found: Result<Option<String>, String>, asked: &str) -> Answer {
+    match (should, found) {
+        (true, Ok(None)) | (false, Ok(Some(_))) => Answer::Ok,
+        (true, Ok(Some(found))) => Answer::Failed(found),
+        (false, Ok(None)) => Answer::Failed(format!("the audit of {asked} found nothing")),
+        (_, Err(why)) => Answer::Failed(why),
+    }
+}
+
 /// What a port said to OpenSSL's client.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Spoke {
@@ -3202,27 +3231,23 @@ impl Prober {
             Ok(approached) => approached,
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
-        let found = if target == "ssh" {
-            ssh_found(&from.namespace, address)
-        } else {
-            let roots = self.roots().ok();
-            tls_found(
+        let found = match (target, tls_target(target)) {
+            ("ssh", _) => ssh_found(&from.namespace, address),
+            (_, Some((name, port, how))) => tls_found(
                 &from.namespace,
-                (address, 443),
-                target,
-                roots.as_deref().map(Path::new),
-                "page",
+                (address, port),
+                name,
+                self.roots().ok().as_deref().map(Path::new),
+                how,
             )
-            .map(|counted| (!counted.is_empty()).then(|| counted.join("; ")))
+            .map(|counted| (!counted.is_empty()).then(|| counted.join("; "))),
+            (_, None) => Err(format!("not asked: {target:?} is no TLS server's name")),
         };
-        match (should, found) {
-            (true, Ok(None)) | (false, Ok(Some(_))) => Answer::Ok,
-            (true, Ok(Some(found))) => Answer::Failed(found),
-            (false, Ok(None)) => Answer::Failed(format!(
-                "the audit of {target} at {address} from {network} found nothing"
-            )),
-            (_, Err(why)) => Answer::Failed(why),
-        }
+        audit_answer(
+            should,
+            found,
+            &format!("{target} at {address} from {network}"),
+        )
     }
 
     /// The roots a page over TLS is trusted by, in one file: the instance's,
@@ -4279,9 +4304,10 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::{
-        Address, Answer, HANDED_TO, Spoke, Stand, Wire, beside, checked, curl_asking, devices, dug,
-        findings, listen, networks, nmap_scanning, open_in, open_ports, page_said, plan, port,
-        range_of, replied, s_client_asking, s_client_speaking, settled, spoke, wires,
+        Address, Answer, HANDED_TO, Spoke, Stand, Wire, audit_answer, beside, checked, curl_asking,
+        devices, dug, findings, listen, networks, nmap_scanning, open_in, open_ports, page_said,
+        plan, port, range_of, replied, s_client_asking, s_client_speaking, settled, spoke,
+        tls_target, wires,
     };
 
     #[test]
@@ -4524,6 +4550,51 @@ mod tests {
             stream.read_exact(&mut hello).expect("the client's hello");
         });
         (port, thread)
+    }
+
+    #[test]
+    fn an_audited_tls_server_is_met_as_its_port_says() {
+        assert_eq!(
+            tls_target("gw.example.org"),
+            Some(("gw.example.org", 443, "page"))
+        );
+        assert_eq!(
+            tls_target("gw.example.org:4460"),
+            Some(("gw.example.org", 4460, "bare"))
+        );
+        assert_eq!(
+            tls_target("db.example.org:5432"),
+            Some(("db.example.org", 5432, "postgresql"))
+        );
+        for none in [
+            "gw.example.org:0",
+            "gw.example.org:ntske",
+            "gw.example.org:70000",
+        ] {
+            assert_eq!(tls_target(none), None, "{none}");
+        }
+    }
+
+    #[test]
+    fn an_audit_holds_where_it_finds_what_it_should_and_fails_where_it_cannot_audit() {
+        let asked = "gw:4460 at 10.0.0.1 from office";
+        let weak = || Ok(Some("TLS 1.2 is agreed".to_owned()));
+        assert_eq!(audit_answer(true, Ok(None), asked), Answer::Ok);
+        assert_eq!(audit_answer(false, weak(), asked), Answer::Ok);
+        assert_eq!(
+            audit_answer(true, weak(), asked),
+            Answer::Failed("TLS 1.2 is agreed".to_owned())
+        );
+        assert_eq!(
+            audit_answer(false, Ok(None), asked),
+            Answer::Failed(format!("the audit of {asked} found nothing"))
+        );
+        for should in [true, false] {
+            assert_eq!(
+                audit_answer(should, Err("not asked: no route".to_owned()), asked),
+                Answer::Failed("not asked: no route".to_owned())
+            );
+        }
     }
 
     #[test]

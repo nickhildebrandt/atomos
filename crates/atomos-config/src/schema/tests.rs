@@ -935,9 +935,14 @@ fn queried(path: &str, test: &Test, query: &Spanned<String>) -> Result<(), Confi
     Ok(())
 }
 
-/// What an auditor is asked of: `ssh`, or a TLS server by its name.
+/// What an auditor is asked of: `ssh`, or a TLS server by its name, and a
+/// port after a colon where it is not 443, as `tls` writes it.
 fn audited(path: &str, target: &Spanned<String>) -> Result<(), ConfigError> {
-    if target.value == "ssh" || named(&target.value) {
+    let (name, port) = target
+        .value
+        .rsplit_once(':')
+        .unwrap_or((&target.value, "443"));
+    if target.value == "ssh" || (named(name) && port.parse::<u16>().is_ok_and(|port| port > 0)) {
         return Ok(());
     }
     Err(invalid(
@@ -945,7 +950,8 @@ fn audited(path: &str, target: &Spanned<String>) -> Result<(), ConfigError> {
         at(target),
         "tests.audit",
         "nothing an auditor is asked of",
-        "ssh, the SSH server, or a TLS server by its name: wiki.example.org",
+        "ssh, the SSH server, or a TLS server by its name, and a port after a colon where it \
+         is not 443: gw.example.org:4460",
         format!("{:?}", target.value),
         "write ssh, or the name a TLS server is served for",
     ))

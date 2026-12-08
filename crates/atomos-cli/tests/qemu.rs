@@ -2671,7 +2671,9 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
 const OPERATORS_TESTS_OF_THE_CLOCK: &str = "\ntests:\n  - name: the-clock-is-trusted\n    tls: \
                                             vaulted.office.example.com:4460\n    from: office\n  \
                                             - name: the-clock-is-encrypted\n    encrypted: \
-                                            tcp/4460\n    from: office\n";
+                                            tcp/4460\n    from: office\n  - name: \
+                                            the-clock-is-audited\n    audit: \
+                                            vaulted.office.example.com:4460\n    from: office\n";
 
 /// The vaulted configuration built above as `atomos test` tests it -- its
 /// build the cache's -- booted twice, the second time to break what it
@@ -2726,6 +2728,7 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configuration: &Path) 
         "dyndns:kept",
         "firewall:closed/lab->external",
         "tests:the-clock-is-trusted",
+        "tests:the-clock-is-audited",
         "tests:the-clock-is-encrypted",
     ] {
         assert!(

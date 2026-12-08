@@ -238,9 +238,9 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   bus        10e88f218de3  2 min  Install the system bus (dbus)
-│ 2.   firewall   cf896b9b8689  2 min  Configure firewall (nftables): deny everything
-│ 3.   health     4af0700554b4  2 min  Watch the hardware's health (smartmontools)
+│ 1.   bus        9de436eb0785  2 min  Install the system bus (dbus)
+│ 2.   firewall   75ef9ea8ea28  2 min  Configure firewall (nftables): deny everything
+│ 3.   health     bf1e6108b3b8  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
