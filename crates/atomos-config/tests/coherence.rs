@@ -2142,6 +2142,12 @@ fn a_named_subvolume_is_one_declared_waiting_for_the_service() {
     let c = expect_contradiction(&svc("    isolated: false\n    subvolume: metrics\n"));
     assert_eq!(c.primary.field, "apps.subvolume");
     assert!(c.remedy.contains("Declared: none"), "{}", c.remedy);
+    // A name a letter off the one declared: the remedy says which there are.
+    let c = expect_contradiction(&format!(
+        "{}{KEPT}        - name: logs\n",
+        svc("    isolated: false\n    subvolume: metric\n")
+    ));
+    assert!(c.remedy.contains("Declared: metrics, logs"), "{}", c.remedy);
 
     // It has a mount of its own: one place says where it goes.
     let c = expect_contradiction(&format!(

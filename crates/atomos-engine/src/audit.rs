@@ -656,3 +656,34 @@ fn no_log_of_its_own(image: &Rootfs) -> Result<(), Carries> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_status_paragraph_is_read_as_dpkg_writes_it() {
+        let all = super::Package::all(
+            " a continuation before any field\n\
+             Package: curl\n\
+             Description: a tool\n \
+             to fetch\n\
+             a line that is no field\n\
+             Status: install ok installed\n\
+             \n\
+             Package: wget\n",
+        );
+        assert_eq!(all.len(), 2);
+        // A continuation goes on the field above it; with none above, and a
+        // line with no name, nothing is made of it.
+        assert_eq!(
+            all[0].0,
+            [
+                ("Package", "curl".to_owned()),
+                ("Description", "a tool to fetch".to_owned()),
+                ("Status", "install ok installed".to_owned()),
+            ]
+        );
+        assert_eq!(all[0].field("status"), "install ok installed");
+        assert_eq!(all[1].name(), "wget");
+        assert_eq!(all[1].field("Status"), "");
+    }
+}

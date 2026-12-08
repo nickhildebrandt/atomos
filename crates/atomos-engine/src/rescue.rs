@@ -182,6 +182,9 @@ mod tests {
         let mut cut = elf(1, 62);
         cut.truncate(70);
         assert!(!is_static(&cut), "a table past the end");
+        let mut header = elf(1, 62);
+        header.truncate(40);
+        assert!(!is_static(&header), "a header cut before its table's size");
     }
 
     /// A package whose `data.tar.xz` holds these members, executable and
