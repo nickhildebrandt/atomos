@@ -4687,7 +4687,11 @@ mod tests {
                 .expect("a free port")
                 .port()
         };
-        let (clear, tls, named, nothing) = (free(), free(), free(), free());
+        let (clear, tls, named) = (free(), free(), free());
+        // Held for the whole test: nothing listens, and nothing takes it
+        // before nmap's look.
+        let (_held, nothing) = crate::tests::nobody_listens();
+        let nothing = nothing.port();
         let (certificate, key) = (at.join("site.pem"), at.join("site.key"));
         let made = std::process::Command::new("openssl")
             .args([

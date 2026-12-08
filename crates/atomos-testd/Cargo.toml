@@ -34,6 +34,9 @@ proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 # The HTTP client atomos-dyndns asks with, given the world's authority to
 # trust (tests/provider.rs).
 ureq = { version = "3.4.2", default-features = false }
+# A port held bound and never listening, so that nothing else takes the one
+# a test asks to find closed.
+rustix = { version = "1.1.5", features = ["fs", "net"] }
 
 [lints]
 workspace = true

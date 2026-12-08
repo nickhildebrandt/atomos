@@ -831,16 +831,8 @@ mod tests {
 
     #[test]
     fn a_server_that_is_not_there_is_said_to_agree_to_no_tls_1_3() {
-        let port = TcpListener::bind(("127.0.0.1", 0))
-            .and_then(|listener| listener.local_addr())
-            .map(|address| address.port())
-            .expect("a port");
-        let found = findings(
-            SocketAddrV4::new(Ipv4Addr::LOCALHOST, port),
-            "site.test",
-            None,
-            (true, None),
-        );
+        let (_held, nobody) = crate::tests::nobody_listens();
+        let found = findings(nobody, "site.test", None, (true, None));
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].starts_with("TLS 1.3 is not agreed: "), "{found:?}");
     }
@@ -907,13 +899,7 @@ mod tests {
             "{answered:?}"
         );
         // Nobody there: no handshake.
-        let nobody = SocketAddrV4::new(
-            Ipv4Addr::LOCALHOST,
-            TcpListener::bind(("127.0.0.1", 0))
-                .and_then(|listener| listener.local_addr())
-                .map(|address| address.port())
-                .expect("a port"),
-        );
+        let (_held, nobody) = crate::tests::nobody_listens();
         assert!(
             super::without_a_certificate(nobody, "site.test")
                 .is_err_and(|why| !why.contains("certificate"))
