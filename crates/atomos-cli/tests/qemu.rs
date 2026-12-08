@@ -1718,7 +1718,11 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
 
     let firmware = Firmware::find();
     // Its two claims about the real world fail every round: not waited for.
-    // The bond's agreement, which fails only before the client is up, is.
+    // The bond's agreement, which fails only before the client is up, is --
+    // though its first round waits out the settling time for it: what the
+    // daemon is told fails holds for the whole boot, and the round after the
+    // cables come back has to wait for the bond to agree again, which is
+    // what proves it does: told it failed, that round failed in a merge tier.
     let in_the_real_world = named(IN_THE_REAL_WORLD);
     let listening: Vec<String> = (0..2).map(|index| wire(&router_at, index, true)).collect();
     let mut router = Machine::boot_disk_wired(
