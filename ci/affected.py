@@ -108,23 +108,22 @@ def climbs(text):
     def line(at):
         return text.count("\n", 0, at) + 1
 
-    found = []
-    for match in re.finditer(r"CARGO_MANIFEST_DIR", text):
-        if commented(match.start()):
-            continue
-        end = text.find(";", match.end())
-        statement = text[match.end(): end if end >= 0 else len(text)]
-        if CLIMB.search(statement):
-            found.append(line(match.start()))
+    def climbed(after):
+        end = text.find(";", after)
+        return CLIMB.search(text[after: end if end >= 0 else len(text)]) is not None
+
+    found = [line(match.start()) for match in re.finditer(r"CARGO_MANIFEST_DIR", text)
+             if not commented(match.start()) and climbed(match.end())]
     for binding in BOUND.finditer(text):
         name, value = binding.groups()
         # Bound to the directory alone: no literal of a path beside it.
         alone = value.replace('"CARGO_MANIFEST_DIR"', "")
         if "CARGO_MANIFEST_DIR" not in value or '"' in alone or commented(binding.start()):
             continue
-        used = re.compile(r"\b" + re.escape(name) + r"\s*(?:" + CLIMB.pattern + ")")
+        # Each use after, to the end of its statement: wrapped or not.
+        used = re.compile(r"\b" + re.escape(name) + r"\b")
         found += [line(use.start()) for use in used.finditer(text, binding.end())
-                  if not commented(use.start())]
+                  if not commented(use.start()) and climbed(use.end())]
     return sorted(set(found))
 
 
@@ -305,6 +304,10 @@ CLIMBED = [
      'let up = docs.parent();', []),
     ('let path = Path::new(env!("CARGO_MANIFEST_DIR"))\n    .join("tests/golden");\n'
      'create_dir_all(path.parent());', []),
+    ('const CHECKOUT: &str = env!("CARGO_MANIFEST_DIR");\nlet up = Path::new(CHECKOUT).parent();',
+     [2]),
+    ('const CHECKOUT: &str = env!("CARGO_MANIFEST_DIR");\nlet x = Path::new(CHECKOUT).join("x");',
+     []),
 ]
 
 
