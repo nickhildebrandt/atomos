@@ -1119,8 +1119,8 @@ enum Spoke {
     Tls,
     /// A connection, and no handshake: it answers in the clear.
     Clear,
-    /// A connection closed before a word was said back: neither a handshake
-    /// nor the clear, so evidence of neither.
+    /// A connection closed or reset before a word was said back: neither a
+    /// handshake nor the clear, so evidence of neither.
     Closed,
     /// No connection at all.
     Nothing,
@@ -1130,7 +1130,8 @@ enum Spoke {
 /// `said`: a handshake, or a TLS alert in place of one -- a server refusing
 /// the name it was asked for -- or a connection it could not make, which it
 /// says so, or one closed before anything came back, which OpenSSL calls an
-/// end of file where it waited for a record; or else the clear.
+/// end of file where it waited for a record, or reset, which it says as the
+/// error its write met; or else the clear.
 ///
 /// A handshake is what OpenSSL says it established, whatever came after:
 /// chrony's key exchange completes TLS 1.3 with a client that offers no
@@ -1147,7 +1148,13 @@ fn spoke(worked: bool, said: &str) -> Spoke {
     ]
     .iter()
     .any(|word| said.contains(word));
-    let closed = said.contains("unexpected eof while reading");
+    let closed = [
+        "unexpected eof while reading",
+        "write:errno=104",
+        "Connection reset by peer",
+    ]
+    .iter()
+    .any(|word| said.contains(word));
     match (worked || established || alerted, unanswered, closed) {
         (true, _, _) => Spoke::Tls,
         (false, true, _) => Spoke::Nothing,
@@ -3121,8 +3128,8 @@ impl Prober {
             (true, Spoke::Tls) | (false, Spoke::Clear) => Answer::Ok,
             (_, Spoke::Nothing) => Answer::Failed(format!("{asked} does not answer")),
             (_, Spoke::Closed) => Answer::Failed(format!(
-                "{asked} closes the connection before any handshake, with no alert: what it \
-                 speaks is not seen (OpenSSL: {heard})"
+                "{asked} closes or resets the connection before any handshake, with no alert: \
+                 what it speaks is not seen (OpenSSL: {heard})"
             )),
             (true, Spoke::Clear) => {
                 Answer::Failed(format!("{asked} answers in the clear (OpenSSL: {heard})"))
@@ -4407,27 +4414,12 @@ mod tests {
             .args(&argv[1..])
             .output()
             .expect("nmap runs");
-        let spoken = |port: u16| {
-            let connect = format!("127.0.0.1:{port}");
-            let argv = s_client_speaking(&connect);
-            let out = std::process::Command::new(argv[0])
-                .args(&argv[1..])
-                .stdin(std::process::Stdio::null())
-                .output()
-                .expect("openssl's client runs");
-            let said = String::from_utf8_lossy(&out.stdout).into_owned()
-                + &String::from_utf8_lossy(&out.stderr);
-            spoke(out.status.success(), &said)
-        };
-        let (closes, closing) = closing_after_the_hello();
         let heard = [
-            spoken(tls),
-            spoken(named),
-            spoken(clear),
-            spoken(nothing),
-            spoken(closes),
+            spoken_on(tls),
+            spoken_on(named),
+            spoken_on(clear),
+            spoken_on(nothing),
         ];
-        closing.join().expect("the closing server ends");
         for server in &mut servers {
             let _ = server.kill();
             let _ = server.wait();
@@ -4439,13 +4431,7 @@ mod tests {
         );
         assert_eq!(
             heard,
-            [
-                Spoke::Tls,
-                Spoke::Tls,
-                Spoke::Clear,
-                Spoke::Nothing,
-                Spoke::Closed
-            ]
+            [Spoke::Tls, Spoke::Tls, Spoke::Clear, Spoke::Nothing]
         );
     }
 
@@ -4471,6 +4457,54 @@ mod tests {
             .expect("openssl runs");
         assert!(made.status.success());
         (certificate, key)
+    }
+
+    /// What the prober's client hears on a port of this machine's loopback.
+    fn spoken_on(port: u16) -> Spoke {
+        let connect = format!("127.0.0.1:{port}");
+        let argv = s_client_speaking(&connect);
+        let out = std::process::Command::new(argv[0])
+            .args(&argv[1..])
+            .stdin(std::process::Stdio::null())
+            .output()
+            .expect("openssl's client runs");
+        let said = String::from_utf8_lossy(&out.stdout).into_owned()
+            + &String::from_utf8_lossy(&out.stderr);
+        spoke(out.status.success(), &said)
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs openssl's command, and the mechanism stage runs it"]
+    fn a_server_that_closes_or_resets_the_hello_shows_nothing_of_what_it_speaks() {
+        // Neither is the clear: a TLS server that will not go on may do
+        // either, and so may one that speaks something else.
+        let (port, server) = closing_after_the_hello();
+        let after_the_hello = spoken_on(port);
+        server.join().expect("the closing server ends");
+        let (port, server) = resetting_the_hello();
+        let with_it_unread = spoken_on(port);
+        server.join().expect("the resetting server ends");
+        assert_eq!(
+            (after_the_hello, with_it_unread),
+            (Spoke::Closed, Spoke::Closed)
+        );
+    }
+
+    /// A server that takes one client and drops it with its hello unread,
+    /// which the kernel answers with a reset: no evidence of either. Its
+    /// port, and the thread it ends in.
+    fn resetting_the_hello() -> (u16, std::thread::JoinHandle<()>) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let thread = std::thread::spawn(move || {
+            use std::io::Read as _;
+            let (mut stream, _) = listener.accept().expect("a client");
+            // Some of it, never all: what is left unread at the close is
+            // what makes it a reset.
+            let mut some = [0; 16];
+            stream.read_exact(&mut some).expect("the hello begins");
+        });
+        (port, thread)
     }
 
     /// A server that reads one client's hello and closes, saying nothing, as
@@ -4504,6 +4538,11 @@ mod tests {
         // The same end of file with no handshake before it: no evidence.
         let closed = "40A7:error:0A000126:SSL routines::unexpected eof while reading:ssl/record/rec_layer_s3.c:692:\n";
         assert_eq!(spoke(false, closed), Spoke::Closed);
+        // Nor a reset: a server that drops the hello unread is not the clear.
+        assert_eq!(
+            spoke(false, "Connecting to 127.0.0.1\nwrite:errno=104\n"),
+            Spoke::Closed
+        );
     }
 
     #[test]

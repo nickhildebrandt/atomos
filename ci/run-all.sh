@@ -2345,6 +2345,8 @@ oracle_tests() {
         # arguments of nmap and OpenSSL's client, of busybox's and OpenSSL's
         # servers.
         "atomos-testd:nmap openssl busybox:the_ports_are_asked"
+        # And a server that closes or resets the hello, which is neither.
+        "atomos-testd:openssl:a_server_that_closes_or_resets_the_hello"
         # The world the prober serves, signed for the run (Q-151): BIND's own
         # check of the zone, BIND's validating lookup of what the prober
         # answers from it, and dnsmasq -- the validator every machine runs --
