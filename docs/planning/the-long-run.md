@@ -72,7 +72,7 @@ a half of renewals, rotations and leases -- and these, of the run itself:
   renewed some fifty times, every claim held again.
 - One machine a night, the next of the configuration's pairwise variants,
   as the merge tier boots one a day.
-- In the long tier, as a test of its own; its time judged as every test's
+- In the nightly tier, as a test of ageing of its own (P3); its time judged as every test's
   is (Q-269).
 
 ## Rule 3.4

@@ -952,8 +952,8 @@ Two rules govern them, and the second is the one that gets forgotten:
 - **A mutant of the core that survives is a missing test** (round 14).
   `cargo-mutants` changes the core a little at a time — an operator turned
   round, a function made to return its default — and a change the tests do not
-  notice is code they run but do not check. The long tier's `mutation` stage
-  tries every mutant every night; one that survives is a test written before
+  notice is code they run but do not check. The nightly tier's `mutation`
+  stage tries every mutant every night; one that survives is a test written before
   the next merge, or an entry in `.cargo/mutants.toml` saying why no test can
   tell it from the code — a boundary nothing can stand on, a change in how
   long something takes rather than in what it does.
@@ -1130,12 +1130,15 @@ as authors, a checkable format is the only way to keep the history legible.
   next commit; a red commit in the history is a commit nobody can bisect past.
   "Green" here means the **commit tier** of §10 — the merge tier is what §7
   means by no merge without a green pipeline.
-- **Three kinds of branch, one line of history** (the owner's decision of
-  2026-12-05). `main` is what is stable: it only ever moves forward, to a
-  commit whose merge tier passed, `develop` moving with it where it was not
-  there yet. `develop` is where finished work meets: it moves forward to the
-  tip of a batch of a block's commits once the commit tier passed there. The
-  work itself is done on `feat/<block>`, cut from `develop`, at
+- **Three kinds of branch, one line of history** (the owner's decisions of
+  2026-12-05 and 2026-12-08, F11). `main` is what is released: it only ever
+  moves forward, to a commit of `develop` whose release tier passed.
+  `develop` is where finished work meets: it moves forward to a finished
+  feature once the merge tier passed on its tip. The release tier names, as
+  skips, what it asks for and is not built yet (§10); whether `main` may move
+  on such a run, which ends with exit 2, is the owner's to decide and open
+  (Q-322) -- until then it does not. The work itself is done on
+  `feat/<block>`, cut from `develop`, at
   most two blocks at once, each in a worktree of its own. A finished block is
   rebased onto `develop`, never merged into it, so the history still reads as
   a single argument and every subject in it is one the Conventional-Commits
@@ -1187,15 +1190,17 @@ The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
 | | |
 | --- | --- |
 | `ci/run-all.sh` | the commit tier's stages in order, stopping at the first failure |
-| `ci/run-all.sh --tier merge` | as above, and the stages that boot a machine |
-| `ci/run-all.sh --tier long` | as above, with nothing left out, and the stages that run for hours |
+| `ci/run-all.sh --tier merge` | the merge tier: every test, coverage, fuzz, the images booted |
+| `ci/run-all.sh --tier release` | the release tier: the merge tier with nothing left out, and the other distributions |
+| `ci/run-all.sh --tier nightly` | the nightly tier: the mutants, the long fuzz runs, ageing |
 | `ci/run-all.sh --strict` | as above, but a skipped stage is a failure |
 | `ci/run-all.sh lint docs` | those stages alone |
-| `ci/run-all.sh --list` | the stages, in execution order |
+| `ci/run-all.sh --list` | the stages, in execution order, and the tiers that run each |
 
 The stages are `commit`, `contract`, `format`, `lint`, `unsafe`, `deps`, `docs`,
-`mechanism`, `coverage`, `fuzz`, `effect`, `mutation` — cheap and fast first,
-so a typo fails in seconds rather than after a QEMU boot.
+`affected`, `mechanism`, `coverage`, `fuzz`, `effect`, `distros`, `outstanding`,
+`mutation` —
+cheap and fast first, so a typo fails in seconds rather than after a QEMU boot.
 
 A whole run starts by sweeping the build directories, `target/`,
 `fuzz/target/` and `fuzz/target-afl/`: what no build has used for three days
@@ -1211,7 +1216,7 @@ There are two of them and the line between them is §7's:
 
 | Stage | Levels | What it can assume |
 | --- | --- | --- |
-| `mechanism` | **L1–L2** | Nothing is running. The mechanism works and the system accepted the setting |
+| `mechanism` | **L1–L2** | Nothing is running. The mechanism works and the system accepted the setting. `affected` is the same tests, for the crates a commit touches and those that depend on them |
 | `effect` | **L3–L4** | A machine is booted. The setting is effective, and the whole stack does what it should |
 
 Not `unit` and `integration`. Those are cargo's words for *where a test file
@@ -1236,9 +1241,9 @@ the next
 that fits where the next in order does not —
 `ATOMOS_ACCEPTANCE_JOBS` says how many instead — each to a deadline of three
 times the most it took in its last five passing runs, a quarter of an hour
-at the least, the merge tier's hour where it never passed and a night's
-eight in the long tier, its directory under `/var/tmp`, never in a `/tmp`
-that is memory — the slowest first, by
+at the least, an hour where it never passed, past which it is taken for
+hung, and a night's eight in the release tier, its directory under
+`/var/tmp`, never in a `/tmp` that is memory — the slowest first, by
 the median of the last five times each passed in the tier, never by a run it
 failed, and one not timed yet before all of them; it says what each took and
 held in every run's log (Q-188,
@@ -1264,18 +1269,34 @@ the loopback that a test beside it could take first.
 
 ### Tiers
 
-One list of stages, and tiers deciding which of them run:
+One list of stages, and tiers deciding which of them run (F11, the owner's
+decision of 2026-12-08). Each tier only adds to the one below it; the cheap
+checks run first and stop the run early, so a failure is found as early as its
+cause is still plain.
 
 | Tier | When | Stages |
 | --- | --- | --- |
-| **commit** | every commit, and what `ci/run-all.sh` runs by default | everything that does not boot a machine |
-| **merge** | before `main` moves to a commit of `develop` (§9) | all of them, `effect` and `fuzz` included |
-| **long** | every night (Q-189) | all of them, `mutation` included; the acceptance tests with nothing left out — every disturbance, every claim, every one of the configuration's pairwise variants; the long run, a router on the virtual clock left a day and a half of its own with its periods short ([Q-266](docs/planning/the-long-run.md)); each fuzz target for half an hour. The long run and the measurements are being built ([round 14](docs/planning/round-14.md#w12--the-users-tests)) |
+| **commit** | every commit, and what `ci/run-all.sh` runs by default; meant to take one to three minutes | `commit`, `contract`, `format`, `lint`, `unsafe`, `deps`, `docs`, and `affected`: the L1–L2 tests of every crate the commit touches and of every crate that depends on one, their oracles included. Every commit is tested, so a bisect stops where a test broke |
+| **merge** | a feature done, before `develop` moves to it and before `main` moves to a commit of `develop` (§9); no fixed limit on its time (F14) | the commit tier's checks, and every test of every crate (`mechanism`), the property tests, coverage, a short run of each fuzz target, the goldens, the test kinds' gates, and the images booted in QEMU (`effect`): acceptance tests, claims, breakers, the cache gate, the package audit, the integrity checks, the build's time |
+| **release** | once or twice a week, before a release | the merge tier's, with the acceptance tests leaving nothing out — every disturbance, every claim, every one of the configuration's pairwise variants — and `distros`: atomos built and tested on Ubuntu, Fedora, Arch and openSUSE, each booted in a virtual machine (M15.8); and `outstanding`, which names as a skip each check the tier asks for and is not built yet: the update from the last release with its fallback, a second build byte-identical on another machine, the TLS audit, the last nightly run green (M2, M9) |
+| **nightly** | every night, on the test laptop (Q-320) | what is too expensive for any tier by day: `mutation`; each fuzz target for half an hour, its corpus kept and grown; and ageing (P3) — the long run, a router on the virtual clock left a day and a half of its own with its periods short ([Q-266](docs/planning/the-long-run.md)), held to fixed bounds of growth against its first day |
 
-`ci/run-all.sh --tier merge` runs the second, `--tier long` the third. In the
-long tier an acceptance test asks what it leaves out to keep a merge under an
-hour (`ATOMOS_TIER=long`, which the `effect` stage sets). The `mutation` stage
-tries every mutant of the core, under two hours four at a time
+`ci/run-all.sh --tier merge` runs the second, `--tier release` the third and
+`--tier nightly` the fourth. The `affected` stage tests everything since the
+last point that was tested: on a branch ahead of `develop`, since the two
+parted, so that a batch of commits run once is tested as a whole; on
+`develop`, the tree against `HEAD` where it has changes and the last commit
+otherwise. `ATOMOS_AFFECTED_BASE` names another base. `ci/affected.py`
+decides which crates a change is: a change outside `crates/` that a test may
+read — the workspace's manifest, an example, a fixture, the documentation —
+is every crate's; prose no test reads, and the pipeline, is none's. How much
+every commit is tested rests on that file, so it asks itself fixed cases
+before every answer and fails the stage where one comes out wrong. A commit
+tier past its three minutes is said and kept, not failed; the owner hears of
+it. In the merge tier an acceptance test leaves out what the release tier
+adds (`ATOMOS_TIER`, which the `effect` stage sets); the nightly tier boots
+the tests of ageing alone, which the tiers by day leave out. The `mutation`
+stage tries every mutant of the core, under two hours four at a time
 ([measurement 0062](docs/measurements/0062-mutants-of-the-core.md));
 `ATOMOS_MUTATION_SHARDS` splits it over that many nights, a part a night by the
 day of the week, `ATOMOS_MUTATION_SHARD` names the part and
@@ -1285,13 +1306,14 @@ mutants run in a scope of the user's own, bounded to 24 GiB of memory
 (`ATOMOS_MUTATION_MEMORY`) and stopped with everything in it when the run is
 done: a mutant can make a loop that never ends, and a test a mutant hung can
 leave a sandbox behind. `ATOMOS_FUZZ_SECONDS` says how long each fuzz target
-runs. The split exists because booting
-QEMU images for every commit is slow enough that it stops being run, and a
-check nobody runs is a check that does not exist. §11a ranks that friction
-second for a reason.
+runs in the nightly tier. The split exists because booting QEMU images for
+every commit is slow enough that it stops being run, and a check nobody runs
+is a check that does not exist. §11a ranks that friction second for a reason.
 
-A failure in the long tier is a failure like any other, fixed before the next
-merge.
+Until the test laptop runs, there is no nightly tier and nothing stands in for
+it (F11). A failure in the nightly tier is a failure like any other: it
+becomes a task, a fuzz crash a regression test kept for good, and it is fixed
+before the next merge.
 
 The tier is **not** a way to postpone a failing stage. A commit-tier run that
 passes and a merge-tier run that does not is a broken commit; the merge tier is

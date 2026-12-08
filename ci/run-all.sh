@@ -46,23 +46,49 @@ cd "$REPO_ROOT"
 
 # Stages in execution order: cheap and fast first, so a typo fails in seconds
 # rather than after a QEMU boot.
-STAGES=(commit contract format lint unsafe deps docs mechanism coverage fuzz effect mutation)
+STAGES=(commit contract format lint unsafe deps docs affected mechanism coverage fuzz effect distros outstanding mutation)
 
-# The stages that boot a machine or run for minutes. They belong to the merge
-# tier: running them for every commit is slow enough that they stop being run,
-# and a check nobody runs is a check that does not exist (§10).
-MERGE_ONLY_STAGES=(fuzz effect)
+# Three tiers of work and the night (F11, the owner's decision of 2026-12-08).
+# Each tier only adds to the one below it; the cheap checks come first and stop
+# the run early.
+#
+# - commit, every commit: the checks that read the tree, and the tests of the
+#   crates a change touches and of every crate that depends on one, so that
+#   every commit is tested and a bisect lands where a test broke.
+# - merge, once a feature is done and goes onto develop: every test of every
+#   crate, property tests, short fuzz runs, coverage, and the images booted in
+#   QEMU. No fixed limit on its time (F14).
+# - release, once or twice a week: all of that, the acceptance tests with
+#   nothing left out (every pairwise variant), and the other distributions,
+#   each booted in a virtual machine (M15.8).
+# - nightly, on the test laptop: what is too expensive for any of them, the
+#   mutants, the long fuzz runs, and the ageing tests (P3): a machine left to
+#   itself on the virtual clock, held to fixed bounds of growth against its
+#   first day.
+stage_tiers() {
+    case "$1" in
+        # The merge tier runs every test, which these are a part of.
+        affected) printf 'commit' ;;
+        mechanism|coverage) printf 'merge release' ;;
+        effect|fuzz) printf 'merge release nightly' ;;
+        distros|outstanding) printf 'release' ;;
+        mutation) printf 'nightly' ;;
+        # The checks that read the tree: every tier by day. The night leaves
+        # them out, as the commit it runs on passed them already.
+        *) printf 'commit merge release' ;;
+    esac
+}
+TIERS=(commit merge release nightly)
 
-# The stages that run for hours, every night (Q-189): too slow for a merge to
-# wait on, and a failure in them is fixed before the next merge all the same.
-LONG_ONLY_STAGES=(mutation)
-
-# The stages no tier runs, run by name before a stable release and when the
-# part of atomos that meets the build machine changes (decision 2026-12-06):
-# not during development. The other distributions, each booted in a virtual
-# machine and tested there (M15.8).
-RELEASE_STAGES=(distros)
+# The acceptance tests of ageing, which only the nightly tier boots (P3), and
+# which the tiers by day leave out.
+AGEING_TESTS=(a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds)
 TIER=commit
+
+# What the commit tier is meant to take, whole (F11: one to three minutes). A
+# run past it is said, and kept with its time, and is not failed: the owner
+# hears of it and decides.
+COMMIT_TARGET=180
 
 # ---------------------------------------------------------------------------
 # Output. §6 applies to the pipeline too: a failure says where it happened,
@@ -121,9 +147,6 @@ if [ ! -d "$TIMES" ] && compgen -G "$REPO_ROOT/target/test-times/*.tsv" >/dev/nu
     mv "$REPO_ROOT"/target/test-times/*.tsv "$TIMES/"
 fi
 
-# What the merge tier may take, whole: CONTRIBUTING gives the suite an hour.
-MERGE_BUDGET=3600
-
 # The seconds since `began`, a `date +%s.%N`, with one decimal -- in awk,
 # which writes a point whatever the locale.
 seconds_since() {
@@ -148,25 +171,9 @@ in_list() {
     return 1
 }
 
-# The tier a whole run needs for a stage, if it is not the commit tier.
-tier_of() {
-    if in_list "$1" "${LONG_ONLY_STAGES[@]}"; then
-        printf 'long'
-    elif in_list "$1" "${MERGE_ONLY_STAGES[@]}"; then
-        printf 'merge'
-    else
-        printf 'commit'
-    fi
-}
-
-# Whether the tier this run is in runs a stage: each tier runs what the one
-# below it does.
+# Whether the tier this run is in runs a stage.
 runs_in_tier() {
-    case "$(tier_of "$1")" in
-        commit) return 0 ;;
-        merge) [ "$TIER" != "commit" ] ;;
-        long) [ "$TIER" = "long" ] ;;
-    esac
+    [[ " $(stage_tiers "$1") " == *" $TIER "* ]]
 }
 
 # The repository's own sources: tracked files, plus new ones that are not
@@ -2218,17 +2225,9 @@ cargo_test_step() {
     return 0
 }
 
-# §10: the test stages follow §7's level hierarchy, not cargo's target kinds.
-# Where a test file sits says nothing about what it proves -- a test in tests/
-# that reads back a written file is L1, and a test in src/ that drives a live
-# service is L3.
-#
-# L1 and L2: the mechanism works, and the system accepted the setting. Nothing
-# is running, so this is every test cargo can execute here.
-stage_mechanism() {
-    cargo_test_step "L1-L2 tests" "no crate has a test yet" \
-        cargo test --workspace --lib --bins --tests
-
+# The tests that ask a reference implementation, of every crate or of the
+# crates named: the commit tier asks those of the crates it tests.
+oracle_tests() {
     # Tests that consult a reference implementation. §3 permits it -- a test
     # runs on our machines and a build runs on the operator's -- but a test
     # that failed where the tool is absent would make it a dependency of the
@@ -2427,6 +2426,7 @@ stage_mechanism() {
     local group
     for group in "${oracle_crates[@]}"; do
         local crate="${group%%:*}" rest="${group#*:}"
+        [ $# -eq 0 ] || in_list "$crate" "$@" || continue
         local needs="${rest%%:*}" only=""
         [ "$rest" != "$needs" ] && only="${rest#*:}"
         local missing=() tool
@@ -2459,6 +2459,107 @@ stage_mechanism() {
             "none are marked #[ignore] yet" \
             cargo test -p "$crate" --tests -- --ignored ${only:+"$only"} "${skipping[@]}"
     done
+}
+
+# The commit tier's tests (F11): those of every crate the change touches and
+# of every crate that depends on one, the oracles among them, which is what
+# lets a bisect stop at the commit that broke a test. ci/affected.py decides
+# which crates, having first asked itself its fixed cases; a change a test may
+# read outside crates/ is all of them.
+#
+# The change is everything since the last point that was tested: on a branch
+# ahead of develop, since the two parted, so that a batch of commits run once
+# is tested as a whole; on develop itself, the tree's against HEAD where it has
+# changes and otherwise the last commit's. ATOMOS_AFFECTED_BASE names another.
+affected_base() {
+    if [ -n "${ATOMOS_AFFECTED_BASE:-}" ]; then
+        printf '%s' "$ATOMOS_AFFECTED_BASE"
+        return
+    fi
+    local parted
+    if parted="$(git -C "$REPO_ROOT" merge-base HEAD develop 2>/dev/null)" \
+        && [ "$parted" != "$(git -C "$REPO_ROOT" rev-parse HEAD)" ]; then
+        printf '%s' "$parted"
+    elif [ -n "$(git -C "$REPO_ROOT" status --porcelain)" ]; then
+        printf 'HEAD'
+    else
+        printf 'HEAD~1'
+    fi
+}
+
+stage_affected() {
+    if ! have_workspace; then skip "affected tests: no workspace yet"; return 0; fi
+    local base changed crates=()
+    base="$(affected_base)"
+    if ! changed="$(git -C "$REPO_ROOT" diff --name-only "$base" --)"; then
+        fail "affected tests: git cannot compare the tree with $base"
+        action "name a base that exists in ATOMOS_AFFECTED_BASE"
+        return 1
+    fi
+    changed+=$'\n'"$(git -C "$REPO_ROOT" ls-files --others --exclude-standard)"
+    mapfile -t crates < <(python3 -I "$REPO_ROOT/ci/affected.py" "$REPO_ROOT" <<<"$changed")
+    local line wrong=0
+    for line in "${crates[@]}"; do
+        if [[ "$line" == FAIL$'\t'* ]]; then fail "${line#FAIL$'\t'}"; wrong=1; fi
+    done
+    if [ "$wrong" -eq 1 ]; then
+        action "ci/affected.py's FIXED cases say what it must answer; mend the rule, not the case"
+        return 1
+    fi
+    if [ ${#crates[@]} -eq 0 ]; then
+        note "affected tests: nothing changed since $base that a crate's test reads"
+        return 0
+    fi
+    if [ "${crates[*]}" = "*" ]; then
+        note "affected tests: a change since $base outside crates/ that tests read: every crate"
+        cargo_test_step "L1-L2 tests" "no crate has a test yet" \
+            cargo test --workspace --lib --bins --tests
+        oracle_tests
+        return 0
+    fi
+    note "affected tests since $base: ${crates[*]}"
+    # The workspace less the crates left out, rather than the crates by name:
+    # cargo refuses --lib for a crate named that has no library, and tolerates
+    # it across a workspace.
+    local excluded=() crate
+    while IFS= read -r crate; do
+        in_list "$crate" "${crates[@]}" || excluded+=(--exclude "$crate")
+    done < <(workspace_crates)
+    cargo_test_step "L1-L2 tests of ${#crates[@]} crate(s)" "none of them has a test yet" \
+        cargo test --workspace "${excluded[@]}" --lib --bins --tests
+    oracle_tests "${crates[@]}"
+}
+
+# The workspace crates' names, from their manifests.
+workspace_crates() {
+    local manifest
+    while IFS= read -r manifest; do
+        awk -F '"' '/^name = / { print $2; exit }' "$manifest"
+    done < <(crate_manifests)
+}
+
+# What the release tier asks for (F11) and is not built yet, each named as a
+# skip: a release tier says what it did not check rather than passing on less,
+# and whether main may move on such a run is the owner's to say (§9).
+stage_outstanding() {
+    skip "the update from the last release, with its fallback: not built yet (M9)"
+    skip "a second build on another machine, the same byte for byte: not built yet (M2)"
+    skip "the TLS audit beyond the claims a serving machine answers: not built yet"
+    skip "the last nightly run green: there is no nightly run yet, and nothing stands in for it (F11)"
+}
+
+# §10: the test stages follow §7's level hierarchy, not cargo's target kinds.
+# Where a test file sits says nothing about what it proves -- a test in tests/
+# that reads back a written file is L1, and a test in src/ that drives a live
+# service is L3.
+#
+# L1 and L2: the mechanism works, and the system accepted the setting. Nothing
+# is running, so this is every test cargo can execute here.
+stage_mechanism() {
+    cargo_test_step "L1-L2 tests" "no crate has a test yet" \
+        cargo test --workspace --lib --bins --tests
+
+    oracle_tests
 
     # Talking to a real registry. The protocol is pure and tested without one;
     # what these add is the part only a registry can answer -- the challenge it
@@ -2529,7 +2630,7 @@ network_test_suite() {
     fail "$crate/$target over the network failed"
 }
 
-# The core, which §7 holds to 100 % coverage and the long tier to every
+# The core, which §7 holds to 100 % coverage and the nightly run to every
 # mutant caught: planner, cache-key derivation, composer expansion,
 # configuration validation, unit rendering, UKI section layout -- the places
 # where a silent mistake is expensive. Expectation derivation joins them,
@@ -2776,7 +2877,7 @@ stage_coverage() {
 # never stabilised, and §2 is not bent for it. See Q-003.
 # ---------------------------------------------------------------------------
 
-# How long each target is fuzzed in the long tier: half an hour, all of them
+# How long each target is fuzzed in the nightly run: half an hour, all of them
 # at once, one core each.
 FUZZ_LONG_SECONDS="${ATOMOS_FUZZ_SECONDS:-1800}"
 
@@ -2847,7 +2948,7 @@ stage_fuzz() {
 
     # A smoke run only, in the merge tier: enough to prove each target still
     # runs under AFL and that nothing in the corpus has started crashing it.
-    # The long tier's campaigns are FUZZ_LONG_SECONDS each, every night.
+    # The nightly run's campaigns are FUZZ_LONG_SECONDS each.
     #
     # All of them at once rather than one after another: each is thirty seconds
     # of one core, they do not depend on each other, and a merge run that waits
@@ -2858,7 +2959,7 @@ stage_fuzz() {
     # and the alternative is refusing to run on any machine whose governor is
     # on demand -- which is every laptop.
     local seconds=30
-    [ "$TIER" = "long" ] && seconds="$FUZZ_LONG_SECONDS"
+    [ "$TIER" = "nightly" ] && seconds="$FUZZ_LONG_SECONDS"
     mkdir -p "$fuzz_dir/out"
     local running=()
     for name in "${targets[@]}"; do
@@ -3075,13 +3176,13 @@ sample_beside() {
 
 # How long one acceptance test may run: three times the most it took in its
 # last five passing runs in the tier, a quarter of an hour at the least.
-# Where it never passed there: the merge tier's hour, which a test past it
-# breaks whatever it does; in the long tier, which has no hour, a night's
-# eight -- the pairwise variants, every one booted, take hours.
+# Where it never passed there: an hour, past which it is taken for hung (no
+# limit holds the tier as a whole, F14); in the release tier a night's eight
+# -- the pairwise variants, every one booted, take hours.
 deadlines_of() {
     local file="$1" unmeasured=3600
     shift
-    [ "$TIER" = long ] && unmeasured=28800
+    [ "$TIER" = release ] && unmeasured=28800
     [ -f "$file" ] || file=/dev/null
     printf '%s\n' "$@" | awk -F '\t' -v tier="$TIER" -v unmeasured="$unmeasured" '
         FILENAME == ARGV[1] {
@@ -3247,6 +3348,15 @@ acceptance_tests() {
         skip "$what: the qemu feature compiled nothing in"
         return 0
     fi
+    # The night boots the ageing tests alone; the tiers by day leave them out.
+    local keep=(-v)
+    [ "$TIER" = nightly ] && keep=()
+    mapfile -t tests < <(grep -Fx "${keep[@]}" -f <(printf '%s\n' "${AGEING_TESTS[@]}") \
+        <<<"$(printf '%s\n' "${tests[@]}")" || true)
+    if [ ${#tests[@]} -eq 0 ]; then
+        note "$what: none of its tests is the $TIER tier's"
+        return 0
+    fi
     # The slowest first, by the median of the last five times each passed in
     # this tier: started last, a test of five minutes ends five minutes after
     # everything else. Never by a run that failed -- a test that stopped in
@@ -3287,8 +3397,8 @@ acceptance_tests() {
     local beside="$results/beside" sampler
     sample_beside "$$" "$beside" &
     sampler=$!
-    # Each told the tier, for what a test leaves out to keep a merge under an
-    # hour: in the long tier nothing is left out (Q-189).
+    # Each told the tier, for what a test leaves out in the merge tier: in the
+    # release tier nothing is left out (Q-189).
     run_acceptance "$REPO_ROOT/crates/$crate" "$binary" "$results" "$memory" "$history" \
         "${tests[@]}"
     kill "$sampler" 2>/dev/null
@@ -3656,30 +3766,35 @@ run_stage() {
     return 1
 }
 
-# What the whole run took, said, kept, and held to the tier's budget: the
-# merge tier's hour, past which it fails.
+# What the whole run took, said and kept, and in the commit tier held to its
+# target: a run past it is said, not failed (F11).
 said_the_whole() {
     local took minutes
     took="$(seconds_since "$1")"
     minutes="$(awk -v s="$took" 'BEGIN { printf "%.0f", s / 60 }')"
     keep_time "$TIMES/stages.tsv" "$took" ok "the $TIER tier"
     printf '\n%sthe %s tier took %s min (%s s)%s\n' "$DIM" "$TIER" "$minutes" "$took" "$OFF"
-    if [ "$TIER" = "merge" ] && awk -v s="$took" -v b="$MERGE_BUDGET" 'BEGIN { exit !(s > b) }'; then
-        printf '  %sFAIL%s  the merge tier took longer than the hour CONTRIBUTING gives the suite (%s s)\n' \
-            "$RED" "$OFF" "$MERGE_BUDGET" >&2
+    if [ "$TIER" = "commit" ] && awk -v s="$took" -v b="$COMMIT_TARGET" 'BEGIN { exit !(s > b) }'; then
+        printf '  %sOVER%s  the commit tier is meant to take at most %s s; tell the owner\n' \
+            "$YELLOW" "$OFF" "$COMMIT_TARGET"
         action "the stages' times above say where it went; target/test-times/ keeps each run's"
-        return 1
     fi
 }
 
 usage() {
-    printf 'usage: ci/run-all.sh [--strict] [--tier commit|merge|long] [stage ...]\n\nstages, in execution order:\n'
-    printf '  %s\n' "${STAGES[@]}"
-    printf '\n  --strict        a skipped stage is a failure (release builds, pipeline)\n'
-    printf '  --tier merge    also run the stages that boot a machine: %s\n' "${MERGE_ONLY_STAGES[*]}"
-    printf '  --tier long     and, every night, what runs for hours: %s\n' "${LONG_ONLY_STAGES[*]}"
-    printf '\nrun only by name, before a stable release or when what meets the build machine changes:\n'
-    printf '  %s\n' "${RELEASE_STAGES[@]}"
+    printf 'usage: ci/run-all.sh [--strict] [--tier commit|merge|release|nightly] [stage ...]\n\n'
+    printf 'stages, in execution order, and the tiers that run them:\n'
+    local stage
+    for stage in "${STAGES[@]}"; do
+        printf '  %-12s %s\n' "$stage" "$(stage_tiers "$stage")"
+    done
+    printf '\n  --strict          a skipped stage is a failure (release builds, pipeline)\n'
+    printf '  --tier commit     every commit, the default: the tree, and the tests of what changed\n'
+    printf '  --tier merge      a feature done: every test, coverage, fuzz, the images in QEMU\n'
+    printf '  --tier release    once or twice a week: all of that, every variant, the other distributions\n'
+    printf '  --tier nightly    on the test laptop: the mutants and the long fuzz runs\n'
+    printf '\nATOMOS_AFFECTED_BASE: what the commit tier compares with (default: HEAD for\n'
+    printf 'a tree with changes, else HEAD~1)\n'
     printf '\nci/run-all.sh commit <file>   check a single commit message\n'
     printf '\nexit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n'
 }
@@ -3704,8 +3819,8 @@ while [ $# -gt 0 ]; do
         --tier)
             shift
             case "${1:-}" in
-                commit|merge|long) TIER="$1"; shift ;;
-                *) printf 'unknown tier: %s (expected commit, merge or long)\n' "${1:-}" >&2; exit 3 ;;
+                commit|merge|release|nightly) TIER="$1"; shift ;;
+                *) printf 'unknown tier: %s (expected %s)\n' "${1:-}" "${TIERS[*]}" >&2; exit 3 ;;
             esac ;;
         --list|-l|--help|-h) usage; exit 0 ;;
         --*) printf 'unknown option: %s\n\n' "$1" >&2; usage >&2; exit 3 ;;
@@ -3722,7 +3837,7 @@ if [ $# -eq 0 ]; then
     for stage in "${STAGES[@]}"; do
         if ! runs_in_tier "$stage"; then
             printf '\n%s== %s%s\n' "$BOLD" "$stage" "$OFF"
-            note "$(tier_of "$stage") tier only; run with --tier $(tier_of "$stage")"
+            note "not in the $TIER tier; run in: $(stage_tiers "$stage" | sed 's/ /, /g')"
             continue
         fi
         run_stage "$stage" || {
@@ -3737,7 +3852,7 @@ fi
 
 is_stage() {
     local candidate
-    for candidate in "${STAGES[@]}" "${RELEASE_STAGES[@]}"; do
+    for candidate in "${STAGES[@]}"; do
         [ "$candidate" = "$1" ] && return 0
     done
     return 1

@@ -982,7 +982,7 @@ pub fn plain(said: &str) -> String {
 /// of megabytes and a pool a test fills is gigabytes, and both belong where
 /// the operating system clears them. Not under `/tmp`, which is memory on
 /// many systems -- Debian's since 13 -- where a filled pool took the room
-/// the machines under test boot in, and the long tier's variants filled it.
+/// the machines under test boot in, and the release tier's variants filled it.
 /// The system's temporary directory where there is no `/var/tmp`.
 ///
 /// Named for the checkout too (round 16): two checkouts of one machine --

@@ -162,7 +162,7 @@ holds the two lists to the schema's blocks.
 `a_pairwise_variant_holds_every_claim_it_makes` boots the variants as
 `atomos test` boots a configuration, beside a vault that holds what each
 references, every claim asked from inside and from every network: one a merge,
-a different one each day, left undisturbed; every one in the long tier, two at
+a different one each day, left undisturbed; every one in the release tier, two at
 a time and disturbed besides. `ATOMOS_VARIANT=v7` boots that one again. One
 `atomos test` cannot boot yet is a skip that says why: a variant whose
 networks' secrets are in a vault a TPM opens, which the installer seals and is
@@ -170,7 +170,7 @@ not built. The first boots found what building in process cannot: an app whose
 program no package brought, which the build now refuses, a domain kept by a
 program the image did not have where the vault waits for the installer, and a
 claim that could not find the far end of a PPPoE session. Booted with every
-disturbance, as the long tier boots them, they found a site of Let's Encrypt's
+disturbance, as the release tier boots them, they found a site of Let's Encrypt's
 on a machine that keeps nothing validated at the address its session had
 before a reset: the test world's ACME server is now told where the machine is
 as soon as it has dialed again.
@@ -197,7 +197,7 @@ with every claim broken in turn: none may hold while broken, every breaker
 must mend what it broke, and none may be without one. The acceptance tests
 that run `atomos test` run its breaking run (Q-239) -- by default, and left
 out of a merge by `--leave-out breaking` where another test breaks the same,
-never in the long tier -- which breaks what a machine claims on its wires and
+never in the release tier -- which breaks what a machine claims on its wires and
 with its disks, and the runner's boots its disk a second time to break its
 mounts and its kiosk.
 

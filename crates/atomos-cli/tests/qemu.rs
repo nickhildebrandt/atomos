@@ -2762,7 +2762,7 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configuration: &Path) 
     // resolver gone is the same to both. What only this machine is -- its
     // provider hanging up, after which it dials again at another address
     // its domain and its devices follow -- is disturbed here. A reset and a
-    // reboot, each a round more of the prober's audits, are the long tier's
+    // reboot, each a round more of the prober's audits, are the release tier's
     // here, the vault copy's and the radio's in a merge (Q-189).
     let (said, passed) = atomos_test_told(
         configuration,
@@ -3830,23 +3830,29 @@ fn atomos_test(image: &Path, at: &Path) -> (String, bool) {
     )
 }
 
-/// Whether this run is the long tier's (Q-189), which leaves out nothing a
-/// test leaves out to keep a merge under an hour: every disturbance, every
-/// claim.
-fn long_tier() -> bool {
-    std::env::var_os("ATOMOS_TIER").is_some_and(|tier| tier == "long")
+/// Whether this run is the release tier's (Q-189, F11), which leaves out
+/// nothing a test leaves out in a merge: every disturbance, every claim, every
+/// variant.
+fn release_tier() -> bool {
+    std::env::var_os("ATOMOS_TIER").is_some_and(|tier| tier == "release")
+}
+
+/// Whether this run is the nightly tier's (P3), which boots the tests of
+/// ageing: a machine left to itself on the virtual clock.
+fn nightly_tier() -> bool {
+    std::env::var_os("ATOMOS_TIER").is_some_and(|tier| tier == "nightly")
 }
 
 /// What every breaking test but the gateway's answers and does not break in
 /// a merge (measurement 0073): a scan of every port of a network, twice for
 /// each, which the gateway's test breaks on every network it has and the
-/// long tier on every machine.
+/// release tier on every machine.
 const FIREWALL_ANSWERS: &str = "firewall:answers/";
 
 /// How many machines told `claim` as held when it was first answered --
 /// the line that says how many of all it was, after the note that says
 /// they are said as they are answered -- and not as it was asked again
-/// after a disturbance, nor as it was broken, which the long tier adds and
+/// after a disturbance, nor as it was broken, which the release tier adds and
 /// counts as well.
 fn held_when_first_told(said: &str, claim: &str) -> usize {
     let marked = format!("\u{2713} {claim} [");
@@ -3913,7 +3919,7 @@ fn shared_with_every_test(cache: &Path) {
 /// The same, with more said on its command line and `typed` on its standard
 /// input, a line each.
 fn atomos_test_told(image: &Path, at: &Path, arguments: &[&str], typed: &[&str]) -> (String, bool) {
-    let arguments = if long_tier() {
+    let arguments = if release_tier() {
         leaving_nothing_out(arguments)
     } else {
         arguments.to_vec()
@@ -4069,7 +4075,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // machine answered above, are not asked of it again in a merge: what
     // is asked is that the untrue claim fails, and only it.
     let mut leaving = vec!["--leave-out", "breaking", "--leave-out", "disk"];
-    if !long_tier() {
+    if !release_tier() {
         leaving.extend(["--leave-out", "tests:", "--leave-out", FIREWALL_ANSWERS]);
     }
     assert!(
@@ -4703,10 +4709,10 @@ const BOXES_HELD: &[&str] = &[
 ];
 
 /// That `atomos test` said each of `claims` was left out by `selector`, and
-/// asked none of them -- or, in the long tier, which leaves nothing out,
+/// asked none of them -- or, in the release tier, which leaves nothing out,
 /// that it asked each and each held.
 fn left_out(said: &str, selector: &str, claims: &[&str]) {
-    if long_tier() {
+    if release_tier() {
         for claim in claims {
             assert!(
                 said.contains(&format!("\u{2713} {claim} [")),
@@ -4889,7 +4895,7 @@ fn broke_as_it_should(said: &str) {
 const WHOAMI: &str = "docker.io/traefik/whoami@sha256:\
                       1699d99cb4b9acc17f74ca670b3d8d0b7ba27c948b3445f0593b58ebece92f04";
 
-/// How many variants the long tier boots at once, each a machine and its
+/// How many variants the release tier boots at once, each a machine and its
 /// prober, beside the acceptance tests the stage runs at once.
 const VARIANTS_AT_ONCE: usize = 2;
 
@@ -4919,7 +4925,7 @@ fn unbootable(config: &atomos_config::Config) -> Option<&'static str> {
 }
 
 /// The variants this run boots (round 14, A1), of those `atomos test` can:
-/// every one in the long tier (Q-189); otherwise the one `ATOMOS_VARIANT`
+/// every one in the release tier (Q-189); otherwise the one `ATOMOS_VARIANT`
 /// names, to boot again one that failed, or one a day -- the day since the
 /// epoch, of the variants there are -- so that a week of merges boots a
 /// week's worth and a night boots them all.
@@ -4943,7 +4949,7 @@ fn to_boot(
             false
         })
         .collect();
-    if long_tier() {
+    if release_tier() {
         return bootable;
     }
     if let Some(named) = std::env::var_os("ATOMOS_VARIANT") {
@@ -4972,7 +4978,7 @@ fn a_pairwise_variant_holds_every_claim_it_makes() {
     // takes, which the modules' tests build in process. Booted here as
     // `atomos test` boots a configuration, its claims asked from inside and
     // from every network: one a merge, a different one each day, and every
-    // one in the long tier, disturbed besides. What `atomos test` cannot
+    // one in the release tier, disturbed besides. What `atomos test` cannot
     // boot yet says why.
     let at = workspace("variants");
     let named: Vec<_> = atomos_testkit::variants::rows()
@@ -4992,7 +4998,7 @@ fn a_pairwise_variant_holds_every_claim_it_makes() {
     assert!(!chosen.is_empty(), "no variant to boot");
     let queue = std::sync::Mutex::new(chosen.into_iter());
     let failed = std::sync::Mutex::new(Vec::new());
-    let at_once = if long_tier() { VARIANTS_AT_ONCE } else { 1 };
+    let at_once = if release_tier() { VARIANTS_AT_ONCE } else { 1 };
     std::thread::scope(|scope| {
         for _ in 0..at_once {
             scope.spawn(|| {
@@ -5157,7 +5163,7 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
     // desk's clock synchronised over NTS, which it reached only through the
     // router, and the router's own, through the prober as its world. A merge
     // leaves out what is done to the machines once their claims held, which
-    // the other tests of a router and a desk do (Q-189); the long tier does
+    // the other tests of a router and a desk do (Q-189); the release tier does
     // it here as well.
     let at = workspace("atomos-test-behind");
     let project = at.join("behind");
@@ -5342,16 +5348,16 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
 
 #[test]
 fn a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds() {
-    // The long run (Q-266, docs/planning/the-long-run.md), in the long tier
-    // alone: the router of the reached fixture, which issues its site's
+    // The long run (Q-266, docs/planning/the-long-run.md), a test of ageing
+    // in the nightly tier alone (P3): the router of the reached fixture, which issues its site's
     // certificate from the instance's CA, on the virtual clock with its
     // periods short -- its intermediate an hour long -- left to itself for
     // three quarters of an hour of the host's, a day and a half and more of
     // its own, and asked every claim again: each intermediate renewed and
     // handed to Caddy, which serves it, and nothing else moved.
-    if !long_tier() {
+    if !nightly_tier() {
         println!(
-            "\nskipped: the long run is the long tier's: an hour of the night, the machine's \
+            "\nskipped: the long run is the nightly tier's: an hour of the night, the machine's \
              processor emulated"
         );
         return;
@@ -5400,7 +5406,7 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
     // provider named, keeps the way open, and the link carries both ways --
     // Hamburg answers Berlin's echo through it, from Berlin's address there.
     // A merge leaves out what is done to the machine once its claims held,
-    // which the router's and the desk's own tests do (Q-189); the long tier
+    // which the router's and the desk's own tests do (Q-189); the release tier
     // does it beside the link.
     let at = workspace("atomos-test-linked");
     let project = at.join("linked");
