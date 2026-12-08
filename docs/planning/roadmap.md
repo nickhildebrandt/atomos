@@ -98,6 +98,7 @@ Blocked items are interleaved while a block waits.
 | M3.21 | `atomos doctor`: every requirement and its state; checked by capability before every build and command that needs it, the version in the message; one place in the code, the docs generated from it (Q-318) | 2 | 0 | Q-318 |
 | M3.22 | Native services (Q-314): software brought in with a checksum or signature, its own systemd units under safe defaults, device access without root, data by subvolume name, logs into the pipeline, updates the atomos way, dependencies between services; a guide with a web service, a kiosk with a desktop application and an IoT device on GPIO | 5 | 0 | Q-314 |
 | M3.23 | `atomos doc` with the target hardware and its changes over time; the actual state from fleet management (scoped in a question of its own) | 3 | 0 | owner, 2026-12-08 |
+| M3.24 | `atomos test` stands in a blank disk for every mount by label or UUID, of the file system it names, so a test answers the mount claims too (the laptop image's three unanswered ones, 2026-12-08) | 1 | 0 | 2026-12-08 finding |
 
 ## M4 -- Security
 
