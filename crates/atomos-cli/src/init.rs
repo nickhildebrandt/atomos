@@ -252,8 +252,28 @@ fn machine_file(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{machine_file, named, project_file};
+    use super::{ignored, keys_directory, machine_file, named, project_file};
     use std::path::Path;
+
+    #[test]
+    fn a_gitignore_that_cannot_be_read_or_keys_that_cannot_be_made_say_where() {
+        let root = std::env::temp_dir().join(format!("atomos-init-unmade-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join(".gitignore")).unwrap();
+        // A directory where the file goes is no file to read, nor to add to.
+        let error = ignored(&root, &["keys/".to_owned()]).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            format!("reading {}", root.join(".gitignore").display())
+        );
+        // Keys under a directory that is not there are not made.
+        let keys = root.join("missing").join("keys");
+        let error = keys_directory(&keys).unwrap_err();
+        assert_eq!(error.to_string(), format!("making {}", keys.display()));
+        // Where they are already, nothing is made.
+        keys_directory(&root).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn a_name_is_made_of_the_directory_s_letters_digits_and_hyphens() {
