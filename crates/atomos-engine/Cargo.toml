@@ -28,7 +28,7 @@ libseccomp = "0.4.0"
 # process_vm_writev, which keep to its pages' protection as the kernel does,
 # and a socket's peer is asked without rustix's NonZero pid (decision 0050).
 nix = { version = "0.31.4", default-features = false, features = ["uio", "process", "socket", "sched"] }
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.145"
 # Every cache key, every package and output digest, every signature, the
 # internal CA, Secure Boot's signature, SSH and WireGuard keys: OpenSSL, the one
