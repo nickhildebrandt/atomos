@@ -135,7 +135,7 @@ and says nothing of it. The run reports it as left out.
 
 **A machine is given time to settle.** A claim about what the machine *does* —
 level three or four — that fails is asked again, once a second, until
-ninety seconds after its round started; one about a file is asked once. A
+sixty seconds after its round started; one about a file is asked once. A
 machine that was just started is still arriving — a lease on its way, a socket
 getting its network's name, a service binding it — and what is claimed is the
 machine it settles into, not the moment before. A claim that holds once holds;
@@ -154,19 +154,19 @@ past its provider -- names those claims, each an id or, ending in `/` or
 credential `atomos.failing`,
 which systemd keeps in `/run/credentials/@system`. Each is asked and said
 as any other, and checked by the test to have failed; only the machine is
-not given the rest of its ninety seconds for it, which every round of such
+not given the rest of its sixty seconds for it, which every round of such
 a machine would otherwise wait out.
 
-Ninety seconds was set for Caddy, which atomos no longer ships, to try again
-for a certificate it could not keep; it stays until it is measured again.
-Before, it was forty-five seconds,
+Sixty seconds is measured ([measurement
+0084](../measurements/0084-how-long-a-machine-settles.md)): the latest claim
+to hold took 36.6 seconds, a router's clock synchronising, and a lease over a
+bond in LACP 15 — the bond carries nothing for the eight seconds its
+aggregator selection takes, and by then the DHCP client has backed off to a
+try thirteen seconds later. It covers both with room for a loaded host, and
 how long NetworkManager waits for a lease before it gives up
-(`ipv4.dhcp-timeout`'s default), which ninety still covers: a lease within that
-is one the machine was meant to wait for. Twenty were too few for one over a
-bond in LACP, measured on
-the wire — the bond carries nothing for the eight seconds its aggregator
-selection takes, and by then the DHCP client has backed off to a try thirteen
-seconds later. A boot whose live claims all hold is answered as soon as they
+(`ipv4.dhcp-timeout`'s default, forty-five seconds): a lease within that is
+one the machine was meant to wait for. Ninety, set for Caddy's certificates,
+went with Caddy. A boot whose live claims all hold is answered as soon as they
 do; only one with a claim that keeps failing waits the whole time.
 
 An unknown kind is **not** ignored: it is reported as a claim this daemon does
@@ -618,7 +618,7 @@ What it could not stand up is
 `not asked:` and why, so that an unasked claim is never a pass.
 
 **It gives the machine as long to settle as the machine's own daemon does**,
-ninety seconds, asking what failed again every three seconds — and a claim
+sixty seconds, asking what failed again every three seconds — and a claim
 that failed is asked again at least once after the whole round, however long
 the round took: its scans of every port take longer than that, and a claim
 asked as the round began was asked of a machine still coming up.

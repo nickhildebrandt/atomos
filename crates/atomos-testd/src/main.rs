@@ -77,14 +77,16 @@ const FAILING: &str = "/run/credentials/@system/atomos.failing";
 /// its way, a socket getting its network's name, a service binding it -- and
 /// what is claimed is the machine it settles into, not the moment before.
 ///
-/// Set for Caddy, which atomos no longer ships, to try again for a
-/// certificate it could not keep; it stays until it is measured again.
-/// Before, it was as long as NetworkManager waits for a lease before it gives up, its
-/// default `ipv4.dhcp-timeout` of 45 s, which this still covers: over a bond
-/// in LACP a lease takes about twenty seconds -- the bond carries nothing for
-/// the eight its aggregator selection takes, and by then the DHCP client has
-/// backed off to its next try.
-const SETTLING: std::time::Duration = std::time::Duration::from_secs(90);
+/// Measured ([measurement 0084]): the latest claim to hold took 36.6 s, a
+/// router's clock synchronising, and a bond in LACP 15 s -- the bond carries
+/// nothing for the eight seconds its aggregator selection takes, and by then
+/// the DHCP client has backed off to its next try. Sixty seconds covers
+/// both with room for a loaded host, and covers how long NetworkManager
+/// waits for a lease before it gives up, its default `ipv4.dhcp-timeout` of
+/// 45 s: a lease within that is one the machine was meant to wait for.
+///
+/// [measurement 0084]: ../../../docs/measurements/0084-how-long-a-machine-settles.md
+const SETTLING: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// How long `systemctl reboot` is given to hand the reboot to systemd, which
 /// is all it does before it returns.

@@ -76,8 +76,8 @@ const KEEPING: Duration = Duration::from_secs(15);
 
 /// How long a claim that failed is asked again, as long as the daemon on the
 /// machine asks its own: a service may bind its port a little after the
-/// network is up, and a site have its certificate a minute late.
-const SETTLING: Duration = Duration::from_secs(90);
+/// network is up, and a clock synchronise half a minute late.
+const SETTLING: Duration = Duration::from_secs(60);
 
 /// How long one probe may take.
 const PATIENCE: Duration = Duration::from_secs(30);

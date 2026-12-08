@@ -108,3 +108,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0081](0081-a-minimal-gnome.md) | The owner's GNOME 48 list without recommends: what it pulls in, how large the image, how much memory idle and with applications open, and does it run without Xwayland (V8)? |
 | [0082](0082-how-long-a-step-takes.md) | How long each step of a build takes, so that each limit rests on a measurement (Q-303, decision 0051)? |
 | [0083](0083-a-flood-of-calls.md) | How the build sandbox holds up under a flood of calls, and where an answer's time goes (M15.10, R8)? |
+| [0084](0084-how-long-a-machine-settles.md) | How long a booted machine's claims take to hold, now that no Caddy waits for a certificate: what the test daemon's settling time is to be (F12)? |
