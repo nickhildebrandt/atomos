@@ -163,7 +163,7 @@ pub(crate) fn pinned(
 
 #[cfg(test)]
 mod tests {
-    use super::pinned;
+    use super::{lock_beside, pinned, pinning};
 
     /// A project with one Rust app, `tool`, built from `tool/` beside it --
     /// with `toolchain` as its toolchain file, where it has one -- and a
@@ -230,6 +230,106 @@ mod tests {
             "{said}"
         );
         for done in [at, stable, nightly] {
+            let _ = std::fs::remove_dir_all(done);
+        }
+    }
+
+    #[test]
+    fn a_build_with_no_app_to_pin_asks_nothing_and_is_handed_on_as_it_was() {
+        let plain = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
+        let home = std::env::temp_dir().join("atomos-pins-nowhere/gw.yaml");
+        assert_eq!(
+            lock_beside(&home),
+            std::env::temp_dir()
+                .join("atomos-pins-nowhere")
+                .join(atomos_engine::lock::FILE)
+        );
+        // No lock file is read where there is none to be had.
+        assert_eq!(
+            pinned(&plain, &lock_beside(&home)).expect("nothing to pin"),
+            (Vec::new(), false)
+        );
+        let route = atomos_output::Output::new(false).route("Build gw");
+        let material = pinning(
+            &plain,
+            &home,
+            atomos_engine::material::Material::default(),
+            &route,
+        )
+        .expect("handed on");
+        assert_eq!(
+            material.generated(),
+            atomos_engine::material::Material::default().generated()
+        );
+    }
+
+    #[test]
+    fn the_runtimes_held_are_handed_to_the_build_beside_the_apps_that_name_none() {
+        let digest = "c".repeat(64);
+        let at = project(
+            "handed",
+            Some("[toolchain]\nchannel = \"1.80.0\"\n"),
+            &format!(
+                "runtime\trust@1.80.0\t1.80.0\tsha256:{digest}\nruntime\tbun\t1.3.0\tsha256:{digest}\n"
+            ),
+        );
+        // A web app on Bun beside the Rust one: no toolchain file is looked for
+        // in it.
+        let both = atomos_config::parse(
+            "gw.yaml",
+            "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
+             provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: \
+             consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+             apps:\n  - name: tool\n    description: d\n    source: { path: tool }\n    \
+             preset: rust\n    build: cargo build\n    artifact: target/release/tool\n    \
+             isolated: true\n  - name: shop\n    description: d\n    source: { path: shop }\n    \
+             preset: web\n    runtime: bun\n    build: bun build index.ts\n    artifact: dist\n    \
+             start: index.js\n    isolated: false\n    port: 3000\n    reachable_from: [lan]\n\
+             vault:\n  unlock: passphrase\n",
+        )
+        .expect("it parses");
+        let route = atomos_output::Output::new(false).route("Build gw");
+        let material = pinning(
+            &both,
+            &at.join("gw.yaml"),
+            atomos_engine::material::Material::default(),
+            &route,
+        )
+        .expect("pinned");
+        let generated = material.generated();
+        let version = |runtime: &str| generated.pinned(runtime).map(|pin| pin.version.clone());
+        assert_eq!(version("rust:tool"), Some("1.80.0".to_owned()));
+        assert_eq!(version("bun"), Some("1.3.0".to_owned()));
+        let _ = std::fs::remove_dir_all(&at);
+    }
+
+    #[test]
+    fn a_toolchain_file_or_a_lock_file_that_cannot_be_read_says_which() {
+        // A folder where the toolchain file goes.
+        let folder = project("folder", None, "");
+        std::fs::create_dir(folder.join("tool/rust-toolchain.toml")).expect("a folder");
+        let said = format!(
+            "{:#}",
+            pinned(&config(), &folder.join(atomos_engine::lock::FILE)).expect_err("unread")
+        );
+        assert!(
+            said.starts_with(&format!(
+                "reading {}",
+                folder.join("tool/rust-toolchain.toml").display()
+            )),
+            "{said}"
+        );
+        // And one where the lock file goes.
+        let locked = project("locked", Some("[toolchain]\nchannel = \"1.80.0\"\n"), "");
+        let lock = locked.join(atomos_engine::lock::FILE);
+        std::fs::remove_file(&lock).expect("removed");
+        std::fs::create_dir(&lock).expect("a folder");
+        let said = format!("{:#}", pinned(&config(), &lock).expect_err("unread"));
+        assert!(
+            said.starts_with(&format!("reading {}", lock.display())),
+            "{said}"
+        );
+        for done in [folder, locked] {
             let _ = std::fs::remove_dir_all(done);
         }
     }

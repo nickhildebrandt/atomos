@@ -8,8 +8,8 @@ crates/atomos-cli/src/install.rs	277
 crates/atomos-cli/src/machine.rs	71
 crates/atomos-cli/src/main.rs	77
 crates/atomos-cli/src/material.rs	61
-crates/atomos-cli/src/peers.rs	36
-crates/atomos-cli/src/pins.rs	33
+crates/atomos-cli/src/peers.rs	1
+crates/atomos-cli/src/pins.rs	17
 crates/atomos-cli/src/placing.rs	10
 crates/atomos-cli/src/reading.rs	37
 crates/atomos-cli/src/testing/disturbing.rs	228
@@ -56,7 +56,7 @@ crates/atomos-engine/src/rescue.rs	4
 crates/atomos-engine/src/runtimes.rs	220
 crates/atomos-engine/src/sandbox/kept.rs	1
 crates/atomos-engine/src/sandbox/mod.rs	280
-crates/atomos-engine/src/sandbox/owners.rs	714
+crates/atomos-engine/src/sandbox/owners.rs	717	varies: whether the ids a process inherited are looked up at the ancestor that switched depends on which of them makes a system call first
 crates/atomos-engine/src/secure_boot.rs	116
 crates/atomos-engine/src/upstream.rs	5
 crates/atomos-engine/src/version.rs	1

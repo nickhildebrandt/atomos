@@ -96,3 +96,77 @@ pub(crate) fn write(
     }
     Ok(written)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use atomos_engine::material::{Given, Material, named_for_a_peer};
+
+    use super::{handed, write};
+
+    /// A gateway reached at its domain, an office network a laptop joins with
+    /// a key the build makes, and a VPN whose phone brings its own.
+    const GATEWAY: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
+        role: consumer\n    address: dhcp\n    public: true\n  - name: office\n    role: provider\n    \
+        vlan: 10\n    address: 192.168.10.1/24\n    dhcp:\n      range: \
+        192.168.10.100-192.168.10.200\n  - name: vpn\n    role: provider\n    address: \
+        10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
+        wireguard:\n  - network: office\n    peers:\n      - name: branch-office\n        \
+        address: 192.168.10.201\n        key: generate\n  - network: vpn\n    port: 51821\n    \
+        peers:\n      - name: sensor-hall\n        address: 10.99.0.2\n        key: \
+        AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n";
+
+    #[test]
+    fn a_device_the_build_made_a_key_for_is_given_its_file_and_its_operator_alone() {
+        let mut config = atomos_config::parse("gw.yaml", GATEWAY).expect("it parses");
+        let made = Material::produced(&Material::wanted(&config), &Given::new()).expect("made");
+        let name = named_for_a_peer("office", "branch-office");
+        let (_, pair) = made
+            .pairs()
+            .find(|(made, _)| *made == name)
+            .expect("a pair");
+        // Nothing to hand where the build made nothing.
+        let mut unmade = atomos_config::parse("gw.yaml", GATEWAY).expect("it parses");
+        assert!(handed(&mut unmade, &Material::default()).is_empty());
+        let devices = handed(&mut config, &made);
+        assert_eq!(
+            devices
+                .iter()
+                .map(|device| (device.network.as_str(), device.peer.as_str()))
+                .collect::<Vec<_>>(),
+            [("office", "branch-office")]
+        );
+        let peer = &config.wireguard[0].peers.value[0];
+        assert_eq!(peer.made.as_deref(), Some(pair.public()));
+
+        let directory =
+            std::env::temp_dir().join(format!("atomos-cli-peers-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&directory);
+        let server = "BgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCU=";
+        let servers = BTreeMap::from([("office".to_owned(), server.to_owned())]);
+        let written = write(&directory, (&config, &made), &devices, &servers).expect("written");
+        let file = directory.join("wireguard/branch-office/office.conf");
+        assert_eq!(written, std::slice::from_ref(&file));
+        let contents = std::fs::read_to_string(&file).expect("the file");
+        assert!(contents.contains(pair.private()), "{contents}");
+        assert!(contents.contains(server), "{contents}");
+        assert_eq!(
+            std::fs::metadata(&file)
+                .expect("there")
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
+        // A network whose server's half is not known: the build's defect.
+        let said =
+            write(&directory, (&config, &made), &devices, &BTreeMap::new()).expect_err("no server");
+        assert_eq!(
+            said.to_string(),
+            format!("the build made no file for {name}")
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+}
