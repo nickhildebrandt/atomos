@@ -90,20 +90,42 @@ def named(literal, source, crate):
 CLIMB = re.compile(r'\.parent\(|\.ancestors\(|\.join\(\s*"\.\."\s*\)')
 
 
+# A name bound to the crate's directory itself, by `let`, `const` or
+# `static`: the statement that binds it.
+BOUND = re.compile(r"\b(?:let|const|static)\s+(?:mut\s+)?(\w+)[^=;]*=([^;]*);")
+
+
 def climbs(text):
     """The lines, counted from one, where `text` climbs from the crate's
-    directory rather than naming where it goes: what the literals cannot
-    tell, and so refused as the root named is."""
+    directory rather than naming where it goes -- in the statement that
+    names the directory, or from a name bound to it alone, later in the
+    file: what the literals cannot tell, and so refused as the root named
+    is."""
+    def commented(at):
+        line_start = text.rfind("\n", 0, at) + 1
+        return text[line_start:at].lstrip().startswith("//")
+
+    def line(at):
+        return text.count("\n", 0, at) + 1
+
     found = []
     for match in re.finditer(r"CARGO_MANIFEST_DIR", text):
-        line_start = text.rfind("\n", 0, match.start()) + 1
-        if text[line_start:match.start()].lstrip().startswith("//"):
+        if commented(match.start()):
             continue
         end = text.find(";", match.end())
         statement = text[match.end(): end if end >= 0 else len(text)]
         if CLIMB.search(statement):
-            found.append(text.count("\n", 0, match.start()) + 1)
-    return found
+            found.append(line(match.start()))
+    for binding in BOUND.finditer(text):
+        name, value = binding.groups()
+        # Bound to the directory alone: no literal of a path beside it.
+        alone = value.replace('"CARGO_MANIFEST_DIR"', "")
+        if "CARGO_MANIFEST_DIR" not in value or '"' in alone or commented(binding.start()):
+            continue
+        used = re.compile(r"\b" + re.escape(name) + r"\s*(?:" + CLIMB.pattern + ")")
+        found += [line(use.start()) for use in used.finditer(text, binding.end())
+                  if not commented(use.start())]
+    return sorted(set(found))
 
 
 def reads(root, crates):
@@ -274,6 +296,15 @@ CLIMBED = [
      'let p = d.parent();', []),
     ('// Path::new(env!("CARGO_MANIFEST_DIR")).parent()', []),
     ('let f = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/x");', []),
+    ('let here = Path::new(env!("CARGO_MANIFEST_DIR"));\nlet up = here\n    .parent();', [2]),
+    ('const HERE: &str = env!("CARGO_MANIFEST_DIR");\nfn f() { Path::new(HERE); }\n'
+     'fn g() { HERE.join(".."); }', [3]),
+    ('let here = Path::new(env!("CARGO_MANIFEST_DIR"));\nlet d = here.join("../../docs");\n'
+     'let p = d.parent();', []),
+    ('let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");\n'
+     'let up = docs.parent();', []),
+    ('let path = Path::new(env!("CARGO_MANIFEST_DIR"))\n    .join("tests/golden");\n'
+     'create_dir_all(path.parent());', []),
 ]
 
 
