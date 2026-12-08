@@ -59,7 +59,8 @@ Blocked items are interleaved while a block waits.
 | M1.3 | CONTRIBUTING: round 15's rules (3.1, 3.4, 3.5, the ninth exception) and round 16's | 1 | 0 | V0, round 16 |
 | M1.4 | Superseded docs and modules marked (Podman, Caddy, dnsmasq, apps, SPDX). Done: the containers, caddy, dnsmasq and apps pages and the containers, reverse-proxy and apps plans each say what replaces them; the last SPDX mentions say CycloneDX | 1 | 100 | round 16 |
 | M1.5 | Architecture review of the crate structure, refactored where sensible | 4 | 0 | round 16 |
-| M1.6 | The apps module, Podman and Caddy removed with their tests, now and without rewriting (Q-314) | 1.5 | 0 | 2026-12-06, Q-314 |
+| M1.6 | The apps module, Podman and Caddy removed with their tests, now and without rewriting (Q-314). Done (F12, develop c3e8e37c): the apps, caddy and containers modules with Quadlet, the container realm, the just-in-time exception and the runtimes; ACME, `exposure`, `served`, `public` and nine warnings; a database test in place of the containers'; a class refused a database of the internal CA, as it was a site; the probe's verdict on a port by the handshake OpenSSL established, a closed or reset hello no evidence | 1.5 | 100 | 2026-12-06, Q-314 |
+| M1.7 | F12's follow-ups: a claim that the internal CA's root lasts, held by what holds the root now that no site serves it; a QEMU target for the `http` test kind; `audit:` beyond 443 for targets without SSH; testd's settling time measured again without Caddy | 1.5 | 0 | F12 |
 
 ## M2 -- Releases
 
