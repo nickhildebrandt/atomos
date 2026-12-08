@@ -41,6 +41,15 @@ AllowSuspendThenHibernate=no
 AllowHybridSleep=no
 ```
 
+The refusal is systemd's own sleep configuration, not masked sleep targets.
+`AllowSuspend=` and its kin are the setting systemd documents for a machine
+that must not sleep. logind reads them before it answers anyone, and
+`systemd-sleep` reads them before it acts, so one file covers every way in.
+They are also a file the build writes and a claim can read back, beside the
+live question `system:sleep/refused` asks. Masking the sleep targets would
+refuse too, but as a unit that cannot be started rather than as the
+machine's stated policy.
+
 The power key is left as it is: a person pressing it wants the machine off,
 which is not sleeping. `allowed` writes nothing: there is nothing of atomos's
 to say about the system's own behaviour, and whether a machine can sleep at
