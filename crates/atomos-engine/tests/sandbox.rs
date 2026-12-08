@@ -31,6 +31,10 @@ type Test = fn(&Path);
 
 /// Every test, by what it shows.
 const TESTS: &[(&str, Test)] = &[
+    (
+        "credentials a program sets are the ones it and its children read back",
+        credentials_read_back,
+    ),
     ("what goes in is what the program sees", goes_in),
     ("what the program did comes back", comes_back),
     (
@@ -288,6 +292,64 @@ fn run(work: &Path, script: &str) -> Result<Rootfs, sandbox::Error> {
 }
 
 // --- the tests ---------------------------------------------------------
+
+/// What a program sets of its capabilities is what it and what it runs read
+/// back, as the kernel keeps them: an inheritable one root holds, an ambient
+/// one only where it is inheritable too. And under the sandbox's
+/// `no_new_privs`, a set-user-ID or set-group-ID program makes nobody anybody
+/// else, as the kernel ignores the bits there.
+fn credentials_read_back(work: &Path) {
+    let produced = run(
+        work,
+        "echo 'u:x:42:43::/:/bin/sh' > /etc/passwd
+         echo 'g:x:43:' > /etc/group
+         mkdir /said
+         busybox setpriv --dump > /said/root
+         busybox setpriv --inh-caps=+chown busybox setpriv --dump > /said/inheritable
+         busybox setpriv --inh-caps=+chown --ambient-caps=+chown busybox setpriv --dump \\
+             > /said/ambient
+         busybox setpriv --ambient-caps=+chown busybox true 2> /said/not-inheritable
+         cp /usr/bin/busybox /busybox-suid
+         chmod 4755 /busybox-suid
+         su -s /bin/sh u -c '/busybox-suid setpriv --dump' > /said/setuid
+         cp /usr/bin/busybox /busybox-sgid
+         chown 0:7 /busybox-sgid
+         chmod 2755 /busybox-sgid
+         su -s /bin/sh u -c '/busybox-sgid id' > /said/setgid
+         true",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let said = |name: &str| {
+        String::from_utf8_lossy(produced.read(&format!("/said/{name}")).expect("written"))
+            .into_owned()
+    };
+    let root = said("root");
+    for line in ["uid: 0", "euid: 0", "gid: 0", "egid: 0"] {
+        assert!(root.lines().any(|seen| seen == line), "{line}: {root}");
+    }
+    assert!(root.contains("Inheritable capabilities: [none]"), "{root}");
+    let inheritable = said("inheritable");
+    assert!(
+        inheritable.contains("Inheritable capabilities: chown"),
+        "{inheritable}"
+    );
+    assert!(
+        inheritable.contains("Ambient capabilities: [none]"),
+        "{inheritable}"
+    );
+    let ambient = said("ambient");
+    assert!(ambient.contains("Ambient capabilities: chown"), "{ambient}");
+    let refused = said("not-inheritable");
+    assert!(
+        refused.contains("cap_ambient_raise: Operation not permitted"),
+        "{refused}"
+    );
+    let setuid = said("setuid");
+    assert!(setuid.contains("no_new_privs: 1"), "{setuid}");
+    assert!(setuid.lines().any(|seen| seen == "euid: 42"), "{setuid}");
+    let setgid = said("setgid");
+    assert_eq!(setgid.trim(), "uid=42(u) gid=43(g) groups=43(g)");
+}
 
 /// The image the program sees is the image that went in, ownership included —
 /// which a build running unprivileged could not otherwise produce.
