@@ -5027,7 +5027,8 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
     // And the desk asks the router's own clock first, over NTS, by its name
     // on the network -- a source chrony can use (Q-243) -- trusting the root
     // its build was given; the router answers the desk's name with its
-    // lease; and the project's tests the desk asks of the router.
+    // lease; the project's tests the desk asks of the router; and the page
+    // out in the world it asks through the router, which the world serves.
     for claim in [
         "time:router/lan",
         "time:router_reached/lan",
@@ -5039,6 +5040,7 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         "tests:router-serves-nts",
         "tests:router-clock-is-trusted",
         "tests:router-is-named",
+        "tests:status-page-answers",
     ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),

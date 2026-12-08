@@ -39,12 +39,16 @@ case $said in *'CONNECTED('*) ;; *) exit 1 ;; esac
 case $said in *'Verify return code: 0 (ok)'*) test \"$3\" -eq 0 ;; *) test \"$3\" -eq 1 ;; esac";
 
 /// The page `$2` of `$0` at `$1`, given `$3` seconds, over TLS with the
-/// certificate trusted by the bundle `$7`: answered at all, and so -- with
-/// the status `$4`, and holding `$5` -- or, `$6` 1, otherwise.
+/// certificate trusted where OpenSSL looks by default: answered at all, and
+/// so -- with the status `$4`, and holding `$5` -- or, `$6` 1, otherwise.
+/// Debian's OpenSSL looks in the bundle `update-ca-certificates` makes,
+/// which its default file is a link to, and in the directory beside it --
+/// which `SSL_CERT_DIR` names instead where it is set: in a test image, with
+/// the authority of the world that stands for the page beside it (M1.7).
 const PAGE: &str =
     "said=$(printf 'GET %s HTTP/1.1\\r\\nHost: %s\\r\\nConnection: close\\r\\n\\r\\n' \
 \"$2\" \"$0\" | timeout \"$3\" openssl s_client -quiet -connect \"$0:$1\" -servername \"$0\" \
--verify_return_error -verify_hostname \"$0\" -CAfile \"$7\" 2>/dev/null)
+-verify_return_error -verify_hostname \"$0\" 2>/dev/null)
 line=$(printf '%s\\n' \"$said\" | head -n 1 | tr -d '\\r')
 case $line in 'HTTP/1.'[01]' '*) ;; *) exit 1 ;; esac
 held=1
@@ -207,7 +211,6 @@ fn browsed(test: &Test, url: &Spanned<String>, contains: Option<&Spanned<String>
                 test.status_or_default().to_string(),
                 contains.map_or_else(String::new, |text| text.value.clone()),
                 flag,
-                BUNDLE.to_owned(),
             ],
         ),
         pointed_unless_turned(
@@ -257,7 +260,7 @@ fn whole_name(config: &Config, machine: &str) -> String {
 }
 
 /// The host, the port and the path a page over TLS is asked at.
-fn page(url: &str) -> Option<(&str, &str, String)> {
+pub(super) fn page(url: &str) -> Option<(&str, &str, String)> {
     let rest = url.strip_prefix("https://")?;
     let split = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (authority, asked) = rest.split_at(split);

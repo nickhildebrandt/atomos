@@ -31,6 +31,9 @@ machines:
 # What the desk asks of the router as any client of the network asks it: the
 # port its clock's keys are agreed on, by its whole name, the certificate it
 # shows there, which the instance's root vouches for, and the router's name.
+# And a page out in the world, through the router: in a test, the world
+# serves it as it is to be answered, so that what is asked is the desk's
+# way to it.
 tests:
   - name: router-serves-nts
     on: router
@@ -42,4 +45,8 @@ tests:
   - name: router-is-named
     resolves: router.behind.example.com
     address: 192.168.31.1
+    from: desk
+  - name: status-page-answers
+    http: https://status.example.net/health
+    contains: all well
     from: desk

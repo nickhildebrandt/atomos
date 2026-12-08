@@ -12,7 +12,7 @@ crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/reading.rs	13
 crates/atomos-cli/src/testing/disturbing.rs	228
-crates/atomos-cli/src/testing/mod.rs	1754
+crates/atomos-cli/src/testing/mod.rs	1745
 crates/atomos-cli/src/testing/plan.rs	16
 crates/atomos-cli/src/testing/qemu.rs	87
 crates/atomos-cli/src/testing/report.rs	8
@@ -114,12 +114,12 @@ crates/atomos-testd/src/asked.rs	27
 crates/atomos-testd/src/breaking.rs	63
 crates/atomos-testd/src/claim.rs	6
 crates/atomos-testd/src/dhcp.rs	23
-crates/atomos-testd/src/dns.rs	27
+crates/atomos-testd/src/dns.rs	19
 crates/atomos-testd/src/full.rs	38
 crates/atomos-testd/src/json.rs	5
-crates/atomos-testd/src/main.rs	249
+crates/atomos-testd/src/main.rs	232
 crates/atomos-testd/src/nft.rs	13
-crates/atomos-testd/src/probe.rs	2152
+crates/atomos-testd/src/probe.rs	2136
 crates/atomos-testd/src/provider.rs	185
 crates/atomos-testd/src/radios.rs	162
 crates/atomos-testd/src/tls.rs	133

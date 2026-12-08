@@ -20,7 +20,9 @@
 //! itself again inside a network namespace, as `serve-dhcp` and `listen`; to
 //! be the world's resolvers, as `serve-dns`; and to be the provider the
 //! machine keeps its domain with, as `serve-update` and, behind socat's TLS,
-//! `serve-provider` ([`provider`]). On a machine that joins a WLAN it stands
+//! `serve-provider` ([`provider`]); and to be the server of a page the
+//! project's tests ask the machine for, behind socat's TLS again, as
+//! `serve-page` ([`page`]). On a machine that joins a WLAN it stands
 //! for the access point, as `air`: a simulated radio of its own, bridged to
 //! the prober's wire ([`radios`]). A TLS server of the machine's it audits
 //! from there as `audit-tls` ([`tls`]).
@@ -101,7 +103,16 @@ fn main() -> ExitCode {
         Some("listen") => return listening(&arguments[2..]),
         Some("serve-dns") => return answering(&arguments[2..]),
         Some("serve-update") => return updating(&arguments[2..]),
-        Some("serve-provider") => return providing(&arguments[2..]),
+        Some("serve-provider") => {
+            let answered =
+                provider::serve_request(&arguments[2..], std::io::stdin(), std::io::stdout());
+            return exited("serve-provider", answered);
+        }
+        Some("serve-page") => {
+            let answered =
+                page::serve_request(&arguments[2..], std::io::stdin(), std::io::stdout());
+            return exited("serve-page", answered);
+        }
         Some("ask-time") => return asking_the_time(&arguments[2..]),
         // What a server of the machine's shows a client there (Q-249).
         Some("audit-tls") => return tls::audit(&arguments[2..]),
@@ -222,6 +233,18 @@ fn told_failing(failing: &str, id: &str) -> bool {
     failing
         .split_whitespace()
         .any(|named| id == named || (named.ends_with(['/', ':']) && id.starts_with(named)))
+}
+
+/// How a server the prober runs itself as for one request ended: what
+/// `what` could not do, said where socat leaves it.
+fn exited(what: &str, came: Result<(), String>) -> ExitCode {
+    match came {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("{what}: {why}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 /// What came of breaking or mending the claim `id`, said as the daemon says
@@ -440,37 +463,6 @@ fn updating(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// `serve-provider <directory> [address]`: one request socat hands on the
-/// standard input, from the address it names in `SOCAT_PEERADDR`, answered
-/// on the standard output -- dyndns2's update, and, with `address`, the
-/// address the request came from wherever else it asks.
-fn providing(arguments: &[String]) -> ExitCode {
-    let (directory, address) = match arguments {
-        [directory] => (directory, false),
-        [directory, address] if address == "address" => (directory, true),
-        _ => {
-            eprintln!("serve-provider <the provider's directory> [address]");
-            return ExitCode::FAILURE;
-        }
-    };
-    let peer = std::env::var("SOCAT_PEERADDR")
-        .ok()
-        .and_then(|peer| peer.parse().ok());
-    match provider::https(
-        std::path::Path::new(directory),
-        address,
-        peer,
-        std::io::stdin().lock(),
-        std::io::stdout().lock(),
-    ) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("serve-provider: {why}");
-            ExitCode::FAILURE
-        }
-    }
-}
-
 /// `serve-dns <address>`.
 fn answering(arguments: &[String]) -> ExitCode {
     let (Some(address), Some(zone)) = (
@@ -493,6 +485,19 @@ fn answering(arguments: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_server_for_one_request_exits_as_it_answered() {
+        let exit = |code: std::process::ExitCode| format!("{code:?}");
+        assert_eq!(
+            exit(super::exited("serve-page", Ok(()))),
+            exit(std::process::ExitCode::SUCCESS)
+        );
+        assert_eq!(
+            exit(super::exited("serve-page", Err("no pages".to_owned()))),
+            exit(std::process::ExitCode::FAILURE)
+        );
+    }
+
     /// A loopback port nothing listens on, which stays so while the socket is
     /// held: bound and never listening, so the kernel answers a connect with a
     /// reset, and no other program on the host can take it. A port bound and

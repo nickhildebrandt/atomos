@@ -238,9 +238,9 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   bus        9de436eb0785  2 min  Install the system bus (dbus)
-│ 2.   firewall   75ef9ea8ea28  2 min  Configure firewall (nftables): deny everything
-│ 3.   health     bf1e6108b3b8  2 min  Watch the hardware's health (smartmontools)
+│ 1.   bus        c4493651c75b  2 min  Install the system bus (dbus)
+│ 2.   firewall   1c0e1f1bda81  2 min  Configure firewall (nftables): deny everything
+│ 3.   health     d9d582cce8a1  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -832,7 +832,9 @@ there too and finds the machine under test by its name, and the test takes
 away only what it stands for. On a network another machine goes out by, the
 prober stands as the world behind it, with that machine's resolvers and
 clocks: a desk asks its names and its clock through the router it goes out
-by, as it will in the office. Each machine beside another is booted as its
+by, as it will in the office -- and the pages the project's tests ask it
+for, which the world serves as they are to be answered ([the world's
+pages](boot/testd.md#the-worlds-pages)). Each machine beside another is booted as its
 own test boots it, made for a test. Each machine's test is said as one machine's
 is, under its own file's name; the builds are kept until the last test is
 done, and a failure of one does not keep the others from being tested.

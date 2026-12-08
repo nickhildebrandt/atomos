@@ -580,6 +580,9 @@ pub(crate) struct Beyond {
     pub(crate) resolvers: Vec<Ipv4Addr>,
     /// The time servers it keeps its clock from, by name or address.
     pub(crate) clocks: Vec<String>,
+    /// The pages the project's tests ask it for over HTTPS, which the world
+    /// serves as they are to be answered (M1.7).
+    pub(crate) pages: Vec<crate::page::Stood>,
     /// The networks of its own `WireGuard` makes, which the world joins
     /// through the tunnel: no wire is on them, and the prober stands on each
     /// as a device does (Q-159).
@@ -592,8 +595,9 @@ pub(crate) struct Beyond {
 
 /// What the world beyond the public network is to the machine: the resolvers
 /// it forwards to, a line each, `resolver` and the address, and the time
-/// servers it keeps its clock from, `clock` and the name or the address. A
-/// `provider` line names the account a provider lets in, which the provider
+/// servers it keeps its clock from, `clock` and the name or the address, and
+/// the pages the project's tests ask it for, `page` and where it is and how
+/// it is answered (M1.7). A `provider` line names the account a provider lets in, which the provider
 /// in front of the network checks, and a `vault` line what its hypervisor or
 /// its console hands it: neither is the prober's to stand for.
 ///
@@ -615,6 +619,16 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             ),
             [kind, server] if kind == "clock" && !server.is_empty() => {
                 out.clocks.push(server.clone());
+            }
+            [kind, page @ ..] if kind == "page" => {
+                out.pages
+                    .push(crate::page::Stood::read(page).ok_or_else(|| {
+                        format!(
+                            "world, line {}: a page is its host, port, path, status and what it \
+                         holds",
+                            index + 1
+                        )
+                    })?);
             }
             // Its port and the address set aside for the test's own device
             // are the test's, which hands the prober the device's line.
@@ -665,7 +679,7 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             _ => {
                 return Err(format!(
                     "world, line {}: a line is `resolver` and an address, `clock` and a time \
-                     server, `tunnel` and a network and its address, \
+                     server, `page` and a page, `tunnel` and a network and its address, \
                      `provider` and its network, account and entry, `dyndns` and the domain's \
                      provider, `backup` and its target, `name` and a name a test asks for, \
                      `radio` and a WLAN, or `vault` and how it opens",
@@ -685,6 +699,88 @@ fn zone() -> String {
         .join("raw")
         .display()
         .to_string()
+}
+
+/// The world's zone, as the prober was handed it.
+fn the_world_s_zone() -> Result<crate::dns::Zone, String> {
+    std::fs::read_to_string(zone())
+        .map_err(|error| format!("the world's zone: {error}"))
+        .and_then(|text| crate::dns::Zone::read(&text))
+}
+
+/// Where the world has `host`: at the address it is written as, or at the
+/// one `zone` gives the name.
+fn where_the_world_has(zone: &crate::dns::Zone, host: &str) -> Option<Ipv4Addr> {
+    host.parse().ok().or_else(|| zone.address_of(host))
+}
+
+/// `address` on the loopback of `namespace`: where a server the world
+/// stands for answers, the prober being the way to it.
+fn on_the_loopback(namespace: &str, address: Ipv4Addr) -> Result<(), String> {
+    let address = format!("{address}/32");
+    run(&[
+        "ip", "-n", namespace, "addr", "replace", &address, "dev", "lo",
+    ])
+    .map(drop)
+}
+
+/// `certified`, a certificate and after it its key, PEM, written apart
+/// into `directory`, which only root reads: the certificate's path and the
+/// key's -- for `what`, which says it was handed none.
+fn certified_apart(
+    directory: &Path,
+    certified: &str,
+    what: &str,
+) -> Result<(PathBuf, PathBuf), String> {
+    let key_at = certified
+        .find("-----BEGIN PRIVATE KEY-----")
+        .ok_or_else(|| format!("{what} was handed no certificate and key"))?;
+    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    run(&["chmod", "0700", &directory.to_string_lossy()])?;
+    let written = |name: &str, contents: &str| {
+        let path = directory.join(name);
+        std::fs::write(&path, contents).map_err(|error| format!("{}: {error}", path.display()))?;
+        run(&["chmod", "0600", &path.to_string_lossy()]).map(|_| path)
+    };
+    Ok((
+        written("certificate.pem", &certified[..key_at])?,
+        written("key.pem", &certified[key_at..])?,
+    ))
+}
+
+/// Where the world's `pages` are listened for: an address and a port each,
+/// one listener for every page at the same place.
+fn listened_at(
+    pages: &[crate::page::Stood],
+    zone: &crate::dns::Zone,
+) -> Result<Vec<(Ipv4Addr, u16)>, String> {
+    let mut places = Vec::new();
+    for page in pages {
+        let address = where_the_world_has(zone, &page.host)
+            .ok_or_else(|| format!("the world has no address for the page's {}", page.host))?;
+        if !places.contains(&(address, page.port)) {
+            places.push((address, page.port));
+        }
+    }
+    Ok(places)
+}
+
+/// What socat is told to serve the world's pages at `place` with: holding
+/// the TLS with `certificate` and its `key`, and handing every request to
+/// the daemon at `myself`, which answers it from the pages `served` holds.
+fn page_server(
+    (address, port): (Ipv4Addr, u16),
+    (certificate, key): (&Path, &Path),
+    (myself, served): (&Path, &Path),
+) -> (String, String) {
+    (
+        format!(
+            "OPENSSL-LISTEN:{port},bind={address},reuseaddr,fork,cert={},key={},verify=0",
+            certificate.display(),
+            key.display()
+        ),
+        format!("EXEC:{} serve-page {}", myself.display(), served.display()),
+    )
 }
 
 /// What the prober is handed: the other machine's claims, its networks, its
@@ -1468,6 +1564,7 @@ impl Prober {
         prober.internet()?;
         prober.worldly(&beyond.resolvers)?;
         prober.clocked(&beyond.clocks, clock)?;
+        prober.paged(&beyond.pages, clock)?;
         prober.provide(provider, clock)?;
         prober.backed_up(backup, backup_host_key)?;
         prober.taken();
@@ -1883,48 +1980,20 @@ impl Prober {
         if clocks.is_empty() {
             return Ok(());
         }
-        let zone = std::fs::read_to_string(zone())
-            .map_err(|error| format!("the world's zone: {error}"))
-            .and_then(|text| crate::dns::Zone::read(&text))?;
+        let zone = the_world_s_zone()?;
         let addresses = clocks
             .iter()
             .map(|clock| {
-                clock
-                    .parse()
-                    .ok()
-                    .or_else(|| zone.address_of(clock))
+                where_the_world_has(&zone, clock)
                     .ok_or_else(|| format!("the world has no address for the time server {clock}"))
             })
             .collect::<Result<Vec<Ipv4Addr>, String>>()?;
-        let key_at = certified
-            .find("-----BEGIN PRIVATE KEY-----")
-            .ok_or("the world's clock was handed no certificate and key")?;
         let directory = Path::new(RUN).join("clock");
+        let (certificate, key) = certified_apart(&directory, certified, "the world's clock")?;
         let private = |path: &Path| run(&["chmod", "0700", &path.to_string_lossy()]);
-        std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-        private(&directory)?;
-        let (certificate, key) = (directory.join("certificate.pem"), directory.join("key.pem"));
-        std::fs::write(&certificate, &certified[..key_at]).map_err(|error| error.to_string())?;
-        std::fs::write(&key, &certified[key_at..]).map_err(|error| error.to_string())?;
-        run(&["chmod", "0600", &key.to_string_lossy()])?;
-        let ways_out: Vec<String> = self
-            .sides
-            .iter()
-            .filter(|side| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }))
-            .map(|side| side.namespace.clone())
-            .collect();
-        for namespace in ways_out {
+        for namespace in self.worlds() {
             for address in &addresses {
-                run(&[
-                    "ip",
-                    "-n",
-                    &namespace,
-                    "addr",
-                    "replace",
-                    &format!("{address}/32"),
-                    "dev",
-                    "lo",
-                ])?;
+                on_the_loopback(&namespace, *address)?;
             }
             let own = directory.join(&namespace);
             std::fs::create_dir_all(&own).map_err(|error| error.to_string())?;
@@ -1959,6 +2028,54 @@ impl Prober {
             ])?);
         }
         Ok(())
+    }
+
+    /// The pages the project's tests ask the machine for (M1.7), on every
+    /// side the prober is the world on, at the address the world's zone
+    /// gives each host or the one it is written as: socat holding the TLS
+    /// with the certificate the world's clock is served with, for every
+    /// address and port one listener, and this daemon answering behind it
+    /// each page its request names, as the test asks it to be answered.
+    fn paged(&mut self, pages: &[crate::page::Stood], certified: &str) -> Result<(), String> {
+        if pages.is_empty() {
+            return Ok(());
+        }
+        let places = listened_at(pages, &the_world_s_zone()?)?;
+        let directory = Path::new(RUN).join("pages");
+        let (certificate, key) = certified_apart(&directory, certified, "the world's pages")?;
+        let served = directory.join("pages");
+        std::fs::write(
+            &served,
+            pages
+                .iter()
+                .map(crate::page::Stood::line)
+                .collect::<String>(),
+        )
+        .map_err(|error| format!("{}: {error}", served.display()))?;
+        let myself =
+            std::env::current_exe().map_err(|error| format!("the daemon's own path: {error}"))?;
+        for namespace in self.worlds() {
+            for &(address, port) in &places {
+                on_the_loopback(&namespace, address)?;
+                let (listening, answering) =
+                    page_server((address, port), (&certificate, &key), (&myself, &served));
+                self.running.push(start(&[
+                    "ip", "netns", "exec", &namespace, "socat", &listening, &answering,
+                ])?);
+            }
+        }
+        Ok(())
+    }
+
+    /// The namespaces of the sides the prober is the world on: where it
+    /// hands the machine its address on a public network, or stands beyond
+    /// its provider or the router it goes out by.
+    fn worlds(&self) -> Vec<String> {
+        self.sides
+            .iter()
+            .filter(|side| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }))
+            .map(|side| side.namespace.clone())
+            .collect()
     }
 
     /// Where the prober is the machine's way to the internet: the namespace
@@ -2077,9 +2194,7 @@ impl Prober {
             );
             return Ok(());
         };
-        let zone = std::fs::read_to_string(zone())
-            .map_err(|error| format!("the world's zone: {error}"))
-            .and_then(|text| crate::dns::Zone::read(&text))?;
+        let zone = the_world_s_zone()?;
         let directory = Path::new(RUN).join("provider");
         std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
         run(&["chmod", "0700", &directory.to_string_lossy()])?;
@@ -2091,7 +2206,6 @@ impl Prober {
         };
         written(crate::provider::TERMS, handed)?;
         let _ = std::fs::remove_file(directory.join(crate::provider::RECORD));
-        let key_at = certified.find("-----BEGIN PRIVATE KEY-----");
         let rfc2136 = matches!(terms.update, crate::provider::Update::Rfc2136 { .. });
         let myself = std::env::current_exe()
             .map_err(|error| format!("the daemon's own path: {error}"))?
@@ -2101,11 +2215,7 @@ impl Prober {
         // port: one name asked for both at one place is one listener.
         let mut places: Vec<(Ipv4Addr, u16, bool, bool)> = Vec::new();
         for served in &terms.serves {
-            let address = served
-                .host
-                .parse()
-                .ok()
-                .or_else(|| zone.address_of(&served.host))
+            let address = where_the_world_has(&zone, &served.host)
                 .ok_or_else(|| format!("the world has no address for {}", served.host))?;
             match places
                 .iter_mut()
@@ -2117,16 +2227,7 @@ impl Prober {
             }
         }
         for (address, port, update, asked) in places {
-            run(&[
-                "ip",
-                "-n",
-                &namespace,
-                "addr",
-                "replace",
-                &format!("{address}/32"),
-                "dev",
-                "lo",
-            ])?;
+            on_the_loopback(&namespace, address)?;
             let argv: Vec<String> = if update && rfc2136 {
                 vec![
                     myself.clone(),
@@ -2135,9 +2236,8 @@ impl Prober {
                     directory.to_string_lossy().into_owned(),
                 ]
             } else {
-                let at = key_at.ok_or("the world's provider was handed no certificate and key")?;
-                let certificate = written("certificate.pem", &certified[..at])?;
-                let key = written("key.pem", &certified[at..])?;
+                let (certificate, key) =
+                    certified_apart(&directory, certified, "the world's provider")?;
                 vec![
                     "socat".to_owned(),
                     format!(
@@ -2179,22 +2279,11 @@ impl Prober {
         };
         let address: Ipv4Addr = match host.parse() {
             Ok(address) => address,
-            Err(_) => std::fs::read_to_string(zone())
-                .map_err(|error| format!("the world's zone: {error}"))
-                .and_then(|text| crate::dns::Zone::read(&text))?
+            Err(_) => the_world_s_zone()?
                 .address_of(&host)
                 .ok_or_else(|| format!("the world has no address for {host}"))?,
         };
-        run(&[
-            "ip",
-            "-n",
-            &namespace,
-            "addr",
-            "replace",
-            &format!("{address}/32"),
-            "dev",
-            "lo",
-        ])?;
+        on_the_loopback(&namespace, address)?;
         // The account, if it is not there yet, and the directory it writes.
         let _ = run(&[
             "useradd",
@@ -4302,6 +4391,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
+    use std::path::Path;
 
     use super::{
         Address, Answer, HANDED_TO, Spoke, Stand, Wire, audit_answer, beside, checked, curl_asking,
@@ -4906,12 +4996,110 @@ mod tests {
     }
 
     #[test]
+    fn the_world_s_pages_are_listened_for_where_it_has_each_once_a_place() {
+        // As `atomos test` signs the world: the page's host among the
+        // servers it stands for, at the next of RFC 2544's addresses.
+        let world = atomos_engine::world::signed(
+            std::time::SystemTime::now(),
+            &["status.example.net".to_owned()],
+        )
+        .expect("signed");
+        let zone = crate::dns::Zone::read(&world.zone).expect("read");
+        let at = super::where_the_world_has(&zone, "status.example.net").expect("placed");
+        assert_eq!(
+            super::where_the_world_has(&zone, "203.0.113.7"),
+            Some(Ipv4Addr::new(203, 0, 113, 7)),
+            "an address is where it is written"
+        );
+        assert_eq!(super::where_the_world_has(&zone, "wiki.example.org"), None);
+        let page = |host: &str, port: u16, path: &str| crate::page::Stood {
+            host: host.to_owned(),
+            port,
+            path: path.to_owned(),
+            status: 200,
+            contains: String::new(),
+        };
+        assert_eq!(
+            super::listened_at(
+                &[
+                    page("status.example.net", 443, "/"),
+                    page("STATUS.example.net", 443, "/health"),
+                    page("status.example.net", 8443, "/"),
+                    page("203.0.113.7", 443, "/"),
+                ],
+                &zone
+            ),
+            Ok(vec![
+                (at, 443),
+                (at, 8443),
+                (Ipv4Addr::new(203, 0, 113, 7), 443)
+            ])
+        );
+        assert_eq!(
+            super::listened_at(&[page("wiki.example.org", 443, "/")], &zone),
+            Err("the world has no address for the page's wiki.example.org".to_owned())
+        );
+        assert_eq!(
+            super::page_server(
+                (at, 8443),
+                (
+                    Path::new("/run/p/certificate.pem"),
+                    Path::new("/run/p/key.pem")
+                ),
+                (
+                    Path::new("/usr/bin/atomos-testd"),
+                    Path::new("/run/p/pages")
+                )
+            ),
+            (
+                format!(
+                    "OPENSSL-LISTEN:8443,bind={at},reuseaddr,fork,cert=/run/p/certificate.pem,\
+                     key=/run/p/key.pem,verify=0"
+                ),
+                "EXEC:/usr/bin/atomos-testd serve-page /run/p/pages".to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn a_certificate_and_its_key_are_written_apart_for_root_alone() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = std::env::temp_dir()
+            .join(format!("atomos-testd-certified-{}", std::process::id()))
+            .join("pages");
+        let certified = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n\
+                         -----BEGIN PRIVATE KEY-----\nBB==\n-----END PRIVATE KEY-----\n";
+        let (certificate, key) =
+            super::certified_apart(&directory, certified, "the world's pages").expect("written");
+        assert_eq!(
+            std::fs::read_to_string(&certificate).expect("the certificate"),
+            "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(&key).expect("the key"),
+            "-----BEGIN PRIVATE KEY-----\nBB==\n-----END PRIVATE KEY-----\n"
+        );
+        let mode =
+            |path: &Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o777;
+        assert_eq!(
+            [mode(&directory), mode(&certificate), mode(&key)],
+            [0o700, 0o600, 0o600]
+        );
+        assert_eq!(
+            super::certified_apart(&directory, "-----BEGIN CERTIFICATE-----\n", "the clock"),
+            Err("the clock was handed no certificate and key".to_owned())
+        );
+        std::fs::remove_dir_all(directory.parent().expect("its parent")).expect("removed");
+    }
+
+    #[test]
     fn the_world_is_the_resolvers_and_what_the_vault_is_handed() {
         // The lines of docs/boot/testd.md, as they are written there.
         assert_eq!(
             super::world(
                 "resolver\t9.9.9.9\nresolver\t149.112.112.112\nprovider\tuplink\t\
                  office@isp.example\tisp\nclock\tptbtime1.ptb.de\nclock\t10.0.0.123\n\
+                 page\tstatus.example.net\t443\t/health\t200\tall well\n\
                  tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n\
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
@@ -4922,6 +5110,13 @@ mod tests {
             super::Beyond {
                 resolvers: vec![Ipv4Addr::new(9, 9, 9, 9), Ipv4Addr::new(149, 112, 112, 112)],
                 clocks: vec!["ptbtime1.ptb.de".to_owned(), "10.0.0.123".to_owned()],
+                pages: vec![crate::page::Stood {
+                    host: "status.example.net".to_owned(),
+                    port: 443,
+                    path: "/health".to_owned(),
+                    status: 200,
+                    contains: "all well".to_owned(),
+                }],
                 tunnels: vec![super::Network {
                     name: "vpn".to_owned(),
                     provider: true,
@@ -4944,6 +5139,7 @@ mod tests {
         assert!(super::world("clock").is_err());
         assert!(super::world("clock\t").is_err());
         assert!(super::world("gateway\tuplink\trouter").is_err());
+        assert!(super::world("page\tstatus.example.net\t443\t/\tOK\t").is_err());
         assert!(super::world("time\t10.0.0.1").is_err());
         assert!(
             super::world("vault\ttpm").is_err(),

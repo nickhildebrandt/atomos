@@ -340,6 +340,38 @@ fn a_domain_kept_over_https_is_told_the_world_s_provider_in_a_test_alone() {
 }
 
 #[test]
+fn a_page_the_project_asks_is_trusted_from_the_world_in_a_test_alone() {
+    // M1.7: where a claim asks a page the project's tests name, which the
+    // world serves in a test, the daemon is told the authority the world is
+    // certified by, beside the machine's own; with no page, nothing.
+    let image = bootable(CAPABLE);
+    let layer = |world: &str| {
+        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
+        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+            .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+            .into_owned()
+    };
+    let asking = layer("page\tstatus.example.net\t443\t/health\t200\tall well\n");
+    for said in [
+        "etc/systemd/system/atomos-testd.service.d/95-atomos-test-world.conf",
+        "the world that serves the pages the claims ask",
+        "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
+        "usr/lib/atomos/test-world/authority.pem",
+    ] {
+        assert!(asking.contains(said), "{said}");
+    }
+    assert!(
+        !asking.contains("atomos-dyndns.service.d"),
+        "nothing of the domain's"
+    );
+    let unasked = layer("clock\tptbtime1.ptb.de\n");
+    assert!(!unasked.contains("atomos-testd.service.d"), "{unasked}");
+    assert!(!unasked.contains("test-world/authority.pem"), "{unasked}");
+}
+
+#[test]
 fn a_network_of_its_own_gets_the_test_s_own_device_in_a_test_alone() {
     // Q-251: where the build set an address aside on a network of the
     // machine's own WireGuard makes, the test's layer lists the test's own

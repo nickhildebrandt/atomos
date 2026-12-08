@@ -219,6 +219,10 @@ pub struct World {
     /// each, so that what the machine answers is the machine's doing
     /// (Q-186).
     pub names: Vec<(String, Option<String>)>,
+    /// The pages the project's tests ask it for over HTTPS, which the world
+    /// serves as they are to be answered, so that what is asked is the way
+    /// to them: the machine's resolver, its route out and its client's TLS.
+    pub pages: Vec<Page>,
     /// The WLANs it joins, whose access points a test stands for on radios
     /// of its own.
     pub radios: Vec<Radio>,
@@ -287,6 +291,24 @@ pub struct BackedUp {
     pub key: String,
 }
 
+/// A page a test asks the machine for over HTTPS, as the prober stands for
+/// its server: where it is, and what it is answered with -- the status the
+/// test asks for and the text it holds, where the test names one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Page {
+    /// Its host, by name or address, as the URL has it.
+    pub host: String,
+    /// Its port.
+    pub port: u16,
+    /// What is asked of it: the path and the query, as a request line has
+    /// them.
+    pub path: String,
+    /// The status it is answered with.
+    pub status: u16,
+    /// What its body holds, where the test names something.
+    pub contains: Option<String>,
+}
+
 /// A provider a network dials: the account it lets in, and the vault entry
 /// the password is in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -317,6 +339,20 @@ pub fn world_read(text: &str) -> Result<World, String> {
             [kind, name, address] if kind == "name" => read
                 .names
                 .push((name.clone(), (address != "-").then(|| address.clone()))),
+            [kind, host, port, path, status, contains] if kind == "page" => {
+                let number = |field: &str, what: &str| {
+                    field
+                        .parse::<u16>()
+                        .map_err(|_| format!("line {}: {field:?} is no {what}", index + 1))
+                };
+                read.pages.push(Page {
+                    host: host.clone(),
+                    port: number(port, "port")?,
+                    path: path.clone(),
+                    status: number(status, "status")?,
+                    contains: (!contains.is_empty()).then(|| contains.clone()),
+                });
+            }
             // The prober's to stand where, as a device (Q-159, Q-251).
             [kind, network, address, port, aside] if kind == "tunnel" => {
                 read.tunnels.push(Tunnel {
@@ -383,7 +419,7 @@ pub fn world_read(text: &str) -> Result<World, String> {
             _ => {
                 return Err(format!(
                     "line {}: neither a resolver, a provider, a clock, a tunnel, the domain's \
-                     provider, a name, a radio nor a vault",
+                     provider, a name, a page, a radio nor a vault",
                     index + 1
                 ));
             }
@@ -408,7 +444,10 @@ pub fn world_read(text: &str) -> Result<World, String> {
 /// program is built, which needs a vault opened at boot; for each name
 /// an operator's test asks its resolver for, `name`, the name and the
 /// address the test names or `-`, which the world has (Q-186); for each
-/// WLAN it joins, `radio`, the network, the name it is broadcast under and
+/// page a test of the project asks it for over HTTPS, `page`, the host, the
+/// port, the path, the status and the text the body holds or nothing, which
+/// the prober serves so (M1.7) -- not one turned round, which nothing is to
+/// answer so; for each WLAN it joins, `radio`, the network, the name it is broadcast under and
 /// the vault entry its passphrase is in -- never the passphrase -- which a
 /// test stands for the access point of; and, for a vault opened at boot, `vault` and how,
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
@@ -471,6 +510,24 @@ pub fn world(config: &Config) -> String {
                 .as_ref()
                 .map_or("-", |address| address.value.as_str());
             line(&mut out, &["name", &name.value, address]);
+        }
+    }
+    for test in config.asks.iter().filter(|test| !test.negated()) {
+        let Some(crate::schema::tests::Kind::Http(url, contains)) = test.kind() else {
+            continue;
+        };
+        if let Some((host, port, path)) = super::asks::page(&url.value) {
+            line(
+                &mut out,
+                &[
+                    "page",
+                    host,
+                    port,
+                    &path,
+                    &test.status_or_default().to_string(),
+                    contains.map_or("", |text| text.value.as_str()),
+                ],
+            );
         }
     }
     if let Some(way) = config
@@ -1203,6 +1260,56 @@ mod tests {
     }
 
     #[test]
+    fn a_page_the_project_asks_of_the_machine_is_a_page_line_of_the_world() {
+        // M1.7: the world serves it as it is to be answered -- not one
+        // turned round, nor one in the clear, which no machine asks, nor
+        // another kind; and nothing the prober asks from a network.
+        let mut config = crate::parse(
+            "desk.yaml",
+            "name: desk\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
+             tests:\n  - name: status\n    http: https://status.example.net/health?full=1#top\n    \
+             contains: all well\n    from: lan\n  - name: wiki\n    http: \
+             https://wiki.example.org:8443\n    status: 302\n    from: lan\n  - name: gone\n    \
+             http: https://gone.example.org/\n    not: true\n    from: lan\n  - name: ssh\n    \
+             port: tcp/22\n    from: lan\n  - name: plain\n    http: http://plain.example.org/\n    \
+             from: lan\n",
+        )
+        .expect("parses");
+        assert!(
+            !super::world(&config).contains("page\t"),
+            "the prober's own"
+        );
+        config.asks = std::mem::take(&mut config.tests);
+        let world = super::world(&config);
+        assert_eq!(
+            world,
+            "page\tstatus.example.net\t443\t/health?full=1\t200\tall well\n\
+             page\twiki.example.org\t8443\t/\t302\t\n"
+        );
+        assert_eq!(
+            super::world_read(&world).map(|read| read.pages),
+            Ok(vec![
+                super::Page {
+                    host: "status.example.net".to_owned(),
+                    port: 443,
+                    path: "/health?full=1".to_owned(),
+                    status: 200,
+                    contains: Some("all well".to_owned()),
+                },
+                super::Page {
+                    host: "wiki.example.org".to_owned(),
+                    port: 8443,
+                    path: "/".to_owned(),
+                    status: 302,
+                    contains: None,
+                },
+            ])
+        );
+        assert!(super::world_read("page\twiki\t443\t/\tok\t").is_err());
+        assert!(super::world_read("page\twiki\tport\t/\t200\t").is_err());
+    }
+
+    #[test]
     fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
         let vaulted = |target: &str, unlock: &str| {
             crate::parse(
@@ -1252,6 +1359,7 @@ mod tests {
                 backup: None,
                 tunnels: Vec::new(),
                 names: Vec::new(),
+                pages: Vec::new(),
                 radios: Vec::new(),
                 gateways: Vec::new(),
             })

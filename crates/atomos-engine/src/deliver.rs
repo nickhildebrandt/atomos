@@ -953,6 +953,11 @@ const CERTIFICATES_AUTHORITY: &str = "/usr/lib/atomos/test-world/authority.pem";
 /// (Q-135, Q-169).
 const DYNDNS_TRUSTS: &str = "/etc/systemd/system/atomos-dyndns.service.d/95-atomos-test-world.conf";
 
+/// Where the daemon, whose claims ask the pages the project's tests name
+/// over HTTPS, is told the authority the world that serves them in a test
+/// is certified by (M1.7): a drop-in of the test's over its unit.
+const TESTD_TRUSTS: &str = "/etc/systemd/system/atomos-testd.service.d/95-atomos-test-world.conf";
+
 /// Where each dnsmasq a machine may run reads a file of its own: the one
 /// atomos writes for the networks it serves, and NetworkManager's.
 const RESOLVERS: [&str; 2] = [
@@ -962,11 +967,13 @@ const RESOLVERS: [&str; 2] = [
 
 /// What a test image is told of the world's authority, by each program that
 /// asks the world for something it certifies: chrony, for the world's clock
-/// (Q-150), beside every authority the machine trusts; and `atomos-dyndns`,
+/// (Q-150), beside every authority the machine trusts; `atomos-dyndns`,
 /// where it asks its domain's provider over HTTPS, for the provider the world
-/// stands for (Q-135). OpenSSL, which the program's HTTPS is (Q-237), looks
-/// a certificate up there by the hash of its subject, and so finds the
-/// authority under that name too.
+/// stands for (Q-135); and the daemon, where a claim asks a page the
+/// project's tests name, which the world serves (M1.7). OpenSSL, which the
+/// program's HTTPS is (Q-237) and the page's client, looks a certificate up
+/// there by the hash of its subject, and so finds the authority under that
+/// name too.
 ///
 /// # Errors
 ///
@@ -983,22 +990,31 @@ fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
         ),
         (CLOCK_AUTHORITY.to_owned(), authority.clone()),
     ];
-    let read = atomos_config::expectations::wire::world_read(world).ok();
-    let keeps = read.and_then(|world| world.keeper).is_some_and(|keeper| {
+    let read = atomos_config::expectations::wire::world_read(world).unwrap_or_default();
+    let keeps = read.keeper.is_some_and(|keeper| {
         keeper.protocol == atomos_config::schema::dyndns::Protocol::Dyndns2
             || keeper.address_from.is_some()
     });
+    let directory = CERTIFICATES_AUTHORITY.trim_end_matches("/authority.pem");
+    let trusting = |what: &str| {
+        format!(
+            "# Written by atomos for a test: the authority {what} is certified by.\n\
+             [Service]\nEnvironment=SSL_CERT_DIR=/etc/ssl/certs:{directory}\n"
+        )
+    };
     if keeps {
         out.push((
             DYNDNS_TRUSTS.to_owned(),
-            format!(
-                "# Written by atomos for a test: the authority the world's provider of the \
-                 domain is certified by.\n[Service]\n\
-                 Environment=SSL_CERT_DIR=/etc/ssl/certs:{}\n",
-                CERTIFICATES_AUTHORITY.trim_end_matches("/authority.pem")
-            ),
+            trusting("the world's provider of the domain"),
         ));
-        let directory = CERTIFICATES_AUTHORITY.trim_end_matches("/authority.pem");
+    }
+    if !read.pages.is_empty() {
+        out.push((
+            TESTD_TRUSTS.to_owned(),
+            trusting("the world that serves the pages the claims ask"),
+        ));
+    }
+    if keeps || !read.pages.is_empty() {
         out.push((
             format!("{directory}/{}", crate::world::authority_looked_up_as()?),
             authority.clone(),

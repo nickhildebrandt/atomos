@@ -432,7 +432,7 @@ what the machine does has settled:
 | --- | --- | --- |
 | `port` | A port over TCP of the machine `on` names, at its whole name, answers | What the machine sends to the port, dropped |
 | `tls` | The site's certificate is served and trusted, as the bundle every client reads trusts it | The name pointed, in the hosts file, where nothing answers |
-| `http` | The page over TLS -- `https://` -- with its certificate trusted, answers with `status`, holding `contains` | The same |
+| `http` | The page over TLS -- `https://` -- with its certificate trusted, answers with `status`, holding `contains`; in a test, the world serves it so, out in the world ([the world's pages](../boot/testd.md#the-worlds-pages)) | The same |
 | `resolves` | The name is answered, with `address` among its addresses where it says | What the machine asks a resolver, dropped |
 
 `on` names a single machine, and only beside `port`: a class's devices have no

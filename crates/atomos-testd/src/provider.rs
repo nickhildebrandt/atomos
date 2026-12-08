@@ -180,6 +180,34 @@ fn keep(directory: &Path, addresses: &[Ipv4Addr]) -> std::io::Result<()> {
     std::fs::rename(partial, directory.join(RECORD))
 }
 
+/// `serve-provider <directory> [address]`: one request socat hands on
+/// `input`, from the address it names in `SOCAT_PEERADDR`, answered on
+/// `output` as [`https`] answers it -- with `address`, the address the
+/// request came from wherever else it asks.
+///
+/// # Errors
+///
+/// Other arguments, or a request that could not be answered.
+pub(crate) fn serve_request(
+    arguments: &[String],
+    input: impl Read,
+    output: impl Write,
+) -> Result<(), String> {
+    let (directory, address) = match arguments {
+        [directory] => (directory, false),
+        [directory, address] if address == "address" => (directory, true),
+        _ => {
+            return Err(
+                "its arguments are the provider's directory and `address`, or not".to_owned(),
+            );
+        }
+    };
+    let peer = std::env::var("SOCAT_PEERADDR")
+        .ok()
+        .and_then(|peer| peer.parse().ok());
+    https(Path::new(directory), address, peer, input, output).map_err(|error| error.to_string())
+}
+
 /// One request, read from `input` as socat hands it once it holds the TLS,
 /// answered on `output`: dyndns2's update where it is one, `address` where
 /// the provider says where a machine asks from -- `peer`, as socat names
@@ -773,7 +801,7 @@ mod tests {
     use std::net::Ipv4Addr;
     use std::path::{Path, PathBuf};
 
-    use super::{Served, TERMS, Terms, Update, answer, https, record};
+    use super::{Served, TERMS, Terms, Update, answer, https, record, serve_request};
     use atomos_config::expectations::wire::Keeper;
     use atomos_config::schema::dyndns::Protocol;
 
@@ -857,6 +885,49 @@ mod tests {
         )
         .expect("answered");
         String::from_utf8(out).expect("text")
+    }
+
+    #[test]
+    fn the_provider_serves_a_request_from_its_directory_as_its_arguments_say() {
+        let at = workspace("serve");
+        let _ = handed(
+            &at,
+            Protocol::Dyndns2,
+            "https://dyndns.example.net/nic/update",
+            "pass:word",
+        );
+        let directory = at.display().to_string();
+        let mut out = Vec::new();
+        serve_request(
+            std::slice::from_ref(&directory),
+            "GET /elsewhere HTTP/1.1\r\n\r\n".as_bytes(),
+            &mut out,
+        )
+        .expect("answered");
+        assert!(String::from_utf8_lossy(&out).starts_with("HTTP/1.1 404 Not Found\r\n"));
+        let mut out = Vec::new();
+        serve_request(
+            &[directory.clone(), "address".to_owned()],
+            "GET / HTTP/1.1\r\n\r\n".as_bytes(),
+            &mut out,
+        )
+        .expect("answered");
+        for wrong in [
+            Vec::new(),
+            vec![directory.clone(), "addresses".to_owned()],
+            vec![directory, "address".to_owned(), "more".to_owned()],
+        ] {
+            assert!(
+                serve_request(&wrong, &b""[..], Vec::new()).is_err(),
+                "{wrong:?}"
+            );
+        }
+        let gone = at.join("gone").display().to_string();
+        assert!(
+            serve_request(&[gone], &b""[..], Vec::new()).is_err(),
+            "no terms there"
+        );
+        let _ = std::fs::remove_dir_all(at);
     }
 
     #[test]

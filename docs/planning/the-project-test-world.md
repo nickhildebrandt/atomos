@@ -78,7 +78,11 @@ with what each machine says, until a segment can be told its ports' modes.
    network's provider, asked from the machine itself; a site reached from a
    machine on the network it is reachable from; the clock followed; the
    desk's way out through the router -- derived as one machine's claims are,
-   asked on the machine that makes them.
+   asked on the machine that makes them. A page the project's tests ask a
+   machine for is out in the world, which the prober serves as the test
+   asks it to be answered, beyond the router too (M1.7, [the world's
+   pages](../boot/testd.md#the-worlds-pages)): the `behind` desk asks one
+   through its router.
    The site reached is built: `sites:reaches/<site>` on every machine on a
    network another single machine's site of the internal CA is reachable
    from, where it trusts the instance's root -- OpenSSL's client connects by

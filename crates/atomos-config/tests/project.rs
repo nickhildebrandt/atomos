@@ -1312,8 +1312,7 @@ fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
             "10",
             "204",
             "",
-            "0",
-            "/etc/ssl/certs/ca-certificates.crt"
+            "0"
         ]
     );
     for machine in [&machines[0], &machines[1], &machines[3]] {

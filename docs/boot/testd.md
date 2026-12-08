@@ -221,6 +221,10 @@ for each name one of the operator's tests asks the machine's resolver for,
 `name`, the name and the address the test names or `-`, which the world's
 zone has -- at that address, or at the next of RFC 2544's -- so that what
 the machine answers is its own doing (Q-186);
+for each page a test of the project asks the machine for over HTTPS, not
+turned round, `page`, the host, the port, the path and the query, the status
+and the text the body is to hold or nothing, which the prober serves so
+(M1.7, [the world's pages](#the-worlds-pages));
 for each public network it is on at a fixed address, `gateway`, the network
 and the provider's router that address leaves through (Q-275), which the
 prober stands at as the world;
@@ -773,6 +777,31 @@ which `kept` asks -- for fifteen seconds, as a program that just started is
 still learning its address and keeping it. BIND's `nsupdate` and `dig`, and
 atomos-dyndns's own clients, hold both servers to what they are
 (`crates/atomos-testd/tests/provider.rs`).
+
+### The world's pages
+
+A page a test of the project asks a machine for over HTTPS (M1.7, `http`
+with `from` naming the machine) is out in the world, and the prober stands
+for its server, on every side it is the world on -- beyond the router a desk
+goes out by too -- at the address the world's zone gives its host, in
+`198.19.0.0/16` as the world's time servers stand, or the one it is written
+as. socat holds the TLS, with the certificate the world's clock is served
+with, which `atomos test` makes for the page's host as it makes it for theirs,
+one listener for every address and port; it runs the daemon, `serve-page`,
+for each request, which answers the page its request line and its `Host`
+name, from the world file's `page` lines the prober wrote for it, with the
+status the test asks for and the text it is to hold -- and 404 for anything
+else. What is asked is then the machine's way to the page: its resolver, its
+route out and its client's TLS. A page turned round is not served, and its
+name is not in the world: nothing answers it so.
+
+The claim's client trusts what OpenSSL trusts by default -- on Debian the
+bundle `update-ca-certificates` makes, which the default file is a link to,
+and the directory beside it, which `SSL_CERT_DIR` names instead. A test image
+whose world serves a page is told the world's authority in a drop-in of its
+own over the daemon's unit, `SSL_CERT_DIR`, beside every authority the
+machine trusts, as `atomos-dyndns` is told it for the world's provider; an
+image that ships trusts none of it.
 
 ### The world's backup target
 

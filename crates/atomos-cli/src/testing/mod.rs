@@ -209,6 +209,9 @@ struct Carried {
     /// The time servers it keeps its clock from, which the world's clock is
     /// certified for (Q-150).
     clocks: Vec<String>,
+    /// The hosts of the pages the project's tests ask it for, which the
+    /// world serves with a certificate for each as well (M1.7).
+    pages: Vec<String>,
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135).
     keeper: Option<atomos_config::expectations::wire::Keeper>,
@@ -1203,12 +1206,42 @@ struct Besides {
     /// network's line, and a wire's.
     world_networks: String,
     world_wires: String,
-    /// The neighbours' resolvers and clocks, which the world it stands for
-    /// answers as well: a line each, as a world file writes it.
+    /// The neighbours' resolvers, clocks and pages, which the world it
+    /// stands for answers as well: a line each, as a world file writes it.
     world: String,
-    /// The neighbours' time servers, which the world's clock is certified
-    /// for.
-    clocks: Vec<String>,
+    /// The neighbours' time servers and the hosts of their pages, which the
+    /// world's certificate is for.
+    certified: Vec<String>,
+}
+
+/// What of the neighbours' worlds, `theirs`, the world the prober stands
+/// for answers beside the image's own, `own`: their resolvers, clocks and
+/// pages, and the router a fixed public address leaves through, where the
+/// world stands on it (Q-275) -- a line each, none twice and none the
+/// image's world has -- and the names of their clocks and their pages'
+/// hosts, which the world's certificate is for.
+fn beside_worlds<'a>(own: &str, theirs: impl Iterator<Item = &'a str>) -> (String, Vec<String>) {
+    use std::fmt::Write as _;
+    let (mut world, mut certified) = (String::new(), Vec::new());
+    for line in theirs.flat_map(str::lines).filter(|line| {
+        ["resolver\t", "clock\t", "page\t", "gateway\t"]
+            .iter()
+            .any(|kind| line.starts_with(kind))
+            && !own.lines().any(|owned| owned == *line)
+    }) {
+        if !world.lines().any(|seen| seen == line) {
+            let _ = writeln!(world, "{line}");
+        }
+        let server = line
+            .strip_prefix("clock\t")
+            .or_else(|| line.strip_prefix("page\t")?.split('\t').next());
+        if let Some(server) = server
+            && !certified.iter().any(|seen: &String| seen == server)
+        {
+            certified.push(server.to_owned());
+        }
+    }
+    (world, certified)
 }
 
 /// A neighbour's way out: its line in the networks its image carries,
@@ -1339,7 +1372,7 @@ impl Boot<'_> {
             .collect();
         besides.provided = self.provided(&all);
         besides.wires = all.into_iter().skip(1).map(|(_, wires)| wires).collect();
-        (besides.world, besides.clocks) = self.worlds();
+        (besides.world, besides.certified) = self.worlds();
         Ok(besides)
     }
 
@@ -1395,31 +1428,15 @@ impl Boot<'_> {
     }
 
     /// What the world the prober stands for answers beside the image's own:
-    /// the neighbours' resolvers and clocks, a line each, and their clocks'
-    /// names.
+    /// the neighbours' resolvers, clocks and pages, a line each, and the
+    /// names of their clocks and their pages' hosts.
     fn worlds(&self) -> (String, Vec<String>) {
-        use std::fmt::Write as _;
-        let (mut world, mut clocks) = (String::new(), Vec::new());
-        for neighbour in self.neighbours {
-            // Its resolvers and clocks, and the router its fixed public
-            // address leaves through, where the world stands on it (Q-275).
-            for line in neighbour.carried.world.lines().filter(|line| {
-                (line.starts_with("resolver\t")
-                    || line.starts_with("clock\t")
-                    || line.starts_with("gateway\t"))
-                    && !self.carried.world.lines().any(|own| own == *line)
-            }) {
-                if !world.lines().any(|seen| seen == line) {
-                    let _ = writeln!(world, "{line}");
-                }
-                if let Some(clock) = line.strip_prefix("clock\t")
-                    && !clocks.iter().any(|seen: &String| seen == clock)
-                {
-                    clocks.push(clock.to_owned());
-                }
-            }
-        }
-        (world, clocks)
+        beside_worlds(
+            &self.carried.world,
+            self.neighbours
+                .iter()
+                .map(|neighbour| neighbour.carried.world.as_str()),
+        )
     }
 
     /// The image made from the one that ships for a test: with the copy of
@@ -2816,6 +2833,7 @@ fn carried(path: &Path) -> Result<Carried> {
         vault: stood_in.vault,
         providers: stood_in.providers,
         clocks: stood_in.clocks,
+        pages: stood_in.pages.into_iter().map(|page| page.host).collect(),
         keeper: stood_in.keeper,
         backup: stood_in.backup,
         tunnels: stood_in.tunnels,
@@ -3053,8 +3071,9 @@ fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Result<Vec<u8
 /// none -- the image's networks and world, which of its cards is on which
 /// wire, and the world's names, signed for the run with a key of its own
 /// (Q-151), and its clock, certified for the run for every time server the
-/// image keeps time from (Q-150) and the provider of its domain (Q-135):
-/// the prober serves them and holds no key but the clock's -- and, standing
+/// image keeps time from (Q-150), the provider of its domain (Q-135) and
+/// the pages its project's tests ask it for (M1.7): the prober serves them
+/// and holds no key but the clock's -- and, standing
 /// for that provider, the secret the machine keeps its domain with, in the
 /// run's directory, which only this user reads.
 fn handed(
@@ -3063,7 +3082,8 @@ fn handed(
     asking: &str,
     keys: Beside<'_>,
 ) -> Result<Vec<(&'static str, PathBuf)>> {
-    // The provider's hosts named and certified as the time servers are.
+    // The provider's hosts and the pages' named and certified as the time
+    // servers are.
     let served: Vec<String> = carried
         .clocks
         .iter()
@@ -3076,7 +3096,8 @@ fn handed(
                 .map(|backed| &backed.host)
                 .filter(|host| host.parse::<std::net::Ipv4Addr>().is_err()),
         )
-        .chain(keys.besides.iter().flat_map(|besides| &besides.clocks))
+        .chain(&carried.pages)
+        .chain(keys.besides.iter().flat_map(|besides| &besides.certified))
         .cloned()
         .collect();
     let beside = |own: &str, theirs: fn(&Besides) -> &str| {
@@ -3235,6 +3256,29 @@ mod tests {
         Borrowed, Report, a_configuration, devices, instance_root, logins, postgres_clients,
         summary, taken, testable,
     };
+
+    #[test]
+    fn the_world_answers_what_its_neighbours_ask_of_it_once_and_certifies_their_servers() {
+        // The desk behind the router: its clocks and its page, beside the
+        // router's own world; the vault and the backup are the desk's own
+        // test's to stand for, and a line the router's world has is its.
+        let own = "resolver\t9.9.9.9\nclock\tptbtime1.ptb.de\n";
+        let desk = "resolver\t9.9.9.9\nclock\tptbtime1.ptb.de\nclock\tsth1.nts.netnod.se\n\
+                    page\tstatus.example.net\t443\t/health\t200\tall well\n\
+                    gateway\tuplink\t198.51.100.1\nvault\thypervisor\n";
+        let other = "clock\tsth1.nts.netnod.se\npage\tstatus.example.net\t8443\t/\t204\t\n";
+        let (world, certified) = super::beside_worlds(own, [desk, other].into_iter());
+        assert_eq!(
+            world,
+            "clock\tsth1.nts.netnod.se\npage\tstatus.example.net\t443\t/health\t200\tall well\n\
+             gateway\tuplink\t198.51.100.1\npage\tstatus.example.net\t8443\t/\t204\t\n"
+        );
+        assert_eq!(certified, ["sth1.nts.netnod.se", "status.example.net"]);
+        assert_eq!(
+            super::beside_worlds(own, std::iter::empty()),
+            (String::new(), Vec::new())
+        );
+    }
 
     #[test]
     fn a_report_is_its_format_and_the_file_it_goes_to() {

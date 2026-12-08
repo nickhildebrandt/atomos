@@ -1455,6 +1455,9 @@ said of the project file's lines -- or, with `from` naming a machine, is the
 claim of the machine that asks: a `port` over TCP of the machine `on` names, a
 site's certificate (`tls`), a page over TLS (`http`) or a name (`resolves`),
 asked on it as any client asks ([projects](../planning/projects.md#testing-a-project)).
+A page so asked is out in the world, which `atomos test` stands for: the
+world serves it as the test asks it to be answered, so that what is tested
+is the machine's way to it ([the world's pages](../boot/testd.md#the-worlds-pages)).
 
 What is asked from outside is asked by the prober, the machine `atomos test`
 stands on every wire with, from the network `from` names:

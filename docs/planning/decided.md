@@ -737,7 +737,13 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   (`exposed`, `encrypted`, `audit`), data (`postgres`, `container`). Every kind
   negatable, with a time limit, never retried, documented with an example.
   Every facility there is, offered: any test case coverable with built-in
-  means.
+  means. **A page asked from a machine is the world's in a test** (M1.7,
+  after F12 took the sites away): the prober serves it as the test asks it
+  to be answered, with the world's certificate, as it stands for the clock
+  and the domain's provider -- what is tested is the machine's way to the
+  page; the claim's client trusts OpenSSL's defaults, the bundle on Debian,
+  and a test image names the world's authority beside them for the daemon
+  ([the world's pages](../boot/testd.md#the-worlds-pages)).
 - **The disturbed world** (Q-148, Q-187): runs that disturb the environment —
   DHCP gone, DNS gone, a cable pulled and plugged, PPPoE dropped, a reboot, a
   disk full — and check the recovery; what cannot recover is recorded with

@@ -238,6 +238,95 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
     );
 }
 
+#[test]
+#[ignore = "an oracle: needs openssl and unshare, and the mechanism stage runs it"]
+fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
+    // M1.7: the page a claim asks, served with the certificate the world's
+    // authority issues for its host in a test -- untrusted by the machine's
+    // bundle, which holds the instance's root alone, and trusted once
+    // `SSL_CERT_DIR` names the directory a test image keeps that authority
+    // in beside the machine's own, as the daemon's drop-in does.
+    let at = std::env::temp_dir().join(format!("atomos-paged-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    for directory in ["certs", "world", "served"] {
+        std::fs::create_dir_all(at.join(directory)).expect("a directory");
+    }
+    issued(&at, "wiki.office.example.com");
+    std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
+    let page = "status.example.net";
+    let world = atomos_engine::world::signed(std::time::SystemTime::now(), &[page.to_owned()])
+        .expect("the world signed");
+    let key_at = world
+        .clock
+        .find("-----BEGIN PRIVATE KEY-----")
+        .expect("a key after the certificate");
+    std::fs::write(at.join("page.crt"), &world.clock[..key_at]).expect("written");
+    std::fs::write(at.join("page.key"), &world.clock[key_at..]).expect("written");
+    std::fs::write(
+        at.join("world")
+            .join(atomos_engine::world::authority_looked_up_as().expect("its hash")),
+        atomos_engine::world::authority().expect("the world's authority"),
+    )
+    .expect("written");
+    std::fs::write(at.join("served/health"), "all well\n").expect("the page");
+    std::fs::write(
+        at.join("hosts"),
+        format!("127.0.0.1 localhost\n127.0.0.1 {page}\n"),
+    )
+    .expect("written");
+
+    let desk = base::the_desk_testing(&format!(
+        "tests:\n  - name: status-answers\n    http: https://{page}/health\n    contains: all \
+         well\n    from: desk\n"
+    ));
+    let claim = derive(&desk)
+        .into_iter()
+        .find(|claim| claim.id == "tests:status-answers")
+        .expect("the desk's");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command: {:?}", claim.check);
+    };
+    let check = argv
+        .iter()
+        .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let script = format!(
+        "mount --bind {at}/certs /etc/ssl/certs && mount --bind {at}/hosts /etc/hosts && \
+         ip link set lo up && cd {at}/served && \
+         (openssl s_server -accept 443 -cert {at}/page.crt -key {at}/page.key -WWW -quiet \
+         >/dev/null 2>&1 &) && sleep 1\n\
+         if {check}; then echo bundle=held; else echo bundle=failed; fi\n\
+         if SSL_CERT_DIR=/etc/ssl/certs:{at}/world {check}; then echo world=held; \
+         else echo world=failed; fi\n",
+        at = at.display(),
+    );
+    let out = std::process::Command::new("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "sh",
+            "-c",
+        ])
+        .arg(format!("PATH=/usr/sbin:/usr/bin:/sbin:/bin; {script}"))
+        .output()
+        .expect("unshare runs");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let _ = std::fs::remove_dir_all(&at);
+    assert_eq!(
+        said,
+        "bundle=failed\nworld=held\n",
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 /// The instance's root in `at`, and a server's certificate it issued for
 /// `site` -- as the keyring issues a server's: `root.crt`, `site.crt` and
 /// `site.key`.
