@@ -219,6 +219,146 @@ pub fn tree(rootfs: &Rootfs) -> Result<squashfs::Tree<'_>, Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
+    use atomos_image::squashfs::{self, Attribute, Node};
+    use atomos_modulekit::Rootfs;
+    use atomos_modulekit::rootfs::{Content, Entry, Owner};
+    use atomos_oci::layer::{Kind, Present};
+
+    use super::{Error, tree, tree_of};
+
+    fn present(path: &str, kind: Kind, mode: u32) -> (String, Present) {
+        (
+            path.to_owned(),
+            Present {
+                path: path.to_owned(),
+                kind,
+                mode,
+                uid: 0,
+                gid: 0,
+                xattrs: BTreeMap::new(),
+            },
+        )
+    }
+
+    #[test]
+    fn the_base_image_s_resolver_is_emptied_and_nothing_else_it_brings() {
+        let folded = |resolver: Kind| {
+            tree_of(BTreeMap::from([
+                present("etc", Kind::Directory, 0o755),
+                present("etc/hostname", Kind::File(b"debian\n".to_vec()), 0o644),
+                present("etc/resolv.conf", resolver, 0o644),
+            ]))
+            .expect("a tree")
+        };
+        let rootfs = folded(Kind::File(b"nameserver 1.1.1.1\n".to_vec()));
+        let content = |rootfs: &Rootfs, path: &str| rootfs.entries()[path].content.clone();
+        assert_eq!(
+            content(&rootfs, "etc/resolv.conf"),
+            Content::File(Vec::new())
+        );
+        assert_eq!(
+            content(&rootfs, "etc/hostname"),
+            Content::File(b"debian\n".to_vec())
+        );
+        // A link of that name says where to ask no more than an empty file:
+        // it stays what it is.
+        let stub = "../run/systemd/resolve/stub-resolv.conf".to_owned();
+        let linked = folded(Kind::Symlink(stub.clone()));
+        assert_eq!(content(&linked, "etc/resolv.conf"), Content::Symlink(stub));
+        // A name below a file is no tree.
+        assert!(matches!(
+            tree_of(BTreeMap::from([
+                present("etc", Kind::File(Vec::new()), 0o644),
+                present("etc/hostname", Kind::File(Vec::new()), 0o644),
+            ])),
+            Err(Error::Tree(_))
+        ));
+    }
+
+    #[test]
+    fn the_packer_s_tree_is_the_image_s_with_no_time_in_it() {
+        let mut rootfs = Rootfs::new();
+        let mut carried = Entry::file(b"#!/bin/sh\n".to_vec(), 0o4755).owned_by(Owner::user(0, 50));
+        carried
+            .xattrs
+            .insert("security.capability".to_owned(), vec![1, 2]);
+        rootfs.put("/usr", Entry::directory(0o755)).expect("put");
+        rootfs
+            .put("/usr/bin", Entry::directory(0o755))
+            .expect("put");
+        rootfs.put("/usr/bin/ping", carried).expect("put");
+        rootfs.link("/usr/bin/sh", "dash").expect("linked");
+        rootfs
+            .put(
+                "/usr/bin/ping6",
+                Entry {
+                    content: Content::HardLink("usr/bin/ping".to_owned()),
+                    ..Entry::file(Vec::new(), 0o4755)
+                },
+            )
+            .expect("put");
+        let node = |mode: u16, (uid, gid): (u32, u32), content| Node {
+            mode,
+            uid,
+            gid,
+            mtime: 0,
+            xattrs: Vec::new(),
+            content,
+        };
+        let mut wanted = squashfs::Tree::new();
+        for (path, made) in [
+            ("usr", node(0o755, (0, 0), squashfs::Content::Directory)),
+            ("usr/bin", node(0o755, (0, 0), squashfs::Content::Directory)),
+            (
+                "usr/bin/ping",
+                Node {
+                    xattrs: vec![Attribute {
+                        name: b"security.capability".to_vec(),
+                        value: vec![1, 2],
+                    }],
+                    ..node(0o4755, (0, 50), squashfs::Content::File(b"#!/bin/sh\n"))
+                },
+            ),
+            (
+                "usr/bin/ping6",
+                node(
+                    0o4755,
+                    (0, 0),
+                    squashfs::Content::HardLink("usr/bin/ping".to_owned()),
+                ),
+            ),
+            (
+                "usr/bin/sh",
+                node(0o777, (0, 0), squashfs::Content::Symlink(b"dash".to_vec())),
+            ),
+        ] {
+            wanted.add(path, made).expect("added");
+        }
+        assert_eq!(
+            format!("{:?}", tree(&rootfs).expect("a tree")),
+            format!("{wanted:?}")
+        );
+    }
+
+    #[test]
+    fn what_a_filesystem_cannot_record_is_refused_naming_its_path() {
+        let refused = |rootfs: &Rootfs| match tree(rootfs) {
+            Err(Error::Unpackable(why)) => why,
+            other => panic!("{other:?}"),
+        };
+        let mut moded = Rootfs::new();
+        moded.put("/etc", Entry::directory(0o40755)).expect("put");
+        assert_eq!(
+            refused(&moded),
+            "/etc has mode 40755, which is more than the permission bits a filesystem records"
+        );
+        let mut long = Rootfs::new();
+        long.link("/far", &"x".repeat(4096)).expect("linked");
+        assert!(refused(&long).contains("Linux holds one to 4095"));
+    }
+
     #[test]
     fn the_base_image_is_the_one_debian_by_its_name() {
         assert_eq!(

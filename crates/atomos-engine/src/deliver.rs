@@ -1430,3 +1430,110 @@ fn configuration(bytes: &[u8]) -> BTreeMap<String, String> {
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use atomos_modulekit::rootfs::{Content, Entry};
+
+    use super::{Aired, Vaulted, followed};
+
+    #[test]
+    fn what_is_shown_for_debugging_says_no_secret() {
+        let vaulted = Vaulted {
+            keyring: &[0; 3],
+            dyndns: None,
+            vault: "web-password: sealed",
+        };
+        assert_eq!(
+            format!("{vaulted:?}"),
+            "Vaulted { keyring: 3 bytes, dyndns: 0 bytes, vault: 20 bytes }"
+        );
+        let aired = Aired {
+            network: "office",
+            port: Some("02:00:00:00:00:01"),
+            ssid: "atomos",
+            passphrase: "the network's passphrase",
+            wire: "02:00:00:00:00:02",
+        };
+        let shown = format!("{aired:?}");
+        assert_eq!(
+            shown,
+            "Aired { network: \"office\", port: Some(\"02:00:00:00:00:01\"), ssid: \"atomos\", \
+             wire: \"02:00:00:00:00:02\", .. }"
+        );
+    }
+
+    fn link(target: &str) -> Entry {
+        Entry {
+            content: Content::Symlink(target.to_owned()),
+            ..Entry::file(Vec::new(), 0o777)
+        }
+    }
+
+    /// An image's entries as a layer could leave them, unchecked.
+    fn entries(listed: &[(&str, Entry)]) -> BTreeMap<String, Entry> {
+        listed
+            .iter()
+            .map(|(path, entry)| ((*path).to_owned(), entry.clone()))
+            .collect()
+    }
+
+    #[test]
+    fn a_file_is_followed_through_links_dots_and_a_second_name_and_no_further() {
+        let image = entries(&[
+            ("lib64", link("usr/lib64")),
+            ("usr", Entry::directory(0o755)),
+            ("usr/lib64", Entry::directory(0o755)),
+            (
+                "usr/lib64/ld.so",
+                Entry::file(b"the loader".to_vec(), 0o755),
+            ),
+            (
+                "usr/lib64/ld-again.so",
+                Entry {
+                    content: Content::HardLink("usr/lib64/ld.so".to_owned()),
+                    ..Entry::file(Vec::new(), 0o755)
+                },
+            ),
+            (
+                "usr/lib64/to-a-directory",
+                Entry {
+                    content: Content::HardLink("usr".to_owned()),
+                    ..Entry::file(Vec::new(), 0o755)
+                },
+            ),
+            ("loop", link("loop")),
+        ]);
+        let found = |path: &str| {
+            followed(&image, path).map(|(at, bytes, links)| (at, bytes.to_vec(), links))
+        };
+        let loader = (
+            "usr/lib64/ld.so".to_owned(),
+            b"the loader".to_vec(),
+            vec![("lib64".to_owned(), "usr/lib64".to_owned())],
+        );
+        assert_eq!(found("/lib64/ld.so"), Some(loader.clone()));
+        assert_eq!(found("/lib64/./../lib64/ld.so"), Some(loader));
+        // By its second name, at that name, its bytes the first one's.
+        assert_eq!(
+            found("/usr/lib64/ld-again.so"),
+            Some((
+                "usr/lib64/ld-again.so".to_owned(),
+                b"the loader".to_vec(),
+                Vec::new()
+            ))
+        );
+        // A second name for what is no file; a name below a file; a
+        // directory; a link to itself, which the kernel gives up on.
+        for nothing in [
+            "/usr/lib64/to-a-directory",
+            "/usr/lib64/ld.so/more",
+            "/usr/lib64",
+            "/loop",
+        ] {
+            assert_eq!(found(nothing), None, "{nothing}");
+        }
+    }
+}

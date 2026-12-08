@@ -39,12 +39,12 @@ crates/atomos-dyndns/src/settings.rs	3
 crates/atomos-dyndns/src/tsig.rs	2
 crates/atomos-dyndns/src/update.rs	6
 crates/atomos-engine/src/audit.rs	4
-crates/atomos-engine/src/bootstrap.rs	63
+crates/atomos-engine/src/bootstrap.rs	32
 crates/atomos-engine/src/build.rs	550
 crates/atomos-engine/src/builds.rs	22
-crates/atomos-engine/src/deliver.rs	45
+crates/atomos-engine/src/deliver.rs	18
 crates/atomos-engine/src/der.rs	1
-crates/atomos-engine/src/images.rs	65
+crates/atomos-engine/src/images.rs	62
 crates/atomos-engine/src/manifest.rs	5
 crates/atomos-engine/src/material.rs	20
 crates/atomos-engine/src/openpgp/packet.rs	1
