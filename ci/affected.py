@@ -84,10 +84,33 @@ def named(literal, source, crate):
     return path
 
 
+# A way up from a crate's directory that names no path: the statement after
+# CARGO_MANIFEST_DIR, up to its end, climbing by its parent, its ancestors or
+# a `..` joined alone.
+CLIMB = re.compile(r'\.parent\(|\.ancestors\(|\.join\(\s*"\.\."\s*\)')
+
+
+def climbs(text):
+    """The lines, counted from one, where `text` climbs from the crate's
+    directory rather than naming where it goes: what the literals cannot
+    tell, and so refused as the root named is."""
+    found = []
+    for match in re.finditer(r"CARGO_MANIFEST_DIR", text):
+        line_start = text.rfind("\n", 0, match.start()) + 1
+        if text[line_start:match.start()].lstrip().startswith("//"):
+            continue
+        end = text.find(";", match.end())
+        statement = text[match.end(): end if end >= 0 else len(text)]
+        if CLIMB.search(statement):
+            found.append(text.count("\n", 0, match.start()) + 1)
+    return found
+
+
 def reads(root, crates):
     """What each crate's sources name outside it: for each crate's name, the
     paths, each with whether its dependents read it too -- named outside its
-    tests -- and the places that name the repository's root."""
+    tests -- and the places that name the repository's root or climb to a
+    place above the crate without naming it."""
     listed = subprocess.run(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "crates"],
         cwd=root,
@@ -106,9 +129,11 @@ def reads(root, crates):
         shared = parts[2] != "tests"
         try:
             with open(os.path.join(root, source), encoding="utf-8") as file:
-                lines = file.read().split("\n")
+                text = file.read()
         except FileNotFoundError:
             continue
+        rooted += [f"{source}:{number}" for number in climbs(text)]
+        lines = text.split("\n")
         for number, line in enumerate(lines, 1):
             if line.lstrip().startswith("//"):
                 continue
@@ -240,6 +265,18 @@ NAMED = [
 ]
 
 
+# What climbs from a crate's directory, and what names where it goes.
+CLIMBED = [
+    ('let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();', [1]),
+    ('let r = Path::new(env!("CARGO_MANIFEST_DIR"))\n    .ancestors()\n    .nth(2);', [1]),
+    ('let r = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");', [1]),
+    ('let a = 1;\nlet d = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");\n'
+     'let p = d.parent();', []),
+    ('// Path::new(env!("CARGO_MANIFEST_DIR")).parent()', []),
+    ('let f = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/x");', []),
+]
+
+
 def checked():
     """Whether the answers to FIXED and NAMED are still the right ones: what
     is not."""
@@ -248,6 +285,8 @@ def checked():
     wrong += [f"FAIL\taffected.py names {got} for {literal} in {source} where {want}"
               for literal, source, want in NAMED
               for got in [named(literal, source, "crates/a")] if got != want]
+    wrong += [f"FAIL\taffected.py finds a climb at {got} in {text!r} where {want}"
+              for text, want in CLIMBED for got in [climbs(text)] if got != want]
     return wrong
 
 
@@ -261,8 +300,9 @@ def main():
     crates = members(root)
     read, rooted = reads(root, crates)
     if rooted:
-        print("\n".join(f"FAIL\t{place} names the repository's root: name the paths it reads "
-                        "beneath it, so a change to one tests it (M0.27)" for place in rooted))
+        print("\n".join(f"FAIL\t{place} names the repository's root, or climbs to it: name the "
+                        "paths it reads beneath it, so a change to one tests it (M0.27)"
+                        for place in rooted))
         return
     found = affected(paths, crates, read)
     if found is None:
