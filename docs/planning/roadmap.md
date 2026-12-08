@@ -48,6 +48,7 @@ Blocked items are interleaved while a block waits.
 | M0.24 | The test kinds placed in the stages, with each one's duration, and the coverage matrix of kind against crate and module, as a page for the owner's acceptance | 0.5 | 80 | owner, 2026-12-08 |
 | M0.25 | Ageing tests in the nightly run: hundreds of reboots and resets, clock jumps across expiries, the new year and a leap day, disks and logs filled and emptied many times, growing data, btrfs over time, updates and rollbacks once V7 exists; every claim still holds and growth stays bounded | 3 | 0 | owner, 2026-12-08 |
 | M0.26 | 100 % coverage and mutation testing for all code, the 80 % bound an intermediate state; the test-kind gates (M0.17) raised to it; modules without fault injection or with the boot test alone closed (Q-318) | 4 | 0 | Q-318 |
+| M0.27 | The commit tier's three minutes for a change outside crates/: a test reads a file of the repository only through one helper, held so by a check, and ci/affected.py reads those paths to give a change to the documentation or an example only the crates whose tests read it (measured 2026-12-08: 538 s where a change reaches every crate) | 1.5 | 0 | F11 measurement |
 
 ## M1 -- Bookkeeping and the brain
 
