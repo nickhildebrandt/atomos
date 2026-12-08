@@ -177,6 +177,51 @@ const DEVICES: &[&str] = &["null", "zero", "full", "random", "urandom", "tty"];
 /// and would make the directories of this path in the image (see [`runner`]).
 const PROFILE: &str = "LLVM_PROFILE_FILE";
 
+/// What only a build instrumented for coverage does (`cargo llvm-cov` builds
+/// with `--cfg=coverage`): keep the record of what the programs' process ran.
+///
+/// That process stands in the sandbox's own `/dev` as it ends, so that its
+/// record is not the image's ([`runner`]) -- and so it was nobody's: the
+/// owners' answering thread runs there and nowhere else, and went unmeasured.
+/// The directory the record goes in is bound into that `/dev` instead, and the
+/// process told to write there. A binary atomos ships is never built so.
+#[cfg(coverage)]
+mod coverage {
+    use std::path::Path;
+
+    /// Where in the sandbox's own `/dev` the record's directory is bound.
+    const PLACE: &str = ".coverage";
+
+    /// The directory the build writes its record in, bound into `dev`.
+    pub(super) fn bound_into(dev: &Path) -> Result<(), super::Error> {
+        let Some(path) = std::env::var_os(super::PROFILE) else {
+            return Ok(());
+        };
+        let Some(directory) = Path::new(&path)
+            .parent()
+            .filter(|directory| !directory.as_os_str().is_empty())
+        else {
+            return Ok(());
+        };
+        let place = dev.join(PLACE);
+        std::fs::create_dir(&place).map_err(|source| super::Error::Io {
+            path: place.display().to_string(),
+            source,
+        })?;
+        rustix::mount::mount_bind(directory, &place).map_err(|error| super::Error::Unavailable {
+            why: format!("the coverage record's directory could not be bound into /dev: {error}"),
+        })
+    }
+
+    /// The record's name, as the programs' process standing in `/dev` reaches
+    /// its directory.
+    pub(super) fn as_the_runner_writes_it() -> Option<std::ffi::OsString> {
+        let path = std::env::var_os(super::PROFILE)?;
+        let name = Path::new(&path).file_name()?;
+        Some(Path::new("/dev").join(PLACE).join(name).into_os_string())
+    }
+}
+
 /// Why a sandbox did not do what was asked.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -1310,6 +1355,11 @@ fn launch(work: &Path, arguments: &[String], marks: usize) -> Result<(), Error> 
         .stdin(Stdio::null());
     if marks == 3 {
         command.env_remove(PROFILE);
+        // Where an instrumented build's programs' process writes its record
+        // instead: where it stands, in the sandbox's own `/dev`, into the
+        // directory of the record bound there.
+        #[cfg(coverage)]
+        command.envs(coverage::as_the_runner_writes_it().map(|path| (PROFILE, path)));
     }
     let status = command.status().map_err(unavailable)?;
     if status.success() {
@@ -1529,6 +1579,8 @@ fn run_in_order(
         };
         let status = Command::new(&command[0])
             .args(&command[1..])
+            // An instrumented build's record is this process's, not theirs.
+            .env_remove(PROFILE)
             .current_dir("/")
             .stdout(said)
             // Nothing in here has anything to read: a maintainer script that
@@ -1946,6 +1998,8 @@ fn a_dev_of_its_own(dev: &Path) -> Result<(), Error> {
             unavailable(format!("/dev/{device} could not be bound into the tree")),
         )?;
     }
+    #[cfg(coverage)]
+    coverage::bound_into(dev)?;
     // The consoles the machine the image is for will have, by name and not as
     // devices: Debian's console-setup writes a script for every
     // `/dev/tty[1-6]` it finds while it is installed, and finding the build

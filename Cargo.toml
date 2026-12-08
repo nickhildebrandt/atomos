@@ -53,6 +53,9 @@ repository = "https://github.com/nickhildebrandt/atomos"
 missing_docs = "warn"
 missing_debug_implementations = "warn"
 unreachable_pub = "warn"
+# `cargo llvm-cov` builds with `--cfg=coverage`: what only a build that
+# measures itself does, like the sandbox keeping its inner process's record.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
 
 [workspace.lints.clippy]
 pedantic = { level = "deny", priority = -1 }
