@@ -560,6 +560,10 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "written_empty",
         "a refusal a machine's file is read with, never written",
     ),
+    (
+        "translated",
+        "the former spellings a file was read with, never written",
+    ),
     ("trust", "derived as a project is assembled, never written"),
     (
         "asks",

@@ -10,7 +10,8 @@ the names' ([where each rule is held](#where-each-rule-is-held)).
 There is no second spelling of anything and no version of the format: a file
 says what this atomos reads, or it is refused. Where a field is rebuilt for
 rules that hold together, its former spelling is read once more as what it
-meant, translated automatically, and refused beside its
+meant, translated automatically and said as the warning
+[`former-spelling`](../warnings/former-spelling.md), and refused beside its
 successor; every such translation is named in [Former spellings](#former-spellings)
 and nowhere else (Q-331).
 
@@ -45,8 +46,9 @@ every rule below serves:
 ## Former spellings
 
 Each former spelling atomos still reads, what it is read as, and the
-decision that changed it. Written beside its successor, the former spelling
-is refused naming both lines.
+decision that changed it. Each translation is said at every `validate` and
+build; written beside its successor, the former spelling is refused naming
+both lines.
 
 | Former | Read as | Since |
 | --- | --- | --- |

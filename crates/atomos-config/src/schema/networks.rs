@@ -237,9 +237,24 @@ impl Network {
     }
 }
 
+/// A former spelling a file was read with, translated (Q-331): said at every
+/// `validate` and build as the warning `former-spelling`, so that the file
+/// is written anew in the spelling it is read as.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Translated {
+    /// The field as written: `networks.public`.
+    pub field: &'static str,
+    /// The line it was written on.
+    pub line: u64,
+    /// What was written: `public: true`.
+    pub written: String,
+    /// What it is read as: `internet: exposed`.
+    pub read_as: String,
+}
+
 /// The old spelling `public: true|false` read as `internet: exposed|none`
 /// (Q-330), and taken out: what is said after is said of `internet`, at the
-/// line `public` was written on.
+/// line `public` was written on. The translation is kept in `translated`.
 ///
 /// # Errors
 ///
@@ -248,6 +263,7 @@ pub(crate) fn read_the_old_spelling(
     path: &str,
     public: &mut Option<Spanned<bool>>,
     internet: &mut Option<Spanned<Internet>>,
+    translated: &mut Vec<Translated>,
 ) -> Result<(), ConfigError> {
     let Some(old) = public.take() else {
         return Ok(());
@@ -272,15 +288,18 @@ pub(crate) fn read_the_old_spelling(
         }
         .at());
     }
-    *internet = Some(Spanned::new(
-        if old.value {
-            Internet::Exposed
-        } else {
-            Internet::None
-        },
-        old.referenced,
-        old.defined,
-    ));
+    let read_as = if old.value {
+        Internet::Exposed
+    } else {
+        Internet::None
+    };
+    translated.push(Translated {
+        field: "networks.public",
+        line: old.defined.line(),
+        written: format!("public: {}", old.value),
+        read_as: format!("internet: {}", read_as.word()),
+    });
+    *internet = Some(Spanned::new(read_as, old.referenced, old.defined));
     Ok(())
 }
 
@@ -289,9 +308,13 @@ pub(crate) fn read_the_old_spelling(
 /// # Errors
 ///
 /// As [`read_the_old_spelling`].
-pub(crate) fn read_old_spellings(path: &str, networks: &mut [Network]) -> Result<(), ConfigError> {
+pub(crate) fn read_old_spellings(
+    path: &str,
+    networks: &mut [Network],
+    translated: &mut Vec<Translated>,
+) -> Result<(), ConfigError> {
     for network in networks {
-        read_the_old_spelling(path, &mut network.public, &mut network.internet)?;
+        read_the_old_spelling(path, &mut network.public, &mut network.internet, translated)?;
     }
     Ok(())
 }

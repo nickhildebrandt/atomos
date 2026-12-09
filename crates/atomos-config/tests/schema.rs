@@ -1444,7 +1444,31 @@ fn public_is_read_as_the_old_spelling_of_internet() {
             Some(6),
             "at the line it was written on"
         );
+        // And said, at every validate and build, until it is written anew.
+        let said: Vec<String> = atomos_config::caveats::derive(&config)
+            .iter()
+            .filter(|warning| warning.id() == "former-spelling")
+            .map(|warning| warning.text.clone())
+            .collect();
+        assert_eq!(
+            said,
+            [format!(
+                "networks.public, line 6: `public: {written}` is a former spelling, read as \
+                 `internet: {}`; write that instead",
+                internet.word()
+            )]
+        );
     }
+    // Written in the spelling it is read as, nothing is said.
+    let config = parse(
+        "test.yaml",
+        &with_preamble(
+            "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+             internet: exposed\n",
+        ),
+    )
+    .expect("the spelling it is read as");
+    assert_eq!(config.translated, []);
 }
 
 #[test]

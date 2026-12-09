@@ -83,6 +83,14 @@ fn what_the_internet_is_to_a_network_is_the_project_s_and_public_its_old_spellin
         Some(Internet::Exposed)
     );
     assert!(uplink.public.is_none());
+    assert_eq!(
+        old.translated
+            .iter()
+            .map(|translated| (translated.written.as_str(), translated.read_as.as_str()))
+            .collect::<Vec<_>>(),
+        [("public: true", "internet: exposed")],
+        "kept, for each machine of the project to say"
+    );
     let Err(ConfigError::Contradiction(both)) = project::read(
         "atomos.project.yaml",
         &PROJECT.replace(

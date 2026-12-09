@@ -246,6 +246,11 @@ pub struct Config<N = Network> {
     #[serde(skip)]
     pub written_empty: Option<Box<crate::ConfigError>>,
 
+    /// Every former spelling the file was read with, translated (Q-331): said
+    /// as a warning, never in a file.
+    #[serde(skip)]
+    pub translated: Vec<crate::schema::networks::Translated>,
+
     /// The instance's own root this machine trusts, where a machine of its
     /// project serves NTS with a certificate of the internal CA: never in a
     /// file, derived as

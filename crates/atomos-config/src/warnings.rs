@@ -172,6 +172,9 @@ entries! {
     /// at every reboot (Q-172).
     DATABASES_IN_MEMORY = "databases-in-memory", Sense, true, false,
         "PostgreSQL keeps its databases in memory, and loses them at every reboot";
+    /// A field read in a former spelling and translated (Q-331).
+    FORMER_SPELLING = "former-spelling", Sense, false, false,
+        "A field is written in a former spelling, read as its successor";
     /// An acknowledgement of a warning this configuration does not raise.
     ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, false, false,
         "A warning is acknowledged that nothing raises";

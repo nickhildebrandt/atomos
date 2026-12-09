@@ -42,6 +42,10 @@ pub const DEVICE: &str = "-????????";
 pub struct Project {
     /// The project's name.
     pub name: Spanned<String>,
+    /// Every former spelling the project file was read with, translated
+    /// (Q-331), which each of its machines says.
+    #[serde(skip)]
+    pub translated: Vec<crate::schema::networks::Translated>,
     /// For a human reader.
     #[serde(default)]
     pub description: Option<Spanned<String>>,
@@ -250,6 +254,7 @@ pub fn read(path: &str, source: &str) -> Result<Project, ConfigError> {
             path,
             &mut network.public,
             &mut network.internet,
+            &mut project.translated,
         )?;
     }
     project.check(path)?;
@@ -793,6 +798,7 @@ pub fn assemble(
         machine: machine.machine,
         from_the_project: Vec::new(),
         written_empty: None,
+        translated: project.translated.clone(),
         trust: None,
         asks: asked_by(project, entry).cloned().collect(),
         links: links::of(project, entry),

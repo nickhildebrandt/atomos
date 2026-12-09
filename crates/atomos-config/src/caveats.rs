@@ -33,6 +33,17 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             ));
         }
     }
+    // A former spelling, read as its successor (Q-331): said until the file
+    // is written anew.
+    for translated in &config.translated {
+        out.push(Warning::new(
+            &warnings::FORMER_SPELLING,
+            format!(
+                "{}, line {}: `{}` is a former spelling, read as `{}`; write that instead",
+                translated.field, translated.line, translated.written, translated.read_as
+            ),
+        ));
+    }
     out.extend(pools_without_integrity(config));
     out.extend(root_over_ssh(config));
     out.extend(unproved(config));
