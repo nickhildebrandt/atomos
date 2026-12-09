@@ -19,14 +19,19 @@ use crate::error::ConfigError;
 /// Returns the first [`ConfigError::Invalid`] found.
 pub(super) fn validate(path: &str, packages: &[Spanned<String>]) -> Result<(), ConfigError> {
     for package in packages {
-        validate_one(path, package)?;
+        package_name(path, package, "packages")?;
     }
     super::once(path, packages, "packages", "package")
 }
 
 /// Debian policy: at least two characters, lowercase letters, digits, and
-/// `+ - .`, starting with an alphanumeric.
-fn validate_one(path: &str, package: &Spanned<String>) -> Result<(), ConfigError> {
+/// `+ - .`, starting with an alphanumeric -- at `field`, which is
+/// `packages` or a service's `package`.
+pub(super) fn package_name(
+    path: &str,
+    package: &Spanned<String>,
+    field: &str,
+) -> Result<(), ConfigError> {
     let value = &package.value;
     let first_ok = value
         .chars()
@@ -42,7 +47,7 @@ fn validate_one(path: &str, package: &Spanned<String>) -> Result<(), ConfigError
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(package),
-        field: "packages".to_owned(),
+        field: field.to_owned(),
         problem: "not a Debian package name".to_owned(),
         expected: "at least two characters of a-z, 0-9, plus, hyphen and dot, starting with a \
                    letter or digit"

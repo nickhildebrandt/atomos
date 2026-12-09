@@ -39,9 +39,12 @@ own:
 reachable_from: [private]
 ```
 
-A service is reachable from the networks it names, through the reverse proxy,
-and **from nowhere else**. Omit the field and it is reachable from nothing.
-There is no port field, no "expose" flag, and no shorthand for "everywhere".
+A service is reachable from the networks it names, and **from nowhere
+else**. Omit the field and it is reachable from nothing. There is no "expose"
+flag and no shorthand for "everywhere"; a service of the operator's own says
+the `ports` its program answers on, because atomos cannot know them, and a
+port opens nothing by itself -- written without `reachable_from`, it is
+refused ([services](#a-program-runs-as-a-service-of-its-own)).
 
 Opening something therefore always names a network, and the default is closed.
 Because there is only one way to say it, there is no second way to say it by
@@ -75,6 +78,7 @@ accident — which is how ports get left open.
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket -- and by `clients` over a network, each a `name`, `reachable_from` and `databases`, by a certificate alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
+| `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the `ports` it answers on with the networks that reach them, `reachable_from`, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `target`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `exposed`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `not`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
@@ -733,6 +737,44 @@ postgres <client>` issues the client its own ([the
 module](../modules/postgres.md#a-client-over-a-network)). It needs the
 machine's domain and a vault it opens at boot, and a network with a range
 the image says: never the public one.
+
+## A program runs as a service of its own
+
+The `services` block runs a program as a native service (M3.22, Q-314): a
+general building block, not a module per kind of application. The test
+laptop's release page (Q-332) is one -- Debian's nginx, on port 80 of the home
+network, its configuration copied by `files`:
+
+```yaml
+# laptop.atomos.yaml
+networks:
+  - name: home
+    role: consumer
+    address: dhcp
+files:
+  - from: ./releases-nginx.conf
+    to: /etc/releases/nginx.conf
+services:
+  - name: releases
+    package: nginx
+    command: [/usr/sbin/nginx, -e, stderr, -c, /etc/releases/nginx.conf, -g, "daemon off;"]
+    ports: [tcp/80]
+    reachable_from: [home]
+    reads: [/srv/work/releases]
+```
+
+A service says what it is: its `name`, which is its unit's,
+`<name>.service`; the `package` that brings its program, installed as
+`packages` are -- and whose own units do not start, as the service is the
+unit atomos writes; its `command`, a program by its absolute path, run in the
+foreground; the `ports` it answers on, `tcp/80`, and the networks that reach
+them, `reachable_from` -- the two together or neither, never a network the
+internet reaches into, and no port another service or atomos's own answers on;
+and the paths it `reads` beyond the system's own files, each of which it
+cannot start without. How it is confined is not a field: a user systemd makes
+up for it, a `/dev` of its own, no capability but the one that binds a port
+below 1024 where it answers on one, and the baseline every unit of atomos's
+carries ([the module](../modules/services.md)).
 
 ## DynDNS keeps the domain pointing at the machine
 

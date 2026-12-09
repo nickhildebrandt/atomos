@@ -712,6 +712,21 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
             WIREGUARD_RATE,
             "flows started from one address",
         ),
+        // A set for each port: two ports of one service are two rules, and a
+        // set is declared once.
+        Of::Service(service) => (
+            format!(
+                "service.{service}.{}{}.{from}",
+                opening.protocol.word(),
+                opening.port
+            ),
+            Who::Address,
+            SERVICE_RATE,
+            match opening.protocol {
+                Protocol::Tcp => "connections from one client",
+                Protocol::Udp => "packets from one client",
+            },
+        ),
     };
     Flood {
         set,
@@ -787,6 +802,18 @@ const WIREGUARD_RATE: &str = "30/minute";
 /// by guess. A pool of connections opens several at once, which the burst
 /// lets through.
 const DATABASE_RATE: &str = "300/second burst 50 packets";
+
+/// How often one client may reach a service of the operator's own (M3.22).
+///
+/// As with the database, this project does not know what the program does,
+/// so the number is the one ordinary use cannot reach: a browser opens six
+/// connections to a host at once, and a page of a hundred files a few dozen;
+/// three hundred new connections a second from one address, fifty at once,
+/// is not a person. It counts connections over TCP, never what is inside
+/// one; over UDP every packet, which a service that streams over UDP may
+/// find too few -- the next slice's to say, with a field of its own if one
+/// is needed.
+const SERVICE_RATE: &str = "300/second burst 50 packets";
 
 /// How many echoes one client may send this machine (Q-255).
 ///

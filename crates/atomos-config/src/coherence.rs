@@ -29,6 +29,7 @@ mod kiosk;
 mod mounts;
 mod network;
 mod postgres;
+mod services;
 mod tests;
 mod vault;
 mod wireguard;
@@ -79,6 +80,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     a_service_user_has_no_way_in(path, config)?;
     tests::validate(path, config)?;
     postgres::validate(path, config)?;
+    services::validate(path, config)?;
     inward_services_know_their_subnet(path, config)?;
     kiosk::validate(path, config)?;
 

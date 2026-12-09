@@ -26,8 +26,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 
 use crate::schema::{
-    Config, Group, Port, Rated, Role, Route, Way, bound_set, client_limit, firewall::parse_port,
-    group_limit, group_set, nft_named_limit, route_limit,
+    Config, Group, Port, Protocol, Rated, Role, Route, Way, bound_set, client_limit,
+    firewall::parse_port, group_limit, group_set, nft_named_limit, route_limit,
 };
 
 /// The services atomos runs on a network it provides.
@@ -112,6 +112,11 @@ fn answering(config: &Config) -> Vec<Expectation> {
                 .iter()
                 .filter(|opening| &opening.from == name)
                 .filter(|opening| !matches!(opening.of, Of::WireGuard(_) | Of::Link(_)))
+                // A service of the operator's over UDP answers in its own
+                // protocol, which a scanner does not speak.
+                .filter(|opening| {
+                    !(matches!(opening.of, Of::Service(_)) && opening.protocol == Protocol::Udp)
+                })
                 .map(|opening| Port {
                     protocol: opening.protocol,
                     number: opening.port,

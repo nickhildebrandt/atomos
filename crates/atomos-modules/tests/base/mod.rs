@@ -126,6 +126,15 @@ pub(crate) fn nothing_to_read() -> Sources {
     Sources::new("/nonexistent")
 }
 
+/// The test laptop's release page (Q-332), as a machine of its own: Debian's
+/// nginx as a service, on port 80 of the home network behind somebody else's
+/// router, reading the directory the releases are kept in.
+pub(crate) const RELEASE_PAGE: &str = "name: laptop\nnetworks:\n  - name: home\n    role: \
+     consumer\n    address: dhcp\n    internet: outbound\n    range: 192.168.1.0/24\nservices:\n  \
+     - name: releases\n    package: nginx\n    command: [/usr/sbin/nginx, -e, stderr, -c, \
+     /etc/releases/nginx.conf, -g, \"daemon off;\"]\n    ports: [tcp/80]\n    reachable_from: \
+     [home]\n    reads: [/srv/work/releases]\n";
+
 /// A sandbox that runs nothing and hands the image straight back.
 ///
 /// Every image installs at least one package — the firewall is always on and

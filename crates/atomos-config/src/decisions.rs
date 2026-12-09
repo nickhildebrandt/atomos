@@ -38,6 +38,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(neighbours(config));
     out.extend(trust(config));
     out.extend(exposure(config));
+    out.extend(services(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
     out.extend(replaced_by_a_copy(config));
@@ -334,6 +335,46 @@ fn exposure(config: &Config) -> Option<Decision> {
             "the internet reaches into {}, and nothing but WireGuard is reached from it",
             public.name.value
         ),
+    })
+}
+
+/// What each service of the operator's runs as and is granted (M3.22), none
+/// of which the file says: a user systemd makes up for it, under the
+/// baseline; the one capability that binds a port below 1024, where it
+/// answers on one; and none of its package's own units, which would run the
+/// program a second time, unconfined.
+fn services(config: &Config) -> impl Iterator<Item = Decision> + '_ {
+    config.services.iter().map(|service| {
+        let name = &service.name.value;
+        let mut decided =
+            format!("{name} runs as a user systemd makes up for it, under atomos's baseline");
+        let mut because = format!(
+            "`services.name` declares it at line {}, and a service's unit is atomos's to \
+             confine",
+            service.name.defined.line()
+        );
+        if let Some((port, _)) = service
+            .ports()
+            .find(|(port, _)| port.number < crate::schema::services::PRIVILEGED)
+        {
+            decided += ", granted the one capability that binds a port below 1024";
+            because += "; it answers on ";
+            because += &port.written();
+        }
+        if let Some(package) = &service.package {
+            let package = &package.value;
+            decided += "; the units ";
+            decided += package;
+            decided += " enables do not start";
+            because += "; ";
+            because += package;
+            because += " brings the program, and the service is the unit atomos writes";
+        }
+        Decision {
+            about: "service",
+            decided,
+            because,
+        }
     })
 }
 

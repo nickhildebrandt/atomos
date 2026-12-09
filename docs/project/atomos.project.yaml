@@ -55,6 +55,13 @@ networks:
   - name: office
     range: 192.168.40.0/24
 
+  # A household's network behind somebody else's router, which translates
+  # addresses: the internet is behind it and does not reach in. What answers
+  # here is accepted from its own range alone.
+  - name: home
+    range: 192.168.1.0/24
+    internet: outbound
+
   # A wireless network machines join when their wire is gone.
   - name: fallback
     wlan:

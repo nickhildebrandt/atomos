@@ -32,6 +32,8 @@ pub enum Of {
     WireGuard(String),
     /// A link between sites, by its name (Q-274).
     Link(String),
+    /// A service of the operator's own, by its name (M3.22).
+    Service(String),
 }
 
 /// One port, on one network, for one reason.
@@ -185,6 +187,23 @@ pub fn openings(config: &Config) -> Vec<Opening> {
                 because: "PostgreSQL, for the clients postgres.clients names".to_owned(),
                 of: Of::Database,
             });
+        }
+    }
+
+    // Each service of the operator's own, once for every port on every
+    // network it names (M3.22): the coherence check has refused a network
+    // the internet reaches into, so none of these faces outward.
+    for service in &config.services {
+        for (port, _) in service.ports() {
+            for network in &service.reachable_from {
+                out.push(Opening {
+                    from: network.value.clone(),
+                    protocol: port.protocol,
+                    port: port.number,
+                    because: format!("service {}, which this file asked for", service.name.value),
+                    of: Of::Service(service.name.value.clone()),
+                });
+            }
         }
     }
 

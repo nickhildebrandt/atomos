@@ -109,6 +109,20 @@ fn postgres() {
 }
 
 #[test]
+fn services() {
+    // The test laptop's release page (Q-332): Debian's nginx, on port 80 of
+    // the home network, reading the releases' directory -- and a program the
+    // image has already, on a port above 1024, reading nothing.
+    built(base::RELEASE_PAGE).golden("services", "services/release-page");
+    let unprivileged = "name: laptop\nnetworks:\n  - name: home\n    role: consumer\n    \
+                        address: dhcp\n    internet: outbound\n    range: 192.168.1.0/24\n\
+                        services:\n  - name: echo\n    command: [/usr/bin/socat, \
+                        \"TCP-LISTEN:7000,fork\", \"EXEC:/usr/bin/cat\"]\n    ports: [tcp/7000]\n    \
+                        reachable_from: [home]\n";
+    built(unprivileged).golden("services", "services/unprivileged");
+}
+
+#[test]
 fn the_office_gateway() {
     // Everything the example declares: a router with a network of its own, an
     // uplink by PPPoE, SSH, accounts, a file copied, packages, the firewall

@@ -780,6 +780,7 @@ pub fn assemble(
         dyndns: machine.dyndns,
         backup: machine.backup.map(|backup| backed_up(project, backup)),
         postgres: machine.postgres,
+        services: machine.services,
         vault: machine.vault,
         storage: machine.storage,
         mounts: machine.mounts,

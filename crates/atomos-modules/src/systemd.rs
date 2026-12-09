@@ -101,6 +101,11 @@ pub struct Service {
     pub capabilities: Vec<Capability>,
     /// Devices it may reach, which is the same kind of act (§12).
     pub devices: Vec<Device>,
+    /// A `/dev` of its own, with the pseudo devices in it and nothing else:
+    /// for a service granted no device, which then cannot even see what the
+    /// machine has plugged in. Never beside a grant or a session, whose
+    /// devices it would hide.
+    pub private_devices: bool,
     /// Directories systemd creates, owns and hands to it, by kind.
     pub directories: Directories,
     /// Paths it may write that are not its own directories.
@@ -109,6 +114,11 @@ pub struct Service {
     /// exceptions rather than a switch: each one is visible in the unit and
     /// in review.
     pub writable: Vec<String>,
+    /// Paths it reads that it cannot start without: a path missing is a unit
+    /// that does not start and says why, rather than a service that answers
+    /// with nothing. Read-only, as everything outside its own directories is
+    /// under `ProtectSystem=strict`.
+    pub readable: Vec<String>,
     /// How much of the machine it may use.
     pub limits: Limits,
     /// Units it starts after.
@@ -433,8 +443,10 @@ impl Service {
             netlink: false,
             capabilities: Vec::new(),
             devices: Vec::new(),
+            private_devices: false,
             directories: Directories::default(),
             writable: Vec::new(),
+            readable: Vec::new(),
             limits: Limits::default(),
             after: Vec::new(),
             wants: Vec::new(),
@@ -707,6 +719,9 @@ fn what_it_does(out: &mut String, service: &Service) {
     if !service.writable.is_empty() {
         let _ = writeln!(out, "ReadWritePaths={}", listed(&service.writable));
     }
+    if !service.readable.is_empty() {
+        let _ = writeln!(out, "ReadOnlyPaths={}", listed(&service.readable));
+    }
 
     for (directive, value) in [
         ("MemoryMax", service.limits.memory.as_ref()),
@@ -922,9 +937,15 @@ fn unsayable(service: &Service) -> Option<String> {
              second time, and there a double quote cannot be escaped"
         ));
     }
+    if service.private_devices && (!service.devices.is_empty() || service.session.is_some()) {
+        return Some(
+            "a /dev of its own would hide the devices it was granted, or its session's console"
+                .to_owned(),
+        );
+    }
     if let Some(path) = named
         .into_iter()
-        .chain([&service.writable])
+        .chain([&service.writable, &service.readable])
         .flatten()
         .find(|path| path.contains(char::is_control))
     {
@@ -995,6 +1016,9 @@ fn what_was_decided(out: &mut String, service: &Service) {
     devices.dedup();
     for device in devices {
         let _ = writeln!(out, "DeviceAllow={}", device.directive());
+    }
+    if service.private_devices {
+        let _ = writeln!(out, "PrivateDevices=yes");
     }
     // A session's console is the one device it opens itself: the screen and
     // the input are handed over by logind, opened by logind, and need no
@@ -1498,10 +1522,18 @@ pub fn disable(rootfs: &mut Rootfs, unit: &str, target: &str) -> Result<bool, Er
     if !rootfs.exists(&link) {
         return Ok(false);
     }
-    rootfs
-        .remove(&link)
-        .map(|_| true)
-        .map_err(doing(format!("disabling {unit} for {target}")))
+    take_back(rootfs, &link, format!("disabling {unit} for {target}")).map(|()| true)
+}
+
+/// Take back one link that enables a unit, in whichever target's directory
+/// it is: what `systemctl disable` removes, for a caller that found the link
+/// itself -- one an install made, say. `doing_what` says what for.
+///
+/// # Errors
+///
+/// [`Error::Tree`] saying what it was doing.
+pub fn take_back(rootfs: &mut Rootfs, link: &str, doing_what: String) -> Result<(), Error> {
+    rootfs.remove(link).map(|_| ()).map_err(doing(doing_what))
 }
 
 /// What a unit the image already has asks before it starts, said over again

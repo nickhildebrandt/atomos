@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The services of the operator's own (M3.22) against the rest of the file:
+//! each reached from networks the file declares and the internet does not
+//! reach into, each port the machine's for one thing alone, its package said
+//! in one place, and its name no account's.
+
+use super::Anchor;
+use crate::accounts;
+use crate::error::{ConfigError, Contradiction};
+use crate::openings::{Of, Opening};
+use crate::schema::firewall::Port;
+use crate::schema::services::Service;
+use crate::schema::{Config, at as location};
+
+/// Every check of the services against the file.
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let openings = crate::openings::openings(config);
+    for (index, service) in config.services.iter().enumerate() {
+        for wanted in &service.reachable_from {
+            reached_from_an_inward_network(path, config, service, wanted)?;
+        }
+        for (port, written) in service.ports() {
+            a_port_is_one_thing_s(path, config, (index, service), (port, written), &openings)?;
+        }
+        its_package_is_said_once(path, config, service)?;
+        its_name_is_no_account_s(path, config, service)?;
+    }
+    Ok(())
+}
+
+/// A network a service is reached from is one the file declares, and one
+/// the internet does not reach into: nothing but `WireGuard` is reached from
+/// the internet (Q-018, Q-132), and a service list is no place to decide
+/// otherwise on the side. On a network the internet is behind and does not
+/// reach into, the service is accepted from the network's own subnet alone
+/// (Q-330), which the firewall's openings carry.
+fn reached_from_an_inward_network(
+    path: &str,
+    config: &Config,
+    service: &Service,
+    wanted: &serde_saphyr::Spanned<String>,
+) -> Result<(), ConfigError> {
+    let name = &service.name.value;
+    let primary = Anchor {
+        location: location(wanted),
+        field: "services.reachable_from".to_owned(),
+        note: format!("makes {name} reachable from {:?}", wanted.value),
+    };
+    let Some(network) = config
+        .networks
+        .iter()
+        .find(|network| network.name.value == wanted.value)
+    else {
+        let known: Vec<&str> = config
+            .networks
+            .iter()
+            .map(|network| network.name.value.as_str())
+            .collect();
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "the service {name} is reached from a network called {:?}, which is not declared",
+                wanted.value
+            ),
+            primary,
+            related: Vec::new(),
+            remedy: if known.is_empty() {
+                "no networks are declared at all; add one under `networks`".to_owned()
+            } else {
+                format!("the declared networks are: {}", known.join(", "))
+            },
+        }
+        .at());
+    };
+    let Some(public) = network.marked_exposed() else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the service {name} is reached from {:?}, which is a network the internet reaches \
+             into",
+            wanted.value
+        ),
+        primary,
+        related: vec![Anchor {
+            location: location(public),
+            field: "networks.internet".to_owned(),
+            note: "exposed: the internet reaches in here".to_owned(),
+        }],
+        remedy: "name the inward networks the service answers on: nothing but WireGuard is \
+                 reached from the internet, and a device elsewhere reaches the service through a \
+                 WireGuard access. A network behind somebody else's router that translates \
+                 addresses is `internet: outbound`, and inward"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A port is the machine's for one thing: one program binds it on every
+/// address the machine has, whichever network it is opened on, so a second
+/// -- another service, SSH, the resolver, the clock, a `WireGuard` access --
+/// would find it taken and not start.
+fn a_port_is_one_thing_s(
+    path: &str,
+    config: &Config,
+    (index, service): (usize, &Service),
+    (port, written): (Port, &serde_saphyr::Spanned<String>),
+    openings: &[Opening],
+) -> Result<(), ConfigError> {
+    let name = &service.name.value;
+    let earlier = config.services[..index].iter().find_map(|other| {
+        other
+            .ports()
+            .find(|(theirs, _)| *theirs == port)
+            .map(|(_, at)| (other, at))
+    });
+    let (taken_by, related) = if let Some((other, at)) = earlier {
+        (
+            format!("the service {}", other.name.value),
+            Some(Anchor {
+                location: location(at),
+                field: "services.ports".to_owned(),
+                note: format!("{} answers on it", other.name.value),
+            }),
+        )
+    } else if let Some(opening) = openings.iter().find(|opening| {
+        !matches!(opening.of, Of::Service(_))
+            && opening.protocol == port.protocol
+            && opening.port == port.number
+    }) {
+        (opening.because.clone(), whose(config, opening))
+    } else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the service {name} answers on {}, which {taken_by} answers on already",
+            port.written()
+        ),
+        primary: Anchor {
+            location: location(written),
+            field: "services.ports".to_owned(),
+            note: format!("{name} answers on it"),
+        },
+        related: related.into_iter().collect(),
+        remedy: "give the service a port of its own: one program binds a port on every address \
+                 the machine has, whichever network it is opened on, and the second would not \
+                 start"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// Where the configuration asks for what an opening of atomos's own is for,
+/// where that is a line of this file.
+fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
+    let network = || {
+        config
+            .networks
+            .iter()
+            .find(|network| network.name.value == opening.from)
+    };
+    match &opening.of {
+        Of::Resolver | Of::ResolverOverTcp | Of::Dhcp | Of::Clock | Of::ClockKeys => {
+            network().map(|network| Anchor {
+                location: location(&network.role),
+                field: "networks.role".to_owned(),
+                note: format!(
+                    "provider: this machine serves {} its resolver, its addresses and its clock",
+                    network.name.value
+                ),
+            })
+        }
+        Of::Ssh => config.ssh.as_ref().and_then(|ssh| {
+            ssh.reachable_from
+                .value
+                .iter()
+                .find(|wanted| wanted.value == opening.from)
+                .map(|wanted| Anchor {
+                    location: location(wanted),
+                    field: "ssh.reachable_from".to_owned(),
+                    note: "ssh answers on 22".to_owned(),
+                })
+        }),
+        Of::Database => config.postgres.as_ref().and_then(|postgres| {
+            postgres
+                .value
+                .clients
+                .iter()
+                .flat_map(|client| &client.reachable_from)
+                .find(|wanted| wanted.value == opening.from)
+                .map(|wanted| Anchor {
+                    location: location(wanted),
+                    field: "postgres.clients.reachable_from".to_owned(),
+                    note: "PostgreSQL answers its clients here".to_owned(),
+                })
+        }),
+        Of::WireGuard(network) => config
+            .wireguard
+            .iter()
+            .find(|access| access.network.value == *network)
+            .map(|access| Anchor {
+                location: location(&access.network),
+                field: "wireguard.network".to_owned(),
+                note: format!("the WireGuard access into {network} answers on it"),
+            }),
+        // A link is the project's, and a service is another service's,
+        // which the caller anchors itself.
+        Of::Link(_) | Of::Service(_) => None,
+    }
+}
+
+/// The package a service's program comes from is said there, and not in
+/// `packages` too: one thing in one place (§11c), and the service's is the
+/// place that says what the package is for.
+fn its_package_is_said_once(
+    path: &str,
+    config: &Config,
+    service: &Service,
+) -> Result<(), ConfigError> {
+    let Some(package) = &service.package else {
+        return Ok(());
+    };
+    let Some(listed) = config
+        .packages
+        .iter()
+        .find(|listed| listed.value == package.value)
+    else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{:?} is the package of the service {} and in `packages` as well",
+            package.value, service.name.value
+        ),
+        primary: Anchor {
+            location: location(package),
+            field: "services.package".to_owned(),
+            note: format!("brings the program {} runs", service.name.value),
+        },
+        related: vec![Anchor {
+            location: location(listed),
+            field: "packages".to_owned(),
+            note: "installs it again".to_owned(),
+        }],
+        remedy: "take it out of `packages`: the service says what the package is for, and is \
+                 the one place it is installed from"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// systemd runs a service under a user it makes up for it, named as the
+/// service -- unless an account of that name exists, which it then runs as
+/// instead: a service named as an account would run with that account's
+/// files and rights, not confined to its own.
+fn its_name_is_no_account_s(
+    path: &str,
+    config: &Config,
+    service: &Service,
+) -> Result<(), ConfigError> {
+    let name = &service.name.value;
+    let declared = config.users.iter().find(|user| user.name.value == *name);
+    if declared.is_none() && accounts::maker(accounts::Kind::User, name).is_none() {
+        return Ok(());
+    }
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "the service {name} is named as an account the machine has, which systemd would run \
+             it as instead of a user of its own"
+        ),
+        primary: Anchor {
+            location: location(&service.name),
+            field: "services.name".to_owned(),
+            note: "the user systemd makes up for it, unless an account has the name".to_owned(),
+        },
+        related: declared
+            .map(|user| Anchor {
+                location: location(&user.name),
+                field: "users.name".to_owned(),
+                note: "an account of that name".to_owned(),
+            })
+            .into_iter()
+            .collect(),
+        remedy: "name the service for what it serves, a name no account of the machine has -- \
+                 Debian's own and its packages' among them"
+            .to_owned(),
+    }
+    .at())
+}

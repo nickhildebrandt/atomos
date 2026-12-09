@@ -389,6 +389,23 @@ const FACTORS: &[Factor] = &[
         ],
     },
     Factor {
+        name: "services",
+        levels: &[
+            ("none", nothing),
+            // A program its package brings, answering on a port above 1024
+            // from the network the machine serves.
+            ("a service", |d| {
+                d.top.push(
+                    "services:\n  - name: echo\n    package: socat\n    command: [/usr/bin/socat, \
+                     \"TCP-LISTEN:8080,fork,reuseaddr\", \"EXEC:/usr/bin/cat\"]\n    ports: \
+                     [tcp/8080]\n    reachable_from: [lan]\n"
+                        .into(),
+                );
+                d.needs.insert("lan");
+            }),
+        ],
+    },
+    Factor {
         name: "kiosk",
         levels: &[
             ("none", nothing),

@@ -933,6 +933,21 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
         ),
         (
             Service {
+                readable: vec!["/srv/x\ny".to_owned()],
+                ..plain()
+            },
+            "the path",
+        ),
+        (
+            Service {
+                private_devices: true,
+                devices: vec![Device::Tunnel],
+                ..plain()
+            },
+            "a /dev of its own",
+        ),
+        (
+            Service {
                 directories: Directories {
                     cache: vec!["a\"b".to_owned()],
                     ..Directories::default()
@@ -1195,6 +1210,14 @@ fn every_shape() -> Vec<Service> {
         }
         .wanted_by("multi-user.target"),
         program("unix").reaching(Network::Unix),
+        // An operator's service (M3.22): a `/dev` of its own, as it is
+        // granted no device, and a path it reads.
+        Service {
+            private_devices: true,
+            readable: vec!["/srv/pages".to_owned()],
+            ..program("served")
+        }
+        .reaching(Network::Internet),
         // A credential the keyring gives, read from a socket; one with
         // a `%`, which systemd would otherwise read as a specifier; and the
         // kernel asked over netlink.

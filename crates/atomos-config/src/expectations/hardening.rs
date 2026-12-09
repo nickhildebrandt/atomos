@@ -566,7 +566,7 @@ const SQUASHFS_BLOCKED: &str = "/etc/modprobe.d/zz-atomos-broken.conf";
 /// The drop-in that takes a confined daemon's confinement away, for a moment
 /// (Q-230): everything the baseline and Debian's own unit set, set back to
 /// systemd's defaults, in its `[Service]` section.
-const UNCONFINED: &str = "ProtectSystem=no\nProtectHome=no\nPrivateDevices=no\n\
+pub(super) const UNCONFINED: &str = "ProtectSystem=no\nProtectHome=no\nPrivateDevices=no\n\
     PrivateTmp=no\nPrivateUsers=no\nNoNewPrivileges=no\nCapabilityBoundingSet=~\n\
     SystemCallFilter=\nRestrictAddressFamilies=\nRestrictNamespaces=no\n\
     ProtectKernelTunables=no\nProtectKernelModules=no\nProtectKernelLogs=no\n\

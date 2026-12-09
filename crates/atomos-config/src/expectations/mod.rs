@@ -37,6 +37,7 @@ mod networks;
 mod nss;
 mod packages;
 mod postgres;
+mod services;
 mod ssh;
 mod storage;
 mod system;
@@ -54,6 +55,7 @@ pub use hardening::{
     DYNDNS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, RESOLVER_EXPOSURE,
     SERVED_DATABASE_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
 };
+pub use services::SERVICE_EXPOSURE;
 pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
 
@@ -1178,6 +1180,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(asks::derive(config));
     out.extend(links::derive(config));
     out.extend(postgres::derive(config));
+    out.extend(services::derive(config));
     out.extend(kiosk::derive(config));
     out.extend(ssh::derive(config));
     out.extend(wireguard::derive(config));

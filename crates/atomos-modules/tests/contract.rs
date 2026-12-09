@@ -389,6 +389,37 @@ const ROWS: &[Row] = &[
         faults: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),
     },
     Row {
+        id: "services",
+        claims: Claimed::Ids(&[
+            "services:enabled/",
+            "services:running/",
+            "services:command/",
+            "services:confined/",
+            "services:package/",
+            "services:reads/",
+            "services:reachable/",
+            "services:unreachable/",
+        ]),
+        oracle: Tests(&[
+            "systemd_verifies_the_unit_a_service_is_written_as",
+            "systemd_analyze_scores_every_service_under_its_ceiling",
+        ]),
+        // M3.22's first slice: what a service is, written and claimed. The
+        // machine that boots one is the test laptop's release page (Q-332)
+        // until an acceptance test stands a service of its own up, which
+        // the slice after this one brings.
+        scenario: Not(
+            "no acceptance test boots a service yet: its claims, breakers included, are first \
+             asked of the test laptop's release page (Q-332), and an acceptance test of its own \
+             is M3.22's next slice",
+        ),
+        faults: Not(
+            "its fault is the program stopped and asked back, which services:running/ breaks \
+             and mends; a booted run of it waits for the acceptance test M3.22's next slice \
+             brings",
+        ),
+    },
+    Row {
         id: "keyring",
         claims: Claimed::Ids(&["vault:"]),
         oracle: Tests(&[

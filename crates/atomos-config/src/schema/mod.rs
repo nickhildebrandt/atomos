@@ -23,6 +23,7 @@ pub mod mounts;
 pub mod networks;
 mod packages;
 pub mod postgres;
+pub mod services;
 mod ssh;
 pub mod storage;
 pub(crate) mod system;
@@ -172,6 +173,12 @@ pub struct Config<N = Network> {
     /// means none.
     #[serde(default)]
     pub postgres: Option<Spanned<postgres::Postgres>>,
+
+    /// Programs run as services of the operator's own (M3.22, Q-314), each
+    /// under a unit atomos writes and confines, reached on its ports from
+    /// the networks it names. Absent means none.
+    #[serde(default)]
+    pub services: Vec<services::Service>,
 
     /// How the vault opens (Q-123). Required once anything references a
     /// secret, and meaningless before that.
@@ -450,6 +457,7 @@ impl Config {
         if let Some(postgres) = &self.postgres {
             postgres::validate(path, postgres)?;
         }
+        services::validate(path, &self.services)?;
         users::validate(path, &self.users)?;
         bonds::validate(path, &self.bonds)?;
         // A network an access names may be a tunnel of its own, which has no

@@ -1,0 +1,46 @@
+== /etc/systemd/system/echo.service  file, 0644, 0:0
+# Written by atomos: the echo service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The service echo, which the configuration declares
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/socat TCP-LISTEN:7000,fork EXEC:/usr/bin/cat
+Restart=on-failure
+DynamicUser=yes
+StateDirectory=echo
+RuntimeDirectory=echo
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/multi-user.target.wants/echo.service  link to ../echo.service, 0777, 0:0

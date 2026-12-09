@@ -42,6 +42,7 @@ pub mod networks;
 pub mod nss;
 pub mod packages;
 pub mod postgres;
+pub mod services;
 pub mod sleep;
 pub mod ssh;
 pub mod storage;
@@ -111,6 +112,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(dyndns::Dyndns))?;
     registry.add(Box::new(keyring::Keyring))?;
     registry.add(Box::new(postgres::Postgres))?;
+    registry.add(Box::new(services::Services))?;
     registry.add(Box::new(trust::TrustModule))?;
     Ok(registry)
 }
@@ -184,6 +186,7 @@ mod tests {
             "memory",
             "networkmanager",
             "postgres",
+            "services",
             "ssh",
             "storage",
             "time",
