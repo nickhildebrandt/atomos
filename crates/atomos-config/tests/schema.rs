@@ -1310,7 +1310,10 @@ fn a_fixed_address_on_the_public_network_names_its_gateway() {
     };
     parse(
         "test.yaml",
-        &with_preamble(&public("198.51.100.20/24", "    gateway: 198.51.100.1\n")),
+        &with_preamble(&public(
+            "198.51.100.20/24",
+            "    gateway: 198.51.100.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )),
     )
     .expect("a fixed address and its router");
     for (source, said) in [
@@ -1369,7 +1372,9 @@ fn a_fixed_address_behind_somebody_else_s_router_names_it_too() {
     };
     parse(
         "test.yaml",
-        &with_preamble(&behind("    gateway: 192.168.1.1\n")),
+        &with_preamble(&behind(
+            "    gateway: 192.168.1.1\ndns:\n  upstream: [192.168.1.1, 9.9.9.9]\n",
+        )),
     )
     .expect("a fixed address and its router");
     let invalid = expect_invalid(&behind(""));
@@ -3682,10 +3687,12 @@ fn a_machine_is_reached_at_its_domain_else_at_its_fixed_public_address() {
     );
     assert_eq!(reached(uplink), None);
     assert_eq!(
-        reached(&uplink.replace(
-            "address: dhcp",
-            "address: 203.0.113.7/24\n    gateway: 203.0.113.1"
-        )),
+        reached(
+            &(uplink.replace(
+                "address: dhcp",
+                "address: 203.0.113.7/24\n    gateway: 203.0.113.1"
+            ) + "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n")
+        ),
         Some("203.0.113.7".to_owned())
     );
     assert_eq!(

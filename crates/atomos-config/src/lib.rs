@@ -245,6 +245,7 @@ pub fn parse(path: &str, source: &str) -> Result<Config, ConfigError> {
     })?;
     schema::networks::read_old_spellings(path, &mut config.networks, &mut config.translated)?;
     config.validate(path)?;
+    coherence::told_a_resolver(path, &config)?;
     // After the fields' own checks, which say more about an empty list where
     // one is required: what is left is a field nobody needed to write.
     nothing_written(path, source)?;

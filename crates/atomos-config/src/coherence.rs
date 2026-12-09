@@ -159,7 +159,10 @@ fn a_machine_that_serves_dns_says_where_it_asks(
     .at())
 }
 
-/// And a machine that serves nothing has nothing to forward.
+/// And a machine that serves nothing has nothing to forward -- unless it
+/// holds a fixed address, which no DHCP server tells a resolver to: then
+/// the resolvers are the ones it asks itself, where nobody in the project
+/// runs the network (a server behind somebody else's router).
 ///
 /// §11b: a field that does nothing is a field somebody will believe in.
 fn nothing_asks_upstream_when_nothing_serves_dns(
@@ -172,7 +175,7 @@ fn nothing_asks_upstream_when_nothing_serves_dns(
     if config
         .networks
         .iter()
-        .any(|network| network.role.value == Role::Provider)
+        .any(|network| network.role.value == Role::Provider || fixed(config, network))
     {
         return Ok(());
     }
@@ -194,8 +197,67 @@ fn nothing_asks_upstream_when_nothing_serves_dns(
         },
         related: Vec::new(),
         remedy: "a machine that only joins networks is told where to ask by whoever runs them. \
-                 Give a network `role: provider`, or take the block out"
+                 Give a network `role: provider`, or take the block out; a fixed address on a \
+                 network nobody here runs is where its own resolvers are written"
             .to_owned(),
+    }
+    .at())
+}
+
+/// Whether the machine holds a fixed address on `network` and joins it:
+/// what no DHCP server tells a resolver to.
+fn fixed(config: &Config, network: &crate::schema::Network) -> bool {
+    network.role.value == Role::Consumer
+        && !matches!(network.address.value.as_str(), "dhcp" | "pppoe")
+        && !config.is_tunnel(network)
+}
+
+/// A machine that runs no network asks a resolver somebody tells it of: a
+/// DHCP server or a PPPoE session, the project's provider of a network it
+/// holds a fixed address on -- its address -- or its own `dns.upstream`.
+/// One with a way out through a fixed address and told of none has no
+/// resolver at all, and nothing it asks by name answers: its clock's servers
+/// are names. A machine with no way out asks nothing beyond its networks.
+/// Checked once the project's providers are introduced, as which networks
+/// they run, and which are a machine's way out, is the project's.
+///
+/// # Errors
+///
+/// [`ConfigError::Contradiction`] at the first fixed address.
+pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let told = config.dns.is_some()
+        || config.networks.iter().any(|network| {
+            network.role.value == Role::Provider
+                || !fixed(config, network) && !config.is_tunnel(network)
+                || network.named_by.is_some()
+        });
+    let Some(first) = config
+        .networks
+        .iter()
+        .find(|network| fixed(config, network) && network.reaches_internet().is_some())
+    else {
+        return Ok(());
+    };
+    if told {
+        return Ok(());
+    }
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: "nothing tells this machine a resolver to ask".to_owned(),
+        primary: Anchor {
+            location: location(&first.address),
+            field: "networks.address".to_owned(),
+            note: format!(
+                "a fixed address on {:?}, its way out: nothing tells it a resolver",
+                first.name.value
+            ),
+        },
+        related: Vec::new(),
+        remedy: format!(
+            "a fixed address is told no resolver: write {RESILIENT} resolvers for it to ask in \
+             `dns.upstream` -- the router of the network's own, and one beyond it -- or let the \
+             project's machine that runs the network provide it, which tells its address"
+        ),
     }
     .at())
 }

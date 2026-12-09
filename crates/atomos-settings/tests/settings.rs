@@ -387,6 +387,7 @@ fn declared(name: &str, session: bool) -> Declared {
         vlan: Some(7),
         way_out: true,
         gateway: None,
+        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     }

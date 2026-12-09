@@ -65,6 +65,10 @@ pub struct Declared {
     /// The router it leaves through, beside a fixed address on a way out
     /// (Q-275).
     pub gateway: Option<String>,
+    /// The resolvers it is told to ask beside a fixed address, which no
+    /// DHCP server tells it: the provider's, where the project runs the
+    /// network, or the configuration's `dns.upstream` where nobody does.
+    pub resolvers: Vec<String>,
     /// The wireless network it is, when it is one.
     pub wlan: Option<Wlan>,
     /// The `WireGuard` tunnel beside it, when an access joins a network with
@@ -688,6 +692,9 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
             let _ = write!(contents, "method=manual\naddress1={address}\n");
             if let Some(gateway) = &network.gateway {
                 let _ = writeln!(contents, "gateway={gateway}");
+            }
+            if !network.resolvers.is_empty() {
+                let _ = writeln!(contents, "dns={};", network.resolvers.join(";"));
             }
         }
         Address::Dhcp | Address::Pppoe { .. } => contents.push_str("method=auto\n"),

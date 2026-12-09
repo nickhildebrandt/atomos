@@ -398,6 +398,7 @@ fn declared(config: &Config) -> Vec<Declared> {
                 .gateway
                 .as_ref()
                 .map(|gateway| gateway.value.clone()),
+            resolvers: told(config, network),
             wlan: network.wlan.as_ref().map(|wlan| Wlan {
                 ssid: wlan.ssid.value.clone(),
                 entry: wlan.passphrase.value.entry().to_owned(),
@@ -406,6 +407,31 @@ fn declared(config: &Config) -> Vec<Declared> {
         })
         .chain(config.links.iter().map(linked))
         .collect()
+}
+
+/// The resolvers a network tells this machine to ask beside a fixed address,
+/// which no DHCP server tells it: its provider's, where the project runs the
+/// network (the address its clients ask), or `dns.upstream` where nobody
+/// does -- a server behind somebody else's router. None on a network the
+/// machine runs, which asks its own resolver, nor where it is handed an
+/// address, which says them.
+fn told(config: &Config, network: &atomos_config::schema::Network) -> Vec<String> {
+    if network.role.value == Role::Provider
+        || matches!(network.address.value.as_str(), "dhcp" | "pppoe")
+        || tunnel_of(config, network).is_some()
+    {
+        return Vec::new();
+    }
+    match (&network.named_by, &config.dns) {
+        (Some(runs), _) => vec![runs.resolver.clone()],
+        (None, Some(dns)) => dns
+            .value
+            .upstream
+            .iter()
+            .map(|resolver| resolver.value.clone())
+            .collect(),
+        (None, None) => Vec::new(),
+    }
 }
 
 /// A link between sites, as the profiles need it (Q-274): a tunnel of its
@@ -431,6 +457,7 @@ fn linked(link: &atomos_config::project::LinkEnd) -> Declared {
         vlan: None,
         way_out: false,
         gateway: None,
+        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     }
@@ -981,5 +1008,36 @@ mod tests {
         )
         .expect("parses");
         assert!(super::declared(&behind)[0].way_out, "a way out");
+        assert_eq!(super::declared(&behind)[0].resolvers, Vec::<String>::new());
+        // A fixed address there is told no resolver: it asks its own.
+        let fixed = atomos_config::parse(
+            "desk.yaml",
+            "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: \
+             192.168.1.20/24\n    gateway: 192.168.1.1\n    internet: outbound\ndns:\n  \
+             upstream: [192.168.1.1, 9.9.9.9]\n",
+        )
+        .expect("parses");
+        assert_eq!(
+            super::declared(&fixed)[0].resolvers,
+            ["192.168.1.1", "9.9.9.9"]
+        );
+        // Where the project runs the network, its provider's address is the
+        // resolver, which knows the project's names, before its own.
+        let mut provided = fixed;
+        provided.networks[0].named_by = Some(atomos_config::project::NamedBy {
+            resolver: "192.168.1.1".to_owned(),
+            entered: atomos_config::error::Location { line: 1, column: 1 },
+            also: Vec::new(),
+            clock: None,
+        });
+        assert_eq!(super::declared(&provided)[0].resolvers, ["192.168.1.1"]);
+        // A fixed address with no way out and none written is told none.
+        let storage = atomos_config::parse(
+            "files.yaml",
+            "name: files\nnetworks:\n  - name: storage\n    role: consumer\n    address: \
+             10.0.0.2/24\n",
+        )
+        .expect("parses");
+        assert_eq!(super::declared(&storage)[0].resolvers, Vec::<String>::new());
     }
 }

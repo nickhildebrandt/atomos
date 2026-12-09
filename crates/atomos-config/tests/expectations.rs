@@ -1439,7 +1439,8 @@ fn a_fixed_address_s_way_out_is_through_the_router_it_names() {
     let Check::CommandOutputContains { needle, .. } = check_of(
         &derive(&config(
             "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: \
-             198.51.100.20/24\n    gateway: 198.51.100.1\n    internet: exposed\n",
+             198.51.100.20/24\n    gateway: 198.51.100.1\n    internet: exposed\ndns:\n  upstream: \
+             [9.9.9.9, 149.112.112.112]\n",
         )),
         "networks:way_out/wan",
     ) else {
@@ -3742,7 +3743,8 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
     assert!(mends.contains("nft -f"), "{mends}");
     // A fixed address says its subnet with its prefix length.
     let fixed = derive(&config(&source(
-        "    address: 192.168.1.20/24\n    internet: outbound\n    gateway: 192.168.1.1\n",
+        "    address: 192.168.1.20/24\n    internet: outbound\n    gateway: 192.168.1.1\ndns:\n  \
+         upstream: [192.168.1.1, 9.9.9.9]\n",
     )));
     let within = fixed
         .iter()

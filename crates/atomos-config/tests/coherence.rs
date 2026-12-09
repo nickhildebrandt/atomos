@@ -1899,11 +1899,35 @@ fn behind(network: &str) -> String {
 }
 
 #[test]
+fn a_fixed_address_on_a_way_out_nobody_tells_a_resolver_says_its_own() {
+    // Behind somebody else's router at a fixed address: no DHCP server and
+    // no provider of the project tells it a resolver, so it writes them.
+    let fixed = "name: files\nnetworks:\n  - name: home\n    role: consumer\n    address: \
+                 192.168.1.20/24\n    gateway: 192.168.1.1\n    internet: outbound\n";
+    let c = expect_contradiction(fixed);
+    assert_eq!(c.problem, "nothing tells this machine a resolver to ask");
+    assert_eq!(
+        (c.primary.field.as_str(), c.primary.location.line),
+        ("networks.address", 5)
+    );
+    assert!(c.remedy.contains("`dns.upstream`"), "{}", c.remedy);
+    accepts(&format!(
+        "{fixed}dns:\n  upstream: [192.168.1.1, 9.9.9.9]\n"
+    ));
+    // A fixed address with no way out asks nothing beyond its network.
+    accepts(
+        "name: files\nnetworks:\n  - name: storage\n    role: consumer\n    address: \
+         10.0.0.2/24\n",
+    );
+}
+
+#[test]
 fn ssh_behind_somebody_else_s_router_is_accepted_from_a_subnet_that_is_written() {
     // An inward network: SSH answers there, from the network's own subnet.
     for network in [
         "    address: dhcp\n    internet: outbound\n    range: 192.168.1.0/24\n",
-        "    address: 192.168.1.20/24\n    internet: outbound\n    gateway: 192.168.1.1\n",
+        "    address: 192.168.1.20/24\n    internet: outbound\n    gateway: 192.168.1.1\ndns:\n  \
+         upstream: [192.168.1.1, 9.9.9.9]\n",
         // Where the internet is not behind it, the interface is enough.
         "    address: dhcp\n",
     ] {

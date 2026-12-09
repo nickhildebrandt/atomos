@@ -1441,6 +1441,9 @@ pub fn assemble_every<'p>(
     network_plan::vlans_apart_on_each_site(project, project_path, &assembled)?;
     introduce::introduce(&mut assembled)?;
     links::linked(project, project_path, &mut assembled)?;
+    for (_, path, config) in &assembled {
+        crate::coherence::told_a_resolver(path, config)?;
+    }
     Ok(assembled)
 }
 

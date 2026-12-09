@@ -22,6 +22,7 @@ fn declared() -> Vec<Declared> {
             vlan: Some(10),
             way_out: false,
             gateway: None,
+            resolvers: Vec::new(),
             wlan: None,
             joined: None,
         },
@@ -31,6 +32,7 @@ fn declared() -> Vec<Declared> {
             vlan: Some(40),
             way_out: false,
             gateway: None,
+            resolvers: Vec::new(),
             wlan: None,
             joined: None,
         },
@@ -40,6 +42,7 @@ fn declared() -> Vec<Declared> {
             vlan: None,
             way_out: true,
             gateway: None,
+            resolvers: Vec::new(),
             wlan: Some(wlan("Office 5GHz")),
             joined: None,
         },
@@ -56,6 +59,7 @@ fn fixed() -> Vec<Declared> {
         vlan: None,
         way_out: true,
         gateway: Some("198.51.100.1".to_owned()),
+        resolvers: vec!["9.9.9.9".to_owned(), "149.112.112.112".to_owned()],
         wlan: None,
         joined: None,
     };
@@ -138,6 +142,7 @@ fn uplink(authentication: Option<Authentication>) -> Vec<Declared> {
         vlan: Some(7),
         way_out: true,
         gateway: None,
+        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     };
@@ -186,6 +191,7 @@ fn tunnelled() -> Vec<Declared> {
         vlan: None,
         way_out: false,
         gateway: None,
+        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     });
@@ -230,6 +236,7 @@ fn linked() -> Vec<Declared> {
         vlan: None,
         way_out: false,
         gateway: None,
+        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     });
@@ -371,6 +378,7 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
         vlan: None,
         way_out: false,
         gateway: None,
+        resolvers: Vec::new(),
         wlan: None,
         joined: None,
     });
@@ -861,13 +869,19 @@ fn a_fixed_address_on_the_way_out_leaves_through_the_router_beside_it() {
     let files = profiles(&fixed(), &settings("gw01")).expect("bound");
     let office = &file(&files, &format!("{KEYFILES}/office.nmconnection")).contents;
     assert!(
-        office.contains("[ipv4]\nmethod=manual\naddress1=198.51.100.20/24\ngateway=198.51.100.1\n"),
+        office.contains(
+            "[ipv4]\nmethod=manual\naddress1=198.51.100.20/24\ngateway=198.51.100.1\n\
+             dns=9.9.9.9;149.112.112.112;\n"
+        ),
         "{office}"
     );
     assert!(!office.contains("never-default"), "{office}");
     // And only there: a network this machine runs names none.
     let private = &file(&files, &format!("{KEYFILES}/private.nmconnection")).contents;
     assert!(!private.contains("gateway="), "{private}");
+    // Nor resolvers: it asks its own, and a network handed an address is
+    // told them.
+    assert!(!private.contains("dns="), "{private}");
 }
 
 #[test]

@@ -1483,11 +1483,14 @@ mod tests {
         let fixed = crate::parse(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
-             198.51.100.20/24\n    gateway: 198.51.100.1\n    internet: exposed\n",
+             198.51.100.20/24\n    gateway: 198.51.100.1\n    internet: exposed\ndns:\n  upstream: \
+             [9.9.9.9, 149.112.112.112]\n",
         )
         .expect("parses");
         assert!(
-            super::world(&fixed).starts_with("gateway\tuplink\t198.51.100.1\n"),
+            super::world(&fixed)
+                .lines()
+                .any(|line| line == "gateway\tuplink\t198.51.100.1"),
             "{}",
             super::world(&fixed)
         );
