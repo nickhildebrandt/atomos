@@ -17,6 +17,13 @@ written in parallel (Q-110) — [decision 0027](../decisions/0027-every-disk-fro
 and `atomos write-image` ([the CLI](../cli.md)). **Left:** `live_installer`,
 which waits for the installer and the live image.
 
+**Superseded in part (2026-12-09):** the live installer is the project's,
+made at any time and carrying every installable image of the project in its
+newest build, not a
+format in a machine's `output:` list (Q-324); `write-image` becomes the one
+command that writes a target, a live image or the live installer onto a
+medium, building first what is not built or has changed (Q-323, Q-324).
+
 **The formats:** `uki`, `qcow2`, `vmdk`, `vhd`, `live_installer`, `raw`. The
 system is built once and wrapped in every format the `output:` list names.
 
@@ -341,8 +348,13 @@ journal.
 directory, held to `sbverify` and to OVMF enforcing Secure Boot, which refuses
 the UKI with one byte of its root filesystem changed — and CONTRIBUTING's
 reason for no dm-verity ([the plan](secure-boot.md)). **Left:** making the keys
-(Q-163), systemd-boot with the updates, enrolling with the installer, and shim
-with a MOK.
+(Q-163), systemd-boot with the updates, and enrolling the operator's keys.
+
+**Partly superseded by Q-323 (2026-12-09): the operator's own keys alone.** No
+shim and no MOK on any machine or medium; the db certificate is on every
+medium's ESP for the firmware to enrol, and one command writes a target onto
+a medium ([QUESTIONS](../QUESTIONS.md), Q-323). The shim-and-MOK half below
+stands as it was decided then.
 
 **1c, 2a.**
 

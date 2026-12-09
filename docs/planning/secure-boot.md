@@ -1,9 +1,11 @@
 # Secure Boot — how it is built
 
-What the owner decided (Q-137): the operator's own keys where the firmware lets
-them in, with Microsoft's beside them so that option ROMs still load; Debian's
-shim and a machine owner key where it does not, the installer deciding per
-machine; and no dm-verity, since the signed UKI carries the root filesystem.
+What the owner decided (Q-137, Q-323): the operator's own keys alone, on every
+machine and every medium, with Microsoft's beside them so that Windows and
+option ROMs still start -- no shim and no machine owner key (Q-323 supersedes
+Q-137's shim and MOK); and no dm-verity, since the signed UKI carries the root
+filesystem. A machine whose firmware takes no key from a file starts atomos
+only with Secure Boot off.
 Asked and not yet answered: how the keys are made (Q-163), and what a build
 without them does (Q-164, built as its a).
 
@@ -25,8 +27,14 @@ without them does (Q-164, built as its a).
 3. **systemd-boot**, signed with the UKIs, when the ESP holds more than one
    version (Q-138) and boot counting picks between them.
 4. **Enrolment**, by the installer on a machine in setup mode: PK, KEK and db,
-   with Microsoft's KEK and db beside them by default — and, where the
-   firmware does not let the operator's keys in, Debian's shim and a MOK.
+   with Microsoft's KEK and db beside them by default.
+5. **The certificate on every medium** (Q-323): the db certificate on each
+   ESP atomos writes, beside the UKI -- `.cer` (DER) and `.crt` (PEM) and a
+   short text on enrolling it -- so that a machine not in setup mode, a live
+   or installer stick or a network boot among them, is given our key through
+   its firmware's own key management before its first start, and Secure Boot
+   is never switched off. On Windows with BitLocker a changed db asks once
+   for the recovery key, which the text says.
 
 ## What a signed machine changes
 

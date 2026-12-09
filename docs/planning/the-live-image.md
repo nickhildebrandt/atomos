@@ -2,6 +2,16 @@
 
 26 September 2026 · decomposition, not a decision
 
+> **Since decided:** the payload is on a partition beside the live system's
+> ESP (Q-292 a); the live installer is the project's, made at any time and
+> carrying every installable image of the project in its newest build -- an
+> image has no releases, every build is its next version, and several
+> versions are kept only on an installed machine as the update's fallback
+> (Q-324); one command writes it, a live image or a target onto
+> a medium, building first what is missing or changed, with a TUI where
+> nothing is given and none where everything is (Q-323); and every medium
+> carries the Secure Boot certificate on its ESP (Q-323).
+
 Three things were asked for together, and they are one feature with three faces:
 
 - **A live image that carries finished images.** `atomos` builds one, and any

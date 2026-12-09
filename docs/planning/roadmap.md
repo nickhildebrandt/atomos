@@ -179,19 +179,21 @@ Blocked items are interleaved while a block waits.
 | --- | --- | --- | --- | --- |
 | M8.1 | btrfs writer of several disks: raid1 at install | 3 | 0 | Q-290 |
 | M8.2 | The binding on the ESP | 1.5 | 0 | Q-291 |
-| M8.3 | The live medium carrying images and artifacts | 3 | 0 | Q-292 |
+| M8.3 | The live installer, the project's: every installable image of the project in its newest build, and their large artifacts, on a partition beside the live system's ESP; made at any time | 3 | 0 | Q-292, Q-324 |
 | M8.4 | TPM vault at install; encryption of pools | 3 | 0 | V4, Q-131 |
-| M8.5 | Secure Boot keys, systemd-boot, enrolment, shim with MOK | 4 | 20 | V4, Q-163, R14 |
+| M8.5 | Secure Boot keys (`atomos keys secure-boot`), systemd-boot, enrolment of the operator's own keys; no shim and no MOK (Q-323) | 3.5 | 20 | V4, Q-163, Q-323 |
 | M8.6 | The interactive installer (screens), its steps 6 and 7 | 5 | 30 | V4 |
 | M8.7 | Pools for large artifacts (VM and container images) | 1.5 | 0 | round 16 |
 | M8.8 | Installer refuses below the boot memory | 0.5 | 0 | Q-289 |
 | M8.9 | The installer's tests, its check of the image's hardware requirements before it installs included (Q-318) | 1.5 | 0 | Q-318 |
+| M8.10 | Every medium carries the db certificate on its ESP beside the UKI -- `.cer`, `.crt` and how to enrol it in the firmware, BitLocker's recovery key named -- boot disks, live and installer sticks, installed machines | 0.5 | 0 | Q-323 |
+| M8.11 | One command writes a target of the project onto a medium: partitions, the ESP with the UKI and the certificate, the file systems the configuration mounts; a TUI choosing machine and device where none is given, `--yes` and every argument for no interaction; in Rust with no host tool; `write-image` and `atomos install` become this one way; it writes a target's boot disk, a live image or the live installer, and builds first what is not built or has changed since | 3 | 0 | Q-323, Q-324 |
 
 ## M9 -- The management service: building, publishing, updates (Q-319)
 
 | ID | Item | Days | Done | Source |
 | --- | --- | --- | --- | --- |
-| M9.1 | Slots, several versions on disk, automatic rollback (systemd-boot's boot counting), the version command | 4 | 0 | V7, master prompt 19 |
+| M9.1 | Slots, several versions on disk, automatic rollback (systemd-boot's boot counting), the version command; a version is its build's moment, UTC to the minute, never a number and never in the image's bytes (Q-325) | 4 | 0 | V7, master prompt 19 |
 | M9.2 | The management service's role (it replaces the build service, Q-319), set up at install (project, TPM vault and key); updates work without it, straight from the signed images | 3 | 0 | V11, round 16 |
 | M9.3 | `atomos publish`: Kanidm login, plan, confirm | 3 | 0 | round 16 |
 | M9.4 | The chain: trigger, build, test, scan, sign, publish; daily rescans | 3 | 0 | round 16 |
@@ -318,6 +320,7 @@ state held to the actual one, documentation -- shown plainly.
 | Q-276 `atomos-journal` for Caddy | dropped | Caddy is removed (0047) |
 | Podman, dnsmasq, Caddy modules | replaced (M5) | One tool per job in a cluster (0047) |
 | SPDX SBOM | replaced (M2.6) | CycloneDX only (0046) |
+| Debian's shim with a MOK where the firmware takes no key (Q-137) | dropped | The operator's own keys alone; the certificate on every medium for the firmware to enrol (Q-323) |
 | Container images baked into the image | changed (M8.7) | Large data lives on a pool, never in the UKI |
 | Wake-on-LAN | not taken | Unreliable (analysis point 10) |
 | Remote multi-project building | not taken | The owner's call (2026-12-05) |
