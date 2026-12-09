@@ -124,7 +124,7 @@ On the project:
 | `name` | The network's |
 | `range` | Its addresses, `192.168.10.0/24`; absent for a network somebody else runs and hands an address on |
 | `internet` | What the internet is to the network (Q-330): `none`, the default; `outbound`, behind it without reaching in -- a router of somebody else's translates the addresses, and an inward service is accepted from the network's `range` alone; `exposed`, reaching in -- PPPoE, a public address. `public: true` is its old spelling of `exposed` |
-| `vlan` | Its id, which every machine on it and the switch agree on; required on a network a machine of the project provides with a wire |
+| `vlan` | Its id, which every machine on it and the switch agree on; required on a network a machine of the project provides with a wire. Unique among the networks the machines of one site are on: two sites' wires are apart, and each may use an id the other does (VLAN 7 of two lines of one provider) |
 | `subdomain` | Its names below the domain |
 | `clients` | `together` or `isolated` |
 | `dhcp` | The run of addresses its provider hands out |
@@ -183,6 +183,13 @@ built. A class never provides.
 - **A class gets its address by DHCP** and never a fixed one.
 - **On a network nobody in the project provides** the address is written:
   `dhcp`, `pppoe` or an address.
+- **An address is one host's** on its network, across the project: two
+  machines at one fixed address, a machine at its provider's -- the range's
+  first host unless written -- or at a WireGuard peer's, and a fixed address
+  in the `dhcp` run are refused, naming both lines, each in its file. Two of
+  the project's networks whose ranges share an address, and one subdomain on
+  two networks, are refused in the project file
+  (`crates/atomos-config/src/project/network_plan.rs`, Q-331).
 
 Every derived address is printed.
 
@@ -494,7 +501,9 @@ written on such a network is the address alone, the prefix length being the
 range's. What only the network's provider does on it -- its subdomain, its
 addresses handed out, its clients kept apart -- reaches the provider's
 assembled configuration and no other machine's. Built: reading, assembling
-and the one provider of each network (`crates/atomos-config/src/project.rs`).
+and the one provider of each network (`crates/atomos-config/src/project.rs`),
+and the network plan checked across every machine
+(`crates/atomos-config/src/project/network_plan.rs`).
 
 ### Every machine at once, and what each is told
 

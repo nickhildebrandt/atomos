@@ -876,9 +876,9 @@ fn every_machine_of_a_project_trusts_its_root_where_a_clock_is_of_the_internal_c
     );
 }
 
-#[test]
-fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
-    let source = "\
+/// A project whose `vpn` devices reach through a tunnel to `gw`, a router
+/// that provides it, with `files` a machine on it.
+const TUNNELLED: &str = "\
 name: office
 domain: office.example.com
 sites:
@@ -901,7 +901,9 @@ machines:
   - name: files
     instances: one
 ";
-    let gw = "\
+
+/// The router of [`TUNNELLED`], the tunnel's end.
+const TUNNEL_END: &str = "\
 networks:
   - name: vpn
     role: provider
@@ -913,25 +915,34 @@ dns:
 vault:
   unlock: passphrase
 ";
-    let files = "networks:\n  - name: vpn\n    role: consumer\n    address: 10.99.0.5\n";
-    let assembled = |source: &str| {
-        let office = project::read("atomos.project.yaml", source).expect("the project");
-        let read = office
-            .machines
-            .iter()
-            .zip([gw, files])
-            .map(|(entry, text)| {
-                let machine = project::machine(&entry.file(), text, entry).expect("read");
-                (entry, entry.file(), machine)
-            })
-            .collect();
-        project::assemble_every(&office, "atomos.project.yaml", read).map(|machines| {
-            machines
-                .into_iter()
-                .map(|(_, _, config)| config)
-                .collect::<Vec<_>>()
+
+/// Every machine of the project `source`, each read from its text in
+/// `files` in the order the project lists them, and assembled together as
+/// `atomos validate` assembles them.
+fn assembled(source: &str, files: &[&str]) -> Result<Vec<atomos_config::Config>, ConfigError> {
+    let project = project::read("atomos.project.yaml", source)?;
+    let read = project
+        .machines
+        .iter()
+        .zip(files)
+        .map(|(entry, text)| {
+            let machine = project::machine(&entry.file(), text, entry)?;
+            Ok((entry, entry.file(), machine))
         })
-    };
+        .collect::<Result<Vec<_>, ConfigError>>()?;
+    Ok(
+        project::assemble_every(&project, "atomos.project.yaml", read)?
+            .into_iter()
+            .map(|(_, _, config)| config)
+            .collect(),
+    )
+}
+
+#[test]
+fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
+    let source = TUNNELLED;
+    let files = "networks:\n  - name: vpn\n    role: consumer\n    address: 10.99.0.5\n";
+    let assembled = |source: &str| assembled(source, &[TUNNEL_END, files]);
     let machines = assembled(source).expect("the office assembles");
     // Its end is the network's provider, and nobody else's.
     let tunnel = &machines[0].wireguard;
@@ -2060,4 +2071,404 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
             .is_some_and(|asked| asked.contains("ahostsv4 \"$(hostname)\" |")),
         "{argv:?}"
     );
+}
+
+/// What a project was refused for, where it was a contradiction.
+fn contradicted<T: std::fmt::Debug>(
+    result: Result<T, ConfigError>,
+) -> atomos_config::error::Contradiction {
+    match result {
+        Err(ConfigError::Contradiction(contradiction)) => *contradiction,
+        other => panic!("expected a contradiction, got {other:?}"),
+    }
+}
+
+/// [`PROJECT`] with `network` declared after its others.
+fn with_a_network(network: &str) -> Result<project::Project, ConfigError> {
+    project::read(
+        "atomos.project.yaml",
+        &PROJECT.replacen("machines:\n", &format!("{network}machines:\n"), 1),
+    )
+}
+
+/// A machine's file that puts it on `lan` at `address`.
+fn on_lan(address: &str) -> String {
+    format!("networks:\n  - name: lan\n    role: consumer\n    address: {address}\n")
+}
+
+#[test]
+fn two_networks_whose_ranges_overlap_are_refused_across_the_project() {
+    let refused = contradicted(with_a_network(
+        "  - name: guests\n    range: 192.168.10.128/25\n    vlan: 20\n",
+    ));
+    assert_eq!(refused.path, "atomos.project.yaml");
+    assert_eq!(
+        refused.problem,
+        "the networks \"lan\" and \"guests\" cover the same addresses"
+    );
+    assert_eq!(
+        (
+            refused.primary.field.as_str(),
+            refused.primary.location.line
+        ),
+        ("networks.range", 15)
+    );
+    assert_eq!(
+        (
+            refused.related[0].field.as_str(),
+            refused.related[0].location.line
+        ),
+        ("networks.range", 10)
+    );
+    assert!(refused.remedy.contains("a range of its own"), "{refused}");
+    // The wider range written second holds the first as well.
+    let wider = contradicted(with_a_network(
+        "  - name: guests\n    range: 192.168.0.0/16\n    vlan: 20\n",
+    ));
+    assert_eq!(wider.primary.location.line, 15, "{wider}");
+    // Two sites' networks, linked: the tunnel between them routes by address.
+    let linked = contradicted(two_sites_and(
+        "  - name: lab-ham\n    range: 192.168.10.0/24\n    vlan: 30\n",
+        LINKED,
+        &router("lan-ber", "uplink-ber", "dhcp"),
+        &router("lan-ham", "uplink-ham", "dhcp"),
+    ));
+    assert_eq!(
+        linked.problem,
+        "the networks \"lan-ber\" and \"lab-ham\" cover the same addresses"
+    );
+    // Next to it, a range apart.
+    with_a_network("  - name: guests\n    range: 192.168.11.0/24\n    vlan: 20\n")
+        .expect("a range apart");
+}
+
+#[test]
+fn one_subdomain_on_two_networks_is_refused_across_the_project() {
+    let refused = contradicted(with_a_network(
+        "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n    subdomain: lan\n",
+    ));
+    assert_eq!(refused.path, "atomos.project.yaml");
+    assert_eq!(
+        refused.problem,
+        "two networks answer under \"lan\": \"lan\" and \"guests\""
+    );
+    assert_eq!(
+        (
+            refused.primary.field.as_str(),
+            refused.primary.location.line
+        ),
+        ("networks.subdomain", 17)
+    );
+    assert_eq!(
+        (
+            refused.related[0].field.as_str(),
+            refused.related[0].location.line
+        ),
+        ("networks.subdomain", 12)
+    );
+    assert!(
+        refused.remedy.contains("a subdomain of its own"),
+        "{refused}"
+    );
+    // Next to it, a subdomain of its own.
+    with_a_network(
+        "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n    subdomain: guests\n",
+    )
+    .expect("a subdomain apart");
+}
+
+#[test]
+fn two_machines_at_one_fixed_address_are_refused_naming_both_files() {
+    let desk_at = |address: &str| {
+        office(&[
+            ("gw", ROUTER),
+            ("files", SERVER),
+            ("desk", &on_lan(address)),
+            ("kiosk", KIOSK),
+        ])
+    };
+    let refused = contradicted(desk_at("192.168.10.5"));
+    assert_eq!(refused.path, "desk.atomos.yaml");
+    assert_eq!(
+        refused.problem,
+        "192.168.10.5 is the address of two hosts on \"lan\": the machine files and the \
+         machine desk"
+    );
+    assert_eq!(
+        (
+            refused.primary.field.as_str(),
+            refused.primary.location.line
+        ),
+        ("networks.address", 4)
+    );
+    assert_eq!(
+        (
+            refused.related[0].field.as_str(),
+            refused.related[0].location.line
+        ),
+        ("files.atomos.yaml: networks.address", 4)
+    );
+    assert!(
+        refused.remedy.contains("an address of its own"),
+        "{refused}"
+    );
+    // Next to it, the next host.
+    desk_at("192.168.10.6").expect("an address of its own");
+}
+
+#[test]
+fn a_machine_at_its_provider_s_address_is_refused_naming_both() {
+    let files_at = |router: &str, address: &str| {
+        office(&[
+            ("gw", router),
+            ("files", &on_lan(address)),
+            ("desk", DESK),
+            ("kiosk", KIOSK),
+        ])
+    };
+    // The provider's address derived, the range's first host: said of the
+    // project's line it is derived from.
+    let refused = contradicted(files_at(ROUTER, "192.168.10.1"));
+    assert_eq!(refused.path, "files.atomos.yaml");
+    assert_eq!(
+        refused.problem,
+        "192.168.10.1 is the address of two hosts on \"lan\": the provider gw and the machine \
+         files"
+    );
+    assert_eq!(
+        (
+            refused.primary.field.as_str(),
+            refused.primary.location.line
+        ),
+        ("networks.address", 4)
+    );
+    assert_eq!(
+        (
+            refused.related[0].field.as_str(),
+            refused.related[0].location.line
+        ),
+        ("atomos.project.yaml: networks.range", 10)
+    );
+    assert!(
+        refused.related[0].note.contains("gw provides \"lan\""),
+        "{refused}"
+    );
+    assert!(
+        refused.remedy.contains("the gateway, resolver and clock"),
+        "{refused}"
+    );
+    // The provider's address written in its own file.
+    let written = ROUTER.replacen(
+        "    role: provider\n",
+        "    role: provider\n    address: 192.168.10.254\n",
+        1,
+    );
+    let refused = contradicted(files_at(&written, "192.168.10.254"));
+    assert_eq!(
+        (
+            refused.related[0].field.as_str(),
+            refused.related[0].location.line
+        ),
+        ("gw.atomos.yaml: networks.address", 4)
+    );
+    assert!(
+        refused.related[0]
+            .note
+            .contains("gw provides \"lan\" at it"),
+        "{refused}"
+    );
+    // Next to it: the first host is free where the provider writes another.
+    files_at(&written, "192.168.10.1").expect("the first host is nobody's");
+}
+
+#[test]
+fn a_fixed_address_in_the_run_its_provider_hands_out_is_refused() {
+    let desk_at = |address: &str| {
+        office(&[
+            ("gw", ROUTER),
+            ("files", SERVER),
+            ("desk", &on_lan(address)),
+            ("kiosk", KIOSK),
+        ])
+    };
+    for address in ["192.168.10.100", "192.168.10.150", "192.168.10.200"] {
+        let refused = contradicted(desk_at(address));
+        assert_eq!(refused.path, "desk.atomos.yaml");
+        assert_eq!(
+            refused.problem,
+            format!(
+                "the machine desk holds {address} on \"lan\", in the run of addresses its \
+                 provider hands out"
+            )
+        );
+        assert_eq!(
+            (
+                refused.primary.field.as_str(),
+                refused.primary.location.line
+            ),
+            ("networks.address", 4)
+        );
+        assert_eq!(
+            (
+                refused.related[0].field.as_str(),
+                refused.related[0].location.line
+            ),
+            ("atomos.project.yaml: networks.dhcp", 13)
+        );
+        assert!(
+            refused
+                .remedy
+                .contains("write an address outside 192.168.10.100-192.168.10.200"),
+            "{refused}"
+        );
+    }
+    // Next to it, either side of the run.
+    for address in ["192.168.10.99", "192.168.10.201"] {
+        desk_at(address).expect("outside the run");
+    }
+}
+
+#[test]
+fn a_machine_at_a_tunnel_s_peer_s_address_is_refused_naming_both() {
+    let files_at = |address: &str| {
+        assembled(
+            TUNNELLED,
+            &[
+                TUNNEL_END,
+                &format!("networks:\n  - name: vpn\n    role: consumer\n    address: {address}\n"),
+            ],
+        )
+    };
+    let refused = contradicted(files_at("10.99.0.2"));
+    assert_eq!(refused.path, "files.atomos.yaml");
+    assert_eq!(
+        refused.problem,
+        "10.99.0.2 is the address of two hosts on \"vpn\": the WireGuard peer sensor-hall and \
+         the machine files"
+    );
+    assert_eq!(
+        (
+            refused.primary.field.as_str(),
+            refused.primary.location.line
+        ),
+        ("networks.address", 4)
+    );
+    assert_eq!(
+        (
+            refused.related[0].field.as_str(),
+            refused.related[0].location.line
+        ),
+        ("atomos.project.yaml: networks.wireguard.peers.address", 15)
+    );
+    assert!(
+        refused.remedy.contains("a peer sends from its address"),
+        "{refused}"
+    );
+    // Next to it, the next host.
+    files_at("10.99.0.3").expect("an address of its own");
+}
+
+/// Two sites, each on a line of a provider that asks for VLAN 7 and with a
+/// network on VLAN 10 that its router runs; and `lab`, a machine at Berlin
+/// that runs `lab-ber` on `lab_vlan`.
+fn two_sites_on_vlans(lab_vlan: u16) -> Result<Vec<atomos_config::Config>, ConfigError> {
+    let source = format!(
+        "\
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+  - name: hamburg
+    timezone: Europe/Berlin
+networks:
+  - name: uplink-ber
+    internet: exposed
+    vlan: 7
+  - name: uplink-ham
+    internet: exposed
+    vlan: 7
+  - name: lan-ber
+    range: 192.168.10.0/24
+    vlan: 10
+  - name: lan-ham
+    range: 192.168.20.0/24
+    vlan: 10
+  - name: lab-ber
+    range: 192.168.30.0/24
+    vlan: {lab_vlan}
+machines:
+  - name: gw-berlin
+    site: berlin
+    instances: one
+  - name: gw-hamburg
+    site: hamburg
+    instances: one
+  - name: lab
+    site: berlin
+    instances: one
+"
+    );
+    assembled(
+        &source,
+        &[
+            &router("lan-ber", "uplink-ber", "dhcp"),
+            &router("lan-ham", "uplink-ham", "dhcp"),
+            &router("lab-ber", "uplink-ber", "dhcp"),
+        ],
+    )
+}
+
+#[test]
+fn a_vlan_id_is_one_network_s_among_a_site_s_and_two_sites_may_share_one() {
+    // Two sites, each on its own provider's VLAN 7 and with its own VLAN 10:
+    // their wires are apart.
+    two_sites_on_vlans(30).expect("two sites, each with the same ids");
+    // Two networks on one id at one site, run by two of its machines.
+    let refused = contradicted(two_sites_on_vlans(10));
+    assert_eq!(refused.path, "atomos.project.yaml");
+    assert_eq!(
+        refused.problem,
+        "VLAN 10 is two networks' at the site berlin: \"lan-ber\" and \"lab-ber\""
+    );
+    assert_eq!(
+        (
+            refused.primary.field.as_str(),
+            refused.primary.location.line
+        ),
+        ("networks.vlan", 23)
+    );
+    assert_eq!(
+        (
+            refused.related[0].field.as_str(),
+            refused.related[0].location.line
+        ),
+        ("networks.vlan", 17)
+    );
+    assert!(
+        refused.primary.note.contains("which lab is on")
+            && refused.related[0].note.contains("which gw-berlin is on"),
+        "{refused}"
+    );
+    assert!(refused.remedy.contains("another id"), "{refused}");
+    // A machine whose entry names no site is at the project's one.
+    let lab = ROUTER.replacen("  - name: lan\n", "  - name: lab\n", 1);
+    let one_site = |vlan: u16| {
+        assembled(
+            &PROJECT.replacen(
+                "machines:\n",
+                &format!(
+                    "  - name: lab\n    range: 192.168.30.0/24\n    vlan: {vlan}\nmachines:\n"
+                ),
+                1,
+            ),
+            &[ROUTER, &lab, DESK],
+        )
+    };
+    let refused = contradicted(one_site(10));
+    assert_eq!(
+        refused.problem,
+        "VLAN 10 is two networks' at the site berlin: \"lan\" and \"lab\""
+    );
+    one_site(30).expect("an id of its own");
 }

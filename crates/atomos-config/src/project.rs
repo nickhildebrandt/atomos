@@ -24,6 +24,7 @@ use crate::schema::{
 
 mod introduce;
 mod links;
+mod network_plan;
 
 pub use introduce::{NamedBy, Neighbour, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};
@@ -419,6 +420,10 @@ impl Project {
         ))
     }
 
+    /// Its networks, each on its own terms and against each other: names,
+    /// ranges and subdomains each one network's. A VLAN id is one network's
+    /// among those a site's machines are on, which their files say: checked
+    /// once they are read ([`assemble_every`]).
     fn check_networks(&self, path: &str) -> Result<(), ConfigError> {
         let names: Vec<Spanned<String>> = self
             .networks
@@ -426,12 +431,6 @@ impl Project {
             .map(|network| network.name.clone())
             .collect();
         crate::schema::once(path, &names, "networks.name", "network")?;
-        let vlans: Vec<Spanned<u16>> = self
-            .networks
-            .iter()
-            .filter_map(|network| network.vlan.clone())
-            .collect();
-        crate::schema::once(path, &vlans, "networks.vlan", "VLAN id")?;
         for network in &self.networks {
             units::named(
                 path,
@@ -507,7 +506,8 @@ impl Project {
                 ));
             }
         }
-        Ok(())
+        network_plan::ranges_apart(self, path)?;
+        network_plan::subdomains_apart(self, path)
     }
 
     fn check_machines(&self, path: &str) -> Result<(), ConfigError> {
@@ -1417,7 +1417,9 @@ fn address(
 /// # Errors
 ///
 /// Two machines that provide one network, a machine that does not assemble,
-/// or a name a network would answer for two things.
+/// a fixed address two hosts hold or one in the run its provider hands out,
+/// one VLAN id on two networks of one site, or a name a network would answer
+/// for two things.
 pub fn assemble_every<'p>(
     project: &'p Project,
     project_path: &str,
@@ -1435,6 +1437,8 @@ pub fn assemble_every<'p>(
                 .map(|config| (entry, path, config))
         })
         .collect::<Result<Vec<_>, _>>()?;
+    network_plan::addresses_held_once(project, project_path, &assembled)?;
+    network_plan::vlans_apart_on_each_site(project, project_path, &assembled)?;
     introduce::introduce(&mut assembled)?;
     links::linked(project, project_path, &mut assembled)?;
     Ok(assembled)

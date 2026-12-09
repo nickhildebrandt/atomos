@@ -1018,8 +1018,13 @@ networks:
     clients: isolated          # nothing passes this machine from one guest to another
 ```
 
-Two networks on one VLAN id are refused: one id is one broadcast domain, and
-two names for it would mean a firewall between them that does not exist.
+Two networks on one VLAN id at one site are refused: one id is one broadcast
+domain on the site's switches, and two names for it would mean a firewall
+between them that does not exist. Two sites' wires are apart, and each may use
+an id the other does -- two sites each on a line of a provider that asks for
+VLAN 7, or whose switches both carry their LAN on VLAN 10. In a project the
+check is over the networks the machines of each site are on; a machine whose
+entry names no site is at the project's one.
 
 **A fixed address is one a host can hold**, whatever the role: not the
 network's own address or its broadcast address, not a loopback, multicast or
