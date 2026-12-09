@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos build --from-record`, through the binary: a build from an earlier
+//! build's record (Q-328) is refused before anything is fetched where the
+//! record is none, another atomos built it, or the configuration is not the
+//! one it is of. What it takes of the archive is the engine's, tested there
+//! against snapshot.debian.org's fixtures.
+
+mod common;
+
+use common::Workspace;
+use std::path::Path;
+use std::process::Command;
+
+/// A project of `machines`, each a machine file with one account.
+fn workspace(name: &str, machines: &[&str]) -> Workspace {
+    let at = Workspace::new(&format!("recorded-{name}"));
+    let listed = machines
+        .iter()
+        .map(|machine| format!("  - name: {machine}\n    instances: one\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        format!(
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n\
+             {listed}"
+        ),
+    )
+    .expect("a project");
+    for machine in machines {
+        std::fs::write(
+            at.join(format!("{machine}.atomos.yaml")),
+            "users:\n  - name: nick\n",
+        )
+        .expect("a machine");
+    }
+    // What passes for the init: an x86-64 executable's header, which is as
+    // far as a build that is refused before it fetches anything reads it.
+    let mut program = vec![0u8; 64];
+    program[..8].copy_from_slice(b"\x7fELF\x02\x01\x01\x00");
+    program[0x10] = 2;
+    program[0x12] = 62;
+    program[0x36] = 56;
+    std::fs::write(at.join("program"), program).expect("a program");
+    at
+}
+
+/// The record of a build of `gw` by `atomos`, which installed nothing and
+/// had no step.
+fn record(at: &Path, atomos: &str) {
+    std::fs::write(
+        at.join("gw.manifest.json"),
+        format!(
+            "{{\"atomos\": \"{atomos}\", \"configuration\": \"gw\", \"base\": {{\"reference\": \
+             \"debian:trixie-slim\", \"digest\": \"sha256:{}\"}}, \"archive\": null, \
+             \"variables\": [], \"steps\": [], \"packages\": [], \"initramfs\": []}}",
+            "c".repeat(64)
+        ),
+    )
+    .expect("a record");
+}
+
+fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
+    let produced = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .args(["--yes", "build"])
+        .args(arguments)
+        .args(["--init", "program", "--cache", "cache"])
+        .current_dir(at)
+        .output()
+        .expect("the binary this test was built beside");
+    let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
+    said.push_str(&String::from_utf8_lossy(&produced.stderr));
+    (produced.status.success(), said)
+}
+
+#[test]
+fn a_record_that_is_not_there_or_not_one_is_said_before_anything_is_read() {
+    let at = workspace("none", &["gw"]);
+    let (ok, said) = build(
+        &at,
+        &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("reading the record gw.manifest.json"),
+        "{said}"
+    );
+    assert!(!said.contains("Read configuration"), "{said}");
+    std::fs::write(at.join("gw.manifest.json"), "<html>").expect("written");
+    let (ok, said) = build(
+        &at,
+        &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("building from the record gw.manifest.json: not as recorded: it is not the record of a build"),
+        "{said}"
+    );
+    assert!(!at.join("cache").exists(), "nothing was opened: {said}");
+}
+
+#[test]
+fn a_record_of_another_atomos_is_refused_naming_both() {
+    let at = workspace("atomos", &["gw"]);
+    record(&at, "0.0.1");
+    let (ok, said) = build(
+        &at,
+        &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains(&format!(
+            "not as recorded: the record was built by atomos 0.0.1, and this is atomos {}",
+            env!("CARGO_PKG_VERSION")
+        )),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_configuration_whose_plan_is_not_the_record_s_is_refused_before_anything_is_fetched() {
+    let at = workspace("plan", &["gw"]);
+    record(&at, env!("CARGO_PKG_VERSION"));
+    let (ok, said) = build(
+        &at,
+        &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("Hold the plan to the record gw.manifest.json"),
+        "{said}"
+    );
+    assert!(
+        said.contains(
+            "building from gw.manifest.json: not as recorded: the plan has 16 steps, and the \
+             record's 0"
+        ),
+        "{said}"
+    );
+    assert!(!said.contains("Fetch base image"), "{said}");
+}
+
+#[test]
+fn a_record_is_of_one_machine_and_a_build_of_several_is_refused() {
+    let at = workspace("several", &["gw", "desk"]);
+    record(&at, env!("CARGO_PKG_VERSION"));
+    let (ok, said) = build(&at, &["--from-record", "gw.manifest.json"]);
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("--from-record names one machine's record, and this builds 2 of them"),
+        "{said}"
+    );
+}

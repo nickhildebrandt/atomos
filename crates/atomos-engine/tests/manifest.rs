@@ -11,7 +11,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use atomos_engine::index::Catalogue;
 use atomos_engine::manifest::{self, Archive, Package};
-use atomos_engine::upstream::Asked;
+use atomos_engine::upstream::{Asked, Named, ReleaseFile};
 use atomos_modulekit::Rootfs;
 
 /// A `dpkg` database the way dpkg writes one: one paragraph per package,
@@ -97,19 +97,48 @@ fn the_archive_is_recorded_as_the_build_knew_it() {
     let answered = Archive::of(&Asked::Answered {
         source: "the archive".to_owned(),
         state: [0xab; 32],
-        epoch: Some(1_791_360_562),
+        releases: releases(None),
     })
     .expect("recorded");
     assert!(answered.answered);
-    // The moment the build stamped (Q-277), as the archive's answer said it.
+    // The moment the build stamped (Q-277), as the archive's answer said it:
+    // trixie's own, not the security suite's later one.
     assert_eq!(answered.epoch, Some(1_791_360_562));
     assert_eq!(answered.state.as_deref(), Some("ab".repeat(32).as_str()));
     assert_eq!(answered.as_of, None);
+    assert_eq!(
+        answered.releases,
+        releases(None),
+        "every input of the state"
+    );
+
+    // A build from a record: an answer, from where it was taken.
+    let taken = Some("https://snapshot.debian.org/archive/debian/20261007T090000Z".to_owned());
+    let recorded = Archive::of(&Asked::Recorded {
+        source: "the archive".to_owned(),
+        state: [0xab; 32],
+        releases: releases(taken.as_deref()),
+    })
+    .expect("recorded");
+    assert!(recorded.answered);
+    assert_eq!(recorded.epoch, Some(1_791_360_562));
+    assert_eq!(recorded.releases[0].snapshot, taken);
+    let written = serde_json::to_string(&recorded).expect("JSON");
+    assert!(
+        written.contains("\"snapshot\":\"https://snapshot.debian.org/"),
+        "{written}"
+    );
+    assert!(
+        !serde_json::to_string(&answered)
+            .expect("JSON")
+            .contains("snapshot"),
+        "said only where there is one"
+    );
 
     let remembered = Archive::of(&Asked::Remembered {
         source: "the archive".to_owned(),
         state: [0xab; 32],
-        epoch: None,
+        releases: Vec::new(),
         // 2024-02-29 12:00 UTC.
         since: UNIX_EPOCH + Duration::from_hours(474_780),
         why: "offline".to_owned(),
@@ -128,4 +157,29 @@ fn the_archive_is_recorded_as_the_build_knew_it() {
     .expect("recorded");
     assert!(!unknown.answered);
     assert_eq!(unknown.state, None);
+    assert_eq!(unknown.releases, Vec::new());
+}
+
+/// trixie's release file and trixie-security's, as a build verified them.
+fn releases(snapshot: Option<&str>) -> Vec<ReleaseFile> {
+    let release = |url: &str, date| ReleaseFile {
+        url: url.to_owned(),
+        date,
+        indexes: vec![Named {
+            path: "main/binary-amd64/Packages".to_owned(),
+            sha256: None,
+            size: None,
+        }],
+        snapshot: snapshot.map(str::to_owned),
+    };
+    vec![
+        release(
+            "http://deb.debian.org/debian/dists/trixie/InRelease",
+            1_791_360_562,
+        ),
+        release(
+            "http://deb.debian.org/debian-security/dists/trixie-security/InRelease",
+            1_791_400_000,
+        ),
+    ]
 }

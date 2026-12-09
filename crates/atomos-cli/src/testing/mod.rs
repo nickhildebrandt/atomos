@@ -374,7 +374,7 @@ fn built_for_a_test(
             keys: Some(&keys),
             ..asked.building
         },
-        false,
+        crate::Inputs::NOW,
         Wanted::ATest(asked.testd),
         (output, asked.asking),
         Afterwards::Told,
@@ -2904,7 +2904,7 @@ fn prober(
             keys: None,
             settings: None,
         },
-        false,
+        crate::Inputs::NOW,
         Wanted::WhatShips,
         (output, asked.asking),
         Afterwards::Untold,

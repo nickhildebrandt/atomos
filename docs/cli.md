@@ -519,10 +519,12 @@ machine's runtime vault opens by a key derived from it
 passphrase_<machine> --reveal` is what to type at a machine that asks for it.
 
 Beside the files, named like them, is **the record of the build**: which base
-image and which release, the state of the archive, every step with its key and
-whether it ran, and every package installed with the checksum of its `.deb` —
-what makes an image that cannot be rebuilt bit for bit explainable afterwards
-([the manifest](build/manifest.md), §13). Beside it is the **bill of
+image and which release, the state of the archive with every release file and
+index it is made of, every step with its key and whether it ran, and every
+package installed with the checksum of its `.deb` — what explains an image
+afterwards, and the build's lock list, which a later build can take its inputs
+from ([built from a record](#built-from-a-record), [the
+manifest](build/manifest.md), §13, Q-328). Beside it is the **bill of
 materials** made from it, CycloneDX 1.7 as JSON (§12, [decision 0046](decisions/0046-cyclonedx-only.md)).
 
 When a step that installs packages comes from the cache without the archive
@@ -548,6 +550,46 @@ not hold fails the command, as `atomos test` does, after the files are in
 place. The machine is [disturbed](#disturbing-it) as `atomos test` disturbs
 it, and `--leave-out` leaves out what it does there; refused without
 `--test`.
+
+### Built from a record
+
+`--from-record gw.manifest.json` builds again from exactly the inputs an
+earlier build's record names (Q-328), and from no others: reproducibility is
+that the same inputs give the same result, and an update of Debian is a new
+input, so the archive as it is now is never asked.
+
+- **The atomos** that built it, by its version: another atomos is another
+  input, and the record is refused before the configuration is read.
+- **The configuration**: every variable the record names with the value it
+  had, from the same place -- a command that answers otherwise now is
+  refused, naming the variable -- and the same plan, step by step and key by
+  key, which covers the configuration, every file it names, the modules and
+  the key material. Held to the record as a step of its own, `Hold the plan
+  to the record …`, before anything is fetched.
+- **The base image** by the digest the record names, not by its tag.
+- **The archive's state**: each release file the record names is taken from
+  [snapshot.debian.org](https://snapshot.debian.org), from the first import
+  of its archive after the moment it was signed -- an address of that moment
+  itself names the import before it, which holds the file signed before --
+  verified with the keys the base image trusts as of that import, and held to
+  the state the record names, line by line.
+- **Every package** from the cache where it is kept, else from those imports:
+  each one the record names, held to the SHA-256 the verified index names.
+  The finished image is held to the record's packages, every one by name,
+  version, architecture and SHA-256, and to the rescue shell's, before it is
+  packed.
+
+Wherever an input cannot be had as recorded, the build stops and says which,
+`not as recorded: …` -- a release file snapshot.debian.org says otherwise of,
+with the line it says and the record's; a package in no import; a record of
+another atomos; a step keyed otherwise. The summary says `Archive … as
+recorded, from snapshot.debian.org`, and the new record says, for each
+release file, the import it was taken from. A record of a build that never
+knew its archive's state -- one that could not ask and had no earlier answer
+-- names no state to build from, and is refused as one. Only a release file
+of Debian's own archives at `deb.debian.org` can be had as it was:
+snapshot.debian.org keeps no other's history. The record names one machine,
+so a project of several is built from records machine by machine.
 
 ### A build delivers two things
 
@@ -607,6 +649,7 @@ then they are the operator's, made with OpenSSL.
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a machine that boots over the network, a virtual machine: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other |
 | `--fresh` | Do every step again and fetch everything again — the base image and every package. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
+| `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the base image by digest, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). One machine at a time |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
 | `--testd` | The daemon laid over the image for its test, and over the prober. Defaults to `atomos-testd` beside this program; refused without `--test` |
 | `--report junit=<file>` | The test's report for a CI, as [`atomos test`](#atomos-test-file) writes it; refused without `--test` |

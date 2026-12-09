@@ -19,7 +19,7 @@ use atomos_engine::upstream::Asked;
 use atomos_output::{Output, Route, Summary, size};
 
 use crate::reading::{self, Place, Read, Reading};
-use crate::{Wanted, Where, material, peers, placing};
+use crate::{Inputs, Wanted, Where, material, peers, placing};
 
 /// Everything a build has before its route is known: the configuration read,
 /// the programs and paths checked, the cache open, the material loaded and the
@@ -216,10 +216,13 @@ fn own_vault(
 fn ready(
     place: &Place,
     asked: &Where<'_>,
-    fresh: bool,
+    Inputs { fresh, record }: Inputs<'_>,
     wanted: Wanted<'_>,
     (route, asking): (&Route, &crate::vault::Asking),
 ) -> Result<Ready> {
+    // Read before anything else is: a record that is none, or another
+    // atomos's, is said before the configuration is even read.
+    let recorded = record.map(|path| recorded_from(path)).transpose()?;
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(place, route, &reading)?;
     // The instance's root, from where the build keeps the rest of the keys
@@ -312,6 +315,7 @@ fn ready(
             .with_context(|| format!("{display}: working out what to build"))
             .map_err(|error| read.lines.of(error))
     })?;
+    let prepared = as_recorded(prepared, recorded.zip(record), (&display, &read), route)?;
     Ok(Ready {
         display,
         read,
@@ -342,6 +346,37 @@ pub(crate) enum Afterwards {
     Untold,
 }
 
+/// The build, held to the record of an earlier build for a build from one
+/// (Q-328): the same configuration, variables and plan, before anything is
+/// fetched.
+fn as_recorded(
+    prepared: atomos_engine::build::Prepared,
+    recorded: Option<(atomos_engine::recorded::Recorded, &PathBuf)>,
+    (display, read): (&str, &Read),
+    route: &Route,
+) -> Result<atomos_engine::build::Prepared> {
+    let Some((recorded, path)) = recorded else {
+        return Ok(prepared);
+    };
+    route.step(
+        format!("Hold the plan to the record {}", path.display()),
+        || {
+            prepared
+                .from_record(recorded, &read.config.name.value, &read.variables.how)
+                .with_context(|| format!("{display}: building from {}", path.display()))
+        },
+    )
+}
+
+/// The record of an earlier build, read, for a build that takes its inputs
+/// (Q-328).
+fn recorded_from(path: &Path) -> Result<atomos_engine::recorded::Recorded> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("reading the record {}", path.display()))?;
+    atomos_engine::recorded::Recorded::read(&text)
+        .with_context(|| format!("building from the record {}", path.display()))
+}
+
 /// What a build placed, for what comes after it.
 pub(crate) struct Made {
     /// The file of the first format the configuration names that a build
@@ -365,7 +400,7 @@ pub(crate) struct Made {
 pub(crate) fn build(
     place: &Place,
     asked: &Where<'_>,
-    fresh: bool,
+    inputs: Inputs<'_>,
     wanted: Wanted<'_>,
     (output, asking): (&Output, &crate::vault::Asking),
     afterwards: Afterwards,
@@ -387,7 +422,7 @@ pub(crate) fn build(
         servers,
         sources,
         prepared,
-    } = ready(place, asked, fresh, wanted, (&route, asking))?;
+    } = ready(place, asked, inputs, wanted, (&route, asking))?;
     let config = &read.config;
 
     let stages = prepared.stages(config);
@@ -703,17 +738,8 @@ fn summary(
             &format!("{}, the one this atomos builds on", built.release),
         ]);
     }
-    match &built.upstream {
-        Asked::Nothing => {}
-        Asked::Answered { source, .. } => {
-            summary.row(["Archive", &format!("{source}, asked now")]);
-        }
-        Asked::Remembered { source, .. } | Asked::Unknown { source, .. } => {
-            summary.row([
-                "Archive",
-                &format!("{source}, NOT ANSWERED -- see the warning below"),
-            ]);
-        }
+    if let Some(archive) = archive_said(&built.upstream) {
+        summary.row(["Archive", &archive]);
     }
     summary.row([
         "Steps",
@@ -775,6 +801,21 @@ fn summary(
     summary
 }
 
+/// What the summary says of the archive a build installed from: none for a
+/// build that installed nothing.
+fn archive_said(upstream: &Asked) -> Option<String> {
+    match upstream {
+        Asked::Nothing => None,
+        Asked::Answered { source, .. } => Some(format!("{source}, asked now")),
+        Asked::Recorded { source, .. } => {
+            Some(format!("{source}, as recorded, from snapshot.debian.org"))
+        }
+        Asked::Remembered { source, .. } | Asked::Unknown { source, .. } => {
+            Some(format!("{source}, NOT ANSWERED -- see the warning below"))
+        }
+    }
+}
+
 /// The second half of what a build delivers, said on its own and plainly:
 /// this is the only moment the private half exists anywhere the operator can
 /// reach, and a build that wrote it silently is a build after which somebody
@@ -800,4 +841,55 @@ fn kept(
         }
     }
     summary
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::UNIX_EPOCH;
+
+    use atomos_engine::upstream::Asked;
+
+    use super::archive_said;
+
+    #[test]
+    fn the_summary_says_where_the_packages_came_from_and_when_not_now() {
+        let source = || "Debian's archive".to_owned();
+        assert_eq!(archive_said(&Asked::Nothing), None);
+        assert_eq!(
+            archive_said(&Asked::Answered {
+                source: source(),
+                state: [1; 32],
+                releases: Vec::new(),
+            })
+            .as_deref(),
+            Some("Debian's archive, asked now")
+        );
+        assert_eq!(
+            archive_said(&Asked::Recorded {
+                source: source(),
+                state: [1; 32],
+                releases: Vec::new(),
+            })
+            .as_deref(),
+            Some("Debian's archive, as recorded, from snapshot.debian.org")
+        );
+        for unanswered in [
+            Asked::Remembered {
+                source: source(),
+                state: [1; 32],
+                releases: Vec::new(),
+                since: UNIX_EPOCH,
+                why: "offline".to_owned(),
+            },
+            Asked::Unknown {
+                source: source(),
+                why: "offline".to_owned(),
+            },
+        ] {
+            assert_eq!(
+                archive_said(&unanswered).as_deref(),
+                Some("Debian's archive, NOT ANSWERED -- see the warning below")
+            );
+        }
+    }
 }

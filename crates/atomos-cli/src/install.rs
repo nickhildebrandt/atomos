@@ -134,7 +134,7 @@ pub(crate) fn install(
     let made = build::build(
         place,
         asked,
-        false,
+        crate::Inputs::NOW,
         Wanted::WhatShips,
         (output, &vault::Asking::new(yes)),
         build::Afterwards::Told,

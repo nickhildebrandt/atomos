@@ -58,6 +58,33 @@ pub(crate) fn of_release(text: &str) -> Option<SystemTime> {
     Some(UNIX_EPOCH + Duration::from_secs(days * 86_400 + hour * 3600 + minute * 60 + second))
 }
 
+/// As snapshot.debian.org names an import of an archive:
+/// `20261121T093758Z`.
+pub(crate) fn stamped(moment: SystemTime) -> String {
+    let (year, month, day, hour, minute, second) = parts(moment);
+    format!("{year:04}{month:02}{day:02}T{hour:02}{minute:02}{second:02}Z")
+}
+
+/// The moment snapshot.debian.org's name of an import names, as
+/// [`stamped`] writes one. None for anything else.
+pub(crate) fn of_stamp(text: &str) -> Option<SystemTime> {
+    let digits = |range: std::ops::Range<usize>| {
+        text.get(range)
+            .filter(|field| field.bytes().all(|byte| byte.is_ascii_digit()))?
+            .parse::<u64>()
+            .ok()
+    };
+    if text.len() != 16 || text.get(8..9) != Some("T") || !text.ends_with('Z') {
+        return None;
+    }
+    let (hour, minute, second) = (digits(9..11)?, digits(11..13)?, digits(13..15)?);
+    if hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    let days = days_since_1970(digits(0..4)?, digits(4..6)?, digits(6..8)?)?;
+    Some(UNIX_EPOCH + Duration::from_secs(days * 86_400 + hour * 3600 + minute * 60 + second))
+}
+
 /// A day as a manifest writes one, `2026-10-15`: its first moment, in UTC.
 /// None for anything else. Asked by the tests of the record alone.
 #[cfg(test)]
@@ -123,7 +150,27 @@ fn civil(days: u64) -> (u64, u64, u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::{UNIX_EPOCH, of_day, of_release, recorded};
+    use super::{UNIX_EPOCH, of_day, of_release, of_stamp, recorded, stamped};
+
+    #[test]
+    fn an_import_of_snapshot_debian_org_is_named_by_its_moment_and_read_back() {
+        let moment = of_stamp("20261121T093758Z").expect("a moment");
+        assert_eq!(recorded(moment), "2026-11-21T09:37:58Z");
+        assert_eq!(stamped(moment), "20261121T093758Z");
+        for wrong in [
+            "20261121T093758",
+            "20261121 093758Z",
+            "2026112lT093758Z",
+            "20261121T243758Z",
+            "20261121T096058Z",
+            "20261121T093760Z",
+            "20261131T093758Z",
+            "20261121T093758ZZ",
+            "",
+        ] {
+            assert_eq!(of_stamp(wrong), None, "{wrong}");
+        }
+    }
 
     #[test]
     fn a_release_file_date_reads_as_the_moment_it_names() {

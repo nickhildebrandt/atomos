@@ -89,9 +89,10 @@ enum Beyond {
 pub struct Remembered {
     /// The state it was in.
     pub state: [u8; 32],
-    /// The date of the release's own suite's release file, in seconds since
-    /// the epoch: the moment a build from that state stamps (Q-277).
-    pub epoch: Option<u64>,
+    /// Each release file as it was verified: what the state is the digest
+    /// of, and the date of the release's own suite's among them, the moment
+    /// a build from that state stamps (Q-277).
+    pub releases: Vec<crate::upstream::ReleaseFile>,
     /// When that was the answer.
     pub since: std::time::SystemTime,
     /// The package indexes the answer named, so that a build that cannot ask
@@ -252,13 +253,14 @@ impl Cache {
         let bytes = self.steps.as_ref()?.get(&under).ok()??;
         let record = opened(&under, &bytes)?;
         let (state, rest) = record.split_at_checked(NOTED)?;
-        let (epoch, rest) = rest.split_at_checked(8)?;
-        let (seconds, indexes) = rest.split_at_checked(8)?;
+        let (seconds, rest) = rest.split_at_checked(8)?;
+        let (length, rest) = rest.split_at_checked(8)?;
+        let length = usize::try_from(u64::from_le_bytes(length.try_into().ok()?)).ok()?;
+        let (releases, indexes) = rest.split_at_checked(length)?;
         let seconds = u64::from_le_bytes(seconds.try_into().ok()?);
         Some(Remembered {
             state: state.try_into().ok()?,
-            // Zero for none: no release file is dated the epoch's first second.
-            epoch: Some(u64::from_le_bytes(epoch.try_into().ok()?)).filter(|epoch| *epoch != 0),
+            releases: serde_json::from_slice(releases).ok()?,
             // Checked, like every other part of a record: a time past what the
             // clock can hold is a record nobody wrote, and a miss.
             since: std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds))?,
@@ -285,9 +287,13 @@ impl Cache {
             .since
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
+        // Release files are strings and numbers: nothing in them can fail to
+        // serialise.
+        let releases = serde_json::to_vec(&answer.releases).unwrap_or_default();
         let mut record = answer.state.to_vec();
-        record.extend_from_slice(&answer.epoch.unwrap_or_default().to_le_bytes());
         record.extend_from_slice(&seconds.to_le_bytes());
+        record.extend_from_slice(&(releases.len() as u64).to_le_bytes());
+        record.extend_from_slice(&releases);
         for index in &answer.indexes {
             record.extend_from_slice(index.line().as_bytes());
             record.push(b'\n');
@@ -805,10 +811,14 @@ fn rescue_key(sha256: &str) -> String {
 /// Where the last answer about an outside is kept: its own domain, and the
 /// outside as its module names it.
 fn remembered_under(source: &str) -> String {
-    // The second form, which holds the release files' date (Q-277): one kept
-    // in the first is not found, and the build that cannot ask is told so,
-    // rather than read with a date it never had.
-    named(&[b"atomos upstream last answered, dated", source.as_bytes()])
+    // The third form, which holds the release files as they were verified,
+    // their dates among them (Q-277, Q-328): one kept in an earlier form is
+    // not found, and the build that cannot ask is told so, rather than read
+    // with release files it never had.
+    named(&[
+        b"atomos upstream last answered, as verified",
+        source.as_bytes(),
+    ])
 }
 
 /// Where a registry's token address is kept: its own domain, the registry and
@@ -857,6 +867,8 @@ mod tests {
         let under = remembered_under("the archive");
         let mut record = vec![0u8; super::NOTED];
         record.extend_from_slice(&u64::MAX.to_le_bytes());
+        record.extend_from_slice(&2u64.to_le_bytes());
+        record.extend_from_slice(b"[]");
         cache
             .steps
             .as_ref()
@@ -878,6 +890,8 @@ mod tests {
         let remembered = |indexes: &[u8]| {
             let mut record = vec![0u8; super::NOTED];
             record.extend_from_slice(&0u64.to_le_bytes());
+            record.extend_from_slice(&2u64.to_le_bytes());
+            record.extend_from_slice(b"[]");
             record.extend_from_slice(indexes);
             cache
                 .steps
@@ -888,9 +902,37 @@ mod tests {
             cache.remembered("the archive")
         };
         let (untext, unread) = (remembered(b"\xff\xfe\n"), remembered(b"no index\n"));
+        let read = remembered(b"");
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(untext, None);
         assert_eq!(unread, None);
+        assert!(read.is_some_and(|read| read.releases.is_empty() && read.indexes.is_empty()));
+    }
+
+    #[test]
+    fn a_remembered_answer_whose_release_files_do_not_read_is_a_miss() {
+        // Sealed, so whole: release files that are no list of them, or are
+        // longer than what is left.
+        let root = std::env::temp_dir().join(format!("atomos-releases-{}", std::process::id()));
+        let cache = Cache::at(&root).expect("a cache");
+        let under = remembered_under("the archive");
+        let remembered = |length: u64, releases: &[u8]| {
+            let mut record = vec![0u8; super::NOTED];
+            record.extend_from_slice(&0u64.to_le_bytes());
+            record.extend_from_slice(&length.to_le_bytes());
+            record.extend_from_slice(releases);
+            cache
+                .steps
+                .as_ref()
+                .expect("a step store")
+                .put(&under, &sealed(&under, &record))
+                .expect("kept");
+            cache.remembered("the archive")
+        };
+        let (unread, short) = (remembered(3, b"{x}"), remembered(9, b"[]"));
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(unread, None);
+        assert_eq!(short, None);
     }
 
     #[test]

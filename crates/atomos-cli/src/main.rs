@@ -242,6 +242,14 @@ enum Command {
         /// `atomos-dyndns` beside this program.
         #[arg(long)]
         dyndns: Option<PathBuf>,
+
+        /// Build from an earlier build's record, `<name>.manifest.json`:
+        /// exactly its inputs -- the base image by its digest, the archive's
+        /// state and every package from the cache or from
+        /// snapshot.debian.org as they were, never the archive as it is now
+        /// -- refused where one cannot be had as recorded (Q-328).
+        #[arg(long, value_name = "RECORD")]
+        from_record: Option<PathBuf>,
     },
 
     /// Test an image: boot it beside a machine on every one of its networks,
@@ -545,12 +553,20 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             leave_out,
             keyring,
             dyndns,
+            from_record,
         } => {
             let places = reading::places(config.as_deref())?;
             if places.len() > 1 && named.is_some() {
                 anyhow::bail!(
                     "--output names one machine's files, and this builds {} of them: name the \
                      machine, or leave --output out and each is named after itself",
+                    places.len()
+                );
+            }
+            if places.len() > 1 && from_record.is_some() {
+                anyhow::bail!(
+                    "--from-record names one machine's record, and this builds {} of them: name \
+                     the machine the record is of",
                     places.len()
                 );
             }
@@ -567,7 +583,10 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
                         keys: keys.as_ref(),
                         settings: settings.as_ref(),
                     },
-                    *fresh,
+                    Inputs {
+                        fresh: *fresh,
+                        record: from_record.as_ref(),
+                    },
                     if *for_a_test {
                         Wanted::ATest(testd.as_ref())
                     } else {
@@ -660,7 +679,7 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
 fn build_and_test(
     place: &reading::Place,
     asked: &Where<'_>,
-    fresh: bool,
+    inputs: Inputs<'_>,
     wanted: Wanted<'_>,
     (report, left_out): (Option<&testing::Report>, &[testing::LeftOut]),
     asking: &vault::Asking,
@@ -669,7 +688,7 @@ fn build_and_test(
     let made = build::build(
         place,
         asked,
-        fresh,
+        inputs,
         wanted,
         (output, asking),
         build::Afterwards::Told,
@@ -1064,6 +1083,25 @@ struct Where<'a> {
     keys: Option<&'a PathBuf>,
     /// The settings of the one machine the image is for.
     settings: Option<&'a PathBuf>,
+}
+
+/// How a build takes its inputs: from the cache where it keeps them or
+/// fetched again, and as they are now or as an earlier build's record names
+/// them (Q-328).
+#[derive(Debug, Clone, Copy)]
+struct Inputs<'a> {
+    /// Every step done again and everything fetched again (`--fresh`).
+    fresh: bool,
+    /// The record of an earlier build whose inputs this build takes.
+    record: Option<&'a PathBuf>,
+}
+
+impl Inputs<'_> {
+    /// As they are now, from the cache where it keeps them.
+    const NOW: Inputs<'static> = Inputs {
+        fresh: false,
+        record: None,
+    };
 }
 
 /// What a build is asked for: always the image that ships, and no other

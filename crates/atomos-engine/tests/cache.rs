@@ -601,7 +601,7 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
     fresh.keep_base_tree(MANIFEST, &folded()).expect("kept");
     let answer = atomos_engine::store::Remembered {
         state: [7; 32],
-        epoch: None,
+        releases: Vec::new(),
         since: std::time::UNIX_EPOCH,
         indexes: Vec::new(),
     };

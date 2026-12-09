@@ -19,7 +19,12 @@
 //!
 //! Asked only when a step installs packages: a build that installs nothing
 //! makes no request at all.
+//!
+//! A build from an earlier build's record asks none of this of the archive as
+//! it is now ([`recall`], Q-328): it takes the release files the record names
+//! from snapshot.debian.org as they were, and holds them to the recorded state.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 use std::time::SystemTime;
@@ -28,9 +33,11 @@ use atomos_config::warnings::{self, Warning};
 use atomos_modulekit::upstream::{Archive, Release};
 use atomos_modulekit::{Registry, Rootfs};
 use openssl::sha::Sha256;
+use serde::{Deserialize, Serialize};
 
 use crate::index::Index;
 use crate::openpgp::{Keyring, verify};
+use crate::snapshot::Snapshot;
 use crate::store::{Cache, Remembered, Unstored};
 
 /// How a build fetches a file the archive publishes: the network for a real
@@ -49,10 +56,10 @@ pub enum Asked {
         source: String,
         /// The state it is in.
         state: [u8; 32],
-        /// The moment its release files date it, in seconds since the epoch:
-        /// the build's `SOURCE_DATE_EPOCH` (Q-277), as [`Asked::epoch`] says;
-        /// `None` where none of them is the release's own suite's.
-        epoch: Option<u64>,
+        /// Each release file, as it was verified: the inputs the state is
+        /// the digest of, and whose dates the build's `SOURCE_DATE_EPOCH` is
+        /// (Q-277), as [`Asked::epoch`] says.
+        releases: Vec<ReleaseFile>,
     },
     /// Not answered; the last checked answer stands in for it.
     Remembered {
@@ -60,12 +67,23 @@ pub enum Asked {
         source: String,
         /// The state it was in when it was last answered.
         state: [u8; 32],
-        /// The moment its release files dated it then (Q-277).
-        epoch: Option<u64>,
+        /// Each release file, as it was verified then.
+        releases: Vec<ReleaseFile>,
         /// When that was.
         since: SystemTime,
         /// Why this build got no answer.
         why: String,
+    },
+    /// Not asked: the state an earlier build's record names, its release
+    /// files taken from snapshot.debian.org as they were and held to it
+    /// (Q-328).
+    Recorded {
+        /// What was asked, in words.
+        source: String,
+        /// The state the record names, which they say.
+        state: [u8; 32],
+        /// Each release file, with where it was taken from.
+        releases: Vec<ReleaseFile>,
     },
     /// Not answered, and never answered before on this machine.
     Unknown {
@@ -84,7 +102,9 @@ impl Asked {
     #[must_use]
     pub fn state(&self) -> Option<[u8; 32]> {
         match self {
-            Self::Answered { state, .. } | Self::Remembered { state, .. } => Some(*state),
+            Self::Answered { state, .. }
+            | Self::Remembered { state, .. }
+            | Self::Recorded { state, .. } => Some(*state),
             Self::Nothing | Self::Unknown { .. } => None,
         }
     }
@@ -106,20 +126,23 @@ impl Asked {
     #[must_use]
     pub fn epoch(&self) -> Option<u64> {
         match self {
-            Self::Answered { epoch, .. } | Self::Remembered { epoch, .. } => *epoch,
+            Self::Answered { releases, .. }
+            | Self::Remembered { releases, .. }
+            | Self::Recorded { releases, .. } => moment_of(releases),
             Self::Nothing | Self::Unknown { .. } => None,
         }
     }
 
     /// What a person has to be told about it, if anything.
     ///
-    /// Nothing for an answer and for a build that asked nothing; a warning for
+    /// Nothing for an answer, for a build that asked nothing and for a build
+    /// from a record, which asked for that archive by name; a warning for
     /// both of the others, because a build that quietly used yesterday's
     /// archive is the pin §13 rules out (§6a).
     #[must_use]
     pub fn warning(&self) -> Option<Warning> {
         match self {
-            Self::Nothing | Self::Answered { .. } => None,
+            Self::Nothing | Self::Answered { .. } | Self::Recorded { .. } => None,
             Self::Remembered {
                 source, since, why, ..
             } => Some(Warning::new(
@@ -174,9 +197,9 @@ pub struct Heard {
 pub struct Established {
     upstreams: Vec<atomos_modulekit::upstream::Upstream>,
     state: [u8; 32],
-    /// When it was verified: what the kept files are verified as of, being
-    /// the same files when they say the same state.
-    at: SystemTime,
+    /// When each was verified: what the kept files are verified as of,
+    /// being the same files when they say the same state.
+    at: Moments,
     /// The release files as fetched, each verified: what apt is given to read
     /// in place of fetching them itself.
     files: Vec<(String, Vec<u8>)>,
@@ -190,7 +213,7 @@ impl Established {
         let fetch = |url: &str| {
             std::fs::read(lists.join(kept_as(url))).map_err(|error| format!("{url}: {error}"))
         };
-        digest(&self.upstreams, &fetch, self.at).is_ok_and(|(state, _)| state == self.state)
+        digest(&self.upstreams, &fetch, &self.at).is_ok_and(|(state, _)| state == self.state)
     }
 
     /// Puts into `lists` what apt reads in place of asking the archive itself
@@ -278,25 +301,125 @@ fn kept_as(url: &str) -> String {
     name
 }
 
-/// What release files said: the lines the archive's state is the digest of,
-/// the indexes they name, and the files themselves as fetched -- each one
-/// verified before anything was read of it.
+/// One release file as a build verified it: what of it the archive's state
+/// is the digest of, and so an input of the build (Q-328).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReleaseFile {
+    /// Its address in the archive:
+    /// `http://deb.debian.org/debian/dists/trixie/InRelease`.
+    pub url: String,
+    /// Its own date, in seconds since the epoch: when it was signed.
+    pub date: u64,
+    /// Each index the module reads of it, as it names it.
+    pub indexes: Vec<Named>,
+    /// Where it was taken from, where that was not its address: the import
+    /// of snapshot.debian.org a build from a record took it from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<String>,
+}
+
+/// One index, as a release file names it: its SHA-256 and size unpacked, or
+/// neither where the file does not name it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Named {
+    /// Its path below the release file: `main/binary-amd64/Packages`.
+    pub path: String,
+    /// Its SHA-256, in hex.
+    pub sha256: Option<String>,
+    /// Its size, in bytes.
+    pub size: Option<u64>,
+}
+
+impl ReleaseFile {
+    /// The lines of the state it says: each index's hash and size, or that
+    /// it names none -- and its date, where it is the release's own suite's:
+    /// the moment the build stamps (Q-277) is part of the state, so that a
+    /// step kept from one state never stands for a step stamped with
+    /// another.
+    #[must_use]
+    pub fn lines(&self) -> Vec<String> {
+        let url = &self.url;
+        self.indexes
+            .iter()
+            .map(|index| match (&index.sha256, index.size) {
+                (Some(hash), Some(size)) => format!("{url} {} {hash} {size}", index.path),
+                _ => format!("{url} {} absent", index.path),
+            })
+            .chain(own(url).then(|| format!("{url} Date {}", self.date)))
+            .collect()
+    }
+}
+
+/// Whether the release file at `url` is the release's own suite's --
+/// `dists/trixie` -- whose date is the moment (Q-277).
+fn own(url: &str) -> bool {
+    url.strip_suffix("/InRelease")
+        .and_then(|dists| dists.rsplit_once("/dists/"))
+        .is_some_and(|(_, suite)| suite == atomos_config::debian::RELEASE)
+}
+
+/// The state these release files say, in their order: the digest of their
+/// lines, each with its length.
+#[must_use]
+pub fn state_of(releases: &[ReleaseFile]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    for line in releases.iter().flat_map(ReleaseFile::lines) {
+        hasher.update(&(line.len() as u64).to_le_bytes());
+        hasher.update(line.as_bytes());
+    }
+    hasher.finish()
+}
+
+/// The moment of these release files: the date of the release's own suite's,
+/// where one of them is it (Q-277).
+#[must_use]
+fn moment_of(releases: &[ReleaseFile]) -> Option<u64> {
+    releases
+        .iter()
+        .filter(|release| own(&release.url))
+        .map(|release| release.date)
+        .max()
+}
+
+/// What each release file is verified as of: the moment it was taken at,
+/// where it was taken from a fixed state of the archive, and now for every
+/// other.
+#[derive(Debug, Clone)]
+struct Moments {
+    now: SystemTime,
+    taken: BTreeMap<String, SystemTime>,
+}
+
+impl Moments {
+    /// Every release file as of now.
+    fn now(now: SystemTime) -> Self {
+        Self {
+            now,
+            taken: BTreeMap::new(),
+        }
+    }
+
+    /// What the release file at `url` is verified as of.
+    fn of(&self, url: &str) -> SystemTime {
+        self.taken.get(url).copied().unwrap_or(self.now)
+    }
+}
+
+/// What release files said: each as verified, the indexes they name, and the
+/// files themselves as fetched -- each one verified before anything was read
+/// of it.
 #[derive(Debug, Default)]
 struct Said {
-    lines: Vec<String>,
+    releases: Vec<ReleaseFile>,
     indexes: Vec<Index>,
     files: Vec<(String, Vec<u8>)>,
-    /// The date of the release's own suite's release file, in seconds since
-    /// the epoch, where one of them was it.
-    own: Option<u64>,
 }
 
 impl Said {
     fn add(&mut self, other: Self) {
-        self.lines.extend(other.lines);
+        self.releases.extend(other.releases);
         self.indexes.extend(other.indexes);
         self.files.extend(other.files);
-        self.own = self.own.max(other.own);
     }
 }
 
@@ -306,9 +429,8 @@ impl Said {
 fn digest(
     upstreams: &[atomos_modulekit::upstream::Upstream],
     fetch: Fetch<'_>,
-    now: SystemTime,
+    at: &Moments,
 ) -> Result<([u8; 32], Said), Vec<String>> {
-    let mut hasher = Sha256::new();
     let mut refused = Vec::new();
     let mut said = Said::default();
     for upstream in upstreams {
@@ -316,20 +438,14 @@ fn digest(
             .asking
             .as_ref()
             .map_err(Clone::clone)
-            .and_then(|archive| state_of(archive, fetch, now));
+            .and_then(|archive| said_by(archive, fetch, at));
         match heard {
-            Ok(one) => {
-                for line in &one.lines {
-                    hasher.update(&(line.len() as u64).to_le_bytes());
-                    hasher.update(line.as_bytes());
-                }
-                said.add(one);
-            }
+            Ok(one) => said.add(one),
             Err(why) => refused.push(why),
         }
     }
     if refused.is_empty() {
-        Ok((hasher.finish(), said))
+        Ok((state_of(&said.releases), said))
     } else {
         Err(refused)
     }
@@ -363,31 +479,19 @@ pub fn ask(
     if !installs {
         return nothing();
     }
-    // In the order the modules run in, so that the same registry gives the same
-    // digest. A registry that cannot be ordered has already refused to plan.
-    let upstreams: Vec<_> = registry
-        .ordered()
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|module| module.upstream(base))
-        .collect();
+    let upstreams = upstreams_of(registry, base);
     if upstreams.is_empty() {
         return nothing();
     }
 
-    let source = upstreams
-        .iter()
-        .map(|upstream| upstream.source.as_str())
-        .collect::<Vec<_>>()
-        .join("; ");
-    let refused = match digest(&upstreams, fetch, now) {
+    let source = source_of(&upstreams);
+    let refused = match digest(&upstreams, fetch, &Moments::now(now)) {
         Ok((
             state,
             Said {
+                releases,
                 indexes,
                 files,
-                own: epoch,
-                ..
             },
         )) => {
             // Kept for a later build that cannot ask; a cache that cannot keep it
@@ -397,7 +501,7 @@ pub fn ask(
                     &source,
                     &Remembered {
                         state,
-                        epoch,
+                        releases: releases.clone(),
                         since: SystemTime::now(),
                         indexes: indexes.clone(),
                     },
@@ -411,14 +515,14 @@ pub fn ask(
                 asked: Asked::Answered {
                     source,
                     state,
-                    epoch,
+                    releases,
                 },
                 unkept,
                 indexes,
                 established: Some(Established {
                     upstreams,
                     state,
-                    at: now,
+                    at: Moments::now(now),
                     files,
                 }),
             };
@@ -432,14 +536,14 @@ pub fn ask(
         // store, and says the same now as it did then.
         Some(Remembered {
             state,
-            epoch,
+            releases,
             since,
             indexes,
         }) => Heard {
             asked: Asked::Remembered {
                 source,
                 state,
-                epoch,
+                releases,
                 since,
                 why,
             },
@@ -456,14 +560,146 @@ pub fn ask(
     }
 }
 
+/// The archive as an earlier build's record names it (Q-328): the release
+/// files every module asks for, each taken from the import of
+/// snapshot.debian.org it is in ([`Snapshot`]), verified with the keys the
+/// base image trusts as of that import, and held to the state the record
+/// names. Nothing is asked of the archive as it is now, and nothing is kept
+/// for a later build that cannot ask: this is no answer of the archive's.
+///
+/// Answers what was heard, as [`ask`] does, and the imports, which the
+/// indexes and the packages are taken from as well.
+///
+/// # Errors
+///
+/// Why the archive cannot be had as recorded, naming what differs: a release
+/// file the record names that no module asks for, or one asked for that it
+/// does not name; one that cannot be taken from a fixed state, or does not
+/// verify; or one that says another state than the record's.
+pub fn recall(
+    registry: &Registry,
+    base: &Rootfs,
+    (state, recorded): (&[u8; 32], &[ReleaseFile]),
+    fetch: Fetch<'_>,
+) -> Result<(Heard, Snapshot), String> {
+    let upstreams = upstreams_of(registry, base);
+    let asked: Vec<&str> = upstreams
+        .iter()
+        .filter_map(|upstream| upstream.asking.as_ref().ok())
+        .flat_map(|archive| archive.releases.iter().map(|release| release.url.as_str()))
+        .collect();
+    if let Some(url) = asked
+        .iter()
+        .find(|url| !recorded.iter().any(|release| release.url == **url))
+    {
+        return Err(format!(
+            "this build asks for {url}, which the record does not name: the modules or the base \
+             image are not those it was built with"
+        ));
+    }
+    if let Some(release) = recorded
+        .iter()
+        .find(|release| !asked.contains(&release.url.as_str()))
+    {
+        return Err(format!(
+            "the record names {}, which this build does not ask for: the modules or the base \
+             image are not those it was built with",
+            release.url
+        ));
+    }
+    let snapshot = Snapshot::locate(recorded, fetch)?;
+    let taken = |url: &str| snapshot.fetch(url, fetch);
+    let at = Moments {
+        // A file of no import is verified as of the epoch's first second,
+        // which nothing Debian signed is valid at.
+        now: SystemTime::UNIX_EPOCH,
+        taken: snapshot.moments(),
+    };
+    let (found, mut said) =
+        digest(&upstreams, &taken, &at).map_err(|refused| refused.join("; "))?;
+    if found != *state {
+        return Err(
+            differs(&said.releases, recorded, &snapshot).unwrap_or_else(|| {
+                format!(
+                    "the release files snapshot.debian.org keeps say the state {}, and the record \
+                 names {}",
+                    crate::manifest::hex(&found),
+                    crate::manifest::hex(state)
+                )
+            }),
+        );
+    }
+    for release in &mut said.releases {
+        release.snapshot = snapshot.release(&release.url);
+    }
+    Ok((
+        Heard {
+            asked: Asked::Recorded {
+                source: source_of(&upstreams),
+                state: found,
+                releases: said.releases,
+            },
+            unkept: None,
+            indexes: said.indexes,
+            established: Some(Established {
+                upstreams,
+                state: found,
+                at,
+                files: said.files,
+            }),
+        },
+        snapshot,
+    ))
+}
+
+/// The first line a release file found says otherwise than the record's of
+/// the same address, said with where it was found.
+fn differs(found: &[ReleaseFile], recorded: &[ReleaseFile], snapshot: &Snapshot) -> Option<String> {
+    found.iter().find_map(|release| {
+        let wanted = recorded.iter().find(|wanted| wanted.url == release.url)?;
+        let (said, named) = release
+            .lines()
+            .into_iter()
+            .zip(wanted.lines())
+            .find(|(said, named)| said != named)?;
+        Some(format!(
+            "{}, as snapshot.debian.org keeps it at {}, says `{said}` where the record says \
+             `{named}`: that is not the state it names",
+            release.url,
+            snapshot.release(&release.url).unwrap_or_default()
+        ))
+    })
+}
+
+/// Every module's outside, in the order the modules run in, so that the same
+/// registry gives the same digest. A registry that cannot be ordered has
+/// already refused to plan.
+fn upstreams_of(registry: &Registry, base: &Rootfs) -> Vec<atomos_modulekit::upstream::Upstream> {
+    registry
+        .ordered()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|module| module.upstream(base))
+        .collect()
+}
+
+/// What is asked, in words: each outside's, between semicolons.
+fn source_of(upstreams: &[atomos_modulekit::upstream::Upstream]) -> String {
+    upstreams
+        .iter()
+        .map(|upstream| upstream.source.as_str())
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// The largest release file fetched: Debian's are a few hundred kilobytes.
 pub const LARGEST_RELEASE: u64 = 16 << 20;
 
-/// The archive's state, as lines to digest: each release file's address and,
-/// for each index that counts, its hash and size as the verified file names
-/// them -- or that it names none. And those indexes, to read later, and the
-/// files, to keep where apt reads them.
-fn state_of(archive: &Archive, fetch: Fetch<'_>, now: SystemTime) -> Result<Said, String> {
+/// What the archive's release files say: each one's address and, for each
+/// index that counts, its hash and size as the verified file names them --
+/// or that it names none. And those indexes, to read later, and the files,
+/// to keep where apt reads them.
+fn said_by(archive: &Archive, fetch: Fetch<'_>, at: &Moments) -> Result<Said, String> {
     let mut keyring = Keyring::default();
     keyring
         .read(&archive.keyring)
@@ -473,7 +709,7 @@ fn state_of(archive: &Archive, fetch: Fetch<'_>, now: SystemTime) -> Result<Said
     // they take a tenth of a second together.
     let mut said = Said::default();
     for release in &archive.releases {
-        said.add(one(release, &keyring, fetch, now)?);
+        said.add(one(release, &keyring, fetch, at.of(&release.url))?);
     }
     Ok(said)
 }
@@ -513,12 +749,6 @@ fn one(
     let seconds = date
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
-    // Whether it is the release's own suite's -- `dists/trixie` -- whose date
-    // is the moment (Q-277).
-    let own = url
-        .strip_suffix("/InRelease")
-        .and_then(|dists| dists.rsplit_once("/dists/"))
-        .is_some_and(|(_, suite)| suite == atomos_config::debian::RELEASE);
     if date > now + skew {
         return Err(format!(
             "{url} is dated {}, which has not come yet",
@@ -538,7 +768,7 @@ fn one(
     }
 
     // The SHA256 section: an indented line each, hash, size, path.
-    let hashes: Vec<(&str, &str, &str)> = verified
+    let hashes: Vec<(&str, u64, &str)> = verified
         .text
         .lines()
         .skip_while(|line| *line != "SHA256:")
@@ -546,24 +776,25 @@ fn one(
         .take_while(|line| line.starts_with(' '))
         .filter_map(|line| {
             let mut fields = line.split_whitespace();
-            Some((fields.next()?, fields.next()?, fields.next()?))
+            let (hash, size) = (fields.next()?, fields.next()?.parse::<u64>().ok()?);
+            Some((hash, size, fields.next()?))
         })
         .collect();
     let named = |path: &str| hashes.iter().find(|(_, _, named)| *named == path);
-    let lines = release
-        .indexes
-        .iter()
-        .map(|index| {
-            named(index).map_or_else(
-                || format!("{url} {index} absent"),
-                |(hash, size, _)| format!("{url} {index} {hash} {size}"),
-            )
-        })
-        // And its date, where it is the release's own suite's: the moment the
-        // build stamps (Q-277) is part of the state, so that a step kept from
-        // one state never stands for a step stamped with another.
-        .chain(own.then(|| format!("{url} Date {seconds}")))
-        .collect();
+    let verified = ReleaseFile {
+        url: url.clone(),
+        date: seconds,
+        indexes: release
+            .indexes
+            .iter()
+            .map(|index| Named {
+                path: index.clone(),
+                sha256: named(index).map(|(hash, _, _)| (*hash).to_owned()),
+                size: named(index).map(|(_, size, _)| *size),
+            })
+            .collect(),
+        snapshot: None,
+    };
     // Each index in its xz form as well, which is the one fetched: the only
     // form every suite offers.
     let dists = url.strip_suffix("/InRelease").unwrap_or(url);
@@ -581,17 +812,16 @@ fn one(
                 dists: dists.to_owned(),
                 path: index.clone(),
                 sha256: (*sha256).to_owned(),
-                size: size.parse().ok()?,
+                size: *size,
                 xz_sha256: (*xz_sha256).to_owned(),
-                xz_size: xz_size.parse().ok()?,
+                xz_size: *xz_size,
             })
         })
         .collect();
     Ok(Said {
-        lines,
+        releases: vec![verified],
         indexes,
         files: vec![(url.clone(), bytes)],
-        own: own.then_some(seconds),
     })
 }
 

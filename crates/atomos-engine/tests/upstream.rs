@@ -576,6 +576,20 @@ fn remembered_index() -> atomos_engine::index::Index {
     }
 }
 
+/// trixie's release file as a remembered answer names it, verified.
+fn trixie_verified() -> Vec<upstream::ReleaseFile> {
+    vec![upstream::ReleaseFile {
+        url: "http://deb.debian.org/debian/dists/trixie/InRelease".to_owned(),
+        date: 1_791_360_562,
+        indexes: vec![upstream::Named {
+            path: "main/binary-amd64/Packages".to_owned(),
+            sha256: Some("ab".repeat(32)),
+            size: Some(56_620_099),
+        }],
+        snapshot: None,
+    }]
+}
+
 #[test]
 fn a_build_that_cannot_ask_reads_the_indexes_the_last_answer_named() {
     // So that what was kept of them -- each package's checksum, the names a
@@ -623,7 +637,7 @@ fn a_remembered_answer_comes_back_with_its_moment() {
             "the test archive",
             &Remembered {
                 state: MORNING,
-                epoch: Some(1_791_360_562),
+                releases: trixie_verified(),
                 since,
                 indexes: vec![remembered_index()],
             },
@@ -633,7 +647,7 @@ fn a_remembered_answer_comes_back_with_its_moment() {
         cache.remembered("the test archive"),
         Some(Remembered {
             state: MORNING,
-            epoch: Some(1_791_360_562),
+            releases: trixie_verified(),
             since,
             indexes: vec![remembered_index()],
         })
@@ -645,7 +659,7 @@ fn a_remembered_answer_comes_back_with_its_moment() {
             "the test archive",
             &Remembered {
                 state: MORNING,
-                epoch: Some(1_791_360_562),
+                releases: trixie_verified(),
                 since,
                 indexes: Vec::new(),
             },
@@ -668,7 +682,7 @@ fn the_moment_in_a_warning_is_a_date_a_person_reads() {
                 "the test archive",
                 &Remembered {
                     state: MORNING,
-                    epoch: None,
+                    releases: Vec::new(),
                     since: UNIX_EPOCH + Duration::from_secs(seconds),
                     indexes: Vec::new(),
                 },

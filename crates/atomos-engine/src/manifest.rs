@@ -3,24 +3,27 @@
 //! The record of a build (§13).
 //!
 //! The same configuration a week later is a different image — packages come
-//! from outside, on somebody else's schedule — so an image is not
-//! reproducible bit for bit. It has to be **explainable** instead: which base
-//! image it was built on, what state the archive was in, which steps ran and
-//! which came from the cache, and every package it carries. That is this
-//! record, written beside the image by whoever writes the image.
+//! from outside, on somebody else's schedule, and an update of Debian is a
+//! new input. It has to be **explainable**: which base image it was built
+//! on, what state the archive was in, which steps ran and which came from
+//! the cache, and every package it carries. That is this record, written
+//! beside the image by whoever writes the image.
 //!
-//! Nothing in it is read back by atomos; it is for a person, and for whatever
-//! that person feeds it to. So it is plain JSON, which carries no version
-//! (§13a).
+//! It is the build's **lock list** as well (Q-328): the base image by its
+//! digest, the archive's state with every release file and index it is made
+//! of, every package by version and SHA-256, the variables as they were
+//! filled and every step by its key. `atomos build --from-record` reads it
+//! back and builds from exactly those inputs ([`crate::recorded`]). It is
+//! plain JSON, which carries no version (§13a).
 
 use std::io::Write;
 use std::time::SystemTime;
 
 use atomos_modulekit::Rootfs;
 use openssl::sha::Sha256;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use crate::upstream::Asked;
+use crate::upstream::{Asked, ReleaseFile};
 
 /// Where `dpkg` keeps what is installed.
 const DPKG_STATUS: &str = "/var/lib/dpkg/status";
@@ -101,11 +104,12 @@ pub struct Base {
 }
 
 /// What a build knew about the archive (Q-079).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Archive {
     /// What was asked, in words.
     pub source: String,
-    /// Whether this build got an answer.
+    /// Whether this build got an answer: of the archive, or of
+    /// snapshot.debian.org for a build from a record.
     pub answered: bool,
     /// The state it was in, as hexadecimal; absent when none is known.
     pub state: Option<String>,
@@ -115,10 +119,16 @@ pub struct Archive {
     /// newest date of the archive's release files, every program's
     /// `SOURCE_DATE_EPOCH` (Q-277); absent when no state is known.
     pub epoch: Option<u64>,
+    /// Each release file the state is made of, as it was verified: its
+    /// address, its date, each index it names by hash and size, and -- for
+    /// a build from a record -- where it was taken from (Q-328). Empty when
+    /// no state is known.
+    #[serde(default)]
+    pub releases: Vec<ReleaseFile>,
 }
 
 /// One variable, as it was filled.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Variable {
     /// Its name.
     pub name: String,
@@ -143,7 +153,7 @@ pub struct Step {
 }
 
 /// One installed package.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Package {
     /// Its name.
     pub name: String,
@@ -176,16 +186,27 @@ impl Archive {
     pub fn of(asked: &Asked) -> Option<Self> {
         match asked {
             Asked::Nothing => None,
-            Asked::Answered { source, state, .. } => Some(Self {
+            Asked::Answered {
+                source,
+                state,
+                releases,
+            }
+            | Asked::Recorded {
+                source,
+                state,
+                releases,
+            } => Some(Self {
                 source: source.clone(),
                 answered: true,
                 state: Some(hex(state)),
                 as_of: None,
                 epoch: asked.epoch(),
+                releases: releases.clone(),
             }),
             Asked::Remembered {
                 source,
                 state,
+                releases,
                 since,
                 ..
             } => Some(Self {
@@ -194,6 +215,7 @@ impl Archive {
                 state: Some(hex(state)),
                 as_of: Some(crate::moment::recorded(*since)),
                 epoch: asked.epoch(),
+                releases: releases.clone(),
             }),
             Asked::Unknown { source, .. } => Some(Self {
                 source: source.clone(),
@@ -201,6 +223,7 @@ impl Archive {
                 state: None,
                 as_of: None,
                 epoch: None,
+                releases: Vec::new(),
             }),
         }
     }

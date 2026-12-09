@@ -215,6 +215,11 @@ pub enum Error {
     /// The finished image could not be written where it goes.
     #[error("writing the image out")]
     Writing(#[source] std::io::Error),
+
+    /// An input of a build from a record could not be had as recorded
+    /// (Q-328).
+    #[error(transparent)]
+    Recorded(#[from] crate::recorded::Refusal),
 }
 
 /// What a build needs that no configuration can say.
@@ -265,8 +270,10 @@ impl std::fmt::Debug for Delivery<'_> {
 /// of them ([`Prepared::stages`]).
 #[derive(Debug)]
 pub struct Prepared {
-    material: Material,
-    plan: plan::Plan,
+    pub(crate) material: Material,
+    pub(crate) plan: plan::Plan,
+    /// The record whose inputs a build from one takes (Q-328).
+    pub(crate) recorded: Option<crate::recorded::Recorded>,
 }
 
 impl Prepared {
@@ -320,7 +327,11 @@ pub fn prepare(
     let aux = plan::gather(config, registry, sources, &generated)?;
     let plan = plan::derive(config, registry, &aux)?;
     tracing::debug!("the plan worked out in {:.0?}", started.elapsed());
-    Ok(Prepared { material, plan })
+    Ok(Prepared {
+        material,
+        plan,
+        recorded: None,
+    })
 }
 
 /// Build an image from a configuration, and write it out in every format the
@@ -1070,11 +1081,12 @@ fn assembled(
     (config, registry, sources): (&Config, &Registry, &Sources),
     sandbox: &dyn Sandbox,
     cache: &Cache,
-    prepared: Prepared,
+    mut prepared: Prepared,
     at: &At,
     progress: &dyn Progress,
 ) -> Result<Assembled, Error> {
-    let Prepared { material, plan } = prepared;
+    let recorded = prepared.recorded.take();
+    let Prepared { material, plan, .. } = prepared;
     // Before the base image is fetched: a build whose first package step cannot
     // run should say so before anything is downloaded (§13: both paths).
     if let Some(stage) = at.sandbox {
@@ -1082,7 +1094,7 @@ fn assembled(
     }
 
     let base = progress::stage(progress, at.fetch, || {
-        bootstrap::fetch(bootstrap::BASE_IMAGE, cache).map_err(Error::from)
+        bootstrap::fetch(&crate::recorded::base(recorded.as_ref()), cache).map_err(Error::from)
     })?;
     let digest = base.digest.clone();
     let mut unkept = base.unkept;
@@ -1101,16 +1113,15 @@ fn assembled(
             .fetch(url, FETCHED_AT_MOST)
             .map_err(|error| error.to_string())
     };
-    let heard = progress::stage(progress, at.release, || {
-        Ok::<_, Error>(upstream::ask(
-            registry,
-            &rootfs,
-            &cache,
-            plan.installs(),
-            &fetch,
-            std::time::SystemTime::now(),
-        ))
+    let (heard, origin) = progress::stage(progress, at.release, || {
+        let now = std::time::SystemTime::now();
+        let around = (registry, &rootfs, &cache);
+        crate::recorded::heard(recorded.as_ref(), around, plan.installs(), &fetch, now)
+            .map_err(Error::from)
     })?;
+    // From where this build takes what it installs: the archive, or the
+    // imports of snapshot.debian.org a record's state is in.
+    let fetch = |url: &str| origin.fetch(url, &fetch);
     let upstream = heard.asked;
     let established = heard.established;
     unkept.extend(heard.unkept);
@@ -1130,7 +1141,8 @@ fn assembled(
         Asked::Nothing => cache,
         _ => cache.beyond(upstream.state()),
     };
-    let packages = packages_from(&archive);
+    let downloaded = packages_from(&archive);
+    let packages = crate::recorded::packages(recorded.as_ref(), &origin, &downloaded);
     let supplies = run::Supplies {
         catalogue: &catalogue,
         fetch: &packages,
@@ -1150,6 +1162,7 @@ fn assembled(
         },
     )
     .map_err(Box::new)?;
+    crate::recorded::held(recorded.as_ref(), &rootfs, &catalogue, rescue.as_ref())?;
     tracing::info!(
         "the steps: {} ran, {} from the cache, in {:.1?}",
         report.ran.len(),
@@ -1656,7 +1669,7 @@ mod unchecked {
         let answered = Asked::Answered {
             source: "the archive".to_owned(),
             state: [1; 32],
-            epoch: None,
+            releases: Vec::new(),
         };
         assert_eq!(unchecked(&plan(&[true]), &report(&[true]), &answered), None);
     }
