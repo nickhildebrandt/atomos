@@ -2329,6 +2329,9 @@ oracle_tests() {
         "atomos-config:/usr/sbin/update-passwd:base_passwds_lists"
         # And which Debian the machine is, which dpkg's presence says it is one.
         "atomos-config:dpkg:the_packages_accounts_are_of_the_release"
+        # A backup's timer, every interval it may be made at, read by systemd
+        # as the claim expects it shown back (Q-331).
+        "atomos-config:systemd-analyze:systemd_analyze_calendar"
         # The daemon's reading of what nftables answers, asked of nftables.
         "atomos-testd:/usr/sbin/nft unshare:nftables_answers"
         # The provider of a domain the prober stands for (Q-135): its zone server

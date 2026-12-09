@@ -11,13 +11,13 @@
 target: vm
 
 networks:
-  - name: private
+  - network: private
     role: consumer
     address: dhcp
     way_out: true
     port: trunk
     tagged: false
-  - name: guests
+  - network: guests
     role: consumer
     address: dhcp
     port: trunk

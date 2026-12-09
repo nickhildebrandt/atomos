@@ -46,7 +46,7 @@ pub struct Project {
     /// Every former spelling the project file was read with, translated
     /// (Q-331), which each of its machines says.
     #[serde(skip)]
-    pub translated: Vec<crate::schema::networks::Translated>,
+    pub translated: Vec<crate::schema::former::Translated>,
     /// For a human reader.
     #[serde(default)]
     pub description: Option<Spanned<String>>,
@@ -185,7 +185,12 @@ impl Entry {
 #[serde(deny_unknown_fields)]
 pub struct Attachment {
     /// The project's network.
-    pub name: Spanned<String>,
+    #[serde(default = "crate::schema::former::unwritten")]
+    pub network: Spanned<String>,
+    /// The former spelling of `network` (Q-331): read as it while the file
+    /// is read, and empty after.
+    #[serde(default)]
+    pub name: Option<Spanned<String>>,
     /// Whether this machine runs it.
     pub role: Spanned<Role>,
     /// Its address on it; a provider's is the range's first host unless
@@ -209,6 +214,28 @@ pub struct Attachment {
     /// (Q-275).
     #[serde(default)]
     pub gateway: Option<Spanned<String>>,
+}
+
+impl crate::schema::former::Spelled for Attachment {
+    fn read_former_spellings(
+        &mut self,
+        path: &str,
+        translated: &mut Vec<crate::schema::former::Translated>,
+    ) -> Result<(), ConfigError> {
+        crate::schema::former::read_as_successor(
+            path,
+            ("networks.name", self.name.take()),
+            ("networks.network", &mut self.network),
+            String::clone,
+            translated,
+        )?;
+        crate::schema::former::required(
+            path,
+            "networks.network",
+            &self.network,
+            (at(&self.role), "the project's network the machine is on"),
+        )
+    }
 }
 
 /// A refusal of one field of the project file.
@@ -250,20 +277,42 @@ pub fn read(path: &str, source: &str) -> Result<Project, ConfigError> {
             message: crate::parser_said(&error),
         }
     })?;
-    for network in &mut project.networks {
-        crate::schema::networks::read_the_old_spelling(
-            path,
-            &mut network.public,
-            &mut network.internet,
-            &mut project.translated,
-        )?;
-    }
+    project.read_former_spellings(path)?;
     project.check(path)?;
     crate::nothing_written(path, source)?;
     Ok(project)
 }
 
 impl Project {
+    /// Every former spelling the project file writes read as its successor
+    /// (Q-331): a network's `public`, and a test's `from` naming one of its
+    /// machines, which `machine` says.
+    fn read_former_spellings(&mut self, path: &str) -> Result<(), ConfigError> {
+        for network in &mut self.networks {
+            crate::schema::networks::read_public(
+                path,
+                &mut network.public,
+                &mut network.internet,
+                &mut self.translated,
+            )?;
+        }
+        for test in &mut self.tests {
+            let a_machine = test.from.take_if(|from| {
+                self.machines
+                    .iter()
+                    .any(|entry| entry.name.value == from.value)
+            });
+            crate::schema::former::read_as_successor(
+                path,
+                ("tests.from", a_machine),
+                ("tests.machine", &mut test.machine),
+                String::clone,
+                &mut self.translated,
+            )?;
+        }
+        Ok(())
+    }
+
     /// Its fields on their own terms.
     fn check(&self, path: &str) -> Result<(), ConfigError> {
         units::named(path, "name", &self.name, NAME, "names the project")?;
@@ -276,15 +325,48 @@ impl Project {
         self.check_sites(path)?;
         self.check_networks(path)?;
         self.check_machines(path)?;
+        self.names_apart(path)?;
         self.check_links(path)?;
         crate::schema::backup::validate_targets(path, &self.backups)?;
         self.check_tests(path)
     }
 
+    /// A machine and a network of one name: a test's `from` named either,
+    /// and a name is one thing's (Q-331).
+    fn names_apart(&self, path: &str) -> Result<(), ConfigError> {
+        let Some((machine, network)) = self.machines.iter().find_map(|entry| {
+            Some((
+                entry,
+                self.networks
+                    .iter()
+                    .find(|network| network.name.value == entry.name.value)?,
+            ))
+        }) else {
+            return Ok(());
+        };
+        Err(crate::error::Contradiction {
+            path: path.to_owned(),
+            problem: format!("{:?} names a machine and a network", machine.name.value),
+            primary: crate::error::Anchor {
+                location: at(&machine.name),
+                field: "machines.name".to_owned(),
+                note: format!("the machine {:?}", machine.name.value),
+            },
+            related: vec![crate::error::Anchor {
+                location: at(&network.name),
+                field: "networks.name".to_owned(),
+                note: format!("the network {:?}", network.name.value),
+            }],
+            remedy: "rename one of them: a name is one thing's, wherever it is referred to"
+                .to_owned(),
+        }
+        .at())
+    }
+
     /// Its tests: each of one of its machines, named by `on`, and asked from
     /// a network -- or on the machine, as its own tests are. What a test is
     /// on its own terms, and against the machine it is of, the machine's
-    /// check says, of the lines here. A test asked from a machine, `from`
+    /// check says, of the lines here. A test asked by a machine, `machine`
     /// naming it, is that machine's to ask, of a single machine `on` names
     /// where its kind does not say.
     fn check_tests(&self, path: &str) -> Result<(), ConfigError> {
@@ -296,6 +378,18 @@ impl Project {
                 .join(", ")
         };
         for test in &self.tests {
+            if let Some(asking) = &test.machine
+                && self.asked_from_a_machine(test).is_none()
+            {
+                return Err(refused(
+                    path,
+                    at(asking),
+                    "tests.machine",
+                    ("a machine the project does not have", "one of its machines"),
+                    format!("{:?}; its machines are {}", asking.value, machines()),
+                    "name the machine of the project's `machines` that asks the test",
+                ));
+            }
             let asked_from_a_machine = self.asked_from_a_machine(test).is_some();
             if asked_from_a_machine {
                 crate::schema::tests::validate_asked(path, test)?;
@@ -351,12 +445,12 @@ impl Project {
         Ok(())
     }
 
-    /// The machine a test is asked from, where its `from` names one.
+    /// The machine that asks a test, where its `machine` names one.
     fn asked_from_a_machine(&self, test: &crate::schema::tests::Test) -> Option<&Entry> {
-        let from = test.from.as_ref()?;
+        let asking = test.machine.as_ref()?;
         self.machines
             .iter()
-            .find(|entry| entry.name.value == from.value)
+            .find(|entry| entry.name.value == asking.value)
     }
 
     fn check_sites(&self, path: &str) -> Result<(), ConfigError> {
@@ -687,6 +781,7 @@ pub fn machine(path: &str, source: &str, entry: &Entry) -> Result<Config<Attachm
         ));
     }
     let mut machine = machine;
+    machine.read_former_spellings(path)?;
     machine.written_empty = crate::nothing_written(path, source).err().map(Box::new);
     if let Some((field, written)) = machine.system.as_ref().and_then(|system| {
         [
@@ -798,7 +893,12 @@ pub fn assemble(
         machine: machine.machine,
         from_the_project: Vec::new(),
         written_empty: None,
-        translated: project.translated.clone(),
+        translated: project
+            .translated
+            .iter()
+            .cloned()
+            .chain(machine.translated)
+            .collect(),
         trust: None,
         asks: asked_by(project, entry).cloned().collect(),
         links: links::of(project, entry),
@@ -1156,7 +1256,7 @@ fn network(
     attachment: Attachment,
     many: bool,
 ) -> Result<Network, ConfigError> {
-    let Some(declared) = project.network(&attachment.name.value) else {
+    let Some(declared) = project.network(&attachment.network.value) else {
         let known: Vec<&str> = project
             .networks
             .iter()
@@ -1164,15 +1264,15 @@ fn network(
             .collect();
         return Err(refused(
             path,
-            at(&attachment.name),
-            "networks.name",
+            at(&attachment.network),
+            "networks.network",
             (
                 "a network the project does not declare",
                 "one of the project's networks",
             ),
             format!(
                 "{:?}; the project's are {}",
-                attachment.name.value,
+                attachment.network.value,
                 known.join(", ")
             ),
             "declare the network once, in the project, and say here that the machine is on it",
@@ -1189,7 +1289,7 @@ fn network(
             ),
             format!(
                 "{:?} provided by every device of a class",
-                attachment.name.value
+                attachment.network.value
             ),
             "make the provider a machine of its own, `instances: one`: of a network, there is \
              one provider, and a class is any number",
@@ -1203,7 +1303,7 @@ fn network(
     let runs = attachment.role.value == Role::Provider;
     let handed = address.value == "dhcp";
     Ok(Network {
-        name: attachment.name,
+        name: attachment.network,
         role: attachment.role,
         address,
         vlan: declared.vlan.clone(),
@@ -1274,7 +1374,7 @@ fn a_way_out_where_one_can_be(
             "a way out on a network that cannot be one",
             "way_out on a network of somebody else's whose `internet` is none",
         ),
-        format!("way_out on {:?}", attachment.name.value),
+        format!("way_out on {:?}", attachment.network.value),
         why,
     ))
 }
@@ -1392,12 +1492,12 @@ fn address(
         }
         (None, _) if many => Ok(Spanned::new(
             "dhcp".to_owned(),
-            attachment.name.referenced,
-            attachment.name.defined,
+            attachment.network.referenced,
+            attachment.network.defined,
         )),
         (None, _) => Err(refused(
             path,
-            at(&attachment.name),
+            at(&attachment.network),
             "networks.address",
             (
                 "a machine on a network with no address on it",
@@ -1463,13 +1563,13 @@ pub fn one_provider_each(machines: &[(&str, &Config<Attachment>)]) -> Result<(),
                 continue;
             }
             if let Some((first, earlier)) =
-                providers.insert(&attachment.name.value, (name, attachment))
+                providers.insert(&attachment.network.value, (name, attachment))
             {
                 return Err(crate::error::Contradiction {
                     path: (*path).to_owned(),
                     problem: format!(
                         "two machines provide {:?}: {name} and {first}",
-                        attachment.name.value
+                        attachment.network.value
                     ),
                     primary: crate::error::Anchor {
                         location: at(&attachment.role),

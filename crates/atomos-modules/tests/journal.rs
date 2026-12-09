@@ -79,13 +79,13 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: srv
-          mount: /srv
+          path: /srv
     - name: backup
       disks: 1
       enforce_integrity: false
       subvolumes:
         - name: copies
-          mount: /var/lib/copies
+          path: /var/lib/copies
 ";
 
 #[test]

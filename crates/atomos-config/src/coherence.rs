@@ -640,9 +640,9 @@ fn a_service_user_has_no_way_in(path: &str, config: &Config) -> Result<(), Confi
                 ssh.users
                     .value
                     .iter()
-                    .find(|granted| granted.name.value == user.name.value)
+                    .find(|granted| granted.user.value == user.name.value)
             })
-            .map(|granted| &granted.name);
+            .map(|granted| &granted.user);
         if let Some(granted) = granted {
             return Err(Contradiction {
                 path: path.to_owned(),
@@ -657,7 +657,7 @@ fn a_service_user_has_no_way_in(path: &str, config: &Config) -> Result<(), Confi
                 },
                 related: vec![Anchor {
                     location: location(granted),
-                    field: "ssh.users.name".to_owned(),
+                    field: "ssh.users.user".to_owned(),
                     note: "and this lets it in".to_owned(),
                 }],
                 remedy: "grant the person who administers the service, not the account the \
@@ -678,13 +678,13 @@ fn granted_accounts_exist(path: &str, config: &Config) -> Result<(), ConfigError
     for granted in &ssh.users.value {
         // Root is every image's, with no entry under `users`: its keys are
         // the ones the `ssh` block gives it, as everybody's are (Q-178, Q-250).
-        if granted.name.value == "root" {
+        if granted.user.value == "root" {
             continue;
         }
         if config
             .users
             .iter()
-            .any(|u| u.name.value == granted.name.value)
+            .any(|u| u.name.value == granted.user.value)
         {
             continue;
         }
@@ -693,12 +693,12 @@ fn granted_accounts_exist(path: &str, config: &Config) -> Result<(), ConfigError
             path: path.to_owned(),
             problem: format!(
                 "ssh grants access to {:?}, which no account creates",
-                granted.name.value
+                granted.user.value
             ),
             primary: Anchor {
-                location: location(&granted.name),
-                field: "ssh.users.name".to_owned(),
-                note: format!("grants access to {:?}", granted.name.value),
+                location: location(&granted.user),
+                field: "ssh.users.user".to_owned(),
+                note: format!("grants access to {:?}", granted.user.value),
             },
             related: Vec::new(),
             remedy: if known.is_empty() {
@@ -854,12 +854,12 @@ fn mount_points_are_not_shared(path: &str, config: &Config) -> Result<(), Config
                 problem: format!("two subvolumes are both mounted at {mount}"),
                 primary: Anchor {
                     location: one.said,
-                    field: crate::schema::storage::MOUNT.to_owned(),
+                    field: crate::schema::storage::SUBVOLUME_PATH.to_owned(),
                     note: format!("from pool {:?}", one.pool.name.value),
                 },
                 related: vec![Anchor {
                     location: other.said,
-                    field: crate::schema::storage::MOUNT.to_owned(),
+                    field: crate::schema::storage::SUBVOLUME_PATH.to_owned(),
                     note: format!("from pool {:?}", other.pool.name.value),
                 }],
                 remedy: "whichever mounts second hides the first, and the file does not say \
@@ -895,12 +895,12 @@ fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), Co
                 problem: format!("{inner} is inside {outer}, and they are on different pools"),
                 primary: Anchor {
                     location: one.said,
-                    field: crate::schema::storage::MOUNT.to_owned(),
+                    field: crate::schema::storage::SUBVOLUME_PATH.to_owned(),
                     note: format!("{inner}, from pool {:?}", one.pool.name.value),
                 },
                 related: vec![Anchor {
                     location: other.said,
-                    field: crate::schema::storage::MOUNT.to_owned(),
+                    field: crate::schema::storage::SUBVOLUME_PATH.to_owned(),
                     note: format!("{outer}, from pool {:?}", other.pool.name.value),
                 }],
                 remedy: "if the outer pool is missing, the inner mount point is an empty \
@@ -928,7 +928,7 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
             problem: format!("pool {:?} mounts data over {mount}", one.pool.name.value),
             primary: Anchor {
                 location: one.said,
-                field: crate::schema::storage::MOUNT.to_owned(),
+                field: crate::schema::storage::SUBVOLUME_PATH.to_owned(),
                 note: if itself {
                     format!("{mount} belongs to the image")
                 } else {
@@ -1084,7 +1084,7 @@ fn files_are_not_hidden_by_a_mount(path: &str, config: &Config) -> Result<(), Co
                 },
                 related: vec![Anchor {
                     location: one.said,
-                    field: crate::schema::storage::MOUNT.to_owned(),
+                    field: crate::schema::storage::SUBVOLUME_PATH.to_owned(),
                     note: format!("{mount} is mounted from pool {:?}", one.pool.name.value),
                 }],
                 remedy: "the copy would succeed and the running system would never see it. \

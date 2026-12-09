@@ -214,7 +214,7 @@ Kept by RFC 2136, the address the exposed network's own:
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: uplink
+  - network: uplink
     role: consumer
     address: dhcp
 
@@ -236,7 +236,7 @@ Kept by dyndns2, behind somebody else's NAT:
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: dhcp
 

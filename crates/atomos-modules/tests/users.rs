@@ -64,7 +64,7 @@ users:
 ssh:
   reachable_from: [private]
   users:
-    - name: ada
+    - user: ada
       keys:
         - \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada@somewhere\"
 storage:
@@ -74,7 +74,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: nightly
-          mount: /srv/nightly
+          path: /srv/nightly
 vault:
   unlock: tpm
 ";
@@ -218,7 +218,7 @@ users:
 ssh:
   reachable_from: [private]
   users:
-    - name: ada
+    - user: ada
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs one
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIt two

@@ -6,7 +6,7 @@
 description: File server for the Berlin office
 
 networks:
-  - name: private
+  - network: private
     role: consumer
     address: 192.168.10.5
 
@@ -18,4 +18,4 @@ storage:
       disks: 2
       subvolumes:
         - name: srv
-          mount: /srv
+          path: /srv

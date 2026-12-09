@@ -114,7 +114,7 @@ fn text(image: &Rootfs, path: &str) -> String {
 const GRANTED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
                        10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
                        149.112.112.112]\nusers:\n  - name: nick\n  - name: \
-                       archivist\nssh:\n  reachable_from: [private]\n  users:\n    - name: \
+                       archivist\nssh:\n  reachable_from: [private]\n  users:\n    - user: \
                        nick\n      keys:\n        - ssh-ed25519 \
                        AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@x\n";
 
@@ -386,7 +386,7 @@ fn the_port_is_open_where_the_block_said_and_nowhere_else() {
 const GENERATED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
      30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
      149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
-     [private]\n  users:\n    - name: nick\n      keys: [generate]\n";
+     [private]\n  users:\n    - user: nick\n      keys: [generate]\n";
 
 #[test]
 fn a_generated_public_key_is_the_one_the_account_gets() {
@@ -423,7 +423,7 @@ fn a_generated_public_key_is_the_one_the_account_gets() {
 fn rooted() -> String {
     GENERATED.replace(
         "      keys: [generate]\n",
-        "      keys: [generate]\n    - name: root\n      keys: [generate]\n",
+        "      keys: [generate]\n    - user: root\n      keys: [generate]\n",
     )
 }
 
@@ -480,8 +480,8 @@ fn root_logs_in_by_a_key_of_the_operator_s_own_or_by_both() {
         (format!("[\"{own}\", generate]"), vec![own, made]),
     ] {
         let source = rooted().replace(
-            "    - name: root\n      keys: [generate]\n",
-            &format!("    - name: root\n      keys: {keys}\n"),
+            "    - user: root\n      keys: [generate]\n",
+            &format!("    - user: root\n      keys: {keys}\n"),
         );
         let config = parse("gw.yaml", &source).expect("the fixture parses");
         let material = Generated::of([
@@ -617,7 +617,7 @@ fn keeping() -> String {
     format!(
         "{GRANTED}storage:\n  pools:\n    - name: data\n      disks: 1\n      \
          enforce_integrity: false\n      subvolumes:\n        - name: home\n          \
-         mount: /srv/home\nvault:\n  unlock: passphrase\n"
+         path: /srv/home\nvault:\n  unlock: passphrase\n"
     )
 }
 

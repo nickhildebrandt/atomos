@@ -532,7 +532,7 @@ machine runs.
   enables it for SSH and says how it authenticates. Root may, by key only.
   Password authentication is forbidden, for every account. `sshd` is hardened
   hard. This replaces the master prompt's §20, "no root login". **Built**:
-  `ssh.users: [{ name: root, keys: generate }]`, the key the build makes it,
+  `ssh.users: [{ user: root, keys: generate }]`, the key the build makes it,
   `PermitRootLogin prohibit-password`, and the warning
   [`root-over-ssh`](../warnings/root-over-ssh.md) ([`ssh`](../modules/ssh.md));
   root's own public key beside it or in its place since Q-250.

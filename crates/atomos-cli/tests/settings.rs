@@ -162,7 +162,7 @@ fn the_names_settings_take_are_the_names_an_image_gives() {
             "image.yaml",
             &format!(
                 "name: t\nstorage:\n  pools:\n    - name: {name:?}\n      disks: 2\n      \
-                 subvolumes:\n        - name: srv\n          mount: /srv\n"
+                 subvolumes:\n        - name: srv\n          path: /srv\n"
             ),
         );
         let settings = atomos_settings::Settings::read(&format!(

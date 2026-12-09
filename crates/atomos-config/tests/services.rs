@@ -248,7 +248,7 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
     // SSH, on another network than the service: one program binds a port on
     // every address the machine has.
     let ssh = format!(
-        "{}users:\n  - name: nick\nssh:\n  reachable_from: [lab]\n  users:\n    - name: nick\n      \
+        "{}users:\n  - name: nick\nssh:\n  reachable_from: [lab]\n  users:\n    - user: nick\n      \
          keys: [generate]\n",
         one(&format!(
             "{COMMAND}    ports: [tcp/22]\n    reachable_from: [home]\n"
@@ -274,7 +274,7 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
                     provider\n    vlan: 10\n    address: 192.168.10.1/24\nvault:\n  unlock: \
                     passphrase\npostgres:\n  databases:\n    - name: wiki\n  clients:\n    - \
                     name: reporting\n      reachable_from: [lan]\n      databases:\n        - \
-                    name: wiki\nservices:\n  - name: proxy\n    command: [/usr/bin/pgbouncer]\n    \
+                    database: wiki\nservices:\n  - name: proxy\n    command: [/usr/bin/pgbouncer]\n    \
                     ports: [tcp/5432]\n    reachable_from: [lan]\n";
     let refused = contradiction(database);
     assert_eq!(refused.related[0].field, "postgres.clients.reachable_from");
@@ -302,7 +302,7 @@ fn a_port_a_link_of_the_project_answers_on_is_not_a_service_s() {
                   - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n";
     let router = |lan: &str, uplink: &str, services: &str| {
         format!(
-            "networks:\n  - name: {lan}\n    role: provider\n  - name: {uplink}\n    role: \
+            "networks:\n  - network: {lan}\n    role: provider\n  - network: {uplink}\n    role: \
              consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
              unlock: passphrase\n{services}"
         )

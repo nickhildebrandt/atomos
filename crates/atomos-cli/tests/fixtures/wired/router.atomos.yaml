@@ -7,12 +7,12 @@
 target: vm
 
 networks:
-  - name: uplink
+  - network: uplink
     role: consumer
     address: dhcp
-  - name: private
+  - network: private
     role: provider
-  - name: guests
+  - network: guests
     role: provider
 
 # A machine that serves a network asks somebody about the names it does not

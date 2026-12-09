@@ -54,6 +54,13 @@ both lines.
 | --- | --- | --- |
 | `networks[].public: true` | `internet: exposed` | Q-330 |
 | `networks[].public: false` | `internet: none`, the default | Q-330 |
+| `storage.pools[].subvolumes[].mount: <path>` | `path: <path>`, as a mount's `path` | Q-331 |
+| `backup.every: daily` | `every: 1d`, the default | Q-331 |
+| `backup.every: weekly` | `every: 7d` | Q-331 |
+| `ssh.users[].name: <account>` | `user: <account>` | Q-331 |
+| `postgres.clients[].databases[].name: <database>` | `database: <database>` | Q-331 |
+| `networks[].name: <network>`, in a machine's file of a project | `network: <network>` | Q-331 |
+| `tests[].from: <machine>`, in a project file, naming one of its machines | `machine: <machine>` | Q-331 |
 
 ## The files
 
@@ -119,7 +126,8 @@ a network's WireGuard interface ends in `-wg`, which no network's name may.
 So nothing the operator names is ever one of atomos's own.
 
 A name is **unique among the things of its kind** — machines, networks and
-sites in a project; pools, users and tests on a machine.
+sites in a project; pools, users and tests on a machine -- and a machine and
+a network of a project never share one.
 
 ## Values
 

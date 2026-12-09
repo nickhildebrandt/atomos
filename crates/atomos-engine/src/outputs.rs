@@ -447,11 +447,11 @@ storage:
     - name: data
       disks: 1
       enforce_integrity: false
-      subvolumes: [{ name: work, mount: /srv/work }]
+      subvolumes: [{ name: work, path: /srv/work }]
     - name: cache
       disks: 1
       enforce_integrity: false
-      subvolumes: [{ name: cache, mount: /var/cache/runner }]
+      subvolumes: [{ name: cache, path: /var/cache/runner }]
 vm:
   pools:
     - pool: cache
@@ -468,7 +468,7 @@ storage:
     - name: data
       disks: 1
       enforce_integrity: false
-      subvolumes: [{ name: work, mount: /srv/work }]
+      subvolumes: [{ name: work, path: /srv/work }]
 ";
 
     #[test]

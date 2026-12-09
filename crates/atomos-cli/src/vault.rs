@@ -1163,7 +1163,7 @@ fn declaring(
                 name.clone(),
                 each.databases
                     .iter()
-                    .map(|used| used.name.value.clone())
+                    .map(|used| used.database.value.clone())
                     .collect(),
                 atomos_config::schema::postgres::served_names(&config).unwrap_or_default(),
             ));

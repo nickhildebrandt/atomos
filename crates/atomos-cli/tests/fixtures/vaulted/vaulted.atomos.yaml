@@ -18,7 +18,7 @@
 target: vm
 
 networks:
-  - name: external
+  - network: external
     role: consumer
     address: pppoe
     port: pci-0000:00:10.0
@@ -26,11 +26,11 @@ networks:
     pppoe:
       username: atomos
       password: vault:isp
-  - name: vpn
+  - network: vpn
     role: provider
-  - name: lab
+  - network: lab
     role: provider
-  - name: office
+  - network: office
     role: provider
     port: pci-0000:00:11.0
     tagged: false

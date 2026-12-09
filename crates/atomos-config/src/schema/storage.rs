@@ -74,14 +74,45 @@ pub struct Subvolume {
     /// Subvolume name inside the pool.
     pub name: Spanned<String>,
 
-    /// Absolute path it is mounted at.
-    pub mount: Spanned<String>,
+    /// Absolute path it is mounted at: `path`, as a mount's is.
+    #[serde(default = "super::former::unwritten")]
+    pub path: Spanned<String>,
+
+    /// The former spelling of `path` (Q-331): read as it while the file is
+    /// read, and empty after.
+    #[serde(default)]
+    pub mount: Option<Spanned<String>>,
 }
 
 /// The field that says where a subvolume is mounted.
-pub const MOUNT: &str = "storage.pools.subvolumes.mount";
+pub const SUBVOLUME_PATH: &str = "storage.pools.subvolumes.path";
 
-/// A subvolume, and the path it is mounted at: where its own `mount` says.
+impl super::former::Spelled for Storage {
+    fn read_former_spellings(
+        &mut self,
+        path: &str,
+        translated: &mut Vec<super::former::Translated>,
+    ) -> Result<(), ConfigError> {
+        for subvolume in self.pools.iter_mut().flat_map(|pool| &mut pool.subvolumes) {
+            super::former::read_as_successor(
+                path,
+                ("storage.pools.subvolumes.mount", subvolume.mount.take()),
+                (SUBVOLUME_PATH, &mut subvolume.path),
+                String::clone,
+                translated,
+            )?;
+            super::former::required(
+                path,
+                SUBVOLUME_PATH,
+                &subvolume.path,
+                (at(&subvolume.name), "the absolute path it is mounted at"),
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// A subvolume, and the path it is mounted at: where its own `path` says.
 #[derive(Debug)]
 pub struct Mounted<'a> {
     /// The pool it is in.
@@ -90,7 +121,7 @@ pub struct Mounted<'a> {
     pub subvolume: &'a Subvolume,
     /// Where it is mounted.
     pub path: String,
-    /// Where the configuration says so, in [`MOUNT`].
+    /// Where the configuration says so, in [`SUBVOLUME_PATH`].
     pub said: crate::error::Location,
 }
 
@@ -104,8 +135,8 @@ impl Storage {
                 pool.subvolumes.iter().map(move |subvolume| Mounted {
                     pool,
                     subvolume,
-                    path: subvolume.mount.value.clone(),
-                    said: at(&subvolume.mount),
+                    path: subvolume.path.value.clone(),
+                    said: at(&subvolume.path),
                 })
             })
             .collect()
@@ -180,9 +211,9 @@ pub(super) fn validate(path: &str, storage: &Storage) -> Result<(), ConfigError>
         validate_disk_count(path, pool)?;
         for subvolume in &pool.subvolumes {
             validate_subvolume_name(path, &subvolume.name)?;
-            let mount = &subvolume.mount;
-            super::validate_absolute_path(path, mount, MOUNT)?;
-            super::mounts::validate_mount_point(path, mount, MOUNT)?;
+            let mounted_at = &subvolume.path;
+            super::validate_absolute_path(path, mounted_at, SUBVOLUME_PATH)?;
+            super::mounts::validate_mount_point(path, mounted_at, SUBVOLUME_PATH)?;
         }
     }
     Ok(())

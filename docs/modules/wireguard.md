@@ -387,10 +387,10 @@ and the router that runs it, the access's end:
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: uplink
+  - network: uplink
     role: consumer
     address: dhcp
-  - name: vpn
+  - network: vpn
     role: provider
 
 dns:
@@ -436,10 +436,10 @@ machines:
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: uplink
+  - network: uplink
     role: consumer
     address: dhcp
-  - name: staff
+  - network: staff
     role: provider
 
 dns:

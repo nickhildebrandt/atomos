@@ -35,9 +35,9 @@ machines:
 
 const ROUTER: &str = "\
 networks:
-  - name: lan
+  - network: lan
     role: provider
-  - name: uplink
+  - network: uplink
     role: consumer
     address: dhcp
 dns:
@@ -109,7 +109,7 @@ fn what_the_internet_is_to_a_network_is_the_project_s_and_public_its_old_spellin
     // says it with that address.
     let desk = machine(
         "desk",
-        "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n",
+        "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n",
     )
     .expect("a desk assembles");
     assert_eq!(
@@ -121,7 +121,7 @@ fn what_the_internet_is_to_a_network_is_the_project_s_and_public_its_old_spellin
     );
     let server = machine(
         "files",
-        "networks:\n  - name: lan\n    role: consumer\n    address: 192.168.10.5\n",
+        "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n",
     )
     .expect("the server assembles");
     assert!(server.networks[0].range.is_none());
@@ -139,7 +139,7 @@ fn an_address_written_on_a_network_with_a_range_is_one_of_its_hosts() {
     let on_lan = |address: &str| {
         machine(
             "files",
-            &format!("networks:\n  - name: lan\n    role: consumer\n    address: {address}\n"),
+            &format!("networks:\n  - network: lan\n    role: consumer\n    address: {address}\n"),
         )
     };
     on_lan("192.168.10.5").expect("a host of the range");
@@ -184,7 +184,7 @@ fn a_field_s_own_check_speaks_before_the_one_for_a_field_written_empty() {
     // field requires.
     let source = format!(
         "{ROUTER}users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    \
-         - name: nick\n      keys: []\n"
+         - user: nick\n      keys: []\n"
     );
     let keys = refused(machine("gw", &source));
     assert_eq!(keys.field, "ssh.users.keys", "{keys}");
@@ -258,13 +258,13 @@ fn a_machine_is_assembled_from_its_entry_its_file_and_its_project() {
 fn a_machine_s_address_on_a_network_with_a_range_takes_the_range_s_prefix() {
     let server = machine(
         "files",
-        "networks:\n  - name: lan\n    role: consumer\n    address: 192.168.10.5\n",
+        "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n",
     )
     .expect("the server assembles");
     assert_eq!(server.networks[0].address.value, "192.168.10.5/24");
     let written = refused(machine(
         "files",
-        "networks:\n  - name: lan\n    role: consumer\n    address: 192.168.10.5/24\n",
+        "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5/24\n",
     ));
     assert_eq!(written.field, "networks.address");
     assert!(
@@ -276,12 +276,12 @@ fn a_machine_s_address_on_a_network_with_a_range_takes_the_range_s_prefix() {
 
 #[test]
 fn a_class_takes_its_address_from_dhcp_and_provides_nothing() {
-    let desk = machine("desk", "networks:\n  - name: lan\n    role: consumer\n")
+    let desk = machine("desk", "networks:\n  - network: lan\n    role: consumer\n")
         .expect("a desk assembles");
     assert_eq!(desk.networks[0].address.value, "dhcp");
     let fixed = refused(machine(
         "desk",
-        "networks:\n  - name: lan\n    role: consumer\n    address: 192.168.10.9\n",
+        "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.9\n",
     ));
     assert!(
         fixed.problem.contains("fixed address on a class"),
@@ -311,7 +311,7 @@ fn what_is_the_project_s_is_refused_in_a_machine_s_file() {
     }
     let unknown = refused(machine(
         "files",
-        "networks:\n  - name: dmz\n    role: consumer\n    address: dhcp\n",
+        "networks:\n  - network: dmz\n    role: consumer\n    address: dhcp\n",
     ));
     assert!(unknown.found.contains("uplink, lan"), "{}", unknown.found);
 }
@@ -495,9 +495,9 @@ machines:
     let machine = "\
 packages: [vim]
 networks:
-  - name: lan
+  - network: lan
     role: provider
-  - name: dmz
+  - network: dmz
     role: consumer
     address: 10.0.0.5
 ";
@@ -610,14 +610,14 @@ machines:
 
 const SERVER: &str = "\
 networks:
-  - name: lan
+  - network: lan
     role: consumer
     address: 192.168.10.5
 ";
 
-const DESK: &str = "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n";
+const DESK: &str = "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n";
 
-const KIOSK: &str = "networks:\n  - name: lan\n    role: consumer\n";
+const KIOSK: &str = "networks:\n  - network: lan\n    role: consumer\n";
 
 #[test]
 fn a_machine_asks_the_clock_of_the_machine_that_runs_its_network_first() {
@@ -666,7 +666,7 @@ fn a_machine_asks_the_clock_of_the_machine_that_runs_its_network_first() {
     // (and, with no way out, asks no resolver either: Q-268).
     let inward = ROUTER
         .replace(
-            "  - name: uplink\n    role: consumer\n    address: dhcp\n",
+            "  - network: uplink\n    role: consumer\n    address: dhcp\n",
             "",
         )
         .replace("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n", "");
@@ -756,7 +756,7 @@ fn the_machine_that_runs_a_network_is_told_of_the_others_on_it() {
 #[test]
 fn what_only_a_single_machine_may_say_is_refused_in_a_class() {
     // The instance's domain kept pointing at a class.
-    let keeping = "networks:\n  - name: lan\n    role: consumer\n  - name: uplink\n    role: \
+    let keeping = "networks:\n  - network: lan\n    role: consumer\n  - network: uplink\n    role: \
                    consumer\nvault:\n  unlock: passphrase\ndyndns:\n  protocol: rfc2136\n  \
                    server: ns1.example.net\n  key_name: office-update.example.net\n  key: \
                    vault:tsig\n";
@@ -768,10 +768,10 @@ fn what_only_a_single_machine_may_say_is_refused_in_a_class() {
         refused_keeping.problem
     );
     // A database served by the internal CA: its key is on one machine.
-    let serving = "networks:\n  - name: lan\n    role: consumer\n  - name: uplink\n    role: \
+    let serving = "networks:\n  - network: lan\n    role: consumer\n  - network: uplink\n    role: \
                    consumer\nvault:\n  unlock: passphrase\npostgres:\n  databases:\n    - \
                    name: notes\n  clients:\n    - name: reporting\n      reachable_from: [lan]\n      \
-                   databases:\n        - name: notes\nacknowledge:\n  - warning: \
+                   databases:\n        - database: notes\nacknowledge:\n  - warning: \
                    databases-in-memory\n    because: a test whose notes need not last\n";
     let refused_serving = refused(machine("desk", serving));
     assert_eq!(refused_serving.field, "postgres.clients.name");
@@ -862,7 +862,7 @@ fn every_machine_of_a_project_trusts_its_root_where_a_clock_is_of_the_internal_c
     let none = office(&[
         (
             "gw",
-            "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n  - name: \
+            "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n  - network: \
              uplink\n    role: consumer\n    address: dhcp\n",
         ),
         ("files", SERVER),
@@ -905,9 +905,9 @@ machines:
 /// The router of [`TUNNELLED`], the tunnel's end.
 const TUNNEL_END: &str = "\
 networks:
-  - name: vpn
+  - network: vpn
     role: provider
-  - name: uplink
+  - network: uplink
     role: consumer
     address: dhcp
 dns:
@@ -941,7 +941,7 @@ fn assembled(source: &str, files: &[&str]) -> Result<Vec<atomos_config::Config>,
 #[test]
 fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
     let source = TUNNELLED;
-    let files = "networks:\n  - name: vpn\n    role: consumer\n    address: 10.99.0.5\n";
+    let files = "networks:\n  - network: vpn\n    role: consumer\n    address: 10.99.0.5\n";
     let assembled = |source: &str| assembled(source, &[TUNNEL_END, files]);
     let machines = assembled(source).expect("the office assembles");
     // Its end is the network's provider, and nobody else's.
@@ -1018,12 +1018,12 @@ machines:
 ";
     let gw = "\
 networks:
-  - name: uplink
+  - network: uplink
     role: consumer
     address: dhcp
-  - name: lan
+  - network: lan
     role: provider
-  - name: guests
+  - network: guests
     role: provider
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -1061,7 +1061,7 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
     // from its entry in the project file -- a network the internet is
     // behind and does not reach into (Q-330), whose inward services are
     // accepted from its range.
-    let one = routed("networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n")
+    let one = routed("networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n")
         .expect("assembles");
     assert_eq!(way_out(&one[0]).as_deref(), Some("uplink"));
     assert_eq!(way_out(&one[1]).as_deref(), Some("lan"));
@@ -1093,7 +1093,7 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
     );
 
     // On both: it says which, and where it says nothing, it is refused.
-    let both = "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n  - name: \
+    let both = "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n  - network: \
                 guests\n    role: consumer\n    address: dhcp\n";
     let Err(ConfigError::Invalid(several)) = routed(both) else {
         panic!("two ways out, none named");
@@ -1105,8 +1105,8 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
         several.found
     );
     let named = routed(&both.replace(
-        "    address: dhcp\n  - name: guests",
-        "    address: dhcp\n    way_out: true\n  - name: guests",
+        "    address: dhcp\n  - network: guests",
+        "    address: dhcp\n    way_out: true\n  - network: guests",
     ))
     .expect("its way out named");
     assert_eq!(way_out(&named[1]).as_deref(), Some("lan"));
@@ -1119,7 +1119,7 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
 
     // Where the project knows it, it is not said.
     let Err(ConfigError::Invalid(twice)) = routed(
-        "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    way_out: true\n",
+        "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n    way_out: true\n",
     ) else {
         panic!("a way out said twice");
     };
@@ -1131,8 +1131,8 @@ fn a_way_out_is_never_said_beside_one_or_on_one_that_cannot_be_it() {
     // Nor beside the network the internet is behind that it is on: its
     // own way out.
     let Err(ConfigError::Invalid(beside)) = routed(
-        "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n  - name: lan\n    \
-         role: consumer\n    address: dhcp\n    way_out: true\n  - name: guests\n    role: \
+        "networks:\n  - network: uplink\n    role: consumer\n    address: dhcp\n  - network: lan\n    \
+         role: consumer\n    address: dhcp\n    way_out: true\n  - network: guests\n    role: \
          consumer\n    address: dhcp\n",
     ) else {
         panic!("a way out beside a network the internet is behind");
@@ -1145,16 +1145,16 @@ fn a_way_out_is_never_said_beside_one_or_on_one_that_cannot_be_it() {
     // And never on a network it provides, or on one the internet is behind.
     for (desk, why) in [
         (
-            "networks:\n  - name: lab\n    role: provider\n    way_out: true\n",
+            "networks:\n  - network: lab\n    role: provider\n    way_out: true\n",
             "provides it",
         ),
         (
-            "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    way_out: \
+            "networks:\n  - network: uplink\n    role: consumer\n    address: dhcp\n    way_out: \
              true\n",
             "the internet reaches into the network already",
         ),
         (
-            "networks:\n  - name: home\n    role: consumer\n    address: dhcp\n    way_out: \
+            "networks:\n  - network: home\n    role: consumer\n    address: dhcp\n    way_out: \
              true\n",
             "the internet is behind the network already",
         ),
@@ -1222,7 +1222,7 @@ fn a_class_s_devices_are_named_by_their_machine_ids() {
 
 #[test]
 fn a_class_s_file_is_refused_a_card_s_hardware_address() {
-    let card = "networks:\n  - name: lan\n    role: consumer\n    port: \"52:54:00:00:36:01\"\n    \
+    let card = "networks:\n  - network: lan\n    role: consumer\n    port: \"52:54:00:00:36:01\"\n    \
                 tagged: false\n";
     let refused = office(&[
         ("gw", ROUTER),
@@ -1329,11 +1329,11 @@ fn a_project_s_test_asked_from_a_machine_is_that_machine_s_claim() {
     use atomos_config::expectations::{Breaker, Check};
 
     let machines = office_testing(
-        "tests:\n  - name: gw-answers\n    on: gw\n    port: tcp/443\n    from: desk\n  - \
+        "tests:\n  - name: gw-answers\n    on: gw\n    port: tcp/443\n    machine: desk\n  - \
          name: files-named\n    resolves: files.office.example.com\n    address: \
-         192.168.10.5\n    from: desk\n  - name: wiki-trusted\n    tls: \
-         wiki.office.example.com\n    from: desk\n  - name: wiki-answers\n    http: \
-         https://wiki.office.example.com:8443/status?full#top\n    status: 204\n    from: \
+         192.168.10.5\n    machine: desk\n  - name: wiki-trusted\n    tls: \
+         wiki.office.example.com\n    machine: desk\n  - name: wiki-answers\n    http: \
+         https://wiki.office.example.com:8443/status?full#top\n    status: 204\n    machine: \
          desk\n",
         &[
             ("gw", ROUTER),
@@ -1423,12 +1423,12 @@ fn a_project_s_test_turned_round_is_asked_so_and_broken_as_it_can_be() {
     use atomos_config::expectations::{Breaker, Check};
 
     let machines = office_testing(
-        "tests:\n  - name: no-telnet\n    on: gw\n    port: tcp/23\n    from: desk\n    not: \
-         true\n  - name: no-files\n    resolves: files.office.example.com\n    from: desk\n    \
+        "tests:\n  - name: no-telnet\n    on: gw\n    port: tcp/23\n    machine: desk\n    not: \
+         true\n  - name: no-files\n    resolves: files.office.example.com\n    machine: desk\n    \
          not: true\n  - name: not-there\n    resolves: files.office.example.com\n    address: \
-         192.168.10.9\n    from: desk\n    not: true\n  - name: untrusted\n    tls: \
-         wiki.office.example.com\n    from: desk\n    not: true\n  - name: queried\n    http: \
-         https://wiki.office.example.com?full\n    from: desk\n",
+         192.168.10.9\n    machine: desk\n    not: true\n  - name: untrusted\n    tls: \
+         wiki.office.example.com\n    machine: desk\n    not: true\n  - name: queried\n    http: \
+         https://wiki.office.example.com?full\n    machine: desk\n",
         &[
             ("gw", ROUTER),
             ("files", SERVER),
@@ -1491,7 +1491,7 @@ fn a_test_asked_from_a_machine_is_refused_what_no_client_asks() {
     ];
     let refused = |test: &str| {
         office_testing(
-            &format!("tests:\n  - name: t\n    from: desk\n{test}"),
+            &format!("tests:\n  - name: t\n    machine: desk\n{test}"),
             &files,
         )
         .expect_err("refused")
@@ -1533,7 +1533,7 @@ fn a_test_asked_from_a_machine_is_refused_what_no_client_asks() {
     // Its name is the asking machine's claim's, which the machine's own
     // file may have taken.
     let twice = office_testing(
-        "tests:\n  - name: t\n    from: desk\n    on: gw\n    port: tcp/22\n",
+        "tests:\n  - name: t\n    machine: desk\n    on: gw\n    port: tcp/22\n",
         &[
             ("gw", ROUTER),
             ("files", SERVER),
@@ -1605,7 +1605,7 @@ machines:
     let files = [
         berlin,
         hamburg,
-        "networks:\n  - name: lan-ber\n    role: consumer\n",
+        "networks:\n  - network: lan-ber\n    role: consumer\n",
     ];
     let read = project
         .machines
@@ -1628,7 +1628,7 @@ machines:
 /// A site's router: its network, and the internet by `uplink`, at `address`.
 fn router(lan: &str, uplink: &str, address: &str) -> String {
     format!(
-        "networks:\n  - name: {lan}\n    role: provider\n  - name: {uplink}\n    role: \
+        "networks:\n  - network: {lan}\n    role: provider\n  - network: {uplink}\n    role: \
          consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
          unlock: passphrase\n"
     )
@@ -1839,7 +1839,7 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
     let inside = refused(
         LINKED,
         &berlin,
-        "networks:\n  - name: lan-ham\n    role: provider\nvault:\n  unlock: passphrase\n",
+        "networks:\n  - network: lan-ham\n    role: provider\nvault:\n  unlock: passphrase\n",
     );
     assert!(
         inside.contains("an end of a link on no network the internet reaches into"),
@@ -1848,7 +1848,7 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
     let running_none = refused(
         LINKED,
         &berlin,
-        "networks:\n  - name: uplink-ham\n    role: consumer\n    address: \
+        "networks:\n  - network: uplink-ham\n    role: consumer\n    address: \
          198.51.100.20/24\n    gateway: 198.51.100.1\nvault:\n  unlock: passphrase\n",
     );
     assert!(
@@ -1941,7 +1941,7 @@ fn a_class_s_device_claims_to_be_told_apart_from_another_of_its_class() {
         ("desk", DESK),
         (
             "kiosk",
-            "networks:\n  - name: lan\n    role: consumer\n  - name: uplink\n    role: consumer\n",
+            "networks:\n  - network: lan\n    role: consumer\n  - network: uplink\n    role: consumer\n",
         ),
     ])
     .expect("the office assembles");
@@ -1973,8 +1973,8 @@ fn a_machine_on_two_of_a_router_s_networks_asks_its_name_of_it_once() {
     // dnsmasq gives a name to one lease, the last asked for: the desk's name
     // is answered with its address on whichever of the two that is.
     let machines = routed(
-        "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    way_out: true\n  \
-         - name: guests\n    role: consumer\n    address: dhcp\n",
+        "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n    way_out: true\n  \
+         - network: guests\n    role: consumer\n    address: dhcp\n",
     )
     .expect("assembles");
     let named: Vec<(String, String)> = atomos_config::expectations::derive(&machines[1])
@@ -2093,7 +2093,7 @@ fn with_a_network(network: &str) -> Result<project::Project, ConfigError> {
 
 /// A machine's file that puts it on `lan` at `address`.
 fn on_lan(address: &str) -> String {
-    format!("networks:\n  - name: lan\n    role: consumer\n    address: {address}\n")
+    format!("networks:\n  - network: lan\n    role: consumer\n    address: {address}\n")
 }
 
 #[test]
@@ -2335,7 +2335,9 @@ fn a_machine_at_a_tunnel_s_peer_s_address_is_refused_naming_both() {
             TUNNELLED,
             &[
                 TUNNEL_END,
-                &format!("networks:\n  - name: vpn\n    role: consumer\n    address: {address}\n"),
+                &format!(
+                    "networks:\n  - network: vpn\n    role: consumer\n    address: {address}\n"
+                ),
             ],
         )
     };
@@ -2452,7 +2454,7 @@ fn a_vlan_id_is_one_network_s_among_a_site_s_and_two_sites_may_share_one() {
     );
     assert!(refused.remedy.contains("another id"), "{refused}");
     // A machine whose entry names no site is at the project's one.
-    let lab = ROUTER.replacen("  - name: lan\n", "  - name: lab\n", 1);
+    let lab = ROUTER.replacen("  - network: lan\n", "  - network: lab\n", 1);
     let one_site = |vlan: u16| {
         assembled(
             &PROJECT.replacen(
@@ -2471,4 +2473,239 @@ fn a_vlan_id_is_one_network_s_among_a_site_s_and_two_sites_may_share_one() {
         "VLAN 10 is two networks' at the site berlin: \"lan\" and \"lab\""
     );
     one_site(30).expect("an id of its own");
+}
+
+/// What a machine says of its former spellings, as the warnings say it.
+fn former_spellings(config: &atomos_config::Config) -> Vec<String> {
+    atomos_config::caveats::derive(config)
+        .iter()
+        .filter(|warning| warning.id() == "former-spelling")
+        .map(|warning| warning.text.clone())
+        .collect()
+}
+
+#[test]
+fn a_machine_s_network_named_by_name_is_read_as_its_network() {
+    // Q-331: a machine's file names the project's network it is on as
+    // `network`; `name`, its former spelling, is read as it.
+    let old = machine(
+        "desk",
+        "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n",
+    )
+    .expect("the former spelling reads");
+    assert_eq!(
+        (
+            old.networks[0].name.value.as_str(),
+            old.networks[0].name.defined.line()
+        ),
+        ("lan", 2),
+        "at the line it is written on"
+    );
+    assert_eq!(
+        former_spellings(&old),
+        [
+            "networks.name, line 2: `name: lan` is a former spelling, read as `network: lan`; \
+          write that instead"
+        ]
+    );
+    let new = machine("desk", DESK).expect("the spelling it is read as");
+    assert_eq!(new.translated, []);
+    assert_eq!(former_spellings(&new), Vec::<String>::new());
+    // Both, refused as the machine's file is read, naming both lines.
+    let project = read();
+    let entry = project
+        .machines
+        .iter()
+        .find(|entry| entry.name.value == "desk")
+        .expect("an entry");
+    let Err(ConfigError::Contradiction(both)) = project::machine(
+        "desk.atomos.yaml",
+        "networks:\n  - name: lan\n    network: lan\n    role: consumer\n    address: dhcp\n",
+        entry,
+    ) else {
+        panic!("both spellings refused");
+    };
+    assert_eq!(
+        (
+            (both.primary.field.as_str(), both.primary.location.line),
+            (
+                both.related[0].field.as_str(),
+                both.related[0].location.line
+            )
+        ),
+        (("networks.name", 2), ("networks.network", 3))
+    );
+    // Neither: said at what the entry does write.
+    let Err(ConfigError::Invalid(neither)) = project::machine(
+        "desk.atomos.yaml",
+        "networks:\n  - role: consumer\n    address: dhcp\n",
+        entry,
+    ) else {
+        panic!("a network of no name refused");
+    };
+    assert_eq!(
+        (neither.field.as_str(), neither.location.line),
+        ("networks.network", 2)
+    );
+    // The project's own former spellings and the machine's, each said.
+    let project = project::read(
+        "atomos.project.yaml",
+        &PROJECT.replace("    internet: exposed\n", "    public: true\n"),
+    )
+    .expect("the former spelling reads");
+    let entry = project
+        .machines
+        .iter()
+        .find(|entry| entry.name.value == "desk")
+        .expect("an entry");
+    let file = entry.file();
+    let read = project::machine(
+        &file,
+        "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n",
+        entry,
+    )
+    .expect("the machine reads");
+    let both = project::assemble(&project, "atomos.project.yaml", entry, read, &file)
+        .expect("it assembles");
+    assert_eq!(
+        both.translated
+            .iter()
+            .map(|translated| translated.written.as_str())
+            .collect::<Vec<_>>(),
+        ["public: true", "name: lan"]
+    );
+}
+
+#[test]
+fn a_test_s_from_naming_a_machine_is_read_as_the_machine_that_asks_it() {
+    let files = [
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ];
+    let asked = |test: &str| office_testing(&format!("tests:\n  - name: t\n{test}"), &files);
+    let desk_of = |machines: &[atomos_config::Config]| {
+        machines
+            .iter()
+            .position(|machine| machine.name.value == "desk")
+            .expect("the desk")
+    };
+    // Q-331: `from` named a network or a machine, and a machine is named by
+    // `machine` now; `from` naming one of the project's is read as it.
+    let old = asked("    from: desk\n    on: gw\n    port: tcp/22\n").expect("the former spelling");
+    let desk = &old[desk_of(&old)];
+    assert_eq!(
+        desk.asks
+            .iter()
+            .map(|test| (
+                test.name.value.as_str(),
+                test.machine.as_ref().map(|machine| machine.value.as_str()),
+                test.from.is_none()
+            ))
+            .collect::<Vec<_>>(),
+        [("t", Some("desk"), true)],
+        "asked by the desk"
+    );
+    assert_eq!(
+        former_spellings(desk),
+        [
+            "tests.from, line 25: `from: desk` is a former spelling, read as `machine: desk`; \
+          write that instead"
+        ]
+    );
+    let new = asked("    machine: desk\n    on: gw\n    port: tcp/22\n").expect("the spelling");
+    assert_eq!(new[desk_of(&new)].asks.len(), 1);
+    assert_eq!(former_spellings(&new[desk_of(&new)]), Vec::<String>::new());
+    // A network is what `from` names, and stays so.
+    let prober = asked("    from: lan\n    on: gw\n    port: tcp/22\n").expect("from a network");
+    assert!(prober.iter().all(|machine| machine.translated.is_empty()));
+    assert_eq!(
+        prober[0]
+            .tests
+            .iter()
+            .map(|test| test.from.as_ref().map(|from| from.value.as_str()))
+            .collect::<Vec<_>>(),
+        [Some("lan")],
+        "the router's own test, asked from the network"
+    );
+    // Both, refused naming both lines.
+    let Err(ConfigError::Contradiction(both)) =
+        asked("    from: desk\n    machine: desk\n    on: gw\n    port: tcp/22\n")
+    else {
+        panic!("both spellings refused");
+    };
+    assert_eq!(
+        (
+            (both.primary.field.as_str(), both.primary.location.line),
+            (
+                both.related[0].field.as_str(),
+                both.related[0].location.line
+            )
+        ),
+        (("tests.from", 25), ("tests.machine", 26))
+    );
+    // A machine the project does not have, and a network beside a machine.
+    for (test, field, problem) in [
+        (
+            "    machine: lan\n    on: gw\n    port: tcp/22\n",
+            "tests.machine",
+            "a machine the project does not have",
+        ),
+        (
+            "    machine: desk\n    from: lan\n    on: gw\n    port: tcp/22\n",
+            "tests.from",
+            "a field of a test the prober asks, in one a machine asks",
+        ),
+    ] {
+        let Err(ConfigError::Invalid(refused)) = asked(test) else {
+            panic!("{test}: refused");
+        };
+        assert_eq!(
+            (refused.field.as_str(), refused.problem.as_str()),
+            (field, problem),
+            "{test}"
+        );
+    }
+    // A machine's own test asks on it or from a network: `machine` is the
+    // project's.
+    let Err(ConfigError::Invalid(own)) = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        (
+            "desk",
+            &format!("{DESK}tests:\n  - name: t\n    machine: desk\n    file: /etc/hostname\n"),
+        ),
+        ("kiosk", KIOSK),
+    ]) else {
+        panic!("a machine that asks, in its own file");
+    };
+    assert_eq!(
+        (own.field.as_str(), own.location.line),
+        ("tests.machine", 7)
+    );
+}
+
+#[test]
+fn a_machine_and_a_network_of_one_name_are_refused_naming_both() {
+    let Err(ConfigError::Contradiction(both)) = project::read(
+        "atomos.project.yaml",
+        &PROJECT.replace(
+            "  - name: desk\n    instances: many\n",
+            "  - name: lan\n    instances: many\n",
+        ),
+    ) else {
+        panic!("one name for two things");
+    };
+    assert_eq!(both.problem, "\"lan\" names a machine and a network");
+    assert_eq!(
+        (
+            (both.primary.field.as_str(), both.primary.location.line),
+            (
+                both.related[0].field.as_str(),
+                both.related[0].location.line
+            )
+        ),
+        (("machines.name", 20), ("networks.name", 9))
+    );
 }

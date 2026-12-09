@@ -307,7 +307,7 @@ const FACTORS: &[Factor] = &[
                 d.top.push(
                     "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
                      enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
-                     mount: /srv\n"
+                     path: /srv\n"
                         .into(),
                 );
                 d.acknowledge.push(
@@ -317,7 +317,7 @@ const FACTORS: &[Factor] = &[
             ("two disks", |d| {
                 d.top.push(
                     "storage:\n  pools:\n    - name: data\n      disks: 2\n      subvolumes:\n        \
-                     - name: srv\n          mount: /srv\n"
+                     - name: srv\n          path: /srv\n"
                         .into(),
                 );
             }),
@@ -369,7 +369,7 @@ const FACTORS: &[Factor] = &[
             ("ssh", |d| {
                 d.users.push("  - name: ada\n".into());
                 d.top.push(
-                    "ssh:\n  reachable_from: [lan]\n  users:\n    - name: ada\n      keys:\n        \
+                    "ssh:\n  reachable_from: [lan]\n  users:\n    - user: ada\n      keys:\n        \
                      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n"
                         .into(),
                 );

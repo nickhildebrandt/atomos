@@ -176,7 +176,7 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
         .users
         .value
         .iter()
-        .find(|granted| granted.name.value == "root")?;
+        .find(|granted| granted.user.value == "root")?;
     // By the key the build made it, by the operator's own, or by both (Q-250).
     let by = match (root.generates(), root.declared().count()) {
         (true, 0) => "the key the build made for it".to_owned(),
@@ -192,10 +192,10 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
                 "root may log in over SSH (ssh.users, line {}), by {by}: whoever holds such a \
                  key holds the whole machine, with no account of a person's in the journal for \
                  what was done -- an account of one's own and sudo say who it was",
-                root.name.defined.line()
+                root.user.defined.line()
             ),
         )
-        .at("ssh.users.name", crate::schema::at(&root.name)),
+        .at("ssh.users.user", crate::schema::at(&root.user)),
     )
 }
 
@@ -315,12 +315,12 @@ mod tests {
                      provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    \
                      role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: \
                      [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    \
-                     - name: nick\n      keys: [generate]\n{also}"
+                     - user: nick\n      keys: [generate]\n{also}"
                 ),
             )
             .expect("parses")
         };
-        let said = super::derive(&rooted("    - name: root\n      keys: [generate]\n"));
+        let said = super::derive(&rooted("    - user: root\n      keys: [generate]\n"));
         assert_eq!(said.len(), 1, "{said:?}");
         assert_eq!(said[0].id(), "root-over-ssh");
         assert!(
@@ -355,7 +355,7 @@ mod tests {
                 "by the key the build made for it and the 2 written for it:",
             ),
         ] {
-            let said = super::derive(&rooted(&format!("    - name: root\n      keys: {keys}\n")));
+            let said = super::derive(&rooted(&format!("    - user: root\n      keys: {keys}\n")));
             assert!(said[0].text.contains(by), "{keys}: {}", said[0].text);
         }
     }

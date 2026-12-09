@@ -19,13 +19,13 @@ use zeroize::Zeroizing;
 const GENERATED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
      30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
      149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
-     [private]\n  users:\n    - name: nick\n      keys: [generate]\n";
+     [private]\n  users:\n    - user: nick\n      keys: [generate]\n";
 
 /// The same machine, with the key written in the file instead.
 const DECLARED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
      30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
      149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
-     [private]\n  users:\n    - name: nick\n      keys:\n        - \"ssh-ed25519 \
+     [private]\n  users:\n    - user: nick\n      keys:\n        - \"ssh-ed25519 \
      AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs nick@somewhere\"\n";
 
 fn wanted(source: &str) -> Vec<Want> {
@@ -174,8 +174,8 @@ fn a_second_account_gets_a_key_without_the_first_one_losing_its() {
         "users:\n  - name: nick\n  - name: ada\n",
     );
     let two = two.replace(
-        "    - name: nick\n      keys: [generate]\n",
-        "    - name: nick\n      keys: [generate]\n    - name: ada\n      keys: [generate]\n",
+        "    - user: nick\n      keys: [generate]\n",
+        "    - user: nick\n      keys: [generate]\n    - user: ada\n      keys: [generate]\n",
     );
 
     let first = made(GENERATED);

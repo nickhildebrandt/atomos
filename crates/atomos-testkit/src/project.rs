@@ -155,7 +155,7 @@ fn halves(network: &[String], tunnels: &[Vec<String>]) -> (String, String) {
     let address = value("address");
 
     let mut declared = format!("  - name: {name}\n");
-    let mut attachment = format!("  - name: {name}\n");
+    let mut attachment = format!("  - network: {name}\n");
     let fixed = address
         .as_deref()
         .and_then(|address| address.split_once('/'))
@@ -260,8 +260,8 @@ mod tests {
         );
         assert_eq!(
             machine,
-            "system:\n  keyboard: de\nnetworks:\n  - name: wan\n    role: consumer\n    \
-             address: dhcp\n  - name: lan\n    role: provider\n  - name: dmz\n    role: \
+            "system:\n  keyboard: de\nnetworks:\n  - network: wan\n    role: consumer\n    \
+             address: dhcp\n  - network: lan\n    role: provider\n  - network: dmz\n    role: \
              provider\n    address: 172.16.20.5\npackages: [vim]\n"
         );
     }
@@ -303,6 +303,6 @@ mod tests {
             project.ends_with("  - name: gw01\n    instances: one\n"),
             "{project}"
         );
-        assert_eq!(machine, "networks:\n  - name: vpn\n    role: provider\n");
+        assert_eq!(machine, "networks:\n  - network: vpn\n    role: provider\n");
     }
 }

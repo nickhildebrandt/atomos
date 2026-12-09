@@ -180,7 +180,7 @@ impl Module for Users {
             if count == 0 {
                 continue;
             }
-            let name = &granted.name.value;
+            let name = &granted.user.value;
             let home = if name == ROOT {
                 ROOT.to_owned()
             } else {
@@ -206,7 +206,7 @@ impl Module for Users {
                 .writes(Place::under(format!("{home}/.ssh")))
                 .with("name", name)
                 .with("keys", keys)
-                .declared("ssh.users", at(&granted.name)),
+                .declared("ssh.users", at(&granted.user)),
             );
         }
         Ok(steps)
@@ -277,7 +277,7 @@ fn keys_for(granted: &SshUser, generated: &Generated) -> Result<String, Error> {
         .map(|key| key.value.trim().to_owned())
         .collect();
     if granted.generates() {
-        let made = generated_key(&granted.name.value, generated)?;
+        let made = generated_key(&granted.user.value, generated)?;
         if !made.is_empty() {
             keys.push(made);
         }

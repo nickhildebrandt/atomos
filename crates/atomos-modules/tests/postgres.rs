@@ -219,7 +219,7 @@ const SERVED: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name:
                       provider\n    vlan: 10\n    address: 192.168.10.1/24\nvault:\n  unlock: \
                       passphrase\npostgres:\n  \
                       databases:\n    - name: wiki\n  clients:\n    - name: reporting\n      \
-                      reachable_from: [lan]\n      databases:\n        - name: wiki\n";
+                      reachable_from: [lan]\n      databases:\n        - database: wiki\n";
 
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
@@ -283,8 +283,8 @@ const USED: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: l
                     provider\n    vlan: 10\n    address: 192.168.10.1/24\nvault:\n  unlock: \
                     passphrase\npostgres:\n  databases:\n    - name: team-notes\n  clients:\n    \
                     - name: note-keeper\n      reachable_from: [lan]\n      databases:\n        \
-                    - name: team-notes\n    - name: note-seer\n      reachable_from: [lan]\n      \
-                    databases:\n        - name: team-notes\n          access: read\n";
+                    - database: team-notes\n    - name: note-seer\n      reachable_from: [lan]\n      \
+                    databases:\n        - database: team-notes\n          access: read\n";
 
 /// The built configuration, served on the socket alone: what a test asks is
 /// the roles, not the network or the TLS, whose certificates the keyring

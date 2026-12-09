@@ -55,7 +55,7 @@ postgres:
     - name: reporting
       reachable_from: [office]
       databases:
-        - name: notes
+        - database: notes
           access: read
 
 # The operator's own test (Q-256): how long a connection to the database

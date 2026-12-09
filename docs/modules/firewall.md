@@ -490,11 +490,11 @@ through `external` leaves as this machine:
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
-  - name: guests
+  - network: guests
     role: provider
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 
@@ -507,7 +507,7 @@ users:
 ssh:
   reachable_from: [private]
   users:
-    - name: ada
+    - user: ada
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
 
@@ -550,12 +550,12 @@ clients is ever the source of that traffic.
 ```yaml refused firewall.routes.only
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
-  - name: guests
+  - network: guests
     role: provider
 
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 dns:
@@ -578,10 +578,10 @@ A rate on a group no route is narrowed to:
 ```yaml refused firewall.groups.rate
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
 
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 dns:
@@ -601,10 +601,10 @@ Ceilings on a group whose clients no route carries:
 ```yaml refused firewall.groups.connections
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
 
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 dns:
@@ -625,9 +625,9 @@ nftables counts bytes per second or per minute, and no further:
 ```yaml refused firewall.routes.rate
 # gw01.atomos.yaml
 networks:
-  - name: guests
+  - network: guests
     role: provider
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 

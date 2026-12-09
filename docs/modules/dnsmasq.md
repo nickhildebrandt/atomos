@@ -58,7 +58,7 @@ and in [the schema](../schema/README.md#networks-say-what-this-machine-is-not-wh
 
 | Field | What it becomes here |
 | --- | --- |
-| `networks.name` of a `provider` network | `interface=<name>` and the file name `10-<name>.conf`. The name is also the interface name once the installer binds the network to a socket ([Q-034](../QUESTIONS.md#settled)) |
+| `networks.network` of a `provider` network | `interface=<name>` and the file name `10-<name>.conf`. The name is also the interface name once the installer binds the network to a socket ([Q-034](../QUESTIONS.md#settled)) |
 | `networks.role` | Whether a network is served at all. A `consumer` network gets no file |
 | `networks.address` | This machine's address **without** its prefix length: what clients are told to use as their router, their resolver and their clock |
 | `networks.dhcp` (the project's run) | `dhcp-range=set:<network>,<first>,<last>,12h`, and `dhcp-option=tag:<network>,option:router`, `option:dns-server` and `option:ntp-server` pointing at this machine, and `dhcp-authoritative`. Tagged with the network, because every file here is one dnsmasq configuration: untagged, the second network's options are ignored as duplicates and its clients are told to route through the first. Without it the network is served names and no addresses |
@@ -363,9 +363,9 @@ which reserves the address, or an address outside the range:
 ```yaml refused firewall.groups.clients.address
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 dns:
@@ -386,9 +386,9 @@ only its own names.
 ```yaml refused networks.role
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 ```
@@ -401,7 +401,7 @@ left waiting for a resolver nothing reaches.
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
 vault:
   unlock: passphrase
@@ -413,7 +413,7 @@ machine's, from a machine with no way out. Every query would wait for it.
 ```yaml refused dns.upstream
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -428,9 +428,9 @@ refused for the same reason, and so are `127.x`, `0.x` and multicast addresses.
 ```yaml refused dns.upstream
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 dns:
@@ -445,9 +445,9 @@ addresses, and the two resolvers it forwards to.
 ```yaml
 # names.atomos.yaml
 networks:
-  - name: admin
+  - network: admin
     role: provider
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 dns:
@@ -466,13 +466,13 @@ its address and an uplink it only joins:
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
 
-  - name: guests
+  - network: guests
     role: provider
 
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 

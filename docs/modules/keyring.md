@@ -79,7 +79,7 @@ the keyring, OpenSSL and libdbus:
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: external
+  - network: external
     role: consumer
     address: pppoe
     pppoe:

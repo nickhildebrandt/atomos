@@ -432,7 +432,7 @@ fn clients(config: &Config, block: &postgres::Postgres) -> String {
             lines.push(format!(
                 "{}\t{}\t{}\t{}",
                 client.name.value,
-                used.name.value,
+                used.database.value,
                 if used.writes() { "write" } else { "read" },
                 ranges.join(",")
             ));

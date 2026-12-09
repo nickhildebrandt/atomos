@@ -9,7 +9,7 @@
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why, quoted, started};
 use crate::schema::Config;
-use crate::schema::backup::{Backup, Every};
+use crate::schema::backup::Backup;
 
 /// Where the backup's settings are kept: names, never a secret.
 const SETTINGS: &str = "/etc/atomos/backup/settings";
@@ -103,7 +103,7 @@ fn scheduled(backup: &Backup, pool: &str) -> Expectation {
                 format!(
                     "systemctl is-active --quiet {timer} && systemctl show \
                      --property=TimersCalendar --value {timer} | grep -qF {}",
-                    quoted(&format!("OnCalendar={}", normalised(backup.every())))
+                    quoted(&format!("OnCalendar={}", normalised(backup.days())))
                 ),
             ],
         },
@@ -282,12 +282,14 @@ fn restorable(backup: &Backup, pool: &str) -> Expectation {
     }
 }
 
-/// The interval as systemd shows a timer's calendar back: normalised, as
-/// `systemd-analyze calendar` says it.
-fn normalised(every: Every) -> &'static str {
-    match every {
-        Every::Daily => "*-*-* 00:00:00",
-        Every::Weekly => "Mon *-*-* 00:00:00",
+/// The calendar of a backup every `days` days as systemd shows a timer's
+/// calendar back: normalised, as `systemd-analyze calendar` says it
+/// ([`crate::schema::backup::calendar`]).
+fn normalised(days: u64) -> String {
+    match days {
+        1 => "*-*-* 00:00:00".to_owned(),
+        7 => "Mon *-*-* 00:00:00".to_owned(),
+        _ => format!("*-*-01/{days} 00:00:00"),
     }
 }
 
@@ -301,9 +303,41 @@ fn unbuilt(claim: Check) -> Check {
 
 #[cfg(test)]
 mod tests {
-    use super::{KNOWN_HOSTS, the_target};
+    use super::{KNOWN_HOSTS, normalised, the_target};
     use crate::expectations::Check;
-    use crate::schema::backup::Backup;
+    use crate::schema::backup::{Backup, LONGEST_DAYS, calendar};
+
+    #[test]
+    #[ignore = "an oracle: needs systemd-analyze, and the oracle stage runs it"]
+    fn systemd_analyze_calendar_reads_every_interval_as_its_claim_expects() {
+        // Every interval a backup may be made at, its timer's calendar read by
+        // systemd itself: what the claim looks for in the timer is what
+        // systemd shows back.
+        for days in 1..=LONGEST_DAYS {
+            let written = calendar(days);
+            let out = std::process::Command::new("systemd-analyze")
+                .args(["calendar", &written])
+                .output()
+                .expect("systemd-analyze runs");
+            let said = String::from_utf8_lossy(&out.stdout).into_owned();
+            assert!(out.status.success(), "{written}: {said}");
+            let read = said
+                .lines()
+                .find_map(|line| line.trim().strip_prefix("Normalized form: "))
+                .unwrap_or_default();
+            assert_eq!(read, normalised(days), "{days} days, {written}");
+        }
+    }
+
+    #[test]
+    fn a_backup_every_few_days_starts_on_the_first_and_every_so_many_days_after() {
+        assert_eq!(calendar(1), "daily");
+        assert_eq!(calendar(7), "weekly");
+        assert_eq!(calendar(3), "*-*-1/3");
+        assert_eq!(normalised(1), "*-*-* 00:00:00");
+        assert_eq!(normalised(7), "Mon *-*-* 00:00:00");
+        assert_eq!(normalised(14), "*-*-01/14 00:00:00");
+    }
 
     #[test]
     fn a_target_not_yet_found_is_claimed_by_its_name_and_no_host_key() {

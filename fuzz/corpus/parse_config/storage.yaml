@@ -6,4 +6,4 @@ storage:
       layout: mirror
       subvolumes:
         - name: s
-          mount: /srv
+          path: /srv

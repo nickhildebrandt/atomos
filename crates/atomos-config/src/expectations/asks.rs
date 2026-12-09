@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The project's tests a machine asks of the others (round 15), `from`
+//! The project's tests a machine asks of the others (round 15), `machine`
 //! naming it: each a claim of the machine that asks, `tests:<name>`, said of
 //! the project file's lines -- asked on it by its daemon, as any client of
 //! the network asks, by the name its resolver answers.
@@ -319,8 +319,8 @@ mod tests {
         // Read as written, before the project refuses a file asked from a
         // machine: only a port, a certificate, a page or a name is asked.
         let config: Config = serde_saphyr::from_str("name: desk\n").expect("a configuration");
-        let test: Test =
-            serde_saphyr::from_str("name: t\nfile: /etc/hostname\nfrom: desk\n").expect("a test");
+        let test: Test = serde_saphyr::from_str("name: t\nfile: /etc/hostname\nmachine: desk\n")
+            .expect("a test");
         assert!(asked(&config, &test).is_none());
     }
 

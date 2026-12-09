@@ -936,7 +936,7 @@ mod tests {
             std::fs::write(
                 at.join(format!("{machine}.atomos.yaml")),
                 format!(
-                    "networks:\n  - name: {lan}\n    role: provider\n  - name: {uplink}\n    role: \
+                    "networks:\n  - network: {lan}\n    role: provider\n  - network: {uplink}\n    role: \
                      consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, \
                      149.112.112.112]\nvault:\n  unlock: passphrase\n"
                 ),

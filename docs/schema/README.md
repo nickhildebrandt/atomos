@@ -61,22 +61,22 @@ accident — which is how ports get left open.
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`, `groups`, `shell` (default `/bin/bash`), `service` |
-| `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` — each a `name` and a `mount` |
+| `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` — each a `name` and the `path` it is mounted at |
 | `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
 | `journal` | map | `keep`, days an entry is kept (default `90d`), and `size`, how much of the pool it may take — only where there is a pool. Where the journal is kept is not a field: on the first pool, or in memory at most 64 MiB ([the journal](#everything-logs-to-the-journal)) |
 | `time` | map | `servers`: the time servers every machine keeps time from **in place of** PTB's and Netnod's, names or IPv4 addresses, each asked over NTS -- never over plain NTP, which has no field (Q-243) ([the time module](../modules/time.md)) |
 | `domain` | string | **The project's**: the one name this instance answers to, inside and out |
-| `networks` | list | The project's networks this machine is on: `name`, `role` (`consumer` or `provider`), `address`, `pppoe`, `gateway`, `way_out`; and `port` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `internet`, `subdomain`, `dhcp`, `clients`, `wlan` — the project says once ([networks](../modules/networks.md#parameters)) |
+| `networks` | list | The project's networks this machine is on: `network`, the project's network by its name, `role` (`consumer` or `provider`), `address`, `pppoe`, `gateway`, `way_out`; and `port` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `internet`, `subdomain`, `dhcp`, `clients`, `wlan` — the project says once ([networks](../modules/networks.md#parameters)) |
 | `bonds` | list | Sockets bundled into one port a network's `port` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `ports` |
 | `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
 | `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). On a machine that serves no network, written only beside a fixed address, which no DHCP server tells a resolver: the resolvers it asks itself, required where that address is its way out and nobody in the project runs the network -- a server behind somebody else's router; where the project's machine runs it, that machine's address is asked instead. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build ([dnsmasq](../modules/dnsmasq.md)) |
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out). Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
-| `backup` | map | Where the machine's pools are backed up (V6, [the backup](../planning/backup.md)): `to`, a target the project's `backups` names -- or, in a machine's file without a project, an SFTP address `sftp://user@host/path` with `host_key` beside it -- `key` and `repository` as `vault:` references, and `every` (`daily`, the default, or `weekly`). Only on a machine with a pool; run where the vault opens at boot, said not built where a TPM opens it (`unbuilt-backup`) ([`backup`](../modules/backup.md)) |
+| `backup` | map | Where the machine's pools are backed up (V6, [the backup](../planning/backup.md)): `to`, a target the project's `backups` names -- or, in a machine's file without a project, an SFTP address `sftp://user@host/path` with `host_key` beside it -- `key` and `repository` as `vault:` references, and `every`, a duration in whole days from `1d`, the default, to `30d`. Only on a machine with a pool; run where the vault opens at boot, said not built where a TPM opens it (`unbuilt-backup`) ([`backup`](../modules/backup.md)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
-| `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket -- and by `clients` over a network, each a `name`, `reachable_from` and `databases`, by a certificate alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
+| `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket -- and by `clients` over a network, each a `name`, `reachable_from` and `databases` -- each a `database` it uses -- by a certificate alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the `ports` it answers on with the networks that reach them, `reachable_from`, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `target`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `exposed`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `not`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
@@ -328,7 +328,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: work
-          mount: /srv/work
+          path: /srv/work
 vm:
   pools:
     - pool: data
@@ -377,9 +377,9 @@ by the identifier — and says why, which is required:
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: visitors
+  - network: visitors
     role: provider
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 dns:
@@ -442,15 +442,15 @@ storage:
       disks: 2
       subvolumes:
         - name: postgres
-          mount: /var/lib/postgresql
+          path: /var/lib/postgresql
         - name: srv
-          mount: /srv
+          path: /srv
 
 networks:
-  - name: private
+  - network: private
     role: provider
 
-  - name: external
+  - network: external
     role: consumer
     address: pppoe
     pppoe:
@@ -482,7 +482,7 @@ firewall:
 ssh:
   reachable_from: [private]
   users:
-    - name: nick
+    - user: nick
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@workstation
 
@@ -697,7 +697,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: srv
-          mount: /srv
+          path: /srv
 vm:
   pools:
     - pool: data
@@ -727,7 +727,7 @@ Over a network, only a client the block names connects (Q-264), and only
 with a certificate: `clients`, each a `name` -- the role it connects as,
 which no account of the machine's may be called -- the networks it connects
 from, `reachable_from`, and the `databases` it uses -- each a declared
-database's `name` and its `access`: `write`, the default, works as the
+`database` and its `access`: `write`, the default, works as the
 database's owner, and `read` reads what is there and what is made there
 after. The server
 then listens on 5432 over TLS 1.3 alone, opened on those networks alone,
@@ -747,7 +747,7 @@ network, its configuration copied by `files`:
 ```yaml
 # laptop.atomos.yaml
 networks:
-  - name: home
+  - network: home
     role: consumer
     address: dhcp
 files:
@@ -879,7 +879,7 @@ valid:
 ```
 error: gw.yaml:4:14: "backups" is a service user and is granted SSH access
   line 4: users.service: a service user has no shell and no keys
-  line 12: ssh.users.name: and this lets it in
+  line 12: ssh.users.user: and this lets it in
   grant the person who administers the service, not the account the service runs as
 ```
 
@@ -1425,7 +1425,7 @@ storage:
       disks: 2
       subvolumes:
         - name: srv
-          mount: /srv
+          path: /srv
 journal:
   keep: 365d
   size: 4GiB
@@ -1498,8 +1498,8 @@ tests:
 
 In a project, the project file's `tests:` holds tests between machines too:
 each says which machine it is a test of with `on`, and is that machine's,
-said of the project file's lines -- or, with `from` naming a machine, is the
-claim of the machine that asks: a `port` over TCP of the machine `on` names, a
+said of the project file's lines -- or, with `machine` naming the machine
+that asks it, is that machine's claim: a `port` over TCP of the machine `on` names, a
 site's certificate (`tls`), a page over TLS (`http`) or a name (`resolves`),
 asked on it as any client asks ([projects](../planning/projects.md#testing-a-project)).
 A page so asked is out in the world, which `atomos test` stands for: the
@@ -1512,12 +1512,12 @@ stands on every wire with, from the network `from` names:
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: uplink
+  - network: uplink
     role: consumer
     address: dhcp
-  - name: private
+  - network: private
     role: provider
-  - name: guests
+  - network: guests
     role: provider
 dns:
   upstream: [9.9.9.9, 149.112.112.112]

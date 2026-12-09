@@ -218,7 +218,7 @@ needs an address from somebody's DHCP server still declares that network:
 ```yaml
 # laptop.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: dhcp
 ```
@@ -239,7 +239,7 @@ A machine that only joins a network: NetworkManager is installed and takes
 ```yaml
 # workstation.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: dhcp
 ```
@@ -251,10 +251,10 @@ asks its own resolver.
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
 
-  - name: uplink
+  - network: uplink
     role: consumer
     address: pppoe
     pppoe:

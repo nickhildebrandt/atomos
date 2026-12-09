@@ -37,7 +37,13 @@ pub struct Ssh {
 pub struct SshUser {
     /// The account, which must exist under `users` -- or root, which every
     /// image has.
-    pub name: Spanned<String>,
+    #[serde(default = "super::former::unwritten")]
+    pub user: Spanned<String>,
+
+    /// The former spelling of `user` (Q-331): read as it while the file is
+    /// read, and empty after.
+    #[serde(default)]
+    pub name: Option<Spanned<String>>,
 
     /// What it logs in with: public keys, each as a `.pub` file holds it,
     /// and [`GENERATE`] for a pair the build makes (Q-250). Declared here
@@ -55,6 +61,31 @@ pub struct SshUser {
 /// inside the image would mean every machine built from this configuration
 /// carries the same one.
 pub const GENERATE: &str = "generate";
+
+impl super::former::Spelled for Ssh {
+    fn read_former_spellings(
+        &mut self,
+        path: &str,
+        translated: &mut Vec<super::former::Translated>,
+    ) -> Result<(), ConfigError> {
+        for granted in &mut self.users.value {
+            super::former::read_as_successor(
+                path,
+                ("ssh.users.name", granted.name.take()),
+                ("ssh.users.user", &mut granted.user),
+                String::clone,
+                translated,
+            )?;
+            super::former::required(
+                path,
+                "ssh.users.user",
+                &granted.user,
+                (at(&granted.keys), "the account that may log in"),
+            )?;
+        }
+        Ok(())
+    }
+}
 
 impl SshUser {
     /// Whether the build makes this account a pair.
@@ -118,21 +149,21 @@ pub(super) fn validate(path: &str, ssh: &Ssh) -> Result<(), ConfigError> {
 
     let mut seen: Vec<&str> = Vec::with_capacity(ssh.users.value.len());
     for user in &ssh.users.value {
-        if seen.contains(&user.name.value.as_str()) {
+        if seen.contains(&user.user.value.as_str()) {
             return Err(crate::error::Invalid {
                 path: path.to_owned(),
-                location: at(&user.name),
-                field: "ssh.users.name".to_owned(),
+                location: at(&user.user),
+                field: "ssh.users.user".to_owned(),
                 problem: "granted access twice".to_owned(),
                 expected: "each account listed once".to_owned(),
-                found: format!("{:?} again", user.name.value),
+                found: format!("{:?} again", user.user.value),
                 remedy: "merge the two entries; if they disagree about `keys`, one of them is \
                          silently ignored"
                     .to_owned(),
             }
             .at());
         }
-        seen.push(&user.name.value);
+        seen.push(&user.user.value);
     }
     for granted in &ssh.users.value {
         if granted.keys.value.is_empty() {

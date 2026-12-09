@@ -7,7 +7,7 @@
 target: vm
 
 networks:
-  - name: uplink
+  - network: uplink
     role: consumer
     address: dhcp
     port: pci-0000:00:10.0
@@ -20,7 +20,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: srv
-          mount: /srv
+          path: /srv
 
 vm:
   pools:

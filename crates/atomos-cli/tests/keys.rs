@@ -29,8 +29,8 @@ fn workspace(name: &str) -> Workspace {
     .expect("a project");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - name: private\n    role: provider\nusers:\n  - name: nick\nssh:\n  reachable_from: \
-         [private]\n  users:\n    - name: nick\n      keys: [generate]\n",
+        "networks:\n  - network: private\n    role: provider\nusers:\n  - name: nick\nssh:\n  reachable_from: \
+         [private]\n  users:\n    - user: nick\n      keys: [generate]\n",
     )
     .expect("a machine");
     at

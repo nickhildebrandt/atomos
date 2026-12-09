@@ -337,13 +337,13 @@ A gateway with two networks it runs and one it joins. chrony allows
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
 
-  - name: guests
+  - network: guests
     role: provider
 
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 
@@ -365,7 +365,7 @@ A machine on a network with a clock of its own, which speaks NTS:
 ```yaml
 # bench.atomos.yaml
 networks:
-  - name: lab
+  - network: lab
     role: consumer
     address: dhcp
 time:

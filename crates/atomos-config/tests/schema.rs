@@ -674,7 +674,7 @@ fn a_user_with_a_key_and_a_group_is_accepted() {
         "users:\n  - name: nick\n    groups: [sudo]\n\
          networks:\n  - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      keys:\n        - {EXAMPLE_KEY}\n"
+         ssh:\n  reachable_from: [private]\n  users:\n    - user: nick\n      keys:\n        - {EXAMPLE_KEY}\n"
     ));
     let config = parse("test.yaml", &source).expect("should parse");
     let user = &config.users[0];
@@ -707,7 +707,7 @@ fn a_private_key_is_called_out_as_such() {
         ssh:
           reachable_from: [lan]
           users:
-            - name: nick
+            - user: nick
               keys:
                 - |
                   -----BEGIN OPENSSH PRIVATE KEY-----
@@ -740,7 +740,7 @@ fn keys_that_are_not_keys_are_rejected() {
         "ssh-ed25519 !!!!!!!!!!!!!!!!!!",
     ] {
         let invalid = expect_invalid(&format!(
-            "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {bad:?}\n"
+            "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {bad:?}\n"
         ));
         assert_eq!(invalid.field, "ssh.users.keys", "for {bad:?}");
         assert!(
@@ -773,7 +773,7 @@ fn a_key_sshd_is_told_to_refuse_is_refused_here_and_says_what_to_use() {
         "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTY=",
     ] {
         let invalid = expect_invalid(&format!(
-            "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {refused:?}\n"
+            "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {refused:?}\n"
         ));
         assert!(
             invalid
@@ -800,7 +800,7 @@ fn an_rsa_key_shorter_than_the_bsi_s_three_thousand_bits_is_refused_by_its_lengt
     // first, with its length and what to make instead.
     let granted = |key: &str| {
         format!(
-            "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {key:?}\n"
+            "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key:?}\n"
         )
     };
     let invalid = expect_invalid(&granted(RSA_2048));
@@ -840,7 +840,7 @@ fn an_rsa_key_of_three_thousand_and_seventy_two_bits_is_accepted() {
         let source = format!(
             "name: gw\nusers:\n  - name: nick\n\
              networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
-             ssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {key:?}\n"
+             ssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key:?}\n"
         );
         if let Err(error) = atomos_config::parse("gw.yaml", &source) {
             panic!("{key} was refused: {error}");
@@ -856,7 +856,7 @@ const RSA_4096: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCt/B8brK+p82JFJulW
 #[test]
 fn an_rsa_key_s_length_is_counted_to_the_bit() {
     let invalid = expect_invalid(&format!(
-        "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {RSA_3070:?}\n"
+        "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {RSA_3070:?}\n"
     ));
     assert!(
         invalid.problem.contains("an RSA key of 3070 bits"),
@@ -884,7 +884,7 @@ fn a_security_key_is_accepted() {
         ssh:
           reachable_from: [private]
           users:
-            - name: nick
+            - user: nick
               keys:
                 - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token
         dns:
@@ -916,7 +916,7 @@ fn an_ssh_block_that_lets_nobody_in_is_refused() {
 fn an_ssh_block_reachable_from_nowhere_points_at_the_empty_list() {
     let invalid = expect_invalid(
         "users:\n  - name: nick\n\
-         ssh:\n  reachable_from: []\n  users:\n    - name: nick\n      keys: [generate]\n",
+         ssh:\n  reachable_from: []\n  users:\n    - user: nick\n      keys: [generate]\n",
     );
     assert_eq!(invalid.field, "ssh.reachable_from");
     assert_eq!((invalid.location.line, invalid.location.column), (5, 19));
@@ -976,7 +976,7 @@ fn a_key_on_more_than_one_line_is_rejected() {
     let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyBodyForTestingOnly c\\n\
                from=* ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY";
     let invalid = expect_invalid(&format!(
-        "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - \"{key}\"\n"
+        "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - \"{key}\"\n"
     ));
     assert_eq!(invalid.field, "ssh.users.keys");
     assert!(
@@ -1007,7 +1007,7 @@ fn a_long_bad_key_is_truncated_in_the_error() {
     // key body would bury everything around it.
     let long = format!("ssh-bogus {}", "A".repeat(400));
     let invalid = expect_invalid(&format!(
-        "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {long:?}\n"
+        "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {long:?}\n"
     ));
     assert!(
         invalid.found.contains("..."),
@@ -1577,14 +1577,14 @@ fn granting_the_same_account_access_twice_is_rejected() {
         ssh:
           reachable_from: [private]
           users:
-            - name: nick
+            - user: nick
               keys: [generate]
-            - name: nick
+            - user: nick
               keys: [generate]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
-    assert_eq!(invalid.field, "ssh.users.name");
+    assert_eq!(invalid.field, "ssh.users.user");
     assert!(
         invalid.remedy.contains("silently ignored"),
         "{}",
@@ -1598,7 +1598,7 @@ fn granting_the_same_account_access_twice_is_rejected() {
 fn a_pool_needs_at_least_one_disk_and_not_absurdly_many() {
     for (disks, why) in [(0, "none"), (65, "more than a machine has")] {
         let invalid = expect_invalid(&format!(
-            "storage:\n  pools:\n    - name: data\n      disks: {disks}\n      subvolumes:\n        - name: srv\n          mount: /srv\n"
+            "storage:\n  pools:\n    - name: data\n      disks: {disks}\n      subvolumes:\n        - name: srv\n          path: /srv\n"
         ));
         assert_eq!(invalid.field, "storage.pools.disks", "for {disks} ({why})");
     }
@@ -1617,10 +1617,10 @@ fn mount_points_that_need_normalising_are_rejected() {
         "",
     ] {
         let invalid = expect_invalid(&format!(
-            "storage:\n  pools:\n    - name: data\n      disks: 2\n      subvolumes:\n        - name: srv\n          mount: {bad:?}\n"
+            "storage:\n  pools:\n    - name: data\n      disks: 2\n      subvolumes:\n        - name: srv\n          path: {bad:?}\n"
         ));
         assert_eq!(
-            invalid.field, "storage.pools.subvolumes.mount",
+            invalid.field, "storage.pools.subvolumes.path",
             "for {bad:?}"
         );
     }
@@ -1629,12 +1629,12 @@ fn mount_points_that_need_normalising_are_rejected() {
 #[test]
 fn pool_and_subvolume_names_must_be_identifiers() {
     let invalid = expect_invalid(
-        "storage:\n  pools:\n    - name: Data\n      disks: 2\n      subvolumes:\n        - name: srv\n          mount: /srv\n",
+        "storage:\n  pools:\n    - name: Data\n      disks: 2\n      subvolumes:\n        - name: srv\n          path: /srv\n",
     );
     assert_eq!(invalid.field, "storage.pools.name");
 
     let invalid = expect_invalid(
-        "storage:\n  pools:\n    - name: data\n      disks: 2\n      subvolumes:\n        - name: Srv\n          mount: /srv\n",
+        "storage:\n  pools:\n    - name: data\n      disks: 2\n      subvolumes:\n        - name: Srv\n          path: /srv\n",
     );
     assert_eq!(invalid.field, "storage.pools.subvolumes.name");
 }
@@ -2597,7 +2597,7 @@ fn a_postgresql_client_names_the_internal_ca_s_root_where_nothing_else_does() {
                 - name: reporting
                   reachable_from: [office]
                   databases:
-                    - name: notes
+                    - database: notes
         "}),
     )
     .expect("it parses");
@@ -3080,7 +3080,7 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
         ),
         (
             format!(
-                "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {key}\n        - {key}\n"
+                "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key}\n        - {key}\n"
             ),
             "ssh.users.keys",
             10,
@@ -3088,7 +3088,7 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
         (
             format!(
                 "{network}ssh:\n  reachable_from: [private, private]\n  users:\n    \
-                 - name: nick\n      keys: [generate]\n"
+                 - user: nick\n      keys: [generate]\n"
             ),
             "ssh.reachable_from",
             8,
@@ -3159,7 +3159,7 @@ fn a_mount_point_is_one_a_unit_can_say() {
         "mounts:\n  - path: \"/srv/50%\"\n    label: scratch\n",
         "mounts:\n  - path: \"/srv/a\\\\\"\n    label: scratch\n",
         "storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
-         subvolumes:\n        - name: srv\n          mount: \"/srv/50%\"\n",
+         subvolumes:\n        - name: srv\n          path: \"/srv/50%\"\n",
     ] {
         let refused = expect_invalid(body);
         assert!(
@@ -3186,9 +3186,9 @@ fn a_mount_point_and_a_label_are_short_enough_to_name_their_units_after() {
             format!(
                 "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
                  enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
-                 mount: {deep}\n"
+                 path: {deep}\n"
             ),
-            "storage.pools.subvolumes.mount",
+            "storage.pools.subvolumes.path",
         ),
         (
             format!("mounts:\n  - path: /srv/cache\n    label: {hyphens}x\n"),

@@ -5,7 +5,7 @@
 //! A pool is made by whoever has its disks in front of them -- the installer,
 //! on the machine -- and found by its name: the label of its filesystem is the
 //! pool's name. What the image holds is everything else: the tools to look at
-//! a pool, and one mount unit per subvolume, at its own `mount` or where the
+//! a pool, and one mount unit per subvolume, at its own `path` or where the
 //! service that keeps its state on it keeps it (Q-093).
 //!
 //! ## What this module decides, and no configuration can

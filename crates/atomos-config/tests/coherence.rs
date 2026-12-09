@@ -247,7 +247,7 @@ fn ssh_cannot_answer_on_an_undeclared_network() {
         ssh:
           reachable_from: [guest]
           users:
-            - name: nick
+            - user: nick
               keys: [generate]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
@@ -278,12 +278,12 @@ fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
         ssh:
           reachable_from: [private]
           users:
-            - name: ops
+            - user: ops
               keys: [generate]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
-    assert_eq!(c.primary.field, "ssh.users.name");
+    assert_eq!(c.primary.field, "ssh.users.user");
     assert!(
         c.remedy.contains("nick"),
         "it should list what exists: {}",
@@ -300,7 +300,7 @@ fn root_logs_in_by_a_generated_key_or_by_a_key_of_its_own() {
             "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: private\n    role: provider\n    \
              vlan: 90\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    \
              address: dhcp\n    internet: exposed\nssh:\n  reachable_from: [private]\n  users:\n    \
-             - name: nick\n      keys: [generate]\n    - name: root\n      keys: {keys}\ndns:\n  \
+             - user: nick\n      keys: [generate]\n    - user: root\n      keys: {keys}\ndns:\n  \
              upstream: [9.9.9.9, 149.112.112.112]\n"
         )
     };
@@ -322,7 +322,7 @@ fn an_ssh_block_reachable_from_nowhere_is_rejected() {
         ssh:
           reachable_from: []
           users:
-            - name: nick
+            - user: nick
               keys: [generate]
     "};
     let err = parse("gw.yaml", source).expect_err("rejected");
@@ -353,7 +353,7 @@ fn a_coherent_file_is_accepted() {
         ssh:
           reachable_from: [private]
           users:
-            - name: nick
+            - user: nick
               keys:
                 - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws
         dns:
@@ -398,7 +398,7 @@ fn an_empty_file_says_so_rather_than_listing_nothing() {
         ssh:
           reachable_from: [private]
           users:
-            - name: nick
+            - user: nick
               keys: [generate]
     "});
     assert!(
@@ -424,7 +424,7 @@ fn granting_access_with_no_accounts_at_all_says_so() {
         ssh:
           reachable_from: [private]
           users:
-            - name: nick
+            - user: nick
               keys: [generate]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
@@ -456,7 +456,7 @@ fn the_missing_account_is_reported_once_not_twice() {
         ssh:
           reachable_from: [private]
           users:
-            - name: ops
+            - user: ops
               keys:
                 - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ops@desk
         dns:
@@ -489,7 +489,7 @@ fn integrity_enforcement_against_one_disk_is_the_canonical_contradiction() {
               disks: 1
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
     "}));
     assert_eq!(c.primary.field, "storage.pools.disks");
     assert!(c.related.is_empty(), "nothing was written to point at: {c}");
@@ -509,7 +509,7 @@ fn opting_out_of_integrity_explicitly_is_accepted() {
               enforce_integrity: false
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
     "}));
 }
 
@@ -521,7 +521,7 @@ fn integrity_declared_against_one_disk_names_both_lines() {
               enforce_integrity: true
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
     "}));
     assert_eq!(c.related.len(), 1, "the declaration has a line to point at");
     assert_eq!(c.related[0].field, "storage.pools.enforce_integrity");
@@ -551,12 +551,12 @@ fn two_pools_under_one_name_are_rejected() {
               disks: 2
               subvolumes:
                 - name: a
-                  mount: /srv/a
+                  path: /srv/a
             - name: data
               disks: 2
               subvolumes:
                 - name: b
-                  mount: /srv/b
+                  path: /srv/b
     "}));
     assert_eq!(c.primary.field, "storage.pools.name");
     assert_eq!(c.related.len(), 1);
@@ -569,9 +569,9 @@ fn one_pool_cannot_declare_a_subvolume_name_twice() {
               disks: 2
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
                 - name: srv
-                  mount: /home
+                  path: /home
     "}));
     assert_eq!(c.primary.field, "storage.pools.subvolumes.name");
 }
@@ -583,9 +583,9 @@ fn two_subvolumes_cannot_share_a_mount_point() {
               disks: 2
               subvolumes:
                 - name: a
-                  mount: /srv
+                  path: /srv
                 - name: b
-                  mount: /srv
+                  path: /srv
     "}));
     assert!(c.problem.contains("both mounted at /srv"), "{}", c.problem);
     assert!(c.remedy.contains("hides the first"), "{}", c.remedy);
@@ -599,9 +599,9 @@ fn nesting_within_one_pool_is_fine_and_across_pools_is_not() {
               disks: 2
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
                 - name: archive
-                  mount: /srv/archive
+                  path: /srv/archive
     "}));
 
     // Across pools, the inner mount silently becomes an empty directory
@@ -611,12 +611,12 @@ fn nesting_within_one_pool_is_fine_and_across_pools_is_not() {
               disks: 2
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
             - name: backup
               disks: 2
               subvolumes:
                 - name: archive
-                  mount: /srv/archive
+                  path: /srv/archive
     "}));
     assert!(c.problem.contains("different pools"), "{}", c.problem);
     assert!(c.remedy.contains("empty directory"), "{}", c.remedy);
@@ -639,7 +639,7 @@ fn data_cannot_be_mounted_over_a_path_the_image_owns() {
         "/var/lib/dpkg/info",
     ] {
         let c = expect_contradiction(&pool(&format!(
-            "- name: data\n  disks: 2\n  subvolumes:\n    - name: d\n      mount: {mount}\n"
+            "- name: data\n  disks: 2\n  subvolumes:\n    - name: d\n      path: {mount}\n"
         )));
         assert!(
             c.remedy.contains("hides the running system"),
@@ -663,15 +663,15 @@ fn a_realistic_two_pool_layout_is_accepted() {
               disks: 2
               subvolumes:
                 - name: postgres
-                  mount: /var/lib/postgresql
+                  path: /var/lib/postgresql
                 - name: srv
-                  mount: /srv
+                  path: /srv
             - name: backup
               disks: 2
               encrypted: true
               subvolumes:
                 - name: archive
-                  mount: /var/backups
+                  path: /var/backups
     "}));
 }
 
@@ -706,10 +706,10 @@ fn a_file_written_under_a_mount_point_is_rejected() {
               disks: 2
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
     "});
     assert!(c.problem.contains("covered by a mount"), "{}", c.problem);
-    assert_eq!(c.related[0].field, "storage.pools.subvolumes.mount");
+    assert_eq!(c.related[0].field, "storage.pools.subvolumes.path");
 }
 
 #[test]
@@ -802,7 +802,7 @@ fn a_file_outside_every_mount_point_is_accepted() {
               disks: 2
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
     "});
 }
 
@@ -851,7 +851,7 @@ fn a_network_booted_system_cannot_declare_pools() {
               disks: 2
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
     "});
     assert_eq!(c.primary.field, "storage.pools.name");
     assert!(c.remedy.contains("settings file on disk"), "{}", c.remedy);
@@ -868,7 +868,7 @@ fn an_installation_with_pools_and_a_live_medium_is_accepted() {
               disks: 2
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
         outputs:
           - uki
           - live_installer
@@ -1893,7 +1893,7 @@ fn a_firewall_route_with_no_networks_at_all_says_so() {
 fn behind(network: &str) -> String {
     format!(
         "name: desk\nnetworks:\n  - name: home\n    role: consumer\n{network}users:\n  - name: \
-         nick\nssh:\n  reachable_from: [home]\n  users:\n    - name: nick\n      keys:\n        \
+         nick\nssh:\n  reachable_from: [home]\n  users:\n    - user: nick\n      keys:\n        \
          - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n"
     )
 }
@@ -1999,7 +1999,7 @@ fn ssh_reachable_from_an_exposed_network_is_refused_naming_both_lines() {
         ssh:
           reachable_from: [external]
           users:
-            - name: nick
+            - user: nick
               keys:
                 - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host
         dns:
@@ -2034,7 +2034,7 @@ fn ssh_on_an_inward_network_is_accepted_even_when_a_public_one_exists() {
         ssh:
           reachable_from: [private]
           users:
-            - name: nick
+            - user: nick
               keys:
                 - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host
         dns:
@@ -2303,7 +2303,7 @@ fn a_service_user_granted_ssh_access_is_refused() {
         ssh:
           reachable_from: [private]
           users:
-            - name: backups
+            - user: backups
               keys: [generate]
     "});
     assert!(error.to_string().contains("granted SSH access"), "{error}");
@@ -2354,7 +2354,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: work
-          mount: /srv/work
+          path: /srv/work
 vm:
   pools:
     - pool: data
@@ -2424,7 +2424,7 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
     let seventeen = (0..16).fold("      subvolumes:\n".to_owned(), |mut out, i| {
         let _ = write!(
             out,
-            "        - name: extra{i}\n          mount: /srv/extra{i}\n"
+            "        - name: extra{i}\n          path: /srv/extra{i}\n"
         );
         out
     });
@@ -2672,7 +2672,7 @@ fn one_path_is_one_mount_whatever_mounts_it() {
               enforce_integrity: false
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
         mounts:
           - path: /srv
             label: scratch
@@ -2904,11 +2904,11 @@ fn a_vault_nothing_reads_is_refused() {
 fn keeping(rest: &str) -> String {
     format!(
         "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: \
-         dhcp\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - name: \
+         dhcp\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
          ada\n      keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse \
          ada@laptop\nstorage:\n  pools:\n    - name: data\n      disks: \
          1\n      enforce_integrity: false\n\x20     subvolumes:\n        - name: \
-         home\n          mount: /srv/home\n{rest}"
+         home\n          path: /srv/home\n{rest}"
     )
 }
 
@@ -2943,7 +2943,7 @@ fn the_runtime_vault_s_subvolume_is_one_no_configuration_can_declare() {
     let name = atomos_config::schema::vault::RUNTIME_SUBVOLUME;
     let refused = expect_invalid(&pool(&format!(
         "- name: data\n  disks: 1\n  enforce_integrity: false\n  subvolumes:\n    \
-         - name: {name}\n      mount: /srv/a\n"
+         - name: {name}\n      path: /srv/a\n"
     )));
     assert_eq!(refused.field, "storage.pools.subvolumes.name");
     assert!(
@@ -2967,7 +2967,7 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
     let subvolumes = |count: usize| {
         use std::fmt::Write as _;
         (0..count).fold(String::new(), |mut out, i| {
-            let _ = write!(out, "        - name: s{i}\n          mount: /srv/s{i}\n");
+            let _ = write!(out, "        - name: s{i}\n          path: /srv/s{i}\n");
             out
         })
     };
@@ -3001,7 +3001,7 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
             "name: runner\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n    - pool: more\n      size: 1GiB\n\
              storage:\n  pools:\n    - name: data\n      disks: 1\n      \
              enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
-             mount: /srv\n    - name: more\n      disks: 1\n      enforce_integrity: false\n      \
+             path: /srv\n    - name: more\n      disks: 1\n      enforce_integrity: false\n      \
              subvolumes:\n{}",
             subvolumes(count).replace("/srv/", "/var/lib/")
         )
@@ -3533,7 +3533,7 @@ fn a_postgresql_client_over_a_network_is_nobody_else_and_comes_from_inward() {
     let with = |client: &str, uses: &str, from: &str, more: &str| {
         served(&format!(
             "{more}postgres:\n  databases:\n    - name: notes\n  clients:\n    - name: {client}\n      \
-             reachable_from: [{from}]\n      databases:\n        - name: {uses}\n          \
+             reachable_from: [{from}]\n      databases:\n        - database: {uses}\n          \
              access: read\nacknowledge:\n  - warning: databases-in-memory\n    because: a test \
              bench\n"
         ))
@@ -3546,7 +3546,7 @@ fn a_postgresql_client_over_a_network_is_nobody_else_and_comes_from_inward() {
             "books",
             "lan",
             "",
-            "postgres.clients.databases.name",
+            "postgres.clients.databases.database",
             "not declared",
         ),
         (
@@ -3592,7 +3592,7 @@ fn a_postgresql_client_over_a_network_is_nobody_else_and_comes_from_inward() {
     // On a machine with no network at all, it is told so.
     let nowhere = expect_contradiction(
         "name: gw\npostgres:\n  databases:\n    - name: notes\n  clients:\n    - name: \
-         reporting\n      reachable_from: [lan]\n      databases:\n        - name: notes\n\
+         reporting\n      reachable_from: [lan]\n      databases:\n        - database: notes\n\
          acknowledge:\n  - warning: databases-in-memory\n    because: a test bench\n",
     );
     assert_eq!(nowhere.primary.field, "postgres.clients.reachable_from");
@@ -3610,7 +3610,7 @@ fn a_postgresql_client_needs_a_range_a_domain_and_a_vault_and_a_name_of_its_own(
     let with = |client: &str, uses: &str, from: &str, more: &str| {
         served(&format!(
             "{more}postgres:\n  databases:\n    - name: notes\n  clients:\n    - name: {client}\n      \
-             reachable_from: [{from}]\n      databases:\n        - name: {uses}\n          \
+             reachable_from: [{from}]\n      databases:\n        - database: {uses}\n          \
              access: read\nacknowledge:\n  - warning: databases-in-memory\n    because: a test \
              bench\n"
         ))

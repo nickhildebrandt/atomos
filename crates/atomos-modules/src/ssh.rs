@@ -265,7 +265,7 @@ impl Module for Ssh {
             .users
             .value
             .iter()
-            .map(|granted| granted.name.value.as_str())
+            .map(|granted| granted.user.value.as_str())
             .collect();
 
         // Two steps: the server, which is the same for every configuration

@@ -324,9 +324,9 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     one(
         &at,
         "gw",
-        "networks:\n  - name: wan\n    role: consumer\n    \
+        "networks:\n  - network: wan\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: ISP-user\n      \
-         password: vault:shared\n  - name: lte\n    role: consumer\n    \
+         password: vault:shared\n  - network: lte\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: LTE-user\n      \
          password: vault:shared\nvault:\n  unlock: passphrase\n",
     );
@@ -371,7 +371,7 @@ fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
         "runner",
         "target: vm
 networks:
-  - name: wan
+  - network: wan
     role: consumer
     \
          address: pppoe
@@ -456,12 +456,12 @@ fn project(test: &str) -> std::path::PathBuf {
         ),
         (
             "gw.atomos.yaml",
-            "networks:\n  - name: lan\n    role: provider\n  - name: uplink\n    role: \
+            "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    role: \
              consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         ),
         (
             "files.atomos.yaml",
-            "networks:\n  - name: lan\n    role: consumer\n    address: 192.168.10.5\n",
+            "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n",
         ),
     ] {
         std::fs::write(at.join(file), text).expect("written");

@@ -828,7 +828,7 @@ mod tests {
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
              storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: \
-             false\n      subvolumes:\n        - name: srv\n          mount: /srv\n",
+             false\n      subvolumes:\n        - name: srv\n          path: /srv\n",
         )
         .expect("parses");
         every_network_is_bound("gw.yaml", &persistent, None).expect("the installer's");

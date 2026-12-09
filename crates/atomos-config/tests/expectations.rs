@@ -356,7 +356,7 @@ const COHERENT: &str = indoc! {"
     ssh:
       reachable_from: [private]
       users:
-        - name: nick
+        - user: nick
           keys:
             - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws
     dns:
@@ -1227,10 +1227,10 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
         ssh:
           reachable_from: [private]
           users:
-            - name: nick
+            - user: nick
               keys:
                 - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token
-            - name: ada
+            - user: ada
               keys:
                 - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada
         dns:
@@ -1324,7 +1324,7 @@ fn generating_a_key_claims_none_of_it_reached_the_image() {
         ssh:
           reachable_from: [private]
           users:
-            - name: nick
+            - user: nick
               keys: [generate]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
@@ -1545,7 +1545,7 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
               disks: 2
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
     "}));
     let claim = on
         .iter()
@@ -1567,7 +1567,7 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
               enforce_integrity: false
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
     "}));
     let claim = off
         .iter()
@@ -1594,7 +1594,7 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
               disks: 2
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
     "}));
     // A timer active; a unit started where the pool's device is there.
     let active = |what: &str| {
@@ -1668,7 +1668,7 @@ fn encryption_is_claimed_in_both_directions() {
     // The quote before it, so that `= crypt` is not found inside `!= crypt`.
     for (encrypted, comparison) in [(true, "\" = crypt"), (false, "\" != crypt")] {
         let source = format!(
-            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      encrypted: {encrypted}\n      subvolumes:\n        - name: srv\n          mount: /srv\n"
+            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      encrypted: {encrypted}\n      subvolumes:\n        - name: srv\n          path: /srv\n"
         );
         let claim = derive(&config(&source))
             .into_iter()
@@ -1696,7 +1696,7 @@ fn a_subvolume_claims_both_its_filesystem_and_its_identity() {
               disks: 2
               subvolumes:
                 - name: postgres
-                  mount: /var/lib/postgresql
+                  path: /var/lib/postgresql
     "}));
     assert!(
         expectations
@@ -1734,7 +1734,7 @@ fn the_declared_disk_count_is_claimed() {
               disks: 4
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
     "}));
     let claim = expectations
         .iter()
@@ -1765,7 +1765,7 @@ fn an_installation_s_pool_is_the_installer_s_to_make_and_its_claims_say_so() {
               enforce_integrity: false
               subvolumes:
                 - name: srv
-                  mount: /srv
+                  path: /srv
         postgres:
           databases:
             - name: notes
@@ -3147,7 +3147,7 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
             "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \
              provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: \
              consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
-             149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    - name: \
+             149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
              nick\n      keys: [generate]\n{also}"
         )
     };
@@ -3171,7 +3171,7 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
     );
     assert!(!refused.iter().any(|e| e.id == "ssh:root_by_key_only"));
     let rooted = derive(&config(&source(
-        "    - name: root\n      keys: [generate]\n",
+        "    - user: root\n      keys: [generate]\n",
     )));
     assert_eq!(
         read(&rooted, "ssh:root_by_key_only").0,
@@ -3524,7 +3524,7 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
             - name: data
               disks: 1
               enforce_integrity: false
-              subvolumes: [{ name: work, mount: /srv/work }]
+              subvolumes: [{ name: work, path: /srv/work }]
         vm:
           pools:
             - pool: data
@@ -3678,7 +3678,7 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
     let source = |network: &str| {
         format!(
             "name: desk\nnetworks:\n  - name: home\n    role: consumer\n{network}users:\n  - \
-             name: nick\nssh:\n  reachable_from: [home]\n  users:\n    - name: nick\n      \
+             name: nick\nssh:\n  reachable_from: [home]\n  users:\n    - user: nick\n      \
              keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n"
         )
     };
@@ -3875,7 +3875,7 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
         let expectations = derive(&config(&format!(
             "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
              enforce_integrity: {integrity}\n      subvolumes:\n        - name: srv\n          \
-             mount: /srv\n"
+             path: /srv\n"
         )));
         assert_eq!(
             inside(&check_of(&expectations, "storage:integrity/data")),
@@ -4212,7 +4212,7 @@ fn sshd_answers_with_one_ed25519_host_key_where_the_machine_keeps_it() {
     let machine = |rest: &str| {
         config(&format!(
             "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: \
-             dhcp\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - name: \
+             dhcp\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
              ada\n      keys:\n        - ssh-ed25519 \
              AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n{rest}"
         ))
@@ -4225,7 +4225,7 @@ fn sshd_answers_with_one_ed25519_host_key_where_the_machine_keeps_it() {
             machine(
                 "target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\nstorage:\n  pools:\n    \
                  - name: data\n      disks: 1\n      enforce_integrity: false\n      \
-                 subvolumes:\n        - name: home\n          mount: /srv/home\n\
+                 subvolumes:\n        - name: home\n          path: /srv/home\n\
                  vault:\n  unlock: hypervisor\n",
             ),
             given,
@@ -5472,9 +5472,9 @@ fn a_network_two_postgresql_clients_reach_the_server_from_is_named_and_audited_o
                     - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  \
                     upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n\
                     postgres:\n  databases:\n    - name: wiki\n  clients:\n    - name: \
-                    reporting\n      reachable_from: [lan]\n      databases:\n        - name: \
+                    reporting\n      reachable_from: [lan]\n      databases:\n        - database: \
                     wiki\n    - name: audit\n      reachable_from: [lan]\n      databases:\n        \
-                    - name: wiki\n";
+                    - database: wiki\n";
     let config = config(declared);
     assert_eq!(
         atomos_config::schema::postgres::served_names(&config),
@@ -5504,7 +5504,7 @@ fn a_postgresql_client_over_a_network_is_claimed_from_it_and_nowhere_else() {
                     upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n\
                     postgres:\n  databases:\n    - name: wiki\n    - name: shop\n  clients:\n    \
                     - name: reporting\n      reachable_from: [lan]\n      databases:\n        - \
-                    name: wiki\n          access: read\n        - name: shop\n";
+                    database: wiki\n          access: read\n        - database: shop\n";
     let claims = derive(&config(declared));
     let claim = |id: &str| {
         claims
@@ -5553,7 +5553,7 @@ fn a_postgresql_client_over_a_network_is_claimed_from_it_and_nowhere_else() {
             database: "wiki".to_owned(),
         }
     );
-    assert_eq!(refused.origin.field, "postgres.clients.databases.name");
+    assert_eq!(refused.origin.field, "postgres.clients.databases.database");
     let Breaker::Commands { breaks, mends } = &refused.breaker else {
         panic!("{refused:?}");
     };

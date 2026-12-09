@@ -243,7 +243,7 @@ pub fn parse(path: &str, source: &str) -> Result<Config, ConfigError> {
             message: parser_said(&e),
         }
     })?;
-    schema::networks::read_old_spellings(path, &mut config.networks, &mut config.translated)?;
+    config.read_former_spellings(path)?;
     config.validate(path)?;
     coherence::told_a_resolver(path, &config)?;
     // After the fields' own checks, which say more about an empty list where

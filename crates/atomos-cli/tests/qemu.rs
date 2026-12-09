@@ -3177,10 +3177,10 @@ users:
 ssh:
   reachable_from: [lan]
   users:
-    - name: ada
+    - user: ada
       keys:
         - {key}
-    - name: root
+    - user: root
       keys: [generate]
 
 acknowledge:

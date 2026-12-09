@@ -46,7 +46,7 @@ backup:
   to: nas
   key: vault:backup-ssh
   repository: vault:backup-repository
-  every: daily
+  every: 1d
 ```
 
 `to` may instead name a machine of the project that serves the REST target,

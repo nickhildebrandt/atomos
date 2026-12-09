@@ -196,12 +196,12 @@ users:
 ssh:
   reachable_from: [private]
   users:
-    - name: ada
+    - user: ada
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
 
 networks:
-  - name: private
+  - network: private
     role: consumer
     address: dhcp
 ```
@@ -215,10 +215,10 @@ nowhere:
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
 
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 dns:
@@ -237,7 +237,7 @@ users:
 ssh:
   reachable_from: [private]
   users:
-    - name: ada
+    - user: ada
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
 
@@ -253,7 +253,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: nightly
-          mount: /srv/nightly
+          path: /srv/nightly
 acknowledge:
   - warning: pool-without-integrity
     because: its one disk is backed up every night, and that copy is the repair

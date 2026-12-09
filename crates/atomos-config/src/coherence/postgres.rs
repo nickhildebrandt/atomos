@@ -72,7 +72,7 @@ fn clients(path: &str, config: &Config) -> Result<(), ConfigError> {
                 config,
                 &client.name.value,
                 used,
-                "postgres.clients.databases.name",
+                "postgres.clients.databases.database",
             )?;
         }
         a_client_s_role_is_nobody_else_s(path, config, client)?;
@@ -270,21 +270,21 @@ fn declared(
                 .value
                 .databases
                 .iter()
-                .any(|database| database.name.value == used.name.value) =>
+                .any(|database| database.name.value == used.database.value) =>
         {
             return Ok(());
         }
         None => (
             format!(
                 "{using:?} uses the database {:?}, and the machine runs no PostgreSQL",
-                used.name.value
+                used.database.value
             ),
             "declare it under `postgres.databases`".to_owned(),
         ),
         Some(postgres) => (
             format!(
                 "{using:?} uses a database called {:?}, which is not declared",
-                used.name.value
+                used.database.value
             ),
             format!(
                 "the declared databases are: {}",
@@ -302,9 +302,9 @@ fn declared(
         path: path.to_owned(),
         problem,
         primary: Anchor {
-            location: location(&used.name),
+            location: location(&used.database),
             field: field.to_owned(),
-            note: format!("names {:?}", used.name.value),
+            note: format!("names {:?}", used.database.value),
         },
         related: Vec::new(),
         remedy,

@@ -37,7 +37,7 @@ and its host key ([Q-297](../QUESTIONS.md#settled)):
 | `to` | Where: `/etc/atomos/backup/settings` names the account, the host, the port and the directory, and the machine's repository is the directory's `<machine>` |
 | `host_key` | `/etc/atomos/backup/known_hosts`, the only host key the SSH client accepts there |
 | `key`, `repository` | The vault's entries the keyring gives each pool's unit, as the credentials `key` and `repository` |
-| `every` | Each pool's timer: `daily` or `weekly`, spread over an hour |
+| `every` | Each pool's timer, spread over an hour: `1d`, the default, `OnCalendar=daily`; `7d`, `weekly`; any other whole number of days up to `30d`, `*-*-1/<days>` -- the first of each month and every so many days after, so that two backups are never further apart than written. A duration that is not whole days, or longer than 30, is refused |
 
 | Target | What it writes |
 | --- | --- |

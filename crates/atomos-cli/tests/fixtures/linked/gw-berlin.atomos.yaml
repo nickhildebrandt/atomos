@@ -4,11 +4,11 @@
 target: vm
 
 networks:
-  - name: lan-ber
+  - network: lan-ber
     role: provider
     port: "52:54:00:00:38:01"
     tagged: false
-  - name: uplink-ber
+  - network: uplink-ber
     role: consumer
     address: dhcp
     port: "52:54:00:00:38:02"

@@ -28,7 +28,7 @@ const COUNTED: &str = "the kernel's count of the errors each of the pool's devic
                        nothing short of a failing device raises";
 
 /// Four claims per pool and nine of its health, plus two per subvolume -- each where it is mounted,
-/// by its own `mount` or by the service that keeps its state on it.
+/// by its own `path` or by the service that keeps its state on it.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(storage) = &config.storage else {
         return Vec::new();
@@ -252,7 +252,7 @@ fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
             id: format!("storage:mounted{mount}"),
             level: Level::Three,
             // Where the configuration says where it goes: its own mount.
-            origin: Origin::declared("storage.pools.subvolumes.mount", one.said.line),
+            origin: Origin::declared("storage.pools.subvolumes.path", one.said.line),
             // What is mounted there last, which is what everything that
             // looks there sees: another filesystem laid over the pool hides it.
             check: answers(&visible(mount, "FSTYPE"), "btrfs"),

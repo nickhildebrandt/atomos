@@ -19,7 +19,7 @@ packages:
 
 # Somebody else's network, and it takes an address from it.
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: dhcp
 

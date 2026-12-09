@@ -1251,7 +1251,7 @@ fn ssh_behind_somebody_else_s_router_is_accepted_from_its_subnet_alone() {
     let baseline = rules(&build(
         "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
          internet: outbound\n    range: 192.168.1.0/24\nusers:\n  - name: nick\nssh:\n  \
-         reachable_from: [home]\n  users:\n    - name: nick\n      keys:\n        - \
+         reachable_from: [home]\n  users:\n    - user: nick\n      keys:\n        - \
          ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n",
         &sandbox,
     ));
@@ -1425,7 +1425,7 @@ fn the_same_configuration_written_twice_opens_the_same_ports() {
             "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 110\n    \
              address: 192.168.10.1/24\n  - name: lab\n    role: provider\n    vlan: 120\n    \
              address: 192.168.20.1/24\nusers:\n  - name: nick\nssh:\n  reachable_from: \
-             {reached_from}\n  users:\n    - name: nick\n      keys:\n        - ssh-ed25519 \
+             {reached_from}\n  users:\n    - user: nick\n      keys:\n        - ssh-ed25519 \
              AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n"
         )
     };
@@ -1499,7 +1499,7 @@ fn postgresql_is_opened_for_its_clients_networks_and_counted_by_address() {
          private\n    role: provider\n    vlan: 140\n    address: 192.168.10.1/24\n  - name: \
          guests\n    role: provider\n    vlan: 141\n    address: 192.168.20.1/24\npostgres:\n  \
          databases:\n    - name: notes\n  clients:\n    - name: reporting\n      \
-         reachable_from: [private]\n      databases:\n        - name: notes\n",
+         reachable_from: [private]\n      databases:\n        - database: notes\n",
         &sandbox,
     ));
     assert!(
@@ -1590,7 +1590,7 @@ fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
          140\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
          149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
-         [private]\n  users:\n    - name: nick\n      keys:\n        - ssh-ed25519 \
+         [private]\n  users:\n    - user: nick\n      keys:\n        - ssh-ed25519 \
          AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n",
         &sandbox,
     ));
@@ -1668,7 +1668,7 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
             "a machine reached over SSH from the network it serves",
             &format!(
                 "{serving}users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
-                 - name: nick\n      keys:\n        - ssh-ed25519 \
+                 - user: nick\n      keys:\n        - ssh-ed25519 \
                  AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n"
             ),
         ),

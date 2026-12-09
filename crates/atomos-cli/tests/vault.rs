@@ -41,7 +41,7 @@ fn workspace(name: &str) -> Workspace {
     std::fs::write(at.join("atomos.project.yaml"), PROJECT).expect("a project");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - name: wan\n    role: consumer\n    \
+        "networks:\n  - network: wan\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: ISP-user\n      \
          password: vault:pppoe-isp\nvault:\n  unlock: passphrase\n",
     )
@@ -435,7 +435,7 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
     with_domain(&at);
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - name: wan\n    \
+        "networks:\n  - network: wan\n    \
          role: consumer\n    address: dhcp\n    \
          port: pci-0000:00:10.0\n    tagged: false\nvault:\n  unlock: passphrase\n\
          dyndns:\n  protocol: rfc2136\n  server: ns1.example.net\n  \
@@ -482,8 +482,8 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
     let at = workspace("wireguard");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n  \
-         - name: vpn\n    role: provider\n\
+        "networks:\n  - network: wan\n    role: consumer\n    address: dhcp\n  \
+         - network: vpn\n    role: provider\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
          vault:\n  unlock: passphrase\n",
     )
@@ -696,10 +696,10 @@ fn with_a_postgresql_client(name: &str) -> Workspace {
     with_domain(&at);
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
-         username: ISP-user\n      password: vault:pppoe-isp\n  - name: vpn\n    role: \
+        "networks:\n  - network: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
+         username: ISP-user\n      password: vault:pppoe-isp\n  - network: vpn\n    role: \
          provider\npostgres:\n  databases:\n    - name: notes\n  clients:\n    - name: \
-         reporting\n      reachable_from: [vpn]\n      databases:\n        - name: notes\n          \
+         reporting\n      reachable_from: [vpn]\n      databases:\n        - database: notes\n          \
          access: read\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
          passphrase\n",
     )
@@ -1101,7 +1101,7 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
     .expect("a project");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
+        "networks:\n  - network: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
          username: ISP-user\n      password: vault:isp\nvault:\n  unlock: passphrase\n",
     )
     .expect("a machine");
@@ -1158,7 +1158,7 @@ fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
     // its build makes it.
     let source = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
                   - name: wan\n    internet: exposed\nmachines:\n  - name: gw\n    instances: one\n";
-    let machine = "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
+    let machine = "networks:\n  - network: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
                    username: ISP-user\n      password: vault:isp\nvault:\n  unlock: passphrase\n";
     let office = project::read("atomos.project.yaml", source).expect("the project");
     let entry = &office.machines[0];
@@ -1255,7 +1255,7 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
         std::fs::write(
             at.join(format!("{machine}.atomos.yaml")),
             format!(
-                "networks:\n  - name: {lan}\n    role: provider\n  - name: {uplink}\n    role: \
+                "networks:\n  - network: {lan}\n    role: provider\n  - network: {uplink}\n    role: \
                  consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, \
                  149.112.112.112]\nvault:\n  unlock: passphrase\n"
             ),
@@ -1310,10 +1310,10 @@ fn a_database_served_by_tls_asks_for_the_internal_ca_s_root_and_says_why() {
     .expect("a project");
     std::fs::write(
         at.join("db.atomos.yaml"),
-        "networks:\n  - name: office\n    role: consumer\n    address: 192.168.40.5\n\
+        "networks:\n  - network: office\n    role: consumer\n    address: 192.168.40.5\n\
          vault:\n  unlock: passphrase\npostgres:\n  databases:\n    - name: notes\n  \
          clients:\n    - name: reporting\n      reachable_from: [office]\n      databases:\n        \
-         - name: notes\n          access: read\nacknowledge:\n  - warning: databases-in-memory\n    \
+         - database: notes\n          access: read\nacknowledge:\n  - warning: databases-in-memory\n    \
          because: a test whose notes need not last\n",
     )
     .expect("a machine");
@@ -1346,7 +1346,7 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     .expect("a project");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - name: vpn\n    role: provider\n  - name: uplink\n    role: consumer\n    \
+        "networks:\n  - network: vpn\n    role: provider\n  - network: uplink\n    role: consumer\n    \
          address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
          passphrase\n",
     )

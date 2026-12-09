@@ -136,8 +136,8 @@ impl Material {
                 .iter()
                 .filter(|granted| granted.generates())
                 .map(|granted| Want {
-                    name: named_for_an_account(&granted.name.value),
-                    comment: format!("{}@{}", granted.name.value, config.name.value),
+                    name: named_for_an_account(&granted.user.value),
+                    comment: format!("{}@{}", granted.user.value, config.name.value),
                     kind: Kind::Ssh,
                 })
         });

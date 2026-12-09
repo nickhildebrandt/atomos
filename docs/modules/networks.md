@@ -65,7 +65,7 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | Field | Type | Default | Required | Meaning | Read here |
 | --- | --- | --- | --- | --- | --- |
 | `networks` | list | empty | no | The networks this machine is on. Empty means no backend at all | Yes |
-| `networks.name` | a name | — | yes | A network the project declares | Yes |
+| `networks.network` | a name | — | yes | A network the project declares, by its name | Yes |
 | `networks.role` | `consumer` \| `provider` | — | yes | `consumer`: somebody else runs this network and the machine is on it. `provider`: the machine runs it — addresses it, serves DHCP, answers DNS. One provider per network in the project; a class never provides | Yes |
 | `networks.address` | `dhcp`, `pppoe`, or an IPv4 address | a provider's: the range's first host | but for a provider | How this machine gets its address. A provider's is the range's first host unless written; every other machine writes its own. A fixed one is a host's: not the network's own or broadcast address (a `/31` has neither), not loopback, multicast or reserved. On a network with a `range` it is the address alone; on one without, with its prefix length. One host's on the network, across the project: not another machine's, not its provider's -- the range's first host unless written -- and not a WireGuard peer's; and outside the run its provider hands out | Yes, for a `provider` |
 | `networks.gateway` | IPv4 address | — | beside a fixed address on a network whose `internet` is `outbound` or `exposed` | The router the internet is behind, which a provider that hands out a fixed address names with it (Q-275): an address of the network's, a host's, not this machine's own. The profile's `gateway=`, and `networks:way_out` asks that the way out leads through it. Refused anywhere else: an address taken by DHCP or a session dialled comes with its router | Bound |
@@ -271,9 +271,9 @@ it is refused at its line:
 ```yaml refused networks.vlan
 # gw01.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: provider
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 dns:
@@ -323,7 +323,7 @@ field that does nothing.
 ```yaml refused dns.upstream
 # laptop.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: dhcp
 dns:
@@ -346,7 +346,7 @@ which the range's prefix length would otherwise quietly make it one of:
 ```yaml refused networks.address
 # laptop.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: 192.168.40.255
 ```
@@ -354,7 +354,7 @@ networks:
 ```yaml refused networks.address
 # laptop.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: 10.0.0.5
 ```
@@ -375,7 +375,7 @@ backend and nothing served.
 ```yaml
 # laptop.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: dhcp
 ```
@@ -424,13 +424,13 @@ printer that keeps its address:
 drivers: [wifi]
 
 networks:
-  - name: private
+  - network: private
     role: provider
 
-  - name: visitors
+  - network: visitors
     role: provider
 
-  - name: uplink
+  - network: uplink
     role: consumer
     address: pppoe
     pppoe:
@@ -438,7 +438,7 @@ networks:
       password: vault:pppoe-isp
       authentication: chap
 
-  - name: fallback
+  - network: fallback
     role: consumer
     address: dhcp
 

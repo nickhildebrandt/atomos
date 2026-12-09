@@ -238,86 +238,48 @@ impl Network {
     }
 }
 
-/// A former spelling a file was read with, translated (Q-331): said at every
-/// `validate` and build as the warning `former-spelling`, so that the file
-/// is written anew in the spelling it is read as.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Translated {
-    /// The field as written: `networks.public`.
-    pub field: &'static str,
-    /// The line it was written on.
-    pub line: u64,
-    /// What was written: `public: true`.
-    pub written: String,
-    /// What it is read as: `internet: exposed`.
-    pub read_as: String,
+impl super::former::Said for Internet {
+    fn said(&self) -> String {
+        self.word().to_owned()
+    }
 }
 
-/// The old spelling `public: true|false` read as `internet: exposed|none`
-/// (Q-330), and taken out: what is said after is said of `internet`, at the
-/// line `public` was written on. The translation is kept in `translated`.
+impl super::former::Spelled for Network {
+    fn read_former_spellings(
+        &mut self,
+        path: &str,
+        translated: &mut Vec<super::former::Translated>,
+    ) -> Result<(), ConfigError> {
+        read_public(path, &mut self.public, &mut self.internet, translated)
+    }
+}
+
+/// The former spelling `public: true|false` read as `internet:
+/// exposed|none` (Q-330), on a machine's network or a project's: what is
+/// said after is said of `internet`, at the line `public` was written on.
 ///
 /// # Errors
 ///
 /// [`ConfigError::Contradiction`] where both are written, naming both lines.
-pub(crate) fn read_the_old_spelling(
+pub(crate) fn read_public(
     path: &str,
     public: &mut Option<Spanned<bool>>,
     internet: &mut Option<Spanned<Internet>>,
-    translated: &mut Vec<Translated>,
+    translated: &mut Vec<super::former::Translated>,
 ) -> Result<(), ConfigError> {
-    let Some(old) = public.take() else {
-        return Ok(());
-    };
-    if let Some(new) = internet {
-        return Err(crate::error::Contradiction {
-            path: path.to_owned(),
-            problem: "what the internet is to the network is said twice".to_owned(),
-            primary: crate::error::Anchor {
-                location: at(&old),
-                field: "networks.public".to_owned(),
-                note: format!("public: {}, the old spelling", old.value),
-            },
-            related: vec![crate::error::Anchor {
-                location: at(new),
-                field: "networks.internet".to_owned(),
-                note: format!("internet: {}", new.value.word()),
-            }],
-            remedy: "keep `internet` and take `public` out: `public: true` is `internet: \
-                     exposed`, and `public: false` is `internet: none`, the default"
-                .to_owned(),
-        }
-        .at());
-    }
-    let read_as = if old.value {
-        Internet::Exposed
-    } else {
-        Internet::None
-    };
-    translated.push(Translated {
-        field: "networks.public",
-        line: old.defined.line(),
-        written: format!("public: {}", old.value),
-        read_as: format!("internet: {}", read_as.word()),
-    });
-    *internet = Some(Spanned::new(read_as, old.referenced, old.defined));
-    Ok(())
-}
-
-/// The old spelling read on every network of a file (Q-330).
-///
-/// # Errors
-///
-/// As [`read_the_old_spelling`].
-pub(crate) fn read_old_spellings(
-    path: &str,
-    networks: &mut [Network],
-    translated: &mut Vec<Translated>,
-) -> Result<(), ConfigError> {
-    for network in networks {
-        read_the_old_spelling(path, &mut network.public, &mut network.internet, translated)?;
-    }
-    Ok(())
+    super::former::read_as_successor(
+        path,
+        ("networks.public", public.take()),
+        ("networks.internet", internet),
+        |public| {
+            if *public {
+                Internet::Exposed
+            } else {
+                Internet::None
+            }
+        },
+        translated,
+    )
 }
 
 /// Whether `value` is a network's range: its first address and prefix

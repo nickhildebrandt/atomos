@@ -313,9 +313,9 @@ pool's subvolume, made at the first boot, and writes nowhere else:
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 
@@ -336,7 +336,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: srv
-          mount: /srv
+          path: /srv
 
 acknowledge:
   - warning: pool-without-integrity

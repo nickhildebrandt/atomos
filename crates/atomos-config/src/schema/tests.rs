@@ -171,6 +171,11 @@ pub struct Test {
     /// stands.
     #[serde(default)]
     pub from: Option<Spanned<String>>,
+    /// In a project's tests, the machine of the project that asks it of
+    /// another (round 15): never in a machine's own file. Its former
+    /// spelling is `from` naming the machine (Q-331).
+    #[serde(default)]
+    pub machine: Option<Spanned<String>>,
     /// The network whose address of the machine a `port`, a name or a page
     /// is asked at: `from`, where it names none.
     #[serde(default)]
@@ -336,6 +341,7 @@ impl Test {
             &self.network,
             &self.address,
             &self.on,
+            &self.machine,
         ];
         let mut spans: Vec<Location> = std::iter::once(at(&self.name))
             .chain(texts.into_iter().flatten().map(at))
@@ -460,15 +466,27 @@ pub(super) fn validate(path: &str, tests: &[Test]) -> Result<(), ConfigError> {
     let names: Vec<Spanned<String>> = tests.iter().map(|test| test.name.clone()).collect();
     super::once(path, &names, "tests.name", "test name")?;
     for test in tests {
+        if let Some(machine) = &test.machine {
+            return Err(invalid(
+                path,
+                at(machine),
+                "tests.machine",
+                "a machine that asks, in a machine's own test",
+                "no `machine`: a machine's tests are its own, asked on it or from a network",
+                format!("{:?}", machine.value),
+                "`machine` says which machine asks a project's test of another, in the project \
+                 file",
+            ));
+        }
         one(path, test)?;
     }
     Ok(())
 }
 
-/// A project's test asked from one of its machines (round 15), `from` naming
+/// A project's test asked by one of its machines (round 15), `machine` naming
 /// it: a test on its own terms, of a kind the machine asks as any client
 /// does -- a port over TCP of the machine `on` names, a site's certificate, a
-/// page over TLS, a name -- by the name its resolver answers. Whether `from`
+/// page over TLS, a name -- by the name its resolver answers. Whether `machine`
 /// and `on` are the project's machines, the project says.
 ///
 /// # Errors
@@ -483,15 +501,16 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), ConfigError>
         },
     )?;
     let from = test
-        .from
+        .machine
         .as_ref()
-        .map_or_else(String::new, |from| from.value.clone());
+        .map_or_else(String::new, |machine| machine.value.clone());
     let refused = |location, field, (problem, expected): (&str, &str), found, remedy| {
         Err(invalid(
             path, location, field, problem, expected, found, remedy,
         ))
     };
     for (field, location) in [
+        ("tests.from", test.from.as_ref().map(at)),
         ("tests.network", test.network.as_ref().map(at)),
         ("tests.dnssec", test.dnssec.as_ref().map(at)),
     ] {
@@ -501,9 +520,10 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), ConfigError>
                 field,
                 (
                     "a field of a test the prober asks, in one a machine asks",
-                    "no network and no dnssec: a machine asks by the name its resolver answers",
+                    "no from, no network and no dnssec: a machine asks by the name its resolver \
+                     answers",
                 ),
-                format!("{field} beside from: {from}"),
+                format!("{field} beside machine: {from}"),
                 "take it out, or ask the test from a network",
             );
         }
@@ -514,7 +534,7 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), ConfigError>
                 at(port),
                 "tests.on",
                 ("a port of no machine", "`on`, the machine whose port it is"),
-                format!("port: {} from {from}", port.value),
+                format!("port: {} asked by {from}", port.value),
                 "name the machine asked with `on`",
             ),
             (Some(_), Some(asked)) if asked.protocol == Protocol::Udp => refused(
@@ -551,13 +571,13 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), ConfigError>
             let (key, location) = kind.from_outside().unwrap_or(("command", at(&test.name)));
             refused(
                 location,
-                "tests.from",
+                "tests.machine",
                 (
                     "a kind a machine does not ask of another",
                     "port, tls, http or resolves from a machine; every other kind from a \
                      network, or on the machine",
                 ),
-                format!("{key} from {from}"),
+                format!("{key} asked by {from}"),
                 "ask it from a network, by the prober, or write it on the machine it is of",
             )
         }
@@ -1165,6 +1185,11 @@ fn held_to(path: &str, test: &Test) -> Result<(), ConfigError> {
 /// only where it is to resolve.
 fn from_outside(path: &str, test: &Test) -> Result<(), ConfigError> {
     let outside = test.kind().and_then(Kind::from_outside).is_none();
+    // Where it is asked from: a network, or a machine of the project's.
+    let (asker, asked_from) = match (&test.from, &test.machine) {
+        (Some(from), _) => ("tests.from", Some(at(from))),
+        (None, machine) => ("tests.machine", machine.as_ref().map(at)),
+    };
     let asked_at = matches!(
         test.kind(),
         Some(
@@ -1179,12 +1204,7 @@ fn from_outside(path: &str, test: &Test) -> Result<(), ConfigError> {
         )
     );
     for (field, location, alone, kind) in [
-        (
-            "tests.from",
-            test.from.as_ref().map(at),
-            outside,
-            "a kind asked from outside",
-        ),
+        (asker, asked_from, outside, "a kind asked from outside"),
         (
             "tests.network",
             test.network.as_ref().map(at),
@@ -1197,7 +1217,7 @@ fn from_outside(path: &str, test: &Test) -> Result<(), ConfigError> {
         }
     }
     if let Some((key, written)) = test.kind().and_then(Kind::from_outside)
-        && test.from.is_none()
+        && asked_from.is_none()
     {
         return Err(invalid(
             path,

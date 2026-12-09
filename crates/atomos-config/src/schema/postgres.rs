@@ -136,7 +136,12 @@ pub struct DatabaseClient {
 #[serde(deny_unknown_fields)]
 pub struct UsedDatabase {
     /// The database, as `postgres.databases` names it.
-    pub name: Spanned<String>,
+    #[serde(default = "super::former::unwritten")]
+    pub database: Spanned<String>,
+    /// The former spelling of `database` (Q-331): read as it while the file
+    /// is read, and empty after.
+    #[serde(default)]
+    pub name: Option<Spanned<String>>,
     /// What it does with it: `write`, which reads too, unless it says `read`.
     #[serde(default)]
     pub access: Option<Spanned<Access>>,
@@ -152,6 +157,36 @@ pub enum Access {
     /// that owns the database, so that what one writing client makes,
     /// another can change (Q-216).
     Write,
+}
+
+impl super::former::Spelled for Postgres {
+    fn read_former_spellings(
+        &mut self,
+        path: &str,
+        translated: &mut Vec<super::former::Translated>,
+    ) -> Result<(), ConfigError> {
+        for client in &mut self.clients {
+            for used in &mut client.databases {
+                super::former::read_as_successor(
+                    path,
+                    ("postgres.clients.databases.name", used.name.take()),
+                    ("postgres.clients.databases.database", &mut used.database),
+                    String::clone,
+                    translated,
+                )?;
+                super::former::required(
+                    path,
+                    "postgres.clients.databases.database",
+                    &used.database,
+                    (
+                        used.access.as_ref().map_or_else(|| at(&client.name), at),
+                        "the database it uses, as postgres.databases names it",
+                    ),
+                )?;
+            }
+        }
+        Ok(())
+    }
 }
 
 impl UsedDatabase {
@@ -391,12 +426,12 @@ fn validate_clients(path: &str, postgres: &Postgres) -> Result<(), ConfigError> 
         let databases: Vec<Spanned<String>> = client
             .databases
             .iter()
-            .map(|used| used.name.clone())
+            .map(|used| used.database.clone())
             .collect();
         super::once(
             path,
             &databases,
-            "postgres.clients.databases.name",
+            "postgres.clients.databases.database",
             "database",
         )?;
     }

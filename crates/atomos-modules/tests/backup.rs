@@ -18,9 +18,9 @@ fn source(unlock: &str) -> String {
     format!(
         "name: keeper\nvault:\n  unlock: {unlock}\nstorage:\n  pools:\n    - name: data\n      \
          disks: 1\n      enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
-         mount: /srv\nbackup:\n  to: sftp://restic@192.0.2.10:2222/srv/restic\n  host_key: \
+         path: /srv\nbackup:\n  to: sftp://restic@192.0.2.10:2222/srv/restic\n  host_key: \
          ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n  key: vault:backup-ssh\n  \
-         repository: vault:backup-repository\n  every: weekly\n"
+         repository: vault:backup-repository\n  every: 7d\n"
     )
 }
 
@@ -137,6 +137,27 @@ fn a_pool_is_backed_up_by_a_unit_given_its_keys_on_its_top_level() {
     assert!(program.starts_with("#!/bin/sh\n"), "{program}");
     assert!(program.contains("btrfs subvolume snapshot -r"), "{program}");
     assert!(program.contains("trap gone EXIT"), "{program}");
+}
+
+#[test]
+fn a_backup_every_few_days_starts_on_the_first_of_the_month_and_so_many_days_after() {
+    // A day and a week are systemd's own words; any other number of days
+    // counts from each month's first, so that two backups are never further
+    // apart than written.
+    let image = built(&source("passphrase").replace("every: 7d", "every: 3d"));
+    let timer = text(&image, "/etc/systemd/system/atomos-backup-data.timer");
+    assert!(timer.contains("OnCalendar=*-*-1/3\n"), "{timer}");
+    assert!(
+        timer.contains("Description=Back the pool data up on the days *-*-1/3\n"),
+        "{timer}"
+    );
+    let daily = built(&source("passphrase").replace("  every: 7d\n", ""));
+    let timer = text(&daily, "/etc/systemd/system/atomos-backup-data.timer");
+    assert!(timer.contains("OnCalendar=daily\n"), "{timer}");
+    assert!(
+        timer.contains("Description=Back the pool data up daily\n"),
+        "{timer}"
+    );
 }
 
 #[test]

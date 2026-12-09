@@ -247,7 +247,7 @@ access into the network the service answers on.
 ```yaml refused services.reachable_from
 # exposed.atomos.yaml
 networks:
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 services:
@@ -264,17 +264,17 @@ SSH's 22 is refused even where SSH answers on another network:
 ```yaml refused services.ports
 # laptop.atomos.yaml
 networks:
-  - name: home
+  - network: home
     role: consumer
     address: dhcp
-  - name: admin
+  - network: admin
     role: provider
 users:
   - name: nick
 ssh:
   reachable_from: [admin]
   users:
-    - name: nick
+    - user: nick
       keys: [generate]
 services:
   - name: tunnel
@@ -290,7 +290,7 @@ nothing, and a field that does nothing is refused:
 ```yaml refused services.reads
 # laptop.atomos.yaml
 networks:
-  - name: home
+  - network: home
     role: consumer
     address: dhcp
 services:
@@ -304,7 +304,7 @@ services:
 ```yaml refused services.package
 # laptop.atomos.yaml
 networks:
-  - name: home
+  - network: home
     role: consumer
     address: dhcp
 packages: [nginx]
@@ -344,7 +344,7 @@ alone -- serving `/srv/work/releases`, with its configuration from `files`:
 ```yaml
 # laptop.atomos.yaml
 networks:
-  - name: home
+  - network: home
     role: consumer
     address: dhcp
 
@@ -411,7 +411,7 @@ needs no capability and no package:
 ```yaml
 # laptop.atomos.yaml
 networks:
-  - name: home
+  - network: home
     role: consumer
     address: dhcp
 

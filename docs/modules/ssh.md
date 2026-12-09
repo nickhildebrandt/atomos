@@ -35,7 +35,7 @@ a system where access is declared and one where it accumulates.
 | `ssh` | map | absent | no | Absent means SSH is off: no package, no fragment, no step, and port 22 closed on every network |
 | `ssh.reachable_from` | list of network names | — | yes, at least one | The networks port 22 is opened on. Each must be declared under `networks`, and none may be one the internet reaches into (`internet: exposed`). On one the internet is behind and does not reach into (`internet: outbound`), port 22 is accepted from the network's own subnet and IPv6 link-local alone, and the network says its `range` where the machine takes its address by DHCP (Q-330). Read by [`firewall`](firewall.md), which writes the opening; this module does not open anything itself |
 | `ssh.users` | list | — | yes | The accounts allowed in |
-| `ssh.users.name` | string | — | yes | An account declared under `users`, listed once — or `root`, every image's, which has no entry there (Q-178). It becomes `AllowUsers <name>` |
+| `ssh.users.user` | string | — | yes | An account declared under `users`, listed once — or `root`, every image's, which has no entry there (Q-178). It becomes `AllowUsers <name>` |
 | `ssh.users.keys` | list: public keys, and `generate` | — | yes, at least one | What the account logs in with (Q-250). A public key as a `.pub` file holds it, one line each in the account's `authorized_keys`; `generate`, an ed25519 pair made at build time, its public half into `authorized_keys` and its private half into the machine's key directory, `atomos.project.keys/<machine>/`, at 0600, and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)). Root takes either, as every account does |
 
 The keys are written here and nowhere else: what lets an account in is said
@@ -337,7 +337,7 @@ signed with SHA-2.
 ```yaml refused ssh.users.keys
 # gw01.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: dhcp
 users:
@@ -345,7 +345,7 @@ users:
 ssh:
   reachable_from: [office]
   users:
-    - name: nick
+    - user: nick
       keys:
         - ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTY= nick@laptop
 ```
@@ -366,7 +366,7 @@ block.
 ```yaml refused ssh.users
 # gw01.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: dhcp
 ssh:
@@ -388,7 +388,7 @@ refused: it would be in the file and locked out of the machine.
 ```yaml refused ssh.users.keys
 # gw01.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: dhcp
 users:
@@ -396,7 +396,7 @@ users:
 ssh:
   reachable_from: [office]
   users:
-    - name: nick
+    - user: nick
       keys: []
 ```
 
@@ -412,7 +412,7 @@ is not known when the image is built.
 ```yaml refused ssh.reachable_from
 # exposed.atomos.yaml
 networks:
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 users:
@@ -420,7 +420,7 @@ users:
 ssh:
   reachable_from: [external]
   users:
-    - name: nick
+    - user: nick
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
 ```
@@ -432,7 +432,7 @@ One account, its declared key, reachable from the one network the machine is on:
 ```yaml
 # workstation.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: dhcp
 users:
@@ -440,7 +440,7 @@ users:
 ssh:
   reachable_from: [office]
   users:
-    - name: nick
+    - user: nick
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
 ```
@@ -452,13 +452,13 @@ account that exists and is not let in:
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
 
-  - name: admin
+  - network: admin
     role: provider
 
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 
@@ -474,10 +474,10 @@ users:
 ssh:
   reachable_from: [private, admin]
   users:
-    - name: nick
+    - user: nick
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
-    - name: deploy
+    - user: deploy
       keys: [generate]
 
 firewall:

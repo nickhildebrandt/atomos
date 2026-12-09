@@ -182,7 +182,7 @@ the build makes, and a service user for a nightly job:
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: dhcp
 users:
@@ -196,10 +196,10 @@ users:
 ssh:
   reachable_from: [office]
   users:
-    - name: nick
+    - user: nick
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
-    - name: ada
+    - user: ada
       keys: [generate]
 
 # SSH and a pool: the host key is to be kept in the vault (Q-128), so the
@@ -214,7 +214,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: nightly
-          mount: /srv/nightly
+          path: /srv/nightly
 acknowledge:
   - warning: pool-without-integrity
     because: its one disk is backed up every night, and that copy is the repair

@@ -791,7 +791,7 @@ atomos-dyndns's own clients, hold both servers to what they are
 ### The world's pages
 
 A page a test of the project asks a machine for over HTTPS (M1.7, `http`
-with `from` naming the machine) is out in the world, and the prober stands
+with `machine` naming the machine that asks) is out in the world, and the prober stands
 for its server, on every side it is the world on -- beyond the router a desk
 goes out by too -- at the address the world's zone gives its host, in
 `198.19.0.0/16` as the world's time servers stand, or the one it is written

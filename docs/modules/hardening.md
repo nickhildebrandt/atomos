@@ -304,7 +304,7 @@ of its own:
 ```yaml
 # laptop.atomos.yaml
 networks:
-  - name: office
+  - network: office
     role: consumer
     address: dhcp
 ```
@@ -315,9 +315,9 @@ network of its own.
 ```yaml
 # gw01.atomos.yaml
 networks:
-  - name: private
+  - network: private
     role: provider
-  - name: external
+  - network: external
     role: consumer
     address: dhcp
 dns:

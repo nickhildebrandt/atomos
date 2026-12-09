@@ -30,10 +30,10 @@ users:
 # The project's networks it is on. It runs `private` -- its address there is
 # the range's first host, 192.168.10.1 -- and dials `external`.
 networks:
-  - name: private
+  - network: private
     role: provider
 
-  - name: external
+  - network: external
     role: consumer
     address: pppoe
     pppoe:
@@ -67,7 +67,7 @@ firewall:
 ssh:
   reachable_from: [private]
   users:
-    - name: nick
+    - user: nick
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
         # On a security key: it signs only when touched.
@@ -87,9 +87,9 @@ storage:
       disks: 2
       subvolumes:
         - name: postgres
-          mount: /var/lib/postgresql
+          path: /var/lib/postgresql
         - name: srv
-          mount: /srv
+          path: /srv
 
 # Last in the file, because it is the last thing worth knowing: first what the
 # system is, then what to build from it.

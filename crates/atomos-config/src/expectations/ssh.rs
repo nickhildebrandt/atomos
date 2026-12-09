@@ -69,12 +69,12 @@ fn root(ssh: &crate::schema::Ssh) -> Expectation {
         .users
         .value
         .iter()
-        .find(|granted| granted.name.value == "root");
+        .find(|granted| granted.user.value == "root");
     let (id, read, origin) = match granted {
         Some(root) => (
             "ssh:root_by_key_only",
             "without-password",
-            Origin::declared("ssh.users.name", root.name.defined.line()),
+            Origin::declared("ssh.users.user", root.user.defined.line()),
         ),
         None => ("ssh:root_refused", "no", Origin::defaulted("ssh")),
     };
@@ -244,14 +244,14 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
     let mut out = Vec::new();
 
     for granted in &ssh.users.value {
-        let name = &granted.name.value;
+        let name = &granted.user.value;
         // sshd's own reading, and the account's line exactly: `AllowUsers
         // bob` is in `AllowUsers bobby`.
         out.push(Expectation {
             breaker: set_aside(),
             id: format!("ssh:allowed/{name}"),
             level: Level::Two,
-            origin: Origin::declared("ssh.users.name", granted.name.defined.line()),
+            origin: Origin::declared("ssh.users.user", granted.user.defined.line()),
             check: Check::CommandSucceeds {
                 argv: allows(name, true),
             },
@@ -330,14 +330,14 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         ssh.users
             .value
             .first()
-            .map(|first| first.name.defined.line()),
+            .map(|first| first.user.defined.line()),
     );
     for account in &config.users {
         if ssh
             .users
             .value
             .iter()
-            .any(|u| u.name.value == account.name.value)
+            .any(|u| u.user.value == account.name.value)
         {
             continue;
         }
@@ -425,7 +425,7 @@ fn key_body(key: &str) -> String {
 /// the body alone, as the comment at the end of a key line is free text that
 /// no part of the system depends on.
 fn declared_keys(granted: &crate::schema::SshUser) -> Vec<Expectation> {
-    let name = &granted.name.value;
+    let name = &granted.user.value;
     let home = if name == "root" {
         "/root".to_owned()
     } else {

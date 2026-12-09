@@ -64,7 +64,7 @@ build says so: `databases-in-memory` (Q-172).
 | `postgres.slow` | How long a statement runs before it is written to the journal with its text: a duration, or `unlimited` -- none is, where nothing says, as a statement's text may carry what a person wrote |
 | `postgres.clients[].name` | A client over a network (Q-264): the role it connects as, and the name its certificate is for. A name, as every name of the configuration is, and not `postgres` -- nor any account the machine has: one declared or one Debian makes, each of which reaches the server through its socket as the role of its own name |
 | `postgres.clients[].reachable_from` | The networks of the machine's it connects from, one at least: each declared, inward -- never the public one -- and with a range the image says, which the access file lets it in from |
-| `postgres.clients[].databases` | What it uses: `name`, a declared database, and `access`, `write` -- the default -- or `read` |
+| `postgres.clients[].databases` | What it uses: `database`, a declared database, and `access`, `write` -- the default -- or `read` |
 
 A client's role is given `LOGIN`, the right to connect to what it uses, and:
 
@@ -89,7 +89,7 @@ target: vm
 vault:
   unlock: hypervisor
 networks:
-  - name: lab
+  - network: lab
     role: provider
 postgres:
   databases:
@@ -98,7 +98,7 @@ postgres:
     - name: reporting
       reachable_from: [lab]
       databases:
-        - name: notes
+        - database: notes
           access: read
 storage:
   pools:
@@ -107,7 +107,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: srv
-          mount: /srv
+          path: /srv
 vm:
   pools:
     - pool: data
@@ -334,7 +334,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: srv
-          mount: /srv
+          path: /srv
 
 vm:
   pools:

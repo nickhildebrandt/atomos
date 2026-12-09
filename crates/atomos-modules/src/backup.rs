@@ -222,7 +222,7 @@ impl Module for Backup {
         .with("host_key", host_key.to_owned())
         .with("key", backup.key.value.entry().to_owned())
         .with("repository", backup.repository.value.entry().to_owned())
-        .with("every", backup.every().as_str().to_owned())
+        .with("every", backup.calendar())
         .with("pools", pools.join(" "));
         // The databases' pool is snapshotted once the server has written out
         // what it holds.
@@ -362,12 +362,21 @@ fn backed_up(
         build.image,
         &Timer {
             service: &name,
-            description: &format!("Back the pool {pool} up {every}"),
+            description: &format!("Back the pool {pool} up {}", how_often(every)),
             calendar: every,
             spread: "1h",
         },
     )?;
     restored(build, pool)
+}
+
+/// How often a timer of this calendar starts a backup, as its description
+/// says it: `daily`, `weekly`, or the days of a month it starts on.
+fn how_often(calendar: &str) -> String {
+    match calendar {
+        "daily" | "weekly" => calendar.to_owned(),
+        days => format!("on the days {days}"),
+    }
 }
 
 /// The two units that restore one pool (Q-300): the restore itself, which

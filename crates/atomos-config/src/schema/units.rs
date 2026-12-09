@@ -32,8 +32,11 @@ const DURATIONS: &[(&str, u64)] = &[
     ("s", 1_000),
     ("min", 60_000),
     ("h", 3_600_000),
-    ("d", 86_400_000),
+    ("d", DAY),
 ];
+
+/// A day, in milliseconds.
+const DAY: u64 = 86_400_000;
 
 /// The units of time a rate is counted over, in seconds.
 const PERIODS: &[(&str, Per)] = &[("s", Per::Second), ("min", Per::Minute), ("h", Per::Hour)];
@@ -66,7 +69,7 @@ fn counted<T: Copy>(text: &str, units: &[(&str, T)]) -> Option<(u64, T)> {
 
 /// Read a value of one of these kinds from the text a field holds, and say
 /// what the field expected where it is not one.
-fn read<'de, D, T>(
+pub(super) fn read<'de, D, T>(
     deserializer: D,
     expecting: &'static str,
     from: fn(&str) -> Option<T>,
@@ -257,6 +260,23 @@ impl Duration {
             milliseconds: count.checked_mul(factor)?,
             written: text.to_owned(),
         })
+    }
+
+    /// So many days, written in days: `7d`.
+    #[must_use]
+    pub fn of_days(days: u64) -> Self {
+        Self {
+            milliseconds: days.saturating_mul(DAY),
+            written: format!("{days}d"),
+        }
+    }
+
+    /// How many whole days, where it is a whole number of them.
+    #[must_use]
+    pub fn whole_days(&self) -> Option<u64> {
+        self.milliseconds
+            .is_multiple_of(DAY)
+            .then_some(self.milliseconds / DAY)
     }
 
     /// How many milliseconds.

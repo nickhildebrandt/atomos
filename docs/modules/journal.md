@@ -234,7 +234,7 @@ storage:
       disks: 2
       subvolumes:
         - name: srv
-          mount: /srv
+          path: /srv
 journal:
   keep: 365d
   size: 4GiB

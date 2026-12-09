@@ -296,7 +296,7 @@ pub(crate) fn linked_router() -> atomos_config::Config {
                   - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n";
     let router = |lan: &str, uplink: &str, address: &str| {
         format!(
-            "networks:\n  - name: {lan}\n    role: provider\n  - name: {uplink}\n    role: \
+            "networks:\n  - network: {lan}\n    role: provider\n  - network: {uplink}\n    role: \
              consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, \
              149.112.112.112]\nvault:\n  unlock: passphrase\n"
         )
@@ -350,16 +350,16 @@ fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::Config> {
         if named { "    subdomain: lan\n" } else { "" },
     );
     let on = |address: &str| {
-        format!("networks:\n  - name: lan\n    role: consumer\n    address: {address}\n")
+        format!("networks:\n  - network: lan\n    role: consumer\n    address: {address}\n")
     };
     let files = [
         // No way out: the router answers its own names and the project's
         // (Q-268) -- and, with a domain, serves its clock over NTS, from the
         // vault (Q-263).
         if named {
-            "networks:\n  - name: lan\n    role: provider\nvault:\n  unlock: passphrase\n"
+            "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n"
         } else {
-            "networks:\n  - name: lan\n    role: provider\n"
+            "networks:\n  - network: lan\n    role: provider\n"
         }
         .to_owned(),
         on("192.168.10.5"),

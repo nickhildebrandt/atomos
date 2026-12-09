@@ -225,7 +225,7 @@ fn machine_file(name: &str) -> String {
          # ssh:\n\
          #   reachable_from: [office]\n\
          #   users:\n\
-         #     - name: ada\n\
+         #     - user: ada\n\
          #       keys:\n\
          #         - ssh-ed25519 AAAA... ada@laptop\n\
          \n\

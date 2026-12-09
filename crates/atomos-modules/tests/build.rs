@@ -674,7 +674,7 @@ dns:
 ssh:
   reachable_from: [private]
   users:
-    - name: ada
+    - user: ada
       keys:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
 ";

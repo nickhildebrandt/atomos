@@ -47,7 +47,7 @@ fn what_is_missing_of_storage_is_said_for_the_target_it_is_missing_on() {
     // made by the build (Q-114, Q-118), and nothing is missing of them.
     let pool = "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
                 enforce_integrity: false\n      subvolumes:\n        - name: work\n          \
-                mount: /srv/work\n";
+                path: /srv/work\n";
     let said = |rest: &str| {
         derive(&parse("gw.yaml", &format!("name: gw\n{pool}{rest}")).expect("parses"))
             .into_iter()
@@ -89,11 +89,11 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
     let with = |machine: &str| {
         about(&format!(
             "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: \
-             dhcp\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - name: \
+             dhcp\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
              ada\n      keys:\n        - ssh-ed25519 \
              AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\nstorage:\n  pools:\n    - \
              name: data\n      disks: 1\n      enforce_integrity: \
-             false\n      subvolumes:\n        - name: home\n          mount: \
+             false\n      subvolumes:\n        - name: home\n          path: \
              /srv/home\n{machine}"
         ))
     };
@@ -118,7 +118,7 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
 fn an_encrypted_pool_is_claimed_from_the_line_that_says_so() {
     let source = "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
                   encrypted: true\n      subvolumes:\n        - name: work\n          \
-                  mount: /srv/work\n";
+                  path: /srv/work\n";
     let config = parse("gw.yaml", source).expect("it parses");
     let claim = atomos_config::expectations::derive(&config)
         .into_iter()

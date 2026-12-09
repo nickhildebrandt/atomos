@@ -3,7 +3,7 @@
 target: vm
 
 networks:
-  - name: lan
+  - network: lan
     role: consumer
     address: dhcp
     port: "52:54:00:00:32:01"

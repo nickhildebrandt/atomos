@@ -147,7 +147,7 @@ fn databases_are_warned_of_where_no_pool_keeps_them() {
     );
     let pooled = format!(
         "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-         enforce_integrity: false\n      subvolumes:\n        - name: srv\n          mount: \
+         enforce_integrity: false\n      subvolumes:\n        - name: srv\n          path: \
          /srv\n{postgres}"
     );
     assert_eq!(warned(&pooled), Vec::<String>::new());
@@ -158,13 +158,13 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
     // Rule 3.1 of round 15: each of these is a build error at its setting
     // until the configuration acknowledges it, with a reason.
     let lan = "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
-               192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: \
-               true\n";
+               192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: \
+               exposed\n";
     for (id, body, field, line) in [
         (
             "pool-without-integrity",
             "storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: \
-             false\n      subvolumes:\n        - name: srv\n          mount: /srv\n"
+             false\n      subvolumes:\n        - name: srv\n          path: /srv\n"
                 .to_owned(),
             "storage.pools.enforce_integrity",
             6,
@@ -179,9 +179,9 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
             "root-over-ssh",
             format!(
                 "{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: \
-                 [lan]\n  users:\n    - name: root\n      keys: [generate]\n"
+                 [lan]\n  users:\n    - user: root\n      keys: [generate]\n"
             ),
-            "ssh.users.name",
+            "ssh.users.user",
             16,
         ),
     ] {

@@ -17,6 +17,7 @@ pub mod drivers;
 pub mod dyndns;
 pub(crate) mod files;
 pub mod firewall;
+pub mod former;
 pub mod journal;
 pub mod kiosk;
 pub mod mounts;
@@ -250,7 +251,7 @@ pub struct Config<N = Network> {
     /// Every former spelling the file was read with, translated (Q-331): said
     /// as a warning, never in a file.
     #[serde(skip)]
-    pub translated: Vec<crate::schema::networks::Translated>,
+    pub translated: Vec<former::Translated>,
 
     /// The instance's own root this machine trusts, where a machine of its
     /// project serves NTS with a certificate of the internal CA: never in a
@@ -259,7 +260,7 @@ pub struct Config<N = Network> {
     #[serde(skip)]
     pub trust: Option<crate::project::Trust>,
 
-    /// The project's tests this machine asks of the others, `from` naming
+    /// The project's tests this machine asks of the others, `machine` naming
     /// it: never in a file, taken from the project's as it is assembled.
     /// Each keeps its `on`, the machine asked, where its kind does not say.
     #[serde(skip)]
@@ -269,6 +270,40 @@ pub struct Config<N = Network> {
     /// (Q-274): never in a file, derived as the project is assembled.
     #[serde(skip)]
     pub links: Vec<crate::project::LinkEnd>,
+}
+
+impl<N> Config<N> {
+    /// Every former spelling the file writes read as its successor (Q-331),
+    /// and kept in `translated`, before anything is checked.
+    ///
+    /// # Errors
+    ///
+    /// [`ConfigError::Contradiction`] where a former spelling is written
+    /// beside its successor; [`ConfigError::Invalid`] where an entry says
+    /// neither of a required one.
+    pub(crate) fn read_former_spellings(&mut self, path: &str) -> Result<(), ConfigError>
+    where
+        N: former::Spelled,
+    {
+        use former::Spelled as _;
+        let translated = &mut self.translated;
+        for network in &mut self.networks {
+            network.read_former_spellings(path, translated)?;
+        }
+        if let Some(ssh) = &mut self.ssh {
+            ssh.read_former_spellings(path, translated)?;
+        }
+        if let Some(storage) = &mut self.storage {
+            storage.read_former_spellings(path, translated)?;
+        }
+        if let Some(backup) = &mut self.backup {
+            backup.read_former_spellings(path, translated)?;
+        }
+        if let Some(postgres) = &mut self.postgres {
+            postgres.value.read_former_spellings(path, translated)?;
+        }
+        Ok(())
+    }
 }
 
 impl Config {

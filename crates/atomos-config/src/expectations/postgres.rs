@@ -272,7 +272,7 @@ fn clients_claims(
                     name: name.clone(),
                     port: postgres::PORT,
                     role: role.clone(),
-                    database: database.name.value.clone(),
+                    database: database.database.value.clone(),
                 },
             });
             // The server as any client meets it, once on each network.
@@ -309,8 +309,8 @@ fn clients_claims(
                 id: format!("postgres:strangers_refused/{on}"),
                 level: Level::Four,
                 origin: Origin::declared(
-                    "postgres.clients.databases.name",
-                    database.name.defined.line(),
+                    "postgres.clients.databases.database",
+                    database.database.defined.line(),
                 ),
                 check: Check::PostgresRefused {
                     network: on.to_owned(),
@@ -318,7 +318,7 @@ fn clients_claims(
                     name,
                     port: postgres::PORT,
                     role: client.name.value.clone(),
-                    database: database.name.value.clone(),
+                    database: database.database.value.clone(),
                 },
             });
         }
@@ -390,7 +390,7 @@ fn run_in(database: &str, statement: &str) -> String {
 /// given in a database it uses: a writer the owner's membership, a reader
 /// what the owner makes. Asked as the server's superuser.
 fn given_to((name, account): (&str, &str), used: &UsedDatabase, accessed: &str) -> Expectation {
-    let database = &used.name.value;
+    let database = &used.database.value;
     let owner = format!("{database}_owner");
     let access = Origin::written(
         accessed,

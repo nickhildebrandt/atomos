@@ -5,7 +5,7 @@
 target: installation
 
 networks:
-  - name: lan
+  - network: lan
     role: consumer
     address: dhcp
 
@@ -16,7 +16,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: home
-          mount: /srv/home
+          path: /srv/home
 
 acknowledge:
   - warning: pool-without-integrity

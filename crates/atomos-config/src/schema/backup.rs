@@ -15,27 +15,82 @@
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
+use super::units::Duration;
 use super::{VaultRef, at};
 use crate::error::{ConfigError, Location};
 
-/// How often a machine backs up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
+/// How often a machine backs up where its file says nothing: every day.
+pub const EVERY_DAYS: u64 = 1;
+
+/// The longest a machine may go between two backups, in days: systemd counts
+/// a timer's days within a month, from its first, and a month holds a second
+/// start 30 days after its first at the most.
+pub const LONGEST_DAYS: u64 = 30;
+
+/// How often a machine backs up, as its file writes it: a duration, whole
+/// days of it -- or a former word for one (Q-331), read as it while the
+/// file is read.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Every {
-    /// Once a day: the default.
+    /// A duration: `1d`, `7d`.
+    Duration(Duration),
+    /// `daily`, the former spelling of `1d`.
     Daily,
-    /// Once a week.
+    /// `weekly`, the former spelling of `7d`.
     Weekly,
 }
 
 impl Every {
-    /// As the configuration writes it, and as a timer's calendar says it.
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Daily => "daily",
-            Self::Weekly => "weekly",
+    /// What a field of it expects.
+    const EXPECTED: &'static str = "a duration in whole days -- 1d, 7d";
+
+    /// Read one from its text.
+    fn from_text(text: &str) -> Option<Self> {
+        match text {
+            "daily" => Some(Self::Daily),
+            "weekly" => Some(Self::Weekly),
+            _ => Duration::from_text(text).map(Self::Duration),
         }
+    }
+
+    /// The duration it is: a former word's, `1d` or `7d`.
+    #[must_use]
+    pub fn duration(&self) -> Duration {
+        match self {
+            Self::Duration(duration) => duration.clone(),
+            Self::Daily => Duration::of_days(1),
+            Self::Weekly => Duration::of_days(7),
+        }
+    }
+}
+
+impl super::former::Said for Every {
+    fn said(&self) -> String {
+        match self {
+            Self::Duration(duration) => duration.to_string(),
+            Self::Daily => "daily".to_owned(),
+            Self::Weekly => "weekly".to_owned(),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Every {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        super::units::read(deserializer, Self::EXPECTED, Self::from_text)
+    }
+}
+
+/// When a timer starts a backup made every `days` days, as `OnCalendar=`
+/// says it: `daily` and `weekly` for a day and a week; for any other number,
+/// the first of each month and every `days` days after it, so that two
+/// backups are never further apart than `days` -- a month's last stretch
+/// may be shorter.
+#[must_use]
+pub fn calendar(days: u64) -> String {
+    match days {
+        1 => "daily".to_owned(),
+        7 => "weekly".to_owned(),
+        _ => format!("*-*-1/{days}"),
     }
 }
 
@@ -55,7 +110,7 @@ pub struct Backup {
     pub key: Spanned<VaultRef>,
     /// The repository's key, which restic encrypts it with: a vault reference.
     pub repository: Spanned<VaultRef>,
-    /// How often; daily unless written.
+    /// How often: a duration in whole days, `1d` unless written.
     #[serde(default)]
     pub every: Option<Spanned<Every>>,
     /// The target `to` names, as the project declares it: never written,
@@ -64,13 +119,39 @@ pub struct Backup {
     pub target: Option<Destination>,
 }
 
+impl super::former::Spelled for Backup {
+    fn read_former_spellings(
+        &mut self,
+        path: &str,
+        translated: &mut Vec<super::former::Translated>,
+    ) -> Result<(), ConfigError> {
+        let former = self
+            .every
+            .take_if(|every| !matches!(every.value, Every::Duration(_)));
+        super::former::read_as_successor(
+            path,
+            ("backup.every", former),
+            ("backup.every", &mut self.every),
+            |word| Every::Duration(word.duration()),
+            translated,
+        )
+    }
+}
+
 impl Backup {
-    /// How often it backs up.
+    /// How many days apart it backs up: written, or every day.
     #[must_use]
-    pub fn every(&self) -> Every {
+    pub fn days(&self) -> u64 {
         self.every
             .as_ref()
-            .map_or(Every::Daily, |every| every.value)
+            .and_then(|every| every.value.duration().whole_days())
+            .unwrap_or(EVERY_DAYS)
+    }
+
+    /// When its timer starts it, as `OnCalendar=` says it ([`calendar`]).
+    #[must_use]
+    pub fn calendar(&self) -> String {
+        calendar(self.days())
     }
 
     /// The SFTP address it backs up to, and the host key there: its own, or
@@ -114,6 +195,24 @@ const HOST_KEY_TYPES: &[&str] = &[
 /// A machine's backup, on its own terms: a target it can name, and what that
 /// takes. That the machine has a pool to back up is the coherence check's.
 pub(super) fn validate(path: &str, backup: &Backup) -> Result<(), ConfigError> {
+    if let Some(every) = &backup.every {
+        let duration = every.value.duration();
+        if !duration
+            .whole_days()
+            .is_some_and(|days| (1..=LONGEST_DAYS).contains(&days))
+        {
+            return Err(invalid(
+                path,
+                at(every),
+                "backup.every",
+                "not an interval a backup is made at",
+                &format!("a duration in whole days, 1d to {LONGEST_DAYS}d: 1d, 7d"),
+                format!("{:?}", duration.to_string()),
+                "a timer counts the days of a month from its first; past 30 a month holds no \
+                 second start",
+            ));
+        }
+    }
     let address = backup.to.value.starts_with("sftp://");
     if address {
         sftp(path, &backup.to, "backup.to")?;

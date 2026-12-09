@@ -93,7 +93,7 @@ links:
 tests:
   - name: desks-reach-the-wiki
     http: https://wiki.office.example.com/health
-    from: desk
+    machine: desk
 ```
 
 | Block | Holds |
@@ -135,11 +135,11 @@ In a machine's file:
 
 ```yaml
 networks:
-  - name: lan
+  - network: lan
     role: provider            # this machine runs it
     port: trunk
     tagged: false
-  - name: uplink-ber
+  - network: uplink-ber
     role: consumer
     address: pppoe
     pppoe:
@@ -149,7 +149,7 @@ networks:
 
 | Field | |
 | --- | --- |
-| `name` | A network the project declares |
+| `network` | A network the project declares, by its name (its former spelling `name` is read as it, Q-331) |
 | `role` | `provider` — this machine runs it: addresses, DHCP, names, time — or `consumer` |
 | `address` | This machine's: an address on the network's range, `dhcp`, or `pppoe`. Derived where it can be ([addresses](#addresses)) |
 | `pppoe` | The session's login, with `address: pppoe` |
@@ -415,7 +415,7 @@ two — the second is what shows two devices of one class in each other's way.
 The claims between machines are derived as each machine's are: the desk
 reaches the wiki, the backup lands, the tunnel carries both networks, the
 client prints, the client's clock follows the router. Project `tests:` are a
-machine's kinds with a machine more: `from` names a machine (or a network, as
+machine's kinds with a machine more: `machine` names the machine that asks (`from` a network, as
 on a machine) and `on` the machine asked, where the kind does not say.
 
 Machines boot as many at once as memory and cores allow (rule 3.3).
@@ -431,8 +431,8 @@ Built of the project's `tests:`: an entry names the machine it is a test of
 with `on`, and is that machine's test as its own file would write it --
 asked on the machine, or by the prober from the network `from` names --
 every refusal of it and its claim said of the project file's lines. `on` in a
-machine's own file is refused: its tests are its own. Asked from a machine,
-`from: desk`, it is the claim of the machine that asks, asked on it as any
+machine's own file is refused: its tests are its own. Asked by a machine,
+`machine: desk`, it is the claim of the machine that asks, asked on it as any
 client of the network asks, by the name its resolver answers, and asked once
 what the machine does has settled:
 

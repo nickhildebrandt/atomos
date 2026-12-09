@@ -142,12 +142,12 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
     // the wiki's certificate and page, and two names -- one the router
     // answers, one nobody does.
     let desk = base::the_desk_testing(
-        "tests:\n  - name: gw-answers\n    on: gw\n    port: tcp/443\n    from: desk\n  - \
-         name: wiki-trusted\n    tls: wiki.office.example.com\n    from: desk\n  - name: \
+        "tests:\n  - name: gw-answers\n    on: gw\n    port: tcp/443\n    machine: desk\n  - \
+         name: wiki-trusted\n    tls: wiki.office.example.com\n    machine: desk\n  - name: \
          wiki-answers\n    http: https://wiki.office.example.com/\n    contains: s_server\n    \
-         from: desk\n  - name: wiki-named\n    resolves: wiki.office.example.com\n    \
-         address: 127.0.0.1\n    from: desk\n  - name: no-board\n    resolves: \
-         board.office.example.com\n    not: true\n    from: desk\n",
+         machine: desk\n  - name: wiki-named\n    resolves: wiki.office.example.com\n    \
+         address: 127.0.0.1\n    machine: desk\n  - name: no-board\n    resolves: \
+         board.office.example.com\n    not: true\n    machine: desk\n",
     );
     let claims = derive(&desk);
     let mut asked = String::new();
@@ -277,7 +277,7 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
 
     let desk = base::the_desk_testing(&format!(
         "tests:\n  - name: status-answers\n    http: https://{page}/health\n    contains: all \
-         well\n    from: desk\n"
+         well\n    machine: desk\n"
     ));
     let claim = derive(&desk)
         .into_iter()

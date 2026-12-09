@@ -6,7 +6,7 @@
 
 use atomos_config::ConfigError;
 use atomos_config::project;
-use atomos_config::schema::backup::{Every, sftp_parts};
+use atomos_config::schema::backup::sftp_parts;
 
 const PROJECT: &str = "\
 name: office
@@ -27,7 +27,7 @@ backups:
 fn files(written: &str) -> String {
     format!(
         "vault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-         enforce_integrity: false\n      subvolumes:\n        - name: srv\n          mount: /srv\n\
+         enforce_integrity: false\n      subvolumes:\n        - name: srv\n          path: /srv\n\
          {written}"
     )
 }
@@ -59,7 +59,8 @@ const NAMED: &str =
 fn a_machine_backs_up_to_the_target_its_project_names() {
     let config = assembled(PROJECT, &files(NAMED)).expect("assembles");
     let backup = config.backup.as_ref().expect("a backup");
-    assert_eq!(backup.every(), Every::Daily, "daily unless written");
+    assert_eq!(backup.days(), 1, "every day unless written");
+    assert_eq!(backup.calendar(), "daily");
     assert_eq!(
         backup.sftp(),
         Some((
@@ -101,14 +102,15 @@ fn a_target_nothing_names_is_refused_and_so_is_a_host_key_beside_a_name() {
 fn a_machine_s_own_file_writes_the_address_and_its_host_key() {
     let written = "backup:\n  to: sftp://restic@192.0.2.10:2222/srv/restic/files\n  host_key: \
                    ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTY\n  key: \
-                   vault:backup-ssh\n  repository: vault:backup-repository\n  every: weekly\n";
+                   vault:backup-ssh\n  repository: vault:backup-repository\n  every: 7d\n";
     let config = atomos_config::parse(
         "files.atomos.yaml",
         &format!("name: files\n{}", files(written)),
     )
     .expect("parses");
     let backup = config.backup.as_ref().expect("a backup");
-    assert_eq!(backup.every(), Every::Weekly);
+    assert_eq!(backup.days(), 7);
+    assert_eq!(backup.calendar(), "weekly");
     assert!(backup.sftp().is_some());
     // Without a host key, whoever answers would be trusted.
     let bare = "backup:\n  to: sftp://restic@nas.example.com/srv/restic\n  key: vault:backup-ssh\n  \
@@ -247,7 +249,8 @@ fn the_timer_is_asked_for_the_calendar_its_interval_is_as_systemd_shows_it() {
     use atomos_config::expectations::{Check, derive};
     for (written, shown) in [
         ("", "OnCalendar=*-*-* 00:00:00"),
-        ("  every: weekly\n", "OnCalendar=Mon *-*-* 00:00:00"),
+        ("  every: 7d\n", "OnCalendar=Mon *-*-* 00:00:00"),
+        ("  every: 3d\n", "OnCalendar=*-*-01/3 00:00:00"),
     ] {
         let claims =
             derive(&assembled(PROJECT, &files(&format!("{NAMED}{written}"))).expect("assembles"));

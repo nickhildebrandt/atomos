@@ -11,7 +11,7 @@ use atomos_config::{ConfigError, parse};
 /// installer's, and its claims say they are not built.
 const WITH_A_POOL: &str = "name: gw\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\nstorage:\n  pools:\n    \
                            - name: data\n      disks: 1\n      enforce_integrity: false\n      \
-                           subvolumes:\n        - name: srv\n          mount: /srv\n";
+                           subvolumes:\n        - name: srv\n          path: /srv\n";
 
 fn claims(source: &str) -> Vec<Expectation> {
     derive(&parse("gw.yaml", source).unwrap_or_else(|error| panic!("{error}")))
@@ -254,7 +254,7 @@ fn a_size_on_a_machine_without_a_pool_is_refused_and_a_keep_is_not() {
 
 #[test]
 fn nobody_mounts_anything_over_the_journal() {
-    let over = WITH_A_POOL.replace("mount: /srv", "mount: /var/log/journal");
+    let over = WITH_A_POOL.replace("path: /srv", "path: /var/log/journal");
     let said = refused(&over);
     assert!(said.contains("/var/log/journal"), "{said}");
 }

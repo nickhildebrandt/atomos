@@ -15,7 +15,7 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: work
-          mount: /srv/work
+          path: /srv/work
 
 vm:
   pools:

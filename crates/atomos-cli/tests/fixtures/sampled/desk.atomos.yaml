@@ -4,7 +4,7 @@
 target: vm
 
 networks:
-  - name: lan
+  - network: lan
     role: consumer
     address: dhcp
     port: pci-0000:00:10.0

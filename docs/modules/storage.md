@@ -8,7 +8,7 @@ for a virtual machine the build, on the partition its disk has for the pool
 ([Q-114, Q-118](../output/btrfs.md)) — and found by its name: the label of its
 filesystem is the pool's name. What the
 image holds is everything else: `btrfs-progs`, to look at a pool, and one mount
-unit per subvolume, at the subvolume's own `mount` or where the service that
+unit per subvolume, at the subvolume's own `path` or where the service that
 keeps its state on it keeps it ([Q-093](../QUESTIONS.md#settled)).
 
 A machine whose pool is not there fails each mount at boot, **within ten
@@ -36,7 +36,7 @@ filesystem's type itself.
 ## Parameters
 
 None of its own. It reads [the `storage` block](../schema/README.md#storage-says-how-many-disks-never-which):
-each pool's `name` and each subvolume's `name` and `mount`, and a service's
+each pool's `name` and each subvolume's `name` and `path`, and a service's
 `subvolume`, whose mount point is that service's state directory. And
 [`mounts`](../schema/README.md#a-filesystem-that-exists-already-is-mounted-by-what-it-is):
 each one's `path`, its `uuid` or `label`, and its `subvolume`.
@@ -240,7 +240,7 @@ storage:
       disks: 2
       subvolumes:
         - name: srv
-          mount: /srv
+          path: /srv
 ```
 
 A runner with no pool, which mounts what its hypervisor attaches — a cache by
