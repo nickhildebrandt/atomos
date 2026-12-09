@@ -110,7 +110,8 @@ pub struct Config<N = Network> {
     #[serde(default)]
     pub files: Vec<FileCopy>,
 
-    /// Accounts, their groups and their SSH keys.
+    /// Accounts and their groups; who logs in over SSH, and by which keys,
+    /// is `ssh.users`'.
     #[serde(default)]
     pub users: Vec<User>,
 

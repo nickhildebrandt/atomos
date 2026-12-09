@@ -61,12 +61,12 @@ and in [the schema](../schema/README.md#networks-say-what-this-machine-is-not-wh
 | `networks.name` of a `provider` network | `interface=<name>` and the file name `10-<name>.conf`. The name is also the interface name once the installer binds the network to a socket ([Q-034](../QUESTIONS.md#settled)) |
 | `networks.role` | Whether a network is served at all. A `consumer` network gets no file |
 | `networks.address` | This machine's address **without** its prefix length: what clients are told to use as their router, their resolver and their clock |
-| `networks.dhcp.range` | `dhcp-range=set:<network>,<first>,<last>,12h`, and `dhcp-option=tag:<network>,option:router`, `option:dns-server` and `option:ntp-server` pointing at this machine, and `dhcp-authoritative`. Tagged with the network, because every file here is one dnsmasq configuration: untagged, the second network's options are ignored as duplicates and its clients are told to route through the first. Without it the network is served names and no addresses |
+| `networks.dhcp` (the project's run) | `dhcp-range=set:<network>,<first>,<last>,12h`, and `dhcp-option=tag:<network>,option:router`, `option:dns-server` and `option:ntp-server` pointing at this machine, and `dhcp-authoritative`. Tagged with the network, because every file here is one dnsmasq configuration: untagged, the second network's options are ignored as duplicates and its clients are told to route through the first. Without it the network is served names and no addresses |
 | `networks.subdomain`, with `domain` | `domain=<subdomain>.<domain>,<the network>`, given to this network's clients only; `local=/<subdomain>.<domain>/`, `expand-hosts`, and `interface-name=<host>.<subdomain>.<domain>,<network>` |
 | `system.hostname`, or the build's name | `interface-name=` lines: `/etc/hosts` gives this machine's name as `127.0.1.1`, which is right for the machine and, answered to a client, is the client |
 | `dns.upstream` | One `server=` line each, in the order written |
 | `dns.dnssec` | `false`: `02-validating.conf` says DNSSEC is off and checks nothing; every answer is passed on unchecked, the claims `dns:validates` and `dns:refuses_forgeries` are not made, and every build warns, [`dns-without-dnssec`](../warnings/dns-without-dnssec.md). The one way to turn the checking off, a field and never a mode (Q-151, Q-220); `true` or absent, every answer is checked |
-| `firewall.groups.clients.ip` with `mac`, in a group on that network | `dhcp-host=<mac>,<ip>`: an address written down in a firewall rule is kept for the machine it was written for. A client with only an `ip` gets no reservation |
+| `firewall.groups.clients.address` with `mac`, in a group on that network | `dhcp-host=<mac>,<address>`: an address written down in a firewall rule is kept for the machine it was written for. A client with only an `address` gets no reservation |
 
 Four things are decided here and are not fields, because none of them has an
 answer a person would look up:
@@ -355,7 +355,7 @@ names and the clock, and its clients have to be configured by hand: 67/udp stays
 closed on it, and what is claimed is that it is.
 
 **A reservation needs a `mac`.** A firewall group client written with only an
-`ip` gets no `dhcp-host` line. Inside the `dhcp.range`, DHCP could hand that
+`address` gets no `dhcp-host` line. Inside the network's `dhcp` run, DHCP could hand that
 address to another machine, and the rule written for the first one would then
 apply to the second — so the check step refuses it. Give the client its `mac`,
 which reserves the address, or an address outside the range:

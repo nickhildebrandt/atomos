@@ -98,7 +98,7 @@ refused, as a tunnel the project's network does not say.
 | `networks.wireguard` | block | none | The access to the network it is under |
 | `networks.wireguard.port` | 1–65535 | 51820 | The UDP port it answers on from the exposed network |
 | `networks.wireguard.peers` | list, at least one | required | The devices that may join |
-| `networks.wireguard.peers.name` | `a-z`, `0-9`, `-`, 1–32, a letter first | required | What the device is called in the build's files and in the claims |
+| `networks.wireguard.peers.name` | `a-z`, `0-9`, `-`, 1–63, a letter first | required | What the device is called in the build's files and in the claims |
 | `networks.wireguard.peers.address` | IPv4 address | required | Its one address on the network: the one it may send from, and the one the network's rules know it by |
 | `networks.wireguard.peers.key` | base64 public key, or `generate` | required | The device's public half as `wg pubkey` prints it; or `generate`, for a pair the build makes and a file it hands the device (Q-158) |
 | `networks.wireguard.peers.tunnel` | `split` \| `full` | `split` | What the device sends through the tunnel: what its network reaches through the machine, or everything, the machine its way out (Q-197) -- which needs a route from its network to the public one it is let along, or is refused. For a device whose key is written, its own file is the device's to write; the machine's side is the route |

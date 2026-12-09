@@ -51,8 +51,9 @@ pub struct Network {
     pub vlan: Option<Spanned<u16>>,
 
     /// The provider's router, beside a fixed address on a network the
-    /// internet reaches into (Q-275): the machine's way out, which a provider
-    /// handing out a fixed address names with it, and nothing else can say.
+    /// internet is behind (Q-275, Q-330): the machine's way out, which a
+    /// provider handing out a fixed address names with it, and nothing else
+    /// can say.
     #[serde(default)]
     pub gateway: Option<Spanned<String>>,
 

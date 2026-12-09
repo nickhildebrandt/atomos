@@ -218,7 +218,8 @@ fn within(limit: Option<&Spanned<Limit>>) -> Option<u64> {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Database {
-    /// Its name: letters, digits and underscores, a letter first.
+    /// Its name, written as every name is (docs/schema/rules.md#names), 57
+    /// characters at most: with `_owner` it is its owner's role's.
     pub name: Spanned<String>,
 }
 

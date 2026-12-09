@@ -100,16 +100,16 @@ pub struct Test {
     #[serde(default)]
     pub ping: Option<Spanned<String>>,
     /// A name the machine's resolver answers with an address, asked from
-    /// `from` at its address on `at`.
+    /// `from` at its address on `network`.
     #[serde(default)]
     pub resolves: Option<Spanned<String>>,
     /// A page, by its URL, that the machine answers with `status` -- holding
-    /// `contains`, where it says -- asked from `from` at its address on `at`.
+    /// `contains`, where it says -- asked from `from` at its address on `network`.
     #[serde(default)]
     pub http: Option<Spanned<String>>,
     /// A name the machine serves a certificate for that the world or the
     /// instance trusts -- on 443, or on the port after a colon -- asked
-    /// from `from` at its address on `at`.
+    /// from `from` at its address on `network`.
     #[serde(default)]
     pub tls: Option<Spanned<String>>,
     /// The network at whose address of the machine its clock answers a
@@ -121,20 +121,20 @@ pub struct Test {
     /// `any`.
     #[serde(default)]
     pub dhcp: Option<Spanned<String>>,
-    /// The ports that answer at the machine's address on `at`, asked from
+    /// The ports that answer at the machine's address on `network`, asked from
     /// `from` -- of every TCP port, and the UDP ones a scanner can tell --
     /// and no others: `[tcp/443]`, or `[]` for none.
     #[serde(default)]
     pub exposed: Option<Spanned<Vec<Spanned<String>>>>,
-    /// A TCP port that speaks TLS, `tcp/443`, asked from `from` at `at`.
+    /// A TCP port that speaks TLS, `tcp/443`, asked from `from` at `network`.
     #[serde(default)]
     pub encrypted: Option<Spanned<String>>,
-    /// What an auditor finds nothing weak in, asked from `from` at `at`:
+    /// What an auditor finds nothing weak in, asked from `from` at `network`:
     /// `ssh`, the SSH server, or a TLS server by its name, on 443.
     #[serde(default)]
     pub audit: Option<Spanned<String>>,
     /// A TCP port of the machine's that answers `within` a time, asked from
-    /// `from` at its address on `at` (Q-256): the time a connection takes
+    /// `from` at its address on `network` (Q-256): the time a connection takes
     /// to be made, the middle of five.
     #[serde(default)]
     pub latency: Option<Spanned<String>>,
@@ -188,7 +188,7 @@ pub struct Test {
     /// The kind turned round: the file not there, the unit not active.
     #[serde(default)]
     pub not: Option<Spanned<bool>>,
-    /// A command's or a page's time limit: `30s`, `2m`.
+    /// A command's or a page's time limit: `30s`, `2min`.
     #[serde(default)]
     pub timeout: Option<Spanned<Duration>>,
     /// In a project's tests, the machine of the project it is a test of
@@ -421,7 +421,7 @@ impl Test {
         self.status.as_ref().map_or(STATUS, |status| status.value)
     }
 
-    /// The network it is asked at, where it is asked from outside: `at`, or
+    /// The network it is asked at, where it is asked from outside: `network`, or
     /// `from`.
     #[must_use]
     pub fn asked_at(&self) -> Option<&Spanned<String>> {
