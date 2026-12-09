@@ -774,13 +774,20 @@ const NTP_RATE: &str = "60/minute burst 8 packets";
 /// being served, and a handshake of TLS each is a cost a flood would pay.
 const NTS_RATE: &str = "30/minute";
 
-/// How often one client may start an SSH connection.
+/// How often one client may start an SSH connection, and how many at once.
 ///
 /// A person makes one, or a few if they are careless with a terminal. Thirty a
 /// minute leaves that untouched and makes a password-guessing run — which
 /// cannot succeed here anyway, since there are no passwords — pointless as well
-/// as slow.
-const SSH_RATE: &str = "30/minute";
+/// as slow. The burst is said rather than left to nftables' own five: the
+/// prober waits on it after an SSH audit, which opens four connections
+/// (atomos-testd's `AUDIT_REFILL`), and a test holds the two to the same
+/// numbers.
+pub const SSH_PER_MINUTE: u32 = 30;
+/// See [`SSH_PER_MINUTE`].
+pub const SSH_BURST: u32 = 5;
+/// The two as the rule says them, which a test holds to them.
+const SSH_RATE: &str = "30/minute burst 5 packets";
 
 /// How often one address may start a `WireGuard` flow.
 ///
@@ -1758,6 +1765,18 @@ mod tests {
     //! template and the context disagree, and ports two routes carry alike.
 
     use super::{BASELINE, Carriage, SLOTS, ruleset};
+
+    #[test]
+    fn the_ssh_rule_says_the_rate_and_burst_its_numbers_are() {
+        assert_eq!(
+            super::SSH_RATE,
+            format!(
+                "{}/minute burst {} packets",
+                super::SSH_PER_MINUTE,
+                super::SSH_BURST
+            )
+        );
+    }
 
     #[test]
     fn routes_carried_together_carry_each_port_once_in_the_order_first_named() {

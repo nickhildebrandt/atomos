@@ -3789,8 +3789,10 @@ fn logged_in(namespace: &str, address: Ipv4Addr, account: &str, key: &Path) -> A
 }
 
 /// How many new SSH connections the machine's firewall lets one client start
-/// a minute, and how many at once: the firewall module's `SSH_RATE`,
-/// `30/minute`, with nftables' default burst of five.
+/// a minute, and how many at once: the firewall module's `SSH_PER_MINUTE` and
+/// `SSH_BURST`, which its rule says as `30/minute burst 5 packets`. The prober
+/// may not depend on the firewall module (CONTRIBUTING §5), so atomos-cli's
+/// `ssh_limit` test holds these two to that module's.
 const SSH_PER_MINUTE: u32 = 30;
 const SSH_BURST: u32 = 5;
 

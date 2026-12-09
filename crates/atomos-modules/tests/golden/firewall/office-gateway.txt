@@ -14,7 +14,7 @@ table inet atomos {
 		elements = { aa:bb:cc:dd:ee:ff . 192.168.10.50 }
 	}
 
-	# On private: attempts from one client, counted per new connection at 30/minute.
+	# On private: attempts from one client, counted per new connection at 30/minute burst 5 packets.
 	set ssh.private {
 		type ipv4_addr
 		size 65535
@@ -82,7 +82,7 @@ table inet atomos {
 		# reached at all is decided below. A ceiling one machine can exhaust
 		# would take the service away from everybody else, so each is counted
 		# per client (§12).
-		iifname "private" tcp dport 22 ct state new add @ssh.private { ip saddr limit rate over 30/minute } drop	# attempts from one client
+		iifname "private" tcp dport 22 ct state new add @ssh.private { ip saddr limit rate over 30/minute burst 5 packets } drop	# attempts from one client
 		iifname "private" tcp dport 53 ct state new add @served.dns_tcp.private { ip saddr limit rate over 200/second burst 100 packets } drop	# the same, over TCP
 		iifname "private" udp dport 53 add @served.dns.private { ip saddr limit rate over 200/second burst 100 packets } drop	# queries from one client
 		iifname "private" udp dport 67 add @served.dhcp.private { ether saddr limit rate over 60/minute } drop	# requests from one piece of hardware, which is what a client has before it has an address
