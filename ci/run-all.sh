@@ -2096,15 +2096,43 @@ FENCE = re.compile(r"```yaml\n(.*?)```", re.S)
 MACHINE = re.compile(r"# ([a-z0-9][a-z0-9-]*)\.atomos\.yaml\n")
 
 project = open(os.path.join(docs, "project", "atomos.project.yaml"), encoding="utf-8").read()
-# The project's own lines, and each machine's entry: one entry is kept for
-# each example, as the project of that one machine -- a machine's file is
-# read with every other file of its project, and the pages show one at a time.
-shared, _, listed = project.partition("\nmachines:\n")
-entries = {}
-for entry in re.split(r"\n(?=  - name: )", "\n" + listed):
-    named = re.match(r"\s*- name: (\S+)", entry)
-    if named:
-        entries[named.group(1)] = entry.strip("\n")
+
+
+def listed_by_name(section):
+    """A list of the project's, `  - name: <x>` an entry, by its names."""
+    found = {}
+    for entry in re.split(r"\n(?=  - name: )", "\n" + section):
+        named = re.match(r"\s*- name: (\S+)", entry)
+        if named:
+            found[named.group(1)] = entry.strip("\n")
+    return found
+
+
+# Each example is validated in the project of its one machine -- a machine's
+# file is read with every other file of its project, and the pages show one
+# at a time: the project's own lines, the networks that machine is on, and
+# its entry. Never a network only another machine is on: a tunnel another
+# machine ends, a range another serves, is that machine's to answer for, and
+# a project of this one alone would hold it against this one.
+shared, _, machines = project.partition("\nmachines:\n")
+entries = listed_by_name(machines)
+head, has_networks, rest = shared.partition("\nnetworks:\n")
+# The list of networks ends where a key of the project's own begins.
+end = re.search(r"\n(?=[^\s#])", rest) if has_networks else None
+section, tail = (rest[:end.start()], rest[end.start():]) if end else (rest, "")
+networks = listed_by_name(section)
+# The networks a machine's file says it is on: the entries of its own
+# `networks`, by the name each names.
+JOINED = re.compile(r"^networks:\n((?:[ \t#].*\n|[ \t]*\n)*)", re.M)
+
+
+def project_of(called, block):
+    """The project of one machine, `called`, whose file is `block`."""
+    joined = JOINED.search(block)
+    names = set(re.findall(r"^\s*- (?:network|name): (\S+)", joined.group(1), re.M)) if joined else set()
+    kept = [entry for name, entry in networks.items() if name in names]
+    lists = "\nnetworks:\n" + "\n".join(kept) if kept else ""
+    return f"{head}{lists}{tail}\nmachines:\n{entries[called]}\n"
 # What the examples copy, placed before this ran -- not this index.
 inputs = [path for path in os.listdir(out) if path != "index"]
 
@@ -2136,7 +2164,7 @@ for dirpath, _, names in os.walk(docs):
                     copy = shutil.copytree if os.path.isdir(os.path.join(out, path)) else shutil.copy
                     copy(os.path.join(out, path), os.path.join(place, path))
                 with open(os.path.join(place, "atomos.project.yaml"), "w", encoding="utf-8") as handle:
-                    handle.write(f"{shared}\nmachines:\n{entries[called]}\n")
+                    handle.write(project_of(called, block))
                 target = os.path.join(place, f"{called}.atomos.yaml")
                 with open(target, "w", encoding="utf-8") as handle:
                     handle.write(block)

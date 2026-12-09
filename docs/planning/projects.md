@@ -489,8 +489,11 @@ never declare one network two ways.
 Built: an example's first line names the file it shows,
 `# gw01.atomos.yaml`, which tells the reader which file it is and the check
 which machine of the project -- the project lists each machine the pages
-show. The `docs` stage validates it with `atomos validate`, in a project of
-that one machine; `atomos-config`'s documented test reads and assembles it,
+show. The `docs` stage validates it with `atomos validate`, in the project
+of that one machine: the project's own lines, the networks the machine is
+on, and its entry -- never a network only another machine is on, whose
+tunnel or range is that machine's to answer for; `atomos-config`'s
+documented test reads and assembles it,
 and holds a `yaml refused <field>` pitfall to its field. A page showing a
 project's file starts the block with `# atomos.project.yaml`, read as a
 project. Every page is turned over: a block that starts with `name:`, a
