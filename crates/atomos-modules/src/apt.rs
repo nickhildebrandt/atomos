@@ -44,7 +44,7 @@
 //! [§15.5]: ../../../CONTRIBUTING.md
 //! [§13]: ../../../CONTRIBUTING.md
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::Config;
 use atomos_modulekit::rootfs::{Content, Entry};
@@ -123,24 +123,18 @@ const EMPTIED: &[&str] = &[
     "/var/cache/debconf",
 ];
 
-/// The rest of it: files no package ships, which go whole.
-///
-/// Among them the three login records `base-files`' script makes under
-/// `/var/log` (Q-145): `wtmp`, `btmp` and `lastlog`. Everything logs to the
-/// journal, and what writes them -- `agetty`, `login`, `systemd-update-utmp`,
-/// through the C library -- writes only into a file that is there, so with
-/// none there each is a record nobody keeps rather than a file beside the
-/// journal. `wtmp.db`, `sshd`'s through libwtmpdb, stays: the one named
-/// exception (CONTRIBUTING §12d).
+/// The rest of it: files no package ships, which go whole. The logs no
+/// package ships go as well, by [`logs_no_package_ships`].
 const NOT_SHIPPED: &[&str] = &[
     "/etc/passwd-",
     "/etc/group-",
     "/etc/shadow-",
     "/etc/gshadow-",
-    "/var/log/wtmp",
-    "/var/log/btmp",
-    "/var/log/lastlog",
 ];
+
+/// The one log file no package ships that stays: `wtmp.db`, `sshd`'s through
+/// libwtmpdb, the named exception (CONTRIBUTING §12d).
+const A_LOG_THAT_STAYS: &str = "/var/log/wtmp.db";
 
 /// The logs `dpkg`, `update-alternatives` and `fontconfig` keep of their own,
 /// which are links to `/dev/null` in every image: everything logs to the
@@ -478,6 +472,7 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
     // target, its own).
     forget_the_sandbox_s_host_keys(build.image)?;
 
+    logs_no_package_ships(build.image)?;
     for path in NOT_SHIPPED.iter().chain(CREATED_ON_THE_TARGET) {
         build
             .image
@@ -499,6 +494,57 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
     // something a package put there: the question nobody was asking until a
     // keymap disappeared.
     taken(build, &ours, &packages)
+}
+
+/// Where every package keeps the list of the files it ships.
+const SHIPPED_LISTS: &str = "var/lib/dpkg/info/";
+
+/// Where logs are kept, which on this machine is the journal's alone.
+const LOGS: &str = "var/log/";
+
+/// Take out every file under `/var/log` that no package ships: what a
+/// maintainer script made there at install. Among them the three login
+/// records `base-files`' script makes (Q-145), `wtmp`, `btmp` and `lastlog`
+/// -- what writes them, `agetty`, `login`, `systemd-update-utmp`, writes only
+/// into a file that is there -- and nginx-common's `access.log` and
+/// `error.log`, empty, for a daemon that on this machine logs to the journal
+/// (found on the test laptop, 2026-12-09). Everything logs to the journal
+/// (CONTRIBUTING §12d), and a file beside it is a log nobody keeps, or a
+/// record of the sandbox. A file a package ships stays (§12a), and so do the
+/// links of [`TO_NOWHERE`], which are no files, and [`A_LOG_THAT_STAYS`].
+fn logs_no_package_ships(image: &mut Rootfs) -> Result<(), Error> {
+    let shipped: BTreeSet<&str> = image
+        .entries()
+        .iter()
+        .filter(|(path, _)| {
+            path.strip_prefix(SHIPPED_LISTS)
+                .and_then(|name| name.strip_suffix(".list"))
+                .is_some_and(|package| !package.contains('/'))
+        })
+        .filter_map(|(_, entry)| match &entry.content {
+            Content::File(list) => std::str::from_utf8(list).ok(),
+            _ => None,
+        })
+        .flat_map(str::lines)
+        .collect();
+    let made: Vec<String> = image
+        .entries()
+        .iter()
+        .filter(|(path, entry)| {
+            path.starts_with(LOGS)
+                && matches!(entry.content, Content::File(_))
+                && !shipped.contains(format!("/{path}").as_str())
+                && format!("/{path}") != A_LOG_THAT_STAYS
+        })
+        .map(|(path, _)| format!("/{path}"))
+        .collect();
+    for path in made {
+        tracing::debug!("{path}: a log file no package ships, taken out");
+        image
+            .remove(&path)
+            .map_err(|source| Error::tree(ID, format!("taking {path} back out"), source))?;
+    }
+    Ok(())
 }
 
 /// Take out every SSH host key a maintainer script made in the sandbox,
@@ -936,5 +982,59 @@ impl Module for Apt {
                 step.summary
             ),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_modulekit::Rootfs;
+
+    #[test]
+    fn a_log_file_no_package_ships_is_taken_out_and_the_rest_stays() {
+        let mut image = Rootfs::new();
+        for (path, contents) in [
+            (
+                "/var/lib/dpkg/info/nginx-common.list",
+                "/var/log/nginx\n/var/log/nginx/shipped.log\n/usr/sbin/nginx\n",
+            ),
+            // What nginx-common's postinst touches, and base-files' script.
+            ("/var/log/nginx/access.log", ""),
+            ("/var/log/nginx/error.log", ""),
+            ("/var/log/wtmp", ""),
+            // A file a package ships, and the named exception.
+            ("/var/log/nginx/shipped.log", "kept"),
+            ("/var/log/wtmp.db", "kept"),
+            // Not a list: its lines name nothing shipped.
+            (
+                "/var/lib/dpkg/info/nginx-common.md5sums",
+                "/var/log/nginx/access.log\n",
+            ),
+        ] {
+            image.write(path, contents.as_bytes(), 0o644).unwrap();
+        }
+        image.link("/var/log/dpkg.log", "/dev/null").unwrap();
+        // A list that is a link is no list a package wrote: read as naming
+        // nothing.
+        image
+            .link("/var/lib/dpkg/info/other.list", "nginx-common.list")
+            .unwrap();
+
+        super::logs_no_package_ships(&mut image).unwrap();
+
+        for gone in [
+            "/var/log/nginx/access.log",
+            "/var/log/nginx/error.log",
+            "/var/log/wtmp",
+        ] {
+            assert!(!image.exists(gone), "{gone} is still there");
+        }
+        for kept in [
+            "/var/log/nginx",
+            "/var/log/nginx/shipped.log",
+            "/var/log/wtmp.db",
+            "/var/log/dpkg.log",
+        ] {
+            assert!(image.exists(kept), "{kept} was taken out");
+        }
     }
 }

@@ -377,8 +377,8 @@ fn what_the_module_takes_out_before_apt_runs_says_where_the_tree_refused() {
 
 #[test]
 fn what_the_module_takes_out_after_apt_ran_says_where_the_tree_refused() {
-    // The programs left `/var/log` a file: the login records below it cannot
-    // be taken out.
+    // The programs left `/var/log` a file: the journal's directory below it
+    // cannot be taken out.
     let said = refused_in(
         &mut base::image(),
         &Leaving(|image| {
@@ -387,7 +387,7 @@ fn what_the_module_takes_out_after_apt_ran_says_where_the_tree_refused() {
                 .expect("a tree");
         }),
     );
-    assert!(said.contains("taking /var/log/wtmp back out"), "{said}");
+    assert!(said.contains("taking /var/log/journal back out"), "{said}");
 }
 
 /// A link somewhere else, as a tree records one.
@@ -426,4 +426,18 @@ fn what_cannot_be_reached_in_a_tree_put_back_unchecked_stops_the_install() {
         }),
     );
     assert!(said.contains("emptying /var/cache/apt/archives"), "{said}");
+    // Nor a log file no package ships, below a link a log directory became.
+    let said = refused_in(
+        &mut base::image(),
+        &Leaving(|image| {
+            image
+                .restore("/var/log/nginx/access.log", Entry::file("", 0o640))
+                .expect("restored");
+            image.restore("/var/log/nginx", a_link()).expect("restored");
+        }),
+    );
+    assert!(
+        said.contains("taking /var/log/nginx/access.log back out"),
+        "{said}"
+    );
 }
