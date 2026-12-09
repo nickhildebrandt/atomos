@@ -122,9 +122,15 @@ with one.
 
 ## Yes, no, or one of several
 
-- **A yes/no names the property, positively**: `public`, `tagged`,
+- **A yes/no names the property, positively**: `tagged`, `way_out`,
   `service`, `dot_files`. Never `enable_…`, `disable_…`, `no_…`,
   `use_…`.
+- **Where a yes/no would hide a third answer, the field names the values**
+  (Q-330, Q-331): `internet: none | outbound | exposed` says what the
+  internet is to a network, where `public: true | false` left "behind
+  somebody else's router" unsaid. A former yes/no stays readable as its old
+  spelling, translated automatically, and written beside its successor it
+  is refused.
 - **Its default is the safe answer.** A yes/no whose other answer weakens the
   machine is written only to say that answer, and only beside an
   acknowledgement ([below](#acknowledging-a-deviation)).
@@ -180,7 +186,9 @@ told apart by the installer.
 
 - **What reaches a thing is said on the thing reached**, by
   `reachable_from: [<network>, …]`, naming networks the project declares and
-  that are not public. Absent, nothing reaches it.
+  that the internet does not reach into. On one the internet is behind and
+  does not reach into, it is reached from the network's own subnet alone
+  (Q-330). Absent, nothing reaches it.
 - **The internet reaches nothing but WireGuard** (Q-018, Q-132): there is no
   field to say otherwise.
 - **What one network may reach of another through a machine** is that

@@ -73,7 +73,7 @@ fn a_secret_is_missing_only_where_nothing_opens_the_vault_at_boot() {
         about(&format!(
             "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
              pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
-             public: true\nvault:\n  unlock: {unlock}\n"
+             internet: exposed\nvault:\n  unlock: {unlock}\n"
         ))
     };
     // The network is bound to no socket, which is said either way.

@@ -70,7 +70,7 @@ fn identity() {
 #[test]
 fn dyndns() {
     let keyed = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-                 consumer\n    address: dhcp\n    public: true\nvault:\n  unlock: passphrase\n\
+                 consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: passphrase\n\
                  dyndns:\n  protocol: rfc2136\n  server: ns1.example.net:5353\n  key_name: \
                  office-update.example.net\n  key: vault:tsig\n";
     built(keyed).golden("dyndns", "dyndns/rfc2136");
@@ -177,7 +177,7 @@ fn drivers() {
 #[test]
 fn wireguard() {
     let gateway = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-                   public: true\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n  - \
+                   internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n  - \
                    name: office\n    role: provider\n    vlan: 20\n    address: 10.98.0.1/24\ndns:\n  \
                    upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\nwireguard:\n  - \
                    network: vpn\n    peers:\n      - name: branch-office\n        address: 10.99.0.2\n        \

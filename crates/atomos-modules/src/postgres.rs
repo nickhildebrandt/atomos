@@ -426,7 +426,7 @@ fn clients(config: &Config, block: &postgres::Postgres) -> String {
                     .iter()
                     .find(|network| network.name.value == wanted.value)
             })
-            .filter_map(|network| atomos_config::schema::networks::subnet(&network.address.value))
+            .filter_map(atomos_config::schema::Network::inward_subnet)
             .collect();
         for used in &client.databases {
             lines.push(format!(

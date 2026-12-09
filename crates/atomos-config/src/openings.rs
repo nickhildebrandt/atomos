@@ -8,7 +8,7 @@
 //! address on a network, asked from that network, is this and nothing else.
 //! Two writers of one list would be two lists.
 
-use crate::schema::{Config, Protocol, Role};
+use crate::schema::{Config, Internet, Network, Protocol, Role};
 
 /// What an opening is for.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -54,6 +54,28 @@ pub struct Opening {
 /// The port SSH answers on. Not configurable: a non-standard port is
 /// obscurity, and the firewall already decides who may reach it.
 pub const SSH_PORT: u16 = 22;
+
+/// IPv6's link-local addresses: the neighbours on one link, which no router
+/// forwards. What an opening narrowed to its network's subnet accepts of
+/// IPv6 ([`within`]).
+pub const LINK_LOCAL: &str = "fe80::/10";
+
+/// The subnet an opening on `network` is accepted from, where it is narrowed
+/// to one: on a network the internet is behind and does not reach into
+/// (Q-330), its own IPv4 subnet -- beside [`LINK_LOCAL`], and never an IPv6
+/// address from beyond the link. Behind a router that translates addresses,
+/// IPv4 is shielded and IPv6 often is not, and a machine never relies on
+/// somebody else's firewall alone. `None` on every other network, where the
+/// interface is what an opening is accepted on.
+#[must_use]
+pub fn within(config: &Config, network: &str) -> Option<String> {
+    config
+        .networks
+        .iter()
+        .find(|declared| declared.name.value == network)
+        .filter(|declared| declared.internet() == Internet::Outbound)
+        .and_then(Network::inward_subnet)
+}
 
 /// What a network this machine provides is served on: its resolver, its
 /// addresses where it hands them out, its clock.
@@ -114,16 +136,16 @@ fn served(config: &Config) -> Vec<Opening> {
     out
 }
 
-/// The networks this machine answers an echo on (Q-255): the ones it serves,
-/// and never a public one -- whether a network is public is the
-/// configuration's to say, and never guessed. An echo is how a client asks
-/// whether the machine that gave it its address is there.
+/// The networks this machine answers an echo on (Q-255): the ones it serves
+/// -- never one the internet is behind, which is always a network somebody
+/// else runs (Q-330). An echo is how a client asks whether the machine that
+/// gave it its address is there.
 #[must_use]
 pub fn echoed(config: &Config) -> Vec<&str> {
     config
         .networks
         .iter()
-        .filter(|network| network.role.value == Role::Provider && network.marked_public().is_none())
+        .filter(|network| network.role.value == Role::Provider)
         .map(|network| network.name.value.as_str())
         .collect()
 }
@@ -166,13 +188,9 @@ pub fn openings(config: &Config) -> Vec<Opening> {
         }
     }
 
-    // Each WireGuard access, from the public network and nowhere else: its
-    // port is what the outside reaches it on (Q-132).
-    if let Some(public) = config
-        .networks
-        .iter()
-        .find(|network| network.marked_public().is_some())
-    {
+    // Each WireGuard access, from the network the internet reaches into and
+    // nowhere else: its port is what the outside reaches it on (Q-132).
+    if let Some(public) = config.exposed_network() {
         for access in &config.wireguard {
             out.push(Opening {
                 from: public.name.value.clone(),

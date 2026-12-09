@@ -65,9 +65,9 @@ networks:
   # hands out an address, and a DSL line dialled on the VLAN its provider
   # gives it.
   - name: external
-    public: true
+    internet: exposed
   - name: uplink
-    public: true
+    internet: exposed
     vlan: 7
 
   # A network of the VPN's own: the devices that reach it through a tunnel

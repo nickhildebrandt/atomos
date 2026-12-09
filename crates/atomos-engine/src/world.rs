@@ -54,7 +54,7 @@ const TARGET_SEED: &[u8; 32] = b"atomos test world: backed up to?";
 /// from its first address on -- which nothing on the internet routes, and
 /// which a validating dnsmasq does not refuse as a rebinding, as it refuses
 /// the documentation's TEST-NETs (RFC 5737) with `stop-dns-rebind`. The lower
-/// half's first network is the one the prober hands a public network by
+/// half's first network is the one the prober hands an exposed network by
 /// DHCP.
 const CLOCKS_FROM: Ipv4Addr = Ipv4Addr::new(198, 19, 0, 1);
 

@@ -45,7 +45,7 @@ networks:
     pppoe:
       username: ISP-user-12345
       password: vault:pppoe-isp
-    public: true
+    internet: exposed
 
 # Who may reach whom. Everything not written is denied, and `allow: all` only
 # goes from a network we run out to one we merely join -- the reverse would

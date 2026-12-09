@@ -12,7 +12,7 @@ says. It installs `nftables` through [apt](apt.md), writes the whole ruleset int
 `/etc/nftables.conf` through [system-file](system-file.md), and enables the
 package's own `nftables.service` for `multi-user.target`, which loads the file
 at boot. One table, `inet atomos`, with three chains — a fourth,
-`translation`, when a route leads to a public network:
+`translation`, when a route leads to a network the internet is behind:
 
 - **input** — `policy drop`. Replies to what this machine started come back,
   the machine may talk to itself, and the openings below are accepted. Nothing
@@ -109,11 +109,12 @@ Fields elsewhere in the configuration reach the ruleset too:
 | `networks[].name` | The interface name every rule matches on. A settings file, a `port:` or the installer binds it to a device ([Q-034](../QUESTIONS.md), Q-119) |
 | `networks[].role: provider` | The resolver and the clock are reachable from that network |
 | `networks[].dhcp` | DHCP is reachable from that network as well — only where there is a pool to hand out |
-| `networks[].public` | A route *to* this network masquerades on the way out |
+| `networks[].internet` | `outbound` or `exposed`: a route *to* this network masquerades on the way out. `outbound`: every opening on it is accepted from the network's own subnet -- its `range`, or a fixed address's -- and IPv6 link-local alone (Q-330) |
+| `networks[].range` | The subnet an opening on a network whose `internet` is `outbound` is accepted from, where the machine takes its address by DHCP |
 | `domain`, with a vault that opens at boot | The keys of the clock over NTS, 4460/tcp, from each `provider` network ([`time`](time.md)) |
 | `postgres.clients[].reachable_from` | PostgreSQL's 5432/tcp, from each network a client connects from ([`postgres`](postgres.md)) |
 | `ssh.reachable_from` | Port 22, from each network named |
-| `wireguard[].network`, `wireguard[].port` | That UDP port, from the public network. Beside a wire, the joined network is on two interfaces — its own and `<network>-wg` — and every rule about it is written for both: its openings but DHCP, its routes from it and to it, in the same sets and named limits; and the two are let through to each other. A group's client bound to its hardware is on the wire alone, so no rule about one is written for the tunnel. The input chain's check that a packet is for an address this machine has where it arrived asks the two together, since the kernel keeps the network's one address local to one of them alone: on either, a packet for any address of this machine's but the network's is dropped ([`wireguard`](wireguard.md)) |
+| `wireguard[].network`, `wireguard[].port` | That UDP port, from the exposed network. Beside a wire, the joined network is on two interfaces — its own and `<network>-wg` — and every rule about it is written for both: its openings but DHCP, its routes from it and to it, in the same sets and named limits; and the two are let through to each other. A group's client bound to its hardware is on the wire alone, so no rule about one is written for the tunnel. The input chain's check that a packet is for an address this machine has where it arrived asks the two together, since the kernel keeps the network's one address local to one of them alone: on either, a packet for any address of this machine's but the network's is dropped ([`wireguard`](wireguard.md)) |
 
 ## Prerequisites
 
@@ -140,7 +141,7 @@ What is opened, and from where. Nothing else is:
 | SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, by address | new connections |
 | The keys of the clock | `tcp/4460` | each `provider` network, where the machine serves NTS | 30 a minute, by address | new connections |
 | PostgreSQL | `tcp/5432` | each network a client in `postgres.clients` connects from | 300 a second, a burst of 50, by address | new connections |
-| A WireGuard access | `udp/<port>`, 51820 unless written | the public network | 30 a minute, by address | new flows |
+| A WireGuard access | `udp/<port>`, 51820 unless written | the exposed network | 30 a minute, by address | new flows |
 
 Why each number is what it is, as the module records it:
 
@@ -197,7 +198,7 @@ The baseline, and why each line is in it:
 | `iif lo accept` | The machine talking to itself, which is most of what a service does |
 | `ip saddr 127.0.0.0/8 drop`, after it | The loopback's addresses come from the loopback and from nowhere else — CIS's anti-spoofing rule. Linux drops such a packet by itself only while nothing has set `route_localnet`, as kube-proxy once did (CVE-2020-8558) |
 | No ICMP rule | ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already `related`, which is why this is an absence rather than a rule. One exception, on an end of a project's link between sites (Q-274): the other end's echo through the link, from its address there to this end's, which is how either asks whether the link carries |
-| A link between sites | Its port on the public network, as an access's; between each network the end provides and the link, what is addressed to the other site's networks out, and what comes from them in -- nothing is translated on the way, so each site sees the other's addresses; the link's tunnel asked together with the network whose address it has, as a tunnel beside a wire is |
+| A link between sites | Its port on the exposed network, as an access's; between each network the end provides and the link, what is addressed to the other site's networks out, and what comes from them in -- nothing is translated on the way, so each site sees the other's addresses; the link's tunnel asked together with the network whose address it has, as a tunnel beside a wire is |
 
 And what the rest of the ruleset holds to:
 
@@ -232,9 +233,11 @@ And what the rest of the ruleset holds to:
 - **Every rate is a named limit each way**: `route.<from>.<to>[.for.<groups>].<way>`,
   `group.<name>.<way>` and `client.<group>.<ip>.<way>`, declared once in the
   table and counted through by every rule that applies it.
-- **Routing to a public network translates, and nothing else does.** A route to
-  a network marked `public: true` gets a `masquerade` rule that names the
-  interface, never an address. Between two networks this machine runs itself,
+- **Routing to a network the internet is behind translates, and nothing else
+  does.** A route to a network whose `internet` is `outbound` or `exposed`
+  gets a `masquerade` rule that names the interface, never an address: the
+  router beyond it knows nothing of the networks behind this machine. Between
+  two networks this machine runs itself,
   nothing is translated: hiding one side behind the other would only cost the
   operator the ability to see which machine asked.
 - **A connection forwarded out over a PPPoE session has its segment size
@@ -323,7 +326,7 @@ one, and organised by what can go wrong quietly:
 | Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; PostgreSQL opens 5432 on its clients' networks alone, counted by address; two orderings of one configuration give the same ruleset |
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @group.<group>.bound` |
 | Limits | Every opening has a per-client ceiling, DHCP's by hardware; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have their ceilings, and a group that says its own has those instead, its clients left out of everyone's; the connection table is sized at boot |
-| Translation | A route to a public network masquerades on that interface only; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
+| Translation | A route to a network the internet is behind masquerades on that interface only, reaching in or not; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
 | Refusals | A step missing one of its ten template slots is refused by name, and so is one that does not say what brings the networks up; a directory where the ruleset goes is refused naming the file |
 
 `nftables_accepts_every_ruleset_this_module_writes` is the
@@ -355,7 +358,9 @@ Both for every ordered pair; the prober asks a pair it stands on both of.
 | `firewall:answers/<network>` | L4 | What answers at the machine's address on the network, asked from it, is what the ruleset opens there, and nothing else — every TCP port scanned, and of UDP the ports a scanner can tell answering: the resolver, DHCP and the clock, never a `WireGuard` access's, which answers nothing it is not asked in its own protocol. Round 14's security scan by default: a port nobody declared is found, whatever opened it. One list decides both, `atomos_config::openings`, which the ruleset is written from (§11c); broken by a listener of the breaker's own on one port more, opened on the network |
 | `firewall:port/<pair>/<port>` | L4 | A host on the route's destination network answers at the named port from its source network, through this machine ([`forwards-port`](../boot/testd.md#the-file-it-reads)) — as a client of the entry's group, where the entry is narrowed to groups |
 | `firewall:narrowed_out/<pair>/<port>`, `…/any` | L4 | For an entry narrowed to groups: a host on the source network that is in none of them does **not** get through, on each port the entry names — or, for an entry that names none, on a port nothing else on the pair opens. Where the claim above is the group's way through, this is its narrowing |
-| `firewall:echo/<network>`, `firewall:no_echo/<network>` | L4 | An echo sent from the network to the machine's address on it is answered on a network it serves, and on no other (Q-255) — a public one's claim points at its `public` line. Broken by the echo dropped on its way in, or let in where it is not |
+| `firewall:echo/<network>`, `firewall:no_echo/<network>` | L4 | An echo sent from the network to the machine's address on it is answered on a network it serves, and on no other (Q-255) — the claim of one the internet is behind points at its `internet` line. Broken by the echo dropped on its way in, or let in where it is not |
+| `firewall:within/<network>/<protocol>/<port>`, `firewall:within_link/…` | L2 | On a network whose `internet` is `outbound`: `nft list ruleset` holds the opening accepted from the network's IPv4 subnet, `iifname "<network>" ip saddr <subnet> <protocol> dport <port> accept`, and from IPv6 link-local, `… ip6 saddr fe80::/10 …` (Q-330). Broken by flushing the ruleset |
+| `firewall:not_beyond/<network>/<protocol>/<port>` | L2 | And no rule accepts it from every source on the interface, `iifname "<network>" <protocol> dport <port> accept`. Broken by adding that rule |
 | `firewall:echoes/<from>-><to>`, `firewall:no_echoes/<from>-><to>` | L4 | An echo crosses a route that names no port and no group, sent as a host on the source network pings one on the other; and does not cross one that names its ports. A pair with an entry narrowed to groups alone and no port is not claimed: the echo is its clients' |
 | `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served — DHCP only where it has a pool; the keys of its clock over NTS on 4460/tcp, where the machine serves NTS, are [`time`](time.md)'s to claim |
 | `services:dhcp_closed/<net>` | L4 | A provider network without a pool is not answered on `udp/67` |
@@ -402,7 +407,7 @@ divides it, a set's addresses in ascending order.
 
 - **Nothing is reachable that was not named — and ping is named for you.**
   The machine answers an echo on each network it serves, ten a second from
-  one client, and on no other — never on a public one (Q-255); a route that
+  one client, and on no other — never on one the internet is behind (Q-255); a route that
   names no port carries an echo beside TCP and UDP, and a route that names
   its ports carries none. Any other ICMP from outside has no rule and no
   field.
@@ -448,7 +453,7 @@ divides it, a set's addresses in ascending order.
   permitted — you may run your own resolver there. What is protected is this
   machine's own resolver, DHCP server and clock, and their reachability follows
   from the roles and the routes.
-- **`public: true` cannot be named in `reachable_from`.** Whether anything
+- **`internet: exposed` cannot be named in `reachable_from`.** Whether anything
   outside reaches this machine is one decision for the whole machine, and it
   is made: nothing but WireGuard ([Q-018](../QUESTIONS.md), Q-132).
 - **The rules match interface names**, which are the networks' names. Until a

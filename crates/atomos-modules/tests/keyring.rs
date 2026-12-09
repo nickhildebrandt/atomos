@@ -65,7 +65,7 @@ fn every_library_the_keyring_links_comes_with_a_vault() {
     // A machine that dials its uplink with a password from the vault.
     let (asked, steps) = built(
         "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: pppoe\n    \
-         pppoe:\n      username: isp\n      password: vault:isp\n    public: true\nvault:\n  \
+         pppoe:\n      username: isp\n      password: vault:isp\n    internet: exposed\nvault:\n  \
          unlock: passphrase\n",
     );
     assert_eq!(steps, 1);

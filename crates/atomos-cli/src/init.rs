@@ -177,7 +177,7 @@ fn project_file(name: &str) -> String {
          # Every network, once: a machine says only that it is on one.\n\
          # networks:\n\
          #   - name: uplink\n\
-         #     public: true\n\
+         #     internet: exposed\n\
          #   - name: office\n\
          #     range: 192.168.10.0/24\n\
          #     vlan: 10\n\

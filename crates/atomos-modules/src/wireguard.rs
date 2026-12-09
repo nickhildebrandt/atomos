@@ -10,7 +10,7 @@
 //! (decision 0032). For a network of the VPN's own the tunnel is the network's
 //! interface; for a network with a wire it is an interface beside the wire's,
 //! with the machine's address on the network, and its peers are the network's
-//! clients. Its port is opened on the public network by the firewall, which
+//! clients. Its port is opened on the exposed network by the firewall, which
 //! counts the flows a peer starts, and lets the peers beside a wire reach what
 //! the wire's clients reach.
 //!

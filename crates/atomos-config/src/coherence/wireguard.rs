@@ -47,8 +47,10 @@ fn a_whole_tunnel_has_a_way_out(
         return Ok(());
     };
     let public = config
-        .public_network()
-        .map_or("the public network", |network| network.name.value.as_str());
+        .exposed_network()
+        .map_or("the network the internet reaches into", |network| {
+            network.name.value.as_str()
+        });
     Err(Contradiction {
         path: path.to_owned(),
         problem: format!(
@@ -72,10 +74,11 @@ fn a_whole_tunnel_has_a_way_out(
     .at())
 }
 
-/// Whether a client at `address` on `network` is routed to the public network:
-/// by a route for the whole network, or for a group that lists it.
+/// Whether a client at `address` on `network` is routed to the network the
+/// internet reaches into: by a route for the whole network, or for a group
+/// that lists it.
 fn way_out(config: &Config, network: &str, address: &str) -> bool {
-    config.public_network().is_some_and(|public| {
+    config.exposed_network().is_some_and(|public| {
         config.firewall.routes.iter().any(|route| {
             route.from.value == network
                 && route.to.value == public.name.value
@@ -95,7 +98,7 @@ fn way_out(config: &Config, network: &str, address: &str) -> bool {
 
 /// A device whose pair the build makes is handed a file that says where it
 /// reaches this machine (Q-158): the instance's `domain`, which `dyndns` keeps
-/// pointing here, else the public network's fixed address -- and where the
+/// pointing here, else the exposed network's fixed address -- and where the
 /// file can say neither, the build refuses rather than hand over a file that
 /// leads nowhere.
 fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<(), ConfigError> {
@@ -125,7 +128,7 @@ fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<
         },
         related: Vec::new(),
         remedy: "write the instance's `domain` -- `dyndns` keeps it pointing here where the \
-                 address changes -- or give the public network a fixed address; or write the \
+                 address changes -- or give the exposed network a fixed address; or write the \
                  public key the device made, whose file is the device's own"
             .to_owned(),
     }
@@ -383,21 +386,21 @@ fn peers_sit_on_their_network(
     Ok(())
 }
 
-/// An access is reached from outside, over the public network; a machine
-/// with none has nowhere to open its port.
+/// An access is reached from outside, over a network the internet reaches
+/// into; a machine with none has nowhere to open its port.
 fn there_is_a_way_in(path: &str, config: &Config, access: &WireGuard) -> Result<(), ConfigError> {
     if config
         .networks
         .iter()
-        .any(|network| network.marked_public().is_some())
+        .any(|network| network.marked_exposed().is_some())
     {
         return Ok(());
     }
     Err(Contradiction {
         path: path.to_owned(),
         problem: format!(
-            "the WireGuard access to {:?} is reached from outside, and no network is the \
-             public one",
+            "the WireGuard access to {:?} is reached from outside, and the internet reaches \
+             into no network",
             access.network.value
         ),
         primary: anchor(
@@ -406,8 +409,10 @@ fn there_is_a_way_in(path: &str, config: &Config, access: &WireGuard) -> Result<
             "an access here",
         ),
         related: Vec::new(),
-        remedy: "mark the network this machine reaches the world through `public: true`: its \
-                 port is opened there and nowhere else"
+        remedy: "write `internet: exposed` on the network the internet reaches this machine \
+                 by: its port is opened there and nowhere else. Behind somebody else's router \
+                 that translates addresses, nothing reaches in until that router forwards the \
+                 port"
             .to_owned(),
     }
     .at())

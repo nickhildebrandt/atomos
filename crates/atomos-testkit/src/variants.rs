@@ -120,7 +120,7 @@ const LAN: &str = "  - name: lan\n    role: provider\n    vlan: 10\n    address:
                    range: 192.168.10.100-192.168.10.200\n";
 
 /// The uplink, as a level that names it declares it.
-const WAN: &str = "  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n    port: \
+const WAN: &str = "  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n    port: \
                    pci-0000:00:10.0\n    tagged: false\n";
 
 impl Draft {
@@ -149,7 +149,7 @@ impl Draft {
         let out = self
             .networks
             .iter()
-            .any(|item| item.contains("public: true"));
+            .any(|item| item.contains("internet: exposed"));
         if serves(&self.networks) && !has(&self.top, "dns:") && out {
             self.top
                 .push("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n".to_owned());
@@ -239,14 +239,14 @@ const FACTORS: &[Factor] = &[
             ("none", nothing),
             ("dhcp", |d| {
                 d.networks.push(
-                    "  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n    \
+                    "  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n    \
                      port: pci-0000:00:10.0\n    tagged: false\n"
                         .into(),
                 );
             }),
             ("pppoe", |d| {
                 d.networks.push(
-                    "  - name: wan\n    role: consumer\n    address: pppoe\n    public: true\n    \
+                    "  - name: wan\n    role: consumer\n    address: pppoe\n    internet: exposed\n    \
                      port: pci-0000:00:10.0\n    tagged: false\n    pppoe:\n      username: \
                      office@isp.example\n      password: vault:isp\n"
                         .into(),
@@ -689,7 +689,7 @@ mod tests {
         // resolver beside them is apart.
         let offline = rows().into_iter().find(|variant| {
             variant.source.contains("role: provider")
-                && !variant.source.contains("public: true")
+                && !variant.source.contains("internet: exposed")
                 && !variant.source.contains("dns:")
         });
         assert!(offline.is_some(), "no row is a machine with no way out");

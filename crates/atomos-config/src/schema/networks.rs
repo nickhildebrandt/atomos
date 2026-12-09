@@ -50,18 +50,33 @@ pub struct Network {
     #[serde(default)]
     pub vlan: Option<Spanned<u16>>,
 
-    /// The provider's router, beside a fixed address on the public network
-    /// (Q-275): the machine's way out, which a provider handing out a fixed
-    /// address names with it, and nothing else can say.
+    /// The provider's router, beside a fixed address on a network the
+    /// internet reaches into (Q-275): the machine's way out, which a provider
+    /// handing out a fixed address names with it, and nothing else can say.
     #[serde(default)]
     pub gateway: Option<Spanned<String>>,
 
-    /// Marks the network the public address comes from. At most one.
+    /// What the internet is to this network (Q-330): not behind it, the
+    /// default; behind it without reaching in; or reaching in.
     ///
     /// Kept with where it was written, so that a refusal or a claim about it
-    /// can point at that line; read it through [`Network::marked_public`].
+    /// can point at that line; read it through [`Network::internet`],
+    /// [`Network::reaches_internet`] and [`Network::marked_exposed`].
+    #[serde(default)]
+    pub internet: Option<Spanned<Internet>>,
+
+    /// The old spelling of `internet`: `true` is `exposed`, `false` is
+    /// `none`. Read as `internet` while the file is parsed, and empty
+    /// after.
     #[serde(default)]
     pub public: Option<Spanned<bool>>,
+
+    /// Its addresses, `192.168.1.0/24`, on a network somebody else runs and
+    /// hands this machine an address on: what the firewall accepts an inward
+    /// service from where the internet is behind the network (Q-330). A
+    /// fixed address says it with its prefix length.
+    #[serde(default)]
+    pub range: Option<Spanned<String>>,
 
     /// The subdomain this network answers under, below the instance's domain.
     /// Only a network we serve has one, because only there do we run the DNS.
@@ -111,7 +126,8 @@ pub struct Network {
     pub neighbours: Vec<crate::project::Neighbour>,
 
     /// Where a machine of a project said this network is its way out
-    /// (Q-272): never in a whole configuration's file, which says `public`.
+    /// (Q-272): never in a whole configuration's file, which says
+    /// `internet`.
     #[serde(skip)]
     pub way_out: Option<crate::error::Location>,
 
@@ -120,6 +136,34 @@ pub struct Network {
     /// assembled.
     #[serde(skip)]
     pub named_by: Option<crate::project::NamedBy>,
+}
+
+/// What the internet is to a network (Q-330).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Internet {
+    /// It is not behind the network. The default.
+    None,
+    /// It is behind the network and does not reach in: a router of
+    /// somebody else's translates the addresses. The machine takes its
+    /// default route there, and the network is an inward one, whose
+    /// inward services are accepted from its own subnet alone.
+    Outbound,
+    /// It reaches in: a public address, a `PPPoE` session. A network the
+    /// internet reaches into is shut to every inward service.
+    Exposed,
+}
+
+impl Internet {
+    /// Its name, as a file writes it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Outbound => "outbound",
+            Self::Exposed => "exposed",
+        }
+    }
 }
 
 /// Whether a network's clients reach each other.
@@ -155,11 +199,111 @@ impl Network {
         !matches!(self.address.value.as_str(), "dhcp" | "pppoe")
     }
 
-    /// Where `public: true` was written, when it was.
+    /// What the internet is to it, written or defaulted (Q-330).
     #[must_use]
-    pub fn marked_public(&self) -> Option<&Spanned<bool>> {
-        self.public.as_ref().filter(|public| public.value)
+    pub fn internet(&self) -> Internet {
+        self.internet
+            .as_ref()
+            .map_or(Internet::None, |internet| internet.value)
     }
+
+    /// Where it says the internet reaches into it, when it does: the
+    /// network the public address comes from.
+    #[must_use]
+    pub fn marked_exposed(&self) -> Option<&Spanned<Internet>> {
+        self.internet
+            .as_ref()
+            .filter(|internet| internet.value == Internet::Exposed)
+    }
+
+    /// Where it says the internet is behind it, reaching in or not, when it
+    /// does: a way out, which the machine's default route leaves by.
+    #[must_use]
+    pub fn reaches_internet(&self) -> Option<&Spanned<Internet>> {
+        self.internet
+            .as_ref()
+            .filter(|internet| internet.value != Internet::None)
+    }
+
+    /// The subnet an inward service on it is accepted from where the
+    /// internet is behind it (Q-330): its `range`, or a fixed address's
+    /// network. `None` where it is handed an address and says no range.
+    #[must_use]
+    pub fn inward_subnet(&self) -> Option<String> {
+        match &self.range {
+            Some(range) => subnet(&range.value),
+            None => subnet(&self.address.value),
+        }
+    }
+}
+
+/// The old spelling `public: true|false` read as `internet: exposed|none`
+/// (Q-330), and taken out: what is said after is said of `internet`, at the
+/// line `public` was written on.
+///
+/// # Errors
+///
+/// [`ConfigError::Contradiction`] where both are written, naming both lines.
+pub(crate) fn read_the_old_spelling(
+    path: &str,
+    public: &mut Option<Spanned<bool>>,
+    internet: &mut Option<Spanned<Internet>>,
+) -> Result<(), ConfigError> {
+    let Some(old) = public.take() else {
+        return Ok(());
+    };
+    if let Some(new) = internet {
+        return Err(crate::error::Contradiction {
+            path: path.to_owned(),
+            problem: "what the internet is to the network is said twice".to_owned(),
+            primary: crate::error::Anchor {
+                location: at(&old),
+                field: "networks.public".to_owned(),
+                note: format!("public: {}, the old spelling", old.value),
+            },
+            related: vec![crate::error::Anchor {
+                location: at(new),
+                field: "networks.internet".to_owned(),
+                note: format!("internet: {}", new.value.word()),
+            }],
+            remedy: "keep `internet` and take `public` out: `public: true` is `internet: \
+                     exposed`, and `public: false` is `internet: none`, the default"
+                .to_owned(),
+        }
+        .at());
+    }
+    *internet = Some(Spanned::new(
+        if old.value {
+            Internet::Exposed
+        } else {
+            Internet::None
+        },
+        old.referenced,
+        old.defined,
+    ));
+    Ok(())
+}
+
+/// The old spelling read on every network of a file (Q-330).
+///
+/// # Errors
+///
+/// As [`read_the_old_spelling`].
+pub(crate) fn read_old_spellings(path: &str, networks: &mut [Network]) -> Result<(), ConfigError> {
+    for network in networks {
+        read_the_old_spelling(path, &mut network.public, &mut network.internet)?;
+    }
+    Ok(())
+}
+
+/// Whether `value` is a network's range: its first address and prefix
+/// length, no host bit set, a /30 at the most -- so that it has a host
+/// beside this machine's address.
+#[must_use]
+pub fn a_range(value: &str) -> bool {
+    parse_cidr(value).is_some_and(|(octets, prefix)| {
+        u32::from_be_bytes(octets) & !mask(prefix) == 0 && prefix <= 30
+    })
 }
 
 /// What a `PPPoE` session logs in with.
@@ -305,6 +449,7 @@ pub(super) fn validate(
         validate_port(path, network, bonds)?;
         validate_address(path, network)?;
         validate_gateway(path, network)?;
+        validate_own_range(path, network)?;
         match &network.vlan {
             Some(vlan) => validate_vlan(path, vlan)?,
             // A WireGuard network of its own is carried by no wire, so by no
@@ -497,14 +642,15 @@ fn validate_address(path: &str, network: &Network) -> Result<(), ConfigError> {
     .at())
 }
 
-/// A gateway beside a fixed address on the public network, and nowhere else
-/// (Q-275): an address of the network's that a host may hold, not this
-/// machine's own. A provider that hands the address out by DHCP or over its
-/// session hands its router with it.
+/// A gateway beside a fixed address on a way out -- a network the internet
+/// is behind, reaching in or not -- and nowhere else (Q-275, Q-330): an
+/// address of the network's that a host may hold, not this machine's own. A
+/// provider that hands the address out by DHCP or over its session hands its
+/// router with it.
 fn validate_gateway(path: &str, network: &Network) -> Result<(), ConfigError> {
     // A consumer's: a network this machine runs is never its way out, which
     // coherence refuses with its own reason.
-    let fixed = network.marked_public().is_some()
+    let fixed = network.reaches_internet().is_some()
         && network.role.value == Role::Consumer
         && network.written_address()
         && parse_cidr(&network.address.value).is_some();
@@ -527,10 +673,10 @@ fn validate_gateway(path: &str, network: &Network) -> Result<(), ConfigError> {
         return refused(
             at(&network.address),
             format!(
-                "a fixed address on the public network {:?}, and no way out",
+                "a fixed address on {:?}, which the internet is behind, and no way out",
                 network.name.value
             ),
-            "gateway: the provider's router, an address of the network's",
+            "gateway: the router the internet is behind, an address of the network's",
             "nothing".to_owned(),
             "a provider that hands out a fixed address names its router with it: write it \
              as `gateway:`, or take the address by DHCP",
@@ -539,8 +685,9 @@ fn validate_gateway(path: &str, network: &Network) -> Result<(), ConfigError> {
     if !fixed {
         return refused(
             at(gateway),
-            "a gateway where no fixed address is on the public network".to_owned(),
-            "no gateway: one is written beside a fixed address on the public network alone",
+            "a gateway where no fixed address is on a network the internet is behind".to_owned(),
+            "no gateway: one is written beside a fixed address on a network whose `internet` \
+             is outbound or exposed alone",
             format!("{:?}", gateway.value),
             "take it out: an address taken by DHCP, or a session dialled, comes with its \
              router, and a network that is not the way out has none",
@@ -563,6 +710,46 @@ fn validate_gateway(path: &str, network: &Network) -> Result<(), ConfigError> {
         format!("{:?} beside {}", gateway.value, network.address.value),
         "write the router the provider named with the address",
     )
+}
+
+/// A machine's own `range` on a network, where it is one (Q-330): beside an
+/// address somebody else's DHCP server hands it, and a network's range. A
+/// fixed address says its network with its prefix length, a `PPPoE` session
+/// has none, and a network this machine runs is the address it has there.
+fn validate_own_range(path: &str, network: &Network) -> Result<(), ConfigError> {
+    let Some(range) = &network.range else {
+        return Ok(());
+    };
+    let (problem, expected, remedy) =
+        if network.role.value == Role::Provider || network.address.value != "dhcp" {
+            (
+                "a range beside an address that says its network, or has none",
+                "a range on a network somebody else runs, beside `address: dhcp` alone",
+                "take it out: a fixed address says its network with its prefix length, a \
+                 PPPoE session is a link of two ends, and a network this machine runs is the \
+                 address it has there",
+            )
+        } else if a_range(&range.value) {
+            return Ok(());
+        } else {
+            (
+                "not a network's range",
+                "its first address and prefix length, no host bit set, a /30 at the most: \
+                 192.168.1.0/24",
+                "write the addresses the router that runs the network hands out of, as its \
+                 own settings say them",
+            )
+        };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(range),
+        field: "networks.range".to_owned(),
+        problem: problem.to_owned(),
+        expected: expected.to_owned(),
+        found: format!("{:?}", range.value),
+        remedy: remedy.to_owned(),
+    }
+    .at())
 }
 
 /// Why an address is nobody's, or `None` for one a host may have.

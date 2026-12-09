@@ -649,7 +649,7 @@ pub struct Testable<'a> {
     pub claims: &'a str,
     /// The networks, and their sockets.
     pub networks: &'a str,
-    /// The world beyond the public network.
+    /// The world beyond the way out.
     pub world: &'a str,
     /// How each claim is shown able to fail where its kind does not say
     /// (Q-230).
@@ -921,7 +921,7 @@ const CLAIMS: &str = "/usr/lib/atomos/expectations";
 /// end of the wires reads (Q-144).
 const NETWORKS: &str = "/usr/lib/atomos/networks";
 
-/// And what it expects of the world beyond its public network, which the
+/// And what it expects of the world beyond its way out, which the
 /// prober stands for there.
 const WORLD: &str = "/usr/lib/atomos/world";
 

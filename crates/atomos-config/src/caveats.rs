@@ -197,7 +197,7 @@ mod tests {
         let wired = crate::parse(
             "w.yaml",
             "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-             address: 192.168.10.1/24\n    clients: isolated\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+             address: 192.168.10.1/24\n    clients: isolated\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         )
         .expect("parses");
         let said = super::derive(&wired);
@@ -211,7 +211,7 @@ mod tests {
         let together = crate::parse(
             "w.yaml",
             "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-             address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+             address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         )
         .expect("parses");
         assert_eq!(super::derive(&together), Vec::new());
@@ -279,7 +279,7 @@ mod tests {
     fn answers_passed_on_unchecked_are_said_at_every_build() {
         let said = |source: &str| super::derive(&crate::parse("gw.yaml", source).expect("parses"));
         let gateway = "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-                       address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+                       address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
         let unchecked = said(&format!("{gateway}  dnssec: false\n"));
         assert_eq!(unchecked.len(), 1, "{unchecked:?}");
         assert_eq!(unchecked[0].id(), "dns-without-dnssec");
@@ -302,7 +302,7 @@ mod tests {
                 &format!(
                     "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \
                      provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    \
-                     role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: \
+                     role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: \
                      [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    \
                      - name: nick\n      keys: [generate]\n{also}"
                 ),

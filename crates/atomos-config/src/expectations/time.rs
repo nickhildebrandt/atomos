@@ -237,22 +237,22 @@ fn asked_first(config: &Config) -> Vec<Expectation> {
 }
 
 /// The time servers this machine keeps time from, where it has a way to
-/// them: for atomos's own, on the internet, the network it marks public; for
-/// those its configuration names, an address on any network it has, and a
-/// name through the network it marks public too -- a name is asked of the
-/// world's resolvers, which only that network reaches. None on a machine with
-/// a way to none: a network it joins but does not mark public carries no
-/// default route.
+/// them: for atomos's own, on the internet, a network the internet is behind
+/// (Q-330); for those its configuration names, an address on any network it
+/// has, and a name through that way out too -- a name is asked of the
+/// world's resolvers, which only it reaches. None on a machine with a way to
+/// none: a network it joins whose `internet` is none carries no default
+/// route.
 pub(crate) fn reached(config: &Config) -> Option<Vec<&str>> {
-    let public = config
+    let way_out = config
         .networks
         .iter()
-        .any(|network| network.marked_public().is_some());
+        .any(|network| network.reaches_internet().is_some());
     // The clock of the machine that runs a network it is on, on that
     // network, whatever else it reaches (Q-243).
     let routers = crate::schema::time::routers(config);
     let others: Vec<&str> = match &config.time {
-        None if public => crate::schema::time::SERVERS.to_vec(),
+        None if way_out => crate::schema::time::SERVERS.to_vec(),
         None => Vec::new(),
         Some(time) => time
             .value
@@ -263,7 +263,7 @@ pub(crate) fn reached(config: &Config) -> Option<Vec<&str>> {
                 if crate::schema::networks::parse_octets(server).is_some() {
                     !config.networks.is_empty()
                 } else {
-                    public
+                    way_out
                 }
             })
             .collect(),

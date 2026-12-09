@@ -28,7 +28,8 @@
 //! | `ct state invalid drop` | A packet that belongs to no conversation and claims to belong to one |
 //! | `iif lo accept` | The machine talking to itself, which is most of what a service does |
 //! | `ip saddr 127.0.0.0/8 drop`, after it | The loopback's addresses from anywhere else: CIS's anti-spoofing rule, which holds whatever sets `route_localnet` |
-//! | `icmp type echo-request accept`, on a network this machine serves | An echo, which is how a client asks whether the machine that gave it its address is there; counted per client, and never on a public network (Q-255). On an end of a link between sites, the other end's echo through it (Q-274) |
+//! | `icmp type echo-request accept`, on a network this machine serves | An echo, which is how a client asks whether the machine that gave it its address is there; counted per client, and never on a network the internet is behind (Q-255). On an end of a link between sites, the other end's echo through it (Q-274) |
+//! | `ip saddr <subnet>` and `ip6 saddr fe80::/10` in an opening, on a network the internet is behind and does not reach into | An inward service there is accepted from the network's own IPv4 subnet and its link's IPv6 neighbours alone (Q-330): behind a router that translates addresses, IPv4 is shielded and IPv6 often is not, and a machine never relies on somebody else's firewall alone |
 //! | *no other ICMP rule* | Any other ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already covered by `related`, which is why this is an absence rather than a rule |
 //!
 //! ## What crosses between networks
@@ -843,13 +844,25 @@ fn written(config: &Config, openings: &[Opening]) -> String {
                 "\n\t\t# What may be reached from {network}, and nothing else."
             );
         }
+        let within = atomos_config::openings::within(config, &opening.from);
         for device in reached_over(config, opening) {
+            let (protocol, port) = (opening.protocol.word(), opening.port);
+            let Some(subnet) = &within else {
+                let _ = writeln!(
+                    out,
+                    "\t\tiifname \"{device}\" {protocol} dport {port} accept\t# {}",
+                    opening.because
+                );
+                continue;
+            };
             let _ = writeln!(
                 out,
-                "\t\tiifname \"{device}\" {} dport {} accept\t# {}",
-                opening.protocol.word(),
-                opening.port,
-                opening.because
+                "\t\tiifname \"{device}\" ip saddr {subnet} {protocol} dport {port} accept\t# {}, \
+                 from the network's own subnet\n\
+                 \t\tiifname \"{device}\" ip6 saddr {} {protocol} dport {port} accept\t# the same, \
+                 from its link's IPv6 neighbours",
+                opening.because,
+                atomos_config::openings::LINK_LOCAL
             );
         }
     }
@@ -1670,17 +1683,18 @@ fn groups_of<'a>(config: &'a Config, route: &Route) -> Vec<&'a Group> {
 
 /// The address translation a route to the outside needs.
 ///
-/// A machine that routes to a network somebody else runs has to translate, and
-/// the rule names the interface rather than an address: a public address
-/// changes, and a rule that named one would be stale the moment it did
-/// (master prompt section 12).
+/// A machine that routes to a network the internet is behind has to
+/// translate, reaching in or not (Q-330): the router beyond it knows nothing
+/// of the networks behind this machine. The rule names the interface rather
+/// than an address: a public address changes, and a rule that named one
+/// would be stale the moment it did (master prompt section 12).
 fn translation(config: &Config) -> String {
     let mut out = String::new();
 
     let outward: Vec<&str> = config
         .networks
         .iter()
-        .filter(|network| network.marked_public().is_some())
+        .filter(|network| network.reaches_internet().is_some())
         .filter(|network| {
             config
                 .firewall

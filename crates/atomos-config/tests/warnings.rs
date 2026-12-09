@@ -13,7 +13,7 @@ use atomos_config::{ConfigError, parse};
 fn isolated(acknowledge: &str) -> String {
     format!(
         "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
-         192.168.10.1/24\n    clients: isolated\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         192.168.10.1/24\n    clients: isolated\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          {acknowledge}"
     )
 }

@@ -105,7 +105,7 @@ fn a_machine_that_dials_gets_pppd_and_what_it_opens_and_no_other_does() {
     };
     let dialling = format!(
         "{MACHINE}  - name: external\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
-         username: isp\n      password: vault:isp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
+         username: isp\n      password: vault:isp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
          149.112.112.112]\nvault:\n  unlock: passphrase\n"
     );
     let sandbox = Installing::default();
@@ -234,7 +234,7 @@ fn a_written_address_stays_while_the_cable_is_out_and_an_asked_one_is_asked_agai
     let written = settings(&build(
         &format!(
             "{MACHINE}  - name: lab\n    role: consumer\n    address: 10.1.2.3/24\n  \
-             - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n  \
+             - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n  \
              - name: away\n    role: consumer\n    address: 172.16.5.2/24\n    wlan:\n      \
              ssid: away\n      passphrase: vault:away\ndrivers: [wifi]\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n"

@@ -208,22 +208,22 @@ fn from_an_inward_network_with_a_range(
         }
         .at());
     };
-    let (problem, related, remedy) = if let Some(public) = network.marked_public() {
+    let (problem, related, remedy) = if let Some(public) = network.marked_exposed() {
         (
             format!(
-                "the client {client:?} connects from {:?}, which is the network the public \
-                 address comes from",
+                "the client {client:?} connects from {:?}, which is a network the internet \
+                 reaches into",
                 wanted.value
             ),
             Anchor {
                 location: location(public),
-                field: "networks.public".to_owned(),
-                note: "this network faces outward".to_owned(),
+                field: "networks.internet".to_owned(),
+                note: "exposed: the internet reaches in here".to_owned(),
             },
             "connect it over an inward network -- a WireGuard access, where it is elsewhere: \
              the database is never one the internet reaches",
         )
-    } else if crate::schema::networks::subnet(&network.address.value).is_none() {
+    } else if network.inward_subnet().is_none() {
         (
             format!(
                 "the client {client:?} connects from {:?}, whose range is not known when the \
@@ -235,8 +235,9 @@ fn from_an_inward_network_with_a_range(
                 field: "networks.address".to_owned(),
                 note: format!("{}, given as the machine joins", network.address.value),
             },
-            "give the machine a fixed address on it, or connect the client over a network that \
-             has one: the server lets a client in by the range of its network",
+            "write the network's `range`, give the machine a fixed address on it, or connect \
+             the client over a network that has one: the server lets a client in by the range \
+             of its network",
         )
     } else {
         return Ok(());

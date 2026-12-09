@@ -14,7 +14,7 @@ outbound requests and answers nothing
   the two share (TSIG, HMAC-SHA256, RFC 8945), over TCP. The zone is found as
   `nsupdate` finds it, by asking the server for the domain's SOA.
 
-The address is the public network's own — read from its interface, and read
+The address is the exposed network's own — read from its interface, and read
 again the moment the kernel announces a change, which is how a PPPoE session's
 new address is noticed when it is there — or, behind somebody else's NAT, what
 `address_from` answers, asked every `every`. The record is updated when the
@@ -70,7 +70,7 @@ Decided here and not offered:
   minute of the last update — a link that comes and goes — is kept when the
   minute is over, as the address it is then: however often it changed, the
   provider is asked once.
-- **The address is never guessed.** A private address on the public network —
+- **The address is never guessed.** A private address on the exposed network —
   this machine behind somebody else's NAT, with no `address_from` — is said in
   the journal, loudly, and nothing is updated with it. A provider that cannot
   be reached, or a DNS server that fails in itself (SERVFAIL), is asked again a
@@ -86,7 +86,7 @@ Decided here and not offered:
 
 - **Declares** [`system-file`](system-file.md), [`systemd-unit`](systemd-unit.md)
   and [`apt`](apt.md).
-- **Needs** the instance's `domain`, a `public: true` network or `address_from`,
+- **Needs** the instance's `domain`, a `internet: exposed` network or `address_from`,
   and a `vault:` — the keyring gives the program its secret; the check refuses
   the block without them.
 - **Nothing** without a `dyndns` block: no step, no package, no file. Nor where
@@ -177,14 +177,14 @@ the one asked from.
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `dyndns:reads/protocol`, `dyndns:reads/server`, `dyndns:reads/username` or `dyndns:reads/key_name` | L3 | What the program says it read as it starts, in its journal: the domain and the protocol, the server, the account or the key's name — as `sshd -T` is asked for SSH's |
-| `dyndns:reads/interface` | L3 | The address is the public network's own, as the kernel announces it |
+| `dyndns:reads/interface` | L3 | The address is the exposed network's own, as the kernel announces it |
 | `dyndns:learns/<network>` | L3 | And what the program learned there is the address the interface has — what `ip` answers, a PPPoE session's included — said once each time it changes |
 | `dyndns:reads/address_from`, `dyndns:reads/every` | L3 | Or what `address_from` answers, asked every `every` |
 | `dyndns:given` | L3 | The unit holds a secret in its credential directory — which only the keyring can have given it |
 | `hardening:confined/atomos-dyndns.service`, `hardening:running/atomos-dyndns.service` | L3 | It runs, under its ceiling |
 | `dyndns:kept` | L4 | Asked of the provider, which [the prober](../planning/the-prober.md) stands for in a test: it holds the domain at the machine's public address, as the world sees it, and at nothing else -- put there by an update it took, which only the right password or key makes. Broken by having the program learn another address -- one of the documentation's on the loopback -- and keep it; mended by the settings it had and a start anew |
 
-**In a test**, the prober is the provider, on the side of the public network
+**In a test**, the prober is the provider, on the side of the exposed network
 ([the world's provider of the domain](../boot/testd.md#the-worlds-provider-of-the-domain)):
 dyndns2's update and `address_from` over HTTPS, with a certificate of the test
 world's authority that only a test image trusts (Q-169) -- the test's layer
@@ -197,7 +197,7 @@ pass every claim.
 ## Pitfalls
 
 **A private address is not kept.** A machine behind somebody else's router
-whose public network has a private address says so in its journal on every
+whose exposed network has a private address says so in its journal on every
 check; `address_from` is how it learns the public one.
 
 **The key is base64**, as `tsig-keygen` prints its `secret`; anything else
@@ -209,7 +209,7 @@ starts with it.
 
 ## Example
 
-Kept by RFC 2136, the address the public network's own:
+Kept by RFC 2136, the address the exposed network's own:
 
 ```yaml
 # gw01.atomos.yaml

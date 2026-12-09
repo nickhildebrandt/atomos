@@ -14,7 +14,7 @@
 //! agrees with itself.
 
 use super::{Breaker, Check, Expectation, Level, Member};
-use crate::schema::{Config, Port, Role};
+use crate::schema::{Config, Internet, Port, Role};
 
 /// Every claim, as the file the daemon reads.
 #[must_use]
@@ -42,15 +42,18 @@ pub fn write(claims: &[Expectation]) -> String {
 
 /// The networks a configuration declares, as the prober reads them: one line
 /// each -- its name, `provider` or `consumer`, its address as written
-/// (`dhcp`, `pppoe` or an address with its prefix), its VLAN id or `-`,
-/// `public` or `-`, the range it hands out or `-`, the socket it is bound to
-/// as the settings name it or `-`, and `tagged`, `untagged` or `-` --
-/// tab-separated and escaped as the claims are.
+/// (`dhcp`, `pppoe` or an address with its prefix), its VLAN id or `-`, what
+/// the internet is to it -- `exposed`, `outbound` or `-` (Q-330) -- the range
+/// it hands out or `-`, the socket it is bound to as the settings name it or
+/// `-`, `tagged`, `untagged` or `-`, and its own `range` where somebody else
+/// hands it an address out of one, or `-` -- tab-separated and escaped as
+/// the claims are.
 ///
 /// What a claim cannot say: which networks there are, and what this machine
 /// is on each, which a machine standing on the other end of every wire needs
 /// before it can ask anything. A `WireGuard` network of its own is on no
-/// wire, and so not among them: a peer reaches it over the public network.
+/// wire, and so not among them: a peer reaches it over the network the
+/// internet reaches into.
 #[must_use]
 pub fn networks(config: &Config) -> String {
     let mut out = String::new();
@@ -84,10 +87,9 @@ pub fn networks(config: &Config) -> String {
                 .vlan
                 .as_ref()
                 .map_or_else(|| "-".to_owned(), |vlan| vlan.value.to_string()),
-            if network.marked_public().is_some() {
-                "public"
-            } else {
-                "-"
+            match network.internet() {
+                Internet::None => "-",
+                said => said.word(),
             }
             .to_owned(),
             network
@@ -101,6 +103,10 @@ pub fn networks(config: &Config) -> String {
                 (Some(_), false) => "untagged",
             }
             .to_owned(),
+            network
+                .range
+                .as_ref()
+                .map_or_else(|| "-".to_owned(), |range| range.value.clone()),
         ];
         out.push_str(
             &fields
@@ -133,16 +139,16 @@ pub struct Binding {
 ///
 /// # Errors
 ///
-/// A line that is not eight fields, or whose last says neither `tagged`,
+/// A line that is not nine fields, or whose eighth says neither `tagged`,
 /// `untagged` nor `-`: the line, counted from one, and what is wrong.
 pub fn bindings(text: &str) -> Result<Vec<Binding>, String> {
     text.lines()
         .enumerate()
         .map(|(index, line)| {
             let fields: Vec<String> = line.split('\t').map(unescape).collect();
-            let [network, _, _, _, _, _, socket, tagged] = &fields[..] else {
+            let [network, _, _, _, _, _, socket, tagged, _] = &fields[..] else {
                 return Err(format!(
-                    "line {}: {} fields, and a network is eight",
+                    "line {}: {} fields, and a network is nine",
                     index + 1,
                     fields.len()
                 ));
@@ -229,8 +235,8 @@ pub struct World {
     /// The WLANs it joins, whose access points a test stands for on radios
     /// of its own.
     pub radios: Vec<Radio>,
-    /// Each public network the machine is on at a fixed address, with the
-    /// provider's router it leaves through (Q-275): where the world stands
+    /// Each way out the machine is on at a fixed address, with the
+    /// router it leaves through (Q-275): where the world stands
     /// on it.
     pub gateways: Vec<(String, String)>,
 }
@@ -469,7 +475,7 @@ fn page_read(
 
 /// What a configuration expects of the world beyond it: a line for each
 /// resolver it forwards to, `resolver` and the address, which the prober
-/// stands for beyond its public network; a line for each provider it dials,
+/// stands for beyond its way out; a line for each provider it dials,
 /// `provider`, the network, the account and the vault entry its password is
 /// in -- never the password -- which a test stands in front of the network
 /// (Q-157); a line for each time server it keeps its clock from, where it has
@@ -630,7 +636,7 @@ fn kept_with(out: &mut String, config: &Config) {
     }
 }
 
-/// What of the world is in front of `network`: the router its fixed public
+/// What of the world is in front of `network`: the router its fixed
 /// address leaves through, the provider it dials, or the access point of the
 /// WLAN it joins -- each with the vault entry the secret is in, never the
 /// secret.
@@ -1127,7 +1133,7 @@ mod tests {
         let config = crate::parse(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-             public: true\n  - name: private\n    role: provider\n    vlan: 10\n    \
+             internet: exposed\n  - name: private\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         )
@@ -1146,12 +1152,23 @@ mod tests {
         let config = crate::parse(
             "gw.yaml",
             "name: gw\ntarget: vm\nnetworks:\n  - name: uplink\n    role: consumer\n    \
-             address: dhcp\n    public: true\n    port: pci-0000:00:10.0\n    tagged: false\n",
+             address: dhcp\n    internet: exposed\n    port: pci-0000:00:10.0\n    tagged: false\n",
         )
         .expect("parses");
         assert_eq!(
             super::networks(&config),
-            "uplink\tconsumer\tdhcp\t-\tpublic\t-\tpci-0000:00:10.0\tuntagged\n"
+            "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\n"
+        );
+        // Behind somebody else's router, with the range it hands out of.
+        let behind = crate::parse(
+            "desk.yaml",
+            "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
+             internet: outbound\n    range: 192.168.1.0/24\n",
+        )
+        .expect("parses");
+        assert_eq!(
+            super::networks(&behind),
+            "home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0/24\n"
         );
     }
 
@@ -1179,8 +1196,8 @@ mod tests {
             ]
         );
         let bound = super::bindings(
-            "uplink\tconsumer\tdhcp\t-\tpublic\t-\tpci-0000:00:10.0\tuntagged\n\
-             lan\tprovider\t10.0.0.1/24\t10\t-\t-\t52:54:00:00:30:02\ttagged\n",
+            "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\n\
+             lan\tprovider\t10.0.0.1/24\t10\t-\t-\t52:54:00:00:30:02\ttagged\t-\n",
         )
         .expect("read");
         assert_eq!(bound[0].socket.as_deref(), Some("pci-0000:00:10.0"));
@@ -1193,10 +1210,10 @@ mod tests {
     fn a_networks_line_that_is_not_one_is_refused_by_its_number() {
         assert_eq!(
             super::bindings("uplink\tconsumer\n"),
-            Err("line 1: 2 fields, and a network is eight".to_owned())
+            Err("line 1: 2 fields, and a network is nine".to_owned())
         );
         assert_eq!(
-            super::bindings("a\tb\tc\td\te\tf\tg\tsometimes\n"),
+            super::bindings("a\tb\tc\td\te\tf\tg\tsometimes\t-\n"),
             Err("line 1: \"sometimes\" is neither tagged, untagged nor -".to_owned())
         );
         assert_eq!(super::bindings(""), Ok(Vec::new()));
@@ -1216,7 +1233,7 @@ mod tests {
         let config = crate::parse(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-             public: true\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\ndns:\n  \
+             internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\ndns:\n  \
              upstream: [9.9.9.9, 149.112.112.112]\nwireguard:\n  - network: vpn\n    peers:\n      - name: \
              sensor-hall\n        address: 10.99.0.2\n        key: \
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n",
@@ -1244,7 +1261,7 @@ mod tests {
         let full = crate::parse(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-             public: true\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/30\ndns:\n  \
+             internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/30\ndns:\n  \
              upstream: [9.9.9.9, 149.112.112.112]\nwireguard:\n  - network: vpn\n    peers:\n      \
              - name: sensor-hall\n        address: 10.99.0.2\n        key: \
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n",
@@ -1292,7 +1309,7 @@ mod tests {
         let config = crate::parse(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-             public: true\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+             internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
              192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\ntests:\n  - name: \
              wiki\n    resolves: wiki.example.org\n    from: lan\n  - name: shop\n    resolves: \
              shop.example.net\n    address: 203.0.113.7\n    from: lan\n",
@@ -1412,7 +1429,7 @@ mod tests {
                 "gw.yaml",
                 &format!(
                     "name: gw\ntarget: {target}\nnetworks:\n  - name: uplink\n    role: consumer\n    \
-                     address: pppoe\n    public: true\n    pppoe:\n      username: \
+                     address: pppoe\n    internet: exposed\n    pppoe:\n      username: \
                      office@isp.example\n      \
                      password: vault:isp\n  - name: private\n    role: provider\n    vlan: 10\n    \
                      address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
@@ -1466,7 +1483,7 @@ mod tests {
         let fixed = crate::parse(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
-             198.51.100.20/24\n    gateway: 198.51.100.1\n    public: true\n",
+             198.51.100.20/24\n    gateway: 198.51.100.1\n    internet: exposed\n",
         )
         .expect("parses");
         assert!(
@@ -1494,7 +1511,7 @@ mod tests {
                 "gw.yaml",
                 &format!(
                     "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
-                     role: consumer\n    address: dhcp\n    public: true\nvault:\n  unlock: \
+                     role: consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: \
                      passphrase\ndyndns:\n{block}"
                 ),
             )

@@ -5,7 +5,7 @@
 
 use atomos_config::ConfigError;
 use atomos_config::project::{self, Instances};
-use atomos_config::schema::Role;
+use atomos_config::schema::{Internet, Role};
 
 /// A project of two sites' worth: a router that runs `lan`, a server on it,
 /// and a class of desks.
@@ -17,7 +17,7 @@ sites:
     timezone: Europe/Berlin
 networks:
   - name: uplink
-    public: true
+    internet: exposed
   - name: lan
     range: 192.168.10.0/24
     vlan: 10
@@ -67,6 +67,60 @@ fn refused(result: Result<atomos_config::Config, ConfigError>) -> atomos_config:
         Err(ConfigError::Invalid(invalid)) => *invalid,
         other => panic!("expected a refusal of one field, got {other:?}"),
     }
+}
+
+#[test]
+fn what_the_internet_is_to_a_network_is_the_project_s_and_public_its_old_spelling() {
+    // Q-330: `public: true` is read as `internet: exposed`.
+    let old = project::read(
+        "atomos.project.yaml",
+        &PROJECT.replace("    internet: exposed\n", "    public: true\n"),
+    )
+    .expect("the old spelling reads");
+    let uplink = old.network("uplink").expect("declared");
+    assert_eq!(
+        uplink.internet.as_ref().map(|said| said.value),
+        Some(Internet::Exposed)
+    );
+    assert!(uplink.public.is_none());
+    let Err(ConfigError::Contradiction(both)) = project::read(
+        "atomos.project.yaml",
+        &PROJECT.replace(
+            "    internet: exposed\n",
+            "    internet: exposed\n    public: true\n",
+        ),
+    ) else {
+        panic!("both spellings refused");
+    };
+    assert_eq!(
+        (both.primary.field.as_str(), both.related[0].field.as_str()),
+        ("networks.public", "networks.internet")
+    );
+    // A machine handed an address out of the network's range has it as its
+    // own, which an inward service is accepted from; one at a fixed address
+    // says it with that address.
+    let desk = machine(
+        "desk",
+        "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n",
+    )
+    .expect("a desk assembles");
+    assert_eq!(
+        desk.networks[0]
+            .range
+            .as_ref()
+            .map(|range| range.value.as_str()),
+        Some("192.168.10.0/24")
+    );
+    let server = machine(
+        "files",
+        "networks:\n  - name: lan\n    role: consumer\n    address: 192.168.10.5\n",
+    )
+    .expect("the server assembles");
+    assert!(server.networks[0].range.is_none());
+    assert_eq!(
+        server.networks[0].inward_subnet().as_deref(),
+        Some("192.168.10.0/24")
+    );
 }
 
 #[test]
@@ -189,11 +243,7 @@ fn a_machine_is_assembled_from_its_entry_its_file_and_its_project() {
         lan.dhcp.as_ref().map(|dhcp| dhcp.range.value.as_str()),
         Some("192.168.10.100-192.168.10.200")
     );
-    assert!(
-        gw.networks[1]
-            .marked_public()
-            .is_some_and(|public| public.value)
-    );
+    assert!(gw.networks[1].marked_exposed().is_some());
 }
 
 #[test]
@@ -514,7 +564,7 @@ sites:
     timezone: Europe/Berlin
 networks:
   - name: uplink
-    public: true
+    internet: exposed
   - name: lan
     range: 192.168.10.0/24
     vlan: 10
@@ -828,7 +878,7 @@ sites:
     timezone: Europe/Berlin
 networks:
   - name: uplink
-    public: true
+    internet: exposed
   - name: vpn
     range: 10.99.0.0/24
     wireguard:
@@ -927,7 +977,7 @@ sites:
     timezone: Europe/Berlin
 networks:
   - name: uplink
-    public: true
+    internet: exposed
   - name: lan
     range: 192.168.10.0/24
     vlan: 10
@@ -939,6 +989,8 @@ networks:
   - name: lab
     range: 10.0.0.0/24
     vlan: 30
+  - name: home
+    internet: outbound
 machines:
   - name: gw
     instances: one
@@ -981,19 +1033,32 @@ firewall:
 fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_several() {
     let way_out = |machine: &atomos_config::Config| {
         machine
-            .public_network()
+            .networks
+            .iter()
+            .find(|network| network.reaches_internet().is_some())
             .map(|network| network.name.value.clone())
     };
     // On one network the router routes out: that is its way out, derived
-    // from its entry in the project file.
+    // from its entry in the project file -- a network the internet is
+    // behind and does not reach into (Q-330), whose inward services are
+    // accepted from its range.
     let one = routed("networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n")
         .expect("assembles");
     assert_eq!(way_out(&one[0]).as_deref(), Some("uplink"));
     assert_eq!(way_out(&one[1]).as_deref(), Some("lan"));
+    assert_eq!(one[1].networks[0].internet(), Internet::Outbound);
+    assert_eq!(
+        one[1].exposed_network().map(|n| n.name.value.as_str()),
+        None
+    );
+    assert_eq!(
+        one[1].networks[0].inward_subnet().as_deref(),
+        Some("192.168.10.0/24")
+    );
     let claims = atomos_config::expectations::derive(&one[1]);
     let public = claims
         .iter()
-        .find(|claim| claim.id == "networks:public/lan")
+        .find(|claim| claim.id == "networks:way_out/lan")
         .expect("its default route claimed");
     assert_eq!(
         (
@@ -1004,7 +1069,7 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
         (
             "atomos.project.yaml: ".to_owned(),
             "machines.name",
-            Some(22)
+            Some(24)
         )
     );
 
@@ -1029,7 +1094,7 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
     let claims = atomos_config::expectations::derive(&named[1]);
     let public = claims
         .iter()
-        .find(|claim| claim.id == "networks:public/lan")
+        .find(|claim| claim.id == "networks:way_out/lan")
         .expect("its default route claimed");
     assert_eq!(public.origin.file(), "", "said at its own line");
 
@@ -1040,22 +1105,25 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
         panic!("a way out said twice");
     };
     assert!(twice.problem.contains("already knows"), "{}", twice.problem);
-    // Nor beside the public network it is on: two public networks.
-    let Err(ConfigError::Contradiction(public)) = routed(
+}
+
+#[test]
+fn a_way_out_is_never_said_beside_one_or_on_one_that_cannot_be_it() {
+    // Nor beside the network the internet is behind that it is on: its
+    // own way out.
+    let Err(ConfigError::Invalid(beside)) = routed(
         "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n  - name: lan\n    \
          role: consumer\n    address: dhcp\n    way_out: true\n  - name: guests\n    role: \
          consumer\n    address: dhcp\n",
     ) else {
-        panic!("a way out beside a public network");
+        panic!("a way out beside a network the internet is behind");
     };
     assert!(
-        public
-            .problem
-            .contains("two networks are marked as the public one"),
+        beside.found.contains("where \"uplink\" is its one way out"),
         "{}",
-        public.problem
+        beside.found
     );
-    // And never on a network it provides, or on a public one.
+    // And never on a network it provides, or on one the internet is behind.
     for (desk, why) in [
         (
             "networks:\n  - name: lab\n    role: provider\n    way_out: true\n",
@@ -1064,7 +1132,12 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
         (
             "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    way_out: \
              true\n",
-            "public already",
+            "the internet reaches into the network already",
+        ),
+        (
+            "networks:\n  - name: home\n    role: consumer\n    address: dhcp\n    way_out: \
+             true\n",
+            "the internet is behind the network already",
         ),
     ] {
         let refused = match routed(desk) {
@@ -1488,9 +1561,9 @@ sites:
     timezone: Europe/Berlin
 networks:
   - name: uplink-ber
-    public: true
+    internet: exposed
   - name: uplink-ham
-    public: true
+    internet: exposed
   - name: lan-ber
     range: 192.168.10.0/24
     vlan: 10
@@ -1750,7 +1823,7 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
         "networks:\n  - name: lan-ham\n    role: provider\nvault:\n  unlock: passphrase\n",
     );
     assert!(
-        inside.contains("an end of a link on no public network"),
+        inside.contains("an end of a link on no network the internet reaches into"),
         "{inside}"
     );
     let running_none = refused(

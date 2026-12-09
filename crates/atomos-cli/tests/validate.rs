@@ -18,7 +18,7 @@ fn one(at: &std::path::Path, name: &str, text: &str) -> std::path::PathBuf {
         at.join("atomos.project.yaml"),
         format!(
             "name: test\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: wan\n    \
-             public: true\n  - name: lte\nmachines:\n  - name: {name}\n    instances: one\n"
+             internet: exposed\n  - name: lte\nmachines:\n  - name: {name}\n    instances: one\n"
         ),
     )
     .expect("a project");
@@ -450,7 +450,7 @@ fn project(test: &str) -> std::path::PathBuf {
         (
             "atomos.project.yaml",
             "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
-             - name: uplink\n    public: true\n  - name: lan\n    range: 192.168.10.0/24\n    \
+             - name: uplink\n    internet: exposed\n  - name: lan\n    range: 192.168.10.0/24\n    \
              vlan: 10\nmachines:\n  - name: gw\n    instances: one\n  - name: files\n    \
              instances: one\n",
         ),

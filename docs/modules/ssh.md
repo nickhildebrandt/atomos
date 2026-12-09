@@ -33,7 +33,7 @@ a system where access is declared and one where it accumulates.
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
 | `ssh` | map | absent | no | Absent means SSH is off: no package, no fragment, no step, and port 22 closed on every network |
-| `ssh.reachable_from` | list of network names | — | yes, at least one | The networks port 22 is opened on. Each must be declared under `networks`, and none may be the `public` one. Read by [`firewall`](firewall.md), which writes the opening; this module does not open anything itself |
+| `ssh.reachable_from` | list of network names | — | yes, at least one | The networks port 22 is opened on. Each must be declared under `networks`, and none may be one the internet reaches into (`internet: exposed`). On one the internet is behind and does not reach into (`internet: outbound`), port 22 is accepted from the network's own subnet and IPv6 link-local alone, and the network says its `range` where the machine takes its address by DHCP (Q-330). Read by [`firewall`](firewall.md), which writes the opening; this module does not open anything itself |
 | `ssh.users` | list | — | yes | The accounts allowed in |
 | `ssh.users.name` | string | — | yes | An account declared under `users`, listed once — or `root`, every image's, which has no entry there (Q-178). It becomes `AllowUsers <name>` |
 | `ssh.users.keys` | list: public keys, and `generate` | — | yes, at least one | What the account logs in with (Q-250). A public key as a `.pub` file holds it, one line each in the account's `authorized_keys`; `generate`, an ed25519 pair made at build time, its public half into `authorized_keys` and its private half into the machine's key directory, `atomos.project.keys/<machine>/`, at 0600, and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)). Root takes either, as every account does |
@@ -96,7 +96,7 @@ iifname "private" tcp dport 22 accept	# ssh, which this file asked for
 ```
 
 Without an `ssh` block there is no such rule. Naming the network marked
-`public: true` is refused rather than honoured: whether anything outside reaches
+`internet: exposed` is refused rather than honoured: whether anything outside reaches
 this machine is one decision for the whole machine, not one a service list makes
 on the side ([Q-018](../QUESTIONS.md#settled)).
 
@@ -400,10 +400,14 @@ ssh:
       keys: []
 ```
 
-**Not from the public network.** Naming the network marked `public: true` is
+**Not from the exposed network.** Naming the network marked `internet: exposed` is
 refused: nothing but WireGuard is reached from the internet
 ([the schema](../schema/README.md#what-the-internet-reaches)), and SSH is
-reached through it.
+reached through it. Behind somebody else's router, `internet: outbound`, the
+network is an inward one and SSH answers there -- from the network's own
+subnet alone, which a machine taking its address by DHCP says as the
+network's `range`; without one, the check refuses it, as the router's subnet
+is not known when the image is built.
 
 ```yaml refused ssh.reachable_from
 # exposed.atomos.yaml

@@ -12,7 +12,7 @@ sites:
 
 networks:
   - name: external
-    public: true
+    internet: exposed
 
   # The sensor's pair is the build's to make (Q-158): its key in the keys
   # directory, and the file it is handed beside it.

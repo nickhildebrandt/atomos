@@ -63,7 +63,7 @@ accident — which is how ports get left open.
 | `journal` | map | `keep`, days an entry is kept (default `90d`), and `size`, how much of the pool it may take — only where there is a pool. Where the journal is kept is not a field: on the first pool, or in memory at most 64 MiB ([the journal](#everything-logs-to-the-journal)) |
 | `time` | map | `servers`: the time servers every machine keeps time from **in place of** PTB's and Netnod's, names or IPv4 addresses, each asked over NTS -- never over plain NTP, which has no field (Q-243) ([the time module](../modules/time.md)) |
 | `domain` | string | **The project's**: the one name this instance answers to, inside and out |
-| `networks` | list | The project's networks this machine is on: `name`, `role` (`consumer` or `provider`), `address`, `pppoe`, `gateway`, `way_out`; and `port` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `public`, `subdomain`, `dhcp`, `clients`, `wlan` — the project says once ([networks](../modules/networks.md#parameters)) |
+| `networks` | list | The project's networks this machine is on: `name`, `role` (`consumer` or `provider`), `address`, `pppoe`, `gateway`, `way_out`; and `port` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `internet`, `subdomain`, `dhcp`, `clients`, `wlan` — the project says once ([networks](../modules/networks.md#parameters)) |
 | `bonds` | list | Sockets bundled into one port a network's `port` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `ports` |
 | `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
 | `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build ([dnsmasq](../modules/dnsmasq.md)) |
@@ -503,7 +503,7 @@ settled — WireGuard joins a network and never creates one
 ### What the internet reaches
 
 Nothing but WireGuard (Q-018, Q-132): every `reachable_from` names internal
-networks alone, and one that names a public network is refused. WireGuard's
+networks alone, and one that names an exposed network is refused. WireGuard's
 port needs no line: reaching it from outside is what an access is for. Every
 build says so among its decisions.
 
@@ -658,8 +658,8 @@ networks:
 
 What the check holds an access to: a network a machine of the project runs; for a tunnel, no pool and no socket; peers — devices and sites,
 never a person (Q-183) — each at an address of its own on the network — not this
-machine's, not the network's or its broadcast address, outside the pool; a
-public network to be reached over, where its port is opened; and a port of its
+machine's, not the network's or its broadcast address, outside the pool; an
+exposed network to be reached over, where its port is opened; and a port of its
 own for each access a machine is the end of. One access per network.
 
 **The keys are stated by whose they are** (master prompt §26): the server's is
@@ -667,7 +667,7 @@ the vault's, made once by `atomos vault wireguard`; a peer's is the device's —
 its public half written here, or `generate`, for a pair the build makes once and
 hands over beside the other keys it generates, never into the image, with the
 file the device joins with: where it reaches the machine -- the `domain`, else
-the public network's fixed address, else refused -- and the network alone
+the exposed network's fixed address, else refused -- and the network alone
 through the tunnel (Q-158, [`wireguard`](../modules/wireguard.md#a-device-whose-key-is-generate)).
 
 **Built:** both kinds of access, their peers' keys written
@@ -753,7 +753,7 @@ dyndns:
   every: 5min                  # only behind NAT; default 5min
 ```
 
-The address is the public network's own, noticed the moment it changes;
+The address is the exposed network's own, noticed the moment it changes;
 behind somebody else's NAT, where that is a private one, `address_from` is an
 HTTPS URL that answers with the address alone, asked `every` so often — a
 minute to a day. What the check holds the block to: each protocol's own
@@ -761,7 +761,7 @@ credentials and not the other's, the secrets as vault references; an update
 URL over HTTPS with no user, password or query in it — the service writes
 those itself — or, for `rfc2136`, a server by name or address and a port where
 it is not 53; `every` only with `address_from`; the instance's `domain`, which
-is the name kept; a public network, or `address_from`; and a vault that opens
+is the name kept; an exposed network, or `address_from`; and a vault that opens
 at boot, whose keyring gives the service its secret. The service is
 `atomos-dyndns`, a program of atomos's own on the machine
 ([the module](../modules/dyndns.md), [decision 0038](../decisions/0038-the-dyndns-program.md)).
@@ -941,7 +941,7 @@ A network has one **role**, and the role decides everything else.
 
 | Role | Means | Then it may have |
 | --- | --- | --- |
-| `consumer` | somebody else runs this network and we are on it | `wlan` to join it, `public` if our address comes from here, `vlan` if the provider asks for one |
+| `consumer` | somebody else runs this network and we are on it | `wlan` to join it, `internet` where the internet is behind it (`outbound`) or reaches in by it (`exposed`), `range` beside an address its DHCP server hands out, `vlan` if the provider asks for one |
 | `provider` | we run it: we address it, serve DHCP, answer DNS | `subdomain`, `dhcp`, and a `vlan` it must have |
 
 **A network this machine runs says which VLAN it is.** Not optionally: the
@@ -987,7 +987,7 @@ addresses, the two ends of one link, and no broadcast — and a `/32` the one
 address alone; both are for networks this machine joins, since one it runs
 needs room for somebody to hand an address to. The other end of a `/31` may be
 an upstream resolver; this machine's own address may not. A fixed address on
-the public network names the provider's router beside it, `gateway`, which
+a network the internet is behind names the router beside it, `gateway`, which
 nothing else can say ([Q-275](../QUESTIONS.md)); no other network has one.
 
 There is **one domain** for the whole instance, the same inside and out.
@@ -1018,7 +1018,7 @@ networks:
   - name: uplink
     role: consumer
     address: dhcp
-    public: true
+    internet: exposed
     port: pci-0000:01:00.0
     tagged: false
 
@@ -1057,7 +1057,7 @@ networks:
     role: consumer
     address: pppoe
     vlan: 7
-    public: true
+    internet: exposed
     pppoe:
       username: ISP-user-12345
       password: vault:pppoe-isp
@@ -1301,8 +1301,9 @@ gave a `mac` is in a second set, of address-and-hardware pairs, and has to
 match both halves — which is the whole point of writing the hardware address
 down, and would be lost if one set of addresses stood for both kinds of client.
 
-**Routing to a public network translates.** A machine that routes to a network
-somebody else runs masquerades on the way out — the rule names the interface,
+**Routing to a network the internet is behind translates.** A machine that
+routes to a network whose `internet` is `outbound` or `exposed` masquerades
+on the way out — the rule names the interface,
 never an address, so it does not go stale when the address changes. Between two
 networks this machine runs itself, nothing is translated: the addresses on both
 sides are the operator's, and hiding one behind the other would only cost them
@@ -1341,7 +1342,7 @@ Two consequences fall out rather than being ruled:
 
 Making a service on *this host* reachable is a different thing, with one
 expression: `reachable_from` on the service — and it answers one question only:
-**which of our networks reach it**. Naming the network marked `public: true`
+**which of our networks reach it**. Naming the network marked `internet: exposed`
 there is a contradiction, not a shortcut to exposing the service outward.
 Whether anything outside reaches this machine at all is one decision for the
 whole machine, in one place, precisely so that it cannot be assembled by hand

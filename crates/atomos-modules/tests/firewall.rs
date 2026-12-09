@@ -170,7 +170,7 @@ fn no_rule_names_an_address() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
-         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
     assert!(!baseline.contains("192.168"), "{baseline}");
@@ -242,7 +242,7 @@ fn the_step_says_what_the_ruleset_lets_in() {
         "Configure firewall (nftables): deny everything"
     );
     let routed = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-                  public: true\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+                  internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
                   192.168.10.1/24\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n\
                   dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
     // The network it serves has its resolver and its clock open, and the one
@@ -412,7 +412,7 @@ fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
 const ROUTER: &str = "name: gw\nnetworks:\n  - name: private\n    \
                       role: provider\n    vlan: 20\n    address: 192.168.10.1/24\n    dhcp:\n      \
                       range: 192.168.10.100-192.168.10.200\n  - name: external\n    \
-                      role: consumer\n    address: dhcp\n    public: true\ndns:\n  \
+                      role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  \
                       upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  groups:\n    \
                       - name: printers\n      network: private\n      rate: 100/min\n      \
                       clients:\n        - address: 192.168.10.50\n        - address: 192.168.10.51\n          \
@@ -512,7 +512,7 @@ fn nothing_crosses_between_networks_that_no_route_named() {
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 30\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-         address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+         address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
 
@@ -735,7 +735,7 @@ fn a_route_that_names_ports_carries_those_and_nothing_else() {
 /// A router of one network it serves, out to a public one.
 const SERVED_AND_OUT: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
      vlan: 40\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-     address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+     address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
      firewall:\n  routes:\n    - from: private\n      to: external\n";
 
 #[test]
@@ -871,7 +871,7 @@ fn an_open_route_counts_its_whole_network_each_way() {
     let open = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 50\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-         address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: private\n      to: external\n      \
          rate: 1MiB/s\n",
         &sandbox,
@@ -1188,7 +1188,7 @@ fn a_route_nobody_limited_carries_no_limit_of_its_own() {
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 50\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-         address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: private\n      to: external\n",
         &sandbox,
     ));
@@ -1229,6 +1229,47 @@ fn what_leaves_through_a_public_network_leaves_as_this_machine() {
 }
 
 #[test]
+fn what_leaves_behind_somebody_else_s_router_leaves_as_this_machine_too() {
+    // Q-330: the router beyond a network the internet is behind knows
+    // nothing of the networks behind this machine either.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        &ROUTER.replace("internet: exposed", "internet: outbound"),
+        &sandbox,
+    ));
+    assert!(
+        baseline.contains("oifname \"external\" masquerade"),
+        "{baseline}"
+    );
+}
+
+#[test]
+fn ssh_behind_somebody_else_s_router_is_accepted_from_its_subnet_alone() {
+    // Q-330: from the network's own IPv4 subnet and its link's IPv6
+    // neighbours -- never from any source the interface carries.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(
+        "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
+         internet: outbound\n    range: 192.168.1.0/24\nusers:\n  - name: nick\nssh:\n  \
+         reachable_from: [home]\n  users:\n    - name: nick\n      keys:\n        - \
+         ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n",
+        &sandbox,
+    ));
+    assert!(
+        baseline.contains("iifname \"home\" ip saddr 192.168.1.0/24 tcp dport 22 accept\t# ssh"),
+        "{baseline}"
+    );
+    assert!(
+        baseline.contains("iifname \"home\" ip6 saddr fe80::/10 tcp dport 22 accept\t# the same"),
+        "{baseline}"
+    );
+    assert!(
+        !baseline.contains("iifname \"home\" tcp dport 22 accept"),
+        "{baseline}"
+    );
+}
+
+#[test]
 fn a_route_to_a_network_that_is_not_public_translates_nothing() {
     // Two networks this machine runs itself: the addresses on both sides are
     // this operator's, and translating between them would hide which machine
@@ -1237,7 +1278,7 @@ fn a_route_to_a_network_that_is_not_public_translates_nothing() {
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 60\n    \
          address: 192.168.10.1/24\n  - name: guests\n    role: provider\n    vlan: 70\n    \
-         address: 192.168.20.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         address: 192.168.20.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: guests\n      to: private\n",
         &sandbox,
     ));
@@ -1275,7 +1316,7 @@ fn a_network_this_machine_serves_can_reach_what_it_serves() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 80\n    \
-         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
+         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
@@ -1298,7 +1339,7 @@ fn a_network_served_without_a_pool_is_not_offered_addresses() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 85\n    \
-         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
     assert!(!baseline.contains("dport 67"), "{baseline}");
@@ -1318,7 +1359,7 @@ fn every_opening_says_why_it_is_there() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 90\n    \
-         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
+         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
@@ -1334,7 +1375,7 @@ fn every_opening_says_why_it_is_there() {
 
 /// A gateway with a `WireGuard` network of its own on a port of its own.
 const TUNNELLED: &str = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    \
-     address: dhcp\n    public: true\n  - name: vpn\n    role: provider\n    \
+     address: dhcp\n    internet: exposed\n  - name: vpn\n    role: provider\n    \
      address: 10.99.0.1/24\n  - name: private\n    role: provider\n    vlan: 160\n    \
      address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
      users:\n  - name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - network: vpn\n    \
@@ -1433,7 +1474,7 @@ fn every_service_this_machine_offers_has_a_ceiling() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 120\n    \
-         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
 
@@ -1482,7 +1523,7 @@ fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 130\n    \
-         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
+         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
@@ -1547,7 +1588,7 @@ fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
-         140\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
+         140\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
          149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
          [private]\n  users:\n    - name: nick\n      keys:\n        - ssh-ed25519 \
          AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n",
@@ -1615,7 +1656,7 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
 #[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
 fn nftables_accepts_every_ruleset_this_module_writes() {
     let serving = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 150\n    \
-                   address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+                   address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
 
     for (what, source) in [
         (

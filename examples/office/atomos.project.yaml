@@ -24,7 +24,7 @@ networks:
 
   # Somebody else's: the provider's line, the internet behind it.
   - name: external
-    public: true
+    internet: exposed
 
 # Each machine, once: its name is its host name. The gateway runs `private`
 # and is told of every other machine on it, which it answers by name there.

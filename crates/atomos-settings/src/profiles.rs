@@ -29,9 +29,9 @@
 //!   answers NetworkManager with them (decision 0032).
 //! - **IPv6 is disabled** in every profile, not only by the kernel's switches:
 //!   a half-disabled stack is one where something still listens.
-//! - **Only the public network routes by default.** Every other one says
-//!   `never-default`, so that a DHCP server on a network somebody else runs
-//!   cannot become this machine's way out.
+//! - **Only a way out routes by default**, a network the internet is behind
+//!   (Q-330). Every other one says `never-default`, so that a DHCP server on
+//!   a network somebody else runs cannot become this machine's way out.
 //!
 //! **A `PPPoE` network** (Q-112, Q-121) is a session over a port, and the
 //! device with the network's name is the session's: the one with the public
@@ -59,10 +59,11 @@ pub struct Declared {
     pub address: Address,
     /// The VLAN id it is carried under, which a tagged network needs.
     pub vlan: Option<u16>,
-    /// Whether the machine's default route leaves through it.
-    pub public: bool,
-    /// The router it leaves through, beside a fixed address on the public
-    /// network (Q-275).
+    /// Whether it is a way out: the machine's default route leaves through it,
+    /// on a network the internet is behind (Q-330).
+    pub way_out: bool,
+    /// The router it leaves through, beside a fixed address on a way out
+    /// (Q-275).
     pub gateway: Option<String>,
     /// The wireless network it is, when it is one.
     pub wlan: Option<Wlan>,
@@ -114,7 +115,7 @@ pub struct Tunnel {
     /// for a network of its own, and the machine's alone -- `/32` -- beside a
     /// wire, whose interface has the network's.
     pub address: String,
-    /// The UDP port it answers on, from the public network.
+    /// The UDP port it answers on, from the exposed network.
     pub port: u16,
     /// The vault entry its private key is: the profile leaves the key to the
     /// keyring, which answers with that entry.
@@ -691,7 +692,7 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
         }
         Address::Dhcp | Address::Pppoe { .. } => contents.push_str("method=auto\n"),
     }
-    if !network.public {
+    if !network.way_out {
         contents.push_str("never-default=true\n");
     }
     contents.push_str("\n[ipv6]\nmethod=disabled\n");

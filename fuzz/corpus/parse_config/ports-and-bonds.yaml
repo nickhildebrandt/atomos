@@ -15,7 +15,7 @@ networks:
   - name: uplink
     role: consumer
     address: dhcp
-    public: true
+    internet: exposed
     port: pci-0000:01:00.0
     tagged: false
 bonds:

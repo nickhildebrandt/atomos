@@ -40,13 +40,13 @@ fn a_domain_to_keep(path: &str, config: &Config, dyndns: &Dyndns) -> Result<(), 
     .at())
 }
 
-/// The address is the public network's own, or what `address_from` answers;
+/// The address is the exposed network's own, or what `address_from` answers;
 /// a machine with neither has none to keep.
 fn a_way_to_the_address(path: &str, config: &Config, dyndns: &Dyndns) -> Result<(), ConfigError> {
     let public = config
         .networks
         .iter()
-        .any(|network| network.marked_public().is_some());
+        .any(|network| network.marked_exposed().is_some());
     if public || dyndns.address_from.is_some() {
         return Ok(());
     }
@@ -55,9 +55,9 @@ fn a_way_to_the_address(path: &str, config: &Config, dyndns: &Dyndns) -> Result<
         problem: "DynDNS keeps the public address, and nothing says where it comes from".to_owned(),
         primary: anchor(location(&dyndns.protocol), "dyndns.protocol", "kept here"),
         related: Vec::new(),
-        remedy: "mark the network this machine reaches the world through `public: true` -- its \
-                 address is the one kept -- or, behind somebody else's NAT, say where to ask with \
-                 `address_from`"
+        remedy: "write `internet: exposed` on the network the internet reaches this machine \
+                 by -- its address is the one kept -- or, behind somebody else's NAT \
+                 (`internet: outbound`), say where to ask with `address_from`"
             .to_owned(),
     }
     .at())

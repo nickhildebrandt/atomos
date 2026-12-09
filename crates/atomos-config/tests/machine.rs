@@ -6,7 +6,7 @@
 use atomos_config::machine::{Machine, Profile};
 
 const KIOSK: &str = "name: lobby\nsystem:\n  hostname: kiosk01\nnetworks:\n  - name: \
-                     office\n    role: consumer\n    address: dhcp\n    public: true\n";
+                     office\n    role: consumer\n    address: dhcp\n    internet: exposed\n";
 
 fn machine(hostname: &str) -> Machine {
     Machine {
@@ -106,7 +106,7 @@ fn a_network_bound_untagged_claims_no_tag_and_one_bound_tagged_its_own() {
 #[test]
 fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
     let source = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    \
-                  address: dhcp\n    public: true\n";
+                  address: dhcp\n    internet: exposed\n";
     let claims = |mode: &str| {
         let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
         let mut bound = machine("gw");
@@ -178,7 +178,7 @@ fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
                   port: pci-0000:03:00.0\n    tagged: false\n  - name: guests\n    role: \
                   consumer\n    address: dhcp\n    vlan: 20\n    port: pci-0000:03:00.0\n    \
                   tagged: true\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-                  public: true\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n";
+                  internet: exposed\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n";
     let config = atomos_config::parse("gw.yaml", source).expect("parses");
     let claims = atomos_config::expectations::derive(&config);
     let claim = |id: &str| {
@@ -261,7 +261,7 @@ fn a_session_s_claims_are_about_what_it_runs_over_and_the_session_itself() {
     use atomos_config::expectations::Check;
     let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
                   pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
-                  public: true\n    vlan: 7\n    port: a4:bb:6d:00:1f:09\n    tagged: true\n\
+                  internet: exposed\n    vlan: 7\n    port: a4:bb:6d:00:1f:09\n    tagged: true\n\
                   vault:\n  unlock: passphrase\n";
     let config = atomos_config::parse("gw.yaml", source).expect("parses");
     let claims = atomos_config::expectations::derive(&config);
@@ -330,7 +330,7 @@ fn a_session_bound_by_its_settings_is_claimed_over_what_they_bound_it_to() {
     use atomos_config::expectations::Check;
     let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
                   pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
-                  public: true\n    vlan: 7\nvault:\n  unlock: passphrase\n";
+                  internet: exposed\n    vlan: 7\nvault:\n  unlock: passphrase\n";
     let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
     let over = |config: &atomos_config::Config| {
         atomos_config::expectations::derive(config)
@@ -359,7 +359,7 @@ fn a_session_bound_by_its_settings_is_claimed_over_what_they_bound_it_to() {
 #[test]
 fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
     let source = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
-                  dhcp\n    public: true\n    port: trunk\n    tagged: false\nbonds:\n  - name: \
+                  dhcp\n    internet: exposed\n    port: trunk\n    tagged: false\nbonds:\n  - name: \
                   trunk\n    mode: lacp\n    ports: [pci-0000:03:00.0, pci-0000:03:00.1]\n";
     let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
     let mut bound = machine("gw");

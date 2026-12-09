@@ -250,7 +250,7 @@ follows is asked of chrony on the machine:
 | `time:nts_given` | L1 | `chrony.conf` names the certificate chrony serves NTS with, from its credential directory |
 | `time:router/<network>` | L1 | On a machine of a project, where the machine that runs the network serves NTS: `chrony.conf` asks its clock first, by its name there, `prefer` — from the project's entry of that machine. That the clock follows a source that proved who it is, `time:synchronised` asks |
 | `time:router_reached/<network>` | L3 | And chrony has reached that clock over NTS: `chronyc -c -N sources` lists it by its name, with a stratum above 0 and a reach register that is not empty -- a synchronised answer to one of its last eight requests, which only an authenticated answer counts for. Which takes the router's certificate, checked against the instance's root the machine trusts ([`trust`](trust.md)). Whether chrony selects it at a moment is chrony's to weigh. Broken by deleting the source |
-| `time:synchronised` | L4 | The clock follows a server that proved who it is: the source chrony selected, authenticated. On a machine with a way to its servers: for atomos's, on the internet, a network marked `public`, which its default route is on; for those `time.servers` names, an address on any network, and a name through a network marked `public` too, as a name is asked of the world's resolvers, which only that network reaches. Broken by taking every source offline; a failure says each source's state and reach |
+| `time:synchronised` | L4 | The clock follows a server that proved who it is: the source chrony selected, authenticated. On a machine with a way to its servers: for atomos's, on the internet, a network whose `internet` is `outbound` or `exposed`, which its default route is on; for those `time.servers` names, an address on any network, and a name through that way out too, as a name is asked of the world's resolvers, which only that network reaches. Broken by taking every source offline; a failure says each source's state and reach |
 | `time:answers/<network>` | L3 | A time request sent to this machine's address on each `provider` network gets the clock's answer to it — asked by `atomos-testd` itself, the way a client asks ([`ntp-answers`](../boot/testd.md#the-file-it-reads)) |
 | `hardening:confined/chrony.service` | L3 | `systemd-analyze security --threshold=32 chrony.service` passes on the running machine |
 | `hardening:running/chrony.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
@@ -264,12 +264,12 @@ gateway is built without its settings, so its served network's address is on
 no interface and `time:answers/` is excused there by name, with the network
 claims; and it boots with no network card, so `time:synchronised` is excused
 there too. The router and its client and the kiosk reach the world through
-QEMU's user network, on a network each marks public: their clocks follow PTB's
+QEMU's user network, on a network each says the internet is behind: their clocks follow PTB's
 and Netnod's real servers, over NTS — a machine built so followed `ptbtime4`
 9.3 seconds after it started, and one whose way out came up forty seconds
 late found its servers 0.02 seconds after and followed one 4.5 seconds later.
 The machines a login and a kept host key are tested on join their network
-without marking it public, so no default route leads anywhere, and claim no
+with no `internet` on it, so no default route leads anywhere, and claim no
 server. A machine `atomos test` stands the
 prober in front of follows the prober's: it serves the world's clock at the
 time servers' addresses, over NTS, with a certificate for each the run's

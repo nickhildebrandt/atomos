@@ -73,7 +73,7 @@ fn text(image: &Rootfs, path: &str) -> String {
 /// A gateway that keeps its domain by RFC 2136, its address its public
 /// network's own.
 const KEYED: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
-     role: consumer\n    address: dhcp\n    public: true\nvault:\n  unlock: passphrase\n\
+     role: consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: passphrase\n\
      dyndns:\n  protocol: rfc2136\n  server: ns1.example.net:5353\n  \
      key_name: office-update.example.net\n  key: vault:tsig\n";
 
@@ -290,7 +290,7 @@ fn openssl_comes_always_and_certificates_with_https_alone() {
 fn a_machine_that_keeps_no_domain_has_none_of_it() {
     let image = build(
         "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-         public: true\n",
+         internet: exposed\n",
         &Recording::default(),
     );
     assert!(!image.exists(SETTINGS));

@@ -352,7 +352,7 @@ const COHERENT: &str = indoc! {"
         pppoe:
           username: ISP-user
           password: vault:pppoe-isp
-        public: true
+        internet: exposed
     ssh:
       reachable_from: [private]
       users:
@@ -453,7 +453,7 @@ fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
         .replace("192.168.10.53, 192.168.10.54", "9.9.9.9, 149.112.112.112")
         .replace(
             "networks:\n",
-            "networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n",
+            "networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n",
         ));
     for world in [
         "dns:reaches/9.9.9.9",
@@ -698,7 +698,7 @@ fn a_machine_with_a_way_to_its_servers_follows_one() {
     // route is on it, and the internet is nowhere -- nor its resolvers.
     let inward = derive(&config(
         &COHERENT
-            .replace("    public: true\n", "")
+            .replace("    internet: exposed\n", "")
             .replace("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n", ""),
     ));
     assert!(!inward.iter().any(|claim| claim.id == "time:synchronised"));
@@ -725,7 +725,7 @@ fn a_machine_with_a_way_to_its_servers_follows_one() {
     let named = derive(&config(&format!(
         "{}time:\n  servers: [192.168.10.5]\n",
         "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+         address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
     )));
     let synchronised = named
         .iter()
@@ -1223,7 +1223,7 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         ssh:
           reachable_from: [private]
           users:
@@ -1271,7 +1271,7 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -1320,7 +1320,7 @@ fn generating_a_key_claims_none_of_it_reached_the_image() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         ssh:
           reachable_from: [private]
           users:
@@ -1439,9 +1439,9 @@ fn a_fixed_address_s_way_out_is_through_the_router_it_names() {
     let Check::CommandOutputContains { needle, .. } = check_of(
         &derive(&config(
             "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: \
-             198.51.100.20/24\n    gateway: 198.51.100.1\n    public: true\n",
+             198.51.100.20/24\n    gateway: 198.51.100.1\n    internet: exposed\n",
         )),
-        "networks:public/wan",
+        "networks:way_out/wan",
     ) else {
         panic!("expected a command check");
     };
@@ -1455,13 +1455,13 @@ fn the_way_out_is_asked_of_an_address_no_network_here_holds() {
     // default route the claim is about.
     let asked = |source: &str| {
         let Check::CommandOutputContains { argv, .. } =
-            check_of(&derive(&config(source)), "networks:public/wan")
+            check_of(&derive(&config(source)), "networks:way_out/wan")
         else {
             panic!("expected a command check");
         };
         argv.last().expect("an address").clone()
     };
-    let wan = "  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n";
+    let wan = "  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n";
     assert_eq!(asked(&format!("name: gw\nnetworks:\n{wan}")), "192.0.2.1");
     assert_eq!(
         asked(&format!(
@@ -1489,7 +1489,7 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
           - name: external
             role: consumer
             address: pppoe
@@ -1824,7 +1824,7 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
-            public: true
+            internet: exposed
         firewall:
           routes:
             - from: private
@@ -1868,7 +1868,7 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -1980,7 +1980,7 @@ fn declared_file_metadata_carries_its_own_line() {
 }
 
 #[test]
-fn the_public_network_is_claimed_to_carry_the_default_route() {
+fn the_way_out_is_claimed_to_carry_the_default_route() {
     let expectations = derive(&config(indoc! {"
         name: gw
         networks:
@@ -1994,7 +1994,7 @@ fn the_public_network_is_claimed_to_carry_the_default_route() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -2003,13 +2003,13 @@ fn the_public_network_is_claimed_to_carry_the_default_route() {
     assert!(
         expectations
             .iter()
-            .any(|e| e.id == "networks:public/external"),
+            .any(|e| e.id == "networks:way_out/external"),
         "the public network makes a claim"
     );
     assert!(
         !expectations
             .iter()
-            .any(|e| e.id == "networks:public/private"),
+            .any(|e| e.id == "networks:way_out/private"),
         "a network not marked public makes none"
     );
 }
@@ -2146,7 +2146,7 @@ const NARROWED: &str = indoc! {"
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
-            public: true
+            internet: exposed
         firewall:
           groups:
             - name: printers
@@ -2388,7 +2388,7 @@ fn routed(routes: &str) -> String {
     format!(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
          vlan: 80\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-         address: dhcp\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
+         address: dhcp\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          firewall:\n  groups:\n    - name: printers\n      network: private\n      \
          clients:\n        - address: 192.168.10.50\n    - name: admins\n      network: private\n      \
          clients:\n        - address: 192.168.10.60\n  routes:\n{routes}\
@@ -2599,7 +2599,7 @@ fn a_group_without_a_rate_or_a_mac_claims_neither() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
-            public: true
+            internet: exposed
         firewall:
           groups:
             - name: printers
@@ -2645,7 +2645,7 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
-            public: true
+            internet: exposed
         firewall:
           routes:
             - from: guest
@@ -2691,7 +2691,7 @@ fn dhcp_is_only_claimed_where_it_serves() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "}));
@@ -2727,7 +2727,7 @@ fn dhcp_is_only_claimed_where_it_serves() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -2760,7 +2760,7 @@ fn a_client_may_carry_its_own_limit() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
-            public: true
+            internet: exposed
         firewall:
           groups:
             - name: printers
@@ -3014,7 +3014,7 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "}));
@@ -3145,7 +3145,7 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
         format!(
             "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \
              provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: \
-             consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
+             consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
              149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    - name: \
              nick\n      keys: [generate]\n{also}"
         )
@@ -3252,7 +3252,7 @@ fn no_port_is_claimed_open_and_closed_at_the_same_address() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "};
@@ -3615,7 +3615,7 @@ fn a_bound_client_of_a_group_that_is_all_bound_claims_there_is_no_loose_set() {
           - name: external
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         firewall:
@@ -3669,6 +3669,104 @@ fn a_bound_client_of_a_group_that_is_all_bound_claims_there_is_no_loose_set() {
 // --- the words a claim looks for -----------------------------------------
 
 /// The check a claim makes, by its id.
+#[test]
+fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
+    // Q-330: on a network the internet is behind and does not reach into,
+    // an inward service is accepted from its own IPv4 subnet and its link's
+    // IPv6 neighbours -- and from no source beyond them.
+    let source = |network: &str| {
+        format!(
+            "name: desk\nnetworks:\n  - name: home\n    role: consumer\n{network}users:\n  - \
+             name: nick\nssh:\n  reachable_from: [home]\n  users:\n    - name: nick\n      \
+             keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n"
+        )
+    };
+    let ranged = derive(&config(&source(
+        "    address: dhcp\n    internet: outbound\n    range: 192.168.1.0/24\n",
+    )));
+    let claim = |id: &str| {
+        ranged
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("no claim {id}"))
+    };
+    let nft = vec!["nft".to_owned(), "list".to_owned(), "ruleset".to_owned()];
+    for (id, needle) in [
+        (
+            "firewall:within/home/tcp/22",
+            "iifname \"home\" ip saddr 192.168.1.0/24 tcp dport 22 accept",
+        ),
+        (
+            "firewall:within_link/home/tcp/22",
+            "iifname \"home\" ip6 saddr fe80::/10 tcp dport 22 accept",
+        ),
+    ] {
+        let within = claim(id);
+        assert_eq!(
+            within.check,
+            Check::CommandOutputContains {
+                argv: nft.clone(),
+                needle: needle.to_owned(),
+            }
+        );
+        assert_eq!(within.level, Level::Two);
+        assert_eq!(
+            (within.origin.field.as_str(), within.origin.line),
+            ("networks.range", Some(7))
+        );
+        let Breaker::Commands { breaks, .. } = &within.breaker else {
+            panic!("{id} broken by a command");
+        };
+        assert!(breaks.contains("nft flush ruleset"), "{breaks}");
+    }
+    let beyond = claim("firewall:not_beyond/home/tcp/22");
+    let everywhere = "iifname \"home\" tcp dport 22 accept";
+    assert_eq!(
+        beyond.check,
+        Check::CommandOutputExcludes {
+            argv: nft.clone(),
+            needle: everywhere.to_owned(),
+        }
+    );
+    assert_eq!(
+        (beyond.origin.field.as_str(), beyond.origin.line),
+        ("networks.internet", Some(6))
+    );
+    let Breaker::Commands { breaks, mends } = &beyond.breaker else {
+        panic!("the absence broken by a command");
+    };
+    assert!(
+        breaks.ends_with(&format!("nft add rule inet atomos input {everywhere}")),
+        "{breaks}"
+    );
+    assert!(mends.contains("nft -f"), "{mends}");
+    // A fixed address says its subnet with its prefix length.
+    let fixed = derive(&config(&source(
+        "    address: 192.168.1.20/24\n    internet: outbound\n    gateway: 192.168.1.1\n",
+    )));
+    let within = fixed
+        .iter()
+        .find(|claim| claim.id == "firewall:within/home/tcp/22")
+        .expect("claimed");
+    assert_eq!(
+        (within.origin.field.as_str(), within.origin.line),
+        ("networks.address", Some(5))
+    );
+    // Where the internet is not behind it, nothing is narrowed: the
+    // interface is what an opening is accepted on.
+    for network in [
+        "    address: dhcp\n",
+        "    address: dhcp\n    internet: none\n",
+    ] {
+        assert!(
+            !derive(&config(&source(network)))
+                .iter()
+                .any(|claim| claim.id.starts_with("firewall:within")),
+            "{network}"
+        );
+    }
+}
+
 fn check_of(expectations: &[atomos_config::expectations::Expectation], id: &str) -> Check {
     expectations
         .iter()
@@ -3737,7 +3835,7 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
           - name: external
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "}));
@@ -3765,7 +3863,7 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
     // through "external_lte" names "external" as well, and a second default
     // route of higher metric is listed but never taken.
     assert_eq!(
-        check_of(&expectations, "networks:public/external"),
+        check_of(&expectations, "networks:way_out/external"),
         Check::CommandOutputContains {
             argv: argv(&["ip", "route", "get", "192.0.2.1"]),
             needle: " dev external ".to_owned(),
@@ -4168,7 +4266,7 @@ fn a_device_whose_pair_the_build_makes_is_claimed_joined_as_it_and_out_where_who
           - name: uplink
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
           - name: vpn
             role: provider
             address: 10.99.0.1/24
@@ -4257,7 +4355,7 @@ fn a_tunnel_network_with_no_free_address_asks_nobody_s_unanswered() {
           - name: uplink
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
           - name: vpn
             role: provider
             vlan: 10
@@ -4292,7 +4390,7 @@ fn wireguard_under_a_vault_a_tpm_opens_is_said_to_be_not_built() {
           - name: uplink
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
           - name: vpn
             role: provider
             address: 10.99.0.1/24
@@ -4369,7 +4467,7 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
           - name: uplink
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
           - name: vpn
             role: provider
             address: 10.99.0.1/24
@@ -4465,7 +4563,7 @@ fn a_tunnel_is_broken_by_moving_it_to_a_port_no_other_tunnel_listens_on() {
           - name: uplink
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
           - name: vpn
             role: provider
             address: 10.99.0.1/24
@@ -4514,7 +4612,7 @@ fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
           - name: uplink
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
           - name: office
             role: provider
             vlan: 10
@@ -4558,7 +4656,7 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
           - name: uplink
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
           - name: headquarters
             role: provider
             vlan: 10
@@ -4656,7 +4754,7 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
     // the same claim, from the same line.
     let source = "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
                   address: 192.168.10.1/24\n  - name: uplink\n    role: consumer\n    \
-                  address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+                  address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
     let together = derive(&config(source));
     let rule = "iifname \"lan\" oifname \"lan\" accept".to_owned();
     assert_eq!(
@@ -4825,7 +4923,7 @@ fn outside_claim(block: &str, name: &str) -> atomos_config::expectations::Expect
     test_claim(
         &format!(
             "{block}networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-             public: true\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+             internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
              192.168.10.1/24\n  - name: dmz\n    role: provider\n    vlan: 20\n    address: \
              172.16.20.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         ),
@@ -5325,7 +5423,7 @@ fn an_operators_process_is_found_by_the_name_the_kernel_keeps() {
 fn postgres_is_asked_of_its_socket_and_each_database_of_its_owner() {
     // Q-141, Q-257: what the server says over its socket, as its superuser.
     let declared = "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-                    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+                    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
                     postgres:\n  databases:\n    - name: wiki\n";
     let claims = derive(&config(declared));
     let claim = |id: &str| {
@@ -5369,7 +5467,7 @@ fn a_network_two_postgresql_clients_reach_the_server_from_is_named_and_audited_o
     // client reaches it from, once however many clients are there.
     let declared = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
                     provider\n    vlan: 10\n    address: 192.168.10.1/24\n    subdomain: lan\n  \
-                    - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  \
+                    - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  \
                     upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n\
                     postgres:\n  databases:\n    - name: wiki\n  clients:\n    - name: \
                     reporting\n      reachable_from: [lan]\n      databases:\n        - name: \
@@ -5400,7 +5498,7 @@ fn a_postgresql_client_over_a_network_is_claimed_from_it_and_nowhere_else() {
     // other network; and the client's role given what it uses.
     let declared = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
                     provider\n    vlan: 10\n    address: 192.168.10.1/24\n    subdomain: lan\n  \
-                    - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  \
+                    - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  \
                     upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n\
                     postgres:\n  databases:\n    - name: wiki\n    - name: shop\n  clients:\n    \
                     - name: reporting\n      reachable_from: [lan]\n      databases:\n        - \
@@ -5629,7 +5727,7 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
         "dns:everybody_may_read_where_to_ask",
     ];
     let both = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n  \
-                - name: lan\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
+                - name: lan\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
                 dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
     let serving = ids(both);
     for id in asks_itself {
@@ -5663,7 +5761,7 @@ fn a_network_handed_no_addresses_is_broken_by_ten_at_the_top_of_it() {
     let pool = |address: &str| -> String {
         let source = format!(
             "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-             address: {address}\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+             address: {address}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         );
         let claim = derive(&config(&source))
             .into_iter()
@@ -5691,7 +5789,7 @@ fn a_running_service_is_broken_by_stopping_it_but_never_the_keyring() {
     let expectations = derive(&config(
         "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: provider\n    \
          vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-         public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
+         internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
          passphrase\n",
     ));
     let breaker = |unit: &str| {
@@ -5739,7 +5837,7 @@ fn a_limit_whose_name_nftables_would_refuse_keeps_its_beginning_and_a_digest() {
         .collect();
     let mut source = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
                       80\n    address: 192.168.10.1/24\n  - name: external\n    role: \
-                      consumer\n    address: dhcp\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\nfirewall:\n  groups:\n"
+                      consumer\n    address: dhcp\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\nfirewall:\n  groups:\n"
         .to_owned();
     for (index, group) in groups.iter().enumerate() {
         let _ = write!(

@@ -168,10 +168,11 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
     Ok(())
 }
 
-/// Each machine's way out (Q-272): a public network it is on; else the one
-/// network it is on whose provider routes it to a public network -- said of
-/// its entry in the project file, as derived. Several, and the machine says
-/// which with `way_out`; it says so only there.
+/// Each machine's way out (Q-272): a network it is on that the internet is
+/// behind; else the one network it is on whose provider routes it to one --
+/// said of its entry in the project file, as derived, as a network the
+/// internet is behind and does not reach into (Q-330). Several, and the
+/// machine says which with `way_out`; it says so only there.
 ///
 /// # Errors
 ///
@@ -180,17 +181,17 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
 fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), ConfigError> {
     let mut derived: Vec<(usize, usize)> = Vec::new();
     for (index, (_, path, machine)) in machines.iter().enumerate() {
-        // The networks it is on that its provider routes to a public one of
-        // its own -- the provider being another machine of the project.
+        // The networks it is on that its provider routes to a way out of its
+        // own -- the provider being another machine of the project.
         let candidates: Vec<usize> = machine
             .networks
             .iter()
             .enumerate()
             .filter(|(_, network)| {
-                // One it said is its way out among them: public to it only
-                // because it said so.
+                // One it said is its way out among them: the internet behind
+                // it only because it said so.
                 network.role.value != Role::Provider
-                    && (network.way_out.is_some() || network.marked_public().is_none())
+                    && (network.way_out.is_some() || network.reaches_internet().is_none())
                     && routed_out(machines, &network.name.value)
             })
             .map(|(attached, _)| attached)
@@ -199,18 +200,21 @@ fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), ConfigError
             .networks
             .iter()
             .find(|network| network.way_out.is_some());
-        let public = machine
+        // A way out written beside a network the internet is behind is a
+        // second way out: the machine has its own.
+        let own = machine
             .networks
             .iter()
-            .any(|network| network.way_out.is_none() && network.marked_public().is_some());
-        // A way out written beside a public network is two public ones,
-        // which each machine's own checks refused before this.
-        match (written, public, candidates.as_slice()) {
+            .find(|network| network.way_out.is_none() && network.reaches_internet().is_some());
+        match (written, own, candidates.as_slice()) {
+            (Some(network), Some(own), _) => {
+                return Err(said_twice(path, network, own));
+            }
             (Some(network), _, [only]) => {
                 return Err(said_twice(path, network, &machine.networks[*only]));
             }
-            (None, false, [only]) => derived.push((index, *only)),
-            (None, false, [first, ..]) => {
+            (None, None, [only]) => derived.push((index, *only)),
+            (None, None, [first, ..]) => {
                 let names: Vec<&str> = candidates
                     .iter()
                     .map(|attached| machine.networks[*attached].name.value.as_str())
@@ -237,15 +241,19 @@ fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), ConfigError
     }
     for (index, attached) in derived {
         let name = &machines[index].0.name;
-        let (entered, public) = (
+        let (entered, outbound) = (
             at(name),
-            serde_saphyr::Spanned::new(true, name.referenced, name.defined),
+            serde_saphyr::Spanned::new(
+                crate::schema::Internet::Outbound,
+                name.referenced,
+                name.defined,
+            ),
         );
         let machine = &mut machines[index].2;
-        machine.networks[attached].public = Some(public);
+        machine.networks[attached].internet = Some(outbound);
         machine.from_the_project.push(super::FromTheProject {
             at: entered,
-            field: "networks.public",
+            field: "networks.internet",
             written: "machines.name",
         });
     }
@@ -253,24 +261,24 @@ fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), ConfigError
 }
 
 /// Whether the provider of `network` -- a machine of the project -- routes
-/// it to a public network of its own.
+/// it to a way out of its own, a network the internet is behind.
 fn routed_out(machines: &[(&Entry, String, Config)], network: &str) -> bool {
     machines.iter().any(|(_, _, provider)| {
         provider
             .networks
             .iter()
             .any(|own| own.name.value == network && own.role.value == Role::Provider)
-            && provider.public_network().is_some_and(|public| {
-                provider
-                    .firewall
-                    .routes
-                    .iter()
-                    .any(|route| route.from.value == network && route.to.value == public.name.value)
+            && provider.firewall.routes.iter().any(|route| {
+                route.from.value == network
+                    && provider.networks.iter().any(|out| {
+                        out.name.value == route.to.value && out.reaches_internet().is_some()
+                    })
             })
     })
 }
 
-/// A way out written where the project already knows it.
+/// A way out written where the project already knows it, or beside a
+/// network the internet is behind, which is the machine's own.
 fn said_twice(
     path: &str,
     written: &crate::schema::Network,

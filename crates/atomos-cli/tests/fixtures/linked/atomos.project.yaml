@@ -15,9 +15,9 @@ sites:
 
 networks:
   - name: uplink-ber
-    public: true
+    internet: exposed
   - name: uplink-ham
-    public: true
+    internet: exposed
   - name: lan-ber
     range: 192.168.38.0/24
     vlan: 38

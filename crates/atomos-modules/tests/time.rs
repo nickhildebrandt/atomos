@@ -86,7 +86,7 @@ networks:
   - name: wan
     role: consumer
     address: dhcp
-    public: true
+    internet: exposed
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 ";
@@ -235,7 +235,7 @@ fn a_network_this_machine_only_uses_is_not_served_even_at_a_fixed_address() {
         &build(
             "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
              vlan: 10\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-             address: 203.0.113.5/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+             address: 203.0.113.5/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
             &sandbox,
         ),
         CONFIGURATION,
@@ -465,7 +465,7 @@ fn chrony_keeps_time_only_from_a_server_that_proves_who_it_is() {
     let directory = std::env::temp_dir().join(format!("atomos-nts-{}", std::process::id()));
     the_world_in(&directory);
     // A machine whose way out is the network it joins, as a laptop's is.
-    let roaming = LAPTOP.replace("address: dhcp\n", "address: dhcp\n    public: true\n");
+    let roaming = LAPTOP.replace("address: dhcp\n", "address: dhcp\n    internet: exposed\n");
     std::fs::write(
         directory.join("chrony.conf"),
         text(&build(&roaming, &Recording::default()), CONFIGURATION),

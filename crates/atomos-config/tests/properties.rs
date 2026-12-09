@@ -72,7 +72,7 @@ proptest! {
 
 // --- the file as a whole -----------------------------------------------
 
-/// Up to three networks, and which of them is the public one.
+/// Up to three networks, and which of them the internet reaches into.
 fn networks() -> impl Strategy<Value = (Vec<(String, &'static str, String, u16)>, usize)> {
     proptest::collection::vec(
         (
@@ -90,8 +90,8 @@ fn networks() -> impl Strategy<Value = (Vec<(String, &'static str, String, u16)>
         ),
         0..3,
     )
-    // At most one network is the public one, and a network we provide is
-    // never it. Both are coherence rules; generating files that break them
+    // At most one network is one the internet reaches into, and a network
+    // we provide is never it. Both are coherence rules; generating files that break them
     // only exercises the rejection path, which the example tests already own.
     .prop_flat_map(|networks| {
         let len = networks.len();
@@ -175,12 +175,14 @@ fn plausible_source() -> impl Strategy<Value = String> {
                     let public = index == public_one && role == "consumer";
                     let _ = write!(
                         out,
-                        "  - name: {name}\n    role: {role}\n    address: {address}\n    public: {public}\n"
+                        "  - name: {name}\n    role: {role}\n    address: {address}\n    \
+                         internet: {}\n",
+                        if public { "exposed" } else { "none" }
                     );
                     if role == "provider" {
                         let _ = writeln!(out, "    vlan: {vlan}");
                     }
-                    // A fixed address on the public network names its
+                    // A fixed address on the exposed network names its
                     // router (Q-275): one beside it, in its network.
                     if let Some(gateway) = public.then(|| router_beside(&address)).flatten() {
                         let _ = writeln!(out, "    gateway: {gateway}");

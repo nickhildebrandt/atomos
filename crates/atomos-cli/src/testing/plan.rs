@@ -633,10 +633,10 @@ mod tests {
             bound("private", Some("52:54:00:00:30:02"), false),
         ])
         .expect("wired");
-        let networks = "uplink\tconsumer\tdhcp\t-\tpublic\t-\tpci-0000:00:10.0\tuntagged\n\
+        let networks = "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\n\
                         private\tprovider\t192.168.10.1/24\t-\t-\t192.168.10.100-192.168.10.200\t\
-                        52:54:00:00:30:02\tuntagged\n\
-                        lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\n";
+                        52:54:00:00:30:02\tuntagged\t-\n\
+                        lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\t-\n";
         assert_eq!(
             world(networks, &wired, false, false),
             World {
@@ -646,7 +646,7 @@ mod tests {
                 resolves: true
             }
         );
-        let dialing = "uplink\tconsumer\tpppoe\t-\tpublic\t-\tpci-0000:00:10.0\tuntagged\n";
+        let dialing = "uplink\tconsumer\tpppoe\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\n";
         assert_eq!(
             world(dialing, &wired, true, true),
             World {
@@ -658,7 +658,12 @@ mod tests {
         );
         // The DHCP network on no wire is nobody's to take away.
         assert_eq!(
-            world("lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\n", &wired, false, false),
+            world(
+                "lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\t-\n",
+                &wired,
+                false,
+                false
+            ),
             World::default()
         );
     }

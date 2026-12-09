@@ -109,7 +109,7 @@ mod tests {
     /// A gateway reached at its domain, an office network a laptop joins with
     /// a key the build makes, and a VPN whose phone brings its own.
     const GATEWAY: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
-        role: consumer\n    address: dhcp\n    public: true\n  - name: office\n    role: provider\n    \
+        role: consumer\n    address: dhcp\n    internet: exposed\n  - name: office\n    role: provider\n    \
         vlan: 10\n    address: 192.168.10.1/24\n    dhcp:\n      range: \
         192.168.10.100-192.168.10.200\n  - name: vpn\n    role: provider\n    address: \
         10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\

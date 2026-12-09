@@ -8,7 +8,7 @@
 //!
 //! - **Its settings**, `/etc/atomos/dyndns`: the protocol, the server, the
 //!   account or the key's name, the domain, and where the address comes from
-//!   -- the public network's interface, which carries the network's name, or
+//!   -- the exposed network's interface, which carries the network's name, or
 //!   `address_from` and how often to ask it. Names only, never a secret.
 //! - **Its unit**, through the unit module and so under the baseline every unit
 //!   carries: a user systemd makes up for it, the internet to reach the
@@ -125,7 +125,7 @@ impl Module for Dyndns {
         } else if let Some(public) = config
             .networks
             .iter()
-            .find(|network| network.marked_public().is_some())
+            .find(|network| network.marked_exposed().is_some())
         {
             step = step.with("interface", public.name.value.as_str());
         } else {

@@ -232,7 +232,7 @@ fn nothing_written(path: &str, source: &str) -> Result<(), ConfigError> {
 /// when the resulting configuration is not valid. Either way the error names a
 /// line and column.
 pub fn parse(path: &str, source: &str) -> Result<Config, ConfigError> {
-    let config: Config = serde_saphyr::from_str(source).map_err(|e| {
+    let mut config: Config = serde_saphyr::from_str(source).map_err(|e| {
         let location = e.location().map(|l| Location {
             line: l.line(),
             column: l.column(),
@@ -243,6 +243,7 @@ pub fn parse(path: &str, source: &str) -> Result<Config, ConfigError> {
             message: parser_said(&e),
         }
     })?;
+    schema::networks::read_old_spellings(path, &mut config.networks)?;
     config.validate(path)?;
     // After the fields' own checks, which say more about an empty list where
     // one is required: what is left is a field nobody needed to write.

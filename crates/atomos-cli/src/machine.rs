@@ -393,7 +393,7 @@ fn declared(config: &Config) -> Vec<Declared> {
             },
             vlan: network.vlan.as_ref().map(|vlan| vlan.value),
             // A network this machine runs is never its way out.
-            public: network.role.value == Role::Consumer && network.marked_public().is_some(),
+            way_out: network.role.value == Role::Consumer && network.reaches_internet().is_some(),
             gateway: network
                 .gateway
                 .as_ref()
@@ -429,7 +429,7 @@ fn linked(link: &atomos_config::project::LinkEnd) -> Declared {
             to: Some(link.peer.name.clone()),
         }),
         vlan: None,
-        public: false,
+        way_out: false,
         gateway: None,
         wlan: None,
         joined: None,
@@ -607,7 +607,7 @@ mod tests {
             "gw.yaml",
             &format!(
                 "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
-                 {address}\n{pppoe}{rest}    public: true\n    vlan: 7\n    port: \
+                 {address}\n{pppoe}{rest}    internet: exposed\n    vlan: 7\n    port: \
                  a4:bb:6d:00:1f:09\n    tagged: true\n{}",
                 if pppoe.is_empty() {
                     ""
@@ -812,7 +812,7 @@ mod tests {
         let config = atomos_config::parse(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
-             public: true\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
+             internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
              vault:\n  unlock: passphrase\nwireguard:\n  - network: vpn\n    port: 51821\n    \
              peers:\n      - name: sensor-hall\n        address: \
@@ -860,7 +860,7 @@ mod tests {
         let config = atomos_config::parse(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-             public: true\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+             internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
              192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - \
              name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - network: lan\n    \
              peers:\n      - name: branch-office\n        address: \
@@ -899,7 +899,7 @@ mod tests {
     }
 
     const KIOSK: &str = "name: lobby\nsystem:\n  hostname: kiosk01\nnetworks:\n  - \
-                         name: office\n    role: consumer\n    address: dhcp\n    public: true\n";
+                         name: office\n    role: consumer\n    address: dhcp\n    internet: exposed\n";
 
     #[test]
     fn a_configuration_is_bound_with_the_profiles_its_networks_become() {
@@ -943,9 +943,9 @@ mod tests {
             "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
              10\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
              address: pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
-             public: true\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      \
-             ssid: Office\n      passphrase: vault:wifi\ndrivers: [wifi]\ndns:\n  upstream: \
-             [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+             internet: exposed\n  - name: office\n    role: consumer\n    address: dhcp\n    \
+             wlan:\n      ssid: Office\n      passphrase: vault:wifi\ndrivers: [wifi]\ndns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
         )
         .expect("parses");
         let declared = declared(&config);
@@ -953,7 +953,7 @@ mod tests {
             declared[0].address,
             Address::Manual("192.168.10.1/24".to_owned())
         );
-        assert_eq!((declared[0].vlan, declared[0].public), (Some(10), false));
+        assert_eq!((declared[0].vlan, declared[0].way_out), (Some(10), false));
         assert_eq!(
             declared[1].address,
             Address::Pppoe {
@@ -962,7 +962,7 @@ mod tests {
                 entry: "isp".to_owned(),
             }
         );
-        assert!(declared[1].public, "the way out");
+        assert!(declared[1].way_out, "the way out");
         assert_eq!(declared[2].address, Address::Dhcp);
         assert_eq!(
             declared[2].wlan,
@@ -971,6 +971,15 @@ mod tests {
                 entry: "wifi".to_owned(),
             })
         );
-        assert!(!declared[2].public);
+        assert!(!declared[2].way_out);
+        // Behind somebody else's router, the internet is a way out as well
+        // (Q-330): the default route leaves there.
+        let behind = atomos_config::parse(
+            "desk.yaml",
+            "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
+             internet: outbound\n",
+        )
+        .expect("parses");
+        assert!(super::declared(&behind)[0].way_out, "a way out");
     }
 }

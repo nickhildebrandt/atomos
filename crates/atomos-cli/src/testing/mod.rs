@@ -1251,15 +1251,16 @@ fn beside_worlds<'a>(own: &str, theirs: impl Iterator<Item = &'a str>) -> (Strin
 
 /// A neighbour's way out: its line in the networks its image carries,
 /// where it joins `network` by DHCP -- or at a fixed address, beside the
-/// router its world names (Q-275) -- and the network is public: what the
-/// prober stands as the world on. Not a session it dials, whose provider
-/// the test does not stand for beside it.
+/// router its world names (Q-275) -- and the internet is behind the network
+/// (Q-330): what the prober stands as the world on. Not a session it dials,
+/// whose provider the test does not stand for beside it.
 fn way_out<'a>(networks: &'a str, network: &str) -> Option<&'a str> {
     networks.lines().find(|line| {
         let fields: Vec<&str> = line.split('\t').collect();
         matches!(
             fields[..],
-            [name, "consumer", address, _, "public", ..] if name == network && address != "pppoe"
+            [name, "consumer", address, _, "exposed" | "outbound", ..]
+                if name == network && address != "pppoe"
         )
     })
 }
@@ -3470,7 +3471,7 @@ mod tests {
             "gw.yaml",
             &format!(
                 "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-                 consumer\n    address: dhcp\n    public: true\n  - name: lab\n    role: \
+                 consumer\n    address: dhcp\n    internet: exposed\n  - name: lab\n    role: \
                  provider\n    address: 10.98.0.1/24\ndns:\n  upstream: [9.9.9.9, \
                  149.112.112.112]\nwireguard:\n  - network: lab\n    port: 51822\n    peers:\n      \
                  - name: camera\n        address: 10.98.0.2\n        key: {camera}\nvault:\n  \

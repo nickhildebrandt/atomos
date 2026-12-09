@@ -917,7 +917,7 @@ mod tests {
         std::fs::write(
             at.join("atomos.project.yaml"),
             "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
-             name: uplink-ber\n    public: true\n  - name: uplink-ham\n    public: true\n  - name: \
+             name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    internet: exposed\n  - name: \
              lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: lan-ham\n    range: \
              192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw-berlin\n    instances: one\n  - \
              name: gw-hamburg\n    instances: one\nlinks:\n  - name: ber-ham\n    between: \

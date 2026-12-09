@@ -10,7 +10,7 @@ sites:
 # Somebody else's network: the office's, which the internet is behind.
 networks:
   - name: office
-    public: true
+    internet: exposed
 
 machines:
   - name: kiosk01

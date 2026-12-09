@@ -672,7 +672,7 @@ fn a_user_with_a_key_and_a_group_is_accepted() {
     // coherence tests. This one is a level-one fixture, so it is made whole.
     let source = with_preamble(&format!(
         "users:\n  - name: nick\n    groups: [sudo]\n\
-         networks:\n  - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      keys:\n        - {EXAMPLE_KEY}\n"
     ));
@@ -880,7 +880,7 @@ fn a_security_key_is_accepted() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         ssh:
           reachable_from: [private]
           users:
@@ -1305,7 +1305,7 @@ fn a_fixed_address_on_the_public_network_names_its_gateway() {
     let public = |address: &str, gateway: &str| {
         format!(
             "networks:\n  - name: uplink\n    role: consumer\n    address: {address}\n    \
-             public: true\n{gateway}"
+             internet: exposed\n{gateway}"
         )
     };
     parse(
@@ -1357,6 +1357,170 @@ fn a_fixed_address_on_the_public_network_names_its_gateway() {
 }
 
 #[test]
+fn a_fixed_address_behind_somebody_else_s_router_names_it_too() {
+    // Q-275 and Q-330: a network the internet is behind and does not reach
+    // into is a way out as well, and a fixed address on it has no other way
+    // to say where the internet is.
+    let behind = |gateway: &str| {
+        format!(
+            "networks:\n  - name: home\n    role: consumer\n    address: 192.168.1.20/24\n    \
+             internet: outbound\n{gateway}"
+        )
+    };
+    parse(
+        "test.yaml",
+        &with_preamble(&behind("    gateway: 192.168.1.1\n")),
+    )
+    .expect("a fixed address and its router");
+    let invalid = expect_invalid(&behind(""));
+    assert_eq!(invalid.field, "networks.gateway");
+    assert_eq!(
+        invalid.problem,
+        "a fixed address on \"home\", which the internet is behind, and no way out"
+    );
+}
+
+#[test]
+fn what_the_internet_is_to_a_network_is_one_of_three_and_absent_none() {
+    use atomos_config::schema::Internet;
+    let read = |internet: &str| {
+        parse(
+            "test.yaml",
+            &with_preamble(&format!(
+                "networks:\n  - name: home\n    role: consumer\n    address: dhcp\n{internet}"
+            )),
+        )
+        .expect("parses")
+    };
+    for (written, internet, word) in [
+        ("    internet: none\n", Internet::None, "none"),
+        ("    internet: outbound\n", Internet::Outbound, "outbound"),
+        ("    internet: exposed\n", Internet::Exposed, "exposed"),
+        ("", Internet::None, "none"),
+    ] {
+        let config = read(written);
+        let network = &config.networks[0];
+        assert_eq!(network.internet(), internet, "{written}");
+        assert_eq!(network.internet().word(), word);
+        assert_eq!(
+            network.reaches_internet().is_some(),
+            internet != Internet::None
+        );
+        assert_eq!(
+            network.marked_exposed().is_some(),
+            internet == Internet::Exposed
+        );
+    }
+    let err = parse(
+        "test.yaml",
+        &with_preamble(
+            "networks:\n  - name: home\n    role: consumer\n    address: dhcp\n    internet: \
+             public\n",
+        ),
+    )
+    .expect_err("no such value");
+    assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
+}
+
+#[test]
+fn public_is_read_as_the_old_spelling_of_internet() {
+    use atomos_config::schema::Internet;
+    // Q-330: `public: true` is `internet: exposed`, and `false` `none` --
+    // said of `internet` from then on, at the line `public` is written on.
+    for (written, internet) in [("true", Internet::Exposed), ("false", Internet::None)] {
+        let config = parse(
+            "test.yaml",
+            &with_preamble(&format!(
+                "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+                 public: {written}\n"
+            )),
+        )
+        .expect("the old spelling");
+        let network = &config.networks[0];
+        assert_eq!(network.internet(), internet, "{written}");
+        assert!(network.public.is_none(), "read, and taken out");
+        assert_eq!(
+            network.internet.as_ref().map(|said| said.defined.line()),
+            Some(6),
+            "at the line it was written on"
+        );
+    }
+}
+
+#[test]
+fn public_and_internet_on_one_network_name_both_lines_and_keep_internet() {
+    let source = with_preamble(
+        "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n    \
+         internet: exposed\n",
+    );
+    let Err(ConfigError::Contradiction(both)) = parse("test.yaml", &source) else {
+        panic!("both spellings refused");
+    };
+    assert_eq!(
+        (both.primary.field.as_str(), both.primary.location.line),
+        ("networks.public", 6)
+    );
+    assert_eq!(
+        (
+            both.related[0].field.as_str(),
+            both.related[0].location.line
+        ),
+        ("networks.internet", 7)
+    );
+    assert_eq!(both.related[0].note, "internet: exposed");
+    assert!(
+        both.remedy.starts_with("keep `internet`"),
+        "{}",
+        both.remedy
+    );
+}
+
+#[test]
+fn a_network_s_own_range_is_one_beside_an_address_somebody_else_hands_out() {
+    // Q-330: what an inward service is accepted from where the internet is
+    // behind the network; a fixed address says it with its prefix length.
+    let config = parse(
+        "test.yaml",
+        &with_preamble(
+            "networks:\n  - name: home\n    role: consumer\n    address: dhcp\n    range: \
+             192.168.1.0/24\n",
+        ),
+    )
+    .expect("a range beside DHCP");
+    assert_eq!(
+        config.networks[0].inward_subnet().as_deref(),
+        Some("192.168.1.0/24")
+    );
+    for (network, said) in [
+        (
+            "  - name: home\n    role: consumer\n    address: 192.168.1.20/24\n    range: \
+             192.168.1.0/24\n",
+            "a range beside an address that says its network, or has none",
+        ),
+        (
+            "  - name: lan\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n    \
+             range: 192.168.10.0/24\n",
+            "a range beside an address that says its network, or has none",
+        ),
+        (
+            "  - name: home\n    role: consumer\n    address: dhcp\n    range: 192.168.1.1/24\n",
+            "not a network's range",
+        ),
+        (
+            "  - name: home\n    role: consumer\n    address: dhcp\n    range: 192.168.1.0/31\n",
+            "not a network's range",
+        ),
+    ] {
+        let invalid = expect_invalid(&format!("networks:\n{network}"));
+        assert_eq!(
+            (invalid.field.as_str(), invalid.problem.as_str()),
+            ("networks.range", said),
+            "{network}"
+        );
+    }
+}
+
+#[test]
 fn an_unknown_role_lists_the_roles_that_exist() {
     let source = with_preamble("networks:\n  - name: lan\n    role: gateway\n    address: dhcp\n");
     let err = parse("test.yaml", &source).expect_err("rejected");
@@ -1380,7 +1544,7 @@ fn granting_the_same_account_access_twice_is_rejected() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         ssh:
           reachable_from: [private]
           users:
@@ -1889,7 +2053,7 @@ fn one_group(clients: &str) -> String {
     // say where it asks about the rest, which is coherence rather than what
     // these fixtures are about.
     with_preamble(&format!(
-        "networks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
+        "networks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  groups:\n    \
          - name: printers\n      network: lan\n      clients:\n{clients}"
     ))
@@ -2035,7 +2199,7 @@ fn limited_body(limits: &str) -> String {
     format!(
         "networks:\n  - name: lan\n    role: provider\n    vlan: 50\n    \
          address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-         public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: lan\n      to: wan\n      {limits}\n"
     )
 }
@@ -2192,7 +2356,7 @@ fn both_answers_are_accepted_and_carried() {
 fn with_dns(upstream: &str) -> String {
     with_preamble(&format!(
         "networks:\n  - name: lan\n    role: provider\n    vlan: 70\n    address: 192.168.10.1/24\n  \
-         - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  \
+         - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  \
          upstream: {upstream}\n"
     ))
 }
@@ -2370,7 +2534,7 @@ fn a_clock_served_over_nts_names_the_internal_ca_s_root_at_the_network_it_serves
               - name: wan
                 role: consumer
                 address: dhcp
-                public: true
+                internet: exposed
         "}),
     )
     .expect("it parses");
@@ -3183,7 +3347,7 @@ fn a_vault_opens_one_of_three_ways_and_says_nothing_else() {
 /// marker; everything else about it holds.
 fn wireguard(peers: &str) -> String {
     format!(
-        "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+        "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    internet: exposed\n  \
          - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          users:\n  - name: nick\n\
@@ -3294,7 +3458,7 @@ fn a_wireguard_access_has_peers_a_port_and_each_peer_once() {
 fn dyndns(block: &str) -> String {
     format!(
         "domain: office.example.com\nnetworks:\n  - name: uplink\n    role: consumer\n    \
-         address: dhcp\n    public: true\nvault:\n  unlock: passphrase\ndyndns:\n{block}"
+         address: dhcp\n    internet: exposed\nvault:\n  unlock: passphrase\ndyndns:\n{block}"
     )
 }
 
@@ -3487,7 +3651,7 @@ fn a_machine_is_reached_at_its_domain_else_at_its_fixed_public_address() {
             .reached_at()
     };
     let uplink = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-                  public: true\n";
+                  internet: exposed\n";
     assert_eq!(
         reached(&uplink.replace("name: gw\n", "name: gw\ndomain: office.example.com\n")),
         Some("office.example.com".to_owned())
@@ -3500,7 +3664,10 @@ fn a_machine_is_reached_at_its_domain_else_at_its_fixed_public_address() {
         )),
         Some("203.0.113.7".to_owned())
     );
-    assert_eq!(reached(&uplink.replace("    public: true\n", "")), None);
+    assert_eq!(
+        reached(&uplink.replace("    internet: exposed\n", "")),
+        None
+    );
 }
 
 // --- the operator's tests (Q-186, Q-254) ---------------------------------------
@@ -3986,7 +4153,7 @@ fn a_query_of_the_machine_s_postgresql_says_its_database() {
 /// A network this machine runs, which a resolver is for.
 const SERVING: &str = "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
                        address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    \
-                       address: dhcp\n    public: true\n";
+                       address: dhcp\n    internet: exposed\n";
 
 #[test]
 fn a_resolver_on_a_network_of_somebody_s_own_is_not_the_internet() {

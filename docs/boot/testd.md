@@ -180,18 +180,21 @@ A test image carries a second file beside the claims,
 each, escaped as the claims are —
 
 ```
-<name>	<provider or consumer>	<address>	<VLAN id or ->	<public or ->	<range or ->	<socket or ->	<tagged, untagged or ->
+<name>	<provider or consumer>	<address>	<VLAN id or ->	<exposed, outbound or ->	<range or ->	<socket or ->	<tagged, untagged or ->	<own range or ->
 ```
 
 — the address as the configuration writes it: `dhcp`, `pppoe`, or an address
-with its prefix; the socket as the settings or the configuration name it, a
-hardware address, a PCI slot or a bond, where the image is bound to one. For
-example, a router that joins the network it reaches the world through on one
-socket and runs one of its own on another, neither bound yet:
+with its prefix; what the internet is to the network, its `internet` (Q-330),
+`-` for `none`; the range it hands out, where the machine runs it; the socket
+as the settings or the configuration name it, a hardware address, a PCI slot
+or a bond, where the image is bound to one; and the network's own `range`,
+where somebody else hands the machine an address out of it. For example, a
+router that joins the network it reaches the world through on one socket and
+runs one of its own on another, neither bound yet:
 
 ```
-uplink	consumer	dhcp	-	public	-	-	-
-private	provider	192.168.10.1/24	10	-	192.168.10.100-192.168.10.200	-	-
+uplink	consumer	dhcp	-	exposed	-	-	-	-
+private	provider	192.168.10.1/24	10	-	192.168.10.100-192.168.10.200	-	-	-
 ```
 
 The daemon on the machine itself does not read it: it is for the prober on the
@@ -201,11 +204,11 @@ ask anything a claim says.
 
 And a third, `/usr/lib/atomos/world`: what the configuration expects of the
 world beyond it — the resolvers it forwards to, a line each, which the prober
-stands for beyond its public network; each provider it dials, the network, the
+stands for beyond its way out; each provider it dials, the network, the
 account and the vault entry its password is in — never the password — which
 [`atomos test`](../cli.md#a-provider) stands in front of the network (Q-157);
 each time server it keeps its clock from, by name or address, where it has a
-way to one — a network marked `public` for atomos's own, any network for
+way to one — a network the internet is behind for atomos's own, any network for
 those `time.servers` names — which
 the prober stands for too (Q-150, [the world's clock](#the-worlds-clock));
 for each network of the
@@ -228,7 +231,7 @@ and the text the body is to hold or nothing, which the prober serves so
 for each file system it mounts by its label or its UUID, `mount`, `label`
 or `uuid`, the name, the subvolume it mounts or `-`, and the path, for which
 `atomos test` stands in a disk (M3.24, [the world's disks](#the-worlds-disks));
-for each public network it is on at a fixed address, `gateway`, the network
+for each way out it is on at a fixed address, `gateway`, the network
 and the provider's router that address leaves through (Q-275), which the
 prober stands at as the world;
 for each WLAN it joins, `radio`, the network, the name it is broadcast under
@@ -607,16 +610,20 @@ digits, which no name is -- and the prober finds it by that, in an ARP scan
 class is booted beside it, a third field names that device's card there,
 which `apart` asks of. A network the machine
 joins at an address of its own it stands beside as alone. Not handed `provided`, it is the network wherever the
-machine only joins one, as it always was.
+machine only joins one, as it always was: on one the internet reaches into,
+the internet's provider; on one the internet is behind and does not reach
+into, the router of somebody else's that translates addresses, handing the
+machine an address out of the network's own `range` (Q-330) -- what the
+machine accepts its inward services from -- and the machine's way out.
 
-**On two public networks at once** -- the machine under test's and the
+**On two ways out at once** -- the machine under test's and the
 other end's of a link between sites, each a provider's -- it is the internet
 between them too: a namespace of its own with a bridge, `internet`, a cable
 into it from each network it stands on as the world, each forwarding and
 routing the others' networks along it (in RFC 6598's `100.64.0.0/24`), and
 everything else to the one the world's resolvers and clocks answer on.
 What crosses from one to the other never passes the machine under test, as
-what it routes between its own networks does. On a public network the
+what it routes between its own networks does. On a way out the
 machine is on at a fixed address, it stands at the router that address
 leaves through, as the world file's `gateway` names it.
 
@@ -728,10 +735,10 @@ not stand for it there.
 ### The world's provider of the domain
 
 Where the machine keeps its domain (`dyndns`, Q-135), the prober is the
-provider too, on the side of the public network, where it hands the machine
+provider too, on the side of the machine's way out, where it hands the machine
 its address or stands beyond its provider -- the address the world sees the
 machine at, which a provider keeps and would not keep a private one. A
-public network the prober hands an address by DHCP gets one of RFC 2544's
+network the internet reaches into that the prober hands an address by DHCP gets one of RFC 2544's
 range for testing networks for it, `198.18.0.10`, the prober at `198.18.0.1`:
 an internet provider's network, which nothing on the internet routes.
 

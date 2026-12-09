@@ -616,7 +616,7 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
     ),
     ("networks:vlan/", "so does a VLAN id"),
     (
-        "networks:public/",
+        "networks:way_out/",
         "and the default route follows from a connection that was brought up",
     ),
     (
@@ -1694,8 +1694,8 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // two bonds agree on LACP over the wires, which carry both networks --
     // one untagged, one in VLAN 20. The router's dnsmasq starts under the
     // drop-in that confines it and answers on each: the client is handed an
-    // address on both by it, and its way out on the one it calls public, and
-    // the router resolves through itself.
+    // address on both by it, and its way out on the one it says the internet
+    // reaches in by, and the router resolves through itself.
     let router_at = workspace("built-router");
     let client_at = workspace("built-client");
     // Both built at once: each in a workspace and a cache of its own.
@@ -5153,7 +5153,7 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         );
     }
     assert_eq!(
-        held_when_first_told(&said, "networks:public/lan"),
+        held_when_first_told(&said, "networks:way_out/lan"),
         1,
         "the desk's way out, the router's network:\n{said}"
     );

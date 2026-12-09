@@ -54,7 +54,7 @@ networks:
   - name: wan
     role: consumer
     address: dhcp
-    public: true
+    internet: exposed
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 users:
@@ -209,7 +209,7 @@ networks:
   - name: wan
     role: consumer
     address: dhcp
-    public: true
+    internet: exposed
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 users:

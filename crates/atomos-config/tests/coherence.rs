@@ -50,7 +50,7 @@ fn two_networks_under_one_name_are_rejected_naming_both() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -128,7 +128,7 @@ fn an_upstream_resolver_cannot_be_this_machine() {
     ] {
         let c = expect_contradiction(&format!(
             "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
-             address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, {resolver}]\n"
+             address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, {resolver}]\n"
         ));
         assert!(
             c.problem.contains(expected),
@@ -148,7 +148,7 @@ fn the_far_end_of_a_point_to_point_link_may_be_the_resolver() {
         format!(
             "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
              address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    \
-             address: 100.64.0.0/31\n    public: true\n    gateway: 100.64.0.1\ndns:\n  upstream: [{resolver}, 9.9.9.9]\n"
+             address: 100.64.0.0/31\n    internet: exposed\n    gateway: 100.64.0.1\ndns:\n  upstream: [{resolver}, 9.9.9.9]\n"
         )
     };
     accepts(&file("100.64.0.1"));
@@ -188,7 +188,7 @@ fn a_subnet_inside_another_network_is_an_overlap() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -219,7 +219,7 @@ fn networks_that_do_not_overlap_are_accepted() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -243,7 +243,7 @@ fn ssh_cannot_answer_on_an_undeclared_network() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         ssh:
           reachable_from: [guest]
           users:
@@ -274,7 +274,7 @@ fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         ssh:
           reachable_from: [private]
           users:
@@ -299,7 +299,7 @@ fn root_logs_in_by_a_generated_key_or_by_a_key_of_its_own() {
         format!(
             "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: private\n    role: provider\n    \
              vlan: 90\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    \
-             address: dhcp\n    public: true\nssh:\n  reachable_from: [private]\n  users:\n    \
+             address: dhcp\n    internet: exposed\nssh:\n  reachable_from: [private]\n  users:\n    \
              - name: nick\n      keys: [generate]\n    - name: root\n      keys: {keys}\ndns:\n  \
              upstream: [9.9.9.9, 149.112.112.112]\n"
         )
@@ -349,7 +349,7 @@ fn a_coherent_file_is_accepted() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         ssh:
           reachable_from: [private]
           users:
@@ -375,7 +375,7 @@ fn a_contradiction_renders_every_line_it_involves() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -420,7 +420,7 @@ fn granting_access_with_no_accounts_at_all_says_so() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         ssh:
           reachable_from: [private]
           users:
@@ -452,7 +452,7 @@ fn the_missing_account_is_reported_once_not_twice() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         ssh:
           reachable_from: [private]
           users:
@@ -1025,7 +1025,7 @@ const LAN_AND_UPLINK: &str = indoc! {"
       - name: wan
         role: consumer
         address: dhcp
-        public: true
+        internet: exposed
     dns:
       upstream: [9.9.9.9, 149.112.112.112]
     vault:
@@ -1047,7 +1047,7 @@ fn two_networks_on_one_vlan_are_refused() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "}));
@@ -1056,39 +1056,44 @@ fn two_networks_on_one_vlan_are_refused() {
 }
 
 #[test]
-fn only_one_network_can_be_the_public_one() {
+fn only_one_network_can_be_the_one_the_internet_reaches_into() {
     let c = expect_contradiction(&nets(indoc! {"
         networks:
           - name: wan-a
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
           - name: wan-b
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
     "}));
     assert!(
-        c.problem.contains("two networks are marked"),
+        c.problem
+            .contains("two networks say the internet reaches into them"),
         "{}",
         c.problem
     );
 }
 
 #[test]
-fn a_network_we_run_cannot_be_where_the_public_address_comes_from() {
+fn the_internet_is_never_behind_a_network_we_run() {
     let c = expect_contradiction(&nets(indoc! {"
         networks:
           - name: private
             role: provider
             vlan: 180
             address: 192.168.10.1/24
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "}));
     assert_eq!(c.primary.field, "networks.role");
-    assert!(c.remedy.contains("somebody else gives us"), "{}", c.remedy);
+    assert!(
+        c.remedy.contains("the network somebody else runs"),
+        "{}",
+        c.remedy
+    );
 }
 
 #[test]
@@ -1115,7 +1120,7 @@ fn a_subdomain_needs_a_network_we_run_and_a_domain() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "}));
@@ -1141,7 +1146,7 @@ fn two_networks_cannot_answer_under_one_subdomain() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -1171,7 +1176,7 @@ fn a_dhcp_range_outside_its_own_network_is_refused() {
     ] {
         let c = expect_contradiction(&nets(&format!(
             "networks:\n  - name: private\n    role: provider\n    vlan: 220\n    \
-             address: 192.168.10.1/24\n    dhcp:\n      range: {range}\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
+             address: 192.168.10.1/24\n    dhcp:\n      range: {range}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         )));
         assert!(
@@ -1199,7 +1204,7 @@ fn a_dhcp_range_containing_the_gateway_is_refused() {
     ] {
         let c = expect_contradiction(&nets(&format!(
             "networks:\n  - name: private\n    role: provider\n    vlan: 230\n    \
-             address: {address}/24\n    dhcp:\n      range: {range}\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
+             address: {address}/24\n    dhcp:\n      range: {range}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         )));
         assert!(c.problem.contains("own address"), "{range}: {}", c.problem);
@@ -1221,7 +1226,7 @@ fn a_dhcp_range_holds_no_network_or_broadcast_address() {
     ] {
         let c = expect_contradiction(&nets(&format!(
             "networks:\n  - name: private\n    role: provider\n    vlan: 230\n    \
-             address: 192.168.10.1/24\n    dhcp:\n      range: {range}\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
+             address: 192.168.10.1/24\n    dhcp:\n      range: {range}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         )));
         assert!(c.problem.contains(expected), "for {range}: {}", c.problem);
@@ -1229,7 +1234,7 @@ fn a_dhcp_range_holds_no_network_or_broadcast_address() {
     }
     accepts(&nets(
         "networks:\n  - name: private\n    role: provider\n    vlan: 230\n    \
-         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.2-192.168.10.254\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n\
+         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.2-192.168.10.254\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
     ));
 }
@@ -1248,7 +1253,7 @@ fn being_a_wireless_access_point_is_refused_rather_than_ignored() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -1645,7 +1650,7 @@ fn pooled(client: &str) -> String {
     format!(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
          vlan: 170\n    address: 192.168.10.1/24\n    dhcp:\n      \
-         range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  groups:\n    - name: printers\n      network: private\n      \
          clients:\n{client}"
     )
@@ -1759,7 +1764,7 @@ fn a_full_router_configuration_is_accepted() {
             pppoe:
               username: ISP-user
               password: vault:pppoe-isp
-            public: true
+            internet: exposed
         firewall:
           groups:
             - name: printers
@@ -1863,10 +1868,78 @@ fn a_firewall_route_with_no_networks_at_all_says_so() {
     );
 }
 
+// --- behind somebody else's router -------------------------------------
+
+/// A desk behind somebody else's router, answering SSH there (Q-330).
+fn behind(network: &str) -> String {
+    format!(
+        "name: desk\nnetworks:\n  - name: home\n    role: consumer\n{network}users:\n  - name: \
+         nick\nssh:\n  reachable_from: [home]\n  users:\n    - name: nick\n      keys:\n        \
+         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host\n"
+    )
+}
+
+#[test]
+fn ssh_behind_somebody_else_s_router_is_accepted_from_a_subnet_that_is_written() {
+    // An inward network: SSH answers there, from the network's own subnet.
+    for network in [
+        "    address: dhcp\n    internet: outbound\n    range: 192.168.1.0/24\n",
+        "    address: 192.168.1.20/24\n    internet: outbound\n    gateway: 192.168.1.1\n",
+        // Where the internet is not behind it, the interface is enough.
+        "    address: dhcp\n",
+    ] {
+        accepts(&behind(network));
+    }
+    let c = expect_contradiction(&behind("    address: dhcp\n    internet: outbound\n"));
+    assert_eq!(
+        c.problem,
+        "\"home\", which the internet is behind, opens tcp/22 -- ssh, which this file asked for \
+         -- and nothing says the subnet it is accepted from"
+    );
+    assert_eq!(
+        (c.primary.field.as_str(), c.primary.location.line),
+        ("networks.internet", 6)
+    );
+    assert_eq!(
+        (c.related[0].field.as_str(), c.related[0].location.line),
+        ("networks.address", 5)
+    );
+    assert!(
+        c.remedy
+            .starts_with("write the network's range, e.g. `range: 192.168.1.0/24`"),
+        "{}",
+        c.remedy
+    );
+}
+
+#[test]
+fn a_network_behind_somebody_else_s_router_with_nothing_inward_needs_no_range() {
+    accepts(
+        "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
+         internet: outbound\n",
+    );
+}
+
+#[test]
+fn the_internet_is_behind_no_network_this_machine_runs_reaching_in_or_not() {
+    for internet in ["exposed", "outbound"] {
+        let c = expect_contradiction(&nets(&format!(
+            "networks:\n  - name: private\n    role: provider\n    vlan: 180\n    address: \
+             192.168.10.1/24\n    internet: {internet}\ndns:\n  upstream: [9.9.9.9, \
+             149.112.112.112]\n"
+        )));
+        assert_eq!(c.primary.field, "networks.role");
+        assert_eq!(
+            c.related[0].note,
+            format!("{internet}: and this machine would go out by it")
+        );
+    }
+}
+
 // --- ssh facing outward ------------------------------------------------
 
 #[test]
-fn ssh_reachable_from_the_public_network_is_refused_naming_both_lines() {
+fn ssh_reachable_from_an_exposed_network_is_refused_naming_both_lines() {
     let c = expect_contradiction(indoc! {"
         name: gw
         networks:
@@ -1877,7 +1950,7 @@ fn ssh_reachable_from_the_public_network_is_refused_naming_both_lines() {
           - name: external
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         users:
           - name: nick
         ssh:
@@ -1891,12 +1964,12 @@ fn ssh_reachable_from_the_public_network_is_refused_naming_both_lines() {
     "});
     assert_eq!(c.primary.field, "ssh.reachable_from");
     assert_eq!(
-        c.related[0].field, "networks.public",
+        c.related[0].field, "networks.internet",
         "the line that makes it outward-facing must be named too"
     );
     assert_eq!(
         c.related[0].location.line, 10,
-        "`public: true` itself, not the network's name"
+        "`internet: exposed` itself, not the network's name"
     );
 }
 
@@ -1912,7 +1985,7 @@ fn ssh_on_an_inward_network_is_accepted_even_when_a_public_one_exists() {
           - name: external
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         users:
           - name: nick
         ssh:
@@ -1992,7 +2065,7 @@ fn a_machine_that_serves_a_network_has_to_say_where_it_asks() {
           - name: external
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
     "});
     assert_eq!(c.primary.field, "networks.role");
     assert_eq!(c.related[0].field, "networks.name");
@@ -2059,7 +2132,7 @@ fn the_same_resolver_twice_is_not_two_resolvers() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 9.9.9.9]
     "});
@@ -2079,7 +2152,7 @@ fn two_different_resolvers_on_a_machine_that_serves_are_accepted() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -2178,7 +2251,7 @@ fn a_service_user_granted_ssh_access_is_refused() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         users:
@@ -2688,7 +2761,7 @@ fn a_device_a_session_runs_over_is_named_apart_from_every_network() {
     // the kernel's fifteen characters would still share one.
     let source = "name: gw\nnetworks:\n  - name: uplink-office-a\n    role: consumer\n    \
                   address: pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
-                  public: true\n  - name: uplink-office-b\n    role: consumer\n    address: \
+                  internet: exposed\n  - name: uplink-office-b\n    role: consumer\n    address: \
                   pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n\
                   vault:\n  unlock: passphrase\n";
     let error = atomos_config::parse("gw.yaml", source).expect_err("one name, two devices");
@@ -2709,7 +2782,7 @@ fn a_reserved_address_is_one_machine_s_in_every_group_it_is_in() {
     let groups = |first: (&str, &str), second: (&str, &str)| {
         format!(
             "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 20\n    \
-             address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+             address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
              firewall:\n  groups:\n    - name: admins\n      network: private\n      clients:\n\
              \x20       - address: {}\n          mac: \"{}\"\n    - name: backup\n      network: \
              private\n      clients:\n        - address: {}\n          mac: \"{}\"\n",
@@ -2939,7 +3012,7 @@ const WIREGUARD: &str = indoc! {"
       - name: uplink
         role: consumer
         address: dhcp
-        public: true
+        internet: exposed
       - name: office
         role: provider
         vlan: 10
@@ -3037,10 +3110,12 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
     );
     // With no public network, the access itself is refused first: nothing
     // is reached from outside.
-    let private = expect_contradiction(&whole.replace("    public: true\n", ""));
+    let private = expect_contradiction(&whole.replace("    internet: exposed\n", ""));
     assert_eq!(private.primary.field, "wireguard.network");
     assert!(
-        private.problem.contains("no network is the public one"),
+        private
+            .problem
+            .contains("the internet reaches into no network"),
         "{}",
         private.problem
     );
@@ -3218,10 +3293,12 @@ fn a_peer_sits_on_its_network_at_an_address_of_its_own() {
 }
 
 #[test]
-fn an_access_is_reached_over_the_public_network_on_a_port_of_its_own() {
-    let shut_in = expect_contradiction(&wireguard("    public: true\n", ""));
+fn an_access_is_reached_over_the_exposed_network_on_a_port_of_its_own() {
+    let shut_in = expect_contradiction(&wireguard("    internet: exposed\n", ""));
     assert!(
-        shut_in.problem.contains("no network is the public one"),
+        shut_in
+            .problem
+            .contains("the internet reaches into no network"),
         "{shut_in:?}"
     );
     let shared = expect_contradiction(&wireguard("    port: 51821\n", "    port: 51820\n"));
@@ -3241,7 +3318,7 @@ const DYNDNS: &str = indoc! {"
       - name: uplink
         role: consumer
         address: dhcp
-        public: true
+        internet: exposed
     vault:
       unlock: passphrase
     dyndns:
@@ -3260,7 +3337,7 @@ fn dyndns_keeps_the_instance_s_domain_and_there_has_to_be_one() {
 
 #[test]
 fn dyndns_needs_a_public_network_or_somewhere_to_ask() {
-    let private = DYNDNS.replace("    public: true\n", "");
+    let private = DYNDNS.replace("    internet: exposed\n", "");
     let nowhere = expect_contradiction(&private);
     assert!(
         nowhere.problem.contains("nothing says where it comes from"),
@@ -3319,7 +3396,7 @@ fn whether_clients_reach_each_other_is_said_where_this_machine_runs_the_network(
     for clients in ["together", "isolated"] {
         accepts(&format!(
             "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
-             address: 192.168.10.1/24\n    clients: {clients}\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+             address: 192.168.10.1/24\n    clients: {clients}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         ));
     }
 }
@@ -3330,7 +3407,7 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
     let with = |tests: &str| {
         format!(
             "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-             public: true\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+             internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
              192.168.10.1/24\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nwireguard:\n  - network: vpn\n    \
              peers:\n      - name: sensor\n        address: 10.99.0.2\n        key: \
@@ -3399,7 +3476,7 @@ fn a_query_asks_a_database_the_machine_has() {
 fn served(body: &str) -> String {
     format!(
         "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: provider\n    \
-         vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+         vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
          unlock: passphrase\n{body}"
     )
 }
@@ -3459,7 +3536,7 @@ fn a_postgresql_client_over_a_network_is_nobody_else_and_comes_from_inward() {
             "wan",
             "",
             "postgres.clients.reachable_from",
-            "the public address comes from",
+            "a network the internet reaches into",
         ),
     ] {
         let refused = expect_contradiction(&with(client, uses, from, more));
@@ -3495,7 +3572,7 @@ fn a_postgresql_client_needs_a_range_a_domain_and_a_vault_and_a_name_of_its_own(
              bench\n"
         ))
     };
-    let given = with("reporting", "notes", "wan", "").replace("    public: true\n", "");
+    let given = with("reporting", "notes", "wan", "").replace("    internet: exposed\n", "");
     let refused = expect_contradiction(&given);
     assert!(
         refused

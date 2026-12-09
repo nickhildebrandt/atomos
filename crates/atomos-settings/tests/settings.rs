@@ -385,7 +385,7 @@ fn declared(name: &str, session: bool) -> Declared {
             Address::Dhcp
         },
         vlan: Some(7),
-        public: true,
+        way_out: true,
         gateway: None,
         wlan: None,
         joined: None,

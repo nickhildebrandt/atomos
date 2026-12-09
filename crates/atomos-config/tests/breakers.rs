@@ -356,7 +356,7 @@ fn a_profile_put_back_comes_up_by_itself_and_is_asked_for_only_late() {
     // NetworkManager brings up by itself: asked for at once besides, it raced
     // the activation already begun -- two of one session, both lost.
     let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
-                  pppoe\n    public: true\n    pppoe:\n      username: ISP-user\n      password: \
+                  pppoe\n    internet: exposed\n    pppoe:\n      username: ISP-user\n      password: \
                   vault:isp\nvault:\n  unlock: passphrase\n";
     let config = atomos_config::parse("gw.yaml", source).expect("it parses");
     let claims = derive(&config);
@@ -442,7 +442,7 @@ fn broken_on(breaks: &str, lingers: bool) -> (Vec<String>, bool, String) {
 #[test]
 fn a_profile_is_taken_away_only_once_none_of_its_name_is_left() {
     let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
-                  pppoe\n    public: true\n    pppoe:\n      username: ISP-user\n      password: \
+                  pppoe\n    internet: exposed\n    pppoe:\n      username: ISP-user\n      password: \
                   vault:isp\nvault:\n  unlock: passphrase\n";
     let config = atomos_config::parse("gw.yaml", source).expect("it parses");
     let Breaker::Commands { breaks, .. } = &derive(&config)

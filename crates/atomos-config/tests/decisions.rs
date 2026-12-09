@@ -34,7 +34,7 @@ fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -60,7 +60,7 @@ fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
           - name: wan
             role: consumer
             address: dhcp
-            public: true
+            internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
           dnssec: false
@@ -216,14 +216,14 @@ fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
     // Q-132: WireGuard, and in so many words nothing else -- or nothing at
     // all.
     let public = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
-                  role: consumer\n    address: dhcp\n    public: true\n  - name: lan\n    \
+                  role: consumer\n    address: dhcp\n    internet: exposed\n  - name: lan\n    \
                   role: provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  \
                   upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n";
     let said = about(&decided(public), "exposure").clone();
     assert_eq!(said.decided, "nothing");
     assert!(
         said.because
-            .contains("uplink is the public network, and nothing but WireGuard"),
+            .contains("the internet reaches into uplink, and nothing but WireGuard"),
         "{said:?}"
     );
     let exposed = format!(

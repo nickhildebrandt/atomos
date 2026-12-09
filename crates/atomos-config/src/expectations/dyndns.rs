@@ -82,12 +82,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     } else if let Some((network, public)) = config
         .networks
         .iter()
-        .find_map(|network| Some((network, network.marked_public()?)))
+        .find_map(|network| Some((network, network.marked_exposed()?)))
     {
         let name = &network.name.value;
         out.push(said(
             "interface",
-            ("networks.public", public.defined.line()),
+            ("networks.internet", public.defined.line()),
             format!("; the address is {name}'s own, as the kernel announces each change"),
         ));
         out.push(learned(name, public.defined.line()));
@@ -209,7 +209,7 @@ fn account(dyndns: &Dyndns) -> (Option<Expectation>, Option<(&'static str, u64)>
     }
 }
 
-/// What the program learned on the public network `name` is the address the
+/// What the program learned on the exposed network `name` is the address the
 /// interface has: what the kernel answers, a PPPoE session's included, and
 /// not a guess.
 fn learned(name: &str, line: u64) -> Expectation {
@@ -223,7 +223,7 @@ fn learned(name: &str, line: u64) -> Expectation {
         },
         id: format!("dyndns:learns/{name}"),
         level: Level::Three,
-        origin: Origin::declared("networks.public", line),
+        origin: Origin::declared("networks.internet", line),
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),
@@ -265,7 +265,7 @@ mod tests {
     #[test]
     fn an_address_from_nowhere_is_claimed_neither_asked_nor_learned() {
         // Read as written, before the file's checks refuse a dyndns block
-        // with neither a public network nor somewhere to ask.
+        // with neither an exposed network nor somewhere to ask.
         let config: Config = serde_saphyr::from_str(
             "name: gw\ndomain: office.example.com\ndyndns:\n  protocol: dyndns2\n  server: \
              https://dyndns.example.net/nic/update\n  username: office\n  password: \

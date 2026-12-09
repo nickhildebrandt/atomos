@@ -14,7 +14,7 @@
 //! ```
 //!
 //! The name kept is the instance's `domain`, which is no field here. The
-//! address is the public network's own, noticed as it changes -- or, behind
+//! address is the exposed network's own, noticed as it changes -- or, behind
 //! somebody else's NAT, whatever `address_from` answers, asked `every` so
 //! often.
 
@@ -333,7 +333,7 @@ fn asking(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
                 "how often to ask, with nothing to ask",
                 "every together with address_from",
                 format!("{:?}", every.value.to_string()),
-                "without address_from the address is the public network's own, noticed the \
+                "without address_from the address is the exposed network's own, noticed the \
                  moment it changes; take every out, or say where to ask",
             ));
         }

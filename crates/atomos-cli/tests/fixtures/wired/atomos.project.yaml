@@ -12,7 +12,7 @@ sites:
 networks:
   # The host's network, the router's way out.
   - name: uplink
-    public: true
+    internet: exposed
 
   - name: private
     range: 192.168.10.0/24

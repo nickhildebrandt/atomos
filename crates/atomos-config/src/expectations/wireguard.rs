@@ -17,7 +17,7 @@
 //!
 //! Whether the wire answers for the peers is asked on it, by the prober, as a
 //! host there asks for a neighbour. Whether a device gets through, from the
-//! public network, the prober asks as that device, with the file the build
+//! exposed network, the prober asks as that device, with the file the build
 //! handed it -- where the build made its pair, which is the one file of a
 //! device's there is to have (Q-159).
 

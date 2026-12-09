@@ -9,7 +9,7 @@ use serde_saphyr::Spanned;
 use super::{Anchor, Contradiction, location};
 use crate::error::{ConfigError, Location};
 use crate::schema::{
-    Config, Network, Role, drivers::Driver, networks::mask, networks::parse_cidr,
+    Config, Internet, Network, Role, drivers::Driver, networks::mask, networks::parse_cidr,
     networks::parse_range, networks::pppoe_port, networks::pppoe_vlan,
 };
 
@@ -18,8 +18,8 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     named_once(path, config)?;
     sessions_run_over_devices_named_apart(path, config)?;
     vlan_ids_are_unique(path, config)?;
-    at_most_one_public(path, config)?;
-    the_public_network_is_one_we_join(path, config)?;
+    at_most_one_exposed(path, config)?;
+    the_internet_is_behind_a_network_we_join(path, config)?;
     providers_have_a_fixed_address(path, config)?;
     // After the role rules: a network this machine *runs* cannot dial PPPoE at
     // all, and "a provider that asks somebody else for its address" is the
@@ -191,11 +191,11 @@ fn vlan_ids_are_unique(path: &str, config: &Config) -> Result<(), ConfigError> {
     Ok(())
 }
 
-fn at_most_one_public(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let public: Vec<(&Network, &Spanned<bool>)> = config
+fn at_most_one_exposed(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let public: Vec<(&Network, &Spanned<Internet>)> = config
         .networks
         .iter()
-        .filter_map(|n| Some((n, n.marked_public()?)))
+        .filter_map(|n| Some((n, n.marked_exposed()?)))
         .collect();
     let (Some((first, first_at)), Some((second, second_at))) = (public.first(), public.get(1))
     else {
@@ -203,15 +203,15 @@ fn at_most_one_public(path: &str, config: &Config) -> Result<(), ConfigError> {
     };
     Err(two_of_a_kind(
         path,
-        "two networks are marked as the public one".to_owned(),
+        "two networks say the internet reaches into them".to_owned(),
         (
             location(second_at),
-            "networks.public",
+            "networks.internet",
             format!("{:?}", second.name.value),
         ),
         (
             location(first_at),
-            "networks.public",
+            "networks.internet",
             format!("and {:?}", first.name.value),
         ),
         "the public address comes from one place; with two, which one a firewall rule or a \
@@ -219,11 +219,15 @@ fn at_most_one_public(path: &str, config: &Config) -> Result<(), ConfigError> {
     ))
 }
 
-/// A network we serve has the address we gave it. The public address is the
-/// one somebody else gives us, so it cannot come from there.
-fn the_public_network_is_one_we_join(path: &str, config: &Config) -> Result<(), ConfigError> {
+/// A network we serve has the address we gave it, and is behind this
+/// machine. The internet is behind a network somebody else runs, whose
+/// router gives us our way out (Q-330): never one this machine provides.
+fn the_internet_is_behind_a_network_we_join(
+    path: &str,
+    config: &Config,
+) -> Result<(), ConfigError> {
     for network in &config.networks {
-        let Some(public) = network.marked_public() else {
+        let Some(internet) = network.reaches_internet() else {
             continue;
         };
         if network.role.value == Role::Consumer {
@@ -232,7 +236,7 @@ fn the_public_network_is_one_we_join(path: &str, config: &Config) -> Result<(), 
         return Err(Contradiction {
             path: path.to_owned(),
             problem: format!(
-                "{:?} provides its own addresses and is also marked public",
+                "{:?} is a network this machine runs, and says the internet is behind it",
                 network.name.value
             ),
             primary: Anchor {
@@ -241,12 +245,16 @@ fn the_public_network_is_one_we_join(path: &str, config: &Config) -> Result<(), 
                 note: "provider: we hand out the addresses on this network".to_owned(),
             },
             related: vec![Anchor {
-                location: location(public),
-                field: "networks.public".to_owned(),
-                note: "and this is where the public address would come from".to_owned(),
+                location: location(internet),
+                field: "networks.internet".to_owned(),
+                note: format!(
+                    "{}: and this machine would go out by it",
+                    internet.value.word()
+                ),
             }],
-            remedy: "the public address is the one somebody else gives us. Mark the uplink \
-                     instead -- the network with pppoe or dhcp on it"
+            remedy: "a network this machine runs is behind it, and the internet is behind the \
+                     network somebody else runs -- the uplink, with pppoe or dhcp on it: say \
+                     `internet` there, and route this network to it under `firewall.routes`"
                 .to_owned(),
         }
         .at());

@@ -33,7 +33,7 @@ pub struct WireGuard {
     /// The network the peers join, by its name under `networks`.
     pub network: Spanned<String>,
 
-    /// The UDP port it answers on from the public network; `WireGuard`'s own
+    /// The UDP port it answers on from the exposed network; `WireGuard`'s own
     /// unless written.
     #[serde(default)]
     pub port: Option<Spanned<u16>>,

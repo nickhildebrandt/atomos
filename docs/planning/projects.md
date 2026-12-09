@@ -53,7 +53,7 @@ sites:
 
 networks:
   - name: uplink-ber
-    public: true
+    internet: exposed
   - name: lan
     range: 192.168.10.0/24
     vlan: 10
@@ -123,7 +123,7 @@ On the project:
 | --- | --- |
 | `name` | The network's |
 | `range` | Its addresses, `192.168.10.0/24`; absent for a network somebody else runs and hands an address on |
-| `public` | `true` for the network the internet is behind |
+| `internet` | What the internet is to the network (Q-330): `none`, the default; `outbound`, behind it without reaching in -- a router of somebody else's translates the addresses, and an inward service is accepted from the network's `range` alone; `exposed`, reaching in -- PPPoE, a public address. `public: true` is its old spelling of `exposed` |
 | `vlan` | Its id, which every machine on it and the switch agree on; required on a network a machine of the project provides with a wire |
 | `subdomain` | Its names below the domain |
 | `clients` | `together` or `isolated` |
@@ -154,16 +154,17 @@ networks:
 | `address` | This machine's: an address on the network's range, `dhcp`, or `pppoe`. Derived where it can be ([addresses](#addresses)) |
 | `pppoe` | The session's login, with `address: pppoe` |
 | `port`, `tagged` | Where every machine of this entry has the same socket (Q-119) |
-| `way_out` | `true` on the network that is this machine's way out, where it is on several a provider routes to a public network (Q-272) — and only there |
-| `gateway` | The provider's router, beside a fixed address on a public network (Q-275), and only there |
+| `way_out` | `true` on the network that is this machine's way out, where it is on several a provider routes to an exposed network (Q-272) — and only there |
+| `gateway` | The provider's router, beside a fixed address on an exposed network (Q-275), and only there |
 
-**A machine's way out** — its default route, and what a single file calls
-its public network — is derived: a public network it is on; else the one
-network it is on whose provider routes it to a public network, said of its
-entry in the project file. Where there are several, the machine says which
+**A machine's way out** — its default route — is derived: a network it is on
+that the internet is behind; else the one network it is on whose provider
+routes it to such a network, said of its entry in the project file, as
+`internet: outbound` (Q-330): the router translates the addresses, and the
+internet does not reach in. Where there are several, the machine says which
 with `way_out: true`; where there is one, saying it is refused as the
-derivation said twice, and it is never said of a network it provides or of a
-public one. Built (Q-272, as recommended until answered): the router and
+derivation said twice, and it is never said of a network it provides, of
+one the internet is behind already, or beside one. Built (Q-272): the router and
 client of the acceptance tests are one project, the client's way out the one
 of the router's two networks it names.
 
@@ -330,8 +331,8 @@ links:
     between: [gw-berlin, gw-hamburg]
 ```
 
-Both ends single machines, each the provider of its site's networks and on a
-public network. Derived: a key pair for each end, its private half in that
+Both ends single machines, each the provider of its site's networks and on an
+exposed network. Derived: a key pair for each end, its private half in that
 machine's vault and its public half in the other's; each end a peer of the
 other with its endpoint (the `domain`'s name for the site, or its fixed
 public address) and the networks it provides as what it carries; the
@@ -350,8 +351,8 @@ dialled there, and the other dials it and keeps the way open.
 ### How a link is built, in order
 
 1. **Read**: `links` in the project file -- its name, once among the
-   networks and the links; two single machines of the project, each on a
-   public network and the provider of a network of its own; one of them
+   networks and the links; two single machines of the project, each on an
+   exposed network and the provider of a network of its own; one of them
    reachable -- each refusal at its line. Built with the next step, as a link
    read and not built would be a tunnel the build silently left out.
 2. **Each end's half**: a tunnel of its own named by the link -- not one
@@ -368,9 +369,9 @@ dialled there, and the other dials it and keeps the way open.
    minutes, and the tunnel carrying the other site -- the other end's
    address on its first network answering this end's own, asked from that
    address -- each broken by the tunnel's traffic dropped.
-5. **The test world**: both ends booted, each on its public network, the
+5. **The test world**: both ends booted, each on its exposed network, the
    prober standing for the internet between them -- routing between the
-   public networks it stands on, as two providers' networks are joined by
+   exposed networks it stands on, as two providers' networks are joined by
    the internet -- and the claims of both asked.
 
 Built: steps 1 to 4 (`crates/atomos-config/src/project/links.rs`): `links`

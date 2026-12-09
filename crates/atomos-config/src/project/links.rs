@@ -2,7 +2,7 @@
 
 //! Links between sites (round 15, [Q-274](../../../../docs/QUESTIONS.md)): a
 //! `WireGuard` tunnel between two single machines, each the provider of its
-//! site's networks and on a public network, declared once in the project and
+//! site's networks and on an exposed network, declared once in the project and
 //! carried by both ends.
 //!
 //! Each end's half is derived as the project is assembled: a tunnel of its
@@ -273,7 +273,7 @@ pub(super) fn of(project: &Project, entry: &Entry) -> Vec<LinkEnd> {
 /// # Errors
 ///
 /// [`ConfigError::Invalid`] at the link's line in the project file where an
-/// end is on no public network, provides no network, answers on the link's
+/// end is on no exposed network, provides no network, answers on the link's
 /// port for an access already, or where neither end is reached anywhere.
 pub(super) fn linked(
     project: &Project,
@@ -307,14 +307,14 @@ pub(super) fn linked(
                 "links.between",
                 (
                     "a link neither end of which is reached",
-                    "one end reached from the internet: its public network's address \
+                    "one end reached from the internet: its exposed network's address \
                      fixed, or the domain kept pointing at it by `dyndns`",
                 ),
                 format!(
                     "{} and {}, each on an address its provider hands it",
                     halves[1].peer.name, halves[0].peer.name
                 ),
-                "give one end a fixed address on its public network, or keep the domain \
+                "give one end a fixed address on its exposed network, or keep the domain \
                  pointing at it: the other dials it",
             ));
         }
@@ -363,10 +363,11 @@ fn half(
             remedy,
         )
     };
-    if machine.public_network().is_none() {
+    if machine.exposed_network().is_none() {
         return Err(refuse(
-            "an end of a link on no public network",
-            "each end on a network marked public, which the tunnel crosses the internet by",
+            "an end of a link on no network the internet reaches into",
+            "each end on a network whose `internet` is exposed, which the tunnel crosses the \
+             internet by",
             "put the machine on its site's way to the internet",
         ));
     }
@@ -425,12 +426,13 @@ fn half(
 }
 
 /// The networks a machine provides, by name, with its address on each --
-/// none that is public: what is behind it, which its site is.
+/// none the internet is behind, which is always one somebody else runs
+/// (Q-330): what is behind it, which its site is.
 fn provided(machine: &Config) -> Vec<(String, String)> {
     machine
         .networks
         .iter()
-        .filter(|network| network.role.value == Role::Provider && network.marked_public().is_none())
+        .filter(|network| network.role.value == Role::Provider)
         .filter(|network| crate::schema::networks::parse_cidr(&network.address.value).is_some())
         .map(|network| (network.name.value.clone(), network.address.value.clone()))
         .collect()
@@ -444,11 +446,11 @@ fn range(address: &str) -> Option<String> {
     Some(format!("{}/{prefix}", std::net::Ipv4Addr::from(first)))
 }
 
-/// Where a machine is reached from the internet, where it is: its public
+/// Where a machine is reached from the internet, where it is: its exposed
 /// network's address, where it is fixed, else the domain where it keeps that
 /// pointing at itself.
 fn reached(machine: &Config) -> Option<String> {
-    let public = machine.public_network()?;
+    let public = machine.exposed_network()?;
     if crate::schema::networks::parse_cidr(&public.address.value).is_some() {
         return public.address.value.split('/').next().map(str::to_owned);
     }

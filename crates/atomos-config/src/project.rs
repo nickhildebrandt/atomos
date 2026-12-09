@@ -18,7 +18,7 @@ use serde_saphyr::Spanned;
 use crate::error::{ConfigError, Location};
 use crate::schema::units::{self, NAME, NETWORK_NAME};
 use crate::schema::{
-    Clients, Config, Dhcp, Network, Pppoe, Role, Wlan, acknowledge::Acknowledgement, at,
+    Clients, Config, Dhcp, Internet, Network, Pppoe, Role, Wlan, acknowledge::Acknowledgement, at,
     variables::Variable,
 };
 
@@ -97,7 +97,10 @@ pub struct ProjectNetwork {
     /// an address on it.
     #[serde(default)]
     pub range: Option<Spanned<String>>,
-    /// The network the internet is behind.
+    /// What the internet is to it, for every machine on it (Q-330).
+    #[serde(default)]
+    pub internet: Option<Spanned<Internet>>,
+    /// The old spelling of `internet`, read as it while the file is read.
     #[serde(default)]
     pub public: Option<Spanned<bool>>,
     /// Its VLAN id.
@@ -126,7 +129,7 @@ pub struct ProjectNetwork {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tunnelled {
-    /// The UDP port the provider answers on from the public network;
+    /// The UDP port the provider answers on from the exposed network;
     /// `WireGuard`'s own unless written.
     #[serde(default)]
     pub port: Option<Spanned<u16>>,
@@ -194,10 +197,10 @@ pub struct Attachment {
     #[serde(default)]
     pub tagged: Option<Spanned<bool>>,
     /// That this network is the machine's way out, where it is on several a
-    /// provider routes to the public network (Q-272).
+    /// provider routes to a way out (Q-272).
     #[serde(default)]
     pub way_out: Option<Spanned<bool>>,
-    /// The provider's router, beside a fixed address on the public network
+    /// The router, beside a fixed address on a network the internet is behind
     /// (Q-275).
     #[serde(default)]
     pub gateway: Option<Spanned<String>>,
@@ -231,7 +234,7 @@ fn refused(
 ///
 /// [`ConfigError`] naming the file, the line and the column.
 pub fn read(path: &str, source: &str) -> Result<Project, ConfigError> {
-    let project: Project = serde_saphyr::from_str(source).map_err(|error| {
+    let mut project: Project = serde_saphyr::from_str(source).map_err(|error| {
         let location = error.location().map(|at| Location {
             line: at.line(),
             column: at.column(),
@@ -242,6 +245,13 @@ pub fn read(path: &str, source: &str) -> Result<Project, ConfigError> {
             message: crate::parser_said(&error),
         }
     })?;
+    for network in &mut project.networks {
+        crate::schema::networks::read_the_old_spelling(
+            path,
+            &mut network.public,
+            &mut network.internet,
+        )?;
+    }
     project.check(path)?;
     crate::nothing_written(path, source)?;
     Ok(project)
@@ -438,28 +448,22 @@ impl Project {
             if let Some(dhcp) = &network.dhcp {
                 crate::schema::networks::validate_range(path, dhcp)?;
             }
-            if let Some(range) = &network.range {
-                let fine = crate::schema::networks::parse_cidr(&range.value).is_some_and(
-                    |(octets, prefix)| {
-                        u32::from_be_bytes(octets) & !crate::schema::networks::mask(prefix) == 0
-                            && prefix <= 30
-                    },
-                );
-                if !fine {
-                    return Err(refused(
-                        path,
-                        at(range),
-                        "networks.range",
-                        (
-                            "not a network's range",
-                            "its first address and prefix length, no host bit set, a /30 at \
-                             the most: 192.168.10.0/24",
-                        ),
-                        format!("{:?}", range.value),
-                        "a machine's own address on it is the machine's to say, beside the \
-                         network it is on",
-                    ));
-                }
+            if let Some(range) = &network.range
+                && !crate::schema::networks::a_range(&range.value)
+            {
+                return Err(refused(
+                    path,
+                    at(range),
+                    "networks.range",
+                    (
+                        "not a network's range",
+                        "its first address and prefix length, no host bit set, a /30 at the \
+                         most: 192.168.10.0/24",
+                    ),
+                    format!("{:?}", range.value),
+                    "a machine's own address on it is the machine's to say, beside the network \
+                     it is on",
+                ));
             }
             if let (Some(dhcp), Some(range)) = (&network.dhcp, &network.range)
                 && let (Some((octets, prefix)), Some((first, last))) = (
@@ -1040,12 +1044,15 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         if let Some(vlan) = &network.vlan {
             take(at(vlan), "networks.vlan", "networks.vlan");
         }
-        if let Some(public) = network
-            .public
+        if let Some(internet) = network
+            .internet
             .as_ref()
             .filter(|_| network.way_out.is_none())
         {
-            take(at(public), "networks.public", "networks.public");
+            take(at(internet), "networks.internet", "networks.internet");
+        }
+        if let Some(range) = &network.range {
+            take(at(range), "networks.range", "networks.range");
         }
         if let Some(subdomain) = &network.subdomain {
             take(at(subdomain), "networks.subdomain", "networks.subdomain");
@@ -1181,33 +1188,13 @@ fn network(
              one provider, and a class is any number",
         ));
     }
-    if let Some(way_out) = attachment.way_out.as_ref().filter(|way_out| way_out.value) {
-        let said = if attachment.role.value == Role::Provider {
-            Some("this machine provides it: its way out is somebody else's network")
-        } else if declared.public.as_ref().is_some_and(|public| public.value) {
-            Some("the network is public already, and a machine on it goes out there")
-        } else {
-            None
-        };
-        if let Some(why) = said {
-            return Err(refused(
-                path,
-                at(way_out),
-                "networks.way_out",
-                (
-                    "a way out on a network that cannot be one",
-                    "way_out on a network of somebody else's that is not public",
-                ),
-                format!("way_out on {:?}", attachment.name.value),
-                why,
-            ));
-        }
-    }
+    a_way_out_where_one_can_be(declared, path, &attachment)?;
     let address = address(declared, path, &attachment, many)?;
     // What its provider does on it -- its names, its addresses handed out,
     // its clients kept apart -- is the provider's alone; every machine on it
     // is on its VLAN, and joins its radio.
     let runs = attachment.role.value == Role::Provider;
+    let handed = address.value == "dhcp";
     Ok(Network {
         name: attachment.name,
         role: attachment.role,
@@ -1232,13 +1219,57 @@ fn network(
             .as_ref()
             .filter(|way_out| way_out.value)
             .map(at),
-        public: match attachment.way_out.filter(|way_out| way_out.value) {
-            // Its way out, as the machine says: what a public network is to
-            // it, said at its own line.
-            Some(way_out) => Some(way_out),
-            None => declared.public.clone(),
+        internet: match attachment.way_out.filter(|way_out| way_out.value) {
+            // Its way out, as the machine says: a network the internet is
+            // behind, and does not reach in -- a router of the project's
+            // translates the addresses -- said at its own line.
+            Some(way_out) => Some(Spanned::new(
+                Internet::Outbound,
+                way_out.referenced,
+                way_out.defined,
+            )),
+            None => declared.internet.clone(),
         },
+        public: None,
+        // Its addresses, where somebody else's DHCP server hands this
+        // machine one of them: what an inward service is accepted from.
+        range: declared.range.clone().filter(|_| !runs && handed),
     })
+}
+
+/// A machine's `way_out` (Q-272), where it says one: on a network of
+/// somebody else's that the internet is not behind already (Q-330).
+fn a_way_out_where_one_can_be(
+    declared: &ProjectNetwork,
+    path: &str,
+    attachment: &Attachment,
+) -> Result<(), ConfigError> {
+    let Some(way_out) = attachment.way_out.as_ref().filter(|way_out| way_out.value) else {
+        return Ok(());
+    };
+    let why = match declared.internet.as_ref().map(|internet| internet.value) {
+        _ if attachment.role.value == Role::Provider => {
+            "this machine provides it: its way out is somebody else's network"
+        }
+        Some(Internet::Exposed) => {
+            "the internet reaches into the network already, and a machine on it goes out there"
+        }
+        Some(Internet::Outbound) => {
+            "the internet is behind the network already, and a machine on it goes out there"
+        }
+        Some(Internet::None) | None => return Ok(()),
+    };
+    Err(refused(
+        path,
+        at(way_out),
+        "networks.way_out",
+        (
+            "a way out on a network that cannot be one",
+            "way_out on a network of somebody else's whose `internet` is none",
+        ),
+        format!("way_out on {:?}", attachment.name.value),
+        why,
+    ))
 }
 
 /// The machine's address on a network: as written -- with the network's

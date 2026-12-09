@@ -22,7 +22,7 @@ sites:
     timezone: Europe/Berlin
 networks:
   - name: wan
-    public: true
+    internet: exposed
   - name: vpn
     range: 10.99.0.0/24
     wireguard:
@@ -1096,7 +1096,7 @@ fn an_entry_no_machine_of_the_project_refers_to_is_said() {
     std::fs::write(
         at.join("atomos.project.yaml"),
         "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
-         name: wan\n    public: true\nmachines:\n  - name: gw\n    instances: one\n",
+         name: wan\n    internet: exposed\nmachines:\n  - name: gw\n    instances: one\n",
     )
     .expect("a project");
     std::fs::write(
@@ -1157,7 +1157,7 @@ fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
     // A machine of a project whose vault is its own: what it refers to, as
     // its build makes it.
     let source = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
-                  - name: wan\n    public: true\nmachines:\n  - name: gw\n    instances: one\n";
+                  - name: wan\n    internet: exposed\nmachines:\n  - name: gw\n    instances: one\n";
     let machine = "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
                    username: ISP-user\n      password: vault:isp\nvault:\n  unlock: passphrase\n";
     let office = project::read("atomos.project.yaml", source).expect("the project");
@@ -1236,7 +1236,7 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
     std::fs::write(
         at.join("atomos.project.yaml"),
         "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
-         name: uplink-ber\n    public: true\n  - name: uplink-ham\n    public: true\n  - name: \
+         name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    internet: exposed\n  - name: \
          lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: lan-ham\n    range: \
          192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw-berlin\n    instances: one\n  - \
          name: gw-hamburg\n    instances: one\nlinks:\n  - name: ber-ham\n    between: \
@@ -1338,7 +1338,7 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     std::fs::write(
         at.join("atomos.project.yaml"),
         "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
-         Europe/Berlin\nnetworks:\n  - name: uplink\n    public: true\n  - name: vpn\n    \
+         Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: vpn\n    \
          range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - name: sensor-hall\n          \
          address: 10.99.0.2\n          key: AwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISI=\n\
          machines:\n  - name: gw\n    instances: one\n",

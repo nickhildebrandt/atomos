@@ -1531,7 +1531,7 @@ mod dyndns {
     use super::{Error, deliver, fit_the_vault};
 
     const KEEPING: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: wan\n    \
-         role: consumer\n    address: dhcp\n    public: true\nvault:\n  unlock: passphrase\n\
+         role: consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: passphrase\n\
          dyndns:\n  protocol: rfc2136\n  server: ns1.example.net\n  \
          key_name: office-update.example.net\n  key: vault:tsig\n";
 
@@ -1579,7 +1579,7 @@ mod dyndns {
         assert!(matches!(fitted(KEEPING, None), Err(Error::Dyndns(true))));
         // A vault that opens for a PPPoE password, and no domain kept.
         let keeping_nothing = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
-             address: pppoe\n    public: true\n    pppoe:\n      username: atomos\n      \
+             address: pppoe\n    internet: exposed\n    pppoe:\n      username: atomos\n      \
              password: vault:isp\nvault:\n  unlock: passphrase\n";
         assert!(matches!(
             fitted(keeping_nothing, Some(&program())),

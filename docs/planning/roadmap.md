@@ -79,6 +79,8 @@ Blocked items are interleaved while a block waits.
 | M2.4 | Archive and one-command installer, README, JSON Schema in the release | 2 | 0 | 0045 |
 | M2.5 | Nightly releases to ~/atomos-releases, SemVer nightly tags | 1 | 0 | round 16 |
 | M2.6 | CycloneDX writer replaces SPDX (image, atomos, containers) | 2 | 50 | 0046 |
+| M2.7 | A build from a record (Q-328): `atomos build` given an earlier build's record takes exactly its inputs -- the base image by digest, every package by version and SHA-256, the archive's state -- from the cache or from snapshot.debian.org at the archive's moment, never the archive as it is now, and refuses where an input cannot be had as recorded | 3 | 0 | Q-328 |
+| M2.8 | Reproducibility in full (Q-328), the release tier's check: the second build in a fresh sandbox with no cache, its path, user, time, time zone, locale and number of cores changed on purpose; the images and the atomos programs compared byte for byte; a difference named by file and cause (diffoscope) | 3 | 10 | Q-328 |
 
 ## M3 -- The language and the command line
 
@@ -109,6 +111,8 @@ Blocked items are interleaved while a block waits.
 | M3.23 | `atomos doc` with the target hardware and its changes over time; the actual state from fleet management (scoped in a question of its own) | 3 | 0 | owner, 2026-12-08 |
 | M3.24 | `atomos test` stands in a blank disk for every mount by label or UUID, of the file system it names, so a test answers the mount claims too (the laptop image's three unanswered ones, 2026-12-08). Done (2026-12-08): a `mount` line in the world, a sparse disk per file system holding the empty Btrfs atomos writes for a pool (no host program, §3), with its label or UUID and every subvolume its mounts name, handed to the image after its cards; `a_build_with_test_places_what_ships_and_then_tests_it` holds two subvolumes of one label and a mount by UUID. A FAT serial and a nested subvolume are not stood in and their claims said not asked (M3.25) | 1 | 100 | 2026-12-08 finding |
 | M3.25 | `atomos test` stands in what M3.24 leaves unasked: a FAT volume for a mount by a FAT serial (the FAT writer given a volume serial), and a subvolume below another (atomos_image::btrfs writing the directories between, checked against `mkfs.btrfs --rootdir` as the rest is) | 1 | 0 | 2026-12-08 QA review of M3.24 |
+| M3.26 | What the internet is to a network, in named values (Q-330): `internet: none | outbound | exposed` on the project's and the machine's networks, `public` read as the old spelling; an outbound network gives the default route and takes inward services from its own subnet alone (IPv4 range, IPv6 link-local), its subnet from `range` -- now writable on a network somebody else runs -- or a fixed address; `validate` refuses an inward service on an outbound network whose subnet nothing says; a desk's derived way out is outbound | 3 | 100 | Q-330 |
+| M3.27 | The configuration's principles written down (Q-331) -- semantic names and values, defaults, one spelling for one thing, translation of old spellings, guards checked across the project -- and every module held to them, the deviations found and mended | 4 | 0 | Q-331 |
 
 ## M4 -- Security
 

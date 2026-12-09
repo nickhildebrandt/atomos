@@ -173,7 +173,7 @@ pub const KEYRING_EXPOSURE: u32 = 12;
 /// The ceiling for `atomos-dyndns`, in tenths: a unit of atomos's own,
 /// written through the unit module and so under its baseline, scoring 1.7 --
 /// a user systemd makes up for it, the internet, and netlink where it watches
-/// the public network's interface; 1.6 without. 2.0 leaves the room a
+/// the exposed network's interface; 1.6 without. 2.0 leaves the room a
 /// systemd update moving a weight needs, as the other ceilings do.
 pub const DYNDNS_EXPOSURE: u32 = 20;
 

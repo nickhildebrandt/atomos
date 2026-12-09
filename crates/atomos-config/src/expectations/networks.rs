@@ -82,7 +82,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(role_claims(config, network));
         out.extend(vlan(config, network));
         out.extend(bonded(config, network));
-        out.extend(public(config, network));
+        out.extend(way_out(config, network));
         out.extend(wlan(network));
         out.extend(pppoe(config, network));
         out.extend(secret_from_vault(config, network));
@@ -757,21 +757,22 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
     claims
 }
 
-/// The public address arrives on exactly one connection, and the claim is
-/// that the default route leaves through it.
-fn public(config: &Config, network: &Network) -> Vec<Expectation> {
-    let Some(public) = network.marked_public() else {
+/// A network the internet is behind, reaching in or not, is the machine's
+/// way out (Q-330), and the claim is that the default route leaves through
+/// it.
+fn way_out(config: &Config, network: &Network) -> Vec<Expectation> {
+    let Some(internet) = network.reaches_internet() else {
         return Vec::new();
     };
     let away = nobodys(config);
     vec![Expectation {
         // The one address asked about sent nowhere.
         breaker: unreachable(&away),
-        id: format!("networks:public/{}", network.name.value),
+        id: format!("networks:way_out/{}", network.name.value),
         level: Level::Three,
         // Of the router's line, where a fixed address names it (Q-275).
         origin: network.gateway.as_ref().map_or_else(
-            || Origin::declared("networks.public", public.defined.line()),
+            || Origin::declared("networks.internet", internet.defined.line()),
             |gateway| Origin::declared("networks.gateway", gateway.defined.line()),
         ),
         // The route the kernel takes, not the routes it has: a second default

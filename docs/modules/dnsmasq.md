@@ -119,7 +119,8 @@ The machine reaching its own resolver on `127.0.0.1` needs no opening: the
 ruleset's baseline accepts what arrives on the loopback.
 
 None of these faces outward. They are opened only on networks the machine
-provides, and the check step refuses a `provider` network marked `public`. The
+provides, and the check step refuses a `provider` network the internet is
+behind (`internet: outbound` or `exposed`). The
 limits are on by default and nobody has to switch them on
 ([§12](../../CONTRIBUTING.md#everything-has-a-rate-limit-and-nobody-has-to-switch-it-on));
 why each number is what it is, is written beside it in the firewall module.
@@ -291,7 +292,7 @@ level is the one the code assigns:
 The claims that ask the world — `dns:reaches/…`, `dns:answers_for_the_world`,
 `dns:validates`, `dns:refuses_forgeries` and `dns:refuses_rebinding` — are made
 only where the machine has a way to a resolver, as the clock's are: through the
-network it marks public, which carries its default route, or, for
+network the internet is behind, which carries its default route, or, for
 `dns:reaches/<address>`, on a network of its own whose addresses hold the
 resolver's. A resolver it has no way to is refused (Q-268), and a machine that
 serves a network and has no way out names none: it answers its own names and

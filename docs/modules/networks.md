@@ -52,7 +52,7 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `name` | [a name](../schema/rules.md#names): lowercase letters, digits and hyphens, at most 15 | — | yes | The logical name — `private`, never `eth0`. It becomes the interface name, the name in the ruleset and the dnsmasq file, which is why it is short; names are unique among the project's networks and links | Yes |
 | `range` | IPv4 network, `192.168.10.0/24` | none | for a network a machine of the project provides | Its addresses. A provider's address is its first host unless the provider writes another, and an address a machine writes on it is the address alone, the prefix being the range's. Absent for a network somebody else runs and hands an address on | Yes |
 | `vlan` | integer, 1–4094 | none | on a network a machine of the project provides with a wire | The VLAN id the network is carried under, which every machine on it and the switch agree on. A provided network without one is refused unless it is a [WireGuard](wireguard.md) network of its own. It belongs to the network, not to a machine's wiring; whether a machine's port carries it tagged or untagged is the settings' question. Unique across networks | Bound |
-| `public` | boolean | `false` | no | The internet is behind it. Only a network the machines join: one a machine of the project provides is not the internet. A machine's way out is derived from it (Q-272) | Bound |
+| `internet` | `none` \| `outbound` \| `exposed` | `none` | no | What the internet is to the network (Q-330). `none`: it is not behind it. `outbound`: it is behind it and does not reach in -- a router of somebody else's translates the addresses; every machine on it takes its default route there, and it is an inward network, whose inward services -- SSH, and everything `reachable_from` names -- are accepted from its own `range` (or a machine's fixed address's subnet) and IPv6 link-local alone. `exposed`: the internet reaches in -- PPPoE, a public address; nothing inward answers there, and at most one network of a machine is it. Only a network the machines join: one a machine of the project provides is behind it, never the internet. A machine's way out is derived from it (Q-272). `public: true` is read as `exposed` and `public: false` as `none`, its old spelling; both on one network is refused | Bound |
 | `subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below the project's `domain`, by its provider. Only with a `domain`, unique | Yes |
 | `dhcp` | `first-last`, two IPv4 addresses | none | no | The addresses its provider hands out. Inside the `range`, and only beside one; not containing the provider's address, the network's own or its broadcast address | Yes |
 | `clients` | `together` \| `isolated` | `together` | no | Whether the clients of the network reach each other through its provider — WireGuard's peers among them (Q-199). What passes through the provider is all it can keep apart: on a wire, isolation is the switch's job too, and the build says so ([firewall](firewall.md)) | Yes |
@@ -68,7 +68,8 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `networks.name` | a name | — | yes | A network the project declares | Yes |
 | `networks.role` | `consumer` \| `provider` | — | yes | `consumer`: somebody else runs this network and the machine is on it. `provider`: the machine runs it — addresses it, serves DHCP, answers DNS. One provider per network in the project; a class never provides | Yes |
 | `networks.address` | `dhcp`, `pppoe`, or an IPv4 address | a provider's: the range's first host | but for a provider | How this machine gets its address. A provider's is the range's first host unless written; every other machine writes its own. A fixed one is a host's: not the network's own or broadcast address (a `/31` has neither), not loopback, multicast or reserved. On a network with a `range` it is the address alone; on one without, with its prefix length | Yes, for a `provider` |
-| `networks.gateway` | IPv4 address | — | beside a fixed address on a public network | The provider's router, which a provider that hands out a fixed address names with it (Q-275): an address of the network's, a host's, not this machine's own. The profile's `gateway=`, and `networks:public` asks that the way out leads through it. Refused anywhere else: an address taken by DHCP or a session dialled comes with its router | Bound |
+| `networks.gateway` | IPv4 address | — | beside a fixed address on a network whose `internet` is `outbound` or `exposed` | The router the internet is behind, which a provider that hands out a fixed address names with it (Q-275): an address of the network's, a host's, not this machine's own. The profile's `gateway=`, and `networks:way_out` asks that the way out leads through it. Refused anywhere else: an address taken by DHCP or a session dialled comes with its router | Bound |
+| `networks.range` | IPv4 network, `192.168.1.0/24` | none | where an inward service answers on a network the internet is behind, taken by DHCP | Its addresses, as the project's `range` says them (Q-330), on a network somebody else runs and hands this machine an address on: what the firewall accepts an inward service from. Beside `address: dhcp` alone: a fixed address says its network with its prefix length, a PPPoE session has none, and a network this machine runs is its own address. In a project, a machine handed an address on a network with a `range` has it | Yes |
 | `networks.way_out` | `true` | — | where the machine is on several networks a provider routes out | The network that is this machine's way out (Q-272), and only there: where it is derived, saying it is refused | Bound |
 | `networks.pppoe.username` | 1–255 printable characters, no spaces, quotes or backslashes | — | with `pppoe` | The account the provider issued. The block is required with `address: pppoe` and refused without it | Bound |
 | `networks.pppoe.password` | `vault:<entry>` | — | with `pppoe` | Never the password itself: the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)) | Bound: the entry's name, for the keyring, never the secret |
@@ -133,9 +134,17 @@ that only joins does not ([`hardening`](hardening.md)).
   could be forgotten on the next secret-bearing field.
 - **IPv4 only.** An address is an IPv4 address with a prefix length. IPv6 is
   off as a stack rather than partly supported.
-- **The public network is one we join.** At most one network is `public`, it is
-  a `consumer`, and [`ssh`](ssh.md) and services may not name it in
-  `reachable_from`.
+- **The internet is behind a network we join.** A network whose `internet` is
+  `outbound` or `exposed` is a `consumer`. At most one is `exposed`, and
+  [`ssh`](ssh.md) and services may not name it in `reachable_from`.
+- **An inward service behind somebody else's router knows its subnet.** On a
+  network whose `internet` is `outbound`, an inward service is accepted from
+  the network's own subnet alone: behind a router that translates addresses,
+  IPv4 is shielded and IPv6 often is not, and a machine never relies on
+  somebody else's firewall alone. Where the machine takes its address by DHCP
+  and the network says no `range`, its subnet is not known when the image is
+  built, and the check refuses the service and asks for the range, e.g.
+  `range: 192.168.1.0/24`.
 
 ## Tests
 
@@ -174,7 +183,7 @@ level is the one the code assigns:
 | `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
 | `networks:bonded/<network>` | L3 | For a machine whose settings put the network on a bond (Q-116): `/proc/net/bonding/<network>` says the mode and lists every socket, each with its link up |
 | `networks:aggregated/<network>` | L4 | A bond in LACP: its active aggregator holds every socket and names a partner — which a bond whose switch never answered does not have, each socket then being an aggregator of its own. The switch's answer as much as the machine's |
-| `networks:public/<network>` | L3 | `ip route get` — the route the kernel takes, not a list of routes — to the first of RFC 5737's documentation addresses no declared network holds, leaves by ` dev <network> `, the name whole so that `wan` cannot pass on `wan_lte` |
+| `networks:way_out/<network>` | L3 | For a network whose `internet` is `outbound` or `exposed`: `ip route get` — the route the kernel takes, not a list of routes — to the first of RFC 5737's documentation addresses no declared network holds, leaves by ` dev <network> `, the name whole so that `wan` cannot pass on `wan_lte` |
 | `networks:wlan/<network>` | L2 | The SSID `nmcli` shows is the declared one, compared whole, with the backslashes and colons `nmcli -g` escapes escaped alike |
 | `networks:wlan_secret_not_in_image/<network>` | L1 | No keyfile under `/etc/NetworkManager/system-connections` has a `psk=` line: the passphrase did not become a literal on the way into the image. Every keyfile, not one by a name the installer may write differently |
 | `networks:pppoe_user/<network>` | L2 | The account name `nmcli` shows is the declared one, compared whole, a colon escaped as `nmcli -g` escapes it |
@@ -200,7 +209,7 @@ through it — every network claim holds. It boots
 [the office gateway](../../examples/office/gateway.atomos.yaml) without
 settings, because its `external` network is PPPoE (Q-112), and excuses by name
 `networks:configured/`, `networks:address/`, `networks:up/`, `networks:vlan/`,
-`networks:public/` and `networks:pppoe_`: each asks about a profile there is
+`networks:way_out/` and `networks:pppoe_`: each asks about a profile there is
 none of, or what would have come of it. The gateway's other excuses are not
 the networks': `time:answers/`, which needs the served network's address from
 its keyfile; and what its resolver and its clock ask of the world —
@@ -393,7 +402,7 @@ networks:
     clients: isolated
     dhcp: 192.168.60.100-192.168.60.250
   - name: uplink
-    public: true
+    internet: exposed
     vlan: 7
   - name: fallback
     wlan:
@@ -459,7 +468,7 @@ The plan for it has four `networks` steps: the backend with the resolver on
 this machine, `Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112`,
 `Configure DHCP and DNS for network private` and `Configure DHCP and DNS for
 network visitors`. `uplink` and
-`fallback` are not served; `vlan`, `public`, `pppoe` and `wlan` become claims,
+`fallback` are not served; `vlan`, `internet`, `pppoe` and `wlan` become claims,
 and keyfiles where the machine's wiring is known — built with `--settings`, or
 installed.
 

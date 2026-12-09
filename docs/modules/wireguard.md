@@ -52,7 +52,7 @@ its one peer is the other end, let in from every network that end provides
 domain it keeps pointing at itself -- where it has one, and kept open every
 25 seconds by the end that has none. This module adds the tunnel's loose
 filtering, and `ping` from `iputils-ping`, which the claim that the link
-carries asks with; the firewall opens the link's port on the public network,
+carries asks with; the firewall opens the link's port on the exposed network,
 lets the end's networks and the other site's cross both ways, and lets the
 other end ask whether the link carries -- an echo from its address there to
 this end's, and nothing else of the machine. A test of an end stops, saying
@@ -78,7 +78,7 @@ Three parts of the build make an access, and this module is the smallest:
   agent's (`private-key-flags=1`): `atomos-keyring` answers NetworkManager with
   it from the vault, as it answers for a PPPoE password, and no file on the
   machine holds it ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)).
-- **The port** is opened by [`firewall`](firewall.md) on the public network.
+- **The port** is opened by [`firewall`](firewall.md) on the exposed network.
 - **This module** adds what the access needs of the machine itself: `wg`, from
   `wireguard-tools`, which shows what the kernel holds and which the claims ask
   with; loose reverse-path filtering on each tunnel's interface; and proxy ARP
@@ -96,7 +96,7 @@ refused, as a tunnel the project's network does not say.
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `networks.wireguard` | block | none | The access to the network it is under |
-| `networks.wireguard.port` | 1–65535 | 51820 | The UDP port it answers on from the public network |
+| `networks.wireguard.port` | 1–65535 | 51820 | The UDP port it answers on from the exposed network |
 | `networks.wireguard.peers` | list, at least one | required | The devices that may join |
 | `networks.wireguard.peers.name` | `a-z`, `0-9`, `-`, 1–32, a letter first | required | What the device is called in the build's files and in the claims |
 | `networks.wireguard.peers.address` | IPv4 address | required | Its one address on the network: the one it may send from, and the one the network's rules know it by |
@@ -131,13 +131,13 @@ Address = <its address>/32
 
 [Peer]
 PublicKey = <this machine's, from wireguard-<network>.pub>
-Endpoint = <the domain, else the public network's fixed address>:<port>
+Endpoint = <the domain, else the exposed network's fixed address>:<port>
 AllowedIPs = <the network>
 PersistentKeepalive = 25
 ```
 
 - **Where it reaches the machine**: the instance's `domain`, which
-  [`dyndns`](dyndns.md) keeps pointing here, else the public network's fixed
+  [`dyndns`](dyndns.md) keeps pointing here, else the exposed network's fixed
   address. A configuration with neither, and a device whose key is
   `generate`, is refused at that key: the file would lead nowhere.
 - **Split**: the network the device joins goes through the tunnel, and every
@@ -145,7 +145,7 @@ PersistentKeepalive = 25
   machine -- and nothing else (Q-158).
 - **Whole**, where the peer says `tunnel: full` (Q-197): `AllowedIPs =
   0.0.0.0/0`, and `DNS =` the machine's address on the network, whose resolver
-  answers there; refused where nothing routes the device to the public
+  answers there; refused where nothing routes the device to the exposed
   network.
 - **Kept open**: a keepalive every 25 seconds, so that a device behind
   somebody else's NAT is still reached from the network.
@@ -182,7 +182,7 @@ Decided here and not offered:
 
 - **Declares** [`system-file`](system-file.md) and [`apt`](apt.md): the sysctl
   file goes through the first, `wireguard-tools` through the second.
-- **Needs** a `public: true` network to be reached over and a `vault:` holding
+- **Needs** a `internet: exposed` network to be reached over and a `vault:` holding
   the server's key; the check refuses an access without them. A peer is a
   device or a site — a sensor, a camera, a branch office's router — and never a
   person (Q-183): it names no account.
@@ -197,7 +197,7 @@ Decided here and not offered:
 
 | Port | Opened on | Limit, per sender |
 | --- | --- | --- |
-| The access's `port`, UDP (51820 unless written) | The public network, and nowhere else | 30 flows a minute started from one address |
+| The access's `port`, UDP (51820 unless written) | The exposed network, and nowhere else | 30 flows a minute started from one address |
 
 [`firewall`](firewall.md) derives the opening from the block and writes it with
 the reason beside it — "WireGuard into vpn". It counts the flows an address
@@ -369,7 +369,7 @@ sites:
     timezone: Europe/Berlin
 networks:
   - name: uplink
-    public: true
+    internet: exposed
   - name: vpn
     range: 10.98.0.0/24
     wireguard:
@@ -417,7 +417,7 @@ sites:
     timezone: Europe/Berlin
 networks:
   - name: uplink
-    public: true
+    internet: exposed
   - name: staff
     range: 192.168.50.0/24
     vlan: 50

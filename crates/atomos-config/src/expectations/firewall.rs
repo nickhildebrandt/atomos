@@ -69,6 +69,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(groups(config));
     out.extend(core_services(config));
     out.extend(echoes(config));
+    out.extend(within_the_subnet(config));
     out.extend(ceilings(config));
     out.extend(answering(config));
     if let Some(first) = config.networks.first() {
@@ -839,8 +840,9 @@ fn core_services(config: &Config) -> Vec<Expectation> {
 }
 
 /// Where this machine answers an echo, and where an echo crosses it (Q-255):
-/// on each network it serves, and on none other -- a public one least of
-/// all; and through each route that names no port and no group, which
+/// on each network it serves, and on none other -- one the internet is
+/// behind least of all; and through each route that names no port and no
+/// group, which
 /// carries one beside TCP and UDP, while a route that names its ports
 /// carries none.
 fn echoes(config: &Config) -> Vec<Expectation> {
@@ -858,9 +860,11 @@ fn echoes(config: &Config) -> Vec<Expectation> {
                     if answered { "echo" } else { "no_echo" }
                 ),
                 level: Level::Four,
-                origin: match network.marked_public() {
+                origin: match network.reaches_internet() {
                     _ if answered => Origin::declared("networks.role", network.role.defined.line()),
-                    Some(public) => Origin::declared("networks.public", public.defined.line()),
+                    Some(internet) => {
+                        Origin::declared("networks.internet", internet.defined.line())
+                    }
                     None => Origin::defaulted("firewall"),
                 },
                 check: Check::EchoAnswered {
@@ -905,6 +909,77 @@ fn echoes(config: &Config) -> Vec<Expectation> {
                 answered,
             },
         });
+    }
+    out
+}
+
+/// What an inward service on a network the internet is behind, and does not
+/// reach into, is accepted from (Q-330), as the loaded ruleset says: its
+/// network's own IPv4 subnet, and its link's IPv6 neighbours -- three claims
+/// to an opening, the two accepts and the absence of one from any source,
+/// each with a breaker that undoes it.
+fn within_the_subnet(config: &Config) -> Vec<Expectation> {
+    let openings = crate::openings::openings(config);
+    let mut out = Vec::new();
+    for network in &config.networks {
+        let name = &network.name.value;
+        let (Some(internet), Some(subnet)) = (
+            network.reaches_internet(),
+            crate::openings::within(config, name),
+        ) else {
+            continue;
+        };
+        // The line its subnet is said on: the range, or the fixed address
+        // whose prefix length says it.
+        let origin = network.range.as_ref().map_or_else(
+            || Origin::declared("networks.address", network.address.defined.line()),
+            |range| Origin::declared("networks.range", range.defined.line()),
+        );
+        for opening in openings.iter().filter(|opening| &opening.from == name) {
+            let (protocol, port) = (opening.protocol.word(), opening.port);
+            let accepted = |source: String| {
+                format!("iifname \"{name}\" {source} {protocol} dport {port} accept")
+            };
+            let link_local = crate::openings::LINK_LOCAL;
+            out.push(Expectation {
+                breaker: flushed(),
+                id: format!("firewall:within/{name}/{protocol}/{port}"),
+                level: Level::Two,
+                origin: origin.clone(),
+                check: Check::CommandOutputContains {
+                    argv: nft_ruleset(),
+                    needle: accepted(format!("ip saddr {subnet}")),
+                },
+            });
+            out.push(Expectation {
+                breaker: flushed(),
+                id: format!("firewall:within_link/{name}/{protocol}/{port}"),
+                level: Level::Two,
+                origin: origin.clone(),
+                check: Check::CommandOutputContains {
+                    argv: nft_ruleset(),
+                    needle: accepted(format!("ip6 saddr {link_local}")),
+                },
+            });
+            // From any source at all: what the ruleset would say if the
+            // opening were not narrowed, added beside it.
+            let everywhere = format!("iifname \"{name}\" {protocol} dport {port} accept");
+            out.push(Expectation {
+                breaker: Breaker::Commands {
+                    breaks: format!(
+                        "nft list ruleset > {SAVED} && nft add rule inet atomos input {everywhere}"
+                    ),
+                    mends: format!("nft flush ruleset && nft -f {SAVED}"),
+                },
+                id: format!("firewall:not_beyond/{name}/{protocol}/{port}"),
+                level: Level::Two,
+                origin: Origin::declared("networks.internet", internet.defined.line()),
+                check: Check::CommandOutputExcludes {
+                    argv: nft_ruleset(),
+                    needle: everywhere,
+                },
+            });
+        }
     }
     out
 }

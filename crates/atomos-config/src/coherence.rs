@@ -79,6 +79,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     a_service_user_has_no_way_in(path, config)?;
     tests::validate(path, config)?;
     postgres::validate(path, config)?;
+    inward_services_know_their_subnet(path, config)?;
     kiosk::validate(path, config)?;
 
     artefacts_are_asked_for_once(path, config)?;
@@ -122,7 +123,12 @@ fn a_machine_that_serves_dns_says_where_it_asks(
     else {
         return Ok(());
     };
-    if config.dns.is_some() || !config.networks.iter().any(|n| n.marked_public().is_some()) {
+    if config.dns.is_some()
+        || !config
+            .networks
+            .iter()
+            .any(|n| n.reaches_internet().is_some())
+    {
         return Ok(());
     }
 
@@ -220,9 +226,10 @@ fn every_resolver_is_reached(path: &str, config: &Config) -> Result<(), ConfigEr
             note: "every query would wait for it".to_owned(),
         },
         related: Vec::new(),
-        remedy: "name resolvers on one of its networks, or mark the network it goes out by \
-                 `public: true` -- or, where it has no way out, take the block out: it then \
-                 answers its own names and refuses every other at once"
+        remedy: "name resolvers on one of its networks, or say what the internet is to the \
+                 network it goes out by, `internet: outbound` or `exposed` -- or, where it has \
+                 no way out, take the block out: it then answers its own names and refuses \
+                 every other at once"
             .to_owned(),
     }
     .at())
@@ -372,9 +379,12 @@ fn ssh_reaches_declared_networks(path: &str, config: &Config) -> Result<(), Conf
 /// service by service — that is what keeps "reachable from the internet" from
 /// being assembled by hand out of parts that each look harmless.
 ///
-/// Nothing but `WireGuard` is reached from the internet (Q-018, Q-132): naming
-/// the public network here is refused rather than quietly honoured. Silently opening a port outward because a list contains a
-/// name is exactly the side effect the file is meant to make impossible.
+/// Nothing but `WireGuard` is reached from the internet (Q-018, Q-132):
+/// naming a network the internet reaches into here is refused rather than
+/// quietly honoured. Silently opening a port outward because a list contains
+/// a name is exactly the side effect the file is meant to make impossible. A
+/// network the internet is behind and does not reach into is an inward one
+/// (Q-330), on which SSH is accepted from the network's own subnet alone.
 fn ssh_is_not_reachable_from_outside(path: &str, config: &Config) -> Result<(), ConfigError> {
     let Some(ssh) = &config.ssh else {
         return Ok(());
@@ -384,14 +394,14 @@ fn ssh_is_not_reachable_from_outside(path: &str, config: &Config) -> Result<(), 
             .networks
             .iter()
             .filter(|n| n.name.value == wanted.value)
-            .find_map(|n| n.marked_public())
+            .find_map(|n| n.marked_exposed())
         else {
             continue;
         };
         return Err(Contradiction {
             path: path.to_owned(),
             problem: format!(
-                "ssh answers on {:?}, which is the network the public address comes from",
+                "ssh answers on {:?}, which is a network the internet reaches into",
                 wanted.value
             ),
             primary: Anchor {
@@ -401,12 +411,73 @@ fn ssh_is_not_reachable_from_outside(path: &str, config: &Config) -> Result<(), 
             },
             related: vec![Anchor {
                 location: location(public),
-                field: "networks.public".to_owned(),
-                note: "this network faces outward".to_owned(),
+                field: "networks.internet".to_owned(),
+                note: "exposed: the internet reaches in here".to_owned(),
             }],
             remedy: "name the inward networks the service answers on. Reaching it from \
                      outside is a decision about the whole machine, not one a service list \
-                     makes on the side"
+                     makes on the side; a network behind somebody else's router that \
+                     translates addresses is `internet: outbound`, and inward"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// An inward service on a network the internet is behind, and does not
+/// reach into, is accepted from the network's own subnet alone (Q-330):
+/// behind a router that translates addresses, IPv4 is shielded and IPv6
+/// often is not, and a machine never relies on somebody else's firewall
+/// alone. A subnet nobody wrote cannot be accepted from.
+fn inward_services_know_their_subnet(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let openings = crate::openings::openings(config);
+    for network in &config.networks {
+        let Some(internet) = network
+            .internet
+            .as_ref()
+            .filter(|internet| internet.value == crate::schema::Internet::Outbound)
+        else {
+            continue;
+        };
+        if network.inward_subnet().is_some() {
+            continue;
+        }
+        let Some(opening) = openings
+            .iter()
+            .find(|opening| opening.from == network.name.value)
+        else {
+            continue;
+        };
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "{:?}, which the internet is behind, opens {}/{} -- {} -- and nothing says the \
+                 subnet it is accepted from",
+                network.name.value,
+                opening.protocol.word(),
+                opening.port,
+                opening.because
+            ),
+            primary: Anchor {
+                location: location(internet),
+                field: "networks.internet".to_owned(),
+                note: "outbound: an inward service here is accepted from the network's subnet \
+                       alone"
+                    .to_owned(),
+            },
+            related: vec![Anchor {
+                location: location(&network.address),
+                field: "networks.address".to_owned(),
+                note: format!(
+                    "{}: the subnet is the router's to say, and not known when the image is \
+                     built",
+                    network.address.value
+                ),
+            }],
+            remedy: "write the network's range, e.g. `range: 192.168.1.0/24`: accepting every \
+                     source on the interface would trust somebody else's router to keep the \
+                     internet out, which it does for IPv4 alone, if at all"
                 .to_owned(),
         }
         .at());

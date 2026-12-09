@@ -165,7 +165,7 @@ fn halves(network: &[String], tunnels: &[Vec<String>]) -> (String, String) {
         let key = field.split(':').next().unwrap_or_default();
         match key {
             "name" => {}
-            "vlan" | "public" | "subdomain" | "clients" => {
+            "vlan" | "internet" | "range" | "subdomain" | "clients" => {
                 let _ = writeln!(declared, "    {field}");
             }
             "wlan" => {
@@ -246,14 +246,14 @@ mod tests {
         let (project, machine) = split(
             "name: gw\ndomain: office.example.com\nsystem:\n  timezone: Europe/Berlin\n  \
              keyboard: de\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-             public: true\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+             internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
              192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: \
              dmz\n    role: provider\n    address: 172.16.20.5/24\n    vlan: 20\npackages: [vim]\n",
         );
         assert_eq!(
             project,
             "name: gw\ndomain: office.example.com\nsites:\n  - name: here\n    timezone: \
-             Europe/Berlin\nnetworks:\n  - name: wan\n    public: true\n  - name: lan\n    \
+             Europe/Berlin\nnetworks:\n  - name: wan\n    internet: exposed\n  - name: lan\n    \
              vlan: 10\n    range: 192.168.10.0/24\n    dhcp: 192.168.10.100-192.168.10.200\n  \
              - name: dmz\n    range: 172.16.20.0/24\n    vlan: 20\nmachines:\n  - name: gw\n    \
              instances: one\n"

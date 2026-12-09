@@ -18,8 +18,10 @@
 //!
 //! On each network it stands for what the network is: a client where the
 //! machine runs the network and hands out addresses, the network itself where
-//! the machine joins one by DHCP — the rest of the world, on the public one —
-//! and a neighbour with an address of its own beside a static one.
+//! the machine joins one by DHCP — the rest of the world, on one the internet
+//! reaches into, and the router that translates addresses out of the
+//! network's own range, on one the internet is behind and does not reach into
+//! (Q-330) — and a neighbour with an address of its own beside a static one.
 
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
@@ -56,8 +58,9 @@ const ARRIVING: Duration = Duration::from_secs(180);
 const BEYOND: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 254);
 const DIALED: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 2);
 
-/// Where the prober stands on the public network it hands the machine an
-/// address on: as an internet provider's network does, with an address that
+/// Where the prober stands on a network the internet reaches into that it
+/// hands the machine an address on: as an internet provider's network does,
+/// with an address that
 /// is nobody's private one -- which a provider of the domain keeps, and
 /// would not keep a private one -- and the machine at [`LEASED`]: of the
 /// range RFC 2544 sets aside for testing networks, which nothing on the
@@ -66,7 +69,7 @@ const DIALED: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 2);
 const PROVIDING: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 1);
 const LEASED: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 10);
 
-/// The namespace the internet between the public networks it stands on is
+/// The namespace the internet between the ways out it stands on is
 /// ([`Prober::internet`]).
 const INTERNET: &str = "internet";
 
@@ -90,10 +93,38 @@ pub(crate) struct Network {
     pub(crate) provider: bool,
     pub(crate) address: Address,
     pub(crate) vlan: Option<u16>,
-    /// Whether it is the one the machine reaches the world through.
-    pub(crate) public: bool,
+    /// What the internet is to it (Q-330).
+    pub(crate) internet: Internet,
     /// The first and the last address it hands out, where it does.
     pub(crate) range: Option<(Ipv4Addr, Ipv4Addr)>,
+    /// Its own range, where somebody else hands the machine an address out
+    /// of one -- which the prober, standing for that somebody, hands out of
+    /// -- as its first address and prefix length.
+    pub(crate) subnet: Option<(Ipv4Addr, u8)>,
+}
+
+/// What the internet is to a network, as its configuration says (Q-330).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Internet {
+    /// It is not behind it.
+    None,
+    /// It is behind it and does not reach in: the prober stands for the
+    /// router that translates addresses, and the network is an inward one.
+    Outbound,
+    /// It reaches in: the prober stands for the internet itself.
+    Exposed,
+}
+
+impl Network {
+    /// Whether the internet reaches into it.
+    pub(crate) fn exposed(&self) -> bool {
+        self.internet == Internet::Exposed
+    }
+
+    /// Whether it is a way out: the internet behind it, reaching in or not.
+    pub(crate) fn way_out(&self) -> bool {
+        self.internet != Internet::None
+    }
 }
 
 /// How the machine under test is addressed on a network.
@@ -126,8 +157,12 @@ pub(crate) enum Stand {
     /// answers (docs/planning/the-project-test-world.md).
     Leased,
     /// The network itself: it hands the machine `target` and is the way out,
-    /// at `own`.
-    Server { own: Ipv4Addr, target: Ipv4Addr },
+    /// at `own`, both of a network of `prefix`.
+    Server {
+        own: Ipv4Addr,
+        target: Ipv4Addr,
+        prefix: u8,
+    },
     /// A neighbour, with an address of its own beside the machine's static
     /// one.
     Beside { own: Ipv4Addr },
@@ -187,9 +222,10 @@ impl Side {
     /// The network's addresses, as a route names them.
     pub(crate) fn subnet(&self) -> Option<String> {
         match (self.stand, self.network.address) {
-            (Stand::Server { own, .. } | Stand::Beyond { own, .. }, _) => {
-                Some(format!("{}/24", network_of(own, 24)))
+            (Stand::Server { own, prefix, .. }, _) => {
+                Some(format!("{}/{prefix}", network_of(own, prefix)))
             }
+            (Stand::Beyond { own, .. }, _) => Some(format!("{}/24", network_of(own, 24))),
             (Stand::Not(_), _) => None,
             (_, Address::Static { address, prefix }) => {
                 Some(format!("{}/{prefix}", network_of(address, prefix)))
@@ -211,9 +247,20 @@ pub(crate) fn networks(text: &str) -> Result<Vec<Network>, String> {
             continue;
         }
         let fields: Vec<String> = line.split('\t').map(unescape).collect();
-        let [name, role, address, vlan, public, range, _socket, _tagged] = &fields[..] else {
+        let [
+            name,
+            role,
+            address,
+            vlan,
+            internet,
+            range,
+            _socket,
+            _tagged,
+            subnet,
+        ] = &fields[..]
+        else {
             return Err(format!(
-                "networks, line {}: {} field(s), and a network is eight",
+                "networks, line {}: {} field(s), and a network is nine",
                 index + 1,
                 fields.len()
             ));
@@ -247,7 +294,12 @@ pub(crate) fn networks(text: &str) -> Result<Vec<Network>, String> {
                         .map_err(|_| bad(&format!("{id:?} is no VLAN id")))?,
                 ),
             },
-            public: public == "public",
+            internet: match internet.as_str() {
+                "-" => Internet::None,
+                "outbound" => Internet::Outbound,
+                "exposed" => Internet::Exposed,
+                other => return Err(bad(&format!("{other:?} is not what the internet is"))),
+            },
             range: match range.as_str() {
                 "-" => None,
                 written => Some(
@@ -255,6 +307,18 @@ pub(crate) fn networks(text: &str) -> Result<Vec<Network>, String> {
                         .split_once('-')
                         .and_then(|(first, last)| Some((first.parse().ok()?, last.parse().ok()?)))
                         .ok_or_else(|| bad(&format!("{written:?} is no range")))?,
+                ),
+            },
+            subnet: match subnet.as_str() {
+                "-" => None,
+                written => Some(
+                    written
+                        .split_once('/')
+                        .and_then(|(first, prefix)| {
+                            Some((first.parse().ok()?, prefix.parse().ok()?))
+                        })
+                        .filter(|(_, prefix): &(Ipv4Addr, u8)| (1..=30).contains(prefix))
+                        .ok_or_else(|| bad(&format!("{written:?} is no network's range")))?,
                 ),
             },
         });
@@ -343,11 +407,11 @@ pub(crate) fn plan(
         .collect()
 }
 
-/// On a public network the machine is on at a fixed address, the prober
-/// stands as the world at the router that address leaves through (Q-275):
-/// where the machine sends what is for anywhere else.
+/// On a way out the machine is on at a fixed address, the prober stands as
+/// the world at the router that address leaves through (Q-275): where the
+/// machine sends what is for anywhere else.
 fn at_the_gateways(sides: &mut [Side], gateways: &[(String, Ipv4Addr)]) {
-    for side in sides.iter_mut().filter(|side| side.network.public) {
+    for side in sides.iter_mut().filter(|side| side.network.way_out()) {
         if let (Address::Static { .. }, Some((_, gateway))) = (
             side.network.address,
             gateways
@@ -402,10 +466,24 @@ fn stand(network: &Network, index: usize) -> Stand {
             Stand::Not("the network has no address beside the machine's"),
             |own| Stand::Beside { own },
         ),
-        (false, Address::Dhcp) if network.public => Stand::Server {
+        (false, Address::Dhcp) if network.exposed() => Stand::Server {
             own: PROVIDING,
             target: LEASED,
+            prefix: 24,
         },
+        // Out of the range the network says it has: the router of
+        // somebody else's that the prober stands for hands out of it, and
+        // the machine accepts its inward services from it alone (Q-330).
+        (false, Address::Dhcp) if network.subnet.is_some() => {
+            let (first, prefix) = network.subnet.unwrap_or((Ipv4Addr::UNSPECIFIED, 24));
+            let base = u32::from(first);
+            let hosts = (u32::MAX >> prefix).saturating_sub(1);
+            Stand::Server {
+                own: Ipv4Addr::from(base + 1),
+                target: Ipv4Addr::from(base + hosts.min(10)),
+                prefix,
+            }
+        }
         (false, Address::Dhcp) => {
             // A network of its own for each wire the prober runs, out of the
             // way of anything a configuration is likely to declare.
@@ -413,6 +491,7 @@ fn stand(network: &Network, index: usize) -> Stand {
             Stand::Server {
                 own: Ipv4Addr::new(10, third, 0, 1),
                 target: Ipv4Addr::new(10, third, 0, 10),
+                prefix: 24,
             }
         }
         (true, Address::Dhcp) => Stand::Not("a network the machine runs has an address of its own"),
@@ -573,7 +652,7 @@ pub(crate) fn open_in(greppable: &str, port: u16, protocol: &str) -> Result<bool
     }
 }
 
-/// What the world beyond the public network is to the machine.
+/// What the world beyond the way out is to the machine.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Beyond {
     /// The resolvers it forwards to.
@@ -587,13 +666,13 @@ pub(crate) struct Beyond {
     /// through the tunnel: no wire is on them, and the prober stands on each
     /// as a device does (Q-159).
     pub(crate) tunnels: Vec<Network>,
-    /// Each public network the machine is on at a fixed address, with the
+    /// Each way out the machine is on at a fixed address, with the
     /// provider's router it leaves through (Q-275): where the prober stands
     /// on it as the world.
     pub(crate) gateways: Vec<(String, Ipv4Addr)>,
 }
 
-/// What the world beyond the public network is to the machine: the resolvers
+/// What the world beyond the way out is to the machine: the resolvers
 /// it forwards to, a line each, `resolver` and the address, and the time
 /// servers it keeps its clock from, `clock` and the name or the address, and
 /// the pages the project's tests ask it for, `page` and where it is and how
@@ -651,8 +730,9 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                     provider: true,
                     address: Address::Static { address, prefix },
                     vlan: None,
-                    public: false,
+                    internet: Internet::None,
                     range: None,
+                    subnet: None,
                 });
             }
             [kind, network, address] if kind == "gateway" => out.gateways.push((
@@ -1770,13 +1850,13 @@ impl Prober {
 
     /// The network a machine is handed an address on, served on
     /// `namespace`'s wire: the prober `own` on it, the DHCP server handing
-    /// `target` out, and the resolver the network says to ask names of.
+    /// `target` out, of a network of `prefix`, and the resolver the network
+    /// says to ask names of.
     fn serve(
         &mut self,
         namespace: &str,
         name: String,
-        own: Ipv4Addr,
-        target: Ipv4Addr,
+        (own, target, prefix): (Ipv4Addr, Ipv4Addr, u8),
     ) -> Result<(), String> {
         run(&[
             "ip",
@@ -1784,7 +1864,7 @@ impl Prober {
             namespace,
             "addr",
             "add",
-            &format!("{own}/24"),
+            &format!("{own}/{prefix}"),
             "dev",
             "wire",
         ])?;
@@ -1811,7 +1891,7 @@ impl Prober {
                 "serve-dhcp",
                 &own.to_string(),
                 &target.to_string(),
-                "24",
+                &prefix.to_string(),
                 &leases(namespace).to_string_lossy(),
             ],
         )?;
@@ -1899,7 +1979,11 @@ impl Prober {
                 self.targets
                     .extend(side.target().map(|target| (name, target)));
             }
-            Stand::Server { own, target } => self.serve(namespace, name, own, target)?,
+            Stand::Server {
+                own,
+                target,
+                prefix,
+            } => self.serve(namespace, name, (own, target, prefix))?,
             Stand::Beyond { own, target } => self.beyond(namespace, name, own, target)?,
             Stand::Client => {
                 self.lease(namespace, &name, bound)?;
@@ -1929,16 +2013,15 @@ impl Prober {
         Ok(())
     }
 
-    /// The world beyond the public network, where the prober is its network:
-    /// the resolvers the machine forwards to, answering on their own
-    /// addresses, which the machine reaches through the prober as its way
-    /// out.
+    /// The world beyond the machine's way out, where the prober is its
+    /// network: the resolvers the machine forwards to, answering on their
+    /// own addresses, which the machine reaches through the prober.
     fn worldly(&mut self, resolvers: &[Ipv4Addr]) -> Result<(), String> {
         let Some(namespace) = self
             .sides
             .iter()
             .find(|side| {
-                side.network.public
+                side.network.way_out()
                     && matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. })
             })
             .map(|side| side.namespace.clone())
@@ -2072,7 +2155,7 @@ impl Prober {
     }
 
     /// The namespaces of the sides the prober is the world on: where it
-    /// hands the machine its address on a public network, or stands beyond
+    /// hands the machine its address on a way out, or stands beyond
     /// its provider or the router it goes out by.
     fn worlds(&self) -> Vec<String> {
         self.sides
@@ -2083,12 +2166,13 @@ impl Prober {
     }
 
     /// Where the prober is the machine's way to the internet: the namespace
-    /// of the public network's side, where it hands the machine its address
-    /// or stands beyond its provider, and the machine's address there.
+    /// of the side of a network the internet is behind, where it hands the
+    /// machine its address or stands beyond its provider, and the machine's
+    /// address there.
     fn way_out(&self) -> Option<(String, Ipv4Addr)> {
         self.sides.iter().find_map(|side| {
             side.network
-                .public
+                .way_out()
                 .then(|| side.target())
                 .flatten()
                 .filter(|_| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }))
@@ -2129,7 +2213,7 @@ impl Prober {
 
     /// The machine at `address` on `network` from now on: a session dialed
     /// again is handed the next address, as a provider's are. The world asks
-    /// it there; on the public network the provider's record is held to it,
+    /// it there; on the exposed network the provider's record is held to it,
     /// each device that joins from the internet sends to it, as a device that
     /// reaches the machine by its name looks the name up again, and Let's
     /// Encrypt's stand-in validates its sites there.
@@ -2148,7 +2232,7 @@ impl Prober {
             own,
             target: address,
         };
-        let public = side.network.public;
+        let public = side.network.exposed();
         self.targets.insert(network.to_owned(), address);
         if !public {
             return Ok(());
@@ -2178,7 +2262,7 @@ impl Prober {
     }
 
     /// The provider the machine keeps its domain with (Q-135), on the side of
-    /// the public network -- the machine's way to the internet -- at each
+    /// the way out -- the machine's way to the internet -- at each
     /// host it is asked at, by the address the world's zone gives the name:
     /// dyndns2's update and the address `address_from` asks for over HTTPS,
     /// socat holding the TLS with the certificate the world's clock is
@@ -2438,10 +2522,10 @@ impl Prober {
                 continue;
             };
             for other in &self.sides {
-                // Two public networks are joined by the internet, not by
-                // the machine on one of them ([`Self::internet`]).
+                // Two ways out are joined by the internet, not by the
+                // machine on one of them ([`Self::internet`]).
                 if other.namespace == side.namespace
-                    || (side.network.public && other.network.public)
+                    || (side.network.way_out() && other.network.way_out())
                 {
                     continue;
                 }
@@ -2464,7 +2548,7 @@ impl Prober {
         Ok(())
     }
 
-    /// The internet between the public networks it stands on as the world
+    /// The internet between the ways out it stands on as the world
     /// -- each a provider's, as two sites of a project are on two (round 15,
     /// a link between sites): a namespace of its own with a bridge in it, a
     /// cable into it from each, every one forwarding, each routing the
@@ -2475,7 +2559,7 @@ impl Prober {
             .sides
             .iter()
             .filter(|side| {
-                side.network.public
+                side.network.way_out()
                     && matches!(
                         side.stand,
                         Stand::Server { .. } | Stand::Beside { .. } | Stand::Beyond { .. }
@@ -2630,7 +2714,7 @@ impl Prober {
         self.sides
             .iter()
             .find(|side| {
-                side.network.public
+                side.network.way_out()
                     && matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. })
             })
             .and_then(|side| self.own.get(&side.network.name).copied())
@@ -4398,10 +4482,10 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        Address, Answer, HANDED_TO, Spoke, Stand, Wire, audit_answer, beside, checked, curl_asking,
-        devices, dug, findings, listen, networks, nmap_scanning, open_in, open_ports, page_said,
-        plan, port, range_of, replied, s_client_asking, s_client_speaking, settled, spoke,
-        tls_target, wires,
+        Address, Answer, HANDED_TO, Internet, Spoke, Stand, Wire, audit_answer, beside, checked,
+        curl_asking, devices, dug, findings, listen, networks, nmap_scanning, open_in, open_ports,
+        page_said, plan, port, range_of, replied, s_client_asking, s_client_speaking, settled,
+        spoke, tls_target, wires,
     };
 
     #[test]
@@ -4966,11 +5050,11 @@ mod tests {
 
     /// The networks of a router that joins the world by DHCP and runs one
     /// network, as its test image carries them.
-    const ROUTER: &str = "uplink\tconsumer\tdhcp\t-\tpublic\t-\t52:54:00:00:30:01\tuntagged\n\
-        private\tprovider\t192.168.10.1/24\t10\t-\t192.168.10.100-192.168.10.200\ttrunk\ttagged\n\
-        dmz\tprovider\t172.16.0.1/28\t20\t-\t-\tpci-0000:00:12.0\tuntagged\n\
-        office\tconsumer\t10.20.0.5/16\t-\t-\t-\t-\t-\n\
-        isp\tconsumer\tpppoe\t7\t-\t-\t-\t-\n";
+    const ROUTER: &str = "uplink\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\n\
+        private\tprovider\t192.168.10.1/24\t10\t-\t192.168.10.100-192.168.10.200\ttrunk\ttagged\t-\n\
+        dmz\tprovider\t172.16.0.1/28\t20\t-\t-\tpci-0000:00:12.0\tuntagged\t-\n\
+        office\tconsumer\t10.20.0.5/16\t-\t-\t-\t-\t-\t-\n\
+        isp\tconsumer\tpppoe\t7\t-\t-\t-\t-\t-\n";
 
     #[test]
     fn the_networks_are_read_as_the_build_writes_them() {
@@ -4987,13 +5071,24 @@ mod tests {
             ))
         );
         assert_eq!(read[4].address, Address::Pppoe);
-        assert!(read[0].public && !read[1].public);
+        assert!(read[0].exposed() && read[0].way_out());
+        assert!(!read[1].exposed() && !read[1].way_out());
+        assert_eq!(read[0].subnet, None);
+        // Behind somebody else's router, with the range it hands out of.
+        let behind =
+            networks("home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0/24\n").expect("read");
+        assert_eq!(behind[0].internet, Internet::Outbound);
+        assert!(behind[0].way_out() && !behind[0].exposed());
+        assert_eq!(behind[0].subnet, Some((Ipv4Addr::new(192, 168, 1, 0), 24)));
         for bad in [
-            "a\tprovider\t10.0.0.1/24\t-\t-\t-\t-",
-            "a\trouter\t10.0.0.1/24\t-\t-\t-\t-\t-",
-            "a\tprovider\t10.0.0.1/33\t-\t-\t-\t-\t-",
-            "a\tprovider\t10.0.0.1/24\tten\t-\t-\t-\t-",
-            "a\tprovider\t10.0.0.1/24\t-\t-\t10.0.0.5\t-\t-",
+            "a\tprovider\t10.0.0.1/24\t-\t-\t-\t-\t-",
+            "a\trouter\t10.0.0.1/24\t-\t-\t-\t-\t-\t-",
+            "a\tprovider\t10.0.0.1/33\t-\t-\t-\t-\t-\t-",
+            "a\tprovider\t10.0.0.1/24\tten\t-\t-\t-\t-\t-",
+            "a\tprovider\t10.0.0.1/24\t-\t-\t10.0.0.5\t-\t-\t-",
+            "a\tconsumer\tdhcp\t-\tpublic\t-\t-\t-\t-",
+            "a\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0",
+            "a\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0/31",
         ] {
             assert!(networks(bad).is_err(), "{bad}");
         }
@@ -5130,8 +5225,9 @@ mod tests {
                         prefix: 24,
                     },
                     vlan: None,
-                    public: false,
+                    internet: Internet::None,
                     range: None,
+                    subnet: None,
                 }],
                 gateways: vec![("uplink".to_owned(), Ipv4Addr::new(198, 51, 100, 1))],
             },
@@ -5186,13 +5282,14 @@ mod tests {
             &[],
         )
         .expect("planned");
-        // The world, on the public network the machine joins by DHCP: an
+        // The world, on the exposed network the machine joins by DHCP: an
         // address nobody counts private, the machine handed the tenth.
         assert_eq!(
             sides[0].stand,
             Stand::Server {
                 own: Ipv4Addr::new(198, 18, 0, 1),
-                target: Ipv4Addr::new(198, 18, 0, 10)
+                target: Ipv4Addr::new(198, 18, 0, 10),
+                prefix: 24,
             }
         );
         assert_eq!(sides[0].target(), Some(Ipv4Addr::new(198, 18, 0, 10)));
@@ -5200,14 +5297,39 @@ mod tests {
         // And on one it joins by DHCP that is not the way out: a network of
         // its own, private as such a network is, one for each wire.
         let mut inner = networks[0].clone();
-        inner.public = false;
+        inner.internet = Internet::None;
         assert_eq!(
             super::stand(&inner, 2),
             Stand::Server {
                 own: Ipv4Addr::new(10, 102, 0, 1),
-                target: Ipv4Addr::new(10, 102, 0, 10)
+                target: Ipv4Addr::new(10, 102, 0, 10),
+                prefix: 24,
             }
         );
+        // On one the internet is behind and does not reach into: the router
+        // of somebody else's, out of the range the network says it has --
+        // the machine's tenth host, or its last where it has fewer.
+        let mut behind = inner.clone();
+        behind.internet = Internet::Outbound;
+        behind.subnet = Some((Ipv4Addr::new(192, 168, 1, 0), 24));
+        let stood = Stand::Server {
+            own: Ipv4Addr::new(192, 168, 1, 1),
+            target: Ipv4Addr::new(192, 168, 1, 10),
+            prefix: 24,
+        };
+        assert_eq!(super::stand(&behind, 2), stood);
+        behind.subnet = Some((Ipv4Addr::new(10, 0, 0, 8), 30));
+        assert_eq!(
+            super::stand(&behind, 2),
+            Stand::Server {
+                own: Ipv4Addr::new(10, 0, 0, 9),
+                target: Ipv4Addr::new(10, 0, 0, 10),
+                prefix: 30,
+            }
+        );
+        let mut beside_it = sides[0].clone();
+        beside_it.stand = stood;
+        assert_eq!(beside_it.subnet().as_deref(), Some("192.168.1.0/24"));
         // A client where the machine hands out addresses.
         assert_eq!(sides[1].stand, Stand::Client);
         assert_eq!(sides[1].target(), Some(Ipv4Addr::new(192, 168, 10, 1)));
@@ -5244,10 +5366,10 @@ mod tests {
     #[test]
     fn at_a_fixed_public_address_the_prober_stands_at_the_router_it_leaves_through() {
         // Q-275: the world, where the machine sends what is for anywhere
-        // else -- and only on a public network at a fixed address.
+        // else -- and only on a way out at a fixed address.
         let networks = networks(
-            "uplink\tconsumer\t198.51.100.20/24\t-\tpublic\t-\t-\t-\n\
-             lan\tconsumer\t192.168.10.5/24\t-\t-\t-\t-\t-\n",
+            "uplink\tconsumer\t198.51.100.20/24\t-\texposed\t-\t-\t-\t-\n\
+             lan\tconsumer\t192.168.10.5/24\t-\t-\t-\t-\t-\t-\n",
         )
         .expect("read");
         let wire = |network: &str| Wire {
@@ -5485,7 +5607,7 @@ mod tests {
             tagged: false,
         };
         let mut sides = plan(&networks, &[wire("uplink"), wire("isp")], &[]).expect("planned");
-        sides[1].network.public = true;
+        sides[1].network.internet = Internet::Exposed;
         let dialed = Ipv4Addr::new(203, 0, 113, 2);
         let mut prober = standing(sides);
         prober.targets.insert("isp".to_owned(), dialed);
@@ -5681,7 +5803,7 @@ mod tests {
         // at 10.99.0.1, a tunnel of the world's, and a device on a network the
         // machine dials, which the prober cannot stand where.
         let networks =
-            networks("external\tconsumer\tpppoe\t-\tpublic\t-\t52:54:00:00:30:01\tuntagged\n")
+            networks("external\tconsumer\tpppoe\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\n")
                 .expect("networks");
         let tunnels = super::world("tunnel\tvpn\t10.99.0.1/24\t51820\t-\n")
             .expect("the world")

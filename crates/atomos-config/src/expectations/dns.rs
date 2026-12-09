@@ -113,7 +113,12 @@ fn alone(config: &Config) -> Vec<Expectation> {
         .networks
         .iter()
         .any(|network| network.role.value == crate::schema::Role::Provider);
-    if !serves || config.networks.iter().any(|n| n.marked_public().is_some()) {
+    if !serves
+        || config
+            .networks
+            .iter()
+            .any(|n| n.reaches_internet().is_some())
+    {
         return Vec::new();
     }
     let name = config.hostname_or_default();

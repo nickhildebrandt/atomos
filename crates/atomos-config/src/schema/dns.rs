@@ -71,10 +71,10 @@ impl Dns {
     }
 }
 
-/// Whether this machine has a way to a resolver at `address`: through the
-/// network it marks public -- its way out, which carries its default route,
-/// whether its file says so or its project derived it (Q-272) -- or on a
-/// network of its own whose addresses hold the resolver's.
+/// Whether this machine has a way to a resolver at `address`: through a
+/// network the internet is behind -- its way out, which carries its default
+/// route, whether its file says so or its project derived it (Q-272, Q-330)
+/// -- or on a network of its own whose addresses hold the resolver's.
 #[must_use]
 pub fn reached(config: &super::Config, address: &str) -> bool {
     use super::networks::{mask, parse_cidr, parse_octets};
@@ -90,7 +90,7 @@ pub fn reached(config: &super::Config, address: &str) -> bool {
     config
         .networks
         .iter()
-        .any(|network| network.marked_public().is_some() || on(network))
+        .any(|network| network.reaches_internet().is_some() || on(network))
 }
 
 /// An address of a network of somebody's own: RFC 1918's three, the shared

@@ -312,11 +312,11 @@ fn trust(config: &Config) -> Option<Decision> {
     })
 }
 
-/// What the internet reaches, on a machine with a public network (Q-132):
+/// What the internet reaches, on a machine with an exposed network (Q-132):
 /// `WireGuard`'s ports, which are what an access is for -- and, said in so
 /// many words, nothing else.
 fn exposure(config: &Config) -> Option<Decision> {
-    let public = config.public_network()?;
+    let public = config.exposed_network()?;
     let reached: Vec<String> = config
         .wireguard
         .iter()
@@ -331,7 +331,7 @@ fn exposure(config: &Config) -> Option<Decision> {
         about: "exposure",
         decided,
         because: format!(
-            "{} is the public network, and nothing but WireGuard is reached from it",
+            "the internet reaches into {}, and nothing but WireGuard is reached from it",
             public.name.value
         ),
     })

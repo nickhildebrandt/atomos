@@ -7,7 +7,7 @@
 //! machine is reached may have changed while the key has not.
 //!
 //! **Where it reaches the machine** is the instance's `domain`, which `dyndns`
-//! keeps pointing here, else the public network's fixed address; a
+//! keeps pointing here, else the exposed network's fixed address; a
 //! configuration with neither is refused before anything is built.
 //!
 //! **Split**: the network the device joins goes through the tunnel, and every
@@ -93,10 +93,11 @@ pub fn file(
 }
 
 /// What goes through a split tunnel from `network`, whose addresses are
-/// `joined`: those, and every network a route takes it to but the public one.
+/// `joined`: those, and every network a route takes it to but the one the
+/// internet reaches into.
 fn reached(config: &Config, network: &str, joined: String) -> Vec<String> {
     let public = config
-        .public_network()
+        .exposed_network()
         .map(|public| public.name.value.as_str());
     let mut out = vec![joined];
     for route in config
@@ -168,7 +169,7 @@ mod tests {
 
     /// A gateway whose VPN is a network of its own, reached at its domain.
     const SOURCE: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: external\n    \
-                          role: consumer\n    address: dhcp\n    public: true\n  - name: vpn\n    \
+                          role: consumer\n    address: dhcp\n    internet: exposed\n  - name: vpn\n    \
                           role: provider\n    address: 10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, \
                           149.112.112.112]\nwireguard:\n  - network: vpn\n    port: 51821\n    \
                           peers:\n      - name: sensor-hall\n        address: 10.99.0.2\n        \
@@ -231,7 +232,7 @@ mod tests {
             })
         );
         assert_eq!(read(&written.replace("Endpoint", "Nowhere")), None);
-        // Without a domain, at the public network's fixed address.
+        // Without a domain, at the exposed network's fixed address.
         let fixed = atomos_config::parse(
             "gw.yaml",
             &SOURCE.replace("domain: office.example.com\n", "").replace(

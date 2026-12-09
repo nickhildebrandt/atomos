@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The world's resolvers, as the prober stands for them on the public network
+//! The world's resolvers, as the prober stands for them on the way out
 //! (Q-144): a DNS server (RFC 1035) that answers on the addresses a machine
 //! names as its upstream resolvers, from the world it is handed.
 //!

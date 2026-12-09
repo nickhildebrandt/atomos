@@ -46,7 +46,7 @@ pub use firewall::{
 };
 pub use kiosk::Kiosk;
 pub use mounts::Mount;
-pub use networks::{Authentication, Clients, Dhcp, Network, Pppoe, Role, Wlan};
+pub use networks::{Authentication, Clients, Dhcp, Internet, Network, Pppoe, Role, Wlan};
 pub use ssh::{GENERATE, Ssh, SshUser};
 pub use storage::{Mounted, Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, Sleep, System};
@@ -399,24 +399,25 @@ impl Config {
         artefacts(&self.outputs, self.target_or_default())
     }
 
-    /// The network the public address comes from, if the machine has one.
+    /// The network the internet reaches into, the public address's, if the
+    /// machine has one (Q-330).
     #[must_use]
-    pub fn public_network(&self) -> Option<&Network> {
+    pub fn exposed_network(&self) -> Option<&Network> {
         self.networks
             .iter()
-            .find(|network| network.marked_public().is_some())
+            .find(|network| network.marked_exposed().is_some())
     }
 
     /// Where a `WireGuard` peer reaches this machine from the internet
     /// (Q-158): the instance's `domain`, which `dyndns` keeps pointing here,
-    /// else the public network's address where it is fixed -- none where
+    /// else the exposed network's address where it is fixed -- none where
     /// neither says.
     #[must_use]
     pub fn reached_at(&self) -> Option<String> {
         if let Some(domain) = &self.domain {
             return Some(domain.value.clone());
         }
-        let written = &self.public_network()?.address.value;
+        let written = &self.exposed_network()?.address.value;
         networks::subnet(written)?;
         written.split('/').next().map(str::to_owned)
     }
