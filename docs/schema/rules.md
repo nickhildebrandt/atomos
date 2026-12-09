@@ -7,8 +7,51 @@ one block. Where a rule can be checked by a program it is: the types the
 schema is read into hold the values' rules, and a test walks the schema for
 the names' ([where each rule is held](#where-each-rule-is-held)).
 
-There is no second spelling of anything, no spelling "for before", and no
-version of the format: a file says what this atomos reads, or it is refused.
+There is no second spelling of anything and no version of the format: a file
+says what this atomos reads, or it is refused. Where a field is rebuilt for
+rules that hold together, its former spelling is read once more as what it
+meant, translated automatically, and refused beside its
+successor; every such translation is named in [Former spellings](#former-spellings)
+and nowhere else (Q-331).
+
+## The principles
+
+The owner's standing rule (Q-331, 2026-12-09), which every block follows and
+every rule below serves:
+
+- **Every sensible case can be said.** A LAN behind somebody else's router,
+  an office server, a workstation, an edge or IoT device, a cluster, a server
+  the internet reaches, several networks and several sites: where a case
+  cannot be written, the language is short of a word, and the word is added.
+- **The configuration says what is meant, not how it is done.** A field
+  names a property of the machine or the network, never a program's option
+  or a file's line; atomos derives the how, and says what it derived
+  ([Derived, and said](#derived-and-said)).
+- **As little as can be written.** A default where one answer is right for
+  nearly everyone and safe for the rest; nothing written twice; names and
+  values that read without the documentation.
+- **One thing, one spelling, everywhere.** The same property is written the
+  same way in every block -- `reachable_from` for who may reach a thing,
+  `ports` as `tcp/<n>`, a network by its name -- and a block that needs it
+  takes the word that exists rather than a new one.
+- **Guards stay fixed, and are checked across the project.** Above all for
+  networks and the firewall: `validate` names a dangerous combination over
+  every machine of the project, says why it is dangerous and what is right.
+  Dynamic where it can be, never at the cost of a guard.
+- **Rebuilt where it must be.** Until atomos is released, a block may be
+  thrown over for rules that hold together; an existing project gets an
+  automatic translation or a clear refusal that says what to write instead.
+
+## Former spellings
+
+Each former spelling atomos still reads, what it is read as, and the
+decision that changed it. Written beside its successor, the former spelling
+is refused naming both lines.
+
+| Former | Read as | Since |
+| --- | --- | --- |
+| `networks[].public: true` | `internet: exposed` | Q-330 |
+| `networks[].public: false` | `internet: none`, the default | Q-330 |
 
 ## The files
 
