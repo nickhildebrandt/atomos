@@ -35,7 +35,12 @@ project file's, and a refusal or a claim says so
 is the project's secret, `wireguard_<network>`, which `atomos vault wireguard`
 makes into the project's vault and whose public half it writes beside the
 project, `atomos.project.keys/wireguard-<network>.pub`; the provider's own
-vault holds it, and no other machine's.
+vault holds it, and no other machine's. A tunnel no machine ends is refused:
+a network with `wireguard` that no machine of the project provides is a
+contradiction at the tunnel's first line, below `wireguard:` -- its peers
+would reach nothing, and nothing would check them. Give the network a
+provider, or take `wireguard` out
+([projects](../planning/projects.md#wireguard)).
 
 **A link between two sites** (round 15, [Q-274](../QUESTIONS.md)) is the
 project's too, `links:` with its name and its two ends, each the router of

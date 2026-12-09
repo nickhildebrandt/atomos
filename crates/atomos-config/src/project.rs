@@ -125,9 +125,10 @@ pub struct ProjectNetwork {
     #[serde(default)]
     pub wlan: Option<Wlan>,
     /// The devices that reach it through a tunnel, whose end is its
-    /// provider.
+    /// provider; said at the tunnel's first line, the one below
+    /// `wireguard:`.
     #[serde(default)]
-    pub wireguard: Option<Tunnelled>,
+    pub wireguard: Option<Spanned<Tunnelled>>,
 }
 
 /// A network devices reach through a tunnel: the port its provider answers
@@ -887,7 +888,7 @@ fn assemble_one(
                 .networks
                 .iter()
                 .find(|declared| declared.name.value == network.name.value)?;
-            let tunnelled = declared.wireguard.as_ref()?;
+            let tunnelled = &declared.wireguard.as_ref()?.value;
             Some(crate::schema::wireguard::WireGuard {
                 network: declared.name.clone(),
                 port: tunnelled.port.clone(),
@@ -1565,7 +1566,8 @@ fn address(
 ///
 /// # Errors
 ///
-/// Two machines that provide one network, a machine that does not assemble,
+/// Two machines that provide one network, a tunnel on a network no machine
+/// provides, a machine that does not assemble,
 /// a fixed address two hosts hold or one in the run its provider hands out,
 /// a network with no host left for an address derived from a name, one VLAN
 /// id on two networks of one site, or a name a network would answer for two
@@ -1580,6 +1582,7 @@ pub fn assemble_every<'p>(
         .map(|(_, path, machine)| (path.as_str(), machine))
         .collect();
     one_provider_each(&all)?;
+    network_plan::tunnels_ended(project, project_path, &all)?;
     // Before any is assembled, as which hosts are free is every machine's
     // to say; checked with the rest after.
     let named = network_plan::addresses_from_names(project, project_path, &read)?;

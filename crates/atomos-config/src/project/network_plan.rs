@@ -12,6 +12,8 @@
 //! - Each VLAN id is one network's among those the machines of one site are
 //!   on: one id is one broadcast domain on a site's switches, and two sites'
 //!   wires are apart.
+//! - Each network's `WireGuard` tunnel is ended by a machine that provides
+//!   the network.
 //!
 //! And what follows from the plan as a whole: a single machine's address on
 //! a network the project provides, where its file writes none, derived from
@@ -123,6 +125,58 @@ pub(super) fn subdomains_apart(project: &Project, path: &str) -> Result<(), Conf
                      whichever provider answered first -- give each network a subdomain of its \
                      own"
             .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// A network with a `WireGuard` tunnel that no machine of the project
+/// provides: a tunnel's end is its network's provider, and a tunnel nobody
+/// ends is peers that reach nothing -- and whose fields nothing checks,
+/// as a peer is held to its network inside the configuration of the machine
+/// that ends it (CONTRIBUTING 11b: a field that does nothing is a field
+/// somebody believes in).
+///
+/// # Errors
+///
+/// [`ConfigError::Contradiction`] at the network's `wireguard` line,
+/// naming its `name` line.
+pub(super) fn tunnels_ended(
+    project: &Project,
+    project_path: &str,
+    machines: &[(&str, &Config<Attachment>)],
+) -> Result<(), ConfigError> {
+    for network in &project.networks {
+        let Some(tunnelled) = &network.wireguard else {
+            continue;
+        };
+        let name = network.name.value.as_str();
+        if machines.iter().any(|(_, machine)| {
+            attachment_on(machine, name)
+                .is_some_and(|(_, attachment)| attachment.role.value == Role::Provider)
+        }) {
+            continue;
+        }
+        return Err(Contradiction {
+            path: project_path.to_owned(),
+            problem: format!(
+                "{name:?} has a tunnel that no machine ends: no machine of the project \
+                 provides it"
+            ),
+            primary: Anchor {
+                location: at(tunnelled),
+                field: "networks.wireguard".to_owned(),
+                note: format!("its peers join {name:?} through it, at the network's provider"),
+            },
+            related: vec![Anchor {
+                location: at(&network.name),
+                field: "networks.name".to_owned(),
+                note: "which no machine's file says `role: provider` on".to_owned(),
+            }],
+            remedy: "the network's end is the machine that provides it: give it one -- `role: \
+                     provider` on this network in that machine's file -- or take `wireguard` out"
+                .to_owned(),
         }
         .at());
     }
@@ -350,7 +404,7 @@ fn held_before_the_names(
     for peer in network
         .wireguard
         .iter()
-        .flat_map(|tunnelled| &tunnelled.peers.value)
+        .flat_map(|tunnelled| &tunnelled.value.peers.value)
     {
         if let Some(octets) = parse_octets(&peer.address.value) {
             taken

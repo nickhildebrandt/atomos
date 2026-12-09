@@ -338,6 +338,16 @@ project, where the build and the test's own device read it; the provider's
 vault holds the key, and no other machine's
 ([wireguard](../modules/wireguard.md)).
 
+A tunnel no machine ends is refused: a network with `wireguard` that no
+machine of the project provides (`role: provider`) is a contradiction at the
+tunnel's first line, the one below `wireguard:`, naming the network's `name`
+line -- its peers would reach nothing, and nothing would check them, as a
+peer is held to its network inside the configuration of the machine that ends
+the tunnel. The remedy: the network's end is the machine that provides it;
+give it one, or take `wireguard` out. Checked with the project's other
+guards across every machine, beside one provider each
+(`network_plan::tunnels_ended`).
+
 ## Links between sites
 
 ```text

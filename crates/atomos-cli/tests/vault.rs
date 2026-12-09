@@ -13,9 +13,8 @@ use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-/// The project of one machine, `gw`, every test's: its provider's line, the
-/// internet behind it, and a network devices reach through a tunnel, whose
-/// end is the machine that provides it.
+/// The project of one machine, `gw`, every test's: its provider's line and
+/// the internet behind it.
 const PROJECT: &str = "name: office
 sites:
   - name: berlin
@@ -23,16 +22,21 @@ sites:
 networks:
   - name: wan
     internet: exposed
-  - name: vpn
+machines:
+  - name: gw
+    instances: one
+";
+
+/// A network devices reach through a tunnel, whose end is the machine that
+/// provides it: only for a test whose `gw` provides it, as a tunnel no
+/// machine ends is refused.
+const TUNNEL: &str = "  - name: vpn
     range: 10.99.0.0/24
     wireguard:
       peers:
         - name: sensor-hall
           address: 10.99.0.2
           key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
-machines:
-  - name: gw
-    instances: one
 ";
 
 /// A directory of this test's own, with a project of one machine in it.
@@ -61,6 +65,18 @@ fn with_domain(at: &Path) {
         ),
     )
     .expect("a project with a domain");
+}
+
+/// The project given [`TUNNEL`], its last network, for a `gw` that provides
+/// `vpn`.
+fn with_a_tunnel(at: &Path) {
+    let path = at.join("atomos.project.yaml");
+    let project = std::fs::read_to_string(&path).expect("its project");
+    std::fs::write(
+        &path,
+        project.replacen("machines:\n", &format!("{TUNNEL}machines:\n"), 1),
+    )
+    .expect("a project with a tunnel");
 }
 
 /// Run `atomos <arguments>` with these lines on standard input.
@@ -480,6 +496,7 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
 #[test]
 fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
     let at = workspace("wireguard");
+    with_a_tunnel(&at);
     std::fs::write(
         at.join("gw.atomos.yaml"),
         "networks:\n  - network: wan\n    role: consumer\n    address: dhcp\n  \
@@ -694,6 +711,7 @@ fn an_internal_ca_needs_the_domain_it_vouches_for() {
 fn with_a_postgresql_client(name: &str) -> Workspace {
     let at = workspace(name);
     with_domain(&at);
+    with_a_tunnel(&at);
     std::fs::write(
         at.join("gw.atomos.yaml"),
         "networks:\n  - network: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \

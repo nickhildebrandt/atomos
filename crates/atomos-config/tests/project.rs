@@ -986,6 +986,75 @@ fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
     assert_eq!(refused.primary.location.line, 15, "{refused}");
 }
 
+#[test]
+fn a_tunnel_no_machine_ends_is_refused() {
+    // Both machines on `vpn`, neither its provider: its tunnel has no end.
+    let unended = TUNNEL_END.replace(
+        "network: vpn\n    role: provider",
+        "network: vpn\n    role: consumer\n    address: 10.99.0.1",
+    );
+    let files = "networks:\n  - network: vpn\n    role: consumer\n    address: 10.99.0.5\n";
+    let Err(ConfigError::Contradiction(refused)) = assembled(TUNNELLED, &[&unended, files]) else {
+        panic!("a tunnel no machine ends");
+    };
+    assert_eq!(refused.path, "atomos.project.yaml", "{refused}");
+    assert_eq!(
+        refused.problem,
+        "\"vpn\" has a tunnel that no machine ends: no machine of the project provides it"
+    );
+    // Said at the tunnel's first line, below `wireguard:`, and of the
+    // network it is on.
+    assert_eq!(
+        (
+            refused.primary.field.as_str(),
+            refused.primary.location.line
+        ),
+        ("networks.wireguard", 12),
+        "{refused}"
+    );
+    assert_eq!(
+        (
+            refused.related[0].field.as_str(),
+            refused.related[0].location.line
+        ),
+        ("networks.name", 9),
+        "{refused}"
+    );
+    assert!(
+        refused
+            .remedy
+            .starts_with("the network's end is the machine that provides it"),
+        "{refused}"
+    );
+    // A peer nothing would check is refused with it, rather than read.
+    let outside = TUNNELLED.replace("address: 10.99.0.2", "address: 10.98.0.2");
+    let Err(ConfigError::Contradiction(refused)) = assembled(&outside, &[&unended, files]) else {
+        panic!("a tunnel no machine ends, with a peer outside its network");
+    };
+    assert_eq!(refused.primary.field, "networks.wireguard", "{refused}");
+}
+
+#[test]
+fn a_tunnel_its_network_s_provider_ends_is_accepted() {
+    // The near miss: the same project with `gw` the provider of `vpn`.
+    let files = "networks:\n  - network: vpn\n    role: consumer\n    address: 10.99.0.5\n";
+    let machines = assembled(TUNNELLED, &[TUNNEL_END, files]).expect("the office assembles");
+    assert_eq!(machines[0].wireguard.len(), 1);
+    // And its peers are still held to the network, at their own lines.
+    let outside = TUNNELLED.replace("address: 10.99.0.2", "address: 10.98.0.2");
+    let Err(ConfigError::Contradiction(refused)) = assembled(&outside, &[TUNNEL_END, files]) else {
+        panic!("a peer outside its network");
+    };
+    assert_eq!(
+        (
+            refused.primary.field.as_str(),
+            refused.primary.location.line
+        ),
+        ("networks.wireguard.peers.address", 15),
+        "{refused}"
+    );
+}
+
 /// A router that routes `lan` and `guests` to `uplink`, and a desk on what
 /// `desk` says (Q-272).
 fn routed(desk: &str) -> Result<Vec<atomos_config::Config>, ConfigError> {
