@@ -237,7 +237,8 @@ told apart by the installer.
 - **The internet reaches nothing but WireGuard** (Q-018, Q-132): there is no
   field to say otherwise.
 - **What one network may reach of another through a machine** is that
-  machine's `firewall.routes`.
+  machine's `firewall.routes`, never from a network the internet reaches
+  into.
 - There is no other way to open anything: no port field that opens, no
   "everywhere", no flag.
 

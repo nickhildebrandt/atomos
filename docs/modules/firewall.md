@@ -58,7 +58,7 @@ not, and cannot permit more.
 | `groups[].upload`, `groups[].download` | rate | none | no | The same, each way its own |
 | `groups[].connections` | map: `concurrent`, `new`, either or both | 8192 at once, 256 new a second | no | What each of the group's clients may have forwarded instead of what every client may: `concurrent` connections at once, 1 to 131072, and `new` ones a second, `1/s` to `65535/s`, four seconds' worth at once. What it leaves out stays everyone's |
 | `firewall.routes` | list | empty | no | What may cross between networks. Everything else is denied |
-| `routes[].from` | network name | — | yes | Where the traffic starts |
+| `routes[].from` | network name | — | yes | Where the traffic starts; never a network the internet reaches into (`internet: exposed`), as the internet reaches nothing but WireGuard |
 | `routes[].to` | network name | — | yes | Where it may go — a different network |
 | `routes[].only` | list of group names | the whole source network | no | Narrows the route to these groups' clients |
 | `routes[].ports` | list of `tcp/<n>` or `udp/<n>` | any TCP or UDP port | no | Narrows the route to these ports |

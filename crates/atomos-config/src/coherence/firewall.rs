@@ -39,6 +39,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     a_client_nobody_reserved_is_outside_the_pool(path, config)?;
     routes_name_declared_networks(path, config)?;
     routes_have_two_ends(path, config)?;
+    no_route_comes_from_the_internet(path, config)?;
     routes_name_declared_groups(path, config)?;
     a_rate_has_a_route_to_limit(path, config)?;
     a_ceiling_has_connections_to_hold(path, config)?;
@@ -369,6 +370,47 @@ fn routes_have_two_ends(path: &str, config: &Config) -> Result<(), ConfigError> 
             )),
             "traffic within one network does not pass through this host, so the route has no \
              effect -- and reads as though it does",
+        ));
+    }
+    Ok(())
+}
+
+/// The internet reaches nothing but `WireGuard` (Q-018, Q-132): a route
+/// from a network the internet reaches into would forward what anybody on
+/// the internet starts into the network behind -- the opening a service
+/// list may not make on the side, made for a whole network at once. Refused
+/// rather than honoured, as `ssh` and `services` naming such a network are
+/// (found by the audit of the configuration's principles, M3.27).
+fn no_route_comes_from_the_internet(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for route in &config.firewall.routes {
+        let Some(exposed) = config
+            .networks
+            .iter()
+            .filter(|network| network.name.value == route.from.value)
+            .find_map(|network| network.marked_exposed())
+        else {
+            continue;
+        };
+        return Err(pair(
+            path,
+            format!(
+                "a route goes from {:?}, which is a network the internet reaches into, to {:?}",
+                route.from.value, route.to.value
+            ),
+            (
+                location(&route.from),
+                "firewall.routes.from",
+                format!("forwards what starts on {:?}", route.from.value),
+            ),
+            Some((
+                location(exposed),
+                "networks.internet",
+                "exposed: the internet reaches in here".to_owned(),
+            )),
+            "the internet reaches nothing but WireGuard: reach the network from outside \
+             through a WireGuard access, and route the access's network to it. What the \
+             network behind starts towards the internet, and the answers to it, need no \
+             route from the internet's side: write the route the other way",
         ));
     }
     Ok(())

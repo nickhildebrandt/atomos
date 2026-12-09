@@ -1350,6 +1350,25 @@ fn a_route_naming_an_undeclared_network_is_refused() {
 }
 
 #[test]
+fn a_route_from_a_network_the_internet_reaches_into_is_refused() {
+    // The internet reaches nothing but WireGuard (Q-018, Q-132): a route
+    // from `wan`, exposed, would forward what anybody starts there.
+    let c = expect_contradiction(&fw("  routes:\n    - from: wan\n      to: private\n"));
+    assert_eq!(
+        (c.primary.field.as_str(), c.related[0].field.as_str()),
+        ("firewall.routes.from", "networks.internet")
+    );
+    assert!(
+        c.problem.contains("the internet reaches into"),
+        "{}",
+        c.problem
+    );
+    assert!(c.remedy.contains("WireGuard"), "{}", c.remedy);
+    // The other way is the ordinary way out.
+    accepts(&fw("  routes:\n    - from: private\n      to: wan\n"));
+}
+
+#[test]
 fn a_route_to_itself_is_refused() {
     let c = expect_contradiction(&fw("  routes:\n    - from: private\n      to: private\n"));
     assert!(c.problem.contains("to itself"), "{}", c.problem);
