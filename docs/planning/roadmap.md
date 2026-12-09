@@ -51,6 +51,11 @@ Blocked items are interleaved while a block waits.
 | M0.27 | The commit tier's three minutes for a change outside crates/: ci/affected.py reads the paths each crate's sources name outside it, resolved as the compiler and the tests resolve them, and gives a change to the documentation or an example only the crates that read it -- a test's read its crate's alone, a library's or a build script's its dependents' too; a crate that names the repository's root is refused (measured 2026-12-08: 538 s where a change reaches every crate). Done: the reads, the refusal, the four root reads named; a module's page now tests atomos-config alone, and another crate's fixtures test the crates that read them, which no change to them did before. Left: CONTRIBUTING's sentence (F18) | 1.5 | 90 | F11 measurement |
 | M0.28 | The router's VM for long fuzzing and the mutants of all the code, a development aid and no stage (Q-327): QEMU/KVM on the router, a Debian 13 VM on a fixed 50G zvol, its own network 192.168.3.0/24 (out to the internet, in from the LAN by SSH alone), core 0 left to the router, starting and stopping with it (2026-12-09); the runners in it and the daily collection, the QA agent's | 1.5 | 50 | Q-327 |
 | M0.29 | The overview of every test: each with its duration and the stages it runs in, each stage's total and what it holds, and the router's VM -- an HTML page for the owner, its durations measured on this machine | 0.5 | 60 | owner, 2026-12-08/09 |
+| M0.30 | Coverage for every kind of test, of atomos and of the images (Q-333): for an image, the share of the configuration's statements and of what the build puts into it that a claim asks, and the share of claims a breaker shows can fail, each a number with a gate at 100 % and named exceptions; the programs in the image measured during the acceptance tests (F14); one report beside the code's coverage | 4 | 0 | Q-333 |
+| M0.31 | Power-loss tests: a machine cut off hard in an update, a backup, a vault write, a filesystem write, and coming up whole with every claim holding (Q-335) | 3 | 0 | Q-335 |
+| M0.32 | State-model tests for every critical aspect -- update, fallback, installer, vault, backup: random sequences of power loss, restart, abort, full disk, full memory and an overloaded processor held to a model (Q-335) | 4 | 0 | Q-335 |
+| M0.33 | Upgrade paths across several versions with data in them, in the release tier (Q-335; M9, V12) | 2 | 0 | Q-335 |
+| M0.34 | The vulnerability scan after every build, its findings in the build's summary, and every build ending with the hint to test its image with `atomos test` (Q-335; M4.3) | 1 | 0 | Q-335 |
 
 ## M1 -- Bookkeeping and the brain
 
@@ -141,12 +146,15 @@ Blocked items are interleaved while a block waits.
 | M5.14 | Quorum and the witness image | 3 | 0 | round 16 |
 | M5.15 | UPS: every NUT model, wiring in the YAML, shutdown order, simulated | 4 | 0 | round 16 |
 | M5.16 | Risk score per machine, recommendations | 2 | 0 | round 16 |
-| M5.17 | `atomos failover`: single points of failure, real failover tests, JSON | 4 | 0 | round 16 |
+| M5.17 | `atomos failover`: single points of failure, real failover tests, JSON; failure of several machines simulated whole -- a cluster, clusters at several sites of one project (Q-335) | 4 | 0 | round 16 |
 | M5.18 | Tuning to our environment, measured (pgbench, fio) | 3 | 0 | round 16 |
 | M5.19 | Upgrade paths: k3s, Ceph, PostgreSQL majors, Kanidm; tested | 5 | 0 | analysis point 4, V12 |
 | M5.20 | Data across versions: vault, journal, pools | 2 | 45 | V12 |
 | M5.21 | Network roles (management, cluster, storage, replication, migration, public) over NICs, bonds and VLANs | 3 | 0 | 2026-12-06 |
 | M5.22 | Pod network against host network measured (throughput, p99 small writes, migration); the result decides | 1 | 0 | 2026-12-06 |
+| M5.23 | Redundancy across sites from recovery objectives: a project declares a recovery time and a recovery point objective (RTO, RPO) where it is meant -- for a service or a class, to be settled -- and atomos derives and recommends from them: replicas spread over sites, backup frequency held to the RPO, failover held to the RTO; `validate` says where a declaration cannot be met by what the project has, and `atomos failover` proves it in VMs | 4 | 0 | owner, voice 2026-12-09 |
+| M5.24 | Risk analysis per site, beside M5.16's per machine: a site's single points of failure (its uplinks, power, the machines only it has), what losing the site costs against the declared objectives, recommendations | 2 | 0 | owner, voice 2026-12-09 |
+| M5.25 | One time across sites: sites in different time zones build machines each in its own (`sites[].timezone`, built), while everything across sites -- backup schedules, maintenance windows, update waves, log timestamps -- runs on UTC inside and shows local time for display alone; a project of two sites in two zones held to it by test | 1 | 30 | owner, voice 2026-12-09 |
 
 ## M6 -- Identity
 
@@ -301,6 +309,7 @@ state held to the actual one, documentation -- shown plainly.
 | M17.10 | Reports from the devices' reports: audit, CRA, vulnerabilities per device; regular, and at every change and migration | 2 | 0 | Q-319 |
 | M17.11 | `atomos doc`'s actual state from the service, the planned state from the project, hand-kept facts in a versioned file per device | 2 | 0 | Q-319 |
 | M17.12 | Scale and tenancy: tens of thousands of devices, several projects; the docs say from which size the service is recommended | 2 | 0 | Q-319 |
+| M17.13 | Hardware going faulty over time recognised across the fleet, servers and staff laptops alike: SMART/NVMe wear and errors, corrected memory errors, machine checks, batteries -- the trend per device from M7.3's readings, a device flagged before it fails; tested by simulated degradation (Q-335) | 2 | 0 | Q-335 |
 
 ## M16 -- Migration, status, a project that runs itself
 
