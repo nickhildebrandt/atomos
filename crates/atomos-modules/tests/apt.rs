@@ -238,6 +238,9 @@ struct Archive {
     established: atomos_engine::upstream::Established,
     indexes: Vec<atomos_engine::index::Index>,
     catalogue: atomos_engine::index::Catalogue,
+    /// The moment its release files carry, every program's
+    /// `SOURCE_DATE_EPOCH` as a build gives it (Q-277).
+    epoch: Option<u64>,
 }
 
 #[cfg(feature = "network")]
@@ -259,6 +262,7 @@ impl Archive {
             established: heard.established.expect("the archive answered"),
             indexes: heard.indexes,
             catalogue,
+            epoch: heard.asked.epoch(),
         }
     }
 
@@ -1354,6 +1358,7 @@ fn run() -> ExitCode {
     let supplies = atomos_engine::run::Supplies {
         catalogue: &archive.catalogue,
         fetch: &packages,
+        epoch: archive.epoch,
     };
     archive.given_to(&sandbox, &fetch);
     let given = atomos_engine::run::Supplied {

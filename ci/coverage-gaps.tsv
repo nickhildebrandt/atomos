@@ -34,7 +34,7 @@ crates/atomos-dyndns/src/tsig.rs	2
 crates/atomos-dyndns/src/update.rs	6
 crates/atomos-engine/src/audit.rs	2
 crates/atomos-engine/src/bootstrap.rs	32
-crates/atomos-engine/src/build.rs	498
+crates/atomos-engine/src/build.rs	483
 crates/atomos-engine/src/deliver.rs	18
 crates/atomos-engine/src/images.rs	31
 crates/atomos-engine/src/manifest.rs	5

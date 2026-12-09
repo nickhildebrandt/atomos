@@ -97,15 +97,19 @@ fn the_archive_is_recorded_as_the_build_knew_it() {
     let answered = Archive::of(&Asked::Answered {
         source: "the archive".to_owned(),
         state: [0xab; 32],
+        epoch: 1_791_360_562,
     })
     .expect("recorded");
     assert!(answered.answered);
+    // The moment the build stamped (Q-277), as the archive's answer said it.
+    assert_eq!(answered.epoch, Some(1_791_360_562));
     assert_eq!(answered.state.as_deref(), Some("ab".repeat(32).as_str()));
     assert_eq!(answered.as_of, None);
 
     let remembered = Archive::of(&Asked::Remembered {
         source: "the archive".to_owned(),
         state: [0xab; 32],
+        epoch: 0,
         // 2024-02-29 12:00 UTC.
         since: UNIX_EPOCH + Duration::from_hours(474_780),
         why: "offline".to_owned(),

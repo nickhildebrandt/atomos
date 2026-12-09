@@ -1134,6 +1134,7 @@ fn assembled(
     let supplies = run::Supplies {
         catalogue: &catalogue,
         fetch: &packages,
+        epoch: upstream.epoch(),
     };
     let started = std::time::Instant::now();
     let mut report = run::watched(
@@ -1655,6 +1656,7 @@ mod unchecked {
         let answered = Asked::Answered {
             source: "the archive".to_owned(),
             state: [1; 32],
+            epoch: 0,
         };
         assert_eq!(unchecked(&plan(&[true]), &report(&[true]), &answered), None);
     }
@@ -1717,6 +1719,31 @@ mod told {
         );
         let none = super::Error::Debian(String::new()).to_string();
         assert!(none.contains("no Debian release"), "{none}");
+    }
+
+    #[test]
+    fn the_debian_an_image_is_is_read_from_its_own_os_release() {
+        use atomos_modulekit::Rootfs;
+        let image = |text: Option<&str>| {
+            let mut rootfs = Rootfs::new();
+            if let Some(text) = text {
+                rootfs
+                    .write("/usr/lib/os-release", text.as_bytes(), 0o644)
+                    .expect("written");
+            }
+            rootfs
+        };
+        let trixie = image(Some(
+            "PRETTY_NAME=\"Debian GNU/Linux 13\"\nVERSION_CODENAME=trixie\n",
+        ));
+        assert_eq!(super::debian(&trixie).expect("this atomos's"), "trixie");
+        let forky = image(Some("VERSION_CODENAME=\"forky\"\n"));
+        assert!(
+            matches!(super::debian(&forky), Err(super::Error::Debian(release)) if release == "forky")
+        );
+        assert!(
+            matches!(super::debian(&image(None)), Err(super::Error::Debian(release)) if release.is_empty())
+        );
     }
 
     #[test]

@@ -354,6 +354,24 @@ const MORNING_FILE: Served = Served::File("trixie-updates.InRelease");
 const UPDATED_FILE: Served = Served::File("trixie-security.InRelease");
 
 #[test]
+fn the_moment_is_the_date_of_a_release_file_signed_only_when_it_changes() {
+    // Q-277: trixie's own release file carries no Valid-Until, and is signed
+    // again only when what it names changes -- its date, 2026-09-12 07:55:41,
+    // is the archive's moment. trixie-security's is signed again to stay
+    // valid, so its date is the moment only where no other is.
+    let main = ask(
+        &registry_of(archive()),
+        &Cache::none(),
+        &Served::File("trixie.InRelease"),
+    )
+    .0;
+    assert_eq!(main.epoch(), Some(1_789_199_741));
+    let resigned = ask(&registry_of(archive()), &Cache::none(), &UPDATED_FILE).0;
+    assert_eq!(resigned.epoch(), Some(1_791_360_153));
+    assert_ne!(main.state(), resigned.state());
+}
+
+#[test]
 fn a_build_that_installs_nothing_asks_nothing() {
     let answering = archive();
     let fetch = |_: &str| -> Result<Vec<u8>, String> { panic!("not one request") };
@@ -388,10 +406,12 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
     let registry = registry_of(archive());
 
     let first = ask(&registry, &workspace.cache(), &MORNING_FILE).0;
-    let Asked::Answered { source, state } = &first else {
+    let Asked::Answered { source, state, .. } = &first else {
         panic!("answered: {first:?}");
     };
     assert_eq!(source, "the test archive");
+    // Its moment, the release file's own date (Q-277): 2026-10-07 08:09:22.
+    assert_eq!(first.epoch(), Some(1_791_360_562));
     assert_eq!(first.warning(), None, "an answer is not news");
     assert_eq!(first.state(), Some(*state));
 
@@ -416,6 +436,10 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
         moved.state(),
         "the last answer, not the first"
     );
+    // With the moment it carried: the remembered state is stamped as the
+    // answered one was, 2026-10-07 08:02:33, never as of today.
+    assert_eq!(offline.epoch(), Some(1_791_360_153));
+    assert_eq!(offline.epoch(), moved.epoch());
     assert_eq!(why, "the mirror did not answer");
     let warning = offline.warning().expect("said");
     assert_eq!(warning.id(), "archive-not-asked");
@@ -598,6 +622,7 @@ fn a_remembered_answer_comes_back_with_its_moment() {
             "the test archive",
             &Remembered {
                 state: MORNING,
+                epoch: 1_791_360_562,
                 since,
                 indexes: vec![remembered_index()],
             },
@@ -607,6 +632,7 @@ fn a_remembered_answer_comes_back_with_its_moment() {
         cache.remembered("the test archive"),
         Some(Remembered {
             state: MORNING,
+            epoch: 1_791_360_562,
             since,
             indexes: vec![remembered_index()],
         })
@@ -618,6 +644,7 @@ fn a_remembered_answer_comes_back_with_its_moment() {
             "the test archive",
             &Remembered {
                 state: MORNING,
+                epoch: 1_791_360_562,
                 since,
                 indexes: Vec::new(),
             },
@@ -640,6 +667,7 @@ fn the_moment_in_a_warning_is_a_date_a_person_reads() {
                 "the test archive",
                 &Remembered {
                     state: MORNING,
+                    epoch: 0,
                     since: UNIX_EPOCH + Duration::from_secs(seconds),
                     indexes: Vec::new(),
                 },

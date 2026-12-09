@@ -3036,6 +3036,8 @@ stage_effect() {
         "/usr/bin/btrfs:btrfs-progs, to check the pool the VM leaves"
         "/usr/bin/qemu-img:qemu-img, to read a disk back"
         "/usr/bin/partx:util-linux's partx, to find a pool on a disk"
+        # What a package's scripts dated in an image's root, read out of it.
+        "/usr/bin/unsquashfs:squashfs-tools' unsquashfs, to read a file out of an image's root"
         # The host key a machine's sshd answers with, asked as a client that
         # has never seen it is told it (Q-128).
         "/usr/bin/ssh-keyscan:openssh-client's ssh-keyscan, to ask a machine its host key"

@@ -221,6 +221,33 @@ pub struct Supplies<'a> {
     pub catalogue: &'a Catalogue,
     /// Fetch a file of at most this many bytes.
     pub fetch: &'a Download<'a>,
+    /// The moment the programs stamp for now, in seconds since the epoch:
+    /// the newest date of the archive's release files (Q-277), handed to
+    /// each as `SOURCE_DATE_EPOCH` -- what `useradd` and `systemd-sysusers`
+    /// write into `/etc/shadow`, and every other program that stamps a date
+    /// and honours it, so that the same state gives the same bytes on any
+    /// day (§13).
+    pub epoch: Option<u64>,
+}
+
+/// The variable a program reads the moment to stamp from, as the
+/// reproducible-builds specification names it.
+pub const SOURCE_DATE_EPOCH: &str = "SOURCE_DATE_EPOCH";
+
+/// `environment` with [`SOURCE_DATE_EPOCH`] at `epoch`, where there is one
+/// and the step gave none of its own.
+fn stamped(
+    environment: &BTreeMap<String, String>,
+    epoch: Option<u64>,
+) -> std::borrow::Cow<'_, BTreeMap<String, String>> {
+    match epoch {
+        Some(epoch) if !environment.contains_key(SOURCE_DATE_EPOCH) => {
+            let mut stamped = environment.clone();
+            stamped.insert(SOURCE_DATE_EPOCH.to_owned(), epoch.to_string());
+            std::borrow::Cow::Owned(stamped)
+        }
+        _ => std::borrow::Cow::Borrowed(environment),
+    }
 }
 
 /// Fetching a file given where it is and how large it is at most: its bytes,
@@ -243,6 +270,13 @@ pub struct Supplied<'a> {
     pub sandbox: &'a dyn Sandbox,
     /// What they are given in place of a network, if anything.
     pub supplies: Option<&'a Supplies<'a>>,
+}
+
+impl Supplied<'_> {
+    /// The moment its programs stamp, where the build knows one.
+    fn epoch(&self) -> Option<u64> {
+        self.supplies.and_then(|supplies| supplies.epoch)
+    }
 }
 
 impl std::fmt::Debug for Supplied<'_> {
@@ -299,7 +333,8 @@ impl Sandbox for Supplied<'_> {
         commands: &[Vec<String>],
         environment: &BTreeMap<String, String>,
     ) -> Result<(), Refusal> {
-        self.sandbox.run(image, commands, environment)
+        self.sandbox
+            .run(image, commands, &stamped(environment, self.epoch()))
     }
 
     fn ask(
@@ -308,7 +343,8 @@ impl Sandbox for Supplied<'_> {
         command: &[String],
         environment: &BTreeMap<String, String>,
     ) -> Result<Vec<u8>, Refusal> {
-        self.sandbox.ask(image, command, environment)
+        self.sandbox
+            .ask(image, command, &stamped(environment, self.epoch()))
     }
 
     /// The sandbox's own, which is where [`Supplied::fetch`] puts what it
@@ -769,7 +805,7 @@ mod tests {
     use atomos_modulekit::sandbox::{Refusal, Wanted};
     use atomos_modulekit::{Rootfs, Sandbox};
 
-    use super::{Supplied, Supplies, Watched, unquoted};
+    use super::{SOURCE_DATE_EPOCH, Supplied, Supplies, Watched, unquoted};
     use crate::index::{Catalogue, sha256};
 
     /// A sandbox that answers every question with the question, and keeps
@@ -777,6 +813,7 @@ mod tests {
     #[derive(Default)]
     struct Answering {
         ran: Mutex<Vec<Vec<String>>>,
+        given: Mutex<Vec<BTreeMap<String, String>>>,
     }
 
     impl Sandbox for Answering {
@@ -784,25 +821,83 @@ mod tests {
             &self,
             _: &mut Rootfs,
             commands: &[Vec<String>],
-            _: &BTreeMap<String, String>,
+            environment: &BTreeMap<String, String>,
         ) -> Result<(), Refusal> {
             self.ran
                 .lock()
                 .expect("held by nobody")
                 .extend(commands.iter().cloned());
+            self.given
+                .lock()
+                .expect("held by nobody")
+                .push(environment.clone());
             Ok(())
         }
         fn ask(
             &self,
             _: &mut Rootfs,
             command: &[String],
-            _: &BTreeMap<String, String>,
+            environment: &BTreeMap<String, String>,
         ) -> Result<Vec<u8>, Refusal> {
+            self.given
+                .lock()
+                .expect("held by nobody")
+                .push(environment.clone());
             Ok(format!("asked {}", command.join(" ")).into_bytes())
         }
         fn running(&self, with: &mut dyn FnMut(&[u32])) {
             with(&[41, 42]);
         }
+    }
+
+    #[test]
+    fn every_program_is_given_the_archive_s_moment_unless_its_step_gives_one() {
+        // Q-277: the newest date of the release files, as SOURCE_DATE_EPOCH,
+        // to every program run and every one asked -- and a step's own
+        // value stands.
+        let answering = Answering::default();
+        let fetch = |_: &str, _: u64| -> Result<Vec<u8>, String> { Ok(Vec::new()) };
+        let catalogue = catalogue();
+        let dated = Supplies {
+            catalogue: &catalogue,
+            fetch: &fetch,
+            epoch: Some(1_796_774_400),
+        };
+        let supplied = Supplied {
+            sandbox: &answering,
+            supplies: Some(&dated),
+        };
+        let mut image = Rootfs::new();
+        let own = BTreeMap::from([("DEBIAN_FRONTEND".to_owned(), "noninteractive".to_owned())]);
+        supplied
+            .run(&mut image, &[vec!["useradd".to_owned()]], &own)
+            .expect("ran");
+        supplied
+            .ask(&mut image, &["date".to_owned()], &BTreeMap::new())
+            .expect("asked");
+        let its = BTreeMap::from([(SOURCE_DATE_EPOCH.to_owned(), "0".to_owned())]);
+        supplied
+            .run(&mut image, &[vec!["touch".to_owned()]], &its)
+            .expect("ran");
+        Supplied {
+            sandbox: &answering,
+            supplies: None,
+        }
+        .run(&mut image, &[vec!["true".to_owned()]], &BTreeMap::new())
+        .expect("ran");
+        let given = answering.given.lock().expect("held by nobody");
+        assert_eq!(
+            given.as_slice(),
+            [
+                BTreeMap::from([
+                    ("DEBIAN_FRONTEND".to_owned(), "noninteractive".to_owned()),
+                    (SOURCE_DATE_EPOCH.to_owned(), "1796774400".to_owned()),
+                ]),
+                BTreeMap::from([(SOURCE_DATE_EPOCH.to_owned(), "1796774400".to_owned())]),
+                its.clone(),
+                BTreeMap::new(),
+            ]
+        );
     }
 
     #[test]
@@ -917,6 +1012,7 @@ mod tests {
         let supplies = Supplies {
             catalogue: &catalogue,
             fetch: &fetch,
+            epoch: None,
         };
         let keeping = Keeping(at.clone());
         let watched = Supplied {
@@ -957,6 +1053,7 @@ mod tests {
             let supplies = Supplies {
                 catalogue: &catalogue,
                 fetch: &fetch,
+                epoch: None,
             };
             Supplied {
                 sandbox: &keeping,
@@ -1024,6 +1121,7 @@ mod tests {
         let supplies = Supplies {
             catalogue: &catalogue,
             fetch: &fetch,
+            epoch: None,
         };
         let refused = |sandbox: &dyn Sandbox, wanted: Wanted| {
             Supplied {

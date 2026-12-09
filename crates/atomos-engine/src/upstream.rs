@@ -49,6 +49,9 @@ pub enum Asked {
         source: String,
         /// The state it is in.
         state: [u8; 32],
+        /// The moment its release files date it, in seconds since the epoch:
+        /// the build's `SOURCE_DATE_EPOCH` (Q-277), as [`Asked::epoch`] says.
+        epoch: u64,
     },
     /// Not answered; the last checked answer stands in for it.
     Remembered {
@@ -56,6 +59,8 @@ pub enum Asked {
         source: String,
         /// The state it was in when it was last answered.
         state: [u8; 32],
+        /// The newest date its release files carried then (Q-277).
+        epoch: u64,
         /// When that was.
         since: SystemTime,
         /// Why this build got no answer.
@@ -79,6 +84,28 @@ impl Asked {
     pub fn state(&self) -> Option<[u8; 32]> {
         match self {
             Self::Answered { state, .. } | Self::Remembered { state, .. } => Some(*state),
+            Self::Nothing | Self::Unknown { .. } => None,
+        }
+    }
+
+    /// The moment a build stamps for now (Q-277), which its state holds, so
+    /// that one state is one moment -- `SOURCE_DATE_EPOCH` for every program
+    /// a step runs, as Debian's own reproducible builds give it. `None` when
+    /// nothing is known.
+    ///
+    /// The newest date of the release files that carry no `Valid-Until`:
+    /// those are signed again only when what they name changes, so their
+    /// date is the archive's own. One that does carry it is signed again to
+    /// stay valid whether anything changed or not -- trixie-security's was,
+    /// at 01:22 UTC on 2026-12-09, naming every index as it had at 20:24 the
+    /// evening before -- and its date, in the state, would make a build that
+    /// installs anything start again from its first package step after every
+    /// such signature. Only where every release file carries one is the
+    /// newest of their dates the moment.
+    #[must_use]
+    pub fn epoch(&self) -> Option<u64> {
+        match self {
+            Self::Answered { epoch, .. } | Self::Remembered { epoch, .. } => Some(*epoch),
             Self::Nothing | Self::Unknown { .. } => None,
         }
     }
@@ -258,6 +285,12 @@ struct Said {
     lines: Vec<String>,
     indexes: Vec<Index>,
     files: Vec<(String, Vec<u8>)>,
+    /// The newest date of a release file signed again only when it changes
+    /// -- one with no `Valid-Until` -- in seconds since the epoch; zero for
+    /// none.
+    newest: u64,
+    /// The newest date of one signed again to stay valid; zero for none.
+    signed: u64,
 }
 
 impl Said {
@@ -265,6 +298,8 @@ impl Said {
         self.lines.extend(other.lines);
         self.indexes.extend(other.indexes);
         self.files.extend(other.files);
+        self.newest = self.newest.max(other.newest);
+        self.signed = self.signed.max(other.signed);
     }
 }
 
@@ -296,11 +331,18 @@ fn digest(
             Err(why) => refused.push(why),
         }
     }
-    if refused.is_empty() {
-        Ok((hasher.finish(), said))
-    } else {
-        Err(refused)
+    if !refused.is_empty() {
+        return Err(refused);
     }
+    // Where every release file is signed again to stay valid, the newest of
+    // their dates is the moment, and is in the state with it.
+    if said.newest == 0 {
+        said.newest = said.signed;
+        let line = format!("signed {}", said.signed);
+        hasher.update(&(line.len() as u64).to_le_bytes());
+        hasher.update(line.as_bytes());
+    }
+    Ok((hasher.finish(), said))
 }
 
 /// Ask every module what it installs from, and work out what that means for
@@ -349,7 +391,15 @@ pub fn ask(
         .collect::<Vec<_>>()
         .join("; ");
     let refused = match digest(&upstreams, fetch, now) {
-        Ok((state, Said { indexes, files, .. })) => {
+        Ok((
+            state,
+            Said {
+                indexes,
+                files,
+                newest: epoch,
+                ..
+            },
+        )) => {
             // Kept for a later build that cannot ask; a cache that cannot keep it
             // costs that later build its fallback, not this one anything.
             let unkept = cache
@@ -357,6 +407,7 @@ pub fn ask(
                     &source,
                     &Remembered {
                         state,
+                        epoch,
                         since: SystemTime::now(),
                         indexes: indexes.clone(),
                     },
@@ -367,7 +418,11 @@ pub fn ask(
                     why,
                 });
             return Heard {
-                asked: Asked::Answered { source, state },
+                asked: Asked::Answered {
+                    source,
+                    state,
+                    epoch,
+                },
                 unkept,
                 indexes,
                 established: Some(Established {
@@ -387,12 +442,14 @@ pub fn ask(
         // store, and says the same now as it did then.
         Some(Remembered {
             state,
+            epoch,
             since,
             indexes,
         }) => Heard {
             asked: Asked::Remembered {
                 source,
                 state,
+                epoch,
                 since,
                 why,
             },
@@ -463,12 +520,16 @@ fn one(
     let date = field("Date")
         .and_then(crate::moment::of_release)
         .ok_or_else(|| format!("{url} has no date that reads as one"))?;
+    let seconds = date
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
     if date > now + skew {
         return Err(format!(
             "{url} is dated {}, which has not come yet",
             crate::moment::readable(date)
         ));
     }
+    let lasting = field("Valid-Until").is_none();
     if let Some(until) = field("Valid-Until") {
         let until = crate::moment::of_release(until)
             .ok_or_else(|| format!("{url} says it is good until a date that does not read"))?;
@@ -503,6 +564,11 @@ fn one(
                 |(hash, size, _)| format!("{url} {index} {hash} {size}"),
             )
         })
+        // And its date, where it is the archive's own -- a file with no
+        // Valid-Until, signed again only when it changes: the moment the build
+        // stamps (Q-277) is part of the state, so that a step kept from one
+        // state never stands for a step stamped with another.
+        .chain(lasting.then(|| format!("{url} Date {seconds}")))
         .collect();
     // Each index in its xz form as well, which is the one fetched: the only
     // form every suite offers.
@@ -531,6 +597,8 @@ fn one(
         lines,
         indexes,
         files: vec![(url.clone(), bytes)],
+        newest: if lasting { seconds } else { 0 },
+        signed: if lasting { 0 } else { seconds },
     })
 }
 

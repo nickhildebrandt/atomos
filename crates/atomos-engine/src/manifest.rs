@@ -111,6 +111,10 @@ pub struct Archive {
     pub state: Option<String>,
     /// When a state that was not this build's answer was the answer.
     pub as_of: Option<String>,
+    /// The moment the build stamped for now, in seconds since the epoch: the
+    /// newest date of the archive's release files, every program's
+    /// `SOURCE_DATE_EPOCH` (Q-277); absent when no state is known.
+    pub epoch: Option<u64>,
 }
 
 /// One variable, as it was filled.
@@ -172,11 +176,12 @@ impl Archive {
     pub fn of(asked: &Asked) -> Option<Self> {
         match asked {
             Asked::Nothing => None,
-            Asked::Answered { source, state } => Some(Self {
+            Asked::Answered { source, state, .. } => Some(Self {
                 source: source.clone(),
                 answered: true,
                 state: Some(hex(state)),
                 as_of: None,
+                epoch: asked.epoch(),
             }),
             Asked::Remembered {
                 source,
@@ -188,12 +193,14 @@ impl Archive {
                 answered: false,
                 state: Some(hex(state)),
                 as_of: Some(crate::moment::recorded(*since)),
+                epoch: asked.epoch(),
             }),
             Asked::Unknown { source, .. } => Some(Self {
                 source: source.clone(),
                 answered: false,
                 state: None,
                 as_of: None,
+                epoch: None,
             }),
         }
     }

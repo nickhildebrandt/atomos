@@ -89,6 +89,9 @@ enum Beyond {
 pub struct Remembered {
     /// The state it was in.
     pub state: [u8; 32],
+    /// The newest date its release files carried, in seconds since the
+    /// epoch: the moment a build from that state stamps (Q-277).
+    pub epoch: u64,
     /// When that was the answer.
     pub since: std::time::SystemTime,
     /// The package indexes the answer named, so that a build that cannot ask
@@ -249,10 +252,12 @@ impl Cache {
         let bytes = self.steps.as_ref()?.get(&under).ok()??;
         let record = opened(&under, &bytes)?;
         let (state, rest) = record.split_at_checked(NOTED)?;
+        let (epoch, rest) = rest.split_at_checked(8)?;
         let (seconds, indexes) = rest.split_at_checked(8)?;
         let seconds = u64::from_le_bytes(seconds.try_into().ok()?);
         Some(Remembered {
             state: state.try_into().ok()?,
+            epoch: u64::from_le_bytes(epoch.try_into().ok()?),
             // Checked, like every other part of a record: a time past what the
             // clock can hold is a record nobody wrote, and a miss.
             since: std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds))?,
@@ -280,6 +285,7 @@ impl Cache {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
         let mut record = answer.state.to_vec();
+        record.extend_from_slice(&answer.epoch.to_le_bytes());
         record.extend_from_slice(&seconds.to_le_bytes());
         for index in &answer.indexes {
             record.extend_from_slice(index.line().as_bytes());
@@ -798,7 +804,10 @@ fn rescue_key(sha256: &str) -> String {
 /// Where the last answer about an outside is kept: its own domain, and the
 /// outside as its module names it.
 fn remembered_under(source: &str) -> String {
-    named(&[b"atomos upstream last answered", source.as_bytes()])
+    // The second form, which holds the release files' date (Q-277): one kept
+    // in the first is not found, and the build that cannot ask is told so,
+    // rather than read with a date it never had.
+    named(&[b"atomos upstream last answered, dated", source.as_bytes()])
 }
 
 /// Where a registry's token address is kept: its own domain, the registry and
