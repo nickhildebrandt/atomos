@@ -992,7 +992,7 @@ pub fn plain(said: &str) -> String {
 ///
 /// # Panics
 ///
-/// If it cannot be created.
+/// If it cannot be emptied or created.
 #[must_use]
 pub fn workspace(name: &str) -> Workspace {
     let under = Path::new(WORKSPACES);
@@ -1002,9 +1002,52 @@ pub fn workspace(name: &str) -> Workspace {
         std::env::temp_dir()
     };
     let path = under.join(named_for(CHECKOUT, name));
-    let _ = std::fs::remove_dir_all(&path);
+    emptied(&path);
     std::fs::create_dir_all(path.join("esp/EFI/BOOT")).expect("a writable temporary directory");
     Workspace(path)
+}
+
+/// `path` taken away whole, whatever an earlier run left in it: the build's
+/// sandbox leaves directories nobody may enter -- an overlay's `work` --
+/// which stop a removal at the first of them, and a removal that stopped
+/// silently left the earlier run's files for this one to trip over, as a
+/// vault that "is already a vault" (QA, 2026-12-09). Each directory is made
+/// its owner's to enter and write, and the removal tried again.
+///
+/// # Panics
+///
+/// If anything is still there, naming it.
+fn emptied(path: &Path) {
+    let removed = match std::fs::remove_dir_all(path) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            opened(path);
+            std::fs::remove_dir_all(path)
+        }
+        _ => Ok(()),
+    };
+    if let Err(error) = removed {
+        panic!(
+            "{} could not be emptied for the test: {error}",
+            path.display()
+        );
+    }
+}
+
+/// Every directory under `path`, `path` too, made its owner's to enter,
+/// read and write -- never through a link, which leads out of the tree.
+fn opened(path: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return;
+    };
+    if !metadata.is_dir() {
+        return;
+    }
+    let mode = metadata.permissions().mode() | 0o700;
+    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
+    for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
+        opened(&entry.path());
+    }
 }
 
 /// Where tests' directories are, on a disk: kept short, as QEMU's sockets
@@ -1054,6 +1097,52 @@ impl Drop for Workspace {
 #[cfg(test)]
 mod tests {
     use super::{heard, named_for, plain, whole_lines};
+
+    #[test]
+    fn a_workspace_an_earlier_run_left_closed_is_emptied_all_the_same() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let base = std::env::temp_dir().join(format!("atomos-emptied-{}", std::process::id()));
+        let closed = base.join("cache/sandbox/1/root/overlay/work");
+        std::fs::create_dir_all(closed.join("inside")).unwrap();
+        std::fs::write(closed.join("held"), b"a file the closed directory keeps").unwrap();
+        std::fs::write(base.join("atomos.project.vault"), b"an earlier run's").unwrap();
+        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // A link out of the tree is removed, never followed.
+        let outside = std::env::temp_dir().join(format!("atomos-outside-{}", std::process::id()));
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o500)).unwrap();
+        std::os::unix::fs::symlink(&outside, base.join("out")).unwrap();
+
+        super::emptied(&base);
+
+        assert!(!base.exists());
+        let kept = std::fs::metadata(&outside).unwrap().permissions().mode() & 0o777;
+        assert_eq!(kept, 0o500, "what a link led to is untouched");
+        std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::remove_dir(&outside).unwrap();
+        // And nothing there is nothing to empty.
+        super::emptied(&base);
+    }
+
+    #[test]
+    fn a_workspace_that_cannot_be_emptied_says_which() {
+        use std::os::unix::fs::PermissionsExt as _;
+        // Under a directory nobody may write, the workspace itself cannot
+        // be taken away: said, naming it, rather than tested on.
+        let parent = std::env::temp_dir().join(format!("atomos-unwritable-{}", std::process::id()));
+        let path = parent.join("workspace");
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let said = std::panic::catch_unwind(|| super::emptied(&path));
+        std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::remove_dir_all(&parent).unwrap();
+        let said = said.expect_err("refused");
+        let said = said.downcast_ref::<String>().map_or_default(String::clone);
+        assert!(said.contains("could not be emptied for the test"), "{said}");
+        assert!(said.contains("workspace"), "{said}");
+        // A path that is not there opens nothing.
+        super::opened(&parent);
+    }
 
     #[test]
     fn a_test_s_directory_is_named_for_its_checkout_and_its_test() {
