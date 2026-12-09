@@ -3788,9 +3788,26 @@ fn logged_in(namespace: &str, address: Ipv4Addr, account: &str, key: &Path) -> A
     }
 }
 
+/// How many new SSH connections the machine's firewall lets one client start
+/// a minute, and how many at once: the firewall module's `SSH_RATE`,
+/// `30/minute`, with nftables' default burst of five.
+const SSH_PER_MINUTE: u32 = 30;
+const SSH_BURST: u32 = 5;
+
+/// How long a client waits after an audit before it asks port 22 again: until
+/// its bucket is full again, and two seconds more. A client's own claims are
+/// asked one after another, but they all draw on its one bucket -- an audit,
+/// which opens four connections, and the claim after it were six within two
+/// seconds from one address, and the sixth was dropped, read as a port that
+/// does not answer (QA, 2026-12-09).
+const AUDIT_REFILL: Duration =
+    Duration::from_secs((SSH_BURST * 60).div_ceil(SSH_PER_MINUTE) as u64 + 2);
+
 /// What `ssh-audit` makes of the SSH server at `address`, asked from inside
 /// `namespace` as a client meets it: held when it fails and warns about
-/// nothing, which it says by its exit status.
+/// nothing, which it says by its exit status. It then waits out
+/// [`AUDIT_REFILL`], so that the client's next claim on port 22 finds the
+/// connections the audit took given back.
 fn audited(namespace: &str, address: Ipv4Addr) -> Answer {
     let target = address.to_string();
     let argv = [
@@ -3805,11 +3822,18 @@ fn audited(namespace: &str, address: Ipv4Addr) -> Answer {
         "--port=22",
         &target,
     ];
-    match output_within(&argv, PATIENCE) {
+    match after_a_pause(output_within(&argv, PATIENCE), AUDIT_REFILL) {
         Ok(ran) if ran.worked => Answer::Ok,
         Ok(ran) => Answer::Failed(findings(&ran.said)),
         Err(why) => Answer::Failed(why),
     }
+}
+
+/// `value`, once `pause` has passed: what a probe that must not be followed
+/// at once hands on.
+fn after_a_pause<T>(value: T, pause: Duration) -> T {
+    std::thread::sleep(pause);
+    value
 }
 
 /// What `ssh-audit` finds of the SSH server at `address`, asked from inside
@@ -4478,6 +4502,35 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_audit_waits_until_the_connections_it_took_are_given_back() {
+        // One `ssh-audit --batch` run opens four connections, counted against
+        // a server; the firewall gives one back every 60 / SSH_PER_MINUTE
+        // seconds. The wait must outlast giving all of them back.
+        const AUDIT_CONNECTIONS: u32 = 4;
+        const BACK_EVERY: u32 = 60 / super::SSH_PER_MINUTE;
+        const {
+            assert!(
+                AUDIT_CONNECTIONS < super::SSH_BURST,
+                "an audit fits the burst"
+            );
+        };
+        const {
+            assert!(
+                super::AUDIT_REFILL.as_secs() > (AUDIT_CONNECTIONS * BACK_EVERY) as u64,
+                "the wait outlasts giving back what the audit took"
+            );
+        };
+    }
+
+    #[test]
+    fn what_waits_is_handed_on_once_the_pause_has_passed() {
+        let started = std::time::Instant::now();
+        let pause = std::time::Duration::from_millis(20);
+        assert_eq!(super::after_a_pause("answer", pause), "answer");
+        assert!(started.elapsed() >= pause);
+    }
+
     use std::net::Ipv4Addr;
     use std::path::Path;
 
