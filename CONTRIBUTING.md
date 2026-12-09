@@ -951,9 +951,11 @@ Two rules govern them, and the second is the one that gets forgotten:
 - **A mutant of the core that survives is a missing test** (round 14).
   `cargo-mutants` changes the core a little at a time — an operator turned
   round, a function made to return its default — and a change the tests do not
-  notice is code they run but do not check. The nightly tier's `mutation`
-  stage tries every mutant every night; one that survives is a test written before
-  the next merge, or an entry in `.cargo/mutants.toml` saying why no test can
+  notice is code they run but do not check. The release tier's `mutation`
+  stage tries every mutant of what changed since the last release, and a
+  machine given to it tries every mutant of all the code, round after round;
+  one that survives is a test written before the next merge, or an entry in
+  `.cargo/mutants.toml` saying why no test can
   tell it from the code — a boundary nothing can stand on, a change in how
   long something takes rather than in what it does.
 - **Timeouts are assigned in categories**, not as one number. A unit test gets
@@ -1190,8 +1192,7 @@ The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
 | --- | --- |
 | `ci/run-all.sh` | the commit tier's stages in order, stopping at the first failure |
 | `ci/run-all.sh --tier merge` | the merge tier: every test, coverage, fuzz, the images booted |
-| `ci/run-all.sh --tier release` | the release tier: the merge tier with nothing left out, and the other distributions |
-| `ci/run-all.sh --tier nightly` | the nightly tier: the mutants, the long fuzz runs, ageing |
+| `ci/run-all.sh --tier release` | the release tier, on the test laptop: the merge tier with nothing left out, ageing, the other distributions, the mutants of what changed |
 | `ci/run-all.sh --strict` | as above, but a skipped stage is a failure |
 | `ci/run-all.sh lint docs` | those stages alone |
 | `ci/run-all.sh --list` | the stages, in execution order, and the tiers that run each |
@@ -1268,51 +1269,76 @@ the loopback that a test beside it could take first.
 
 ### Tiers
 
-One list of stages, and tiers deciding which of them run (F11, the owner's
-decision of 2026-12-08). Each tier only adds to the one below it; the cheap
-checks run first and stop the run early, so a failure is found as early as its
-cause is still plain.
+One list of stages, and exactly three tiers deciding which of them run (Q-326,
+the owner's decision of 2026-12-09, replacing F11's). Each tier only adds to
+the one below it; the cheap checks run first and stop the run early, so a
+failure is found as early as its cause is still plain.
 
 | Tier | When | Stages |
 | --- | --- | --- |
 | **commit** | every commit, and what `ci/run-all.sh` runs by default; meant to take one to three minutes | `commit`, `contract`, `format`, `lint`, `unsafe`, `deps`, `docs`, and `affected`: the L1–L2 tests of every crate the commit touches and of every crate that depends on one, their oracles included. Every commit is tested, so a bisect stops where a test broke |
-| **merge** | a feature done, before `develop` moves to it and before `main` moves to a commit of `develop` (§9); no fixed limit on its time (F14) | the commit tier's checks, and every test of every crate (`mechanism`), the property tests, coverage, a short run of each fuzz target, the goldens, the test kinds' gates, and the images booted in QEMU (`effect`): acceptance tests, claims, breakers, the cache gate, the package audit, the integrity checks, the build's time |
-| **release** | once or twice a week, before a release | the merge tier's, with the acceptance tests leaving nothing out — every disturbance, every claim, every one of the configuration's pairwise variants — and `distros`: atomos built and tested on Ubuntu, Fedora, Arch and openSUSE, each booted in a virtual machine (M15.8); and `outstanding`, which names as a skip each check the tier asks for and is not built yet: the update from the last release with its fallback, a second build byte-identical on another machine, the TLS audit, the last nightly run green (M2, M9) |
-| **nightly** | every night, on the test laptop (Q-320) | what is too expensive for any tier by day: `mutation`; each fuzz target for half an hour, its corpus kept and grown; and ageing (P3) — the long run, a router on the virtual clock left a day and a half of its own with its periods short ([Q-266](docs/planning/the-long-run.md)), held to fixed bounds of growth against its first day |
+| **merge** | a feature done, before `develop` moves to it (§9); no fixed limit on its time (F14) | the commit tier's checks, and every test of every crate (`mechanism`), the property tests, coverage, a run of a few minutes of each fuzz target, the goldens, the test kinds' gates, and the images booted in QEMU (`effect`): acceptance tests, claims, breakers, the cache gate, the package audit, the integrity checks, the build's time |
+| **release** | before `main` moves, on the test laptop, which is there for it alone; at night where that suits, at a cadence the builder sets | the merge tier's on the whole tree, with the acceptance tests leaving nothing out -- every disturbance, every claim, every pairwise variant, and ageing (P3): a router on the virtual clock left a day and a half of its own with its periods short ([Q-266](docs/planning/the-long-run.md)), held to fixed bounds of growth against its first day; `distros`: atomos built and tested on Ubuntu, Fedora, Arch and openSUSE, each booted in a virtual machine (M15.8); `mutation` over what changed since the last release; the fuzz targets' regression run, which is the seed check: every input kept and every crash found once is a seed for good, and no release leaves a found crash open; and `outstanding`, which names as a skip each check the tier asks for and is not built yet |
 
-`ci/run-all.sh --tier merge` runs the second, `--tier release` the third and
-`--tier nightly` the fourth. The `affected` stage tests everything since the
-last point that was tested: on a branch ahead of `develop`, since the two
-parted, so that a batch of commits run once is tested as a whole; on
-`develop`, the tree against `HEAD` where it has changes and the last commit
-otherwise. `ATOMOS_AFFECTED_BASE` names another base. `ci/affected.py`
-decides which crates a change is: a change outside `crates/` that a test may
-read — the workspace's manifest, an example, a fixture, the documentation —
-is every crate's; prose no test reads, and the pipeline, is none's. How much
-every commit is tested rests on that file, so it asks itself fixed cases
-before every answer and fails the stage where one comes out wrong. A commit
-tier past its three minutes is said and kept, not failed; the owner hears of
-it. In the merge tier an acceptance test leaves out what the release tier
-adds (`ATOMOS_TIER`, which the `effect` stage sets); the nightly tier boots
-the tests of ageing alone, which the tiers by day leave out. The `mutation`
-stage tries every mutant of the core, under two hours four at a time
-([measurement 0062](docs/measurements/0062-mutants-of-the-core.md));
-`ATOMOS_MUTATION_SHARDS` splits it over that many nights, a part a night by the
-day of the week, `ATOMOS_MUTATION_SHARD` names the part and
-`ATOMOS_MUTATION_JOBS` how many at once; `ATOMOS_MUTATION_AGAIN=1` tries only
-what the last run did not catch, for whoever wrote the tests for it. Its
-mutants run in a scope of the user's own, bounded to 24 GiB of memory
+`outstanding` names three: the update from the last release with its
+fallback (M9), reproducibility as Q-328 means it (M2), and the TLS audit
+beyond the claims. `main` moves on a release run whose only skips are these
+(Q-322); the list only shrinks, a skip added to it needs the owner's consent,
+and every release names its gaps in its release notes.
+
+`ci/run-all.sh --tier merge` runs the second and `--tier release` the third.
+
+**What `affected` tests.** Everything since the last point that was tested:
+on a branch ahead of `develop`, since the two parted, so that a batch of
+commits run once is tested as a whole; on `develop`, the tree against `HEAD`
+where it has changes and the last commit otherwise. `ATOMOS_AFFECTED_BASE`
+names another base. `ci/affected.py` decides which crates a change is:
+
+- a change inside a crate is that crate's and every crate's that depends on it;
+- a change outside `crates/` is the crates' that name its path, read from
+  their sources as the compiler and the tests resolve it: a path a test names
+  is that crate's alone, one a library or a build script names is its
+  dependents' too;
+- the workspace's manifest, the lockfile and the toolchain are every crate's;
+- a crate that names the repository's root rather than what it reads is
+  refused;
+- prose no test reads is none's, and so is the pipeline itself -- yet a change
+  to `ci/` is checked all the same, by the next run of the pipeline, which is
+  that change running.
+
+How much every commit is tested rests on that file, so it asks itself fixed
+cases before every answer and fails the stage where one comes out wrong. A
+commit tier past its three minutes is said and kept, not failed; the owner
+hears of it.
+
+**What the tiers set.** In the merge tier an acceptance test leaves out what
+the release tier adds (`ATOMOS_TIER`, which the `effect` stage sets), the
+tests of ageing among them. A fuzz target runs `ATOMOS_FUZZ_SECONDS` in both,
+two minutes unless named. The `mutation` stage's scope is
+`ATOMOS_MUTATION_SCOPE`: `changed` in the release tier, against
+`ATOMOS_MUTATION_BASE` (`main`, which every release moves); `core` where the
+stage is named alone, under two hours four at a time
+([measurement 0062](docs/measurements/0062-mutants-of-the-core.md)); `all`,
+every file of the workspace. `ATOMOS_MUTATION_SHARDS` splits a run into that
+many parts, a part a run by the day of the week, `ATOMOS_MUTATION_SHARD` names
+the part and `ATOMOS_MUTATION_JOBS` how many at once; `ATOMOS_MUTATION_AGAIN=1`
+tries only what the last run did not catch, for whoever wrote the tests for
+it. Its mutants run in a scope of the user's own, bounded to 24 GiB of memory
 (`ATOMOS_MUTATION_MEMORY`) and stopped with everything in it when the run is
 done: a mutant can make a loop that never ends, and a test a mutant hung can
-leave a sandbox behind. `ATOMOS_FUZZ_SECONDS` says how long each fuzz target
-runs in the nightly tier. The split exists because booting QEMU images for
-every commit is slow enough that it stops being run, and a check nobody runs
-is a check that does not exist. §11a ranks that friction second for a reason.
+leave a sandbox behind. The split into tiers exists because booting QEMU
+images for every commit is slow enough that it stops being run, and a check
+nobody runs is a check that does not exist. §11a ranks that friction second
+for a reason.
 
-Until the test laptop runs, there is no nightly tier and nothing stands in for
-it (F11). A failure in the nightly tier is a failure like any other: it
-becomes a task, a fuzz crash a regression test kept for good, and it is fixed
-before the next merge.
+**A development aid, not a tier.** While atomos is developed hard, a virtual
+machine of the owner's (Q-327) runs what no tier can finish: each fuzz target
+for hours at a time, round after round, and the mutants of all the code
+(`ci/run-all.sh fuzz` with a long `ATOMOS_FUZZ_SECONDS`, `ci/run-all.sh
+mutation` with `ATOMOS_MUTATION_SCOPE=all`). Its results are collected and
+weighed every day: a new input joins its corpus, a crash becomes a seed kept
+for good and a task, a surviving mutant a test or a named exception. It is
+removed once the code is well secured, and no rule of this file rests on it.
 
 The tier is **not** a way to postpone a failing stage. A commit-tier run that
 passes and a merge-tier run that does not is a broken commit; the merge tier is

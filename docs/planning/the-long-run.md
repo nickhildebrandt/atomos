@@ -70,10 +70,10 @@ a half of renewals, rotations and leases -- and these, of the run itself:
   where on a network the world keeps the time its machine serves. The
   router of the `reached` fixture: two days of its own, its intermediate
   renewed some fifty times, every claim held again.
-- One machine a night, the next of the configuration's pairwise variants,
+- One machine a release, the next of the configuration's pairwise variants,
   as the merge tier boots one a day.
-- In the nightly tier, as a test of ageing of its own (P3); its time judged as every test's
-  is (Q-269).
+- In the release tier, as a test of ageing of its own (P3, Q-326); its time
+  judged as every test's is (Q-269).
 
 ## Rule 3.4
 

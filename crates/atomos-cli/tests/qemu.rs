@@ -3829,12 +3829,6 @@ fn release_tier() -> bool {
     std::env::var_os("ATOMOS_TIER").is_some_and(|tier| tier == "release")
 }
 
-/// Whether this run is the nightly tier's (P3), which boots the tests of
-/// ageing: a machine left to itself on the virtual clock.
-fn nightly_tier() -> bool {
-    std::env::var_os("ATOMOS_TIER").is_some_and(|tier| tier == "nightly")
-}
-
 /// What every breaking test but the gateway's answers and does not break in
 /// a merge (measurement 0073): a scan of every port of a network, twice for
 /// each, which the gateway's test breaks on every network it has and the
@@ -5233,17 +5227,17 @@ fn atomos_install_writes_a_machine_onto_its_disk_and_the_disk_boots() {
 #[test]
 fn a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds() {
     // The long run (Q-266, docs/planning/the-long-run.md), a test of ageing
-    // in the nightly tier alone (P3): the router of the behind fixture,
+    // in the release tier alone (P3, Q-326): the router of the behind fixture,
     // which issues its clock's NTS certificate from the instance's CA, on the
     // virtual clock with its periods short -- its intermediate an hour long
     // -- left to itself for three quarters of an hour of the host's, a day
     // and a half and more of its own, and asked every claim again: each
     // intermediate renewed and handed to chrony, which serves it, and
     // nothing else moved.
-    if !nightly_tier() {
+    if !release_tier() {
         println!(
-            "\nskipped: the long run is the nightly tier's: an hour of the night, the machine's \
-             processor emulated"
+            "\nskipped: the long run is the release tier's: an hour, the machine's processor \
+             emulated"
         );
         return;
     }

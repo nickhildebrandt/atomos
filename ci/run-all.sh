@@ -58,30 +58,30 @@ STAGES=(commit contract format lint unsafe deps docs affected mechanism coverage
 # - merge, once a feature is done and goes onto develop: every test of every
 #   crate, property tests, short fuzz runs, coverage, and the images booted in
 #   QEMU. No fixed limit on its time (F14).
-# - release, once or twice a week: all of that, the acceptance tests with
-#   nothing left out (every pairwise variant), and the other distributions,
-#   each booted in a virtual machine (M15.8).
-# - nightly, on the test laptop: what is too expensive for any of them, the
-#   mutants, the long fuzz runs, and the ageing tests (P3): a machine left to
-#   itself on the virtual clock, held to fixed bounds of growth against its
-#   first day.
+# - release, on the test laptop and at night where it suits: all of that, the
+#   acceptance tests with nothing left out (every pairwise variant, and ageing:
+#   a machine left to itself on the virtual clock, held to fixed bounds of
+#   growth against its first day, P3), the other distributions, each booted in
+#   a virtual machine (M15.8), and the mutants of what changed since the last
+#   release (Q-326).
+# Exactly these three (Q-326): long fuzzing and the mutants of all the code run
+# on a development machine of their own, by naming the stage -- never as a
+# tier.
 stage_tiers() {
     case "$1" in
         # The merge tier runs every test, which these are a part of.
         affected) printf 'commit' ;;
         mechanism|coverage) printf 'merge release' ;;
-        effect|fuzz) printf 'merge release nightly' ;;
-        distros|outstanding) printf 'release' ;;
-        mutation) printf 'nightly' ;;
-        # The checks that read the tree: every tier by day. The night leaves
-        # them out, as the commit it runs on passed them already.
+        effect|fuzz) printf 'merge release' ;;
+        distros|outstanding|mutation) printf 'release' ;;
+        # The checks that read the tree: every tier.
         *) printf 'commit merge release' ;;
     esac
 }
-TIERS=(commit merge release nightly)
+TIERS=(commit merge release)
 
-# The acceptance tests of ageing, which only the nightly tier boots (P3), and
-# which the tiers by day leave out.
+# The acceptance tests of ageing, which the release tier boots with every other
+# (P3), and the merge tier leaves out.
 AGEING_TESTS=(a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds)
 TIER=commit
 
@@ -2535,14 +2535,14 @@ workspace_crates() {
     done < <(crate_manifests)
 }
 
-# What the release tier asks for (F11) and is not built yet, each named as a
-# skip: a release tier says what it did not check rather than passing on less,
-# and whether main may move on such a run is the owner's to say (§9).
+# What the release tier asks for (Q-326) and is not built yet, each named as a
+# skip: a release tier says what it did not check rather than passing on less.
+# main moves on a run whose only skips are these (Q-322); the list only
+# shrinks, and a skip added to it needs the owner's consent.
 stage_outstanding() {
     skip "the update from the last release, with its fallback: not built yet (M9)"
-    skip "a second build on another machine, the same byte for byte: not built yet (M2)"
+    skip "reproducibility: a second build from the first's lock list, in a fresh sandbox with no cache and its surroundings changed, the same byte for byte (Q-328): not built yet (M2)"
     skip "the TLS audit beyond the claims a serving machine answers: not built yet"
-    skip "the last nightly run green: there is no nightly run yet, and nothing stands in for it (F11)"
 }
 
 # §10: the test stages follow §7's level hierarchy, not cargo's target kinds.
@@ -2626,8 +2626,7 @@ network_test_suite() {
     fail "$crate/$target over the network failed"
 }
 
-# The core, which §7 holds to 100 % coverage and the nightly run to every
-# mutant caught: planner, cache-key derivation, composer expansion,
+# The core, which §7 holds to 100 % coverage and to every mutant caught: planner, cache-key derivation, composer expansion,
 # configuration validation, unit rendering, UKI section layout -- the places
 # where a silent mistake is expensive. Expectation derivation joins them,
 # because section 23 makes it the thing that decides whether anything is
@@ -2870,9 +2869,10 @@ stage_coverage() {
 # never stabilised, and §2 is not bent for it. See Q-003.
 # ---------------------------------------------------------------------------
 
-# How long each target is fuzzed in the nightly run: half an hour, all of them
-# at once, one core each.
-FUZZ_LONG_SECONDS="${ATOMOS_FUZZ_SECONDS:-1800}"
+# How long each target is fuzzed, all of them at once, one core each: a few
+# minutes in the merge and release tiers (Q-326), and as long as a machine
+# given to long fuzzing names (ATOMOS_FUZZ_SECONDS) -- which is no tier.
+FUZZ_SECONDS="${ATOMOS_FUZZ_SECONDS:-120}"
 
 stage_fuzz() {
     local fuzz_dir="$REPO_ROOT/fuzz"
@@ -2939,20 +2939,20 @@ stage_fuzz() {
         return
     fi
 
-    # A smoke run only, in the merge tier: enough to prove each target still
-    # runs under AFL and that nothing in the corpus has started crashing it.
-    # The nightly run's campaigns are FUZZ_LONG_SECONDS each.
+    # A short run in the merge and release tiers: enough to prove each target
+    # still runs under AFL and that nothing in the corpus has started crashing
+    # it. The release tier's regression run is the seed check above: every
+    # input kept, and every crash found once, is a seed of its corpus for good.
     #
-    # All of them at once rather than one after another: each is thirty seconds
+    # All of them at once rather than one after another: each is a few minutes
     # of one core, they do not depend on each other, and a merge run that waits
-    # thirty seconds per target is the test suite slowing down every time a
-    # parser is added (§13: both paths, the tests included).
+    # that long per target is the test suite slowing down every time a parser
+    # is added (§13: both paths, the tests included).
     #
-    # AFL_SKIP_CPUFREQ because throughput is not what thirty seconds measures,
+    # AFL_SKIP_CPUFREQ because throughput is not what a short run measures,
     # and the alternative is refusing to run on any machine whose governor is
     # on demand -- which is every laptop.
-    local seconds=30
-    [ "$TIER" = "nightly" ] && seconds="$FUZZ_LONG_SECONDS"
+    local seconds="$FUZZ_SECONDS"
     mkdir -p "$fuzz_dir/out"
     local running=()
     for name in "${targets[@]}"; do
@@ -3343,11 +3343,12 @@ acceptance_tests() {
         skip "$what: the qemu feature compiled nothing in"
         return 0
     fi
-    # The night boots the ageing tests alone; the tiers by day leave them out.
-    local keep=(-v)
-    [ "$TIER" = nightly ] && keep=()
-    mapfile -t tests < <(grep -Fx "${keep[@]}" -f <(printf '%s\n' "${AGEING_TESTS[@]}") \
-        <<<"$(printf '%s\n' "${tests[@]}")" || true)
+    # The merge tier leaves the ageing tests out; the release tier boots them
+    # with every other.
+    if [ "$TIER" != release ]; then
+        mapfile -t tests < <(grep -Fxv -f <(printf '%s\n' "${AGEING_TESTS[@]}") \
+            <<<"$(printf '%s\n' "${tests[@]}")" || true)
+    fi
     if [ ${#tests[@]} -eq 0 ]; then
         note "$what: none of its tests is the $TIER tier's"
         return 0
@@ -3500,10 +3501,19 @@ in %s half-minute looks%s\n' "$YELLOW" "$shared" "$OFF"
 # Stage: mutation — a mutant that survives is a missing test (round 14)
 # ---------------------------------------------------------------------------
 
-# How many nights it takes to try every mutant of the core once: one -- the
-# whole core is under two hours of this machine's, four at a time
-# (measurement 0062). A machine whose nights are shorter splits it, a part a
-# night by the day of the week.
+# What the mutants are made of (Q-326):
+# - changed, the release tier's: every file of the workspace, mutated only
+#   where the code changed since the last release -- MUTATION_BASE, main by
+#   default, which moves to every release;
+# - core: the core alone, whole (§7);
+# - all: every file of the workspace, whole -- what a machine given to it runs
+#   round after round, which is no tier.
+MUTATION_SCOPE="${ATOMOS_MUTATION_SCOPE:-}"
+MUTATION_BASE="${ATOMOS_MUTATION_BASE:-main}"
+
+# How many runs it takes to try every mutant once: one -- the whole core is
+# under two hours of this machine's, four at a time (measurement 0062). A
+# machine that runs shorter splits it, a part a run by the day of the week.
 MUTATION_SHARDS="${ATOMOS_MUTATION_SHARDS:-1}"
 
 # How many mutants are built and tested at once: each its own copy of the
@@ -3553,12 +3563,36 @@ stage_mutation() {
         skip "mutation: no user scope to bound the mutants' memory (systemd-run --user)"
         return
     fi
-    # Over the core (round 14), the code §7 holds to 100 % coverage: where a
-    # line every test runs is still a line no test checks, a mutant says so.
+    # Where a line every test runs is still a line no test checks, a mutant
+    # says so: over what changed since the last release in the release tier,
+    # over the core (round 14) where the stage is named alone, over all of it
+    # on a machine given to it.
+    local scope="${MUTATION_SCOPE:-core}"
+    [ -z "$MUTATION_SCOPE" ] && [ "$TIER" = release ] && scope=changed
     local files=() path
-    for path in "${CORE_PATHS[@]}"; do
-        files+=(--file "$path")
-    done
+    case "$scope" in
+        core)
+            for path in "${CORE_PATHS[@]}"; do
+                files+=(--file "$path")
+            done ;;
+        all) ;;
+        changed)
+            local diff="$REPO_ROOT/target/mutants-since-release.diff"
+            mkdir -p "$REPO_ROOT/target"
+            if ! git -C "$REPO_ROOT" diff --no-ext-diff "$MUTATION_BASE...HEAD" -- '*.rs' >"$diff" 2>/dev/null; then
+                fail "mutation: cannot tell what changed since the last release ($MUTATION_BASE)"
+                action "name the last release with ATOMOS_MUTATION_BASE"
+                return
+            fi
+            if [ ! -s "$diff" ]; then
+                note "mutation: no Rust changed since the last release ($MUTATION_BASE)"
+                return
+            fi
+            files+=(--in-diff "$diff") ;;
+        *)
+            fail "mutation: unknown scope \"$scope\" (changed, core or all)"
+            return ;;
+    esac
     local shard="${ATOMOS_MUTATION_SHARD:-$(( $(date +%u) % MUTATION_SHARDS ))}"
     local out="$REPO_ROOT/target/mutants" home="$REPO_ROOT/target/mutants-home"
     local work="$REPO_ROOT/target/mutants-tmp"
@@ -3627,7 +3661,7 @@ stage_mutation() {
     caught="$(grep -c . "$results/caught.txt" 2>/dev/null)"
     timeouts="$(grep -c . "$results/timeout.txt" 2>/dev/null)"
     unviable="$(grep -c . "$results/unviable.txt" 2>/dev/null)"
-    note "shard $shard of $MUTATION_SHARDS: ${caught:-0} caught, ${timeouts:-0} by running out of time, ${unviable:-0} that do not compile, $missed survived"
+    note "$scope, shard $shard of $MUTATION_SHARDS: ${caught:-0} caught, ${timeouts:-0} by running out of time, ${unviable:-0} that do not compile, $missed survived"
 }
 
 # ---------------------------------------------------------------------------
@@ -3777,7 +3811,7 @@ said_the_whole() {
 }
 
 usage() {
-    printf 'usage: ci/run-all.sh [--strict] [--tier commit|merge|release|nightly] [stage ...]\n\n'
+    printf 'usage: ci/run-all.sh [--strict] [--tier commit|merge|release] [stage ...]\n\n'
     printf 'stages, in execution order, and the tiers that run them:\n'
     local stage
     for stage in "${STAGES[@]}"; do
@@ -3786,8 +3820,8 @@ usage() {
     printf '\n  --strict          a skipped stage is a failure (release builds, pipeline)\n'
     printf '  --tier commit     every commit, the default: the tree, and the tests of what changed\n'
     printf '  --tier merge      a feature done: every test, coverage, fuzz, the images in QEMU\n'
-    printf '  --tier release    once or twice a week: all of that, every variant, the other distributions\n'
-    printf '  --tier nightly    on the test laptop: the mutants and the long fuzz runs\n'
+    printf '  --tier release    on the test laptop: all of that, every variant, ageing, the other\n'
+    printf '                    distributions, the mutants of what changed since the last release\n'
     printf '\nATOMOS_AFFECTED_BASE: what the commit tier compares with (default: HEAD for\n'
     printf 'a tree with changes, else HEAD~1)\n'
     printf '\nci/run-all.sh commit <file>   check a single commit message\n'
@@ -3814,7 +3848,7 @@ while [ $# -gt 0 ]; do
         --tier)
             shift
             case "${1:-}" in
-                commit|merge|release|nightly) TIER="$1"; shift ;;
+                commit|merge|release) TIER="$1"; shift ;;
                 *) printf 'unknown tier: %s (expected %s)\n' "${1:-}" "${TIERS[*]}" >&2; exit 3 ;;
             esac ;;
         --list|-l|--help|-h) usage; exit 0 ;;

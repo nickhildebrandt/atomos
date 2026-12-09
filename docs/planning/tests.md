@@ -48,5 +48,6 @@ how a bound is written (Q-256).
 
 ## Not here
 
-The disturbed world (Q-187), the long run (Q-188) and the nightly tier
-(Q-189): the operator's tests run in them, and are not them.
+The disturbed world (Q-187), the long run (Q-188) and the release tier
+(Q-326, which took the nightly tier's place): the operator's tests run in
+them, and are not them.
