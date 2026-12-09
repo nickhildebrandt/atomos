@@ -67,7 +67,7 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `networks` | list | empty | no | The networks this machine is on. Empty means no backend at all | Yes |
 | `networks.network` | a name | — | yes | A network the project declares, by its name | Yes |
 | `networks.role` | `consumer` \| `provider` | — | yes | `consumer`: somebody else runs this network and the machine is on it. `provider`: the machine runs it — addresses it, serves DHCP, answers DNS. One provider per network in the project; a class never provides | Yes |
-| `networks.address` | `dhcp`, `pppoe`, or an IPv4 address | a provider's: the range's first host | but for a provider | How this machine gets its address. A provider's is the range's first host unless written; every other machine writes its own. A fixed one is a host's: not the network's own or broadcast address (a `/31` has neither), not loopback, multicast or reserved. On a network with a `range` it is the address alone; on one without, with its prefix length. One host's on the network, across the project: not another machine's, not its provider's -- the range's first host unless written -- and not a WireGuard peer's; and outside the run its provider hands out | Yes, for a `provider` |
+| `networks.address` | `dhcp`, `pppoe`, or an IPv4 address | a provider's: the range's first host; a single machine's on a network with a `range` that a machine of the project provides: derived from its name | but for a provider, and a single machine on a network the project provides | How this machine gets its address. A provider's is the range's first host unless written. A single machine's (`instances: one`) on a network with a `range` that a machine of the project provides is derived from its name unless written: the first eight bytes of the name's SHA-256, modulo the number of the range's hosts outside the `dhcp` run, pick one of them, counted in order (as an account's id is, Q-125); where that host is held -- the provider's, a fixed address another machine writes, a WireGuard peer's, or one derived from a name that sorts first -- it takes the next free one, round to the first again. The names are taken in their order, never the files', so the address moves only when another takes its host, and a range with no free host left is refused. The machine sets it itself, its provider's resolver answers its name with it, and the build says it among its decisions (`address`), with the host its name leads to and whose that is where it took the next. A class is handed its addresses by DHCP; on a network nobody in the project provides, every machine writes its own. A fixed one is a host's: not the network's own or broadcast address (a `/31` has neither), not loopback, multicast or reserved. On a network with a `range` it is the address alone; on one without, with its prefix length. One host's on the network, across the project: not another machine's, not its provider's -- the range's first host unless written -- and not a WireGuard peer's; and outside the run its provider hands out | Yes, for a `provider` |
 | `networks.gateway` | IPv4 address | — | beside a fixed address on a network whose `internet` is `outbound` or `exposed` | The router the internet is behind, which a provider that hands out a fixed address names with it (Q-275): an address of the network's, a host's, not this machine's own. The profile's `gateway=`, and `networks:way_out` asks that the way out leads through it. Refused anywhere else: an address taken by DHCP or a session dialled comes with its router | Bound |
 | `networks.range` | IPv4 network, `192.168.1.0/24` | none | where an inward service answers on a network the internet is behind, taken by DHCP | Its addresses, as the project's `range` says them (Q-330), on a network somebody else runs and hands this machine an address on: what the firewall accepts an inward service from. Beside `address: dhcp` alone: a fixed address says its network with its prefix length, a PPPoE session has none, and a network this machine runs is its own address. In a project, a machine handed an address on a network with a `range` has it | Yes |
 | `networks.way_out` | `true` | — | where the machine is on several networks a provider routes out | The network that is this machine's way out (Q-272), and only there: where it is derived, saying it is refused | Bound |
@@ -362,6 +362,20 @@ networks:
 A `/31` is the exception: two addresses, one at each end of a link, and no
 broadcast (RFC 3021) — so `100.64.0.1/31` is accepted, and the far end may be
 an upstream resolver.
+
+**A single machine's address follows from its name.** Where a single machine
+writes no address on a network with a `range` that a machine of the project
+provides, the project derives one: the first eight bytes of the name's
+SHA-256, modulo the number of the range's hosts outside the `dhcp` run, pick
+one of those hosts. Where it is held -- the provider's, a fixed address
+another machine writes, a WireGuard peer's, or one derived from a name that
+sorts first -- the machine takes the next free one. The names are taken in
+their order, never the files', so the same project gives the same addresses,
+and adding a machine moves one only where it takes that one's host; a range
+with no free host left is refused at its `range` line. The machine sets the
+address itself, its provider's resolver answers its name with it, and the
+build prints it among the decisions, with the host its name leads to and whose
+that is where it took the next. A class is handed its addresses by DHCP.
 
 **The name is short.** At most fifteen characters, because it becomes an
 interface name, and a name as every name is: `private-upstairs` is fine,

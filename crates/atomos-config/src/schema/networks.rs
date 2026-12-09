@@ -137,6 +137,13 @@ pub struct Network {
     /// assembled.
     #[serde(skip)]
     pub named_by: Option<crate::project::NamedBy>,
+
+    /// Where its address is derived from its machine's name, on a network
+    /// its project provides (projects.md, Addresses): never in a file, told
+    /// as the project's machines are assembled, and said among its
+    /// decisions.
+    #[serde(skip)]
+    pub from_the_name: Option<crate::project::AddressFromName>,
 }
 
 /// What the internet is to a network (Q-330).

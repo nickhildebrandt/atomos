@@ -179,7 +179,15 @@ built. A class never provides.
 - **A single machine on a network the project provides** gets an address
   derived from its name, outside the `dhcp` run, unless written: it sets it
   itself, and the provider's resolver answers its name with it. Two names
-  that derive one address take the next; the build says which.
+  that derive one address take the next; the build says which. Derived as
+  an account's id is (Q-125): the first eight bytes of the name's SHA-256,
+  modulo the number of the range's hosts outside the `dhcp` run, pick one
+  of them; a host held -- the provider's, a fixed address, a WireGuard
+  peer's, one derived from a name before it -- passes it to the next free
+  one, round to the first again. The names in their order, never the
+  files'; a range with no free host left is refused. Built
+  (`crates/atomos-config/src/project/network_plan.rs`), the decision
+  `address`.
 - **A class gets its address by DHCP** and never a fixed one.
 - **On a network nobody in the project provides** the address is written:
   `dhcp`, `pppoe` or an address.
@@ -496,9 +504,11 @@ attachments -- the machine's role, its address, its socket -- and whose
 name is its entry's. What is the project's is refused in it, at its line: a
 `name`, the `domain`, a `wireguard` block, and the host name, timezone and
 country, which are the machine's entry and its site. A provider's address on
-a network with a range is the range's first host unless written; an address
-written on such a network is the address alone, the prefix length being the
-range's. What only the network's provider does on it -- its subdomain, its
+a network with a range is the range's first host unless written, and a
+single machine's on a network the project provides is derived from its name
+across the whole project, before any machine is assembled
+([Addresses](#addresses)); an address written on such a network is the
+address alone, the prefix length being the range's. What only the network's provider does on it -- its subdomain, its
 addresses handed out, its clients kept apart -- reaches the provider's
 assembled configuration and no other machine's. Built: reading, assembling
 and the one provider of each network (`crates/atomos-config/src/project.rs`),

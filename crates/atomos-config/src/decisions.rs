@@ -35,6 +35,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.push(persistence(config));
     out.push(journal(config));
     out.push(clock(config));
+    out.extend(addresses_from_names(config));
     out.extend(neighbours(config));
     out.extend(trust(config));
     out.extend(exposure(config));
@@ -262,6 +263,37 @@ fn clock(config: &Config) -> Decision {
         decided: format!("kept from {}, over NTS", servers.join(", ")),
         because: format!("`time.servers` names them at line {line}"),
     }
+}
+
+/// A single machine's address on a network its project provides, where its
+/// file writes none (projects.md, Addresses): derived from its name, and --
+/// where its name leads to a host another holds -- the next free one, said
+/// with whose that host is.
+fn addresses_from_names(config: &Config) -> impl Iterator<Item = Decision> + '_ {
+    config.networks.iter().filter_map(|network| {
+        let derived = network.from_the_name.as_ref()?;
+        let on = &network.name.value;
+        let address = network.address.value.split('/').next().unwrap_or_default();
+        let moved = derived
+            .moved_past
+            .as_ref()
+            .map_or_else(String::new, |held| {
+                format!(
+                    "; its name leads to {}, {}, and it takes the next free host",
+                    held.address, held.by
+                )
+            });
+        Some(Decision {
+            about: "address",
+            decided: format!("{address} on {on}, from its name"),
+            because: format!(
+                "{} writes no address on {on}, which {} provides: one is derived from its name, \
+                 among the range's hosts outside the run handed out, and its provider's \
+                 resolver answers the name with it{moved}",
+                config.name.value, derived.provider
+            ),
+        })
+    })
 }
 
 /// What a machine that runs a network answers there of its project's other

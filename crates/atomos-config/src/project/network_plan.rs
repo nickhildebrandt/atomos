@@ -13,6 +13,10 @@
 //!   on: one id is one broadcast domain on a site's switches, and two sites'
 //!   wires are apart.
 //!
+//! And what follows from the plan as a whole: a single machine's address on
+//! a network the project provides, where its file writes none, derived from
+//! its name among the hosts nobody else holds.
+//!
 //! A machine's own file is held to the same where it can see both halves,
 //! by its coherence checks, which a single-file machine has alone.
 
@@ -21,7 +25,7 @@ use std::net::Ipv4Addr;
 
 use serde_saphyr::Spanned;
 
-use super::{Entry, Project, ProjectNetwork};
+use super::{Attachment, Entry, Instances, Project, ProjectNetwork};
 use crate::error::{Anchor, ConfigError, Contradiction, Location};
 use crate::schema::networks::{mask, parse_cidr, parse_octets, parse_range};
 use crate::schema::{Config, Role, at};
@@ -123,6 +127,251 @@ pub(super) fn subdomains_apart(project: &Project, path: &str) -> Result<(), Conf
         .at());
     }
     Ok(())
+}
+
+/// A single machine's address on a network its project provides, derived
+/// from its name where its file writes none (projects.md, Addresses): never
+/// in a file, told as the project's machines are assembled, and said among
+/// the machine's decisions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddressFromName {
+    /// The machine that provides the network, whose resolver answers the
+    /// name with the address.
+    pub provider: String,
+    /// The host its name leads to, where another holds it and the machine
+    /// took the next free one.
+    pub moved_past: Option<HeldBefore>,
+}
+
+/// The host a machine's name leads to, held by another before it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldBefore {
+    /// The host, without a prefix length.
+    pub address: String,
+    /// Whose it is, as a reader is told: `the address the machine files
+    /// writes`.
+    pub by: String,
+}
+
+/// One machine's address derived from its name, on one of its attachments.
+pub(super) struct FromAName {
+    /// Which of the machine's attachments, in its file's order.
+    pub(super) attachment: usize,
+    /// The address with the range's prefix length, said at the machine's
+    /// entry in the project file, whose name it is derived from.
+    pub(super) address: Spanned<String>,
+    /// What the machine's decisions say of it.
+    pub(super) told: AddressFromName,
+}
+
+/// The hosts of a range a name may lead to: every host of it but those in
+/// the run its provider hands out, counted in order.
+struct Hosts {
+    /// The range's first host, the one after its own address.
+    first: u32,
+    /// How many hosts there are outside the run.
+    count: u32,
+    /// The run handed out, first and last, inside the range's hosts as the
+    /// project's own check holds it.
+    run: Option<(u32, u32)>,
+}
+
+impl Hosts {
+    /// The hosts of a range, a /30 at the most as the project's check holds
+    /// it, outside `run`.
+    fn of((octets, length): ([u8; 4], u8), run: Option<(u32, u32)>) -> Self {
+        let base = u32::from_be_bytes(octets) & mask(length);
+        // Neither the range's own address nor its broadcast address.
+        let all = (!mask(length)).saturating_sub(1);
+        let handed = run.map_or(0, |(start, end)| end.saturating_sub(start) + 1);
+        Self {
+            first: base + 1,
+            count: all.saturating_sub(handed),
+            run,
+        }
+    }
+
+    /// The host counted `index` from the first, past the run.
+    fn nth(&self, index: u32) -> u32 {
+        let host = self.first + index;
+        match self.run {
+            Some((start, end)) if host >= start => host + (end - start + 1),
+            _ => host,
+        }
+    }
+
+    /// The host `name` leads to -- the first eight bytes of its SHA-256 taken
+    /// modulo the count, as an account's id is (Q-125) -- and the first one
+    /// from there on, round to the first again, that nobody in `taken`
+    /// holds; none where every one is held.
+    fn for_name(&self, name: &str, taken: &BTreeMap<u32, String>) -> Option<(u32, u32)> {
+        let led = (self.count > 0).then(|| crate::accounts::derived(name, 0..self.count))?;
+        let host = (led..self.count)
+            .chain(0..led)
+            .map(|index| self.nth(index))
+            .find(|host| !taken.contains_key(host))?;
+        Some((self.nth(led), host))
+    }
+}
+
+/// Every single machine's address on a network the project provides where
+/// its file writes none: derived from its name, among the hosts of the
+/// network's range outside the run its provider hands out, past every host
+/// held already -- its provider's, a fixed address another machine writes, a
+/// `WireGuard` peer's, and one derived from a name before it. The names are
+/// taken in their order, never the files': of two that lead to one host, the
+/// one that sorts first holds it, and the other takes the next free one, and
+/// says so. A class is handed its addresses by DHCP, and a network nobody in
+/// the project provides is somebody else's to address.
+///
+/// Each machine's, by its place in `machines`.
+///
+/// # Errors
+///
+/// [`ConfigError::Invalid`] for a network with no free host left for a
+/// name, said of its range.
+pub(super) fn addresses_from_names(
+    project: &Project,
+    project_path: &str,
+    machines: &[(&Entry, String, Config<Attachment>)],
+) -> Result<Vec<Vec<FromAName>>, ConfigError> {
+    let mut derived: Vec<Vec<FromAName>> = machines.iter().map(|_| Vec::new()).collect();
+    for network in &project.networks {
+        let on = network.name.value.as_str();
+        let Some((range, cidr)) = network
+            .range
+            .as_ref()
+            .and_then(|range| Some((range, parse_cidr(&range.value)?)))
+        else {
+            continue;
+        };
+        let Some(provider) = machines.iter().find_map(|(_, _, machine)| {
+            attachment_on(machine, on)
+                .filter(|(_, attachment)| attachment.role.value == Role::Provider)
+                .map(|_| machine.name.value.as_str())
+        }) else {
+            continue;
+        };
+        let hosts = Hosts::of(
+            cidr,
+            network
+                .dhcp
+                .as_ref()
+                .and_then(|run| parse_range(&run.value)),
+        );
+        let mut taken = held_before_the_names(network, hosts.first, machines);
+        let mut named: Vec<(usize, usize, &Entry)> = machines
+            .iter()
+            .enumerate()
+            .filter(|(_, (entry, ..))| entry.instances.value == Instances::One)
+            .filter_map(|(index, (entry, _, machine))| {
+                let (there, attachment) = attachment_on(machine, on)?;
+                (attachment.role.value == Role::Consumer && attachment.address.is_none())
+                    .then_some((index, there, *entry))
+            })
+            .collect();
+        named.sort_by(|(.., one), (.., other)| one.name.value.cmp(&other.name.value));
+        for (index, there, entry) in named {
+            let name = entry.name.value.as_str();
+            let Some((led, host)) = hosts.for_name(name, &taken) else {
+                return Err(super::refused(
+                    project_path,
+                    at(range),
+                    "networks.range",
+                    (
+                        &format!("no host of {on:?} left for {name}'s address"),
+                        "a host of the range, outside the run handed out, that nobody holds",
+                    ),
+                    format!(
+                        "every host of {} outside the run held, and {name} writing no address \
+                         on it",
+                        range.value
+                    ),
+                    "a single machine's address is derived from its name among the hosts \
+                     nobody holds: give the network a wider range or a shorter `dhcp` run, or \
+                     write the machine's address, or `address: dhcp`",
+                ));
+            };
+            let moved_past = taken.get(&led).map(|by| HeldBefore {
+                address: Ipv4Addr::from(led).to_string(),
+                by: by.clone(),
+            });
+            taken.insert(
+                host,
+                format!("the address derived from the name {name}, which sorts first"),
+            );
+            derived[index].push(FromAName {
+                attachment: there,
+                address: Spanned::new(
+                    format!("{}/{}", Ipv4Addr::from(host), cidr.1),
+                    entry.name.referenced,
+                    entry.name.defined,
+                ),
+                told: AddressFromName {
+                    provider: provider.to_owned(),
+                    moved_past,
+                },
+            });
+        }
+    }
+    Ok(derived)
+}
+
+/// Every host of `network` held before a name leads anywhere, and whose it
+/// is, as a reader is told: each machine's own on it -- its provider's the
+/// range's first host, `first`, unless written -- and each peer's of its
+/// tunnel.
+fn held_before_the_names(
+    network: &ProjectNetwork,
+    first: u32,
+    machines: &[(&Entry, String, Config<Attachment>)],
+) -> BTreeMap<u32, String> {
+    let mut taken: BTreeMap<u32, String> = BTreeMap::new();
+    for (_, _, machine) in machines {
+        let Some((_, attachment)) = attachment_on(machine, &network.name.value) else {
+            continue;
+        };
+        let name = &machine.name.value;
+        let runs = attachment.role.value == Role::Provider;
+        let host = match &attachment.address {
+            Some(written) => parse_octets(&written.value).map(u32::from_be_bytes),
+            None => runs.then_some(first),
+        };
+        if let Some(host) = host {
+            taken.entry(host).or_insert_with(|| {
+                if runs {
+                    format!("the provider {name}'s address")
+                } else {
+                    format!("the address the machine {name} writes")
+                }
+            });
+        }
+    }
+    for peer in network
+        .wireguard
+        .iter()
+        .flat_map(|tunnelled| &tunnelled.peers.value)
+    {
+        if let Some(octets) = parse_octets(&peer.address.value) {
+            taken
+                .entry(u32::from_be_bytes(octets))
+                .or_insert_with(|| format!("the WireGuard peer {}'s address", peer.name.value));
+        }
+    }
+    taken
+}
+
+/// A machine's attachment to `network`, as its file writes it, and which of
+/// its attachments that is.
+fn attachment_on<'a>(
+    machine: &'a Config<Attachment>,
+    network: &str,
+) -> Option<(usize, &'a Attachment)> {
+    machine
+        .networks
+        .iter()
+        .enumerate()
+        .find(|(_, attachment)| attachment.network.value == network)
 }
 
 /// Who holds a fixed address on a network.
@@ -237,20 +486,18 @@ fn held<'a>(project_path: &'a str, machines: &'a [(&Entry, String, Config)]) -> 
             let Some((octets, _)) = parse_cidr(&network.address.value) else {
                 continue;
             };
-            let derived = config
-                .from_the_project
-                .iter()
-                .any(|owned| owned.field == "networks.address" && owned.at == at(&network.address));
-            let (holder, file) = if derived {
-                (Holder::Derived { name }, project_path)
-            } else {
-                (
-                    Holder::Machine {
-                        name,
-                        provides: network.role.value == Role::Provider,
-                    },
-                    path.as_str(),
-                )
+            // An address its file does not write is the project file's: a
+            // provider's, of the range; a single machine's, of its name.
+            let derived = config.from_the_project.iter().find(|owned| {
+                owned.field == "networks.address" && owned.at == at(&network.address)
+            });
+            let file = derived.map_or(path.as_str(), |_| project_path);
+            let holder = match derived {
+                Some(owned) if owned.written == "networks.range" => Holder::Derived { name },
+                _ => Holder::Machine {
+                    name,
+                    provides: network.role.value == Role::Provider,
+                },
             };
             held.push(Held {
                 network: &network.name.value,

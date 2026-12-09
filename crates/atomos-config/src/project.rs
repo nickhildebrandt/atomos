@@ -28,6 +28,7 @@ mod network_plan;
 
 pub use introduce::{NamedBy, Neighbour, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};
+pub use network_plan::{AddressFromName, HeldBefore};
 
 /// The project file's name, one in a project's directory.
 pub const FILE: &str = "atomos.project.yaml";
@@ -812,6 +813,9 @@ pub fn machine(path: &str, source: &str, entry: &Entry) -> Result<Config<Attachm
 /// project it is on, into the configuration everything after the check
 /// reads -- and check that whole.
 ///
+/// Alone, it derives no address from the machine's name: which hosts are
+/// free is the whole project's to say, and [`assemble_every`] says it.
+///
 /// # Errors
 ///
 /// [`ConfigError`] at the line of whichever file says what is wrong.
@@ -822,23 +826,58 @@ pub fn assemble(
     machine: Config<Attachment>,
     path: &str,
 ) -> Result<Config, ConfigError> {
-    let site = project.site_of(project_path, entry)?;
-    let many = entry.instances.value == Instances::Many;
-    let mut networks = Vec::with_capacity(machine.networks.len());
-    // An address no machine wrote is its network's range's: the project's.
+    assemble_one(project, project_path, entry, machine, path, Vec::new())
+}
+
+/// Every network a machine is on, as it is on it -- `named`, the addresses
+/// derived from its name, put at their attachments -- and where each
+/// address no machine wrote is said: the project's, its network's range's
+/// or the machine's name's.
+fn networks(
+    project: &Project,
+    path: &str,
+    attachments: Vec<Attachment>,
+    many: bool,
+    mut named: Vec<network_plan::FromAName>,
+) -> Result<(Vec<Network>, Vec<FromTheProject>), ConfigError> {
+    let mut networks = Vec::with_capacity(attachments.len());
     let mut derived = Vec::new();
-    for attachment in machine.networks {
+    for (index, attachment) in attachments.into_iter().enumerate() {
+        let from_its_name = named
+            .iter()
+            .position(|named| named.attachment == index)
+            .map(|at| named.swap_remove(at));
         let written = attachment.address.is_some();
-        let network = network(project, path, attachment, many)?;
+        let network = network(project, path, attachment, many, from_its_name)?;
         if !written {
             derived.push(FromTheProject {
                 at: at(&network.address),
                 field: "networks.address",
-                written: "networks.range",
+                written: if network.from_the_name.is_some() {
+                    "machines.name"
+                } else {
+                    "networks.range"
+                },
             });
         }
         networks.push(network);
     }
+    Ok((networks, derived))
+}
+
+/// One machine assembled, with the addresses derived from its name on the
+/// project's networks it is on ([`network_plan::addresses_from_names`]).
+fn assemble_one(
+    project: &Project,
+    project_path: &str,
+    entry: &Entry,
+    machine: Config<Attachment>,
+    path: &str,
+    named: Vec<network_plan::FromAName>,
+) -> Result<Config, ConfigError> {
+    let site = project.site_of(project_path, entry)?;
+    let many = entry.instances.value == Instances::Many;
+    let (networks, derived) = networks(project, path, machine.networks, many, named)?;
     // A tunnel's end is its network's provider.
     let wireguard: Vec<crate::schema::wireguard::WireGuard> = networks
         .iter()
@@ -1249,12 +1288,14 @@ fn attributed(
 }
 
 /// One network as the machine is on it: the project's network, and the
-/// machine's attachment to it.
+/// machine's attachment to it -- at the address its name leads to, where
+/// the project derives one.
 fn network(
     project: &Project,
     path: &str,
     attachment: Attachment,
     many: bool,
+    from_its_name: Option<network_plan::FromAName>,
 ) -> Result<Network, ConfigError> {
     let Some(declared) = project.network(&attachment.network.value) else {
         let known: Vec<&str> = project
@@ -1296,7 +1337,10 @@ fn network(
         ));
     }
     a_way_out_where_one_can_be(declared, path, &attachment)?;
-    let address = address(declared, path, &attachment, many)?;
+    let (address, from_the_name) = match from_its_name {
+        Some(named) => (named.address, Some(named.told)),
+        None => (address(declared, path, &attachment, many)?, None),
+    };
     // What its provider does on it -- its names, its addresses handed out,
     // its clients kept apart -- is the provider's alone; every machine on it
     // is on its VLAN, and joins its radio.
@@ -1321,6 +1365,7 @@ fn network(
         clients: declared.clients.clone().filter(|_| runs),
         neighbours: Vec::new(),
         named_by: None,
+        from_the_name,
         way_out: attachment
             .way_out
             .as_ref()
@@ -1379,9 +1424,6 @@ fn a_way_out_where_one_can_be(
     ))
 }
 
-/// The machine's address on a network: as written -- with the network's
-/// prefix length, where the project declares its range -- or, for the
-/// provider of a network with a range, its first host, derived.
 /// An address a machine's file writes on a network with a range: one of the
 /// range's hosts -- not another network's, which the range's prefix length
 /// would quietly make it one of, and not the range's own address or its
@@ -1436,6 +1478,11 @@ fn a_host_of(
     ))
 }
 
+/// The machine's address on a network: as written -- with the network's
+/// prefix length, where the project declares its range -- or, for the
+/// provider of a network with a range, its first host, derived; a class's
+/// by DHCP. A single machine's derived from its name is the whole project's
+/// to say ([`network_plan::addresses_from_names`]), not this.
 fn address(
     declared: &ProjectNetwork,
     path: &str,
@@ -1501,10 +1548,12 @@ fn address(
             "networks.address",
             (
                 "a machine on a network with no address on it",
-                "dhcp, pppoe or an address -- a provider's is its range's first host",
+                "dhcp, pppoe or an address -- a provider's is its range's first host, and a \
+                 single machine's is derived from its name only on a network with a range that \
+                 a machine of the project provides",
             ),
-            "no address".to_owned(),
-            "write how the machine gets its address on this network",
+            format!("no address on {:?}", attachment.network.value),
+            "nothing derives one here: write how the machine gets its address on this network",
         )),
     }
 }
@@ -1518,8 +1567,9 @@ fn address(
 ///
 /// Two machines that provide one network, a machine that does not assemble,
 /// a fixed address two hosts hold or one in the run its provider hands out,
-/// one VLAN id on two networks of one site, or a name a network would answer
-/// for two things.
+/// a network with no host left for an address derived from a name, one VLAN
+/// id on two networks of one site, or a name a network would answer for two
+/// things.
 pub fn assemble_every<'p>(
     project: &'p Project,
     project_path: &str,
@@ -1530,10 +1580,14 @@ pub fn assemble_every<'p>(
         .map(|(_, path, machine)| (path.as_str(), machine))
         .collect();
     one_provider_each(&all)?;
+    // Before any is assembled, as which hosts are free is every machine's
+    // to say; checked with the rest after.
+    let named = network_plan::addresses_from_names(project, project_path, &read)?;
     let mut assembled = read
         .into_iter()
-        .map(|(entry, path, machine)| {
-            assemble(project, project_path, entry, machine, &path)
+        .zip(named)
+        .map(|((entry, path, machine), named)| {
+            assemble_one(project, project_path, entry, machine, &path, named)
                 .map(|config| (entry, path, config))
         })
         .collect::<Result<Vec<_>, _>>()?;
