@@ -354,11 +354,12 @@ const MORNING_FILE: Served = Served::File("trixie-updates.InRelease");
 const UPDATED_FILE: Served = Served::File("trixie-security.InRelease");
 
 #[test]
-fn the_moment_is_the_date_of_a_release_file_signed_only_when_it_changes() {
-    // Q-277: trixie's own release file carries no Valid-Until, and is signed
-    // again only when what it names changes -- its date, 2026-09-12 07:55:41,
-    // is the archive's moment. trixie-security's is signed again to stay
-    // valid, so its date is the moment only where no other is.
+fn the_moment_is_the_date_of_the_release_s_own_suite() {
+    // Q-277, as the owner confirmed on 2026-12-09: the date of the release
+    // file of the one Debian release atomos builds on -- here the test
+    // archive's `dists/trixie` -- whatever it says of its validity. Served
+    // trixie's own file, 2026-09-12 07:55:41; served one signed to stay
+    // valid in its place, that one's date, as it is the suite's file then.
     let main = ask(
         &registry_of(archive()),
         &Cache::none(),
@@ -368,7 +369,7 @@ fn the_moment_is_the_date_of_a_release_file_signed_only_when_it_changes() {
     assert_eq!(main.epoch(), Some(1_789_199_741));
     let resigned = ask(&registry_of(archive()), &Cache::none(), &UPDATED_FILE).0;
     assert_eq!(resigned.epoch(), Some(1_791_360_153));
-    assert_ne!(main.state(), resigned.state());
+    assert_ne!(main.state(), resigned.state(), "the date is in the state");
 }
 
 #[test]
@@ -622,7 +623,7 @@ fn a_remembered_answer_comes_back_with_its_moment() {
             "the test archive",
             &Remembered {
                 state: MORNING,
-                epoch: 1_791_360_562,
+                epoch: Some(1_791_360_562),
                 since,
                 indexes: vec![remembered_index()],
             },
@@ -632,7 +633,7 @@ fn a_remembered_answer_comes_back_with_its_moment() {
         cache.remembered("the test archive"),
         Some(Remembered {
             state: MORNING,
-            epoch: 1_791_360_562,
+            epoch: Some(1_791_360_562),
             since,
             indexes: vec![remembered_index()],
         })
@@ -644,7 +645,7 @@ fn a_remembered_answer_comes_back_with_its_moment() {
             "the test archive",
             &Remembered {
                 state: MORNING,
-                epoch: 1_791_360_562,
+                epoch: Some(1_791_360_562),
                 since,
                 indexes: Vec::new(),
             },
@@ -667,7 +668,7 @@ fn the_moment_in_a_warning_is_a_date_a_person_reads() {
                 "the test archive",
                 &Remembered {
                     state: MORNING,
-                    epoch: 0,
+                    epoch: None,
                     since: UNIX_EPOCH + Duration::from_secs(seconds),
                     indexes: Vec::new(),
                 },

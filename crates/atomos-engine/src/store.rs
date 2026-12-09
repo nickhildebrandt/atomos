@@ -89,9 +89,9 @@ enum Beyond {
 pub struct Remembered {
     /// The state it was in.
     pub state: [u8; 32],
-    /// The newest date its release files carried, in seconds since the
-    /// epoch: the moment a build from that state stamps (Q-277).
-    pub epoch: u64,
+    /// The date of the release's own suite's release file, in seconds since
+    /// the epoch: the moment a build from that state stamps (Q-277).
+    pub epoch: Option<u64>,
     /// When that was the answer.
     pub since: std::time::SystemTime,
     /// The package indexes the answer named, so that a build that cannot ask
@@ -257,7 +257,8 @@ impl Cache {
         let seconds = u64::from_le_bytes(seconds.try_into().ok()?);
         Some(Remembered {
             state: state.try_into().ok()?,
-            epoch: u64::from_le_bytes(epoch.try_into().ok()?),
+            // Zero for none: no release file is dated the epoch's first second.
+            epoch: Some(u64::from_le_bytes(epoch.try_into().ok()?)).filter(|epoch| *epoch != 0),
             // Checked, like every other part of a record: a time past what the
             // clock can hold is a record nobody wrote, and a miss.
             since: std::time::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds))?,
@@ -285,7 +286,7 @@ impl Cache {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
         let mut record = answer.state.to_vec();
-        record.extend_from_slice(&answer.epoch.to_le_bytes());
+        record.extend_from_slice(&answer.epoch.unwrap_or_default().to_le_bytes());
         record.extend_from_slice(&seconds.to_le_bytes());
         for index in &answer.indexes {
             record.extend_from_slice(index.line().as_bytes());

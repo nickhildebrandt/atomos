@@ -1656,7 +1656,7 @@ mod unchecked {
         let answered = Asked::Answered {
             source: "the archive".to_owned(),
             state: [1; 32],
-            epoch: 0,
+            epoch: None,
         };
         assert_eq!(unchecked(&plan(&[true]), &report(&[true]), &answered), None);
     }
