@@ -280,7 +280,15 @@ fn something_a_copy_cannot_carry_is_refused_by_name() {
     // A socket, a named pipe or a device node. The image cannot describe one,
     // so a copy that skipped it would be an image quietly missing something.
     let workspace = Workspace::new("socket");
-    let socket = workspace.0.join("listening");
+    // Bound through the workspace's open directory, as its path may be
+    // longer than a socket's address holds (108 bytes): under cargo-mutants'
+    // copy of the tree, TMPDIR is deep in it. Through /proc the address is
+    // short wherever the workspace lies.
+    let directory = fs::File::open(&workspace.0).expect("open the workspace");
+    let socket = format!(
+        "/proc/self/fd/{}/listening",
+        std::os::fd::AsRawFd::as_raw_fd(&directory)
+    );
     let _listener = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
 
     let Err(error) = workspace.sources().read("listening") else {
