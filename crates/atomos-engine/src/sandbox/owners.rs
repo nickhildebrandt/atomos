@@ -1976,8 +1976,14 @@ impl Answering {
         let _ = response.respond(listener);
     }
 
-    #[allow(clippy::too_many_lines)] // one arm per call, each a line or a few
-    #[allow(clippy::cast_possible_truncation)] // arguments are registers; ids and fds are their low half
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm per call, each a line or a few"
+    )]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "arguments are registers; ids and fds are their low half"
+    )]
     fn answer(&mut self, name: &str, asked: &Asked<'_>) -> Result<Answer, Errno> {
         let a = asked.request.data.args;
         let fd = |raw: u64| raw as i32;
@@ -2829,7 +2835,7 @@ impl Answering {
         gid: u64,
         flags: u64,
     ) -> Result<Answer, Errno> {
-        #[allow(clippy::cast_possible_truncation)] // ids are 32 bits wide
+        #[expect(clippy::cast_possible_truncation, reason = "ids are 32 bits wide")]
         let (uid, gid) = (uid as u32, gid as u32);
         // Linux 6.11 takes no path for an empty one in the stat calls only.
         if path == Some(0) {
@@ -3784,7 +3790,6 @@ impl Asked<'_> {
             flags & AT_SYMLINK_NOFOLLOW == 0,
             flags & AT_EMPTY_PATH != 0,
         )?;
-        #[allow(clippy::cast_possible_truncation)] // the flags are an int
         let passed =
             AtFlags::from_bits_truncate((flags & (AT_STATX_SYNC_TYPE | AT_NO_AUTOMOUNT)) as u32);
         let wanted = StatxFlags::from_bits_retain(mask.unwrap_or(StatxFlags::BASIC_STATS.bits()));

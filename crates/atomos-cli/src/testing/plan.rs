@@ -357,7 +357,10 @@ pub(crate) fn for_the_prober(wires: &[Wire]) -> String {
 /// What of the world the test stands up the machine depends on: which of the
 /// world's disturbances (Q-187) there is anything to do for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-#[allow(clippy::struct_excessive_bools)] // each is one thing of the world's, which a disturbance asks alone: no state among them
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is one thing of the world's, which a disturbance asks alone: no state among them"
+)]
 pub(crate) struct World {
     /// It dials a provider, which the test stands in front of.
     pub(crate) dials: bool,

@@ -661,7 +661,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_neg() {
+    fn negating_the_smallest_integer_is_refused_as_out_of_range() {
         let err = neg(&Value::from(i128::MIN)).unwrap_err();
         assert_eq!(
             err.to_string(),
@@ -670,7 +670,7 @@ mod tests {
     }
 
     #[test]
-    fn test_string_repeat_size_limit() {
+    fn repeating_text_is_refused_past_sixteen_mib_and_made_up_to_it() {
         let too_long =
             "invalid operation: the text is longer than 16 MiB, which no template comes near";
         let err = mul(&Value::from("ab"), &Value::from(8_388_609usize)).unwrap_err();
@@ -683,7 +683,7 @@ mod tests {
     }
 
     #[test]
-    fn test_adding() {
+    fn adding_numbers_or_strings_works_and_mixed_kinds_or_overflow_are_refused() {
         let err = add(&Value::from("a"), &Value::from(42)).unwrap_err();
         assert_eq!(
             err.to_string(),
@@ -707,7 +707,7 @@ mod tests {
     }
 
     #[test]
-    fn test_repeated_seq_add_does_not_overflow_stack() {
+    fn adding_sequences_again_and_again_does_not_overflow_the_stack() {
         // Regression test for repeated sequence concatenation, for example a
         // chat-template accumulator `messages = messages + [m]` applied for
         // many turns.  `+` may stay lazy, but must not build an unbounded chain
@@ -744,7 +744,7 @@ mod tests {
     }
 
     #[test]
-    fn test_sized_iterable_add_stays_lazy() {
+    fn adding_to_a_sized_iterable_stays_lazy() {
         struct CountingIter {
             next_count: std::sync::Arc<std::sync::atomic::AtomicUsize>,
             idx: usize,
@@ -797,7 +797,7 @@ mod tests {
     }
 
     #[test]
-    fn test_unsized_iterable_add_stays_lazy() {
+    fn adding_to_an_unsized_iterable_stays_lazy() {
         // An unsized iterable (no exact size hint) must NOT be eagerly
         // materialized; the lazy-chaining fallback must still apply so adding
         // to a potentially-unbounded stream stays lazy.
@@ -817,7 +817,7 @@ mod tests {
     }
 
     #[test]
-    fn test_subtracting() {
+    fn subtracting_numbers_works_and_strings_are_refused() {
         let err = sub(&Value::from("a"), &Value::from(42)).unwrap_err();
         assert_eq!(
             err.to_string(),
@@ -837,7 +837,7 @@ mod tests {
     }
 
     #[test]
-    fn test_dividing() {
+    fn dividing_numbers_gives_a_float_and_strings_or_overflow_are_refused() {
         let err = div(&Value::from("a"), &Value::from(42)).unwrap_err();
         assert_eq!(
             err.to_string(),
@@ -863,7 +863,7 @@ mod tests {
     }
 
     #[test]
-    fn test_slicing() {
+    fn slicing_a_sequence_follows_pythons_start_stop_and_step() {
         let v = Value::from(vec![0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
 
         // [::] - full slice
@@ -948,7 +948,7 @@ mod tests {
     }
 
     #[test]
-    fn test_string_slicing() {
+    fn slicing_text_follows_pythons_start_stop_and_step() {
         let s = Value::from("abcdefghij");
 
         // [::] - full slice

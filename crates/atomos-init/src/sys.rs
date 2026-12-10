@@ -15,6 +15,11 @@
 //! what a `CString` built in the same function guarantees.
 
 // The one place the project lifts the lint, and the reason §3 names this file.
+#[expect(
+    clippy::allow_attributes,
+    clippy::allow_attributes_without_reason,
+    reason = "the one `allow(unsafe_code)` of CONTRIBUTING section 3, worded as it words it and as its CI stage counts it"
+)]
 #[allow(unsafe_code)] // §15.1: the syscall module, and nothing beyond it.
 mod raw {
     use std::ffi::CString;

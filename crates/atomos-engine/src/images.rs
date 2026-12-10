@@ -50,7 +50,7 @@ pub struct Resolved {
     /// The image's manifest.
     pub manifest: Manifest,
     /// The client that asked, holding whatever token the registry gave it.
-    client: Client,
+    pub client: Client,
 }
 
 /// Ask what a reference names, and fetch -- or find kept -- every document

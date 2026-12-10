@@ -125,7 +125,10 @@ impl<'env> Vm<'env> {
     }
 
     #[inline]
-    #[allow(clippy::too_many_lines)] // the interpreter's dispatch: one arm per instruction in one loop, each reaching the loop's stack and counter without a call
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the interpreter's dispatch: one arm per instruction in one loop, each reaching the loop's stack and counter without a call"
+    )]
     fn eval_impl(
         &self,
         state: &mut State<'_, 'env>,

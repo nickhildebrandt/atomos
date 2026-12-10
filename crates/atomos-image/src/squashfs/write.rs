@@ -1105,7 +1105,10 @@ impl<'a> Writer<'a> {
         Ok(table)
     }
 
-    #[allow(clippy::too_many_arguments)] // Seven addresses, and the superblock wants all of them.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "Seven addresses, and the superblock wants all of them."
+    )]
     fn superblock(
         &self,
         root: Reference,

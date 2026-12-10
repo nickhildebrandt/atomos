@@ -55,7 +55,10 @@ fn claimed(test: &Test) -> Option<Expectation> {
 }
 
 /// The claim of a kind the machine answers of itself.
-#[allow(clippy::too_many_lines)] // one arm per kind, exhaustive: a kind added and not claimed here is a compile error
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm per kind, exhaustive: a kind added and not claimed here is a compile error"
+)]
 fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
     Some(match kind {
         Kind::Command(argv) => (

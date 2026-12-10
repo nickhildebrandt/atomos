@@ -1215,7 +1215,10 @@ fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
     // unsoundness it is about is `UnshareFlags::FILES`: unsharing the
     // descriptor table can leave one thread holding a descriptor another
     // cannot use. None of the flags here is that one (decision 0011).
-    #[allow(deprecated)] // only FILES is unsound, and this unshares none of it
+    #[expect(
+        deprecated,
+        reason = "only FILES is unsound, and this unshares none of it"
+    )]
     rustix::thread::unshare(
         rustix::thread::UnshareFlags::NEWUSER
             | rustix::thread::UnshareFlags::NEWNS
@@ -1501,7 +1504,10 @@ fn launch(work: &Path, arguments: &[String], marks: usize) -> Result<(), Error> 
         why: format!("the sandbox could not start the programs' process: {error}"),
     };
     if marks == 3 {
-        #[allow(deprecated)] // only FILES is unsound, and this unshares none of it
+        #[expect(
+            deprecated,
+            reason = "only FILES is unsound, and this unshares none of it"
+        )]
         rustix::thread::unshare(rustix::thread::UnshareFlags::NEWPID)
             .map_err(|error| unavailable(error.into()))?;
     }
@@ -1567,7 +1573,10 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
 
     // A mount table of its own, so that what it mounts and the root it
     // changes are its own, and the first process's stay as they were.
-    #[allow(deprecated)] // only FILES is unsound, and this unshares none of it
+    #[expect(
+        deprecated,
+        reason = "only FILES is unsound, and this unshares none of it"
+    )]
     rustix::thread::unshare(rustix::thread::UnshareFlags::NEWNS).map_err(|error| {
         Error::Unavailable {
             why: format!("the programs' process could not have mounts of its own: {error}"),

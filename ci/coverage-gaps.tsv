@@ -23,8 +23,8 @@ crates/atomos-cli/src/vault.rs	94
 crates/atomos-cli/src/write_image.rs	136
 crates/atomos-config/src/coherence/postgres.rs	7
 crates/atomos-config/src/expectations/wire.rs	26
-crates/atomos-config/src/project.rs	27
 crates/atomos-config/src/project/links.rs	5
+crates/atomos-config/src/project/mod.rs	27
 crates/atomos-config/src/schema/units.rs	35
 crates/atomos-dyndns/src/address.rs	11
 crates/atomos-dyndns/src/dyndns2.rs	1

@@ -17,14 +17,20 @@ const PAST_U128: f64 = f64::from_bits(0x47F0_0000_0000_0000);
 
 /// The float nearest to `n`, as Python's `float(n)` gives it.
 pub(crate) fn float(n: impl Into<i128>) -> f64 {
-    #[allow(clippy::cast_precision_loss)] // the nearest float is the point: Python rounds as well
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the nearest float is the point: Python rounds as well"
+    )]
     let nearest = n.into() as f64;
     nearest
 }
 
 /// The float nearest to `n`, as Python's `float(n)` gives it.
 pub(crate) fn float_of_u128(n: u128) -> f64 {
-    #[allow(clippy::cast_precision_loss)] // the nearest float is the point: Python rounds as well
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the nearest float is the point: Python rounds as well"
+    )]
     let nearest = n as f64;
     nearest
 }
@@ -36,7 +42,10 @@ pub(crate) fn truncate(x: f64) -> Option<i128> {
     if !(-PAST_I128..PAST_I128).contains(&whole) {
         return None;
     }
-    #[allow(clippy::cast_possible_truncation)] // a whole number in range: exact
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a whole number in range: exact"
+    )]
     let exact = whole as i128;
     Some(exact)
 }
@@ -49,7 +58,11 @@ pub(crate) fn truncate_unsigned(x: f64) -> Option<u128> {
     if !(0.0..PAST_U128).contains(&whole) {
         return None;
     }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // whole, in range: exact
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "whole, in range: exact"
+    )]
     let exact = whole as u128;
     Some(exact)
 }

@@ -1336,12 +1336,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_sizes() {
+    fn a_value_takes_twenty_four_bytes() {
         assert_eq!(std::mem::size_of::<Value>(), 24);
     }
 
     #[test]
-    fn test_cmp_number_no_exact_coercion() {
+    fn integers_and_floats_compare_exactly_without_coercion() {
         let pow53 = 1_i64 << 53;
         let value = Value::from(pow53 + 1);
 

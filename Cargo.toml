@@ -59,6 +59,15 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage)"] }
 
 [workspace.lints.clippy]
 pedantic = { level = "deny", priority = -1 }
+# CONTRIBUTING §5d: the restriction lints that hold its rules. A module with
+# submodules is `foo/mod.rs` (9); a struct's fields are all public or all
+# private (12); a test is named without `test_` (21); a lint is suppressed
+# with `expect` and a reason (23).
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+partial_pub_fields = "deny"
+redundant_test_prefix = "deny"
+self_named_module_files = "deny"
 
 # A debug build keeps the lines and drops the rest of what a debugger reads:
 # a backtrace still names every file and line, and the workspace's tests come

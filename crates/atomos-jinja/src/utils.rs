@@ -430,7 +430,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_html_escape() {
+    fn html_escaping_writes_markupsafes_entities_and_keeps_a_slash() {
         let input = "<>&\"'/";
         let output = HtmlEscape(input).to_string();
         // MarkupSafe's entities, and a slash left as it is.
@@ -438,7 +438,7 @@ mod tests {
     }
 
     #[test]
-    fn test_unescape() {
+    fn unescaping_reads_pythons_escapes_keeps_unknown_ones_and_refuses_broken_ones() {
         // Python's escapes, and what Python makes of them.
         assert_eq!(unescape(r"foo\u2603bar").unwrap(), "foo\u{2603}bar");
         assert_eq!(
@@ -479,7 +479,7 @@ mod tests {
     }
 
     #[test]
-    fn test_splitn_whitespace() {
+    fn splitting_on_whitespace_gives_at_most_n_parts_and_keeps_the_last_whole() {
         fn s(s: &str, n: usize) -> Vec<&str> {
             splitn_whitespace(s, n).collect::<Vec<_>>()
         }

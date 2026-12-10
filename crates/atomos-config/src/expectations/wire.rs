@@ -698,7 +698,10 @@ fn level(level: Level) -> &'static str {
 ///
 /// Exhaustive on purpose: a check added to the enumeration and not here is a
 /// compile error rather than a claim that quietly stops being written.
-#[allow(clippy::too_many_lines)] // the format's writer: one arm per kind, exhaustive, so that a kind added and not written here is a compile error
+#[expect(
+    clippy::too_many_lines,
+    reason = "the format's writer: one arm per kind, exhaustive, so that a kind added and not written here is a compile error"
+)]
 fn check(check: &Check) -> Vec<String> {
     let two = |kind: &str, first: &str, second: &str| {
         vec![kind.to_owned(), first.to_owned(), second.to_owned()]

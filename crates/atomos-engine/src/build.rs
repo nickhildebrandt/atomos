@@ -351,7 +351,7 @@ pub fn build(
 ) -> Result<Built, Error> {
     let stages = prepared.stages(config);
     let (built, overran) = crate::watchdog::within(
-        &stages.bounds,
+        stages.bounds(),
         (delivery.progress, sandbox),
         delivery.ends,
         |watching| {
@@ -362,7 +362,7 @@ pub fn build(
             held(
                 (config, registry, sources),
                 (sandbox, cache),
-                (prepared, &stages.at),
+                (prepared, stages.at()),
                 delivery,
                 outputs,
             )
@@ -569,7 +569,10 @@ fn packed(
 
 /// The record of a build (§13): what it was built from, every step and whether
 /// it ran, every package, and the image it wrote.
-#[allow(clippy::too_many_arguments)] // every part of the record, and what it was made from
+#[expect(
+    clippy::too_many_arguments,
+    reason = "every part of the record, and what it was made from"
+)]
 fn the_record(
     config: &Config,
     assembled: &Assembled,
@@ -1034,13 +1037,13 @@ pub fn assemble(
     let prepared = prepare(config, registry, sources, material)?;
     let stages = prepared.stages(config);
     let (assembled, overran) =
-        crate::watchdog::within(&stages.bounds, (progress, sandbox), None, |watching| {
+        crate::watchdog::within(stages.bounds(), (progress, sandbox), None, |watching| {
             assembled(
                 (config, registry, sources),
                 sandbox,
                 cache,
                 prepared,
-                &stages.at,
+                stages.at(),
                 watching,
             )
         });

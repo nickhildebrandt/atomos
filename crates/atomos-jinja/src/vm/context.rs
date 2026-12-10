@@ -26,7 +26,10 @@ const FEW_LOCALS: usize = 16;
 /// The variables a frame sets.
 pub(crate) enum Locals<'env> {
     Few(Vec<(&'env str, Value)>),
-    #[allow(clippy::box_collection)] // keeps a frame in 128 bytes, moved without a call
+    #[expect(
+        clippy::box_collection,
+        reason = "keeps a frame in 128 bytes, moved without a call"
+    )]
     Many(Box<BTreeMap<&'env str, Value>>),
 }
 

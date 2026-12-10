@@ -133,7 +133,7 @@ pub(super) struct Certificate {
 /// The keys an image trusts, read from its key files.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Keyring {
-    pub(super) certificates: Vec<Certificate>,
+    certificates: Vec<Certificate>,
     /// The primary keys that sign on their fingerprint alone (Q-283).
     anchored: Vec<[u8; 20]>,
 }

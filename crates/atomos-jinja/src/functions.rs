@@ -90,13 +90,13 @@ trait FunctionHelper<Rv, Args> {
 }
 
 macro_rules! tuple_impls {
-    ( $( $name:ident )* ) => {
+    ( $( #[$invoke:meta] )* $( $name:ident )* ) => {
         impl<Func, Rv, $($name),*> FunctionHelper<Rv, ($($name,)*)> for Func
         where
             Func: Fn($($name),*) -> Rv
         {
             fn invoke_nested(&self, args: ($($name,)*)) -> Rv {
-                #[allow(non_snake_case)] // each argument is bound under its type parameter's name
+                #[expect(non_snake_case, reason = "each argument is bound under its type parameter's name")]
                 let ($($name,)*) = args;
                 (self)($($name,)*)
             }
@@ -110,7 +110,7 @@ macro_rules! tuple_impls {
             Rv: FunctionResult,
             $($name: for<'a> ArgType<'a>,)*
         {
-            #[allow(clippy::elidable_lifetime_names)] // one lifetime for every argument: elided, each would get its own
+            $( #[$invoke] )*
             fn invoke<'a>(&self, args: ($(<$name as ArgType<'a>>::Output,)*), _: SealedMarker) -> Rv {
                 self.invoke_nested(args)
             }
@@ -118,7 +118,10 @@ macro_rules! tuple_impls {
     };
 }
 
-tuple_impls! { A }
+tuple_impls! {
+    #[expect(clippy::elidable_lifetime_names, reason = "one lifetime for every argument, named as the longer tuples must name it: elided there, each would get its own")]
+    A
+}
 tuple_impls! { A B }
 tuple_impls! { A B C }
 tuple_impls! { A B C D }
@@ -441,7 +444,10 @@ impl Object for Joiner {
     }
 }
 
-#[allow(clippy::needless_pass_by_value)] // arguments arrive as values: `Kwargs`, `Rest` and `StringInput` have no borrowed form
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "arguments arrive as values: `Kwargs`, `Rest` and `StringInput` have no borrowed form"
+)]
 mod builtins {
     use super::{Cycler, Error, Joiner, Range, Value};
 

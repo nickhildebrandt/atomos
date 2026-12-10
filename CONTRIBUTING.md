@@ -726,9 +726,11 @@ rustfmt cannot on stable.
 35. **A timeout is a category**, one of the testkit's named durations, never
     a literal; a test without one gets the strictest (§7).
 
-**Enforcement:** `clippy::tests_outside_test_module` at `deny`, and
-`disallowed-methods` in `clippy.toml` for `std::env::temp_dir` outside unit
-tests; `contract` fails a second or misnamed test module, a helper defined in
+**Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir` outside unit
+tests; `contract` fails a test function outside a `#[cfg(test)]` module in
+`src/` -- clippy's `tests_outside_test_module` cannot be used, since it fires
+on every test of an integration test, which no such module holds -- a second
+or misnamed test module, a helper defined in
 two files of one crate's `tests/`, an `ignore` reason off the pattern, a
 `cfg(feature` below a file's first item, a proptest case count without its
 comment, and a `Duration` literal in a test outside the testkit's categories.
@@ -1369,9 +1371,11 @@ The pipeline runs at least:
 | Commit format | §9 |
 | Fuzzing | `afl.rs` on a schedule, `proptest` on every run, corpus committed |
 
-A suppressed warning needs a justification on the same line. **`#[allow(...)]`
-without a comment is an error.** The comment says why this specific case is
-sound, not that the lint is annoying.
+A suppressed warning says why in the attribute itself:
+**`#[expect(lint, reason = "...")]`, and an `allow` or an `expect` without its
+reason is an error** (§5d rule 23). The reason says why this specific case is
+sound, not that the lint is annoying. §3's one `allow(unsafe_code)` keeps its
+justification as a comment on the same line.
 
 ### One script
 

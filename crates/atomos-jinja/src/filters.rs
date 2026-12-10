@@ -45,7 +45,10 @@ pub(crate) fn escape_html(v: &Value) -> Result<Value, Error> {
     Ok(Value::from_safe_string(rv))
 }
 
-#[allow(clippy::needless_pass_by_value)] // arguments arrive as values: `Kwargs`, `Rest` and `StringInput` have no borrowed form
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "arguments arrive as values: `Kwargs`, `Rest` and `StringInput` have no borrowed form"
+)]
 mod builtins {
     use super::{AutoEscape, Error, State, Value, escape_html};
     use std::fmt::Write as _;
@@ -2190,7 +2193,7 @@ mod builtins {
         } else {
             ["kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"]
         };
-        #[allow(clippy::float_cmp)] // exactly one, as Python asks
+        #[expect(clippy::float_cmp, reason = "exactly one, as Python asks")]
         let one = bytes == 1.0;
         if one {
             return Ok(Value::from("1 Byte"));

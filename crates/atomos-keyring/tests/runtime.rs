@@ -58,7 +58,10 @@ fn table() -> Table {
 
 /// The unit the test is, to the keeper: the one the table lets keep, for
 /// any process asking.
-#[allow(clippy::unnecessary_wraps)] // the keeper's question is whose unit a process is, which can have no answer
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the keeper's question is whose unit a process is, which can have no answer"
+)]
 fn the_keeper(_: u32) -> Option<String> {
     Some("keeper.service".to_owned())
 }

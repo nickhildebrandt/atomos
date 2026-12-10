@@ -92,7 +92,7 @@ pub struct Entry {
     pub installed: u64,
     /// The packages it needs installed first (`Pre-Depends`) or with it
     /// (`Depends`): of each choice the first, by name, between commas.
-    depends: String,
+    pub depends: String,
 }
 
 /// What installing some packages takes: fetched, and unpacked.

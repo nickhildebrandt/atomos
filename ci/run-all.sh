@@ -507,24 +507,32 @@ check_no_async() {
 }
 
 check_allow_comments() {
-    # §10: a suppressed warning needs a justification on the same line.
-    # `expect` suppresses exactly as `allow` does -- it only warns, besides,
-    # once the lint stops firing -- so it needs the same reason.
+    # §10, §5d rule 23: a suppression says why in its own `reason`, which
+    # clippy's allow_attributes(_without_reason) hold for `allow`; this holds
+    # it for `expect` too, the attribute read to its closing `)]`. §3's one
+    # `allow(unsafe_code)` keeps its comment on the same line instead.
     local suppressions=0
     while IFS= read -r file; do
         local relpath; relpath="$(rel "$file")"
-        while IFS=: read -r line text; do
+        while IFS=: read -r line verdict; do
             [ -z "$line" ] && continue
             suppressions=$((suppressions + 1))
-            case "$text" in *//*) continue ;; esac
-            fail "$relpath:$line suppresses a lint with no justification on the same line (§10)"
-            action "say why this specific case is sound, not that the lint is noisy"
-        done < <(grep -nE '#!?\[(allow|expect)\(' "$file" || true)
+            [ "$verdict" = ok ] && continue
+            fail "$relpath:$line suppresses a lint without its reason (§5d rule 23)"
+            action "write #[expect(lint, reason = \"...\")]: why this specific case is sound, not that the lint is noisy"
+        done < <(awk '
+            function close_attr() { print start ":" (ok ? "ok" : "missing"); open = 0 }
+            !open && /#!?\[(allow|expect)\(/ {
+                open = 1; start = NR; ok = 0
+                if ($0 ~ /#!?\[allow\(unsafe_code\)\]/) { ok = ($0 ~ /\/\//); close_attr(); next }
+            }
+            open { if ($0 ~ /reason[[:space:]]*=/) ok = 1; if ($0 ~ /\)\]/) close_attr() }
+        ' "$file")
     done < <(rust_sources)
     if [ "$suppressions" -eq 0 ]; then
         note "no lint is suppressed anywhere"
     else
-        note "$suppressions suppressed lint(s), each justified on its own line"
+        note "$suppressions suppressed lint(s), each with its reason"
     fi
 }
 
@@ -2768,7 +2776,7 @@ CORE_PATHS=(
     "crates/atomos-config/src/schema/delivery.rs"
     "crates/atomos-config/src/schema/firewall.rs"
     "crates/atomos-config/src/schema/files.rs"
-    "crates/atomos-config/src/coherence.rs"
+    "crates/atomos-config/src/coherence/mod.rs"
     "crates/atomos-config/src/coherence/network.rs"
     "crates/atomos-config/src/coherence/firewall.rs"
     "crates/atomos-config/src/schema/vault_ref.rs"
@@ -2825,7 +2833,7 @@ CORE_PATHS=(
     "crates/atomos-engine/src/deb.rs"
     # A reader of what comes from outside (M0.17): a registry's answers, the
     # whole conversation, held against a registry the tests stand up.
-    "crates/atomos-oci/src/client.rs"
+    "crates/atomos-oci/src/client/mod.rs"
 )
 
 # The property tests, by name, one a line: what the core is measured

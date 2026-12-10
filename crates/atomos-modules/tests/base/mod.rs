@@ -11,7 +11,10 @@
 //! The real thing is pulled and packed by the network test in `atomos-engine`.
 //! What this is for is the hundred tests that should not need a registry.
 
-#![allow(dead_code)] // every test binary compiles all of this fixture and none uses all of it
+#![expect(
+    dead_code,
+    reason = "every test binary compiles all of this fixture and none uses all of it"
+)]
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;

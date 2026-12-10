@@ -158,7 +158,7 @@ macro_rules! tuple_impls {
             type Output = ($($name::Output,)* $rest_name::Output ,);
 
             fn from_values(state: Option<&'a State>, mut values: &'a [Value]) -> Result<Self::Output, Error> {
-                #![allow(non_snake_case, unused)] // bound under the type parameters' names; the count past the last goes unread
+                #![expect(non_snake_case, reason = "bound under the type parameters' names")]
                 $( let $name; )*
                 let mut idx = 0;
 
@@ -903,7 +903,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_as_f64() {
+    fn an_integer_or_a_float_converts_to_an_f64() {
         let v = Value::from(42u32);
         let f: f64 = v.try_into().unwrap();
         assert_eq!(f, 42.0);
@@ -913,7 +913,7 @@ mod tests {
     }
 
     #[test]
-    fn test_split_kwargs() {
+    fn keyword_arguments_are_split_from_the_positional_rest() {
         let args = [
             Value::from(42),
             Value::from(true),
@@ -929,7 +929,7 @@ mod tests {
     }
 
     #[test]
-    fn test_kwargs_fails_string_conversion() {
+    fn keyword_arguments_are_refused_as_a_string() {
         let kwargs = Kwargs::from_iter([("foo", Value::from(1)), ("bar", Value::from(2))]);
         let args = [Value::from(kwargs)];
 
@@ -998,7 +998,7 @@ mod tests {
     }
 
     #[test]
-    fn test_optional_none() {
+    fn an_optional_argument_is_none_for_none_and_silent_undefined_but_not_for_undefined() {
         let (one,) = from_args::<(Option<i32>,)>(&[Value::from(None::<i32>)]).unwrap();
         assert!(one.is_none());
         let (one,) = from_args::<(Option<i32>,)>(&[Value::SILENT_UNDEFINED]).unwrap();

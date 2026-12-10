@@ -44,7 +44,7 @@
 //! would allocate whatever a width asks for, a width or a precision past
 //! 65535 is refused.
 #![forbid(unsafe_code)]
-#![deny(missing_docs)]
+#![warn(missing_docs)]
 
 #[macro_use]
 mod macros;

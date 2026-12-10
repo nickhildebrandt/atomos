@@ -100,8 +100,8 @@ impl Progress for Silent {}
 pub struct Stages {
     names: Vec<String>,
     /// Each stage's limit, in the same order.
-    pub(crate) bounds: Vec<Bound>,
-    pub(crate) at: At,
+    bounds: Vec<Bound>,
+    at: At,
 }
 
 /// Where each stage is among them.
@@ -205,6 +205,16 @@ impl Stages {
     #[must_use]
     pub fn names(&self) -> &[String] {
         &self.names
+    }
+
+    /// Each stage's limit, in the order of [`Stages::names`].
+    pub(crate) fn bounds(&self) -> &[Bound] {
+        &self.bounds
+    }
+
+    /// Where each stage is among them.
+    pub(crate) fn at(&self) -> &At {
+        &self.at
     }
 }
 

@@ -199,19 +199,28 @@ impl<'s> Tokenizer<'s> {
         }
     }
 
-    #[allow(clippy::inline_always)] // as calls, compiling takes 5 % longer (measurement 0031)
+    #[expect(
+        clippy::inline_always,
+        reason = "as calls, compiling takes 5 % longer (measurement 0031)"
+    )]
     #[inline(always)]
     fn rest(&self) -> &'s str {
         &self.source[self.current_offset..]
     }
 
-    #[allow(clippy::inline_always)] // as calls, compiling takes 5 % longer (measurement 0031)
+    #[expect(
+        clippy::inline_always,
+        reason = "as calls, compiling takes 5 % longer (measurement 0031)"
+    )]
     #[inline(always)]
     fn rest_bytes(&self) -> &'s [u8] {
         &self.source.as_bytes()[self.current_offset..]
     }
 
-    #[allow(clippy::inline_always)] // as calls, compiling takes 5 % longer (measurement 0031)
+    #[expect(
+        clippy::inline_always,
+        reason = "as calls, compiling takes 5 % longer (measurement 0031)"
+    )]
     #[inline(always)]
     fn advance(&mut self, bytes: usize) -> &'s str {
         let skipped = &self.rest()[..bytes];
@@ -717,7 +726,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_is_basic_tag() {
+    fn a_basic_tag_is_skipped_only_by_its_own_name_with_its_whitespace_marker() {
         assert_eq!(
             skip_basic_tag(" raw %}", "raw", "%}", false),
             Some((7, Whitespace::Default))
@@ -738,7 +747,7 @@ mod tests {
     }
 
     #[test]
-    fn test_basic_identifiers() {
+    fn an_identifier_may_begin_with_an_underscore_but_not_with_a_digit() {
         fn assert_ident(s: &str) {
             let source = format!("{{{{ {s} }}}}");
             match tokenize(&source).nth(1) {
