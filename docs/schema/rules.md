@@ -279,10 +279,15 @@ acknowledge:
 ```
 
 - **A warning has an identifier and a page** in [`docs/warnings`](../warnings/README.md).
-- **A setting that weakens security is a build error until it is
-  acknowledged** (rule 3.1) — the warning's identifier and `because`, a
-  sentence. Acknowledged, it is said as a warning with its reason at every
-  build.
+- **Whether a setting is a problem follows from the risk analysis**
+  (Q-338), never a blanket rule: the same setting is harmless on one machine
+  and critical on another, weighed by the machine's role and purpose, its
+  services, how it is reached and the data it holds. Every warning says why
+  it appears in this case.
+- **A setting that weakens security where the analysis finds it critical is
+  a build error until it is acknowledged** (rule 3.1) — the warning's
+  identifier and `because`, a sentence. Acknowledged, it is said as a warning
+  with its reason at every build.
 - **What cannot work is an error and never acknowledgeable**; neither is
   what is about one build rather than the file — the archive's answer, the
   cache.
