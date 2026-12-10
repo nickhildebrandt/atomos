@@ -229,7 +229,27 @@ pub(super) fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Re
 mod tests {
     use std::time::Duration;
 
-    use super::{taken, whole};
+    use super::{taken, whole, workspace};
+
+    #[test]
+    fn a_run_s_directory_is_this_user_s_alone_and_a_left_one_is_made_anew() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-cli-workspace-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let run = workspace(temporary.path()).expect("a run's directory");
+        let mode = |at: &std::path::Path| {
+            std::fs::metadata(at).expect("there").permissions().mode() & 0o777
+        };
+        // What it is handed -- logins, keys, a backup's terms -- and what a
+        // failed run keeps there are read by no one else.
+        assert_eq!(mode(&run), 0o700);
+        assert!(run.starts_with(temporary.path().join("test")));
+        let later = workspace(temporary.path()).expect("another run's directory");
+        assert_ne!(later, run);
+        assert_eq!(mode(&later), 0o700);
+    }
 
     #[test]
     fn a_report_is_written_whole_or_not_at_all() {

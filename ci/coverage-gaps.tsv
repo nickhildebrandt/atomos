@@ -14,8 +14,8 @@ crates/atomos-cli/src/reading.rs	13
 crates/atomos-cli/src/testing/disturbing.rs	228
 crates/atomos-cli/src/testing/booting.rs	587
 crates/atomos-cli/src/testing/breaking.rs	220
-crates/atomos-cli/src/testing/building.rs	132
-crates/atomos-cli/src/testing/handing.rs	244
+crates/atomos-cli/src/testing/building.rs	119
+crates/atomos-cli/src/testing/handing.rs	241
 crates/atomos-cli/src/testing/mod.rs	285
 crates/atomos-cli/src/testing/running.rs	206
 crates/atomos-cli/src/testing/telling.rs	63

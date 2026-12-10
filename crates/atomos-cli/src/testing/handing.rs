@@ -560,20 +560,70 @@ pub(super) fn handed(
         keys.provided
             .map(|provided| ("provided", provided.to_owned())),
     )
-    .map(|(name, text)| {
-        let file = run.join(name);
-        std::fs::write(&file, text).with_context(|| format!("writing {}", file.display()))?;
-        Ok((name, file))
-    })
+    .map(|(name, text)| Ok((name, hand(run, name, &text)?)))
     .collect()
+}
+
+/// `text` written as `name` in `run`, readable by this user alone: what is
+/// handed to the prober holds its logins, the clients' keys and a backup's
+/// terms. The run's directory is this user's alone already (`workspace`),
+/// and a file of its own mode holds where a directory is copied or kept
+/// elsewhere. One handed before under the name is replaced, not reopened,
+/// so that it cannot keep a wider mode it was made with.
+fn hand(run: &Path, name: &str, text: &str) -> Result<PathBuf> {
+    use std::io::Write as _;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let file = run.join(name);
+    match std::fs::remove_file(&file) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            return Err(error).with_context(|| format!("replacing {}", file.display()));
+        }
+        _ => {}
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&file)
+        .and_then(|mut opened| opened.write_all(text.as_bytes()))
+        .with_context(|| format!("writing {}", file.display()))?;
+    Ok(file)
 }
 
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
-    use super::{devices, instance_root, logins, postgres_clients};
+    use super::{devices, hand, instance_root, logins, postgres_clients};
     use crate::testing::Borrowed;
+
+    #[test]
+    fn what_is_handed_to_the_prober_is_readable_by_this_user_alone() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-cli-handed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let run = temporary.path();
+        let mode =
+            |file: &Path| std::fs::metadata(file).expect("there").permissions().mode() & 0o777;
+        let file = hand(run, "logins", "operator secret\n").expect("handed");
+        assert_eq!(mode(&file), 0o600);
+        assert_eq!(
+            std::fs::read_to_string(&file).expect("read"),
+            "operator secret\n"
+        );
+        // One left with a wider mode is replaced, not reopened with it.
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).expect("widened");
+        let again = hand(run, "logins", "another\n").expect("handed again");
+        assert_eq!(mode(&again), 0o600);
+        assert_eq!(std::fs::read_to_string(&again).expect("read"), "another\n");
+        let unwritable = hand(&run.join("absent"), "logins", "x").expect_err("no directory");
+        assert!(
+            format!("{unwritable:#}").contains("writing"),
+            "{unwritable:#}"
+        );
+    }
 
     #[test]
     fn the_instance_s_root_is_read_from_the_keys_directory_where_it_is() {
