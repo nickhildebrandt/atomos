@@ -22,6 +22,7 @@ use atomos_image::disk::{self, Data, Layout};
 use atomos_image::read::Format;
 use atomos_image::sparse::Disk;
 use atomos_image::{qcow2, raw, read, vhd, vmdk};
+
 use common::guid;
 
 /// A UKI as far as the reader is concerned: what a PE file begins with, and

@@ -6,6 +6,7 @@
 //! microseconds and belongs in the ordinary test run rather than behind a VM.
 
 use std::collections::BTreeSet;
+use std::os::unix::fs::PermissionsExt as _;
 
 use atomos_config::expectations::{
     Breaker, Check, KERNEL_COMMAND_LINE, Level, Member, Speaks, TlsFrom, derive,
@@ -13,7 +14,6 @@ use atomos_config::expectations::{
 use atomos_config::read;
 use atomos_config::schema::{Port, Protocol};
 use indoc::indoc;
-use std::os::unix::fs::PermissionsExt as _;
 
 fn config(source: &str) -> atomos_config::Config {
     read("test.yaml", source).expect("fixture must parse")

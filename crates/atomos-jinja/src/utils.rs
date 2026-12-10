@@ -209,7 +209,7 @@ pub(crate) fn write_escaped(
 
 /// How a value printed with `{{ }}` is escaped: not at all, but in an
 /// `autoescape` block.
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AutoEscape {
     /// Not at all.
     None,

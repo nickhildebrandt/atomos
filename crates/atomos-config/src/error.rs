@@ -158,8 +158,9 @@ impl fmt::Display for Opt {
 
 #[cfg(test)]
 mod tests {
-    use super::{Anchor, Contradiction, Error, Location};
     use std::fmt::{self, Write as _};
+
+    use super::{Anchor, Contradiction, Error, Location};
 
     #[test]
     fn a_parse_error_the_parser_could_not_place_is_said_without_a_place() {

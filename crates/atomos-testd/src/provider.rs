@@ -781,9 +781,10 @@ mod tests {
     use std::net::Ipv4Addr;
     use std::path::Path;
 
-    use super::{Served, TERMS, Terms, Update, answer, https, mac, record, serve_request};
     use atomos_config::expectations::wire::Keeper;
     use atomos_config::schema::dyndns::Protocol;
+
+    use super::{Served, TERMS, Terms, Update, answer, https, mac, record, serve_request};
 
     /// A directory of this test's own.
     fn workspace(name: &str) -> tempfile::TempDir {

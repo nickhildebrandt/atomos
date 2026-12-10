@@ -3,10 +3,11 @@
 //! The journal block (Q-136): what it accepts, what it refuses, and what a
 //! machine built from it is asked.
 
+mod common;
+
 use atomos_config::expectations::{Check, Expectation, Level};
 use atomos_config::{Error, read};
 
-mod common;
 use common::claims::{claim, claims};
 
 /// A machine with one pool, the first, called `data`: a virtual machine's,

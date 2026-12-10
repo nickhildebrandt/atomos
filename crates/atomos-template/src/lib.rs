@@ -143,7 +143,7 @@ impl Value {
 ///
 /// Names in order, so that a template that walks the context walks it the same
 /// way on every machine (§13).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Context {
     values: BTreeMap<String, Value>,
 }
@@ -705,8 +705,9 @@ fn the_names_there_are(context: &Context) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Capped, Context, LARGEST, Rendering, compiled, yaml};
     use std::io::Write as _;
+
+    use super::{Capped, Context, LARGEST, Rendering, compiled, yaml};
 
     #[test]
     fn a_value_the_second_render_does_not_find_is_placed_in_what_was_rendered() {

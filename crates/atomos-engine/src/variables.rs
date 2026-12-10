@@ -92,7 +92,7 @@ pub struct Filled {
 }
 
 /// Every variable, resolved.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Resolved {
     /// Name to value, for the renderer.
     pub values: BTreeMap<String, Value>,
@@ -350,8 +350,9 @@ const LARGEST: u64 = 16 << 20;
 /// somebody to write, which may be never. And refused unless it is a regular
 /// file, because a device or a pipe is read for as long as it gives.
 fn text_of(name: &str, whole: &Path, from: &str) -> Result<String, Error> {
-    use rustix::fs::{Mode, OFlags};
     use std::io::Read as _;
+
+    use rustix::fs::{Mode, OFlags};
 
     let unreadable = |because: String| Error::Unreadable {
         name: name.to_owned(),
@@ -669,9 +670,10 @@ pub fn rendered(
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, ran_within};
     use std::path::Path;
     use std::time::Duration;
+
+    use super::{Error, ran_within};
 
     #[test]
     fn a_file_that_cannot_be_read_to_its_end_is_unreadable_and_says_why() {

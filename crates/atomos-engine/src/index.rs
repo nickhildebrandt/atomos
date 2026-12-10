@@ -178,7 +178,7 @@ pub struct Entry {
 }
 
 /// What installing some packages takes: fetched, and unpacked.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Weight {
     /// Packages.
     pub packages: u64,
@@ -189,7 +189,7 @@ pub struct Weight {
 }
 
 /// Every package the indexes name.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Catalogue {
     entries: BTreeMap<(String, String, String), Entry>,
     names: BTreeSet<String>,

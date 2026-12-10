@@ -25,7 +25,7 @@ pub const SHORT_WORD: &str = "systemd.setenv=ATOMOS_PERIODS=short";
 const DAY: i64 = 24 * 60 * 60;
 
 /// What the keyring times by.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Periods {
     /// How long the servers' intermediate lasts, in seconds from the hour
     /// before it is issued.

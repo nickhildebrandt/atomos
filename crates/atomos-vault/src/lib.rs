@@ -37,9 +37,13 @@ pub mod authority;
 mod format;
 mod seal;
 
-pub use format::Error;
+use std::collections::BTreeMap;
+
+use secrecy::{ExposeSecret as _, SecretBox};
 
 use format::Half;
+
+pub use format::Error;
 
 /// Whether a name is one a vault can hold — asked before anything is typed,
 /// so that a name that cannot be used is said before a passphrase and a
@@ -51,10 +55,6 @@ use format::Half;
 pub fn usable_name(name: &str) -> Result<(), Error> {
     format::usable_name(name)
 }
-
-use std::collections::BTreeMap;
-
-use secrecy::{ExposeSecret as _, SecretBox};
 
 /// What a key derivation costs, as the vault header records it.
 ///

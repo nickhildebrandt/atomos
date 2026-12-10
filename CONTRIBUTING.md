@@ -612,8 +612,8 @@ rule.
 **Enforcement:** the `deps` stage fails a version written in a member and a
 `description` that differs from §5's table; the `contract` stage's direction
 table names `atomos-testkit` for no crate, so that it fails the testkit
-anywhere but under `[dev-dependencies]`; `cargo sort --workspace --check` in
-`format`.
+anywhere but under `[dev-dependencies]`; the `deps` stage's manifest check
+fails a table of dependencies out of the order of their names.
 
 ### A crate
 
@@ -730,10 +730,19 @@ the compiler alone knows, and review holds it.
     its reason; §3's one `allow(unsafe_code)` stays as §3 words it.
 24. **A derive lists** `Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord,
     Hash, Default` as needed, in that order, then `Serialize, Deserialize`,
-    then `thiserror::Error`.
-25. **Imports are three groups**, a blank line between: `std`; external and
-    workspace crates; `crate`, `super` and test-local modules. Re-exports come
-    after them, as a fourth.
+    then every other crate's derive -- clap's `Parser`, `Args`, `Subcommand`,
+    `ValueEnum`, zeroize's `Zeroize`, `ZeroizeOnDrop` -- in the alphabetical
+    order of its name, a path before it not counted, then `thiserror::Error`
+    last. A `derive` inside a `cfg_attr` is a list of its own, in the same
+    order.
+25. **Imports are three groups**, a blank line between and none inside one:
+    `std` (and `core`, `alloc`); external and workspace crates; `crate`,
+    `super`, `self` and what the file itself declares -- a test's `common`, an
+    enum whose variants a function imports. Re-exports (`pub use`, whatever
+    its visibility) come after them, as a fourth. A scope's imports -- a
+    file's, a module's, a function's -- stand together, one run, with nothing
+    but attributes and comments between them. Within a group rustfmt's
+    sorting stands.
 26. **`#[non_exhaustive]` is not used** inside the workspace: an exhaustive
     match is how a new variant is found everywhere it matters.
 27. **A program inside an image writes a journal line through one function**,
@@ -749,8 +758,11 @@ the compiler alone knows, and review holds it.
 `Result<…, String>` or `Result<…, &'static str>` in non-test library code
 against `ci/string-errors.tsv`, which only shrinks, an error variant whose
 message prints its source, `#[non_exhaustive]`, and `eprintln!("<` outside
-the journal function; `format` holds derive order and import groups, which
-rustfmt cannot on stable.
+the journal function. In `format`, `check_derive_order` fails a derive list
+out of rule 24's order and `check_import_groups` an import out of rule 25's
+groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
+--fix` mend what they find: rustfmt leaves a derive list as written, and its
+`group_imports` is unstable, which §2 rules out.
 
 ### Tests
 
@@ -1441,6 +1453,7 @@ The pipeline runs at least:
 | Tool | Requirement |
 | --- | --- |
 | `cargo fmt` | Any deviation is an error |
+| `ci/source-order.py` | Derive order and import groups (§5d rules 24, 25), which stable rustfmt does not hold; any deviation is an error |
 | `cargo clippy` | `clippy::pedantic` as errors, no blanket exemptions |
 | `cargo test` | L1 and L2: the `mechanism` stage |
 | QEMU harness | L3 and L4: the `effect` stage |

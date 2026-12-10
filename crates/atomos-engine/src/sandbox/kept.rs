@@ -24,7 +24,7 @@ use super::tree::{
 
 /// What the tree on disk needs besides the files staged for it: the paths to
 /// take away, and the names to give files once they are in place.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Default)]
 pub struct Staged {
     /// What is not in the image any more, each path with what is under it.
     pub gone: Vec<String>,

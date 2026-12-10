@@ -18,9 +18,6 @@
 //! added, that question is asked again — the list below is not meant to be
 //! stable, it is meant to be complete for the schema as it stands.
 
-use std::collections::BTreeMap;
-
-use crate::error::{Anchor, Contradiction, Error, Location};
 mod acknowledge;
 mod dyndns;
 mod firewall;
@@ -34,6 +31,9 @@ mod users;
 mod vault;
 mod wireguard;
 
+use std::collections::BTreeMap;
+
+use crate::error::{Anchor, Contradiction, Error, Location};
 use crate::schema::{
     Artefact, Config, Mounted, RESILIENT, Role, Target, at as location,
     networks::{mask, parse_cidr, parse_octets},

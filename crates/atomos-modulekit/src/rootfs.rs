@@ -202,7 +202,7 @@ pub struct Mark {
 }
 
 /// What was read through a tree.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Looked {
     /// Whether the whole tree was, through [`Rootfs::entries`].
     pub everything: bool,

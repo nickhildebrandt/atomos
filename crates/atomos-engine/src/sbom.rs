@@ -53,7 +53,7 @@ struct Tools {
     components: [Component; 1],
 }
 
-#[derive(Serialize, Default)]
+#[derive(Default, Serialize)]
 struct Component {
     #[serde(rename = "type")]
     kind: &'static str,

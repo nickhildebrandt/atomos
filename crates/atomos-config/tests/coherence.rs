@@ -6,10 +6,11 @@
 //! these are the errors that do not announce themselves, and each one must be
 //! reported naming every line involved.
 
+mod common;
+
 use atomos_config::{Error, read};
 use indoc::indoc;
 
-mod common;
 use common::refusals::{expect_contradiction, expect_invalid};
 
 fn accepts(source: &str) {
@@ -2401,8 +2402,9 @@ fn a_target_nobody_wrote_is_said_rather_than_pointed_at() {
 
 #[test]
 fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
-    use atomos_config::Error;
     use std::fmt::Write as _;
+
+    use atomos_config::Error;
 
     // Sixteen more beside the one there is.
     let seventeen = (0..16).fold("      subvolumes:\n".to_owned(), |mut out, i| {

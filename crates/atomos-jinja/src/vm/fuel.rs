@@ -4,11 +4,11 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+use std::cell::Cell;
+
 use crate::compiler::instructions::Instruction;
 use crate::error::{Error, ErrorKind};
 use crate::value::Value;
-
-use std::cell::Cell;
 
 /// Bytes of text one fuel pays for: written to the output, made by an
 /// operator, a filter or a value's text, or read in one go. Fifty million

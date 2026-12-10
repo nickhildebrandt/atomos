@@ -119,7 +119,7 @@ struct Taken {
 
 /// The imports of snapshot.debian.org that the release files of a record are
 /// in, each the first at or after the file's own date.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Snapshot {
     taken: Vec<Taken>,
 }

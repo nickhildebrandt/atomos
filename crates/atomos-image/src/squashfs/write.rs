@@ -1379,8 +1379,9 @@ mod tests {
     //! The view [`append`] writes through, on the moves the squashfs writer
     //! itself does not make.
 
-    use super::Within;
     use std::io::{Seek as _, SeekFrom, Write as _};
+
+    use super::Within;
 
     #[test]
     fn a_view_into_a_buffer_counts_from_where_it_starts() {

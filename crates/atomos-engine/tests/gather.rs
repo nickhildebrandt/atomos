@@ -16,8 +16,9 @@ use atomos_config::Config;
 use atomos_engine::plan;
 use atomos_modulekit::module::Error as ModuleError;
 use atomos_modulekit::{Build, Generated, Module, Need, Registry, Sources, Step};
-use common::modules::Reads;
 use tempfile::TempDir;
+
+use common::modules::Reads;
 
 /// Put a file in a directory, making the directories above it.
 fn put(directory: &TempDir, path: &str, contents: &str) {

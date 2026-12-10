@@ -465,8 +465,9 @@ fn chrony_keeps_time_only_from_a_server_that_proves_who_it_is() {
 /// the file a test image trusts it by, the servers' names as `/etc/hosts`
 /// gives them, and the world's chronyd's configuration.
 fn the_world_in(directory: &std::path::Path) {
-    use atomos_config::expectations::world::CLOCKS;
     use std::fmt::Write as _;
+
+    use atomos_config::expectations::world::CLOCKS;
 
     std::fs::create_dir_all(directory.join("server")).expect("a directory for the files");
     std::fs::copy("/usr/sbin/chronyd", directory.join("chronyd"))

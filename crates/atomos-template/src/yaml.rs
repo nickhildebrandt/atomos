@@ -184,7 +184,7 @@ const DEEPEST: usize = 64;
 pub(crate) const MOST_VALUES: usize = 100_000;
 
 /// What the values a configuration prints add up to, as they are walked.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Tally {
     /// What they hold, a byte of text a byte and a value one: bounded like
     /// the text.

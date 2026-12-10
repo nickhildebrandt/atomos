@@ -8,9 +8,12 @@
 //!
 //! A test answers true or false; `is not` negates it. Like the filters, each
 //! is a function the environment holds under its name.
+
 use crate::error::Error;
 use crate::value::Value;
 use crate::vm::State;
+
+pub(crate) use self::builtins::*;
 
 /// Checks if a value is undefined.
 ///
@@ -63,7 +66,6 @@ pub(crate) fn is_callable(v: &Value) -> bool {
 
 mod builtins {
     use super::{Error, State, Value};
-
     use crate::value::ValueKind;
     use crate::value::{ops, python_order};
 
@@ -407,5 +409,3 @@ mod builtins {
         }
     }
 }
-
-pub(crate) use self::builtins::*;

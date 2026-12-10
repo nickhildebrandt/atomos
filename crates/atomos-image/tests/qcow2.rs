@@ -16,6 +16,7 @@ use std::process::Command;
 
 use atomos_image::qcow2::{self, Error};
 use atomos_image::sparse::{self, Disk, Extent};
+
 use common::qemu_img;
 
 /// A disk of sixty-four mebibytes, in sectors.

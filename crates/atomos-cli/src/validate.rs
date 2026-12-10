@@ -164,8 +164,9 @@ pub(crate) fn validate(
 
 #[cfg(test)]
 mod tests {
-    use super::long_limits;
     use atomos_modulekit::Limit;
+
+    use super::long_limits;
 
     #[test]
     fn only_a_long_limit_is_listed_with_its_reason() {

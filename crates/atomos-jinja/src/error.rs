@@ -54,7 +54,7 @@ impl fmt::Debug for Error {
 
 /// What kind of error it is: what a caller can tell apart without reading
 /// the words.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum ErrorKind {
     /// An operation the values cannot take: adding text to a number,

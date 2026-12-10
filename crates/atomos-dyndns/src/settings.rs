@@ -195,8 +195,9 @@ pub fn read(text: &str) -> Result<Settings, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Keeping, Source, read};
     use std::time::Duration;
+
+    use super::{Keeping, Source, read};
 
     #[test]
     fn what_the_build_writes_is_what_the_service_reads() {

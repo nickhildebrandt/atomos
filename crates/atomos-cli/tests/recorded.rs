@@ -12,9 +12,10 @@
 )]
 mod common;
 
-use common::Workspace;
 use std::path::Path;
 use std::process::Command;
+
+use common::Workspace;
 
 /// A project of `machines`, each a machine file with one account.
 fn project_of(name: &str, machines: &[&str]) -> Workspace {

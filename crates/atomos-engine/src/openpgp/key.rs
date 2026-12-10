@@ -19,10 +19,11 @@
 //! that key is not in the file, and a revocation nobody can check is no
 //! revocation (`gpgv` reads it the same way).
 
+use std::fmt::Write as _;
+
 use super::Error;
 use super::packet::{Reader, packets};
 use super::signature::{Kind, Signature};
-use std::fmt::Write as _;
 
 /// The algorithms a key may be, for checking a signature with.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,7 +132,7 @@ pub(super) struct Certificate {
 }
 
 /// The keys an image trusts, read from its key files.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Keyring {
     certificates: Vec<Certificate>,
     /// The primary keys that sign on their fingerprint alone (Q-283).

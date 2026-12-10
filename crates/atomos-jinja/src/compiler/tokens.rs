@@ -125,7 +125,7 @@ impl fmt::Display for Token<'_> {
 }
 
 /// Where a token is: its first and its last line, column and byte.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct Span {
     pub(crate) start_line: u16,
     pub(crate) start_col: u16,

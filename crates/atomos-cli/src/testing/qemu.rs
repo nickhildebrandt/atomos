@@ -53,7 +53,7 @@ const MACHINE: [&str; 10] = [
 /// clock (`icount`), which leaps to the next timer whenever a machine idles,
 /// every clock inside together, its processor emulated (measurement 0061).
 /// `ATOMOS_TEST_CLOCK` says which: `real`, as without it, or `virtual`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Clock {
     Real,
     Virtual,
@@ -662,6 +662,10 @@ fn said_last(said: &str, label: &str) -> String {
 mod tests {
     use std::path::{Path, PathBuf};
 
+    use secrecy::SecretBox;
+
+    use super::{ASKED, Card, Machine, Opened, Running, Start, Typing, said_last};
+
     #[test]
     fn a_run_keeps_real_time_unless_told_virtual_time_and_nothing_else() {
         use super::Clock;
@@ -678,10 +682,6 @@ mod tests {
         );
         assert_eq!(Clock::Real.slower(), 1);
     }
-
-    use secrecy::SecretBox;
-
-    use super::{ASKED, Card, Machine, Opened, Running, Start, Typing, said_last};
 
     #[test]
     fn a_machine_s_disk_is_never_written_and_its_bound_cards_go_in_first() {

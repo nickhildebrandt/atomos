@@ -30,7 +30,7 @@ use atomos_modulekit::rootfs::{Content, Entry, Owner};
 /// with `su`, `mount` and `passwd` no longer setuid. That is silent, it happened
 /// on every build that installed anything, and it is the reason the mode is in
 /// here.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Default)]
 pub struct Manifest {
     /// One entry per path, in path order.
     pub entries: Vec<Belongs>,

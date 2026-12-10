@@ -195,8 +195,9 @@ fn a_package_that_made_one_in_the_sandbox_does_not_get_to_keep_it() {
     // A maintainer script that runs systemd-machine-id-setup makes an identity
     // for the sandbox, which is not a machine. This is why emptying it is also
     // apt's business and not only this module's.
-    use atomos_modulekit::Build;
     use std::collections::BTreeMap;
+
+    use atomos_modulekit::Build;
 
     struct Generating;
     impl atomos_modulekit::sandbox::Sandbox for Generating {
@@ -240,8 +241,9 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
     // step that installs ever came after it -- a maintainer script that makes
     // one is not taking a file of ours: apt empties it again after every run,
     // and that is apt's own correction rather than a package's decision.
-    use atomos_modulekit::Build;
     use std::collections::{BTreeMap, BTreeSet};
+
+    use atomos_modulekit::Build;
 
     struct Generating;
     impl atomos_modulekit::sandbox::Sandbox for Generating {

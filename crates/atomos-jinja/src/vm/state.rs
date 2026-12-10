@@ -15,7 +15,6 @@ use crate::output::Output;
 use crate::utils::AutoEscape;
 use crate::value::{ArgType, Value};
 use crate::vm::context::Context;
-
 use crate::vm::fuel::{self, FuelTracker};
 
 /// A render as it goes: what a formatter or a filter is handed to ask the

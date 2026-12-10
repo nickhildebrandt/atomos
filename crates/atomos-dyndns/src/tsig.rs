@@ -68,7 +68,7 @@ impl Key {
 }
 
 /// Why an answer is not believed.
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Unbelieved {
     /// It carries no signature, or not as its last record.
     #[error("the answer is not signed")]

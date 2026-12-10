@@ -137,8 +137,9 @@ pub fn send(
 
 #[cfg(test)]
 mod tests {
-    use super::{LATER, Outcome, outcome, url};
     use std::net::Ipv4Addr;
+
+    use super::{LATER, Outcome, outcome, url};
 
     #[test]
     fn the_update_names_the_domain_and_the_address() {

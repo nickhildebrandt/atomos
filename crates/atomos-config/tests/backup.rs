@@ -5,11 +5,12 @@
 //! address of the machine's own (Q-271), the keys from the vault, and only
 //! where there is a pool.
 
+mod common;
+
 use atomos_config::Error;
 use atomos_config::project;
 use atomos_config::schema::backup::sftp_parts;
 
-mod common;
 use common::projects::machine;
 
 const PROJECT: &str = "\

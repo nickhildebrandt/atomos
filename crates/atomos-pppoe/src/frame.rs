@@ -140,12 +140,13 @@ pub fn pap(data: &[u8]) -> Option<(&[u8], &[u8])> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::collection::vec;
+    use proptest::num::{u8 as byte, u16 as word};
+
     use super::{
         control, control_packet, ethernet, ethernet_frame, header, option, options, pap, pppoe,
         pppoe_packet, tags,
     };
-    use proptest::collection::vec;
-    use proptest::num::{u8 as byte, u16 as word};
 
     #[test]
     fn another_version_and_an_option_cut_short_read_as_nothing_more() {

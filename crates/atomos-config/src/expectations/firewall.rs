@@ -21,10 +21,10 @@
 //! port number itself is protected by nothing, because a number is not a
 //! service — a user is free to run their own on 53.
 
-use super::{BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Member, Origin, Why};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 
+use super::{BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Member, Origin, Why};
 use crate::schema::{
     Config, Group, Port, Protocol, Rated, Role, Route, Way, bound_set, client_limit,
     firewall::parse_port, group_limit, group_set, nft_named_limit, route_limit,

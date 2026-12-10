@@ -16,6 +16,7 @@ use std::path::PathBuf;
 
 use atomos_image::sparse::{Disk, Extent};
 use atomos_image::{raw, vhd, vmdk};
+
 use common::qemu_img;
 
 /// A disk of sixty-four mebibytes, in sectors.

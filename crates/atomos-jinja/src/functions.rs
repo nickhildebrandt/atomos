@@ -11,6 +11,7 @@
 //! arguments and, last, the keyword ones as a [`Kwargs`](crate::value::Kwargs)
 //! table. The [`Function`] trait turns the values into the parameters the
 //! Rust function declares, which is where a wrong one is refused.
+
 use std::fmt;
 use std::sync::Arc;
 
@@ -19,6 +20,8 @@ use crate::utils::SealedMarker;
 use crate::value::{ArgType, Enumerator, FunctionArgs, FunctionResult, Object, ObjectRepr, Value};
 use crate::vm::State;
 use crate::vm::fuel;
+
+pub(crate) use self::builtins::*;
 
 type FuncFunc = dyn Fn(&State, &[Value]) -> Result<Value, Error> + Sync + Send + 'static;
 
@@ -450,7 +453,6 @@ impl Object for Joiner {
 )]
 mod builtins {
     use super::{Cycler, Error, Joiner, Range, Value};
-
     use crate::error::ErrorKind;
     use crate::value::{ValueKind, ValueMap};
 
@@ -689,5 +691,3 @@ mod builtins {
         }))
     }
 }
-
-pub(crate) use self::builtins::*;

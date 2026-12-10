@@ -349,7 +349,7 @@ APT::Periodic::AutocleanInterval \"0\";
 /// The rich face (§5b): the packages, and room for what a package module will
 /// need next — holding a version back, taking something out — without a caller
 /// ever being able to ask for the standards above to be dropped.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Request {
     /// What to install, by name. Sorted and deduplicated before anything runs,
     /// so that two configurations asking for the same set do the same work.

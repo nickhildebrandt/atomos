@@ -13,11 +13,14 @@
 //!
 //! Where a filter makes text from text, it keeps the input's safety: a safe
 //! string stays safe, so that escaping it again does not double it.
+
 use crate::Output;
 use crate::error::Error;
 use crate::utils::{AutoEscape, write_escaped};
 use crate::value::Value;
 use crate::vm::State;
+
+pub(crate) use self::builtins::*;
 
 /// Marks a value as safe.  This converts it into a string.
 ///
@@ -50,9 +53,12 @@ pub(crate) fn escape_html(v: &Value) -> Result<Value, Error> {
     reason = "arguments arrive as values: `Kwargs`, `Rest` and `StringInput` have no borrowed form"
 )]
 mod builtins {
-    use super::{AutoEscape, Error, State, Value, escape_html};
+    use std::borrow::Cow;
+    use std::cmp::Ordering;
     use std::fmt::Write as _;
+    use std::sync::Arc;
 
+    use super::{AutoEscape, Error, State, Value, escape_html};
     use crate::error::ErrorKind;
     use crate::numeric;
     use crate::printf::{self, Conversion};
@@ -67,9 +73,6 @@ mod builtins {
         assert_sortable, assert_sortable_as_lists,
     };
     use crate::vm::fuel;
-    use std::borrow::Cow;
-    use std::cmp::Ordering;
-    use std::sync::Arc;
 
     /// Converts a value to uppercase.
     ///
@@ -2487,5 +2490,3 @@ mod builtins {
         Ok(" ".repeat(spaces))
     }
 }
-
-pub(crate) use self::builtins::*;

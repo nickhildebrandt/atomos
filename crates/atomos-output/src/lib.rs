@@ -25,19 +25,21 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-use std::io::{IsTerminal as _, Write as _};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
-use std::time::Instant;
-
-use tracing::Level;
-
 mod board;
 mod log;
 mod look;
 mod route;
 mod summary;
 
+use std::io::{IsTerminal as _, Write as _};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::Instant;
+
+use tracing::Level;
+
 pub use look::{duration, size};
+pub use route::{Ended, Route};
+pub use summary::Summary;
 
 /// How one thing a command checked came out ([`Output::outcome`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,8 +55,6 @@ pub enum Outcome {
 /// How far an outcome is in from the edge: under the name of the step that
 /// asked it, past the step's mark and place.
 const OUTCOME_INDENT: usize = 5;
-pub use route::{Ended, Route};
-pub use summary::Summary;
 
 /// What a shell reports for a command a closed pipe stopped: 128 and the
 /// signal's number, 13.

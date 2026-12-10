@@ -28,10 +28,11 @@
 mod machine_id;
 mod sys;
 
-use atomos_init::boot;
 use std::fmt::Display;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+
+use atomos_init::boot;
 
 /// Where the read-only image is mounted.
 const LOWER: &str = "/mnt/lower";

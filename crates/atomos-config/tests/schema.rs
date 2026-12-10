@@ -6,11 +6,12 @@
 //! types, contradictory settings and boundary values. A validator is only as
 //! good as the cases it rejects.
 
+mod common;
+
 use atomos_config::schema::Target;
 use atomos_config::{Error, read};
 use indoc::indoc;
 
-mod common;
 use common::refusals::expect_invalid;
 
 /// A machine of an example project, as `atomos validate` assembles it.
@@ -2974,8 +2975,9 @@ fn a_value_may_be_anything_yaml_can_hold() {
     // Q-069: simple values, lists to loop over, tables, and tables inside lists.
     // The order a scalar is read in is YAML's own: a truth, then a number, then a
     // decimal, then text -- so `2.4.1` is text because it is none of the others.
-    use atomos_config::schema::variables::{Datum, From, block_of};
     use std::collections::BTreeMap;
+
+    use atomos_config::schema::variables::{Datum, From, block_of};
 
     let variables = block_of(
         "gw.yaml",

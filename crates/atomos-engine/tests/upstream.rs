@@ -19,8 +19,9 @@ use atomos_engine::upstream::{self, Asked};
 use atomos_engine::{plan, run};
 use atomos_modulekit::upstream::{Archive, Release};
 use atomos_modulekit::{Build, Module, Registry, Rootfs, Sources, Step, Upstream};
-use common::modules::Writes;
 use tempfile::TempDir;
+
+use common::modules::Writes;
 
 /// Three steps, the middle one installing packages: what a security update
 /// should re-run is the middle one and the last, and not the first.

@@ -9,14 +9,14 @@ rust-version.workspace = true
 description = "Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants"
 
 [dependencies]
-# The machine the harness boots an image on: QEMU and its firmware where
-# Debian installs them, and QMP -- the product's, which the harness uses and
-# the product does not reach through it (§5d rule 3).
-atomos-qemu = { workspace = true }
 # What a program is linked against, from its ELF header. §5 permits exactly
 # this edge, and only here: atomos-testkit holds the harness, so it may
 # depend on the crates it boots.
 atomos-image = { workspace = true }
+# The machine the harness boots an image on: QEMU and its firmware where
+# Debian installs them, and QMP -- the product's, which the harness uses and
+# the product does not reach through it (§5d rule 3).
+atomos-qemu = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

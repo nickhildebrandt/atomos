@@ -15,6 +15,7 @@ use std::io::Write as _;
 use std::process::Command;
 
 use atomos_image::gpt::{self, Error, Kind, Partition, Table};
+
 use common::{guid, u32_at, u64_at};
 
 /// A disk of sixty-four mebibytes, which is more than a table needs and less

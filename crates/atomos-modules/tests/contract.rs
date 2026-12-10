@@ -16,6 +16,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+use Part::{Not, Tests};
+
 /// What a module has of one part of the contract.
 #[derive(Debug)]
 enum Part {
@@ -24,8 +26,6 @@ enum Part {
     /// None, and why none is needed.
     Not(&'static str),
 }
-
-use Part::{Not, Tests};
 
 /// What a module claims of the machine it is part of (M0.17): the claims'
 /// ids, each the beginning of one the derivation makes, or none and why.

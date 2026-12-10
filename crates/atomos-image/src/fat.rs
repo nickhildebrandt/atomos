@@ -99,7 +99,7 @@ pub struct Piece<'a> {
 }
 
 /// Why a filesystem could not be written.
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// A name that FAT cannot hold without inventing something.
     #[error(

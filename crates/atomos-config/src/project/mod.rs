@@ -10,6 +10,10 @@
 //! the project's blocks it is on -- [`assemble`] -- and the rest of atomos
 //! reads it as it always read one.
 
+mod introduce;
+mod links;
+mod network_plan;
+
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
@@ -21,10 +25,6 @@ use crate::schema::{
     Clients, Config, Dhcp, Internet, Network, Pppoe, Role, Wlan, acknowledge::Acknowledgement, at,
     variables::Variable,
 };
-
-mod introduce;
-mod links;
-mod network_plan;
 
 pub use introduce::{NamedBy, Neighbour, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};

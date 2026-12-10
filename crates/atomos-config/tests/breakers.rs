@@ -14,6 +14,7 @@ mod common;
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{Breaker, derive, wire};
+
 use common::configurations;
 
 const SPECIFIED: &str = include_str!("../../../docs/boot/testd.md");

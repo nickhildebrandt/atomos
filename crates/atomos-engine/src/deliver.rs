@@ -739,8 +739,10 @@ pub fn simulated_radio(index: usize) -> String {
 /// address each is bound to -- the list the daemon reads, and the unit that
 /// has it stand them up. Nothing where the image joins no WLAN.
 fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
-    use atomos_config::expectations::wire::escape;
     use std::fmt::Write as _;
+
+    use atomos_config::expectations::wire::escape;
+
     if aired.is_empty() {
         return Vec::new();
     }

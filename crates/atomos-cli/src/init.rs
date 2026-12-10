@@ -240,8 +240,9 @@ fn machine_file(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{ignored, keys_directory, machine_file, named, project_file};
     use std::path::Path;
+
+    use super::{ignored, keys_directory, machine_file, named, project_file};
 
     #[test]
     fn a_gitignore_that_cannot_be_read_or_keys_that_cannot_be_made_say_where() {

@@ -45,7 +45,7 @@ pub(crate) mod ops;
 pub(crate) type ValueMap = std::collections::BTreeMap<Value, Value>;
 
 /// What a value is, as a template sees it.
-#[derive(Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 #[non_exhaustive]
 pub enum ValueKind {
     /// A name nobody set.
@@ -89,7 +89,7 @@ impl fmt::Display for ValueKind {
 
 /// Whether text is marked safe: `|safe` marks it, and escaping leaves it as
 /// it is.
-#[derive(Copy, Clone, Debug)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) enum StringType {
     Normal,
     Safe,
@@ -97,7 +97,7 @@ pub(crate) enum StringType {
 
 /// An undefined name, or the silent undefined: what a call puts in a place
 /// nobody filled, which an optional parameter takes as not given.
-#[derive(Copy, Clone, Debug)]
+#[derive(Debug, Clone, Copy)]
 pub(crate) enum UndefinedType {
     Default,
     Silent,
@@ -107,7 +107,7 @@ pub(crate) enum UndefinedType {
 ///
 /// This is used for `i128`/`u128` in the value repr to avoid
 /// the excessive 16 byte alignment.
-#[derive(Copy, Debug)]
+#[derive(Debug, Copy)]
 #[repr(C, packed)]
 pub(crate) struct Packed<T: Copy>(pub T);
 
@@ -318,7 +318,7 @@ fn cmp_f64(left: f64, right: f64) -> Ordering {
         .unwrap_or_else(|| left.total_cmp(&right))
 }
 
-#[derive(Copy, Clone)]
+#[derive(Clone, Copy)]
 enum Number {
     I128(i128),
     U128(u128),

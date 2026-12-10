@@ -51,7 +51,7 @@ type Owned = (String, u16);
 type Set = (u32, Vec<Vec<u8>>);
 
 /// The world, as the prober is handed it.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Zone {
     /// Each owner's sets, by type.
     sets: BTreeMap<Owned, Set>,

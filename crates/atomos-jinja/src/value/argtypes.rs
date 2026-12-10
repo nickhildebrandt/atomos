@@ -10,13 +10,12 @@ use std::collections::HashSet;
 use std::ops::Deref;
 use std::sync::Arc;
 
+use super::{Enumerator, Object};
 use crate::error::{Error, ErrorKind};
 use crate::numeric;
 use crate::value::{Packed, SmallStr, StringType, Value, ValueKind, ValueMap, ValueRepr};
 use crate::vm::State;
 use crate::vm::fuel;
-
-use super::{Enumerator, Object};
 
 /// A utility trait that represents the return value of functions, filters and tests.
 ///
@@ -678,7 +677,7 @@ pub(crate) struct Kwargs {
 }
 
 #[repr(transparent)]
-#[derive(Default, Debug)]
+#[derive(Debug, Default)]
 pub(crate) struct KwargsValues(ValueMap);
 
 impl Deref for KwargsValues {

@@ -3,11 +3,12 @@
 //! A project read, and each of its machines assembled from its entry, its
 //! file and the project's blocks it is on (round 15, the project).
 
+mod common;
+
 use atomos_config::Error;
 use atomos_config::project::{self, Instances};
 use atomos_config::schema::{Internet, Role};
 
-mod common;
 use common::caveats::former_spellings;
 use common::projects::machine;
 

@@ -284,7 +284,7 @@ pub(crate) struct UnaryOp<'a> {
 }
 
 /// A kind of comparison operator.
-#[derive(Copy, Clone)]
+#[derive(Clone, Copy)]
 pub(crate) enum CompareOpKind {
     Eq,
     Ne,
@@ -297,7 +297,7 @@ pub(crate) enum CompareOpKind {
 }
 
 /// A kind of binary operator.
-#[derive(Copy, Clone)]
+#[derive(Clone, Copy)]
 pub(crate) enum BinOpKind {
     Eq,
     Ne,

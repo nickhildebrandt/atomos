@@ -89,7 +89,7 @@ pub trait Progress: Sync {
 }
 
 /// Nobody watching.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Silent;
 
 impl Progress for Silent {}

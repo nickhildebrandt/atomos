@@ -348,8 +348,9 @@ mod tests {
 
     #[test]
     fn what_a_build_opens_by_its_format_is_placed_with_the_rest_under_its_name() {
-        use atomos_engine::outputs::Outputs as _;
         use std::io::Write as _;
+
+        use atomos_engine::outputs::Outputs as _;
 
         let temporary = tempfile::Builder::new()
             .prefix("atomos-opening-")

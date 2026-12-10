@@ -5,7 +5,6 @@
 //! [decision 0042](../../../../docs/decisions/0042-the-warnings-catalogue.md)).
 
 use serde::Deserialize;
-
 use serde_saphyr::Spanned;
 
 /// One warning acknowledged.

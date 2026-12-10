@@ -37,7 +37,7 @@ enum LexerState {
 }
 
 /// Utility enum that defines a marker.
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StartMarker {
     Variable,
     Block,
@@ -45,13 +45,13 @@ pub(crate) enum StartMarker {
 }
 
 /// What ends this block tokenization?
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Clone, Copy)]
 enum BlockSentinel {
     Variable,
     Block,
 }
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Whitespace {
     Default,
     Preserve,

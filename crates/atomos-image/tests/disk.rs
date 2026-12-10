@@ -15,6 +15,7 @@ use std::process::Command;
 
 use atomos_image::btrfs::{self, Filesystem, Subvolume};
 use atomos_image::disk::{self, Data, Layout, SMALLEST_ESP};
+
 use common::guid;
 
 fn two_pools() -> Vec<Data> {

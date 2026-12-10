@@ -351,8 +351,9 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Hashing, TOGETHER, digest, hex, now};
     use std::io::Write as _;
+
+    use super::{Hashing, TOGETHER, digest, hex, now};
 
     #[test]
     fn the_digest_is_of_everything_written_in_order_however_it_was_written() {

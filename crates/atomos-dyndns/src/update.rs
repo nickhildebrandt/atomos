@@ -235,9 +235,10 @@ fn header(id: u16, flags: u16, counts: [u16; 4]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    use std::net::Ipv4Addr;
+
     use super::{Error, Portless, Server, message, zone_in};
     use crate::wire::{self, CLASS_IN, TYPE_SOA};
-    use std::net::Ipv4Addr;
 
     /// An answer to the SOA question for `asked`, with the SOA of the zone
     /// `written` in its authority section, as a server answers for a name

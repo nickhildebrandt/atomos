@@ -50,6 +50,8 @@ pub mod wire;
 mod wireguard;
 pub mod world;
 
+use crate::schema::{Config, Port};
+
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DATABASE_EXPOSURE,
     DYNDNS_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, RESOLVER_EXPOSURE,
@@ -58,8 +60,6 @@ pub use hardening::{
 pub use services::SERVICE_EXPOSURE;
 pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 pub use system::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
-
-use crate::schema::{Config, Port};
 
 /// How much a check proves (§7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

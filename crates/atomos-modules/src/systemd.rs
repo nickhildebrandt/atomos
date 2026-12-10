@@ -41,6 +41,10 @@ use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
 use crate::systemfile::{self, SystemFile};
 
+/// The name systemd insists a unit for this path has: the schema's, which
+/// refuses a mount point it cannot name a unit after before anything is built.
+pub use atomos_config::schema::mounts::escaped_path;
+
 /// The name the configuration and the build log use.
 pub const ID: &str = "systemd-unit";
 
@@ -391,7 +395,7 @@ impl Device {
 /// The right way to give a service somewhere to write: systemd makes them with
 /// the right owner and mode, they survive what they should survive, and none
 /// of them needs `ProtectSystem` relaxed.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Directories {
     /// Under `/var/lib`. Survives a reboot where a subvolume is mounted there;
     /// on the writable layer, which is memory, it goes with the rest (Q-093).
@@ -407,7 +411,7 @@ pub struct Directories {
 }
 
 /// How much of the machine a service may use.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Limits {
     /// A hard ceiling on memory, as systemd writes it: `512M`, `2G`.
     pub memory: Option<String>,
@@ -1103,10 +1107,6 @@ const MOUNT_OPTIONS: &[&str] = &["nodev", "nosuid"];
 /// systemd waits for a device by default, which is a boot somebody sits out
 /// rather than one somebody reports.
 const MOUNT_PATIENCE: &str = "10s";
-
-/// The name systemd insists a unit for this path has: the schema's, which
-/// refuses a mount point it cannot name a unit after before anything is built.
-pub use atomos_config::schema::mounts::escaped_path;
 
 /// Write a mount unit and enable it for the local filesystems.
 ///

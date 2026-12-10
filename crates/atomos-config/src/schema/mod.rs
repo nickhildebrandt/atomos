@@ -38,6 +38,10 @@ mod vault_ref;
 pub mod vm;
 pub mod wireguard;
 
+use serde::Deserialize;
+
+use crate::error::{Error, Location};
+
 pub use delivery::{Artefact, DEFAULT_OUTPUT, DEFAULT_VM_OUTPUT, Target, artefacts};
 pub use dns::{Dns, RESILIENT};
 pub use drivers::Driver;
@@ -49,6 +53,10 @@ pub use firewall::{
 pub use kiosk::Kiosk;
 pub use mounts::Mount;
 pub use networks::{Authentication, Clients, Dhcp, Internet, Network, Pppoe, Role, Wlan};
+/// A value with where it is written. The parser's own type, named here
+/// because every field of the schema is one, and a caller that hands a field
+/// on has to be able to say so without depending on the parser.
+pub use serde_saphyr::Spanned;
 pub use ssh::{GENERATE, Ssh, SshUser};
 pub use storage::{Mounted, Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, Sleep, System};
@@ -57,15 +65,6 @@ pub use users::SHORTEST_RSA;
 pub use users::{DEFAULT_SHELL, User};
 pub use variables::Variable;
 pub use vault_ref::VaultRef;
-
-/// A value with where it is written. The parser's own type, named here
-/// because every field of the schema is one, and a caller that hands a field
-/// on has to be able to say so without depending on the parser.
-pub use serde_saphyr::Spanned;
-
-use serde::Deserialize;
-
-use crate::error::{Error, Location};
 
 /// A complete system description: one machine, as everything after the
 /// check reads it.

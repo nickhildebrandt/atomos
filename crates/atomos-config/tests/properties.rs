@@ -12,10 +12,11 @@
 //! and runs in the ordinary test suite; AFL goes deeper and runs on the merge
 //! tier. Neither replaces the other.
 
+use std::fmt::Write as _;
+
 use atomos_config::read;
 use atomos_config::schema::parse_mode;
 use proptest::prelude::*;
-use std::fmt::Write as _;
 
 // --- modes -------------------------------------------------------------
 

@@ -44,6 +44,7 @@ use std::process::Command;
 use atomos_image::squashfs::{
     Attribute, BLOCK_SIZE, Content, Error, Node, Tree, Zstd, append, append_measuring, write,
 };
+
 use common::squashfs_reader::{Found, Image, Kind};
 use common::{file, noise};
 

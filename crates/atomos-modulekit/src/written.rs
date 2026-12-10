@@ -78,8 +78,9 @@ impl Written {
 
 #[cfg(test)]
 mod tests {
-    use super::Written;
     use std::collections::BTreeSet;
+
+    use super::Written;
 
     fn paths(of: &[&str]) -> BTreeSet<String> {
         of.iter().map(|path| (*path).to_owned()).collect()

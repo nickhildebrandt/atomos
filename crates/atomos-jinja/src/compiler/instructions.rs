@@ -24,7 +24,7 @@ pub(crate) type LocalId = u8;
 pub(crate) const MAX_LOCALS: usize = 50;
 
 /// A comparison operation.
-#[derive(Copy, Clone)]
+#[derive(Clone, Copy)]
 pub(crate) enum CompareOp {
     Eq,
     Ne,
@@ -217,13 +217,13 @@ pub(crate) enum Instruction<'source> {
     Swap,
 }
 
-#[derive(Copy, Clone)]
+#[derive(Clone, Copy)]
 struct LineInfo {
     first_instruction: u32,
     line: u16,
 }
 
-#[derive(Copy, Clone)]
+#[derive(Clone, Copy)]
 struct SpanInfo {
     first_instruction: u32,
     span: Span,

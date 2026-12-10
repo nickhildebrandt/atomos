@@ -111,10 +111,11 @@ mod tests {
     use std::fs;
     use std::os::unix::net::UnixDatagram;
     use std::path::PathBuf;
+    use std::time::Duration;
+
+    use secrecy::ExposeSecret as _;
 
     use super::{Answer, ask, one_line};
-    use secrecy::ExposeSecret as _;
-    use std::time::Duration;
 
     /// A directory of a test's own, removed after it.
     struct Scratch(tempfile::TempDir);

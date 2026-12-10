@@ -177,7 +177,7 @@ pub struct Written {
 }
 
 /// Why a filesystem was not written.
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// A partition too small for the chunks.
     #[error("a partition of {bytes} bytes is smaller than a pool can be made on, {SMALLEST} bytes")]

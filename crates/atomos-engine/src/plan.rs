@@ -164,7 +164,7 @@ pub enum Error {
 /// caller's business and not the planner's: [`derive()`] takes this and touches
 /// no filesystem, so the same configuration and the same auxiliary inputs
 /// produce the same plan anywhere (§13).
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Auxiliary {
     /// What each thing a step reads contains, by what the step declared: the
     /// name **and** what kind of thing it is, because one directory read with

@@ -560,6 +560,8 @@ pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
 mod tests {
     use atomos_output::Summary;
 
+    use super::{Disturbance, Disturbed, LeftOut, World, summary};
+
     #[test]
     fn a_machine_s_clock_is_read_out_of_its_console_s_line() {
         assert_eq!(
@@ -569,8 +571,6 @@ mod tests {
         assert_eq!(super::clock_said("TESTD clock soon"), None);
         assert_eq!(super::clock_said("TESTD probed clock 5"), None);
     }
-
-    use super::{Disturbance, Disturbed, LeftOut, World, summary};
 
     #[test]
     fn every_disturbance_is_done_unless_left_out_and_in_one_order() {

@@ -34,7 +34,6 @@ use atomos_image::squashfs::{Compressor, Uncompressed};
 use atomos_modulekit::Rootfs;
 use atomos_oci::Digest;
 use atomos_oci::digest;
-
 use openssl::sha::Sha256;
 
 use crate::keys::{self, Key};

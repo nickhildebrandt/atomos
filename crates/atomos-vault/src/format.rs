@@ -442,11 +442,12 @@ pub(crate) fn usable_name(name: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::{
         Error, Half, MAGIC, base64, header, parameters, read, usable_name, with_seal, write,
     };
     use crate::Cost;
-    use std::collections::BTreeMap;
 
     /// A header a test can use, at the floor.
     fn a_header() -> String {

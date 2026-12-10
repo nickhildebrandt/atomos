@@ -401,9 +401,10 @@ mod tests {
     //! precondition before the call, or comes back as an error rather than
     //! anything worse when the kernel refuses.
 
-    use super::raw;
     use std::os::fd::OwnedFd;
     use std::path::Path;
+
+    use super::raw;
 
     #[test]
     fn a_string_with_a_nul_in_it_never_reaches_a_syscall() {

@@ -14,9 +14,10 @@
 )]
 mod common;
 
-use common::Workspace;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+
+use common::Workspace;
 
 fn written(at: &Path, contents: &str) -> PathBuf {
     let path = at.join("machine.settings.yaml");

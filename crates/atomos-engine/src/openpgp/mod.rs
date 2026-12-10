@@ -39,11 +39,11 @@ mod key;
 mod packet;
 mod signature;
 
+use signature::{Kind, Signature};
+
 pub use cleartext::{Verified, verify};
 pub use detached::verify_detached;
 pub use key::Keyring;
-
-use signature::{Kind, Signature};
 
 /// The most signatures one message carries: Debian's carry three.
 const MOST_SIGNATURES: usize = 16;

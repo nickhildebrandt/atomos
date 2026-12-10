@@ -2852,7 +2852,58 @@ stage_unsafe() {
 # Stage: format, lint — §10
 # ---------------------------------------------------------------------------
 
-stage_format() { cargo_step "cargo fmt" cargo cargo fmt --all -- --check; }
+check_derive_order() {
+    # §5d rule 24 (finding S21): a derive lists std's traits in std's
+    # documented order, then serde's, then any other crate's by name, then the
+    # error derive. rustfmt leaves a derive list as it is written and has no
+    # option, stable or not, that orders one, so ci/source-order.py holds it;
+    # `derives --fix` mends what it finds.
+    have_python "derive order" || return 0
+    local said line wrong=0
+    if ! said="$(cd "$REPO_ROOT" && rust_sources | python3 -I ci/source-order.py derives)"; then
+        fail "derive order: ci/source-order.py failed; its error is above"
+        return
+    fi
+    while IFS= read -r line; do
+        case "$line" in
+            FAIL$'\t'*) fail "${line#FAIL$'\t'}"; wrong=1 ;;
+            NOTE$'\t'*) note "${line#NOTE$'\t'}" ;;
+        esac
+    done <<<"$said"
+    if [ "$wrong" -eq 1 ]; then
+        action "git ls-files '*.rs' | python3 -I ci/source-order.py derives --fix, then cargo fmt"
+    fi
+}
+
+check_import_groups() {
+    # §5d rule 25 (finding S22): a scope's imports are one run of four groups
+    # -- std; external and workspace crates; crate, super and the file's own
+    # modules; re-exports -- a blank line between two groups and none inside
+    # one. rustfmt's `group_imports = "StdExternalCrate"` would hold the first
+    # three, but it is unstable and §2 builds with stable rustfmt alone, so
+    # ci/source-order.py holds them; rustfmt still sorts within a group.
+    have_python "import groups" || return 0
+    local said line wrong=0
+    if ! said="$(cd "$REPO_ROOT" && rust_sources | python3 -I ci/source-order.py imports)"; then
+        fail "import groups: ci/source-order.py failed; its error is above"
+        return
+    fi
+    while IFS= read -r line; do
+        case "$line" in
+            FAIL$'\t'*) fail "${line#FAIL$'\t'}"; wrong=1 ;;
+            NOTE$'\t'*) note "${line#NOTE$'\t'}" ;;
+        esac
+    done <<<"$said"
+    if [ "$wrong" -eq 1 ]; then
+        action "git ls-files '*.rs' | python3 -I ci/source-order.py imports --fix, then cargo fmt"
+    fi
+}
+
+stage_format() {
+    cargo_step "cargo fmt" cargo cargo fmt --all -- --check
+    check_derive_order
+    check_import_groups
+}
 
 stage_lint() {
     # --all-features, because a test behind a feature is a test that is not
@@ -2979,6 +3030,10 @@ for path in manifests:
     if package.get("publish") != {"workspace": True}:
         print(f"2 {where}: publish is not inherited from [workspace.package]")
     for table in tables:
+        names = list(manifest.get(table, {}))
+        for before, after in zip(names, names[1:]):
+            if after < before:
+                print(f"2 {where}: [{table}] lists {after} after {before}, out of order")
         for dep, value in manifest.get(table, {}).items():
             if not isinstance(value, dict) or value.get("workspace") is not True:
                 print(f"1 {where}: [{table}] {dep} is written {value!r}, not {{ workspace = true }}")
@@ -3004,11 +3059,11 @@ print(len(manifests))
         fail "${line#* } (§5d rule ${line%% *})"
         case "${line%% *}" in
             1) action "name it once, with its version, in the root Cargo.toml's [workspace.dependencies], and write { workspace = true } here with only the features this crate needs" ;;
-            *) action "give the manifest the shape of §5d rule 2: [package] (publish.workspace = true, description as in §5), [[bin]], [[test]], [dependencies], [dev-dependencies], [build-dependencies], [features], [lints]; where the table of §5 and the description disagree, make both say the more precise sentence" ;;
+            *) action "give the manifest the shape of §5d rule 2: [package] (publish.workspace = true, description as in §5), [[bin]], [[test]], [dependencies], [dev-dependencies], [build-dependencies], [features], [lints], each table of dependencies in order of their names; where the table of §5 and the description disagree, make both say the more precise sentence" ;;
         esac
     done <<<"$found"
     if [ "$findings" -eq 0 ]; then
-        note "$count member manifest(s): every dependency from the workspace, the sections in order, the description as in §5"
+        note "$count member manifest(s): every dependency from the workspace, in order of its name, the sections in order, the description as in §5"
     fi
 }
 

@@ -12,9 +12,8 @@
 //! measurement shows it pays; a build that is hard to follow is a build nobody
 //! can debug, and that cost comes first.
 
-use std::collections::BTreeSet;
-
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomos_modulekit::rootfs::Looked;
@@ -186,7 +185,7 @@ fn a_packaged_unit(changed: &std::collections::BTreeSet<String>) -> Option<Strin
 }
 
 /// What a build did, for the log and for the manifest.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Default)]
 pub struct Report {
     /// The steps that ran, in order.
     pub ran: Vec<String>,

@@ -78,8 +78,9 @@ use std::process::{Command, Stdio};
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Mark;
 
-pub use kept::{Fingerprint, Staged, fold, stage, sync};
 use tree::empty;
+
+pub use kept::{Fingerprint, Staged, fold, stage, sync};
 pub use tree::{
     Belongs, Changes, Manifest, materialise, read_upper, read_upper_with, take_ownership,
 };
@@ -248,8 +249,9 @@ mod coverage {
     /// Never an error: a record that is not copied is a line that counts as
     /// not run.
     pub(super) fn copied(place: &Path, directory: &Path) {
-        use rustix::fs::{Mode, OFlags};
         use std::io::Read as _;
+
+        use rustix::fs::{Mode, OFlags};
 
         let Ok(place) = rustix::fs::open(
             place,

@@ -825,7 +825,7 @@ impl Supervision {
 /// makes a mount namespace of its own or joins another -- `unshare` and
 /// `clone` with `CLONE_NEWNS`, `setns` and every way to mount are refused
 /// ([`NAMESPACES`], [`SURFACE`]) -- so they are never asked after.
-#[derive(Clone, Copy, Debug)]
+#[derive(Debug, Clone, Copy)]
 struct Home {
     root: (u64, u64),
     /// Whether the answering thread stands in its own `/proc/self/fd`, so
@@ -982,7 +982,7 @@ struct Pending {
 }
 
 /// One set of ids, as the kernel keeps four of each.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct Ids {
     real: u32,
     effective: u32,
@@ -1075,7 +1075,7 @@ impl Ids {
 }
 
 /// The capability sets the kernel keeps for a thread (capabilities(7)).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Capabilities {
     effective: u64,
     permitted: u64,
@@ -1126,7 +1126,7 @@ impl Capabilities {
 
 /// What a program grants whoever runs it: the ids of a set-ID program, and
 /// the capabilities written on it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct Grants {
     set_uid: Option<u32>,
     set_gid: Option<u32>,
@@ -1136,7 +1136,7 @@ struct Grants {
 /// `security.capability`, as `setcap` writes it (revisions 1 and 2; a
 /// revision 3 attribute reads as revision 2 inside the namespace that wrote
 /// it, and one written for another namespace's root grants nothing here).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct FileCapabilities {
     permitted: u64,
     inheritable: u64,
@@ -1169,7 +1169,7 @@ impl FileCapabilities {
 }
 
 /// Who a process believes it is.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Credentials {
     uid: Ids,
     gid: Ids,
@@ -4077,14 +4077,15 @@ mod tests {
         );
     }
 
+    use libseccomp::{ScmpAction, ScmpFilterContext};
+    use rustix::io::Errno;
+
     use super::{
         ByPath, CAP_CHOWN, CAP_SETUID, Capabilities, Credentials, FileCapabilities, Grants, Ids,
         KEEP, Malformed, NEWEST_REVIEWED, SECBIT_KEEP_CAPS, SECBIT_NO_SETUID_FIXUP, SECBIT_NOROOT,
         SURFACE, UNSEEN, answerable, call, decode_by_path, encode_by_path, filter, flags_refused,
         memory_refused, names, pidfd_of, read, refuse, spelled, split_leaf, starttime,
     };
-    use libseccomp::{ScmpAction, ScmpFilterContext};
-    use rustix::io::Errno;
 
     #[test]
     fn a_child_started_beside_its_starter_waits_until_whose_it_is_is_known() {

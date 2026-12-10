@@ -328,7 +328,7 @@ pub enum Enumerator {
 ///
 /// The representation influences how values are serialized, stringified or
 /// what kind they report.
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[non_exhaustive]
 pub enum ObjectRepr {
     /// An object that has no reasonable representation.

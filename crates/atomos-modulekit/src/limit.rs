@@ -111,8 +111,9 @@ impl fmt::Display for Limit {
 
 #[cfg(test)]
 mod tests {
-    use super::Limit;
     use std::time::Duration;
+
+    use super::Limit;
 
     #[test]
     fn a_limit_says_how_long_and_why_only_when_long() {

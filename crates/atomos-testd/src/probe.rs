@@ -653,7 +653,7 @@ pub(crate) fn open_in(greppable: &str, port: u16, protocol: &str) -> Result<bool
 }
 
 /// What the world beyond the way out is to the machine.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Default)]
 pub(crate) struct Beyond {
     /// The resolvers it forwards to.
     pub(crate) resolvers: Vec<Ipv4Addr>,

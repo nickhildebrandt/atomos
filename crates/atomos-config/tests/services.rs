@@ -6,13 +6,14 @@
 //! and the claims it derives -- each of the last shown where it holds and
 //! where it does not.
 
+mod common;
+
 use atomos_config::error::Contradiction;
 use atomos_config::expectations::{Breaker, Check, Level, derive};
 use atomos_config::openings::{Of, openings};
 use atomos_config::schema::{Port, Protocol};
 use atomos_config::{Config, Error, project, read};
 
-mod common;
 use common::claims::{claim, claims};
 
 /// The test laptop at home, behind somebody else's router (Q-332), and the

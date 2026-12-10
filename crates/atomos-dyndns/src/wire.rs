@@ -20,7 +20,7 @@ pub const CLASS_IN: u16 = 1;
 pub const CLASS_ANY: u16 = 255;
 
 /// What could not be read out of a message.
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 #[error("a DNS message that is not one: {0}")]
 pub struct Malformed(pub &'static str);
 

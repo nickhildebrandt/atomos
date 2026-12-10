@@ -5,10 +5,11 @@
 //! acknowledged, and an acknowledgement is refused that names no warning,
 //! one that cannot be acknowledged, one twice, or gives no reason.
 
+mod common;
+
 use atomos_config::warnings::{self, Warning};
 use atomos_config::{Error, read};
 
-mod common;
 use common::refusals::expect_contradiction;
 
 /// Why `source` is refused, as a contradiction.

@@ -15,13 +15,14 @@ use std::io::Write as _;
 use atomos_config::Config;
 use atomos_config::schema::{Artefact, Target};
 use atomos_image::disk;
-/// What a file is to the formats written with holes in them.
-pub use atomos_image::sparse::Sink;
 use atomos_image::sparse::{Disk, Stretch};
 use openssl::sha::Sha256;
 
 use crate::manifest;
 use crate::progress::{self, Progress};
+
+/// What a file is to the formats written with holes in them.
+pub use atomos_image::sparse::Sink;
 
 /// Where a build writes what it made.
 pub trait Outputs {

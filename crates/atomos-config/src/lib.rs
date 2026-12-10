@@ -33,10 +33,10 @@ pub mod schema;
 pub mod unbuilt;
 pub mod warnings;
 
+use std::borrow::Cow;
+
 pub use error::{Error, Location};
 pub use schema::Config;
-
-use std::borrow::Cow;
 
 /// What the parser said, for the person who wrote the file: the position
 /// stated once, and in the file's terms ([`InTheFileSTerms`]).

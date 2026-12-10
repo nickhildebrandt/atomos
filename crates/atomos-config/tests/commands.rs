@@ -10,6 +10,7 @@ mod common;
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{Check, derive};
+
 use common::configurations;
 
 /// The programs a claim may run, each with the Debian package that installs

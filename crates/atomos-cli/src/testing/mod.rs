@@ -34,10 +34,11 @@ use atomos_output::{Outcome, Output, Summary};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use self::disturbing::{Disturbance, Disturbed, Machines};
-pub(crate) use self::leaving::{LeftOut, Unbroken};
 use self::report::{Answer, Broken, BrokenClaim, Claim};
 use crate::build::Afterwards;
 use crate::{Wanted, Where};
+
+pub(crate) use self::leaving::{LeftOut, Unbroken};
 
 /// A report of a test for something else to read, and the file it is written
 /// to (`--report`).
@@ -3259,15 +3260,16 @@ fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summary {
 
 #[cfg(test)]
 mod tests {
-    use atomos_output::Summary;
-
     use std::path::Path;
     use std::time::Duration;
+
+    use atomos_output::Summary;
 
     use super::{
         Borrowed, Report, a_configuration, devices, instance_root, lines_of, logins,
         postgres_clients, prober_doubts_itself, qemu_format, summary, taken, testable, whole,
     };
+    use crate::testing::report::{Answer, Claim};
 
     #[test]
     fn a_report_is_written_whole_or_not_at_all() {
@@ -3384,7 +3386,6 @@ mod tests {
         assert!(!a_configuration(b"name: gw\0"));
         assert!(!a_configuration(b""));
     }
-    use crate::testing::report::{Answer, Claim};
 
     #[test]
     fn a_build_is_tested_where_this_machine_can_start_it_and_otherwise_said_untested() {

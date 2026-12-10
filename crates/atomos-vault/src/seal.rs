@@ -199,8 +199,9 @@ pub(crate) fn unseal_before_q236(
 
 #[cfg(test)]
 mod tests {
-    use super::{KEY, fill, seal, unseal};
     use secrecy::SecretBox;
+
+    use super::{KEY, fill, seal, unseal};
 
     fn key(byte: u8) -> SecretBox<[u8; KEY]> {
         SecretBox::new(Box::new([byte; KEY]))

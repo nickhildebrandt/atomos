@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 /// The name is the one the material is stored under beside the configuration —
 /// `ssh-ada` for an account's key pair — so that what a module asks for and
 /// what the operator sees on disk are one word.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Generated {
     halves: BTreeMap<String, String>,
     /// Whether anything produced this, which is not the same question as

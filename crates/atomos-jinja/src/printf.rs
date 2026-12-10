@@ -34,7 +34,7 @@ pub(crate) enum Args<'a> {
 
 /// How a field turns its value into text, which a safe format string needs
 /// to know: it escapes what it puts in as text and refuses a character.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Conversion {
     /// `%c`.
     Character,

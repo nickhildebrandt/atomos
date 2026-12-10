@@ -8,10 +8,11 @@
 
 mod common;
 
-use common::{Workspace, run};
 use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
+
+use common::{Workspace, run};
 
 /// The project of one machine, `gw`, every test's: its provider's line and
 /// the internet behind it.

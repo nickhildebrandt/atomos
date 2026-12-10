@@ -178,9 +178,10 @@ fn answer(mut connection: TcpStream, directory: &Path) -> std::io::Result<Option
 
 #[cfg(test)]
 mod tests {
-    use super::Served;
     use std::io::{Read as _, Write as _};
     use std::net::TcpStream;
+
+    use super::Served;
 
     fn asked(served: &Served, request: &str) -> Vec<u8> {
         let mut connection = TcpStream::connect(served.address()).expect("the server is there");

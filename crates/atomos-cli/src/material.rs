@@ -397,8 +397,9 @@ fn write(path: &Path, contents: &[u8], mode: u32) -> Result<bool> {
 mod tests {
     //! The directory, and the one thing that must never happen to it.
 
-    use super::{beside, given, keep, ready, secure_boot};
     use atomos_engine::material::{Material, Want};
+
+    use super::{beside, given, keep, ready, secure_boot};
 
     /// A directory of its own per test, not made yet: `keys` in a temporary
     /// directory, which is gone again afterwards.

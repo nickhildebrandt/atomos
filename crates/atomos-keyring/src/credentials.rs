@@ -38,7 +38,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const TABLES: &str = "/etc/atomos/credentials.d";
 
 /// Which unit may have which entry, and which may keep one.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Table {
     /// The entry each unit's credential is, by the unit and the credential's
     /// name.

@@ -128,8 +128,9 @@ fn pair() -> (String, String) {
 #[test]
 #[ignore = "an oracle: needs wg, ip, ping, nft, nsenter and unshare, and the mechanism stage runs it"]
 fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
-    use atomos_config::expectations::derive;
     use std::fmt::Write as _;
+
+    use atomos_config::expectations::derive;
 
     // Q-274: Berlin's end and Hamburg's, each a namespace of its own, the
     // internet a pair of cables between them; each end's tunnel set up as

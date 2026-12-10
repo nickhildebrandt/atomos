@@ -725,8 +725,10 @@ fn a_damaged_block_is_compressed_again_rather_than_served() {
 
 #[test]
 fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
-    use atomos_image::squashfs::Compressor as _;
     use std::os::unix::fs::PermissionsExt as _;
+
+    use atomos_image::squashfs::Compressor as _;
+
     let workspace = common::directory("blocks-unkept");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     let steps = workspace.path().join("steps");

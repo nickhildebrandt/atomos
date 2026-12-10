@@ -7,9 +7,10 @@
 //! case for each row of the rulebook's former spellings a machine's own file
 //! may write; a project's are in `project.rs`.
 
+mod common;
+
 use atomos_config::{Config, Error, read};
 
-mod common;
 use common::caveats::former_spellings;
 
 /// One former spelling, every way a file may write it.

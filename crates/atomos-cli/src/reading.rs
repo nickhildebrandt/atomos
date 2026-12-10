@@ -836,8 +836,9 @@ pub(crate) fn warn(output: &Output, warning: &Warning) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Place, assembled, hand_written, linking, places};
     use std::path::{Path, PathBuf};
+
+    use super::{Place, assembled, hand_written, linking, places};
 
     #[test]
     fn a_machine_keeps_its_own_keys_below_the_instance_s() {

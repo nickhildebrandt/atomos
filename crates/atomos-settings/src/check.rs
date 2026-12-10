@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::{Address, Declared, Settings};
 
 /// Why a settings file is not settings.
-#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// It is not this file at all.
     #[error("this is not a settings file: {why}")]
