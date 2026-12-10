@@ -18,9 +18,8 @@ libc = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against, read by the reader the build checks
-# it with (tests/linked.rs, decision 0039).
-atomos-image = { workspace = true }
+# What the program is linked against (tests/linked.rs, decision 0039).
+atomos-testkit = { workspace = true }
 # The kernel command line is a parser boundary (§7): fuzzed through the
 # library by the fuzz crate, and asked for its properties on every run.
 proptest = { workspace = true }

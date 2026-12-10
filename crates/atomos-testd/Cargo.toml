@@ -28,9 +28,8 @@ atomos-dyndns = { workspace = true }
 # The world the prober is handed, signed as `atomos test` signs it, for the
 # tests of what it serves.
 atomos-engine = { workspace = true }
-# What the program is linked against, read by the reader the build checks
-# it with (tests/linked.rs, decision 0039).
-atomos-image = { workspace = true }
+# What the program is linked against (tests/linked.rs, decision 0039).
+atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # A port held bound and never listening, so that nothing else takes the one
 # a test asks to find closed.

@@ -8,27 +8,13 @@
 
 #[test]
 fn it_links_debian_s_libraries_and_no_others() {
-    let binary = std::fs::read(env!("CARGO_BIN_EXE_atomos")).expect("the program");
-    let program = atomos_image::elf::read(&binary).expect("a program for this machine");
-    // A debug build names the loader among its libraries as well; it is the
-    // interpreter either way.
-    let loader = program
-        .interpreter
-        .as_deref()
-        .and_then(|path| path.rsplit('/').next());
-    let mut needed: Vec<&str> = program
-        .needed
-        .iter()
-        .map(String::as_str)
-        .filter(|name| Some(*name) != loader)
-        .collect();
-    needed.sort_unstable();
-    assert_eq!(loader, Some("ld-linux-x86-64.so.2"));
+    let linked = atomos_testkit::linked::read(env!("CARGO_BIN_EXE_atomos")).expect("the program");
+    assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
     // The C library, compression three ways, the allocator, OpenSSL -- and
     // libseccomp, through which the build sandbox answers for the kernel
     // (decision 0050).
     assert_eq!(
-        needed,
+        linked.libraries,
         [
             "libc.so.6",
             "libcrypto.so.3",

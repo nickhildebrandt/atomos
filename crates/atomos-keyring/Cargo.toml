@@ -29,9 +29,8 @@ zeroize = { workspace = true }
 # How long before the root ends the claim `trust:root_lasts` fails, which the
 # watch says too: one number, held to by tests/watch.rs.
 atomos-config = { workspace = true }
-# What the program is linked against, read by the reader the build checks
-# it with (tests/linked.rs, decision 0039).
-atomos-image = { workspace = true }
+# What the program is linked against (tests/linked.rs, decision 0039).
+atomos-testkit = { workspace = true }
 # The intermediate the keyring issues, held to its root by OpenSSL itself,
 # which the program reaches through the vault crate.
 openssl = { workspace = true }

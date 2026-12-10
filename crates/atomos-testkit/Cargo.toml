@@ -13,13 +13,13 @@ description = "Test harness, QEMU driver, the level hierarchy and the configurat
 # Debian installs them, and QMP -- the product's, which the harness uses and
 # the product does not reach through it (§5d rule 3).
 atomos-qemu = { workspace = true }
+# What a program is linked against, from its ELF header. §5 permits exactly
+# this edge, and only here: atomos-testkit holds the harness, so it may
+# depend on the crates it boots.
+atomos-image = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# §5 permits exactly this edge, and only here: atomos-testkit holds the
-# harness, so it may depend on the crates it boots. A test that cannot reach
-# the thing it tests is a test somewhere else.
-atomos-image = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

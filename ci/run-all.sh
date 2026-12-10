@@ -559,10 +559,11 @@ check_dependency_direction() {
         "atomos-cache:"
         "atomos-oci: atomos-https"
         "atomos-image:"
-        # The machine the harness boots on. §5 lets it depend on atomos-image
-        # and atomos-init, the crates it boots, too; it links neither, and
-        # the edge is added here when it does.
-        "atomos-testkit: atomos-qemu"
+        # The machine the harness boots on, and what a program is linked
+        # against, read by atomos-image. §5 lets it depend on atomos-init,
+        # the other crate it boots, too; it links it not, and the edge is
+        # added here when it does.
+        "atomos-testkit: atomos-qemu atomos-image"
         "atomos-init:"
         # The TLS checker's handshake (Q-249): the basics in the HTTPS client,
         # the judging in the daemon.
