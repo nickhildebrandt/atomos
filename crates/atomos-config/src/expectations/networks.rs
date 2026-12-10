@@ -770,11 +770,14 @@ fn way_out(config: &Config, network: &Network) -> Vec<Expectation> {
         breaker: unreachable(&away),
         id: format!("networks:way_out/{}", network.name.value),
         level: Level::Three,
-        // Of the router's line, where a fixed address names it (Q-275).
-        origin: network.gateway.as_ref().map_or_else(
-            || Origin::declared("networks.internet", internet.defined.line()),
-            |gateway| Origin::declared("networks.gateway", gateway.defined.line()),
-        ),
+        // Of the router's line, where a fixed address names it (Q-275); of
+        // the machine's `way_out`, where a machine of a project says which of
+        // its networks it is (Q-272).
+        origin: match (&network.gateway, network.way_out) {
+            (Some(gateway), _) => Origin::declared("networks.gateway", gateway.defined.line()),
+            (None, Some(said)) => Origin::declared("networks.way_out", said.line),
+            (None, None) => Origin::declared("networks.internet", internet.defined.line()),
+        },
         // The route the kernel takes, not the routes it has: a second default
         // of a worse metric is not the way out. To an address that is nobody's,
         // so that asking sends nothing -- and the device whole, so that `wan`

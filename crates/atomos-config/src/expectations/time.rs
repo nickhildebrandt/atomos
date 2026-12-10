@@ -188,8 +188,7 @@ fn asked_first(config: &Config) -> Vec<Expectation> {
         let Some(clock) = runs.clock.as_deref() else {
             continue;
         };
-        let mut origin = Origin::declared("machines.name", runs.entered.line);
-        origin.in_project = true;
+        let origin = Origin::in_the_project("machines.name", Some(runs.entered.line));
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
             id: format!("time:router/{}", network.name.value),

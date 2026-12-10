@@ -4605,6 +4605,64 @@ fn a_tunnel_is_broken_by_moving_it_to_a_port_no_other_tunnel_listens_on() {
 }
 
 #[test]
+fn a_tunnel_of_a_single_file_is_claimed_of_that_file_s_own_fields() {
+    // The near miss of a project's tunnel, which is its network's in the
+    // project file: here every claim is said of `wireguard` and the
+    // network's `name`, at the file's own lines.
+    let claims = derive(&config(indoc! {"
+        name: gw
+        networks:
+          - name: uplink
+            role: consumer
+            address: dhcp
+            internet: exposed
+          - name: vpn
+            role: provider
+            address: 10.99.0.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
+        wireguard:
+          - network: vpn
+            peers:
+              - name: sensor-hall
+                address: 10.99.0.2
+                key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    "}));
+    for (id, field, line) in [
+        ("wireguard:listens/vpn", "wireguard.port", None),
+        ("wireguard:keyed/vpn", "wireguard.network", Some(15)),
+        (
+            "wireguard:peer/vpn/sensor-hall",
+            "wireguard.peers.key",
+            Some(19),
+        ),
+        (
+            "wireguard:routed/vpn/sensor-hall",
+            "wireguard.peers.address",
+            Some(18),
+        ),
+        ("wireguard:loose/vpn", "wireguard", None),
+        ("networks:configured/vpn", "networks.name", Some(7)),
+    ] {
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("no claim {id}"));
+        assert_eq!(
+            (
+                claim.origin.file(),
+                claim.origin.field.as_str(),
+                claim.origin.line
+            ),
+            (String::new(), field, line),
+            "{id}"
+        );
+    }
+}
+
+#[test]
 fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
     // Not the machine's, not a peer's, not a firewall client's, and not one
     // the pool hands out: the lowest left.

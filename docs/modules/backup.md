@@ -101,8 +101,9 @@ its confinement, broken by a drop-in that makes it fail;
 every file verified, broken the same way; `backup:key/<pool>`
 and `backup:repository/<pool>`, each credential given by the keyring, as it
 says in this boot's journal. Once: `backup:target` and `backup:host_key`, what
-the settings and `known_hosts` say -- the host key's said of its line in the
-project file, where the target declares it -- and `backup:pools_private`, the top levels'
+the settings and `known_hosts` say -- each said of its line in the project
+file, the target's address and its host key, where the target declares
+them -- and `backup:pools_private`, the top levels'
 directory root's alone, broken by opening it to everybody. Where PostgreSQL
 runs, `backup:checkpointed`, systemd's word that this boot's checkpoint
 finished, and `backup:postgres_whole`, its write-ahead log in its data

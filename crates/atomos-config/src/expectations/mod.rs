@@ -130,6 +130,19 @@ impl Origin {
         }
     }
 
+    /// An expectation derived from a value a machine of a project takes from
+    /// the project file, at its line there: its site's clock, a link, a
+    /// backup target.
+    #[must_use]
+    pub fn in_the_project(field: &str, line: Option<u64>) -> Self {
+        Self {
+            field: field.to_owned(),
+            line,
+            column: None,
+            in_project: true,
+        }
+    }
+
     /// An expectation derived from a declared value, by its place in the
     /// file: its line and its column.
     #[must_use]
@@ -1167,13 +1180,15 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(trust::derive(config));
     out.extend(dns::derive(config));
     out.extend(time::derive(config));
+    let country = config
+        .system
+        .as_ref()
+        .and_then(|system| system.country.as_ref())
+        .map(|country| system_or_site(config, ("system.country", "sites.country"), country));
     out.extend(drivers::derive(
         &config.drivers,
         &crate::country::of(config).code,
-        config
-            .system
-            .as_ref()
-            .and_then(|system| system.country.as_ref()),
+        country.as_ref(),
     ));
     out.extend(firewall::derive(config));
     out.extend(tests::derive(config));
@@ -1199,7 +1214,50 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(memory::derive());
     out.extend(nss::derive());
     out.extend(base::derive(config));
-    in_the_project(config, unmade_pools(config, sealed_tunnels(config, out)))
+    on_the_project_s_networks(
+        config,
+        in_the_project(config, unmade_pools(config, sealed_tunnels(config, out))),
+    )
+}
+
+/// Whether `config` is a machine of a project, assembled from its own file
+/// and the project file: a configuration of a single file takes nothing
+/// from anywhere, and a machine of a project takes its name from its entry
+/// at least.
+fn of_a_project(config: &Config) -> bool {
+    !config.from_the_project.is_empty()
+}
+
+/// Where a machine's clock or country is written, `value`: its own `system`
+/// block -- `own` -- or, for a machine of a project, which takes both from
+/// its site (round 15), the site's line in the project file, `site`.
+fn system_or_site<T>(
+    config: &Config,
+    (own, site): (&str, &str),
+    value: &serde_saphyr::Spanned<T>,
+) -> Origin {
+    let line = value.defined.line();
+    if of_a_project(config) {
+        Origin::in_the_project(site, Some(line))
+    } else {
+        Origin::declared(own, line)
+    }
+}
+
+/// Every claim said of a network's line in a machine of a project's own
+/// file, said of the field that file writes there: `network`, the project's
+/// network it is on (round 15), where a configuration of a single file
+/// writes the `name` of a network of its own.
+fn on_the_project_s_networks(config: &Config, mut claims: Vec<Expectation>) -> Vec<Expectation> {
+    if !of_a_project(config) {
+        return claims;
+    }
+    for claim in &mut claims {
+        if !claim.origin.in_project && claim.origin.field == "networks.name" {
+            "networks.network".clone_into(&mut claim.origin.field);
+        }
+    }
+    claims
 }
 
 /// Every claim whose line is the project file's said to be, by the field it

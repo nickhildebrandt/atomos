@@ -295,8 +295,10 @@ interface — the network's, or `<network>-wg` beside a wire:
 | `wireguard:joined/<network>/<name>` | L4 | For a device whose pair the build made, asked by [the prober](../planning/the-prober.md) as that device, from the internet, with the file the build handed it (Q-159): a handshake with the machine is made, afresh each time it is asked -- the machine took its key, and its file names the machine's. A handshake rather than an echo, which the firewall does not answer. Broken by taking the device off the machine's tunnel |
 | `wireguard:out/<network>/<name>` | L4 | For such a device that says `tunnel: full` (Q-197): the world answers through the tunnel, the machine its way out. Broken as above |
 
-**A link's claims**, on each end, of the line in the project file that
-declares it (Q-274) -- asked of two tunnels set up as the ends' profiles set
+**A link's claims**, on each end, of the lines in the project file that
+declare it (Q-274) -- `links:listens` of its `port`, `links:peer` and
+`links:routed` of where `between` names the other end, the rest of its
+`name` -- asked of two tunnels set up as the ends' profiles set
 them, each in a network namespace of its own with the internet between
 them, broken and mended, by
 `a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken`:

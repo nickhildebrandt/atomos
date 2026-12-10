@@ -50,8 +50,7 @@ fn apart(config: &Config) -> Vec<Expectation> {
         .map(|network| {
             let on = &network.name.value;
             // From the project's entry of the class, which makes it many.
-            let mut origin = Origin::declared("machines.instances", written.defined.line());
-            origin.in_project = true;
+            let origin = Origin::in_the_project("machines.instances", Some(written.defined.line()));
             Expectation {
                 id: format!("networks:apart/{on}"),
                 level: Level::Four,
@@ -86,8 +85,7 @@ fn answered(config: &Config) -> Vec<Expectation> {
             for name in names {
                 // Derived from the project's entry of the machine: a line of
                 // the project file.
-                let mut origin = Origin::declared("machines.name", neighbour.entered.line);
-                origin.in_project = true;
+                let origin = Origin::in_the_project("machines.name", Some(neighbour.entered.line));
                 out.push(Expectation {
                     id: format!("networks:answers/{on}/{name}"),
                     level: Level::Four,
@@ -139,8 +137,7 @@ fn named(config: &Config) -> Vec<Expectation> {
                 .collect();
             // From the project's entry of the machine that runs the
             // network, which answers it.
-            let mut origin = Origin::declared("machines.name", runs.entered.line);
-            origin.in_project = true;
+            let origin = Origin::in_the_project("machines.name", Some(runs.entered.line));
             Expectation {
                 id: format!("networks:named/{on}"),
                 level: Level::Four,

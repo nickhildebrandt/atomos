@@ -11,8 +11,9 @@
 //! its own -- the one thing each end lets the other ask it, which only a
 //! tunnel that carries both ways can answer.
 //!
-//! Each is said of the link's line in the project file, which declares it
-//! once for both ends.
+//! Each is said of the link's lines in the project file, which declares it
+//! once for both ends: the port it answers on of its `port`, the other end
+//! let in and routed to of where `between` names it, the rest of its name.
 
 use super::wireguard::{again, wg};
 use super::{Breaker, Check, Expectation, Level, Origin, quoted, reassigned, unreachable};
@@ -38,17 +39,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .collect()
 }
 
-/// Every claim of one end of one link.
-fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
-    let device = link.name.as_str();
-    let mut origin = Origin::declared("links.name", link.entered.line);
-    origin.in_project = true;
-    let own = link.address.split('/').next().unwrap_or(&link.address);
-    let theirs = link.peer.address.as_str();
-    let key = link.peer.key.clone().unwrap_or_default();
-    // Another port for a moment: one nothing else of this machine's
-    // answers on, as the kernel lets the tunnel move to any.
-    let other = (1..=u16::MAX)
+/// Another port for a moment: one nothing else of this machine's answers
+/// on, as the kernel lets the tunnel move to any.
+fn another_port(config: &Config, link: &LinkEnd) -> u16 {
+    (1..=u16::MAX)
         .map(|step| link.port.wrapping_add(step).max(1))
         .find(|candidate| {
             !config
@@ -57,14 +51,27 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
                 .any(|access| access.port_or_default() == *candidate)
                 && !config.links.iter().any(|link| link.port == *candidate)
         })
-        .unwrap_or(link.port);
-    let claim = |id: &str, level: Level, check: Check, breaker: Breaker| Expectation {
-        id: format!("links:{id}/{device}"),
-        level,
-        origin: origin.clone(),
-        check,
-        breaker,
-    };
+        .unwrap_or(link.port)
+}
+
+/// Every claim of one end of one link.
+fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
+    let device = link.name.as_str();
+    let origin = Origin::in_the_project("links.name", Some(link.entered.line));
+    let ported = Origin::in_the_project("links.port", link.port_at.map(|at| at.line));
+    let between = Origin::in_the_project("links.between", Some(link.peer.named.line));
+    let own = link.address.split('/').next().unwrap_or(&link.address);
+    let theirs = link.peer.address.as_str();
+    let key = link.peer.key.clone().unwrap_or_default();
+    let other = another_port(config, link);
+    let claim =
+        |id: &str, origin: &Origin, level: Level, check: Check, breaker: Breaker| Expectation {
+            id: format!("links:{id}/{device}"),
+            level,
+            origin: origin.clone(),
+            check,
+            breaker,
+        };
     let mut allowed = vec![
         "sh".to_owned(),
         "-c".to_owned(),
@@ -76,6 +83,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
     vec![
         claim(
             "listens",
+            &ported,
             Level::Three,
             Check::CommandOutputContains {
                 argv: wg(device, "listen-port"),
@@ -88,6 +96,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
         ),
         claim(
             "keyed",
+            &origin,
             Level::Three,
             // A key as `wg` prints one: the vault's, handed over by the
             // keyring.
@@ -105,6 +114,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
         ),
         claim(
             "peer",
+            &between,
             Level::Two,
             Check::CommandSucceeds { argv: allowed },
             Breaker::Commands {
@@ -114,6 +124,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
         ),
         claim(
             "routed",
+            &between,
             Level::Two,
             // What is sent to the other end leaves through the tunnel.
             Check::CommandOutputContains {
@@ -126,6 +137,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
         ),
         claim(
             "loose",
+            &origin,
             Level::Two,
             Check::FileEquals {
                 path: format!("/proc/sys/net/ipv4/conf/{device}/rp_filter"),
@@ -135,6 +147,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
         ),
         claim(
             "carries",
+            &origin,
             Level::Four,
             // The other end, through the tunnel and back: from this end's
             // address there to its own.

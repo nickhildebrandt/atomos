@@ -19,7 +19,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     let mut out = hostname(config, system);
     out.extend(fully_qualified_name(config));
-    out.extend(timezone(system));
+    out.extend(timezone(config, system));
     out.extend(keyboard(system));
     out.extend(locale(system));
     out.extend(sleep(system));
@@ -172,9 +172,12 @@ fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
     }]
 }
 
-fn timezone(system: &System) -> Vec<Expectation> {
+fn timezone(config: &Config, system: &System) -> Vec<Expectation> {
     let value = system.timezone_or_default().to_owned();
-    let origin = origin_of(system.timezone.as_ref(), "system.timezone");
+    let origin = system.timezone.as_ref().map_or_else(
+        || Origin::defaulted("system.timezone"),
+        |zone| super::system_or_site(config, ("system.timezone", "sites.timezone"), zone),
+    );
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,

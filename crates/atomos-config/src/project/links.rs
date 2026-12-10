@@ -54,6 +54,9 @@ pub struct LinkEnd {
     pub address: String,
     /// The UDP port it answers on.
     pub port: u16,
+    /// Where the link's `port` is written in the project file: nowhere,
+    /// where it is `WireGuard`'s own.
+    pub port_at: Option<Location>,
     /// The networks of this end's own that cross the link, by name.
     pub sends: Vec<String>,
     /// Whether this end keeps the way open: where it is reached nowhere, the
@@ -68,6 +71,8 @@ pub struct LinkEnd {
 pub struct LinkPeer {
     /// Its machine's name.
     pub name: String,
+    /// Where the link's `between` names it, in the project file.
+    pub named: Location,
     /// Its address on the tunnel, with no prefix: what it asks this end
     /// from, and is asked at.
     pub address: String,
@@ -254,10 +259,12 @@ pub(super) fn of(project: &Project, entry: &Entry) -> Vec<LinkEnd> {
                 entry: LinkEnd::entry_of(&link.name.value, &entry.name.value),
                 address: String::new(),
                 port: link.port.as_ref().map_or(PORT, |port| port.value),
+                port_at: link.port.as_ref().map(at),
                 sends: Vec::new(),
                 keepalive: false,
                 peer: LinkPeer {
                     name: other.value.clone(),
+                    named: at(other),
                     address: String::new(),
                     endpoint: None,
                     carries: Vec::new(),
@@ -289,16 +296,28 @@ pub(super) fn linked(
         };
         // A project is read whole before it is assembled: a link that is
         // not between two of its machines was refused then.
-        let [first, second] = &link.between.value[..] else {
+        let [first_named, second_named] = &link.between.value[..] else {
             continue;
         };
-        let (Some(first), Some(second)) = (index(first), index(second)) else {
+        let (Some(first), Some(second)) = (index(first_named), index(second_named)) else {
             continue;
         };
         let port = link.port.as_ref().map_or(PORT, |port| port.value);
         let halves = [
-            half(project_path, link, machines, (first, second), port)?,
-            half(project_path, link, machines, (second, first), port)?,
+            half(
+                project_path,
+                link,
+                machines,
+                ((first, second), at(second_named)),
+                port,
+            )?,
+            half(
+                project_path,
+                link,
+                machines,
+                ((second, first), at(first_named)),
+                port,
+            )?,
         ];
         if halves.iter().all(|half| half.peer.endpoint.is_none()) {
             return Err(refused(
@@ -343,12 +362,12 @@ pub(super) fn linked(
 }
 
 /// The half of `link` the machine `own` carries, the machine `other` its
-/// peer.
+/// peer -- which `between` names at `named`.
 fn half(
     project_path: &str,
     link: &Link,
     machines: &[(&Entry, String, Config)],
-    (own, other): (usize, usize),
+    ((own, other), named): ((usize, usize), Location),
     port: u16,
 ) -> Result<LinkEnd, ConfigError> {
     let (entry, _, machine) = &machines[own];
@@ -406,10 +425,12 @@ fn half(
         entry: LinkEnd::entry_of(&link.name.value, &entry.name.value),
         address: format!("{address}/32"),
         port,
+        port_at: link.port.as_ref().map(at),
         sends: behind.iter().map(|(name, _)| name.clone()).collect(),
         keepalive: false,
         peer: LinkPeer {
             name: far.name.value.clone(),
+            named,
             address: provided(far)
                 .first()
                 .and_then(|(_, address)| address.split('/').next())

@@ -178,7 +178,7 @@ fn held(config: &Config, block: Origin) -> Vec<Expectation> {
             },
         })
         .collect();
-    if !config.from_the_project.is_empty() {
+    if super::of_a_project(config) {
         let mut names: Vec<&str> = wanted.iter().map(|(entry, _)| entry.as_str()).collect();
         names.sort_unstable();
         let listed: String = names.iter().flat_map(|name| [*name, " "]).collect();

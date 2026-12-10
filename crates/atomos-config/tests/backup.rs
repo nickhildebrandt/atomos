@@ -231,6 +231,20 @@ fn every_claim_of_the_backup_is_derived_and_not_built_where_the_vault_does_not_o
         let claim = opened.iter().find(|claim| claim.id == id).expect("claimed");
         assert!(!matches!(claim.check, Check::Unbuilt { .. }), "{id}");
     }
+    // The address is the target's, said of its line in the project file --
+    // not of the name the machine's `to` says.
+    let target = opened
+        .iter()
+        .find(|claim| claim.id == "backup:target")
+        .expect("claimed");
+    assert_eq!(
+        (
+            target.origin.field.as_str(),
+            target.origin.line,
+            target.origin.file()
+        ),
+        ("backups.to", Some(10), "atomos.project.yaml: ".to_owned())
+    );
     // The host key is the target's, said of its line in the project file.
     let pinned = opened
         .iter()

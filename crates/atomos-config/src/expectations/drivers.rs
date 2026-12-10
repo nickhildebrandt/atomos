@@ -37,7 +37,7 @@ fn keystone(driver: Driver) -> &'static str {
 pub(super) fn derive(
     drivers: &[Spanned<Driver>],
     country: &str,
-    overridden: Option<&Spanned<String>>,
+    overridden: Option<&Origin>,
 ) -> Vec<Expectation> {
     // Sorted by category rather than taken as written, so the same hardware in
     // two orders is the same expectation set (§13) -- and kept as the declared
@@ -102,9 +102,7 @@ pub(super) fn derive(
                 },
                 id: "drivers:wifi/country".to_owned(),
                 level: Level::Three,
-                origin: overridden.map_or(origin, |written| {
-                    Origin::declared("system.country", written.defined.line())
-                }),
+                origin: overridden.cloned().unwrap_or(origin),
                 check: Check::CommandOutputContains {
                     argv: vec!["iw".to_owned(), "reg".to_owned(), "get".to_owned()],
                     needle: format!("country {country}:"),

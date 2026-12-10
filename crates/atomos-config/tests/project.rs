@@ -532,6 +532,16 @@ networks:
         origin("networks:address/dmz"),
         (String::new(), "networks.address".to_owned(), Some(7))
     );
+    // A network's own line in the machine's file names the project's network
+    // it is on: `network`, not the `name` a file of a single machine writes.
+    assert_eq!(
+        origin("networks:configured/dmz"),
+        (String::new(), "networks.network".to_owned(), Some(5))
+    );
+    assert_eq!(
+        origin("networks:backend"),
+        (String::new(), "networks.network".to_owned(), Some(3))
+    );
     assert_eq!(
         origin("system:timezone/link"),
         (project_file.clone(), "sites.timezone".to_owned(), Some(4))
@@ -550,6 +560,77 @@ networks:
         wire.contains("\tatomos.project.yaml: sites.timezone:4\t"),
         "{wire}"
     );
+}
+
+#[test]
+fn a_machine_s_clock_and_country_are_claimed_of_its_site_s_lines() {
+    let source = "\
+name: office
+sites:
+  - name: vaduz
+    timezone: Europe/Vaduz
+    country: LI
+machines:
+  - name: kiosk
+    instances: one
+";
+    let claims_of = |source: &str| {
+        let project = project::read("atomos.project.yaml", source).expect("the project reads");
+        let entry = &project.machines[0];
+        let read = project::machine("kiosk.atomos.yaml", "drivers: [wifi]\n", entry).expect("read");
+        let kiosk = project::assemble(
+            &project,
+            "atomos.project.yaml",
+            entry,
+            read,
+            "kiosk.atomos.yaml",
+        )
+        .expect("assembles");
+        atomos_config::expectations::derive(&kiosk)
+    };
+    let claims = claims_of(source);
+    for id in ["system:timezone/link", "system:timezone/live"] {
+        assert_eq!(
+            origin(&claims, id),
+            project_file("sites.timezone", Some(4)),
+            "{id}"
+        );
+    }
+    // The regulatory domain the kernel reports is the site's country, said of
+    // its line.
+    assert_eq!(
+        origin(&claims, "drivers:wifi/country"),
+        project_file("sites.country", Some(5))
+    );
+    // A site that writes none: the country follows from its clock, and the
+    // claim is the wireless card's, of the machine's own line.
+    let claims = claims_of(&source.replace("    country: LI\n", ""));
+    assert_eq!(
+        origin(&claims, "drivers:wifi/country"),
+        (String::new(), "drivers".to_owned(), Some(1))
+    );
+}
+
+/// A claim's origin, by its id among `claims`: the file it is said of, the
+/// field and the line.
+fn origin(
+    claims: &[atomos_config::expectations::Expectation],
+    id: &str,
+) -> (String, String, Option<u64>) {
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == id)
+        .unwrap_or_else(|| panic!("no claim {id}"));
+    (
+        claim.origin.file(),
+        claim.origin.field.clone(),
+        claim.origin.line,
+    )
+}
+
+/// An origin in the project file: `field`, at `line`.
+fn project_file(field: &str, line: Option<u64>) -> (String, String, Option<u64>) {
+    (format!("{}: ", project::FILE), field.to_owned(), line)
 }
 
 /// A project of a router, a file server with a wiki, a desk and a class of
@@ -969,6 +1050,49 @@ fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
         "{}",
         peer.origin.field
     );
+    // Each claim of the tunnel, of the field the project file writes and
+    // its line there: the port, each peer's key and address, the network the
+    // tunnel is on by its name -- and what nobody writes, of the tunnel's
+    // block.
+    for (id, field, line) in [
+        ("wireguard:listens/vpn", "networks.wireguard.port", Some(12)),
+        ("wireguard:keyed/vpn", "networks.name", Some(9)),
+        (
+            "wireguard:peer/vpn/sensor-hall",
+            "networks.wireguard.peers.key",
+            Some(16),
+        ),
+        (
+            "wireguard:routed/vpn/sensor-hall",
+            "networks.wireguard.peers.address",
+            Some(15),
+        ),
+        (
+            "wireguard:joined/vpn/sensor-hall",
+            "networks.wireguard.peers.key",
+            Some(16),
+        ),
+        ("wireguard:loose/vpn", "networks.wireguard", None),
+    ] {
+        assert_eq!(origin(&claims, id), project_file(field, line), "{id}");
+    }
+    // A port nobody writes is WireGuard's own, said of the field it is not
+    // written in; a peer that sends everything, of its `tunnel`.
+    let whole = source.replace("      port: 51821\n", "").replace(
+        "          key: generate\n",
+        "          key: generate\n          tunnel: full\n",
+    );
+    let routed = format!("{TUNNEL_END}firewall:\n  routes:\n    - from: vpn\n      to: uplink\n");
+    let machines = crate::assembled(&whole, &[&routed, files]).expect("the office assembles");
+    let claims = atomos_config::expectations::derive(&machines[0]);
+    assert_eq!(
+        origin(&claims, "wireguard:listens/vpn"),
+        project_file("networks.wireguard.port", None)
+    );
+    assert_eq!(
+        origin(&claims, "wireguard:out/vpn/sensor-hall"),
+        project_file("networks.wireguard.peers.tunnel", Some(16))
+    );
 
     // A peer outside the network is refused where it is written: the
     // project file.
@@ -1183,7 +1307,15 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
         .iter()
         .find(|claim| claim.id == "networks:way_out/lan")
         .expect("its default route claimed");
-    assert_eq!(public.origin.file(), "", "said at its own line");
+    assert_eq!(
+        (
+            public.origin.file(),
+            public.origin.field.as_str(),
+            public.origin.line
+        ),
+        (String::new(), "networks.way_out", Some(5)),
+        "said at its own line, of the field written there"
+    );
 
     // Where the project knows it, it is not said.
     let Err(ConfigError::Invalid(twice)) = routed(
@@ -1731,10 +1863,16 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
             entry: "wireguard_ber-ham_gw-berlin".to_owned(),
             address: "192.168.10.1/32".to_owned(),
             port: 51_820,
+            port_at: None,
             sends: vec!["lan-ber".to_owned()],
             keepalive: true,
             peer: LinkPeer {
                 name: "gw-hamburg".to_owned(),
+                // Where `between` names it: the project file's line 31.
+                named: atomos_config::error::Location {
+                    line: 31,
+                    column: 26
+                },
                 address: "192.168.20.1".to_owned(),
                 endpoint: Some("198.51.100.20:51820".to_owned()),
                 carries: vec!["192.168.20.0/24".to_owned()],
@@ -1845,6 +1983,49 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
         panic!("{listens:?}");
     };
     assert_eq!(breaks, "wg set 'ber-ham' listen-port 51822");
+}
+
+#[test]
+fn a_link_s_port_and_its_other_end_are_claimed_of_their_own_lines() {
+    let sites = |links: &str| {
+        two_sites(
+            links,
+            &router("lan-ber", "uplink-ber", "dhcp"),
+            &router(
+                "lan-ham",
+                "uplink-ham",
+                "198.51.100.20/24\n    gateway: 198.51.100.1",
+            ),
+        )
+        .expect("the sites assemble")
+    };
+    let claims = atomos_config::expectations::derive(&sites(LINKED)[0]);
+    // The other end let in and routed to, of where `between` names it; the
+    // port, of the link's `port` -- written nowhere, so WireGuard's own.
+    for id in ["links:peer/ber-ham", "links:routed/ber-ham"] {
+        assert_eq!(
+            origin(&claims, id),
+            project_file("links.between", Some(31)),
+            "{id}"
+        );
+    }
+    assert_eq!(
+        origin(&claims, "links:listens/ber-ham"),
+        project_file("links.port", None)
+    );
+    // Written, the port is said of its line, on both ends.
+    let ported = sites(&format!("{LINKED}    port: 51900\n"));
+    for machine in &ported[..2] {
+        assert_eq!(
+            origin(
+                &atomos_config::expectations::derive(machine),
+                "links:listens/ber-ham"
+            ),
+            project_file("links.port", Some(32)),
+            "{}",
+            machine.name.value
+        );
+    }
 }
 
 #[test]

@@ -230,24 +230,27 @@ fn the_target(backup: &Backup) -> Vec<Expectation> {
     }];
     // The target the project declares under the name `to` says: a machine
     // whose name nothing declares is refused before anything is derived.
+    // Its address and its host key are the target's, each said of its line
+    // in the project file.
     if let Some(target) = &backup.target {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
             id: "backup:target".to_owned(),
             level: Level::Three,
-            origin: Origin::declared("backup.to", to_line),
+            origin: Origin::in_the_project("backups.to", Some(target.to.defined.line())),
             check: Check::FileContains {
                 path: SETTINGS.to_owned(),
                 needle: format!("to={}\n", target.to.value),
             },
         });
-        let mut origin = Origin::declared("backups.host_key", target.host_key.defined.line());
-        origin.in_project = true;
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
             id: "backup:host_key".to_owned(),
             level: Level::Three,
-            origin,
+            origin: Origin::in_the_project(
+                "backups.host_key",
+                Some(target.host_key.defined.line()),
+            ),
             check: Check::FileContains {
                 path: KNOWN_HOSTS.to_owned(),
                 needle: target.host_key.value.clone(),

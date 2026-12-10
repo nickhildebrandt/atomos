@@ -21,11 +21,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     };
     // From the project's entry of the first machine that serves its clock
     // over NTS by the internal CA: a line of the project file.
-    let origin = || {
-        let mut origin = Origin::declared("machines.name", trust.entered.line);
-        origin.in_project = true;
-        origin
-    };
+    let origin = || Origin::in_the_project("machines.name", Some(trust.entered.line));
     let aside = "/run/atomos-instance.crt";
     let ending = "/run/atomos-ending.crt";
     vec![
