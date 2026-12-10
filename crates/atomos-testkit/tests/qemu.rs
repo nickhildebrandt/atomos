@@ -37,7 +37,7 @@ use atomos_image::squashfs::{
     Attribute, Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs,
 };
 use atomos_image::uki::{self, Payload, Section};
-use atomos_testkit::qemu::{Disk, Firmware, Machine, plain, workspace};
+use atomos_testkit::qemu::{Beside, Disk, Firmware, Machine, plain, workspace};
 
 /// What the host has to provide.
 struct Host {
@@ -407,34 +407,44 @@ echo PROBE done
 $B poweroff -f
 "#;
 
-/// Where `atomos-init` is, built the way it ships: a release build, linked
-/// dynamically against Debian's C library (decision 0039).
+/// Where a program of ours is, built the way it ships: a release build,
+/// linked dynamically against Debian's C library (decision 0039) -- the
+/// binary `binary`, of the package `package`.
 ///
 /// Built by the `effect` stage before the tests run, not from inside one. A
 /// `cargo build` nested inside a `cargo test` waits on the outer run's lock on
 /// the target directory, which turned this into a test that passed most of the
 /// time — and a test that fails sometimes is worse than none (§7).
-fn built_init() -> PathBuf {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/release/atomos-init");
+fn built(binary: &str, package: &str) -> PathBuf {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/release")
+        .join(binary);
     assert!(
         path.exists(),
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-         cargo build -p atomos-init --release",
+         cargo build -p {package} --release",
         path.display()
     );
     path
 }
 
-/// The init the way it ships, with what it needs to start: its loader and
-/// libraries, the build machine's -- Debian 13's, as an image's are -- where
-/// the loader looks for them, as an image's initramfs carries them.
+/// The init the way it ships, as the archive's `/init`, with what it needs
+/// to start.
 fn add_the_init(fs: &mut Initramfs) {
-    let init = std::fs::read(built_init()).expect("the init is readable");
-    let program = atomos_image::elf::read(&init).expect("a program");
-    fs.add("init", 0o755, Entry::File(init)).unwrap();
+    let init = std::fs::read(built("atomos-init", "atomos-init")).expect("the init is readable");
+    add_with_its_libraries(fs, "init", init);
+}
+
+/// A program at `path` in the archive, with what it needs to start: its
+/// loader, the libraries it names and the ones those name in turn, the build
+/// machine's -- Debian 13's, as an image's are -- where the loader looks for
+/// them, as an image's initramfs carries them.
+fn add_with_its_libraries(fs: &mut Initramfs, path: &str, binary: Vec<u8>) {
+    let program = atomos_image::elf::read(&binary).expect("a program");
+    fs.add(path, 0o755, Entry::File(binary)).unwrap();
     let interpreter = program
         .interpreter
-        .expect("a dynamic init names its loader");
+        .expect("a dynamic program names its loader");
     fs.add(
         interpreter.trim_start_matches('/'),
         0o755,
@@ -735,21 +745,9 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
     let host = Host::find();
     let at = workspace("vm-disk");
 
-    let mut fs = Initramfs::new();
-    fs.add("init", 0o755, Entry::File(DISK_GUEST.as_bytes().to_vec()))
-        .unwrap();
-    fs.add(
-        "modules/virtio_blk.ko.xz",
-        0o644,
-        Entry::File(host.module("drivers/block/virtio_blk.ko.xz")),
-    )
-    .unwrap();
-    for directory in ["proc", "sys", "dev"] {
-        fs.add(directory, 0o755, Entry::Directory).unwrap();
-    }
     let uki = uki_of(
         &host,
-        &fs,
+        &disk_guest(&host, DISK_GUEST),
         (
             "bin/busybox",
             0o755,
@@ -758,32 +756,16 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
         b"ID=atomos\n",
         b"console=ttyS0 panic=1",
     );
-
-    let guid = |last: u8| {
-        let mut bytes = [0x33; 16];
-        bytes[15] = last;
-        atomos_image::gpt::Guid::from_bytes(bytes)
-    };
-    let disk = at.join("vm.qcow2");
-    let mut file = std::fs::File::create(&disk).expect("a writable disk file");
-    atomos_image::disk::write(
-        &atomos_image::disk::Layout {
-            guid: guid(0),
-            esp: guid(1),
-            uki: &uki,
-            beside: &[],
-            data: vec![atomos_image::disk::Data {
-                name: "data".to_owned(),
-                bytes: 256 * 1024 * 1024,
-                guid: guid(2),
-                filesystem: None,
-            }],
-            whole: None,
-        },
-        &mut file,
-    )
-    .expect("a disk");
-    drop(file);
+    let disk = vm_disk(
+        &at,
+        &uki,
+        vec![atomos_image::disk::Data {
+            name: "data".to_owned(),
+            bytes: 256 * 1024 * 1024,
+            guid: guid(2),
+            filesystem: None,
+        }],
+    );
 
     let mut machine = Machine::boot_disk(&host.firmware(), Disk::of(&disk), &at, 1024);
     let said = plain(&machine.finished(std::time::Duration::from_secs(120)));
@@ -804,4 +786,209 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
         (atomos_image::disk::esp_size(uki.len() as u64, 0) / 512).to_string(),
         "{said}"
     );
+}
+
+/// The archive of a guest that runs `script` as its `/init` off a disk: the
+/// disk's driver beside it, which nothing needed to start, since the root
+/// filesystem is inside the UKI.
+fn disk_guest(host: &Host, script: &str) -> Initramfs {
+    let mut fs = Initramfs::new();
+    fs.add("init", 0o755, Entry::File(script.as_bytes().to_vec()))
+        .unwrap();
+    fs.add(
+        "modules/virtio_blk.ko.xz",
+        0o644,
+        Entry::File(host.module("drivers/block/virtio_blk.ko.xz")),
+    )
+    .unwrap();
+    for directory in ["proc", "sys", "dev"] {
+        fs.add(directory, 0o755, Entry::Directory).unwrap();
+    }
+    fs
+}
+
+/// A partition's or a disk's identifier, the same on every run.
+fn guid(last: u8) -> atomos_image::gpt::Guid {
+    let mut bytes = [0x33; 16];
+    bytes[15] = last;
+    atomos_image::gpt::Guid::from_bytes(bytes)
+}
+
+/// The disk the `vm` target writes around `uki`, with `data` behind its ESP,
+/// in the workspace `at`.
+fn vm_disk(at: &Path, uki: &[u8], data: Vec<atomos_image::disk::Data>) -> PathBuf {
+    let disk = at.join("vm.qcow2");
+    let mut file = std::fs::File::create(&disk).expect("a writable disk file");
+    atomos_image::disk::write(
+        &atomos_image::disk::Layout {
+            guid: guid(0),
+            esp: guid(1),
+            uki,
+            beside: &[],
+            data,
+            whole: None,
+        },
+        &mut file,
+    )
+    .expect("a disk");
+    disk
+}
+
+// --- atomos write-image --------------------------------------------------
+
+/// How large the image `write-image` writes is, in MiB.
+const IMAGE_MIB: usize = 8;
+
+/// The MiB of the image the word `later` starts, after a hole.
+const LATER_MIB: usize = 5;
+
+/// How large the device it is written onto is, in MiB: larger than the
+/// image, so that a write past its end would show.
+const DEVICE_MIB: usize = 16;
+
+/// What the device holds before the image is written onto it: not zeroes, so
+/// that a hole left unwritten shows.
+const BEFORE: u8 = 0xee;
+
+/// The image: a GUID partition table where one starts -- the protective
+/// MBR's signature and the header's -- the word `later` at [`LATER_MIB`], and
+/// nothing between, which is the hole.
+fn written_image() -> Vec<u8> {
+    let mut image = vec![0u8; IMAGE_MIB << 20];
+    image[510..512].copy_from_slice(&[0x55, 0xaa]);
+    image[512..520].copy_from_slice(b"EFI PART");
+    image[LATER_MIB << 20..(LATER_MIB << 20) + 5].copy_from_slice(b"later");
+    image
+}
+
+/// What PID 1 does in the guest that writes the image: the shipped `atomos`
+/// as root, onto a whole disk of its own, `/dev/vdb`.
+///
+/// The archive stores every byte of `/gw.img`, zeroes too, and the kernel
+/// unpacks them as data; so the image `write-image` reads is copied into one
+/// whose zeroes are holes -- the first MiB and the one with `later` written,
+/// the rest never -- which is how a build leaves an image, and what has the
+/// command zero a range rather than copy one. How much of it is stored is
+/// reported, so that a guest whose image has no holes fails the test rather
+/// than passing it for the wrong reason.
+fn write_guest() -> String {
+    format!(
+        r#"#!/bin/busybox sh
+B=/bin/busybox
+$B mount -t proc proc /proc
+$B mount -t sysfs sys /sys
+$B mount -t devtmpfs dev /dev
+$B insmod /modules/virtio_blk.ko.xz
+n=0
+while [ ! -b /dev/vdb ] && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
+$B mv /gw.img /stored.img
+$B truncate -s {IMAGE_MIB}M /gw.img
+$B dd if=/stored.img of=/gw.img bs=1M count=1 conv=notrunc status=none
+$B dd if=/stored.img of=/gw.img bs=1M skip={LATER_MIB} seek={LATER_MIB} count=1 conv=notrunc status=none
+$B rm /stored.img
+echo "PROBE stored $($B du -k /gw.img | $B cut -f 1)"
+/usr/bin/atomos write-image /gw.img /dev/vdb --yes
+echo "PROBE written $?"
+echo PROBE done
+$B poweroff -f
+"#
+    )
+}
+
+#[test]
+fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_past_it() {
+    // The whole way onto a block device, as root, with the binary that ships:
+    // what no host test may do, since only root makes a device to write onto.
+    // The guest is root and has a disk of its own, a file here.
+    let host = Host::find();
+    let at = workspace("write-image");
+    let image = written_image();
+
+    let mut fs = disk_guest(&host, &write_guest());
+    fs.add(
+        "bin/busybox",
+        0o755,
+        Entry::File(std::fs::read(&host.busybox).expect("busybox is readable")),
+    )
+    .unwrap();
+    add_with_its_libraries(
+        &mut fs,
+        "usr/bin/atomos",
+        std::fs::read(built("atomos", "atomos-cli")).expect("atomos is readable"),
+    );
+    let uki = uki_of(
+        &host,
+        &fs,
+        ("gw.img", 0o644, &image),
+        b"ID=atomos\n",
+        b"console=ttyS0 panic=1",
+    );
+    let disk = vm_disk(&at, &uki, Vec::new());
+    let device = at.join("device.raw");
+    std::fs::write(&device, vec![BEFORE; DEVICE_MIB << 20]).expect("a writable workspace");
+
+    let mut machine = Machine::boot_disk_beside(
+        &host.firmware(),
+        Disk::of(&disk),
+        &[Beside::Virtio(&device)],
+        &at,
+        1024,
+    );
+    let said = plain(&machine.finished(std::time::Duration::from_secs(120)));
+    // Stopped before the device is read: the bytes are the ones a machine
+    // that is no longer there left.
+    drop(machine);
+    let probe = reported(&said);
+
+    assert!(
+        said.contains("PROBE done"),
+        "the guest did not reach the end of its script:\n{said}"
+    );
+    let stored = probe
+        .get("stored")
+        .and_then(|kilobytes| kilobytes.parse::<usize>().ok())
+        .unwrap_or_else(|| {
+            panic!("the guest did not say how much of its image is stored:\n{said}")
+        });
+    assert!(
+        stored < IMAGE_MIB << 10,
+        "the image the guest wrote stores {stored} KiB of {} -- it has no holes, and the test \
+         would say nothing about them:\n{said}",
+        IMAGE_MIB << 10
+    );
+    assert_eq!(
+        probe.get("written").copied(),
+        Some("0"),
+        "atomos write-image did not succeed:\n{said}"
+    );
+
+    let on_the_device = std::fs::read(&device).expect("the device's file is readable");
+    assert_eq!(
+        on_the_device.len(),
+        DEVICE_MIB << 20,
+        "the device changed size"
+    );
+    if let Some(at) = on_the_device[..image.len()]
+        .iter()
+        .zip(&image)
+        .position(|(there, meant)| there != meant)
+    {
+        panic!(
+            "byte {at} of the device is {:#04x} where the image has {:#04x}: not every byte of \
+             the image arrived, holes as zeroes\n{said}",
+            on_the_device[at], image[at]
+        );
+    }
+    if let Some(past) = on_the_device[image.len()..]
+        .iter()
+        .position(|byte| *byte != BEFORE)
+    {
+        panic!(
+            "byte {} of the device, past the image's {} bytes, is {:#04x} and was {BEFORE:#04x}: \
+             the write went past the image\n{said}",
+            image.len() + past,
+            image.len(),
+            on_the_device[image.len() + past]
+        );
+    }
 }

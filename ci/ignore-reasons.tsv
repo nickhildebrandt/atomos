@@ -6,4 +6,3 @@
 # what ends the exception. Held by the contract stage, which fails an ignore
 # of neither form that is not here and an entry whose test has one of the two
 # forms now, or is gone.
-crates/atomos-cli/src/write_image.rs	onto_a_loop_device_every_byte_is_written_holes_as_zeroes	it needs root, to make a loop device and write onto it, which no stage has: it asks no program and measures nothing, and runs only by hand until a stage that may make a loop device runs it

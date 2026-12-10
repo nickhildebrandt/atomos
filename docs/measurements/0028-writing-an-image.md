@@ -65,6 +65,9 @@ time sudo atomos write-image --yes runner.img $dev
 sudo losetup -d $dev
 ```
 
-The ignored test `onto_a_loop_device_every_byte_is_written_holes_as_zeroes`
-(`sudo cargo test -p atomos-cli -- --ignored onto_a_loop_device`) proves every
-byte lands, holes as zeroes, and nothing past the image is touched.
+The QEMU test
+`atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_past_it`,
+in `crates/atomos-testkit/tests/qemu.rs`, proves every byte lands, holes as
+zeroes, and nothing past the image is touched: the shipped `atomos` writes onto
+a virtio disk of a guest that is root, and the `effect` stage runs it -- no
+`sudo` anywhere.

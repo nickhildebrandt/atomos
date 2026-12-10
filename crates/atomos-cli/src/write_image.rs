@@ -887,45 +887,8 @@ mod tests {
         assert!(said.contains("sudo atomos write-image"), "{said}");
     }
 
-    /// The whole way onto a device: a loop device over a file, which only
-    /// root can make -- `sudo cargo test -p atomos-cli -- --ignored
-    /// onto_a_loop_device`.
-    #[test]
-    #[ignore = "needs root, to make a loop device and write onto it"]
-    fn onto_a_loop_device_every_byte_is_written_holes_as_zeroes() {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-write-loop-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let directory = temporary.path();
-        let source = directory.join("gw.img");
-        let mut image = vec![0u8; 8 << 20];
-        image[..1024].copy_from_slice(&gpt());
-        image[(5 << 20)..(5 << 20) + 5].copy_from_slice(b"later");
-        std::fs::write(&source, &image).expect("written");
-        // What the device held before: not zeroes, so that a hole left
-        // unwritten would show.
-        let backing = directory.join("disk");
-        std::fs::write(&backing, vec![0xee; 16 << 20]).expect("written");
-        let attached = std::process::Command::new("losetup")
-            .args(["--find", "--show"])
-            .arg(&backing)
-            .output()
-            .expect("losetup runs");
-        let device = String::from_utf8_lossy(&attached.stdout).trim().to_owned();
-        let written = write_image(&source, Path::new(&device), true, &Output::new(false));
-        let _ = std::process::Command::new("losetup")
-            .args(["-d", &device])
-            .status();
-        let on_the_disk = std::fs::read(&backing).expect("there");
-        written.expect("written onto the device");
-        assert!(
-            on_the_disk[..image.len()] == image[..],
-            "every byte, holes as zeroes"
-        );
-        assert!(
-            on_the_disk[image.len()..].iter().all(|byte| *byte == 0xee),
-            "and no more"
-        );
-    }
+    // The whole way onto a device, as root, is a QEMU test in
+    // crates/atomos-testkit/tests/qemu.rs, whose guest is root and has a disk
+    // of its own:
+    // atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_past_it
 }
