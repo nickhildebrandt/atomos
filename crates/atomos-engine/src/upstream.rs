@@ -42,7 +42,179 @@ use crate::store::{Cache, Remembered, Unstored};
 
 /// How a build fetches a file the archive publishes: the network for a real
 /// one, a fixture for a test. Answers the bytes, or why there are none.
-pub type Fetch<'a> = &'a dyn Fn(&str) -> Result<Vec<u8>, String>;
+pub type Fetch<'a> = &'a dyn Fn(&str) -> Result<Vec<u8>, Unfetched>;
+
+/// Why a file the archive publishes could not be had.
+#[derive(Debug, thiserror::Error)]
+pub enum Unfetched {
+    /// The archive, or snapshot.debian.org, did not serve it.
+    #[error(transparent)]
+    Archive(#[from] atomos_oci::archive::Error),
+    /// A file apt keeps in its lists could not be read.
+    #[error("{url}: {why}")]
+    Unkept {
+        /// The address it was fetched from.
+        url: String,
+        /// What reading it said.
+        why: std::io::Error,
+    },
+    /// It cannot be had as the record names it.
+    #[error(transparent)]
+    Snapshot(#[from] Box<crate::snapshot::Error>),
+    /// The programs want a package the record does not name.
+    #[error(
+        "not as recorded: the programs want {url}, which the record does not name among its \
+         packages"
+    )]
+    Unrecorded {
+        /// The package's address.
+        url: String,
+    },
+}
+
+/// Why the archive could not be asked, its files not kept where apt reads
+/// them, or the state a record names not had.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// What the module says of why its archive cannot be asked.
+    #[error("{why}")]
+    Undescribed {
+        /// The module's words.
+        why: String,
+    },
+    /// A release file could not be fetched.
+    #[error(transparent)]
+    Unfetched(#[from] Unfetched),
+    /// The keys the base image trusts do not read.
+    #[error("the keys the base image trusts could not be read: {why}")]
+    Keyring {
+        /// What reading them said.
+        why: crate::openpgp::Error,
+    },
+    /// A release file larger than one is.
+    #[error("{url} is {size} bytes, past what a release file is")]
+    TooLarge {
+        /// Its address.
+        url: String,
+        /// Its size.
+        size: usize,
+    },
+    /// A release file that does not verify.
+    #[error("{url}: {why}")]
+    Unverified {
+        /// Its address.
+        url: String,
+        /// What verifying it said.
+        why: crate::openpgp::Error,
+    },
+    /// A release file without a date that reads.
+    #[error("{url} has no date that reads as one")]
+    Undated {
+        /// Its address.
+        url: String,
+    },
+    /// A release file dated after the moment it is verified as of.
+    #[error("{url} is dated {}, which has not come yet", crate::moment::readable(*date))]
+    NotYet {
+        /// Its address.
+        url: String,
+        /// Its date.
+        date: SystemTime,
+    },
+    /// A release file whose `Valid-Until` does not read.
+    #[error("{url} says it is good until a date that does not read")]
+    UnreadableUntil {
+        /// Its address.
+        url: String,
+    },
+    /// A release file served past its `Valid-Until`.
+    #[error(
+        "{url} was good until {} and is served still: a mirror that stopped following the \
+         archive",
+        crate::moment::readable(*until)
+    )]
+    Expired {
+        /// Its address.
+        url: String,
+        /// When it stopped being good.
+        until: SystemTime,
+    },
+    /// A file in apt's lists could not be written or taken away.
+    #[error("{}: {why}", path.display())]
+    Lists {
+        /// The file, or the lists' directory.
+        path: std::path::PathBuf,
+        /// What the filesystem said.
+        why: std::io::Error,
+    },
+    /// An index could not be had.
+    #[error(transparent)]
+    Index(#[from] crate::index::Error),
+    /// The build asks for a release file the record does not name.
+    #[error(
+        "this build asks for {url}, which the record does not name: the modules or the base \
+         image are not those it was built with"
+    )]
+    Unrecorded {
+        /// The release file's address.
+        url: String,
+    },
+    /// The record names a release file the build does not ask for.
+    #[error(
+        "the record names {url}, which this build does not ask for: the modules or the base \
+         image are not those it was built with"
+    )]
+    Unasked {
+        /// The release file's address.
+        url: String,
+    },
+    /// The imports of snapshot.debian.org the record's files are in could not
+    /// be found.
+    #[error(transparent)]
+    Snapshot(#[from] crate::snapshot::Error),
+    /// Release files of the record's state could not be had or read.
+    #[error("{}", said(refused))]
+    Refused {
+        /// Why each could not.
+        refused: Vec<Error>,
+    },
+    /// A release file says otherwise than the record's.
+    #[error(
+        "{url}, as snapshot.debian.org keeps it at {at}, says `{said}` where the record says \
+         `{named}`: that is not the state it names"
+    )]
+    Differs {
+        /// Its address.
+        url: String,
+        /// Where snapshot.debian.org keeps it.
+        at: String,
+        /// The line it says.
+        said: String,
+        /// The line the record says.
+        named: String,
+    },
+    /// The release files say another state than the record names.
+    #[error(
+        "the release files snapshot.debian.org keeps say the state {found}, and the record \
+         names {recorded}"
+    )]
+    OtherState {
+        /// The state they say, in hexadecimal.
+        found: String,
+        /// The state the record names, in hexadecimal.
+        recorded: String,
+    },
+}
+
+/// Each of `refused`, between semicolons, as a build says why it got no
+/// answer.
+fn said(refused: &[Error]) -> String {
+    refused
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("; ")
+}
 
 /// What a build found out about the outside it installs from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -211,7 +383,10 @@ impl Established {
     #[must_use]
     pub fn held_by(&self, lists: &std::path::Path) -> bool {
         let fetch = |url: &str| {
-            std::fs::read(lists.join(kept_as(url))).map_err(|error| format!("{url}: {error}"))
+            std::fs::read(lists.join(kept_as(url))).map_err(|why| Unfetched::Unkept {
+                url: url.to_owned(),
+                why,
+            })
         };
         digest(&self.upstreams, &fetch, &self.at).is_ok_and(|(state, _)| state == self.state)
     }
@@ -229,8 +404,11 @@ impl Established {
     ///
     /// Why a file could not be fetched, was not the one named, or could not
     /// be written.
-    pub fn keep(&self, lists: &Path, indexes: &[Index], fetch: Fetch<'_>) -> Result<(), String> {
-        std::fs::create_dir_all(lists).map_err(|error| format!("{}: {error}", lists.display()))?;
+    pub fn keep(&self, lists: &Path, indexes: &[Index], fetch: Fetch<'_>) -> Result<(), Error> {
+        std::fs::create_dir_all(lists).map_err(|why| Error::Lists {
+            path: lists.to_owned(),
+            why,
+        })?;
         for (url, bytes) in &self.files {
             // Not written again when it is there as it is: apt keeps what it
             // read of the indexes until a file of them changes, and a file
@@ -252,8 +430,8 @@ impl Established {
             for other in OTHER_FORMS {
                 let path = lists.join(format!("{stem}{other}"));
                 match std::fs::remove_file(&path) {
-                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                        return Err(format!("{}: {error}", path.display()));
+                    Err(why) if why.kind() != std::io::ErrorKind::NotFound => {
+                        return Err(Error::Lists { path, why });
                     }
                     _ => {}
                 }
@@ -269,12 +447,12 @@ const OTHER_FORMS: &[&str] = &["", ".lz4", ".gz", ".bz2", ".lzma", ".zst"];
 
 /// Writes `bytes` as `name` in `lists`, whole or not at all: to a file beside
 /// it, then over it.
-fn put(lists: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+fn put(lists: &Path, name: &str, bytes: &[u8]) -> Result<(), Error> {
     let path = lists.join(name);
     let fresh = lists.join(format!(".{name}.atomos"));
     std::fs::write(&fresh, bytes)
         .and_then(|()| std::fs::rename(&fresh, &path))
-        .map_err(|error| format!("{}: {error}", path.display()))
+        .map_err(|why| Error::Lists { path, why })
 }
 
 /// The name apt keeps a fetched file under in its lists: the address without
@@ -430,14 +608,14 @@ fn digest(
     upstreams: &[atomos_modulekit::upstream::Upstream],
     fetch: Fetch<'_>,
     at: &Moments,
-) -> Result<([u8; 32], Said), Vec<String>> {
+) -> Result<([u8; 32], Said), Vec<Error>> {
     let mut refused = Vec::new();
     let mut said = Said::default();
     for upstream in upstreams {
         let heard = upstream
             .asking
             .as_ref()
-            .map_err(Clone::clone)
+            .map_err(|why| Error::Undescribed { why: why.clone() })
             .and_then(|archive| said_by(archive, fetch, at));
         match heard {
             Ok(one) => said.add(one),
@@ -509,7 +687,7 @@ pub fn ask(
                 .err()
                 .map(|why| Unstored {
                     summary: format!("the answer of {source}, for a build that cannot ask"),
-                    why,
+                    why: why.to_string(),
                 });
             return Heard {
                 asked: Asked::Answered {
@@ -530,7 +708,7 @@ pub fn ask(
         Err(refused) => refused,
     };
 
-    let why = refused.join("; ");
+    let why = said(&refused);
     match cache.remembered(&source) {
         // With the indexes that answer named: what was read of them is in the
         // store, and says the same now as it did then.
@@ -581,7 +759,7 @@ pub fn recall(
     base: &Rootfs,
     (state, recorded): (&[u8; 32], &[ReleaseFile]),
     fetch: Fetch<'_>,
-) -> Result<(Heard, Snapshot), String> {
+) -> Result<(Heard, Snapshot), Error> {
     let upstreams = upstreams_of(registry, base);
     let asked: Vec<&str> = upstreams
         .iter()
@@ -592,23 +770,24 @@ pub fn recall(
         .iter()
         .find(|url| !recorded.iter().any(|release| release.url == **url))
     {
-        return Err(format!(
-            "this build asks for {url}, which the record does not name: the modules or the base \
-             image are not those it was built with"
-        ));
+        return Err(Error::Unrecorded {
+            url: (*url).to_owned(),
+        });
     }
     if let Some(release) = recorded
         .iter()
         .find(|release| !asked.contains(&release.url.as_str()))
     {
-        return Err(format!(
-            "the record names {}, which this build does not ask for: the modules or the base \
-             image are not those it was built with",
-            release.url
-        ));
+        return Err(Error::Unasked {
+            url: release.url.clone(),
+        });
     }
     let snapshot = Snapshot::locate(recorded, fetch)?;
-    let taken = |url: &str| snapshot.fetch(url, fetch);
+    let taken = |url: &str| {
+        snapshot
+            .fetch(url, fetch)
+            .map_err(|why| Unfetched::from(Box::new(why)))
+    };
     let at = Moments {
         // A file of no import is verified as of the epoch's first second,
         // which nothing Debian signed is valid at.
@@ -616,16 +795,12 @@ pub fn recall(
         taken: snapshot.moments(),
     };
     let (found, mut said) =
-        digest(&upstreams, &taken, &at).map_err(|refused| refused.join("; "))?;
+        digest(&upstreams, &taken, &at).map_err(|refused| Error::Refused { refused })?;
     if found != *state {
         return Err(
-            differs(&said.releases, recorded, &snapshot).unwrap_or_else(|| {
-                format!(
-                    "the release files snapshot.debian.org keeps say the state {}, and the record \
-                 names {}",
-                    crate::manifest::hex(&found),
-                    crate::manifest::hex(state)
-                )
+            differs(&said.releases, recorded, &snapshot).unwrap_or_else(|| Error::OtherState {
+                found: crate::manifest::hex(&found),
+                recorded: crate::manifest::hex(state),
             }),
         );
     }
@@ -654,7 +829,7 @@ pub fn recall(
 
 /// The first line a release file found says otherwise than the record's of
 /// the same address, said with where it was found.
-fn differs(found: &[ReleaseFile], recorded: &[ReleaseFile], snapshot: &Snapshot) -> Option<String> {
+fn differs(found: &[ReleaseFile], recorded: &[ReleaseFile], snapshot: &Snapshot) -> Option<Error> {
     found.iter().find_map(|release| {
         let wanted = recorded.iter().find(|wanted| wanted.url == release.url)?;
         let (said, named) = release
@@ -662,12 +837,12 @@ fn differs(found: &[ReleaseFile], recorded: &[ReleaseFile], snapshot: &Snapshot)
             .into_iter()
             .zip(wanted.lines())
             .find(|(said, named)| said != named)?;
-        Some(format!(
-            "{}, as snapshot.debian.org keeps it at {}, says `{said}` where the record says \
-             `{named}`: that is not the state it names",
-            release.url,
-            snapshot.release(&release.url).unwrap_or_default()
-        ))
+        Some(Error::Differs {
+            url: release.url.clone(),
+            at: snapshot.release(&release.url).unwrap_or_default(),
+            said,
+            named,
+        })
     })
 }
 
@@ -699,11 +874,11 @@ pub const LARGEST_RELEASE: u64 = 16 << 20;
 /// index that counts, its hash and size as the verified file names them --
 /// or that it names none. And those indexes, to read later, and the files,
 /// to keep where apt reads them.
-fn said_by(archive: &Archive, fetch: Fetch<'_>, at: &Moments) -> Result<Said, String> {
+fn said_by(archive: &Archive, fetch: Fetch<'_>, at: &Moments) -> Result<Said, Error> {
     let mut keyring = Keyring::default();
     keyring
         .read(&archive.keyring)
-        .map_err(|error| format!("the keys the base image trusts could not be read: {error}"))?;
+        .map_err(|why| Error::Keyring { why })?;
     // One after another, over one kept connection: measured, three at once
     // stalled one of them for five seconds in the name lookup, where in turn
     // they take a tenth of a second together.
@@ -720,16 +895,19 @@ fn one(
     keyring: &Keyring,
     fetch: Fetch<'_>,
     now: SystemTime,
-) -> Result<Said, String> {
+) -> Result<Said, Error> {
     let url = &release.url;
     let bytes = fetch(url)?;
     if bytes.len() as u64 > LARGEST_RELEASE {
-        return Err(format!(
-            "{url} is {} bytes, past what a release file is",
-            bytes.len()
-        ));
+        return Err(Error::TooLarge {
+            url: url.clone(),
+            size: bytes.len(),
+        });
     }
-    let verified = verify(keyring, &bytes, now).map_err(|error| format!("{url}: {error}"))?;
+    let verified = verify(keyring, &bytes, now).map_err(|why| Error::Unverified {
+        url: url.clone(),
+        why,
+    })?;
     let field = |name: &str| {
         verified
             .text
@@ -745,25 +923,24 @@ fn one(
     let skew = std::time::Duration::from_secs(u64::from(crate::openpgp::SKEW));
     let date = field("Date")
         .and_then(crate::moment::of_release)
-        .ok_or_else(|| format!("{url} has no date that reads as one"))?;
+        .ok_or_else(|| Error::Undated { url: url.clone() })?;
     let seconds = date
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
     if date > now + skew {
-        return Err(format!(
-            "{url} is dated {}, which has not come yet",
-            crate::moment::readable(date)
-        ));
+        return Err(Error::NotYet {
+            url: url.clone(),
+            date,
+        });
     }
     if let Some(until) = field("Valid-Until") {
         let until = crate::moment::of_release(until)
-            .ok_or_else(|| format!("{url} says it is good until a date that does not read"))?;
+            .ok_or_else(|| Error::UnreadableUntil { url: url.clone() })?;
         if until <= now {
-            return Err(format!(
-                "{url} was good until {} and is served still: a mirror that stopped \
-                 following the archive",
-                crate::moment::readable(until)
-            ));
+            return Err(Error::Expired {
+                url: url.clone(),
+                until,
+            });
         }
     }
 

@@ -93,11 +93,11 @@ fn then() -> SystemTime {
 /// What the archive as it is now said: trixie's release file served as
 /// `trixie`, and the security suite's.
 fn answered(trixie: &'static str) -> Asked {
-    let fetch = move |url: &str| -> Result<Vec<u8>, String> {
+    let fetch = move |url: &str| -> Result<Vec<u8>, upstream::Unfetched> {
         match url {
             TRIXIE => Ok(fixture(trixie)),
             SECURITY => Ok(fixture("trixie-security.InRelease")),
-            other => Err(format!("{other} answered 404")),
+            other => Err(not_found(other)),
         }
     };
     upstream::ask(
@@ -136,7 +136,7 @@ fn import(archive: &str, stamp: &str) -> String {
 /// trixie's release file as `trixie` names the fixture in each import of
 /// `debian`, the security suite's in its one, an index and a package -- and
 /// a failed test for any address of the archive as it is now.
-fn snapshot(trixie: &'static str) -> impl Fn(&str) -> Result<Vec<u8>, String> {
+fn snapshot(trixie: &'static str) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> {
     move |url: &str| {
         assert!(
             !url.contains("deb.debian.org"),
@@ -167,7 +167,7 @@ fn snapshot(trixie: &'static str) -> impl Fn(&str) -> Result<Vec<u8>, String> {
         if url == format!("{}/pool/main/v/vim/vim.deb", debian("20260912T093000Z")) {
             return Ok(b"vim".to_vec());
         }
-        Err(format!("{url} answered 404"))
+        Err(not_found(url))
     }
 }
 
@@ -238,11 +238,13 @@ fn a_build_from_a_record_takes_the_archive_as_it_was_from_snapshot_debian_org() 
 
     // Every other file of the archive from the imports too.
     assert_eq!(
-        origin.fetch(
-            "http://deb.debian.org/debian/pool/main/v/vim/vim.deb",
-            &snapshot("trixie.InRelease")
-        ),
-        Ok(b"vim".to_vec())
+        origin
+            .fetch(
+                "http://deb.debian.org/debian/pool/main/v/vim/vim.deb",
+                &snapshot("trixie.InRelease")
+            )
+            .ok(),
+        Some(b"vim".to_vec())
     );
     assert!(matches!(origin, Origin::Snapshot(_)));
 }
@@ -285,6 +287,7 @@ fn recall(state: &[u8; 32], releases: &[ReleaseFile]) -> String {
         &snapshot("trixie.InRelease"),
     )
     .expect_err("refused")
+    .to_string()
 }
 
 #[test]
@@ -334,7 +337,13 @@ fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
         Some(&recorded),
         (&registry(), &Rootfs::new(), &Cache::none()),
         true,
-        &|url: &str| Err(format!("{url}: offline")),
+        &|url: &str| {
+            Err(atomos_oci::archive::Error::Unfetched {
+                url: url.to_owned(),
+                why: "offline".to_owned(),
+            }
+            .into())
+        },
         then(),
     )
     .expect_err("not asked");
@@ -345,7 +354,7 @@ fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
 fn a_record_and_a_build_that_disagree_on_installing_anything_are_refused() {
     let nothing = record_of(&Asked::Nothing, Vec::new());
     let around = (&registry(), &Rootfs::new(), &Cache::none());
-    let unasked = |url: &str| -> Result<Vec<u8>, String> { panic!("{url} asked") };
+    let unasked = |url: &str| -> Result<Vec<u8>, upstream::Unfetched> { panic!("{url} asked") };
     let refused = |recorded: &Recorded, installs: bool| {
         recorded::heard(Some(recorded), around, installs, &unasked, then())
             .expect_err("refused")
@@ -390,7 +399,8 @@ fn a_package_missing_from_every_import_is_refused_naming_each() {
         "http://deb.debian.org/debian/pool/main/e/emacs/emacs.deb",
         9,
     )
-    .expect_err("in no import");
+    .expect_err("in no import")
+    .to_string();
     assert!(
         refused.starts_with(
             "http://deb.debian.org/debian/pool/main/e/emacs/emacs.deb is in no import of \
@@ -399,6 +409,42 @@ fn a_package_missing_from_every_import_is_refused_naming_each() {
         "{refused}"
     );
     assert!(refused.ends_with("20260912T093000Z/pool/main/e/emacs/emacs.deb answered 404"));
+}
+
+#[test]
+fn a_release_file_no_import_answers_with_is_refused_naming_each() {
+    let recorded = record_of(&answered("trixie.InRelease"), Vec::new());
+    let served = snapshot("trixie.InRelease");
+    let refused = recorded::heard(
+        Some(&recorded),
+        (&registry(), &Rootfs::new(), &Cache::none()),
+        true,
+        &|url: &str| {
+            if url.ends_with("/InRelease") {
+                Err(not_found(url))
+            } else {
+                served(url)
+            }
+        },
+        moment(1_900_000_000),
+    )
+    .expect_err("not had")
+    .0;
+    assert!(
+        refused
+            .contains("is in no import of snapshot.debian.org the record's archive state is in: "),
+        "{refused}"
+    );
+    assert!(refused.contains("InRelease answered 404"), "{refused}");
+}
+
+/// What a server says that has no file at `url`.
+fn not_found(url: &str) -> upstream::Unfetched {
+    atomos_oci::archive::Error::Refused {
+        url: url.to_owned(),
+        status: 404,
+    }
+    .into()
 }
 
 #[test]

@@ -1559,6 +1559,182 @@ check_error_impls() {
     note "$inspected source(s) derive every error with thiserror, $written impl(s) by hand on ci/hand-written-errors.tsv"
 }
 
+check_string_errors() {
+    # §5d rule 22: a library's error is a type of its own crate. A String or a
+    # &str cannot be matched, has no source() and carries no place (§6). A
+    # function in a library crate's src/ that returns one -- Result<_, String>,
+    # Result<_, &str>, also inside io::Result<...> or an impl Fn it returns --
+    # is on ci/string-errors.tsv or fails; atomos-cli and test code are the
+    # rule's exceptions. An entry whose function returns a typed error, or is
+    # gone, fails too, so that the list only shrinks. A signature spans lines
+    # and nests its generics, which a grep cannot follow, so a few lines of
+    # Python read it: comments blanked, the inside of every literal masked,
+    # #[cfg(test)] items and modules blank.
+    have_python "the string errors of the libraries" || return
+    local listed="$REPO_ROOT/ci/string-errors.tsv"
+    local -A excepted=()
+    local sources=() file crate entry function reason
+    while IFS= read -r file; do
+        crate="$(rel "$file")"; crate="${crate#crates/}"; crate="${crate%%/*}"
+        [ "$crate" = atomos-cli ] && continue
+        [ -f "$REPO_ROOT/crates/$crate/src/lib.rs" ] || continue
+        sources+=("$file")
+    done < <(tracked_files 'crates/*/src/*.rs')
+    if [ -f "$listed" ]; then
+        while IFS=$'\t' read -r entry function reason; do
+            case "$entry" in ''|'#'*) continue ;; esac
+            if [ -z "$function" ] || [ -z "$reason" ]; then
+                fail "ci/string-errors.tsv lists $entry without its function or its slice (§5d rule 22)"
+                action "write <path>, a tab, the function, a tab, the slice that gives it a type"
+            fi
+            excepted["$entry"$'\t'"$function"]=0
+        done <"$listed"
+    fi
+    local found
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+testing = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]")
+outlined = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;")
+owner = re.compile(r"^[ \t]*(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?(impl|trait)\b([^{;]*)\{", re.M)
+stringly = re.compile(r"(?:std::string::)?String|&\s*(?:\x27\w+\s+)?str")
+
+def masked(text):
+    out, last = [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        blank = re.sub(r"[^\n]", " ", m.group(0))
+        out.append(blank if m.group(1) else re.sub(r"[^\n]", "_", m.group(0)))
+        last = m.end()
+    return "".join(out + [text[last:]])
+
+def closing(code, at):
+    depth = 0
+    for j in range(at, len(code)):
+        depth += code[j] in "([{"
+        depth -= code[j] in ")]}"
+        if depth == 0:
+            return j
+    return len(code)
+
+def angled(code, at):
+    depth = 0
+    for j in range(at, len(code)):
+        depth += code[j] == "<"
+        depth -= code[j] == ">" and code[j - 1] != "-"
+        if depth == 0:
+            return j + 1
+    return len(code)
+
+def arguments(code, at):
+    parts, depth, start = [], 0, at + 1
+    for j in range(at, len(code)):
+        if code[j] in "<([{":
+            depth += 1
+        elif code[j] in ")]}" or (code[j] == ">" and code[j - 1] != "-"):
+            depth -= 1
+            if depth == 0:
+                return [part for part in parts + [code[start:j]] if part.strip()]
+        elif code[j] == "," and depth == 1:
+            parts.append(code[start:j])
+            start = j + 1
+    return parts
+
+def outside_tests(code):
+    for m in reversed(list(testing.finditer(code))):
+        j = m.end()
+        while j < len(code) and code[j] not in "{;":
+            j += 1
+        end = closing(code, j) if j < len(code) and code[j] == "{" else j
+        code = code[:m.start()] + re.sub(r"[^\n]", " ", code[m.start():end + 1]) + code[end + 1:]
+    return code
+
+def test_files(code, path):
+    stem, folder = os.path.splitext(os.path.basename(path))[0], os.path.dirname(path)
+    if stem not in ("lib", "main", "mod"):
+        folder = os.path.join(folder, stem)
+    for m in outlined.finditer(code):
+        yield os.path.join(folder, m.group(1) + ".rs")
+        yield os.path.join(folder, m.group(1), "mod.rs")
+
+def owned(code):
+    blocks = []
+    for m in owner.finditer(code):
+        head = m.group(2)
+        if m.group(1) == "trait":
+            head = head.split(":")[0]
+        elif head.lstrip().startswith("<"):
+            head = head.lstrip()[angled(head.lstrip(), 0):]
+        head = re.split(r"\bfor\b", head)[-1]
+        head = re.sub(r"<.*", "", re.sub(r"\bwhere\b.*", "", head, flags=re.S), flags=re.S)
+        words = re.findall(r"\w+", head)
+        blocks.append((m.end() - 1, closing(code, m.end() - 1), words[-1] + "::" if words else ""))
+    return blocks
+
+def returned(code, at):
+    j = at
+    if code.startswith("<", j):
+        j = angled(code, j)
+    j = code.find("(", j)
+    if j < 0:
+        return ""
+    j = end = closing(code, j) + 1
+    depth = 0
+    while end < len(code) and not (code[end] in "{;" and depth == 0):
+        depth += code[end] in "(["
+        depth -= code[end] in ")]"
+        end += 1
+    signature = code[j:end]
+    return re.split(r"\bwhere\b", signature.split("->", 1)[1])[0] if "->" in signature else ""
+
+sources, excluded = {}, set()
+for path in paths:
+    sources[path] = masked(open(path, encoding="utf-8").read())
+    excluded.update(test_files(sources[path], path))
+inspected = 0
+for path, code in sources.items():
+    if path in excluded or re.match(r"\s*#!\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]", code):
+        continue
+    inspected += 1
+    code = outside_tests(code)
+    blocks = owned(code)
+    for m in re.finditer(r"\bfn\s+(\w+)\s*", code):
+        given = returned(code, m.end())
+        if any(len(pair) == 2 and stringly.fullmatch(pair[1].strip())
+               for pair in (arguments(given, r.end() - 1) for r in re.finditer(r"\bResult\s*<", given))):
+            inside = [block for block in blocks if block[0] < m.start() < block[1]]
+            name = (max(inside)[2] if inside else "") + m.group(1)
+            line = code.count("\n", 0, m.start()) + 1
+            where = path.removeprefix(root + "/")
+            print(f"{where}\t{name}\t{line}")
+print(inspected)
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the libraries' function signatures could not be read (§5d rule 22)"
+        return
+    fi
+    local count="${found##*$'\n'}" path name line returning=0 listing=0
+    while IFS=$'\t' read -r path name line; do
+        [ "$path" = "$count" ] && continue
+        returning=$((returning + 1))
+        if [ -n "${excepted["$path"$'\t'"$name"]+listed}" ]; then
+            excepted["$path"$'\t'"$name"]=1
+            listing=$((listing + 1))
+            continue
+        fi
+        fail "$path:$line $name returns a String or a &str as its error (§5d rule 22)"
+        action "return an error of the crate's own, an enum Error made with thiserror, each variant named for its condition and saying its cause once"
+    done <<<"$found"
+    for entry in "${!excepted[@]}"; do
+        [ "${excepted[$entry]}" -eq 1 ] && continue
+        fail "ci/string-errors.tsv lists ${entry#*$'\t'} in ${entry%%$'\t'*}, which returns no string error (§5d rule 22)"
+        action "take the line out: the list only shrinks"
+    done
+    note "$count library source(s) outside atomos-cli and tests: $returning function(s) return a string error, $listing of them on ci/string-errors.tsv"
+}
+
 check_one_way_of_speaking() {
     # §6b: every tool shows what it does through atomos-output and asks through
     # atomos-tui, and nothing prints around them. The daemons that run inside
@@ -1647,6 +1823,7 @@ stage_contract() {
     check_error_causes
     check_error_names
     check_error_impls
+    check_string_errors
     check_one_way_of_speaking
     check_no_configuration_from_code
     check_no_external_commands

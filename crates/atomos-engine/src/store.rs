@@ -102,6 +102,37 @@ pub struct Remembered {
     pub indexes: Vec<crate::index::Index>,
 }
 
+/// Why the cache did not keep something. Never fatal: a build that could not
+/// write a result down still has it.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The store refused the entry; said with every cause under it.
+    #[error("{}", atomos_modulekit::said(why))]
+    Unkept {
+        /// What the store said.
+        why: atomos_cache::Error,
+    },
+    /// A step's result was offered before the base image was named.
+    #[error(
+        "the cache was not told which base image this step was built on, and a result is only \
+         kept for the base it was made on (Q-078)"
+    )]
+    Unbased,
+    /// A step's result depends on the state of the archive, which the build
+    /// could not learn: kept under its key alone it would be served on
+    /// another state.
+    #[error("it depends on the state of the archive, which this build could not learn (Q-079)")]
+    Unstated,
+    /// Compressed blocks the store did not take.
+    #[error(
+        "{count} compressed block(s) could not be kept, so the next build compresses them again"
+    )]
+    BlocksUnkept {
+        /// How many.
+        count: usize,
+    },
+}
+
 /// What happened to one step's result on the way into the cache.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Unstored {
@@ -279,7 +310,7 @@ impl Cache {
     ///
     /// The message the cache gave. Never fatal: the build that has the answer
     /// in hand does not need it kept.
-    pub fn remember(&self, source: &str, answer: &Remembered) -> Result<(), String> {
+    pub fn remember(&self, source: &str, answer: &Remembered) -> Result<(), Error> {
         let Some(store) = &self.steps else {
             return Ok(());
         };
@@ -329,7 +360,7 @@ impl Cache {
         registry: &str,
         repository: &str,
         address: &str,
-    ) -> Result<(), String> {
+    ) -> Result<(), Error> {
         let Some(store) = &self.steps else {
             return Ok(());
         };
@@ -406,16 +437,12 @@ impl Cache {
         image: &Rootfs,
         changed: &BTreeSet<String>,
         by_module: &BTreeSet<String>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Error> {
         let Some(store) = &self.steps else {
             return Ok(());
         };
         let Some(address) = self.address(key) else {
-            return Err(
-                "the cache was not told which base image this step was built on, and \
-                        a result is only kept for the base it was made on (Q-078)"
-                    .to_owned(),
-            );
+            return Err(Error::Unbased);
         };
         kept_in(
             store,
@@ -469,7 +496,7 @@ impl Cache {
     /// # Errors
     ///
     /// The message the cache gave. Never fatal, like every other write to it.
-    pub fn keep_base_tree(&self, digest: &str, tree: &Rootfs) -> Result<(), String> {
+    pub fn keep_base_tree(&self, digest: &str, tree: &Rootfs) -> Result<(), Error> {
         let Some(store) = &self.steps else {
             return Ok(());
         };
@@ -500,7 +527,7 @@ impl Cache {
     /// # Errors
     ///
     /// The message the cache gave. Never fatal, like every other write to it.
-    pub fn keep_index_table(&self, sha256: &str, table: &[u8]) -> Result<(), String> {
+    pub fn keep_index_table(&self, sha256: &str, table: &[u8]) -> Result<(), Error> {
         let Some(store) = &self.steps else {
             return Ok(());
         };
@@ -526,7 +553,7 @@ impl Cache {
     /// # Errors
     ///
     /// The message the cache gave. Never fatal, like every other write to it.
-    pub fn keep_rescue_shell(&self, sha256: &str, program: &[u8]) -> Result<(), String> {
+    pub fn keep_rescue_shell(&self, sha256: &str, program: &[u8]) -> Result<(), Error> {
         let Some(store) = &self.steps else {
             return Ok(());
         };
@@ -555,7 +582,7 @@ impl Cache {
     /// # Errors
     ///
     /// The message the cache gave, for the build report.
-    pub fn keep_blob(&self, digest: &Digest, bytes: &[u8]) -> Result<(), String> {
+    pub fn keep_blob(&self, digest: &Digest, bytes: &[u8]) -> Result<(), Error> {
         let Some(store) = &self.blobs else {
             return Ok(());
         };
@@ -640,13 +667,10 @@ impl Remembering<'_> {
     ///
     /// How many blocks could not be kept, for the build report. Never fatal:
     /// the image was written either way.
-    pub fn finish(self) -> Result<(), String> {
+    pub fn finish(self) -> Result<(), Error> {
         match self.unkept.into_inner() {
             0 => Ok(()),
-            unkept => Err(format!(
-                "{unkept} compressed block(s) could not be kept, so the next build compresses \
-                 them again"
-            )),
+            count => Err(Error::BlocksUnkept { count }),
         }
     }
 }
@@ -707,10 +731,8 @@ fn sealed_as(name: &str, length: usize, write: impl FnOnce(&mut Vec<u8>)) -> Vec
 }
 
 /// Put an entry in a store, or say what the store said.
-fn kept_in(store: &Store, under: &str, bytes: &[u8]) -> Result<(), String> {
-    store
-        .put(under, bytes)
-        .map_err(|error| atomos_modulekit::said(&error))
+fn kept_in(store: &Store, under: &str, bytes: &[u8]) -> Result<(), Error> {
+    store.put(under, bytes).map_err(|why| Error::Unkept { why })
 }
 
 /// The layer in an entry, if it still matches the hash noted for it.

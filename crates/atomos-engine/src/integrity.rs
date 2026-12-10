@@ -32,6 +32,59 @@ use atomos_oci::tar::Kind;
 
 use crate::deb::Shipped;
 
+/// Why the packages a step installed could not be held to.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The `.deb` in the cache is another file than the verified index names.
+    #[error("{file} in the package cache is not the file the index this build verified names")]
+    NotVerified {
+        /// Its name in the cache.
+        file: String,
+    },
+    /// The `.deb` is in the cache and could not be read.
+    #[error("{}: {why}", path.display())]
+    Unreadable {
+        /// Where it is.
+        path: std::path::PathBuf,
+        /// What reading it said.
+        why: std::io::Error,
+    },
+    /// The step installed a package no index this build verified names.
+    #[error(
+        "{name} {version} was installed by this step from {file}, which no index this build \
+         verified names"
+    )]
+    Unindexed {
+        /// The package.
+        name: String,
+        /// Its version.
+        version: String,
+        /// Its name in the cache.
+        file: String,
+    },
+    /// The step installed a package whose `.deb` is not in the cache.
+    #[error(
+        "{name} {version} was installed by this step, and {file} is not in the package cache to \
+         hold its files to"
+    )]
+    Missing {
+        /// The package.
+        name: String,
+        /// Its version.
+        version: String,
+        /// Its name in the cache.
+        file: String,
+    },
+    /// The `.deb` is the one the index names, and does not read.
+    #[error("{file}: {why}")]
+    Package {
+        /// Its name in the cache.
+        file: String,
+        /// Why it does not read.
+        why: crate::deb::Error,
+    },
+}
+
 /// A file that is not what its package says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unlike {
@@ -161,7 +214,7 @@ pub fn held_to_their_packages(
     changed: &BTreeSet<String>,
     before: &Installed,
     catalogue: Option<&crate::index::Catalogue>,
-) -> Result<Vec<Unlike>, String> {
+) -> Result<Vec<Unlike>, Error> {
     let mut installed = Vec::new();
     for behind in packages_behind(image, changed) {
         let Behind {
@@ -175,32 +228,29 @@ pub fn held_to_their_packages(
         let path = archives.join(&file);
         let deb = match (std::fs::read(&path), named) {
             (Ok(deb), Some(named)) if crate::index::sha256(&deb) == named.sha256 => deb,
-            (Ok(_), Some(_)) => {
-                return Err(format!(
-                    "{file} in the package cache is not the file the index this build verified \
-                     names"
-                ));
-            }
-            (Err(error), _) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(format!("{}: {error}", path.display()));
+            (Ok(_), Some(_)) => return Err(Error::NotVerified { file }),
+            (Err(why), _) if why.kind() != std::io::ErrorKind::NotFound => {
+                return Err(Error::Unreadable { path, why });
             }
             // Not there, or no verified index to hold it to: the base image's,
             // or not to be trusted.
             _ if given => continue,
             (Ok(_), None) => {
-                return Err(format!(
-                    "{name} {version} was installed by this step from {file}, which no index this \
-                     build verified names"
-                ));
+                return Err(Error::Unindexed {
+                    name,
+                    version,
+                    file,
+                });
             }
             (Err(_), _) => {
-                return Err(format!(
-                    "{name} {version} was installed by this step, and {file} is not in the package \
-                     cache to hold its files to"
-                ));
+                return Err(Error::Missing {
+                    name,
+                    version,
+                    file,
+                });
             }
         };
-        let shipped = crate::deb::shipped(&deb).map_err(|why| format!("{file}: {why}"))?;
+        let shipped = crate::deb::shipped(&deb).map_err(|why| Error::Package { file, why })?;
         installed.push((name, shipped));
     }
     Ok(unlike_their_packages(image, &installed)
@@ -643,8 +693,8 @@ mod tests {
         let given = installed(&listed());
         // Given to the step at this version: nothing to hold it to.
         assert_eq!(
-            held_to_their_packages(&listed(), &archives, &changed, &given, None),
-            Ok(Vec::new())
+            held_to_their_packages(&listed(), &archives, &changed, &given, None).ok(),
+            Some(Vec::new())
         );
         // In the cache, and not a file that can be read.
         std::fs::create_dir(archives.join("old_2%3a3.1-1_all.deb")).expect("a directory");
@@ -653,7 +703,7 @@ mod tests {
         assert!(
             refused
                 .as_ref()
-                .is_err_and(|why| why.contains("old_2%3a3.1-1_all.deb")),
+                .is_err_and(|why| why.to_string().contains("old_2%3a3.1-1_all.deb")),
             "{refused:?}"
         );
     }
@@ -671,7 +721,8 @@ mod tests {
         let refused = |catalogue: Option<&Catalogue>, why: &str| {
             let said = held(catalogue);
             assert!(
-                said.as_ref().is_err_and(|said| said.contains(why)),
+                said.as_ref()
+                    .is_err_and(|said| said.to_string().contains(why)),
                 "{said:?}"
             );
         };
@@ -696,11 +747,13 @@ mod tests {
         let unlike = held(Some(&catalogue(&genuine)));
         let _ = std::fs::remove_dir_all(&archives);
         assert_eq!(
-            unlike.map(|unlike| unlike
-                .iter()
-                .map(|one| one.path.clone())
-                .collect::<Vec<_>>()),
-            Ok(vec!["/usr/bin/old".to_owned()]),
+            unlike
+                .map(|unlike| unlike
+                    .iter()
+                    .map(|one| one.path.clone())
+                    .collect::<Vec<_>>())
+                .ok(),
+            Some(vec!["/usr/bin/old".to_owned()]),
             "its program is 0700, and the package's 0755"
         );
     }

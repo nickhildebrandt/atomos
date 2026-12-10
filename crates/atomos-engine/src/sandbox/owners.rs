@@ -598,22 +598,54 @@ pub fn decode_by_path(bytes: &[u8]) -> ByPath {
     table
 }
 
+/// Why this machine cannot answer for its kernel: what is missing, and where
+/// it comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unready {
+    /// The kernel or libseccomp cannot hand calls over to be answered.
+    #[error(
+        "the kernel or libseccomp cannot hand a program's system calls to the sandbox to \
+         answer (seccomp user notification, Linux 5.0 and libseccomp 2.5): API level {level} \
+         of 6"
+    )]
+    NoNotification {
+        /// The API level libseccomp says it has.
+        level: u32,
+    },
+    /// The kernel has no `openat2`.
+    #[error(
+        "the kernel has no openat2 (Linux 5.6), which the sandbox looks a program's paths up \
+         with"
+    )]
+    NoOpenat2,
+    /// Yama lets no process read another's memory.
+    #[error(
+        "kernel.yama.ptrace_scope is 3: no process may read another's memory, which is how \
+         the sandbox reads what a program asks. It is a setting of the build machine's kernel \
+         (sysctl), and 3 cannot be lowered without a reboot"
+    )]
+    YamaScope,
+    /// `SELinux` enforces `deny_ptrace`.
+    #[error(
+        "SELinux enforces deny_ptrace: no process may read another's memory, which is how \
+         the sandbox reads what a program asks. It is an SELinux boolean of the build \
+         machine, turned off with `setsebool -P deny_ptrace off` as root"
+    )]
+    DenyPtrace,
+}
+
 /// Whether this machine can answer for its kernel: what the sandbox needs to
 /// keep owners as data, said by name where it cannot.
 ///
 /// # Errors
 ///
 /// What is missing, and where it comes from.
-pub fn ready() -> Result<(), String> {
+pub fn ready() -> Result<(), Unready> {
     // Level 6: the kernel hands calls over to be answered and libseccomp can
     // ask for it -- Linux 5.0 and libseccomp 2.5, with what came after them.
     let level = libseccomp::get_api();
     if level < 6 {
-        return Err(format!(
-            "the kernel or libseccomp cannot hand a program's system calls to the sandbox to \
-             answer (seccomp user notification, Linux 5.0 and libseccomp 2.5): API level {level} \
-             of 6"
-        ));
+        return Err(Unready::NoNotification { level });
     }
     if let Err(Errno::NOSYS) = rustix::fs::openat2(
         CWD,
@@ -622,11 +654,7 @@ pub fn ready() -> Result<(), String> {
         Mode::empty(),
         ResolveFlags::NO_MAGICLINKS,
     ) {
-        return Err(
-            "the kernel has no openat2 (Linux 5.6), which the sandbox looks a program's paths up \
-             with"
-                .to_owned(),
-        );
+        return Err(Unready::NoOpenat2);
     }
     let read = |path: &str| std::fs::read_to_string(path).ok();
     match memory_refused(
@@ -650,25 +678,15 @@ fn memory_refused(
     yama: Option<&str>,
     enforcing: Option<&str>,
     deny_ptrace: Option<&str>,
-) -> Option<String> {
+) -> Option<Unready> {
     if yama.map(str::trim) == Some("3") {
-        return Some(
-            "kernel.yama.ptrace_scope is 3: no process may read another's memory, which is how \
-             the sandbox reads what a program asks. It is a setting of the build machine's kernel \
-             (sysctl), and 3 cannot be lowered without a reboot"
-                .to_owned(),
-        );
+        return Some(Unready::YamaScope);
     }
     let denied = deny_ptrace
         .and_then(|value| value.split_whitespace().next())
         .is_some_and(|current| current == "1");
     if enforcing.map(str::trim) == Some("1") && denied {
-        return Some(
-            "SELinux enforces deny_ptrace: no process may read another's memory, which is how \
-             the sandbox reads what a program asks. It is an SELinux boolean of the build \
-             machine, turned off with `setsebool -P deny_ptrace off` as root"
-                .to_owned(),
-        );
+        return Some(Unready::DenyPtrace);
     }
     None
 }
@@ -4158,11 +4176,15 @@ mod tests {
         for scope in ["0\n", "1\n", "2\n"] {
             assert_eq!(memory_refused(Some(scope), None, None), None, "{scope}");
         }
-        let said = memory_refused(Some("3\n"), None, None).expect("scope 3");
+        let said = memory_refused(Some("3\n"), None, None)
+            .expect("scope 3")
+            .to_string();
         assert!(said.contains("ptrace_scope is 3"), "{said}");
         // SELinux's deny_ptrace, only where SELinux enforces and only as it
         // is now (the first of "current pending").
-        let said = memory_refused(None, Some("1\n"), Some("1 1")).expect("denied");
+        let said = memory_refused(None, Some("1\n"), Some("1 1"))
+            .expect("denied")
+            .to_string();
         assert!(said.contains("setsebool -P deny_ptrace off"), "{said}");
         assert_eq!(memory_refused(None, Some("0\n"), Some("1 1")), None);
         assert_eq!(memory_refused(None, Some("1\n"), Some("0 1")), None);

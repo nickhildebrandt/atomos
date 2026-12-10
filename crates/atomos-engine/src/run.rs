@@ -252,7 +252,8 @@ fn stamped(
 
 /// Fetching a file given where it is and how large it is at most: its bytes,
 /// or why not.
-pub type Download<'a> = dyn Fn(&str, u64) -> Result<Vec<u8>, String> + Sync + 'a;
+pub type Download<'a> =
+    dyn Fn(&str, u64) -> Result<Vec<u8>, crate::upstream::Unfetched> + Sync + 'a;
 
 impl std::fmt::Debug for Supplies<'_> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -393,7 +394,7 @@ impl Sandbox for Supplied<'_> {
                     .and_then(|kept| kept.set_modified(std::time::SystemTime::now()));
                 continue;
             }
-            let bytes = (supplies.fetch)(&url, one.size).map_err(refused)?;
+            let bytes = (supplies.fetch)(&url, one.size).map_err(|why| refused(why.to_string()))?;
             if bytes.len() as u64 != one.size || crate::index::sha256(&bytes) != entry.sha256 {
                 return Err(refused(format!(
                     "{url} is not the file the index this build verified names"
@@ -763,15 +764,9 @@ pub fn watched(
         )?;
         installed_afresh |= *installs;
         written.wrote(module, &by_module);
-        let kept = stored.map_or_else(
-            || {
-                Err(
-                    "it depends on the state of the archive, which this build could not learn (Q-079)"
-                        .to_owned(),
-                )
-            },
-            |stored| cache.keep(&stored, image, &changed, &by_module),
-        );
+        let kept = stored.map_or(Err(crate::store::Error::Unstated), |stored| {
+            cache.keep(&stored, image, &changed, &by_module)
+        });
         // Worked out whether anybody listens: each is a line of its own, and
         // the log reads them only when it is asked to.
         let (summary, took, paths) = (&step.summary, started.elapsed(), changed.len());
@@ -783,7 +778,7 @@ pub fn watched(
         if let Err(why) = kept {
             report.unstored.push(Unstored {
                 summary: step.summary.clone(),
-                why,
+                why: why.to_string(),
             });
         }
         report.ran.push(step.summary.clone());
@@ -856,7 +851,8 @@ mod tests {
         // to every program run and every one asked -- and a step's own
         // value stands.
         let answering = Answering::default();
-        let fetch = |_: &str, _: u64| -> Result<Vec<u8>, String> { Ok(Vec::new()) };
+        let fetch =
+            |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(Vec::new()) };
         let catalogue = catalogue();
         let dated = Supplies {
             catalogue: &catalogue,
@@ -1002,7 +998,7 @@ mod tests {
         let at = directory("once");
         let catalogue = catalogue();
         let asked = Mutex::new(Vec::new());
-        let fetch = |url: &str, most: u64| -> Result<Vec<u8>, String> {
+        let fetch = |url: &str, most: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
             asked
                 .lock()
                 .expect("held by nobody")
@@ -1049,7 +1045,9 @@ mod tests {
         let catalogue = catalogue();
         let keeping = Keeping(at.clone());
         let refused = |fetched: &'static [u8], wanted: Wanted| {
-            let fetch = move |_: &str, _: u64| -> Result<Vec<u8>, String> { Ok(fetched.to_vec()) };
+            let fetch = move |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
+                Ok(fetched.to_vec())
+            };
             let supplies = Supplies {
                 catalogue: &catalogue,
                 fetch: &fetch,
@@ -1117,7 +1115,8 @@ mod tests {
     fn a_fetch_with_nowhere_to_put_the_file_or_no_address_is_refused_and_says_why() {
         use std::os::unix::fs::PermissionsExt;
         let catalogue = catalogue();
-        let fetch = |_: &str, _: u64| -> Result<Vec<u8>, String> { Ok(DEB.to_vec()) };
+        let fetch =
+            |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(DEB.to_vec()) };
         let supplies = Supplies {
             catalogue: &catalogue,
             fetch: &fetch,

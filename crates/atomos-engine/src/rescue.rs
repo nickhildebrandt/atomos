@@ -17,7 +17,65 @@
 use crate::index::Catalogue;
 use crate::manifest::Package;
 use crate::store::{Cache, Unstored};
-use crate::upstream::Fetch;
+use crate::upstream::{Fetch, Unfetched};
+
+/// Why the initramfs carries no rescue shell.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The indexes name no such package.
+    #[error("the archive's indexes name no {} for {}", PACKAGE, ARCHITECTURE)]
+    Unindexed,
+    /// The package could not be fetched.
+    #[error(transparent)]
+    Unfetched(#[from] Unfetched),
+    /// What was fetched is not the package the index names.
+    #[error("{url} is not the package the archive's index names")]
+    NotNamed {
+        /// Where it was fetched from.
+        url: String,
+    },
+    /// The package holds no program that can be used.
+    #[error("{url}: {why}")]
+    Unusable {
+        /// Where it was fetched from.
+        url: String,
+        /// Why not.
+        why: Unusable,
+    },
+}
+
+/// Why a package holds no program an initramfs can start.
+#[derive(Debug, thiserror::Error)]
+pub enum Unusable {
+    /// It is no package that reads.
+    #[error(transparent)]
+    Package(#[from] crate::deb::Error),
+    /// Its `data.tar` does not read.
+    #[error("its contents do not read: {why}")]
+    Contents {
+        /// What reading it said.
+        why: std::io::Error,
+    },
+    /// The program does not read.
+    #[error("{} does not read: {why}", PROGRAM)]
+    Unreadable {
+        /// What reading it said.
+        why: std::io::Error,
+    },
+    /// The program is larger than a busybox is.
+    #[error("{} is larger than a busybox is", PROGRAM)]
+    TooLarge,
+    /// The program asks for a loader, or is not for x86-64.
+    #[error(
+        "{} is not a static x86-64 program, and nothing in an initramfs could load anything \
+         else",
+        PROGRAM
+    )]
+    NotStatic,
+    /// There is no program in it.
+    #[error("there is no {} in it", PROGRAM)]
+    Absent,
+}
 
 /// The package it comes from.
 pub const PACKAGE: &str = "busybox-static";
@@ -53,10 +111,10 @@ pub fn shell(
     catalogue: &Catalogue,
     cache: &Cache,
     fetch: Fetch<'_>,
-) -> Result<(Shell, Option<Unstored>), String> {
+) -> Result<(Shell, Option<Unstored>), Error> {
     let (version, entry) = catalogue
         .newest(PACKAGE, ARCHITECTURE)
-        .ok_or_else(|| format!("the archive's indexes name no {PACKAGE} for {ARCHITECTURE}"))?;
+        .ok_or(Error::Unindexed)?;
     let package = Package {
         name: PACKAGE.to_owned(),
         version: version.to_owned(),
@@ -69,12 +127,14 @@ pub fn shell(
     }
     let deb = fetch(&entry.url)?;
     if crate::manifest::hex(&openssl::sha::sha256(&deb)) != entry.sha256 {
-        return Err(format!(
-            "{} is not the package the archive's index names",
-            entry.url
-        ));
+        return Err(Error::NotNamed {
+            url: entry.url.clone(),
+        });
     }
-    let program = program(&deb).map_err(|why| format!("{}: {why}", entry.url))?;
+    let program = program(&deb).map_err(|why| Error::Unusable {
+        url: entry.url.clone(),
+        why,
+    })?;
     // A store that cannot keep it costs the next build a download; the build
     // says why.
     let unkept = cache
@@ -82,17 +142,17 @@ pub fn shell(
         .err()
         .map(|why| Unstored {
             summary: "the rescue shell".to_owned(),
-            why,
+            why: why.to_string(),
         });
     Ok((Shell { program, package }, unkept))
 }
 
 /// The program, out of a Debian package (`crate::deb`).
-fn program(deb: &[u8]) -> Result<Vec<u8>, String> {
+fn program(deb: &[u8]) -> Result<Vec<u8>, Unusable> {
     let mut archive = crate::deb::contents(deb)?;
     while let Some(member) = archive
         .next_member()
-        .map_err(|error| format!("its contents do not read: {error}"))?
+        .map_err(|why| Unusable::Contents { why })?
     {
         // `dpkg-deb` writes every name under `./`.
         let name = member.name.strip_prefix(b"./").unwrap_or(&member.name);
@@ -101,19 +161,16 @@ fn program(deb: &[u8]) -> Result<Vec<u8>, String> {
         }
         let program = archive
             .contents(LARGEST + 1)
-            .map_err(|error| format!("{PROGRAM} does not read: {error}"))?;
+            .map_err(|why| Unusable::Unreadable { why })?;
         if program.len() as u64 > LARGEST {
-            return Err(format!("{PROGRAM} is larger than a busybox is"));
+            return Err(Unusable::TooLarge);
         }
         if !is_static(&program) {
-            return Err(format!(
-                "{PROGRAM} is not a static x86-64 program, and nothing in an initramfs could \
-                 load anything else"
-            ));
+            return Err(Unusable::NotStatic);
         }
         return Ok(program);
     }
-    Err(format!("there is no {PROGRAM} in it"))
+    Err(Unusable::Absent)
 }
 
 /// Whether a program is a 64-bit x86 ELF that asks for no loader.
@@ -207,11 +264,11 @@ mod tests {
             (&link, b'2', b""),
             (&link, b'0', &shell),
         ]);
-        assert_eq!(program(&deb), Ok(shell));
+        assert_eq!(program(&deb).ok(), Some(shell));
         let none = package(&[("./usr/bin/other", b'0', &elf(1, 62))]);
-        assert!(program(&none).is_err_and(|why| why.contains("there is no")));
+        assert!(program(&none).is_err_and(|why| why.to_string().contains("there is no")));
         let dynamic = package(&[(&link, b'0', &elf(3, 62))]);
-        assert!(program(&dynamic).is_err_and(|why| why.contains("not a static")));
+        assert!(program(&dynamic).is_err_and(|why| why.to_string().contains("not a static")));
     }
 
     const ARCHIVE: &str = "http://archive/debian";
@@ -256,7 +313,7 @@ mod tests {
         assert_eq!(unkept, None);
         assert_eq!(*fetched.borrow(), std::slice::from_ref(&url));
         // The next build: from the store, nothing fetched.
-        let nothing = |_: &str| Err("nothing is fetched".to_owned());
+        let nothing = |url: &str| Err(unfetched(url, "nothing is fetched"));
         let (again, _) = shell(&catalogue(&deb), &cache, &nothing).expect("kept");
         assert_eq!(again, first);
         let _ = std::fs::remove_dir_all(&root);
@@ -270,6 +327,7 @@ mod tests {
             shell(catalogue, &Cache::none(), &|_: &str| Ok(served.to_vec()))
                 .map(|_| ())
                 .unwrap_err()
+                .to_string()
         };
         assert_eq!(
             refused(&Catalogue::default(), &deb),
@@ -288,13 +346,24 @@ mod tests {
             refused(&catalogue(&empty), &empty),
             format!("{url}: there is no {PROGRAM} in it")
         );
+        // What fetching said, said as it was.
         assert_eq!(
-            shell(&catalogue(&deb), &Cache::none(), &|_: &str| Err(
-                "the archive did not answer".to_owned()
+            shell(&catalogue(&deb), &Cache::none(), &|url: &str| Err(
+                unfetched(url, "the archive did not answer")
             ))
-            .map(|_| ()),
-            Err("the archive did not answer".to_owned())
+            .map(|_| ())
+            .map_err(|why| why.to_string()),
+            Err(format!("{url}: the archive did not answer"))
         );
+    }
+
+    /// What fetching `url` says when it gets nothing, in `words`.
+    fn unfetched(url: &str, words: &str) -> crate::upstream::Unfetched {
+        atomos_oci::archive::Error::Unfetched {
+            url: url.to_owned(),
+            why: words.to_owned(),
+        }
+        .into()
     }
 
     #[test]

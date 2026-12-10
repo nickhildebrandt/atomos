@@ -35,7 +35,7 @@ use crate::plan::Plan;
 use crate::run::Download;
 use crate::snapshot::Snapshot;
 use crate::store::Cache;
-use crate::upstream::{self, Fetch, Heard, ReleaseFile};
+use crate::upstream::{self, Fetch, Heard, ReleaseFile, Unfetched};
 use crate::variables::Filled;
 
 /// Why a build cannot take its inputs as the record says, naming the input.
@@ -332,10 +332,12 @@ impl Origin {
     /// # Errors
     ///
     /// Why it could not be had.
-    pub fn fetch(&self, url: &str, fetch: Fetch<'_>) -> Result<Vec<u8>, String> {
+    pub fn fetch(&self, url: &str, fetch: Fetch<'_>) -> Result<Vec<u8>, Unfetched> {
         match self {
             Self::Archive => fetch(url),
-            Self::Snapshot(snapshot) => snapshot.fetch(url, fetch),
+            Self::Snapshot(snapshot) => snapshot
+                .fetch(url, fetch)
+                .map_err(|why| Unfetched::from(Box::new(why))),
         }
     }
 }
@@ -373,8 +375,8 @@ pub fn heard(
                 .to_owned(),
         )),
         (Some((state, releases)), true) => {
-            let (heard, snapshot) =
-                upstream::recall(registry, base, (&state, releases), fetch).map_err(Refusal)?;
+            let (heard, snapshot) = upstream::recall(registry, base, (&state, releases), fetch)
+                .map_err(|why| Refusal(why.to_string()))?;
             Ok((heard, Origin::Snapshot(snapshot)))
         }
     }
@@ -389,13 +391,12 @@ pub fn packages<'a>(
     recorded: Option<&'a Recorded>,
     origin: &'a Origin,
     download: &'a Download<'a>,
-) -> impl Fn(&str, u64) -> Result<Vec<u8>, String> + Sync + 'a {
+) -> impl Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + Sync + 'a {
     move |url: &str, size: u64| {
         if recorded.is_some_and(|recorded| !recorded.names(url)) {
-            return Err(format!(
-                "not as recorded: the programs want {url}, which the record does not name among \
-                 its packages"
-            ));
+            return Err(Unfetched::Unrecorded {
+                url: url.to_owned(),
+            });
         }
         origin.fetch(url, &|address| download(address, size))
     }
@@ -751,20 +752,22 @@ mod tests {
         let origin = Origin::Archive;
         let given = packages(Some(&recorded), &origin, &download);
         assert_eq!(
-            given("http://deb.debian.org/debian/pool/main/vim.deb", 7),
-            Ok(b"http://deb.debian.org/debian/pool/main/vim.deb 7".to_vec())
+            given("http://deb.debian.org/debian/pool/main/vim.deb", 7).ok(),
+            Some(b"http://deb.debian.org/debian/pool/main/vim.deb 7".to_vec())
         );
         assert_eq!(
             given(
                 "http://deb.debian.org/debian/pool/main/busybox-static.deb",
                 7
             )
-            .map(|bytes| bytes.len()),
-            Ok(59),
+            .map(|bytes| bytes.len())
+            .ok(),
+            Some(59),
             "the initramfs's"
         );
         assert_eq!(
-            given("http://deb.debian.org/debian/pool/main/emacs.deb", 7),
+            given("http://deb.debian.org/debian/pool/main/emacs.deb", 7)
+                .map_err(|why| why.to_string()),
             Err("not as recorded: the programs want \
                  http://deb.debian.org/debian/pool/main/emacs.deb, which the record does not \
                  name among its packages"

@@ -286,7 +286,8 @@ fn a_cache_not_told_its_base_keeps_nothing_and_says_so() {
 
     let why = cache
         .keep(&key(), &image, &changed, &changed)
-        .expect_err("refused, and reported");
+        .expect_err("refused, and reported")
+        .to_string();
     assert!(why.contains("base image"), "{why}");
     assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }
@@ -753,7 +754,7 @@ fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
     remembering
         .compress(b"a block")
         .expect("compressed all the same");
-    let said = remembering.finish().expect_err("said");
+    let said = remembering.finish().expect_err("said").to_string();
     fs::set_permissions(&steps, fs::Permissions::from_mode(0o700)).expect("writable again");
     assert!(said.contains("1 compressed block"), "{said}");
 }

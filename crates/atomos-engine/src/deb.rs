@@ -17,25 +17,55 @@ use std::io::Read;
 
 use atomos_oci::tar::{Kind, Reader};
 
+/// Why a package does not read.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// It does not start as an `ar` archive does.
+    #[error("not a Debian package")]
+    NotAPackage,
+    /// A member's header gives no size that reads as a number.
+    #[error("a member whose size does not read")]
+    UnreadableSize,
+    /// A member's header gives a size past the end of the archive.
+    #[error("a member past the end of the package")]
+    PastTheEnd,
+    /// No member is named `data.tar`, compressed or not.
+    #[error("there is no data.tar in it")]
+    NoData,
+    /// Its `data.tar` is compressed in a form that is not read here.
+    #[error(
+        "its {name} is compressed in a form atomos does not read: Debian's archive builds \
+         data.tar.xz, and dpkg-deb also writes data.tar.gz and an uncompressed data.tar"
+    )]
+    Compression {
+        /// The member's name, as the archive gives it.
+        name: String,
+    },
+    /// Its `data.tar` is not a tar that reads.
+    #[error("its contents do not read: {why}")]
+    Contents {
+        /// What reading it said.
+        why: std::io::Error,
+    },
+}
+
 /// One member of an `ar` archive: its name, without the slash GNU `ar`
 /// ends one with, and its contents.
 type Member<'a> = (&'a [u8], &'a [u8]);
 
 /// Every member of an `ar` archive, in order.
-fn members(archive: &[u8]) -> Result<Vec<Member<'_>>, String> {
+fn members(archive: &[u8]) -> Result<Vec<Member<'_>>, Error> {
     let mut rest = archive
         .strip_prefix(b"!<arch>\n")
-        .ok_or_else(|| "not a Debian package".to_owned())?;
+        .ok_or(Error::NotAPackage)?;
     let mut out = Vec::new();
     while rest.len() >= 60 {
         let (header, after) = rest.split_at(60);
         let size: usize = std::str::from_utf8(&header[48..58])
             .ok()
             .and_then(|size| size.trim_end().parse().ok())
-            .ok_or_else(|| "a member whose size does not read".to_owned())?;
-        let contents = after
-            .get(..size)
-            .ok_or_else(|| "a member past the end of the package".to_owned())?;
+            .ok_or(Error::UnreadableSize)?;
+        let contents = after.get(..size).ok_or(Error::PastTheEnd)?;
         let name = header[..16].trim_ascii_end();
         out.push((name.strip_suffix(b"/").unwrap_or(name), contents));
         // Members start on even offsets.
@@ -50,21 +80,19 @@ fn members(archive: &[u8]) -> Result<Vec<Member<'_>>, String> {
 ///
 /// Why there is none to read: not a package, a member that does not read,
 /// no `data.tar` member, or one compressed in a form that is not read here.
-pub fn contents(deb: &[u8]) -> Result<Reader<Box<dyn Read + '_>>, String> {
+pub fn contents(deb: &[u8]) -> Result<Reader<Box<dyn Read + '_>>, Error> {
     let (name, data) = members(deb)?
         .into_iter()
         .find(|(name, _)| name.starts_with(b"data.tar"))
-        .ok_or_else(|| "there is no data.tar in it".to_owned())?;
+        .ok_or(Error::NoData)?;
     let data: Box<dyn Read + '_> = match &name[b"data.tar".len()..] {
         b".xz" => Box::new(liblzma::read::XzDecoder::new(data)),
         b".gz" => Box::new(flate2::read::GzDecoder::new(data)),
         b"" => Box::new(data),
         _ => {
-            return Err(format!(
-                "its {} is compressed in a form atomos does not read: Debian's archive builds \
-                 data.tar.xz, and dpkg-deb also writes data.tar.gz and an uncompressed data.tar",
-                String::from_utf8_lossy(name)
-            ));
+            return Err(Error::Compression {
+                name: String::from_utf8_lossy(name).into_owned(),
+            });
         }
     };
     Ok(Reader::new(data))
@@ -95,12 +123,12 @@ pub struct Shipped {
 /// # Errors
 ///
 /// As [`contents`], or contents that are not a tar.
-pub fn shipped(deb: &[u8]) -> Result<Vec<Shipped>, String> {
+pub fn shipped(deb: &[u8]) -> Result<Vec<Shipped>, Error> {
     let mut archive = contents(deb)?;
     let mut out = Vec::new();
     while let Some(member) = archive
         .next_member()
-        .map_err(|error| format!("its contents do not read: {error}"))?
+        .map_err(|why| Error::Contents { why })?
     {
         let name = String::from_utf8_lossy(&member.name);
         let path = name.trim_start_matches("./").trim_start_matches('/');
@@ -232,31 +260,34 @@ pub(crate) mod tests {
         archive.extend_from_slice(header("data.tar.xz/", 3).as_bytes());
         archive.extend_from_slice(b"abc\n");
         assert_eq!(
-            members(&archive),
-            Ok(vec![
+            members(&archive).ok(),
+            Some(vec![
                 (&b"debian-binary"[..], &b"2.0\n"[..]),
                 (&b"data.tar.xz"[..], &b"abc"[..])
             ]),
             "the odd member padded, GNU ar's slash taken off"
         );
-        assert!(members(b"not an archive").is_err_and(|why| why.contains("not a Debian")));
+        assert!(
+            members(b"not an archive").is_err_and(|why| why.to_string().contains("not a Debian"))
+        );
         let mut short = b"!<arch>\n".to_vec();
         short.extend_from_slice(header("data.tar.xz", 30).as_bytes());
         short.extend_from_slice(b"abc");
-        assert!(members(&short).is_err_and(|why| why.contains("past the end")));
+        assert!(members(&short).is_err_and(|why| why.to_string().contains("past the end")));
         let mut unreadable = b"!<arch>\n".to_vec();
         let mut bad = header("data.tar.xz", 3);
         bad.replace_range(48..58, "three     ");
         unreadable.extend_from_slice(bad.as_bytes());
-        assert!(members(&unreadable).is_err_and(|why| why.contains("size")));
+        assert!(members(&unreadable).is_err_and(|why| why.to_string().contains("size")));
     }
 
     #[test]
     fn what_a_package_installs_is_each_file_with_its_mode_and_owners() {
-        assert_eq!(shipped(&package(INSTALLED)), Ok(installed()));
-        assert!(shipped(b"!<arch>\n").is_err_and(|why| why.contains("no data.tar")));
+        assert_eq!(shipped(&package(INSTALLED)).ok(), Some(installed()));
+        assert!(shipped(b"!<arch>\n").is_err_and(|why| why.to_string().contains("no data.tar")));
         assert!(
-            shipped(&deb("data.tar.xz", b"xxxx")).is_err_and(|why| why.contains("do not read"))
+            shipped(&deb("data.tar.xz", b"xxxx"))
+                .is_err_and(|why| why.to_string().contains("do not read"))
         );
     }
 
@@ -266,8 +297,11 @@ pub(crate) mod tests {
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         gz.write_all(&tar(INSTALLED)).expect("compressed");
         let gz = gz.finish().expect("compressed");
-        assert_eq!(shipped(&deb("data.tar.gz", &gz)), Ok(installed()));
-        assert_eq!(shipped(&deb("data.tar", &tar(INSTALLED))), Ok(installed()));
+        assert_eq!(shipped(&deb("data.tar.gz", &gz)).ok(), Some(installed()));
+        assert_eq!(
+            shipped(&deb("data.tar", &tar(INSTALLED))).ok(),
+            Some(installed())
+        );
     }
 
     #[test]
@@ -299,9 +333,9 @@ pub(crate) mod tests {
             xz.iter()
                 .any(|file| file.path == "usr/bin/demo" && file.kind == Kind::Symlink)
         );
-        assert_eq!(seed("gzip"), Ok(xz.clone()));
-        assert_eq!(seed("none"), Ok(xz));
-        assert!(seed("zstd").is_err_and(|why| why.contains("data.tar.zst")));
+        assert_eq!(seed("gzip").ok(), Some(xz.clone()));
+        assert_eq!(seed("none").ok(), Some(xz));
+        assert!(seed("zstd").is_err_and(|why| why.to_string().contains("data.tar.zst")));
     }
 
     #[test]
@@ -310,6 +344,7 @@ pub(crate) mod tests {
             let Err(why) = shipped(&deb(name, b"anything")) else {
                 panic!("{name} read");
             };
+            let why = why.to_string();
             assert!(
                 why.contains(name) && why.contains("does not read"),
                 "{name}: {why}"

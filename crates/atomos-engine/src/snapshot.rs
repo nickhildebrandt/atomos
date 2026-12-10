@@ -27,7 +27,70 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::upstream::{Fetch, ReleaseFile};
+use crate::upstream::{Fetch, ReleaseFile, Unfetched};
+
+/// Why the archive cannot be had as a record names it.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// A release file of no archive snapshot.debian.org keeps.
+    #[error(
+        "{url} is not a release file of Debian's archives at deb.debian.org, whose history \
+         snapshot.debian.org keeps: it cannot be had as it was"
+    )]
+    Unarchived {
+        /// Its address.
+        url: String,
+    },
+    /// The list of an archive's imports could not be fetched.
+    #[error(transparent)]
+    Unfetched(#[from] Unfetched),
+    /// The list of an archive's imports does not read.
+    #[error("{url} answered with no list of imports: {why}")]
+    Unlisted {
+        /// Where it was asked for.
+        url: String,
+        /// What reading it said.
+        why: serde_json::Error,
+    },
+    /// No import has been made since the release file was signed.
+    #[error(
+        "snapshot.debian.org has made no import of {name} since {}, when the record's release \
+         file of it was signed",
+        crate::moment::readable(*signed)
+    )]
+    NoImport {
+        /// The archive.
+        name: String,
+        /// When its release file was signed.
+        signed: SystemTime,
+    },
+    /// A file of no archive the record names.
+    #[error("{url} is in none of the archives the record names, so it cannot be had as recorded")]
+    Unrecorded {
+        /// Its address.
+        url: String,
+    },
+    /// No import of the record's archives answered with the file.
+    #[error(
+        "{url} is in no import of snapshot.debian.org the record's archive state is in: {}",
+        said(refused)
+    )]
+    Unserved {
+        /// Its address.
+        url: String,
+        /// What each import answered.
+        refused: Vec<Unfetched>,
+    },
+}
+
+/// Each of `refused`, between semicolons.
+fn said(refused: &[Unfetched]) -> String {
+    refused
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("; ")
+}
 
 /// Where snapshot.debian.org is.
 pub const SNAPSHOT: &str = "https://snapshot.debian.org";
@@ -76,7 +139,7 @@ impl Snapshot {
     /// Why one cannot be taken from a fixed state: it is not in one of
     /// Debian's archives, the list of imports could not be had or read, or
     /// no import has been made since it was signed.
-    pub fn locate(releases: &[ReleaseFile], fetch: Fetch<'_>) -> Result<Self, String> {
+    pub fn locate(releases: &[ReleaseFile], fetch: Fetch<'_>) -> Result<Self, Error> {
         let mut taken = Vec::with_capacity(releases.len());
         for release in releases {
             let url = &release.url;
@@ -84,12 +147,7 @@ impl Snapshot {
                 .strip_suffix("/InRelease")
                 .and_then(|dists| Some((dists, dists.rsplit_once("/dists/")?.0)))
                 .and_then(|(dists, root)| Some((dists, root, archive_of(root)?)))
-                .ok_or_else(|| {
-                    format!(
-                        "{url} is not a release file of Debian's archives at deb.debian.org, \
-                         whose history snapshot.debian.org keeps: it cannot be had as it was"
-                    )
-                })?;
+                .ok_or_else(|| Error::Unarchived { url: url.clone() })?;
             let (stamp, at) = first_import(name, release.date, fetch)?;
             taken.push(Taken {
                 dists: dists.to_owned(),
@@ -144,13 +202,12 @@ impl Snapshot {
     ///
     /// Why it cannot be had: it is of no archive the record names, or no
     /// import answered with it.
-    pub fn fetch(&self, url: &str, fetch: Fetch<'_>) -> Result<Vec<u8>, String> {
+    pub fn fetch(&self, url: &str, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
         let addresses = self.addresses(url);
         if addresses.is_empty() {
-            return Err(format!(
-                "{url} is in none of the archives the record names, so it cannot be had as \
-                 recorded"
-            ));
+            return Err(Error::Unrecorded {
+                url: url.to_owned(),
+            });
         }
         let mut refused = Vec::with_capacity(addresses.len());
         for address in &addresses {
@@ -159,10 +216,10 @@ impl Snapshot {
                 Err(why) => refused.push(why),
             }
         }
-        Err(format!(
-            "{url} is in no import of snapshot.debian.org the record's archive state is in: {}",
-            refused.join("; ")
-        ))
+        Err(Error::Unserved {
+            url: url.to_owned(),
+            refused,
+        })
     }
 
     /// Where the release file at `url` was taken from, for the record.
@@ -188,14 +245,14 @@ fn archive_of(root: &str) -> Option<&str> {
 
 /// The first import of the archive `name` at or after `date`, in seconds
 /// since the epoch: its name, and when it began.
-fn first_import(name: &str, date: u64, fetch: Fetch<'_>) -> Result<(String, SystemTime), String> {
+fn first_import(name: &str, date: u64, fetch: Fetch<'_>) -> Result<(String, SystemTime), Error> {
     let signed = UNIX_EPOCH + Duration::from_secs(date);
     let url = format!(
         "{SNAPSHOT}/mr/timestamp/?archive={name}&after={}",
         crate::moment::stamped(signed)
     );
-    let listed: Listed = serde_json::from_slice(&fetch(&url)?)
-        .map_err(|error| format!("{url} answered with no list of imports: {error}"))?;
+    let listed: Listed =
+        serde_json::from_slice(&fetch(&url)?).map_err(|why| Error::Unlisted { url, why })?;
     listed
         .result
         .get(name)
@@ -204,12 +261,9 @@ fn first_import(name: &str, date: u64, fetch: Fetch<'_>) -> Result<(String, Syst
         .filter_map(|stamp| Some((stamp.clone(), crate::moment::of_stamp(stamp)?)))
         .filter(|(_, at)| *at >= signed)
         .min_by_key(|(_, at)| *at)
-        .ok_or_else(|| {
-            format!(
-                "snapshot.debian.org has made no import of {name} since {}, when the record's \
-                 release file of it was signed",
-                crate::moment::readable(signed)
-            )
+        .ok_or_else(|| Error::NoImport {
+            name: name.to_owned(),
+            signed,
         })
 }
 
@@ -218,7 +272,16 @@ mod tests {
     use std::time::{Duration, UNIX_EPOCH};
 
     use super::{SNAPSHOT, Snapshot};
-    use crate::upstream::ReleaseFile;
+    use crate::upstream::{ReleaseFile, Unfetched};
+
+    /// What a server says that has no file at `url`.
+    fn answered(url: &str, status: u16) -> Unfetched {
+        atomos_oci::archive::Error::Refused {
+            url: url.to_owned(),
+            status,
+        }
+        .into()
+    }
 
     /// A release file of the record, signed at `date`.
     fn release(url: &str, date: u64) -> ReleaseFile {
@@ -329,7 +392,7 @@ mod tests {
             "http://deb.debian.org/debian/pool/main/v/vim/vim.deb",
             &|address| {
                 if address.contains("093758Z") {
-                    Err(format!("{address} answered 404"))
+                    Err(answered(address, 404))
                 } else {
                     Ok(address.as_bytes().to_vec())
                 }
@@ -339,9 +402,10 @@ mod tests {
         let nowhere = snapshot
             .fetch(
                 "http://deb.debian.org/debian/pool/main/v/vim/vim.deb",
-                &|address| Err(format!("{address} answered 404")),
+                &|address| Err(answered(address, 404)),
             )
-            .expect_err("in no import");
+            .expect_err("in no import")
+            .to_string();
         assert!(
             nowhere.contains("is in no import of snapshot.debian.org"),
             "{nowhere}"
@@ -388,7 +452,8 @@ mod tests {
             assert_eq!(snapshot.addresses(url), Vec::<String>::new(), "{url}");
             let refused = snapshot
                 .fetch(url, &|address| panic!("{address} asked"))
-                .expect_err("refused");
+                .expect_err("refused")
+                .to_string();
             assert!(
                 refused.contains("is in none of the archives the record names"),
                 "{refused}"
@@ -407,7 +472,8 @@ mod tests {
         ] {
             let refused =
                 Snapshot::locate(&[release(url, TRIXIE)], &|asked| panic!("{asked} asked"))
-                    .expect_err("refused");
+                    .expect_err("refused")
+                    .to_string();
             assert!(refused.starts_with(url), "{refused}");
             assert!(refused.contains("cannot be had as it was"), "{refused}");
         }
@@ -426,7 +492,8 @@ mod tests {
             );
             Ok(listed("debian", &["20261121T023257Z"]))
         })
-        .expect_err("none since");
+        .expect_err("none since")
+        .to_string();
         assert_eq!(
             before,
             "snapshot.debian.org has made no import of debian since 2026-11-21 09:15 UTC, when \
@@ -435,16 +502,25 @@ mod tests {
         let other = Snapshot::locate(&trixie, &|_| {
             Ok(listed("debian-security", &["20261122T000000Z"]))
         })
-        .expect_err("none of this archive");
+        .expect_err("none of this archive")
+        .to_string();
         assert!(other.contains("no import of debian since"), "{other}");
-        let unread =
-            Snapshot::locate(&trixie, &|_| Ok(b"<html>busy</html>".to_vec())).expect_err("no list");
+        let unread = Snapshot::locate(&trixie, &|_| Ok(b"<html>busy</html>".to_vec()))
+            .expect_err("no list")
+            .to_string();
         assert!(
             unread.contains("answered with no list of imports"),
             "{unread}"
         );
-        let unasked = Snapshot::locate(&trixie, &|url| Err(format!("{url}: offline")))
-            .expect_err("not asked");
+        let unasked = Snapshot::locate(&trixie, &|url| {
+            Err(atomos_oci::archive::Error::Unfetched {
+                url: url.to_owned(),
+                why: "offline".to_owned(),
+            }
+            .into())
+        })
+        .expect_err("not asked")
+        .to_string();
         assert!(unasked.ends_with(": offline"), "{unasked}");
     }
 }

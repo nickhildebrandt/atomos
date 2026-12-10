@@ -336,12 +336,12 @@ fn ask_at(
     served: &Served,
     now: SystemTime,
 ) -> (Asked, Option<Unstored>) {
-    let fetch = |url: &str| -> Result<Vec<u8>, String> {
+    let fetch = |url: &str| -> Result<Vec<u8>, upstream::Unfetched> {
         assert!(url.starts_with("test://archive/"), "{url}");
         match served {
             Served::File(name) => Ok(openpgp(name)),
             Served::Bytes(bytes) => Ok(bytes.clone()),
-            Served::Nothing(why) => Err((*why).to_owned()),
+            Served::Nothing(why) => Err(unfetched(url, why)),
         }
     };
     let heard = upstream::ask(registry, &Rootfs::new(), cache, true, &fetch, now);
@@ -375,7 +375,7 @@ fn the_moment_is_the_date_of_the_release_s_own_suite() {
 #[test]
 fn a_build_that_installs_nothing_asks_nothing() {
     let answering = archive();
-    let fetch = |_: &str| -> Result<Vec<u8>, String> { panic!("not one request") };
+    let fetch = |_: &str| -> Result<Vec<u8>, upstream::Unfetched> { panic!("not one request") };
     let asked = upstream::ask(
         &registry_of(answering),
         &Rootfs::new(),
@@ -441,7 +441,10 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
     // answered one was, 2026-10-07 08:02:33, never as of today.
     assert_eq!(offline.epoch(), Some(1_791_360_153));
     assert_eq!(offline.epoch(), moved.epoch());
-    assert_eq!(why, "the mirror did not answer");
+    assert_eq!(
+        why,
+        "test://archive/dists/trixie/InRelease: the mirror did not answer"
+    );
     let warning = offline.warning().expect("said");
     assert_eq!(warning.id(), "archive-not-asked");
     let warning = warning.text;
@@ -561,6 +564,22 @@ fn an_archive_that_cannot_say_what_to_ask_is_unknown_and_says_what_that_costs() 
     assert!(warning.contains("never been answered"), "{warning}");
 }
 
+#[test]
+fn keys_that_do_not_read_are_no_answer_and_are_said() {
+    let unreadable = Box::leak(Box::new(TestArchive {
+        asked: AtomicUsize::new(0),
+        unable: None,
+        keyring: "test-release-undated.txt",
+    }));
+    let asked = ask(&registry_of(unreadable), &Cache::none(), &MORNING_FILE).0;
+    assert_eq!(asked.state(), None);
+    let warning = asked.warning().expect("said").text;
+    assert!(
+        warning.contains("the keys the base image trusts could not be read: "),
+        "{warning}"
+    );
+}
+
 // --- what is remembered -------------------------------------------------
 
 /// An index as a remembered answer names it.
@@ -598,11 +617,11 @@ fn a_build_that_cannot_ask_reads_the_indexes_the_last_answer_named() {
     let workspace = Workspace::new("indexes");
     let registry = registry_of(archive());
     let fetch = |served: &'static Served| {
-        move |url: &str| -> Result<Vec<u8>, String> {
+        move |url: &str| -> Result<Vec<u8>, upstream::Unfetched> {
             match served {
                 Served::File(name) => Ok(openpgp(name)),
                 Served::Bytes(bytes) => Ok(bytes.clone()),
-                Served::Nothing(why) => Err(format!("{url}: {why}")),
+                Served::Nothing(why) => Err(unfetched(url, why)),
             }
         }
     };
@@ -789,7 +808,9 @@ fn indexes_apt_kept_hold_the_state_established_only_while_they_say_it() {
     // release files, held to the state this build verified from the archive.
     let workspace = Workspace::new("established");
     let registry = registry_of(archive());
-    let fetch = |_: &str| -> Result<Vec<u8>, String> { Ok(openpgp("trixie-updates.InRelease")) };
+    let fetch = |_: &str| -> Result<Vec<u8>, upstream::Unfetched> {
+        Ok(openpgp("trixie-updates.InRelease"))
+    };
     let heard = upstream::ask(
         &registry,
         &Rootfs::new(),
@@ -818,7 +839,8 @@ fn indexes_apt_kept_hold_the_state_established_only_while_they_say_it() {
 
     // An archive that could not be asked establishes nothing, even where an
     // earlier answer stands in for it.
-    let silent = |_: &str| -> Result<Vec<u8>, String> { Err("down".to_owned()) };
+    let silent =
+        |url: &str| -> Result<Vec<u8>, upstream::Unfetched> { Err(unfetched(url, "down")) };
     let remembered = upstream::ask(
         &registry,
         &Rootfs::new(),
@@ -829,6 +851,15 @@ fn indexes_apt_kept_hold_the_state_established_only_while_they_say_it() {
     );
     assert!(matches!(remembered.asked, Asked::Remembered { .. }));
     assert!(remembered.established.is_none());
+}
+
+/// What fetching `url` says when it gets nothing, in `words`.
+fn unfetched(url: &str, words: &str) -> upstream::Unfetched {
+    atomos_oci::archive::Error::Unfetched {
+        url: url.to_owned(),
+        why: words.to_owned(),
+    }
+    .into()
 }
 
 /// The SHA-256 of `bytes`, in hex.
@@ -842,6 +873,36 @@ fn sha256(bytes: &[u8]) -> String {
         })
 }
 
+/// What a build established of the test archive serving `release`, with
+/// `workspace`'s cache, and an index of it whose xz form is `packed`.
+fn established(
+    workspace: &Workspace,
+    release: &[u8],
+    packed: &[u8],
+) -> (upstream::Established, atomos_engine::index::Index) {
+    let served = release.to_vec();
+    let established = upstream::ask(
+        &registry_of(archive()),
+        &Rootfs::new(),
+        &workspace.cache(),
+        true,
+        &move |_: &str| -> Result<Vec<u8>, upstream::Unfetched> { Ok(served.clone()) },
+        then(),
+    )
+    .established
+    .expect("established");
+    let index = atomos_engine::index::Index {
+        archive: "test://archive".to_owned(),
+        dists: "test://archive/dists/trixie".to_owned(),
+        path: "main/binary-amd64/Packages".to_owned(),
+        sha256: sha256(b"an index"),
+        size: 8,
+        xz_sha256: sha256(packed),
+        xz_size: packed.len() as u64,
+    };
+    (established, index)
+}
+
 #[test]
 fn the_build_puts_what_it_verified_where_apt_reads_it() {
     // §15.5: apt does not ask the archive. The release file the build
@@ -850,27 +911,8 @@ fn the_build_puts_what_it_verified_where_apt_reads_it() {
     // that apt reads this one; an index there already is not fetched again.
     let workspace = Workspace::new("kept-lists");
     let release = openpgp("trixie-updates.InRelease");
-    let served = release.clone();
-    let established = upstream::ask(
-        &registry_of(archive()),
-        &Rootfs::new(),
-        &workspace.cache(),
-        true,
-        &move |_: &str| -> Result<Vec<u8>, String> { Ok(served.clone()) },
-        then(),
-    )
-    .established
-    .expect("established");
     let packed = b"an index, compressed".to_vec();
-    let index = atomos_engine::index::Index {
-        archive: "test://archive".to_owned(),
-        dists: "test://archive/dists/trixie".to_owned(),
-        path: "main/binary-amd64/Packages".to_owned(),
-        sha256: sha256(b"an index"),
-        size: 8,
-        xz_sha256: sha256(&packed),
-        xz_size: packed.len() as u64,
-    };
+    let (established, index) = established(&workspace, &release, &packed);
     let lists = workspace.0.join("lists");
     std::fs::create_dir_all(&lists).expect("a directory");
     let stem = lists.join("archive_dists_trixie_main_binary-amd64_Packages");
@@ -879,7 +921,7 @@ fn the_build_puts_what_it_verified_where_apt_reads_it() {
     }
 
     let asked = std::sync::Mutex::new(Vec::new());
-    let fetch = |url: &str| -> Result<Vec<u8>, String> {
+    let fetch = |url: &str| -> Result<Vec<u8>, upstream::Unfetched> {
         asked.lock().expect("held by nobody").push(url.to_owned());
         Ok(packed.clone())
     };
@@ -922,10 +964,52 @@ fn the_build_puts_what_it_verified_where_apt_reads_it() {
         .keep(&lists, std::slice::from_ref(&index), &|_: &str| {
             Ok(b"something else".to_vec())
         })
-        .expect_err("refused");
+        .expect_err("refused")
+        .to_string();
     assert!(
         refused.contains("is not the file its release file names"),
         "{refused}"
     );
     assert!(!std::path::Path::new(&format!("{}.xz", stem.display())).exists());
+}
+
+#[test]
+fn what_cannot_be_put_where_apt_reads_it_is_refused_naming_its_path() {
+    // Another form of the index that cannot be taken away, lists that cannot
+    // be made, and a release file that cannot be written.
+    let workspace = Workspace::new("unkept-lists");
+    let packed = b"an index, compressed".to_vec();
+    let (established, index) =
+        established(&workspace, &openpgp("trixie-updates.InRelease"), &packed);
+    let fetch = |_: &str| -> Result<Vec<u8>, upstream::Unfetched> { Ok(packed.clone()) };
+    let lists = workspace.0.join("lists");
+    let stem = lists.join("archive_dists_trixie_main_binary-amd64_Packages");
+    let gz = format!("{}.gz", stem.display());
+    std::fs::create_dir_all(format!("{gz}/inside")).expect("a directory");
+    let unremoved = established
+        .keep(&lists, std::slice::from_ref(&index), &fetch)
+        .expect_err("not taken away")
+        .to_string();
+    assert!(unremoved.starts_with(&gz), "{unremoved}");
+    let file = workspace.0.join("a-file");
+    std::fs::write(&file, b"").expect("written");
+    let unmade = established
+        .keep(&file.join("lists"), &[], &fetch)
+        .expect_err("no directory")
+        .to_string();
+    assert!(
+        unmade.starts_with(&file.join("lists").display().to_string()),
+        "{unmade}"
+    );
+    let blocked = workspace.0.join("blocked");
+    let taken = blocked.join("archive_dists_trixie_InRelease");
+    std::fs::create_dir_all(taken.join("inside")).expect("a directory");
+    let unwritten = established
+        .keep(&blocked, &[], &fetch)
+        .expect_err("not written")
+        .to_string();
+    assert!(
+        unwritten.starts_with(&taken.display().to_string()),
+        "{unwritten}"
+    );
 }

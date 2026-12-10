@@ -559,7 +559,7 @@ fn packed(
     if let Err(why) = compressor.finish() {
         assembled.report.unstored.push(crate::store::Unstored {
             summary: "the packed image".to_owned(),
-            why,
+            why: why.to_string(),
         });
     }
     drop(tree);
@@ -1114,7 +1114,7 @@ fn assembled(
     let fetch = |url: &str| {
         archive
             .fetch(url, FETCHED_AT_MOST)
-            .map_err(|error| error.to_string())
+            .map_err(upstream::Unfetched::from)
     };
     let (heard, origin) = progress::stage(progress, at.release, || {
         let now = std::time::SystemTime::now();
@@ -1204,11 +1204,11 @@ fn assembled(
 /// its limit as one past it, and the size is held to exactly afterwards.
 fn packages_from(
     archive: &atomos_oci::archive::Archive,
-) -> impl Fn(&str, u64) -> Result<Vec<u8>, String> + Sync + '_ {
+) -> impl Fn(&str, u64) -> Result<Vec<u8>, upstream::Unfetched> + Sync + '_ {
     move |url: &str, size: u64| {
         archive
             .fetch(url, size.saturating_add(1))
-            .map_err(|error| error.to_string())
+            .map_err(upstream::Unfetched::from)
     }
 }
 
@@ -1275,7 +1275,7 @@ fn given_to_apt(
     let lists = packages.join("lists");
     established
         .keep(&lists, indexes, fetch)
-        .map_err(Error::Indexes)?;
+        .map_err(|why| Error::Indexes(why.to_string()))?;
     // What apt will read is, as apt reads it, the state this build verified --
     // asked of the files where they are, not assumed.
     if established.held_by(&lists) {
@@ -1306,7 +1306,7 @@ fn catalogue(
 > {
     let (catalogue, unkept) = match crate::index::read(indexes, cache, fetch) {
         Ok(read) => read,
-        Err(why) => return unread(why, plan.installs()),
+        Err(why) => return unread(why.to_string(), plan.installs()),
     };
     if catalogue.is_empty() {
         // Nothing to install from is the same end for a plan that installs,

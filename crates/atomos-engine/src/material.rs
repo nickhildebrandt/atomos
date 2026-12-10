@@ -225,7 +225,7 @@ impl Material {
 fn kept(name: &str, private: &Zeroizing<String>) -> Result<Pair, Error> {
     let public = openssh::public_of(private.as_str()).map_err(|why| Error::NotAKey {
         name: name.to_owned(),
-        why,
+        why: why.to_string(),
     })?;
     Ok(Pair {
         public,
@@ -280,6 +280,35 @@ fn made(comment: &str) -> Result<Pair, Error> {
 /// `ssh-keygen` in the tests.
 mod openssh {
     use zeroize::Zeroizing;
+
+    /// Why a private key file does not read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+    pub(super) enum Error {
+        /// It is not framed as OpenSSH frames a private key file.
+        #[error("not an OpenSSH private key file")]
+        NotAKeyFile,
+        /// Its body does not decode.
+        #[error("its body is not base64")]
+        NotBase64,
+        /// Its body does not start as OpenSSH's format does.
+        #[error("not OpenSSH's key format")]
+        NotOpenSsh,
+        /// It ends before a field it announces.
+        #[error("it stops short")]
+        Short,
+        /// It holds no key, or more than one.
+        #[error("it holds other than one key")]
+        NotOneKey,
+        /// Its private section ends before its check numbers.
+        #[error("its private section stops short")]
+        SectionShort,
+        /// A field's length does not fit this machine's addresses.
+        #[error("a length past this machine's")]
+        LengthTooLarge,
+        /// A field's length runs past the end of the file.
+        #[error("a field runs past its end")]
+        PastItsEnd,
+    }
 
     const MAGIC: &[u8] = b"openssh-key-v1\0";
     const TYPE: &str = "ssh-ed25519";
@@ -358,23 +387,22 @@ mod openssh {
     /// The `authorized_keys` line of the private key file `text`, of any
     /// type: the public blob is in the file in the clear, the comment where
     /// the key is not encrypted.
-    pub(super) fn public_of(text: &str) -> Result<String, String> {
+    pub(super) fn public_of(text: &str) -> Result<String, Error> {
         let body = text
             .trim()
             .strip_prefix(BEGIN)
             .and_then(|rest| rest.strip_suffix(END))
-            .ok_or("not an OpenSSH private key file")?;
+            .ok_or(Error::NotAKeyFile)?;
         let joined: String = body.split_whitespace().collect();
-        let file = Zeroizing::new(
-            openssl::base64::decode_block(&joined).map_err(|_| "its body is not base64")?,
-        );
-        let mut at = file.strip_prefix(MAGIC).ok_or("not OpenSSH's key format")?;
+        let file =
+            Zeroizing::new(openssl::base64::decode_block(&joined).map_err(|_| Error::NotBase64)?);
+        let mut at = file.strip_prefix(MAGIC).ok_or(Error::NotOpenSsh)?;
         let cipher = take(&mut at)?;
         take(&mut at)?;
         take(&mut at)?;
-        let keys = at.get(..4).ok_or("it stops short")?;
+        let keys = at.get(..4).ok_or(Error::Short)?;
         if keys != 1u32.to_be_bytes() {
-            return Err("it holds other than one key".to_owned());
+            return Err(Error::NotOneKey);
         }
         at = &at[4..];
         let blob = take(&mut at)?;
@@ -387,7 +415,7 @@ mod openssh {
         // the key is not encrypted.
         let comment = if cipher == b"none" {
             let mut section = take(&mut at)?;
-            section = section.get(8..).ok_or("its private section stops short")?;
+            section = section.get(8..).ok_or(Error::SectionShort)?;
             take(&mut section)?;
             // What follows the type depends on it; the comment is the last
             // string before the padding, so the fields are walked by type.
@@ -412,13 +440,13 @@ mod openssh {
     }
 
     /// The string at the front of `at`, and `at` moved past it.
-    fn take<'a>(at: &mut &'a [u8]) -> Result<&'a [u8], String> {
+    fn take<'a>(at: &mut &'a [u8]) -> Result<&'a [u8], Error> {
         let length = at
             .get(..4)
             .map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
-            .ok_or("it stops short")?;
-        let length = usize::try_from(length).map_err(|_| "a length past this machine's")?;
-        let value = at.get(4..4 + length).ok_or("a field runs past its end")?;
+            .ok_or(Error::Short)?;
+        let length = usize::try_from(length).map_err(|_| Error::LengthTooLarge)?;
+        let value = at.get(4..4 + length).ok_or(Error::PastItsEnd)?;
         *at = &at[4 + length..];
         Ok(value)
     }
@@ -791,7 +819,7 @@ mod tests {
         }
         let (two, _) = file("none", 2, ("ssh-ed25519", 2), "");
         assert_eq!(
-            openssh::public_of(&two),
+            openssh::public_of(&two).map_err(|why| why.to_string()),
             Err("it holds other than one key".to_owned())
         );
     }

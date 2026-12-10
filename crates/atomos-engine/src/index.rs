@@ -21,7 +21,89 @@ use std::io::Read as _;
 use atomos_modulekit::Step;
 
 use crate::store::{Cache, Unstored};
-use crate::upstream::Fetch;
+use crate::upstream::{Fetch, Unfetched};
+
+/// Why an index could not be had.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// It could not be fetched.
+    #[error(transparent)]
+    Unfetched(#[from] Unfetched),
+    /// What was fetched is not the file the release file names.
+    #[error("{url} is not the file its release file names")]
+    NotNamed {
+        /// Where it was fetched from.
+        url: String,
+    },
+    /// Its release file says it is larger unpacked than an index is.
+    #[error("{dists}/{path} is {size} bytes unpacked, past what an index is")]
+    TooLarge {
+        /// Its release file's directory.
+        dists: String,
+        /// Its path under that.
+        path: String,
+        /// Its size unpacked.
+        size: u64,
+    },
+    /// It does not unpack.
+    #[error("{url} does not unpack: {why}")]
+    Unpacking {
+        /// Where it was fetched from.
+        url: String,
+        /// What unpacking it said.
+        why: std::io::Error,
+    },
+    /// It unpacks to other bytes than the release file names.
+    #[error("{url} unpacks to something other than the index its release file names")]
+    UnpacksOtherwise {
+        /// Where it was fetched from.
+        url: String,
+    },
+    /// It unpacks, and is not an index.
+    #[error("{dists}/{path}: {why}")]
+    NotAnIndex {
+        /// Its release file's directory.
+        dists: String,
+        /// Its path under that.
+        path: String,
+        /// What is wrong with it.
+        why: Malformed,
+    },
+    /// What the store kept of an index is not what an index is kept as.
+    #[error(transparent)]
+    Kept(#[from] Malformed),
+}
+
+/// What is wrong with an index, or with what was kept of one.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Malformed {
+    /// An index that is not UTF-8.
+    #[error("an index that is not UTF-8")]
+    NotUtf8,
+    /// A stanza without a field every package has.
+    #[error("a package without its name, version, architecture, SHA256 or file")]
+    Incomplete,
+    /// A field that holds more than one value, or none.
+    #[error("{name}: a field that is not one value")]
+    NotOneValue {
+        /// The package.
+        name: String,
+    },
+    /// A size that is not a number.
+    #[error("{name}: a {field} that is not a number")]
+    NotANumber {
+        /// The package.
+        name: String,
+        /// The field.
+        field: String,
+    },
+    /// What was kept is not text.
+    #[error("a kept index that is not text")]
+    KeptNotText,
+    /// What was kept is not a table of packages.
+    #[error("a kept index that is not one")]
+    KeptNotATable,
+}
 
 /// One package index a verified release file names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -286,7 +368,7 @@ pub fn read(
     indexes: &[Index],
     cache: &Cache,
     fetch: Fetch<'_>,
-) -> Result<(Catalogue, Vec<Unstored>), String> {
+) -> Result<(Catalogue, Vec<Unstored>), Error> {
     let mut catalogue = Catalogue::default();
     let mut unkept = Vec::new();
     for index in indexes {
@@ -302,18 +384,21 @@ fn table(
     cache: &Cache,
     fetch: Fetch<'_>,
     unkept: &mut Vec<Unstored>,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, Error> {
     if let Some(table) = cache.index_table(&index.sha256) {
         return Ok(table);
     }
-    let table = derived(&unpacked(index, fetch)?)
-        .map_err(|why| format!("{}/{}: {why}", index.dists, index.path))?;
+    let table = derived(&unpacked(index, fetch)?).map_err(|why| Error::NotAnIndex {
+        dists: index.dists.clone(),
+        path: index.path.clone(),
+        why,
+    })?;
     // A store that cannot keep it costs the next build a download; this one
     // has what it needs.
     if let Err(why) = cache.keep_index_table(&index.sha256, &table) {
         unkept.push(Unstored {
             summary: format!("{}/{}", index.dists, index.path),
-            why,
+            why: why.to_string(),
         });
     }
     Ok(table)
@@ -325,7 +410,7 @@ fn table(
 /// # Errors
 ///
 /// Why it could not be had: not fetched, or not those bytes.
-pub fn compressed(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, String> {
+pub fn compressed(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
     let directory = index
         .path
         .rsplit_once('/')
@@ -336,7 +421,7 @@ pub fn compressed(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, String> {
     );
     let compressed = fetch(&url)?;
     if !index.is_compressed(&compressed) {
-        return Err(format!("{url} is not the file its release file names"));
+        return Err(Error::NotNamed { url });
     }
     Ok(compressed)
 }
@@ -351,24 +436,25 @@ impl Index {
 }
 
 /// An index, fetched by its hash and held to it before and after unpacking.
-fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, String> {
+fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
     let compressed = compressed(index, fetch)?;
     let url = format!("{}/{}.xz", index.dists, index.path);
     if index.size > LARGEST {
-        return Err(format!(
-            "{}/{} is {} bytes unpacked, past what an index is",
-            index.dists, index.path, index.size
-        ));
+        return Err(Error::TooLarge {
+            dists: index.dists.clone(),
+            path: index.path.clone(),
+            size: index.size,
+        });
     }
     let mut unpacked = Vec::new();
-    liblzma::read::XzDecoder::new(compressed.as_slice())
+    if let Err(why) = liblzma::read::XzDecoder::new(compressed.as_slice())
         .take(index.size + 1)
         .read_to_end(&mut unpacked)
-        .map_err(|error| format!("{url} does not unpack: {error}"))?;
+    {
+        return Err(Error::Unpacking { url, why });
+    }
     if unpacked.len() as u64 != index.size || sha256(&unpacked) != index.sha256 {
-        return Err(format!(
-            "{url} unpacks to something other than the index its release file names"
-        ));
+        return Err(Error::UnpacksOtherwise { url });
     }
     Ok(unpacked)
 }
@@ -376,8 +462,8 @@ fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, String> {
 /// What is kept of an index: a line a package, its name, version,
 /// architecture, checksum, file, size, installed size and what it depends on,
 /// between tabs.
-fn derived(index: &[u8]) -> Result<Vec<u8>, String> {
-    let text = std::str::from_utf8(index).map_err(|_| "an index that is not UTF-8".to_owned())?;
+fn derived(index: &[u8]) -> Result<Vec<u8>, Malformed> {
+    let text = std::str::from_utf8(index).map_err(|_| Malformed::NotUtf8)?;
     let mut out = String::with_capacity(index.len() / 4);
     for stanza in text
         .split("\n\n")
@@ -395,22 +481,23 @@ fn derived(index: &[u8]) -> Result<Vec<u8>, String> {
             field("SHA256"),
             field("Filename"),
         ) else {
-            return Err(
-                "a package without its name, version, architecture, SHA256 or file".to_owned(),
-            );
+            return Err(Malformed::Incomplete);
         };
         let plain = |value: &str| !value.is_empty() && !value.contains(['\t', ' ']);
         if ![name, version, architecture, file].into_iter().all(plain)
             || sha256.len() != 64
             || !sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
         {
-            return Err(format!("{name}: a field that is not one value"));
+            return Err(Malformed::NotOneValue {
+                name: name.to_owned(),
+            });
         }
         let number = |field_name: &str| {
             field(field_name).map_or(Ok(0), |value| {
-                value
-                    .parse::<u64>()
-                    .map_err(|_| format!("{name}: a {field_name} that is not a number"))
+                value.parse::<u64>().map_err(|_| Malformed::NotANumber {
+                    name: name.to_owned(),
+                    field: field_name.to_owned(),
+                })
             })
         };
         let (size, installed) = (number("Size")?, number("Installed-Size")?);
@@ -438,16 +525,15 @@ impl Catalogue {
     /// A catalogue of what a kept table says, its files under this archive's
     /// root: for a test of what reads one.
     #[cfg(test)]
-    pub(crate) fn of(table: &str, archive: &str) -> Result<Self, String> {
+    pub(crate) fn of(table: &str, archive: &str) -> Result<Self, Malformed> {
         let mut catalogue = Self::default();
         catalogue.add(table.as_bytes(), archive)?;
         Ok(catalogue)
     }
 
     /// Add what a kept table says, its files under this archive's root.
-    fn add(&mut self, table: &[u8], archive: &str) -> Result<(), String> {
-        let text =
-            std::str::from_utf8(table).map_err(|_| "a kept index that is not text".to_owned())?;
+    fn add(&mut self, table: &[u8], archive: &str) -> Result<(), Malformed> {
+        let text = std::str::from_utf8(table).map_err(|_| Malformed::KeptNotText)?;
         for line in text.lines() {
             let fields: Vec<&str> = line.split('\t').collect();
             let [
@@ -461,10 +547,10 @@ impl Catalogue {
                 depends,
             ] = fields.as_slice()
             else {
-                return Err("a kept index that is not one".to_owned());
+                return Err(Malformed::KeptNotATable);
             };
             let (Ok(size), Ok(installed)) = (size.parse(), installed.parse()) else {
-                return Err("a kept index that is not one".to_owned());
+                return Err(Malformed::KeptNotATable);
             };
             self.names.insert((*name).to_owned());
             let key = (
@@ -698,7 +784,8 @@ mod tests {
                 "Package: a\nVersion: {version}\nArchitecture: all\nFilename: f\nSHA256: {sha}\n"
             );
             assert!(
-                derived(stanza.as_bytes()).is_err_and(|why| why.contains("not one value")),
+                derived(stanza.as_bytes())
+                    .is_err_and(|why| why.to_string().contains("not one value")),
                 "a version of {what}"
             );
         }
@@ -760,12 +847,12 @@ mod tests {
         let named = b"not xz at all".to_vec();
         let fetch = |_: &str| Ok(named.clone());
         let large = read(&[index_of(&named, LARGEST + 1)], &Cache::none(), &fetch);
-        assert!(large.is_err_and(|why| why.contains("past what an index is")));
+        assert!(large.is_err_and(|why| why.to_string().contains("past what an index is")));
         let not_xz = read(&[index_of(&named, 10)], &Cache::none(), &fetch);
-        assert!(not_xz.is_err_and(|why| why.contains("does not unpack")));
+        assert!(not_xz.is_err_and(|why| why.to_string().contains("does not unpack")));
         // The largest an index may be is not refused for its size.
         let largest = read(&[index_of(&named, LARGEST)], &Cache::none(), &fetch);
-        assert!(largest.is_err_and(|why| why.contains("does not unpack")));
+        assert!(largest.is_err_and(|why| why.to_string().contains("does not unpack")));
         // xz that holds more than the release file names, the named part
         // first: refused, rather than read to the named size and stopped.
         let named_part = b"Package: a\nVersion: 1\n";
@@ -780,7 +867,7 @@ mod tests {
         let past = read(&[index], &Cache::none(), &|_: &str| Ok(longer.clone()));
         assert!(
             past.as_ref()
-                .is_err_and(|why| why.contains("unpacks to something other")),
+                .is_err_and(|why| why.to_string().contains("unpacks to something other")),
             "{past:?}"
         );
         // xz, and what it unpacks to the release file names, and still no
@@ -794,7 +881,9 @@ mod tests {
             ..index_of(&xz, unpacked.len() as u64)
         };
         let unread = read(&[index], &Cache::none(), &|_: &str| Ok(xz.clone()));
-        assert!(unread.is_err_and(|why| why.starts_with("http://x/dists/trixie/main/")));
+        assert!(
+            unread.is_err_and(|why| why.to_string().starts_with("http://x/dists/trixie/main/"))
+        );
         // Kept in the store by its hash: read from there, nothing fetched.
         let root = std::env::temp_dir().join(format!("atomos-index-kept-{}", std::process::id()));
         let cache = Cache::at(&root).expect("a cache");
@@ -802,7 +891,13 @@ mod tests {
         cache
             .keep_index_table(&index.sha256, b"a\t1\tall\t00\ta.deb\t100\t10\t\n")
             .expect("kept");
-        let nowhere = |_: &str| Err("nothing is fetched".to_owned());
+        let nowhere = |url: &str| {
+            Err(atomos_oci::archive::Error::Unfetched {
+                url: url.to_owned(),
+                why: "nothing is fetched".to_owned(),
+            }
+            .into())
+        };
         let read = read(&[index], &cache, &nowhere);
         let _ = std::fs::remove_dir_all(&root);
         let (catalogue, unkept) = read.expect("from the store");

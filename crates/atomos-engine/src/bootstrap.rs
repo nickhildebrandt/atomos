@@ -113,7 +113,7 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
     if let Err(why) = cache.keep_base_tree(&digest, &rootfs) {
         unkept.push(Unstored {
             summary: "the base image, folded into a tree".to_owned(),
-            why,
+            why: why.to_string(),
         });
     }
     Ok(Base {

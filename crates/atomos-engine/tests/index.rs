@@ -47,7 +47,7 @@ fn named() -> Index {
 }
 
 /// The archive, serving the compressed index by its hash and nothing else.
-fn served(url: &str) -> Result<Vec<u8>, String> {
+fn served(url: &str) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
     let wanted = format!(
         "http://deb.debian.org/debian/dists/trixie/main/binary-amd64/by-hash/SHA256/{}",
         named().xz_sha256
@@ -55,7 +55,11 @@ fn served(url: &str) -> Result<Vec<u8>, String> {
     if url == wanted {
         Ok(fixture("Packages.xz"))
     } else {
-        Err(format!("not served: {url}"))
+        Err(atomos_oci::archive::Error::Refused {
+            url: url.to_owned(),
+            status: 404,
+        }
+        .into())
     }
 }
 
@@ -90,7 +94,9 @@ fn an_index_that_is_not_what_its_release_file_names_is_not_read() {
     // It unpacks, to something else than the release file names.
     let mut other = named();
     other.sha256 = "1".repeat(64);
-    let said = index::read(&[other], &Cache::none(), &served).expect_err("refused");
+    let said = index::read(&[other], &Cache::none(), &served)
+        .expect_err("refused")
+        .to_string();
     assert!(said.contains("unpacks to something other"), "{said}");
 
     // And a size that is not its size.
@@ -106,7 +112,9 @@ fn an_index_read_once_is_read_from_the_store_after() {
     let cache = Cache::at(&directory).expect("a cache");
     let (_, unkept) = index::read(&[named()], &cache, &served).expect("fetched and kept");
     assert!(unkept.is_empty(), "{unkept:?}");
-    let nothing = |url: &str| -> Result<Vec<u8>, String> { panic!("fetched again: {url}") };
+    let nothing = |url: &str| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
+        panic!("fetched again: {url}")
+    };
     let (again, _) = index::read(&[named()], &cache, &nothing).expect("from the store");
     let _ = std::fs::remove_dir_all(&directory);
     assert!(again.names("zlib1g"));

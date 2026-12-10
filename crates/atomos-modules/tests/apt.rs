@@ -1370,12 +1370,12 @@ fn run() -> ExitCode {
     let fetch = |url: &str| {
         client
             .fetch(url, 64 << 20)
-            .map_err(|error| error.to_string())
+            .map_err(atomos_engine::upstream::Unfetched::from)
     };
     let packages = |url: &str, size: u64| {
         client
             .fetch(url, size.saturating_add(1))
-            .map_err(|error| error.to_string())
+            .map_err(atomos_engine::upstream::Unfetched::from)
     };
     let archive = Archive::asked(&base, &fetch);
     let supplies = atomos_engine::run::Supplies {

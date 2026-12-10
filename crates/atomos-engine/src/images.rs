@@ -101,7 +101,7 @@ pub fn resolve(
                 if let Err(why) = cache.keep_blob(&wanted, &served.2) {
                     unkept.push(Unstored {
                         summary: format!("a part of an image, {wanted}"),
-                        why,
+                        why: why.to_string(),
                     });
                 }
                 served
@@ -118,7 +118,7 @@ pub fn resolve(
     {
         unkept.push(Unstored {
             summary: "where the registry hands out tokens".to_owned(),
-            why,
+            why: why.to_string(),
         });
     }
     let mut documents = vec![(digest, bytes)];
@@ -220,7 +220,7 @@ pub(crate) fn kept(
     if let Err(why) = cache.keep_blob(wanted, &fetched) {
         unkept.push(Unstored {
             summary: format!("a part of an image, {wanted}"),
-            why,
+            why: why.to_string(),
         });
     }
     Ok(fetched)

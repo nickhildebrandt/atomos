@@ -409,6 +409,11 @@ pub enum Error {
         why: String,
     },
 
+    /// This machine cannot answer for its kernel as the sandbox needs
+    /// ([`owners::ready`]).
+    #[error("the sandbox could not be set up: {0}")]
+    Unready(owners::Unready),
+
     /// The program inside said no.
     #[error("{program} in the sandbox: {status}")]
     Refused {
@@ -2439,7 +2444,7 @@ impl atomos_modulekit::Sandbox for Sandbox {
             |error: Error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error));
         // One id and the owners kept as data (owners.rs) -- no
         // range of ids, no helper to map one.
-        owners::ready().map_err(|why| refused(Error::Unavailable { why }))?;
+        owners::ready().map_err(|why| refused(Error::Unready(why)))?;
         for (switch, means) in [
             (
                 "/proc/sys/kernel/unprivileged_userns_clone",
