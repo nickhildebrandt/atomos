@@ -457,7 +457,7 @@ what the machine does has settled:
 | Kind | Asked from the machine | Broken by |
 | --- | --- | --- |
 | `port` | A port over TCP of the machine `on` names, at its whole name, answers | What the machine sends to the port, dropped |
-| `tls` | The site's certificate is served and trusted, as the bundle every client reads trusts it | The name pointed, in the hosts file, where nothing answers |
+| `tls` | The site's certificate is served and trusted, as the bundle every client reads trusts it: a handshake OpenSSL's client says it established, held to the bundle and the name, whatever the server does after it -- as the prober judges its own `tls`. A port that closes before any handshake serves no certificate, though the client says it connected, and fails turned round too | The name pointed, in the hosts file, where nothing answers |
 | `http` | The page over TLS -- `https://` -- with its certificate trusted, answers with `status`, holding `contains`; in a test, the world serves it so, out in the world ([the world's pages](../boot/testd.md#the-worlds-pages)) | The same |
 | `resolves` | The name is answered, with `address` among its addresses where it says | What the machine asks a resolver, dropped |
 

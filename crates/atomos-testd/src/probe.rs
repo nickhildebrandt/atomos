@@ -5036,7 +5036,7 @@ mod tests {
 
     #[test]
     #[ignore = "an oracle: needs openssl's command, and the mechanism stage runs it"]
-    fn a_certificate_is_trusted_however_soon_the_server_closes_after_the_handshake() {
+    fn the_certificate_is_asked_and_trusted_however_soon_the_server_closes_after_the_handshake() {
         // The prober's own arguments and verdict, against a server that does
         // what chrony's key exchange does to a client that offers no
         // `ntske/1`: TLS 1.3 completed and the connection closed at once,

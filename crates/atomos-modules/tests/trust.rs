@@ -240,6 +240,200 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
 
 #[test]
 #[ignore = "an oracle: needs openssl and unshare, and the mechanism stage runs it"]
+fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
+    // A machine's `tls` test is a certificate served and trusted for its
+    // name -- or, turned round, served and refused -- asked of three
+    // servers. One reads the client's hello and closes: no certificate is
+    // served, so neither holds, though OpenSSL's client says it connected
+    // and verified the nothing it read with code 0. One completes the
+    // handshake and drops the connection at once, without close_notify, as
+    // chrony's key exchange does to a client that offers no `ntske/1`: the
+    // certificate is trusted however the race of the two ends goes, asked
+    // this often. One serves a certificate of a root the bundle does not
+    // hold: refused.
+    const RACED: usize = 20;
+    // Each test, how often it is asked, and whether it is to hold.
+    const ASKED: [(&str, usize, bool); 6] = [
+        ("closed", 1, false),
+        ("closed-not", 1, false),
+        ("raced", RACED, true),
+        ("raced-not", 1, false),
+        ("stranger", 1, false),
+        ("stranger-not", 1, true),
+    ];
+    let at = std::env::temp_dir().join(format!("atomos-handshake-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    for directory in ["certs", "stranger"] {
+        std::fs::create_dir_all(at.join(directory)).expect("a directory");
+    }
+    let site = "wiki.office.example.com";
+    issued(&at, site);
+    issued(&at.join("stranger"), site);
+    std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
+    std::fs::write(
+        at.join("hosts"),
+        format!("127.0.0.1 localhost\n127.0.0.1 {site}\n"),
+    )
+    .expect("written");
+
+    let (served, connections) = std::sync::mpsc::channel();
+    let ports = [
+        ("closed", closing_before_the_handshake(2, served.clone())),
+        (
+            "raced",
+            closing_after_the_handshake("raced", &at, RACED + 1, served.clone()),
+        ),
+        (
+            "stranger",
+            closing_after_the_handshake("stranger", &at.join("stranger"), 2, served),
+        ),
+    ];
+    let tests: String = ports
+        .iter()
+        .flat_map(|(server, port)| {
+            [("", ""), ("-not", "\n    not: true")].map(|(suffix, turned)| {
+                format!(
+                    "  - name: {server}{suffix}\n    tls: {site}:{port}{turned}\n    machine: desk\n"
+                )
+            })
+        })
+        .collect();
+    let claims = derive(&base::the_desk_testing(&format!("tests:\n{tests}")));
+    let (said, expected) = asked_with_the_test_s_bundle(&at, &claims, &ASKED);
+    let _ = std::fs::remove_dir_all(&at);
+    assert_eq!(said, expected);
+    // And each server was asked as often as the claims say: a claim that
+    // failed failed of what its server did, not of a name or a bundle.
+    let mut seen = std::collections::BTreeMap::new();
+    for _ in 0..2 + RACED + 1 + 2 {
+        let by = connections
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("every connection served");
+        *seen.entry(by).or_insert(0_usize) += 1;
+    }
+    assert_eq!(
+        seen,
+        std::collections::BTreeMap::from([("closed", 2), ("raced", RACED + 1), ("stranger", 2)])
+    );
+}
+
+/// What each of the `asked` tests among `claims` answers, as often as it is
+/// asked, and what it is to answer: `name=held` or `name=failed`, a line
+/// each. Asked as root of a user and mount namespace whose bundle and hosts
+/// file are those under `at`, and whose network is this machine's.
+fn asked_with_the_test_s_bundle(
+    at: &std::path::Path,
+    claims: &[atomos_config::expectations::Expectation],
+    asked: &[(&str, usize, bool)],
+) -> (String, String) {
+    use std::fmt::Write as _;
+    let mut script = format!(
+        "PATH=/usr/sbin:/usr/bin:/sbin:/bin; mount --bind {at}/certs /etc/ssl/certs && \
+         mount --bind {at}/hosts /etc/hosts || exit 1\n",
+        at = at.display()
+    );
+    let mut expected = String::new();
+    for &(name, times, held) in asked {
+        let id = format!("tests:{name}");
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id} is the desk's"));
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("a command: {:?}", claim.check);
+        };
+        let check = argv
+            .iter()
+            .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
+            .collect::<Vec<_>>()
+            .join(" ");
+        for _ in 0..times {
+            let _ = writeln!(
+                script,
+                "if {check}; then echo {name}=held; else echo {name}=failed; fi"
+            );
+            let _ = writeln!(expected, "{name}={}", if held { "held" } else { "failed" });
+        }
+    }
+    let out = std::process::Command::new("timeout")
+        .args(["120", "unshare", "--user", "--map-root-user", "--mount"])
+        .args(["sh", "-c", &script])
+        .output()
+        .expect("unshare runs");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    assert!(
+        out.status.success(),
+        "{said}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    (said, expected)
+}
+
+/// A server that reads each of `clients`' hello and closes the connection,
+/// before any handshake: no certificate, and no alert. Its port; each
+/// connection said on `served`.
+fn closing_before_the_handshake(
+    clients: usize,
+    served: std::sync::mpsc::Sender<&'static str>,
+) -> u16 {
+    use std::io::Read as _;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = listener.local_addr().expect("its address").port();
+    std::thread::spawn(move || {
+        for _ in 0..clients {
+            let (mut stream, _) = listener.accept().expect("a client");
+            // The hello's whole record, so that the close is an end of file
+            // rather than a reset of data unread.
+            let mut header = [0_u8; 5];
+            stream.read_exact(&mut header).expect("a record's header");
+            let mut hello = vec![0_u8; usize::from(u16::from_be_bytes([header[3], header[4]]))];
+            stream.read_exact(&mut hello).expect("the hello");
+            drop(stream);
+            served.send("closed").expect("said");
+        }
+    });
+    port
+}
+
+/// A TLS server that completes the handshake with each of `clients`, with
+/// the certificate and key [`issued`] in `at`, and drops the connection at once: no ticket
+/// after it and no `close_notify`, as chrony's key exchange ends a
+/// connection with a client that offers no `ntske/1`. Its port; each
+/// connection said on `served`, as `name`.
+fn closing_after_the_handshake(
+    name: &'static str,
+    at: &std::path::Path,
+    clients: usize,
+    served: std::sync::mpsc::Sender<&'static str>,
+) -> u16 {
+    use openssl::ssl::{SslAcceptor, SslFiletype, SslMethod};
+    let mut acceptor =
+        SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("a TLS 1.3 server");
+    acceptor
+        .set_certificate_chain_file(at.join("site.crt"))
+        .expect("its certificate");
+    acceptor
+        .set_private_key_file(at.join("site.key"), SslFiletype::PEM)
+        .expect("its key");
+    acceptor.set_num_tickets(0).expect("no tickets");
+    let acceptor = acceptor.build();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = listener.local_addr().expect("its address").port();
+    std::thread::spawn(move || {
+        for _ in 0..clients {
+            let (stream, _) = listener.accept().expect("a client");
+            // Dropped as soon as the client's Finished is read -- or its
+            // alert, refusing the certificate: the stream is freed, never
+            // shut down.
+            drop(acceptor.accept(stream));
+            served.send(name).expect("said");
+        }
+    });
+    port
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl and unshare, and the mechanism stage runs it"]
 fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
     // M1.7: the page a claim asks, served with the certificate the world's
     // authority issues for its host in a test -- untrusted by the machine's

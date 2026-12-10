@@ -278,6 +278,7 @@ dependencies = [
  "atomos-oci",
  "atomos-template",
  "atomos-testkit",
+ "openssl",
  "serde-saphyr",
  "serde_json",
  "syn 3.0.6",
