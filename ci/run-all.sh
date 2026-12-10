@@ -923,24 +923,63 @@ check_documented_schema_fields() {
 # configuration writes it under: `firewall.routes.to`, not `to`. Shared by the
 # checks that ask different questions about the same list.
 #
-# The path is walked from `Config` down through the field types, because a
-# leaf alone is ambiguous: `to` was "covered" by `files.to` while nothing
-# claimed anything about a route's destination.
+# The path is walked down through the field types, because a leaf alone is
+# ambiguous: `to` was "covered" by `files.to` while nothing claimed anything
+# about a route's destination.
+#
+# Walked from the files a user writes, each its entry point: a machine's file,
+# read as `Config<Attachment>` (atomos-config's project.rs), whose networks
+# are what the machine has on the project's; the project file, `Project`; and
+# the variables block, read on its own before the rest of a file can be
+# rendered. The project file's paths are not prefixed: the derivation names
+# its fields as a reader writes them, `networks.range`, `sites.timezone`. The
+# one path both files reach by different structs is `networks.name`: the
+# project's network's name, and the former spelling of a machine's
+# `network`.
+#
+# A struct no entry point reaches fails the walk rather than being guessed
+# at: a struct read from text that no entry point names is a file a user
+# writes that nothing checks. What atomos assembles and never reads from a
+# user is named as such below.
 schema_fields() {
-    python3 - "$1" <<'PYEOF'
+    local src
+    src="$(dirname "$1")"
+    python3 - "$1" "$src/project.rs" "$src/project" <<'PYEOF'
 import os, re, sys
 
 FIELD = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*([^=].*?),?\s*$")
 RENAME = re.compile(r'#\[serde\([^)]*rename\s*=\s*"([^"]+)"')
 SKIP = re.compile(r'#\[serde\(skip\)\]')
 
-structs = {}
-for dirpath, _, names in os.walk(sys.argv[1]):
-    for n in names:
-        if not n.endswith(".rs"):
-            continue
+# The files a user writes: each its struct, the prefix its paths take, and
+# what its type parameters stand for there.
+ENTRIES = [
+    ("Config", "", {"N": "Attachment"}),
+    ("Project", "", {}),
+    ("JustTheBlock", "", {}),
+]
+# Never written by a user since every machine is one of a project (Q-271):
+# the shape a machine's networks take once its project has been read into
+# them. `Config<Network>` is read from text only by `parse`, for what atomos
+# writes for itself -- the prober's own configuration -- and by tests.
+ASSEMBLED = {"Network", "Dhcp"}
+
+
+def sources(path):
+    """The Rust files at `path`: a file, or every file under a directory."""
+    if os.path.isfile(path):
+        yield path
+    for dirpath, _, names in os.walk(path):
+        for name in names:
+            if name.endswith(".rs"):
+                yield os.path.join(dirpath, name)
+
+
+structs, parameters = {}, {}
+for root in sys.argv[1:]:
+    for source in sources(root):
         try:
-            text = open(os.path.join(dirpath, n), encoding="utf-8").read()
+            text = open(source, encoding="utf-8").read()
         except (OSError, UnicodeDecodeError):
             continue
         # Only structs serde fills in are schema shapes. A value type with a
@@ -949,11 +988,10 @@ for dirpath, _, names in os.walk(sys.argv[1]):
         for m in re.finditer(r"struct\s+(\w+)(<[^>]*>)?\s*\{(.*?)\n\}", text, re.S):
             if "Deserialize" not in text[max(0, m.start() - 400):m.start()].rsplit("}", 1)[-1]:
                 continue
-            fields, pending = [], None
-            # A type parameter with a default stands for its default: the
-            # configuration's networks are `N = Network`.
-            defaults = dict(re.findall(r"(\w+)\s*=\s*(\w+)", m.group(2) or ""))
-            skipped = False
+            # A type parameter with a default stands for its default where an
+            # entry point does not say what it stands for.
+            parameters[m.group(1)] = dict(re.findall(r"(\w+)\s*=\s*(\w+)", m.group(2) or ""))
+            fields, pending, skipped = [], None, False
             for line in m.group(3).splitlines():
                 r = RENAME.search(line)
                 if r:
@@ -966,33 +1004,40 @@ for dirpath, _, names in os.walk(sys.argv[1]):
                     continue
                 f = FIELD.match(line)
                 if f:
-                    kind = re.sub(r"\b\w+\b", lambda w: defaults.get(w.group(0), w.group(0)), f.group(2))
                     if not skipped:
-                        fields.append((pending or f.group(1), kind))
+                        fields.append((pending or f.group(1), f.group(2)))
                     pending, skipped = None, False
             structs[m.group(1)] = fields
 
 paths, reached = set(), set()
 
-def walk(name, prefix, chain):
+
+def walk(name, prefix, chain, given):
     reached.add(name)
+    bound = {**parameters.get(name, {}), **given}
     for field, kind in structs.get(name, []):
+        kind = re.sub(r"\b\w+\b", lambda w: bound.get(w.group(0), w.group(0)), kind)
         path = prefix + field
         paths.add(path)
         # The schema struct a field holds, through whatever wraps it:
         # `Vec<Spanned<Route>>` is a list of routes.
         inner = [t for t in re.findall(r"[A-Z]\w*", kind) if t in structs and t not in chain]
         if inner:
-            walk(inner[0], path + ".", chain | {inner[0]})
+            walk(inner[0], path + ".", chain | {inner[0]}, {})
 
-walk("Config", "", {"Config"})
-# A struct the walk never reached is read on its own -- the variables block is
-# parsed before the rest of the file is renderable -- and its fields are
-# top-level ones. Walked as a root rather than dropped: if that guess is ever
-# wrong, its fields show up under paths nothing claims and the checks fail,
-# which is the direction a guess should fail in.
-for name in sorted(set(structs) - reached):
-    walk(name, "", {name})
+
+unread = False
+for name, prefix, given in ENTRIES:
+    if name not in structs:
+        print(f"the entry point {name} is no struct serde fills in", file=sys.stderr)
+        unread = True
+        continue
+    walk(name, prefix, {name}, given)
+for name in sorted(set(structs) - reached - ASSEMBLED):
+    print(f"the struct {name} is read from text, and no file a user writes reaches it", file=sys.stderr)
+    unread = True
+if unread:
+    sys.exit(1)
 
 for path in sorted(paths):
     print(path)
@@ -1087,10 +1132,16 @@ for dirpath, _, names in os.walk(derivation_dir):
             continue
         claimed.update(LITERAL.findall(text))
 
+# A field is exempt where a row of the table names it in its first column,
+# one or several. Not where a reason mentions it: the `links` row's reason
+# naming `links.port`, from which a claim comes, exempts nothing.
+exempt = set()
 try:
-    exempt = set(re.findall(r"`([a-z_][a-z0-9_.]*)`", open(exempt_file, encoding="utf-8").read()))
+    for row in open(exempt_file, encoding="utf-8"):
+        if row.startswith("|"):
+            exempt.update(re.findall(r"`([a-z_][a-z0-9_.]*)`", row.split("|")[1]))
 except OSError:
-    exempt = set()
+    pass
 
 for field in os.environ["FIELDS"].split():
     if field not in claimed and field not in exempt:
