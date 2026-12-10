@@ -952,7 +952,7 @@ check_documented_schema_fields() {
 # about a route's destination.
 #
 # Walked from the files a user writes, each its entry point: a machine's file,
-# read as `Config<Attachment>` (atomos-config's project.rs), whose networks
+# read as `Config<Attachment>` (atomos-config's project module), whose networks
 # are what the machine has on the project's; the project file, `Project`; and
 # the variables block, read on its own before the rest of a file can be
 # rendered. The project file's paths are not prefixed: the derivation names
@@ -968,7 +968,7 @@ check_documented_schema_fields() {
 schema_fields() {
     local src
     src="$(dirname "$1")"
-    python3 - "$1" "$src/project.rs" "$src/project" <<'PYEOF'
+    python3 - "$1" "$src/project" <<'PYEOF'
 import os, re, sys
 
 FIELD = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*([^=].*?),?\s*$")
@@ -3374,10 +3374,26 @@ stage_effect() {
         skip "L3-L4 tests: none are written yet"
         return
     fi
-    if ! command -v qemu-system-x86_64 >/dev/null 2>&1; then
-        skip "L3-L4 tests: qemu-system-x86_64 is not installed"
-        return
-    fi
+    # The hypervisor and its firmware where atomos-qemu says they are, the
+    # one place their paths are written: the product and the harness start a
+    # machine by those paths and never along PATH, so one found on PATH
+    # elsewhere is not one they can run.
+    local qemu_lib="$REPO_ROOT/crates/atomos-qemu/src/lib.rs" hypervisor=() constant value entry
+    for constant in "QEMU:QEMU" "FIRMWARE:UEFI firmware" "VARIABLES:UEFI variables"; do
+        value="$(sed -n "s/^pub const ${constant%%:*}: &str = \"\(.*\)\";$/\1/p" "$qemu_lib" 2>/dev/null)"
+        if [ -z "$value" ]; then
+            fail "L3-L4 tests: $(rel "$qemu_lib") names no path ${constant%%:*}, which the effect stage checks"
+            action "keep each of QEMU, FIRMWARE and VARIABLES a \`pub const NAME: &str = \"/path\";\` line, or change this check with it"
+            return
+        fi
+        hypervisor+=("$value:${constant#*:}")
+    done
+    for entry in "${hypervisor[@]}"; do
+        if [ ! -e "${entry%%:*}" ]; then
+            skip "L3-L4 tests: ${entry#*:} (${entry%%:*}) is not installed"
+            return
+        fi
+    done
     if [ ! -e /dev/kvm ]; then
         skip "L3-L4 tests: /dev/kvm is unavailable (nested virtualisation is required)"
         return
@@ -3389,8 +3405,6 @@ stage_effect() {
     # the acceptance tests, and saying which one is missing is the difference
     # between a skip and a puzzle.
     local needs=(
-        "/usr/share/OVMF/OVMF_CODE_4M.fd:UEFI firmware"
-        "/usr/share/OVMF/OVMF_VARS_4M.fd:UEFI variables"
         "/usr/lib/systemd/boot/efi/linuxx64.efi.stub:systemd's EFI stub"
         "/usr/bin/busybox:a static busybox for the guest"
         # The VM's disks: filesystems somebody else made for it to mount, and
