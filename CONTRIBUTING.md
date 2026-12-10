@@ -555,6 +555,195 @@ comes.
 **Enforcement:** `cargo-machete` and the dead-code lints for what a tool can
 see; for the rest, the round's plan names what it took away.
 
+## §5d Code structure and conventions
+
+The owner's standing rule (Q-339, 2026-12-10): **the codebase is structured
+and uniform as a large, professional Rust project is** — the workspace and
+its crates, the modules and files within them, names, and how code is
+written and tested. One way for one thing. Where this section is silent,
+established Rust practice decides — the Rust API Guidelines, the Rust Style
+Guide, and what rustc, cargo and tokio do — and the rule it gives is added
+here. Every rule below names its check, which is built in the slice of
+M3.31 that brings the code to the rule; until then the rule binds review.
+The house style of names that read as English sentences, and of comments
+that are whole sentences, is kept everywhere and is not repeated rule by
+rule.
+
+### The workspace
+
+1. **Every dependency is versioned once.** The root manifest's
+   `[workspace.dependencies]` names each dependency with its version, the
+   workspace's own crates included; a member writes `{ workspace = true }`
+   and adds only the features it needs. `fuzz/Cargo.lock` is refreshed in the
+   same commit.
+2. **A member manifest has one shape**: `[package]`, `[[bin]]` and `[[test]]`,
+   `[dependencies]`, `[dev-dependencies]`, `[build-dependencies]`,
+   `[features]`, `[lints]`, in that order, keys sorted within each as the Rust
+   Style Guide's "Cargo.toml conventions" says. `publish = false` is
+   inherited from `[workspace.package]`. A crate's `description` is its
+   sentence in the §5 table, word for word.
+3. **A crate is product or harness.** `atomos-testkit` is the harness and is
+   only ever a development dependency; what the product needs from it is the
+   product's.
+
+**Enforcement:** the `deps` stage fails a version written in a member, a
+`description` that differs from §5's table, and `atomos-testkit` outside
+`[dev-dependencies]`; `cargo sort --workspace --check` in `format`.
+
+### A crate
+
+4. **A program is `src/main.rs`.** A `src/lib.rs` beside it exists only for
+   what a fuzz target or an integration test must link, and its `//!` says
+   which. There is no `src/bin/`.
+5. **A crate's documentation is its `//!` and its pages under `docs/`.** No
+   crate has a README. Every source file opens with the SPDX line and a `//!`
+   saying what it holds.
+6. **A crate root says, in this order**: its `//!`, the `unsafe` attribute of
+   §3, `#![warn(missing_docs)]`. The levels themselves live in
+   `[workspace.lints]`, the one place they are set.
+7. **What a library compiles in is in its `data/`.** Nothing but Rust is under
+   `src/`. A crate reads nothing from another crate's `src/` or `tests/`.
+8. **Code two build scripts share is written once**, in a build-dependency
+   crate of the workspace's own, named for what it holds.
+
+**Enforcement:** the `contract` stage fails a `src/bin/`, a crate README, a
+source file without its `//!`, a non-Rust file under `src/`, and a path that
+reaches into another crate's `src/` or `tests/`.
+
+### Modules and files
+
+9. **A module with submodules is `foo/mod.rs`**, in `src/` as in `tests/`,
+   where `tests/common/mod.rs` has to be it anyway.
+10. **No source file is longer than 3,000 lines.** A file that must be — a
+    generated table — is named in `ci/long-files.tsv` with its reason; the list
+    only shrinks.
+11. **An item has one public path.** A library declares its surface in
+    `lib.rs`: a module is `pub`, and its path is part of the item's name, or it
+    is private and its items are re-exported from the root — never both for one
+    item. A crate does not re-export another workspace crate's items; a caller
+    depends on the crate that owns them.
+12. **A struct's fields are all public — a record — or all private — a type
+    with an invariant.**
+13. **Every item visible beyond its module** (`pub`, `pub(crate)`,
+    `pub(super)`) carries a `///`.
+
+**Enforcement:** `clippy::self_named_module_files` and
+`clippy::partial_pub_fields` at `deny` in `[workspace.lints.clippy]`;
+`contract` counts lines against the list, fails a `pub use` of an item whose
+module is `pub`, a `pub use atomos_*` outside a crate root, and an
+undocumented item visible beyond its module.
+
+### Names
+
+14. **One concept, one word, everywhere.** The glossary at the end of this
+    section lists the word for each concept that has had two, and the
+    abbreviations allowed (`fmt`, `str`, `uid`, `gid`, `pid`, protocol and
+    format names); no other abbreviation is used.
+15. **Identifiers are British English**, as the documentation is — `-ise`,
+    `-our`, `-re`, `-lled` — except a name another API fixes (`Serialize`,
+    `Authorization`, `canonicalize`).
+16. **Errors.** A module's main error type is `Error`. A further error type
+    beside it is named for its condition — `Unresolved`, `Malformed` — never
+    with an `Error` suffix. An error value is bound as `error`; `why` only for
+    a `String` reason passed on as a message; never `e` or `err`.
+17. **Parsers are `read`.** A parser is `pub fn read(input) -> Result<T,
+    Error>`, pure; its input is `&[u8]`, or `&str` where the format is text by
+    its own definition (this amends §7's signature). A conversion that can
+    fail only by "not one of these" is `FromStr`.
+18. **The word a variant is written with** in a file is `fn word(self) ->
+    &'static str`. A value's one text for a person is its `Display`; `said()`
+    is the sentence it gives the log beside it. No other names for either.
+19. **A module that holds one configuration block** is named for the block's
+    key, the same under `schema/`, `coherence/` and `expectations/`. A CLI
+    subcommand is one module, named for the command. No two sibling modules
+    differ only by inflection.
+20. **The module name `tests` is reserved** for `#[cfg(test)]` code.
+21. **A test is named as the sentence it proves.** No `test_` prefix; a test
+    per case file or per module reads as a sentence too.
+
+**Enforcement:** `contract`'s word list, beside the language check of §1,
+fails an abbreviation not in the glossary, an `-ize` stem not on its
+allowlist, `e`/`err` as an error binding, a `…Error` type name, a hand-written
+`impl Error`, an `as_str(self) -> &'static str`, a `pub fn parse`/`from_text`,
+a module named `tests` without `#[cfg(test)]`, and a test name of fewer than
+three words; `clippy::redundant_test_prefix` at `deny`.
+
+### Writing
+
+22. **A library's error is a type of its own crate**, made with `thiserror`,
+    which says its cause once (§6). `String` and `&str` are never an error
+    type outside `atomos-cli` and test code. There is no `type Result` alias.
+23. **A lint is suppressed with `#[expect(lint, reason = "…")]`.** `#[allow]`
+    only where the lint fires in some configurations and not in others, with
+    its reason; §3's one `allow(unsafe_code)` stays as §3 words it.
+24. **A derive lists** `Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord,
+    Hash, Default` as needed, in that order, then `Serialize, Deserialize`,
+    then `thiserror::Error`.
+25. **Imports are three groups**, a blank line between: `std`; external and
+    workspace crates; `crate`, `super` and test-local modules. Re-exports come
+    after them, as a fourth.
+26. **`#[non_exhaustive]` is not used** inside the workspace: an exhaustive
+    match is how a new variant is found everywhere it matters.
+27. **A program inside an image writes a journal line through one function**,
+    `say(Priority, …)`, with the priority named, and nowhere else.
+28. **A helper two modules need is written once**, in the lowest crate both may
+    depend on. Where §5 leaves no crate both may reach, a widely used crate
+    that does exactly that (§4, `hex`) is taken; where none does, a leaf
+    crate of the workspace's own, named for what it holds — never `util` or
+    `common`.
+
+**Enforcement:** `clippy::allow_attributes` and
+`clippy::allow_attributes_without_reason` at `deny`; `contract` fails a
+`Result<…, String>` or `Result<…, &'static str>` in non-test library code
+against `ci/string-errors.tsv`, which only shrinks, an error variant whose
+message prints its source, `#[non_exhaustive]`, and `eprintln!("<` outside
+the journal function; `format` holds derive order and import groups, which
+rustfmt cannot on stable.
+
+### Tests
+
+29. **A source file has at most one test module**, `#[cfg(test)] mod tests`,
+    its last item; topics are nested modules inside it; its imports are named,
+    never `super::*`.
+30. **A helper two test files of one crate need** is in `tests/common/`, a
+    topic a file of its own there. A helper two crates' tests need is in
+    `atomos-testkit`, unless the testkit depends on the crate.
+31. **A test's directory is a `tempfile::TempDir`**, made under
+    `CARGO_TARGET_TMPDIR` in an integration test. No test writes its own drop
+    guard.
+32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
+    `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`. A fixture's
+    generator sits beside it as `make-fixtures.*`.
+33. **A test that asks a program** is `#[ignore = "an oracle: needs
+    <programs>, and the mechanism stage runs it"]`, word for word, and sits
+    with its topic. **A test that needs something outside the machine** is
+    behind the feature named for it — `network`, `qemu` — once per file with
+    `#![cfg(feature = "…")]`, or by `required-features` for a
+    `harness = false` target.
+34. **A property test runs its tier's case count**, set by `ci/run-all.sh`
+    through `PROPTEST_CASES`; a file sets its own only with
+    `ProptestConfig::with_cases` and a comment saying why.
+35. **A timeout is a category**, one of the testkit's named durations, never
+    a literal; a test without one gets the strictest (§7).
+
+**Enforcement:** `clippy::tests_outside_test_module` at `deny`, and
+`disallowed-methods` in `clippy.toml` for `std::env::temp_dir` outside unit
+tests; `contract` fails a second or misnamed test module, a helper defined in
+two files of one crate's `tests/`, an `ignore` reason off the pattern, a
+`cfg(feature` below a file's first item, a proptest case count without its
+comment, and a `Duration` literal in a test outside the testkit's categories.
+
+### The glossary
+
+| Concept | The word | Not |
+| --- | --- | --- |
+| A variant's spelling in a file | `word()` | `as_str()`, `name()` |
+| A value's sentence for the log | `said()` | `shown()`, `described()`, `describe()` |
+| A parser | `read` | `parse`, `from_text` |
+| An error value | `error` (`why` for a passed-on reason) | `e`, `err` |
+| A test's scratch directory | `TempDir` | `Workspace`, `Scratch` |
+| The kernel command line | `cmdline` (the kernel's word) | `command_line` |
+
 ## §6 Error handling
 
 `thiserror` for library errors, `anyhow` **only** at the CLI boundary. No
