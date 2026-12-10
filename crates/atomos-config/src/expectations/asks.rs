@@ -34,11 +34,12 @@ test \"$held\" -ne \"$3\"";
 /// The certificate `$0` serves at `$1`, given `$2` seconds: served, and
 /// trusted for that name by the bundle `$4` -- or, `$3` 1, served and not.
 ///
-/// Trusted is a handshake OpenSSL's client says it established, `-brief`, or
-/// its exit status 0: held to the bundle and the name, it completes none
-/// with a certificate they refuse -- whatever the server does after it, as
-/// chrony's key exchange closes at once on a client that offers no `ntske/1`,
-/// a race the client reports by its exit status. Served and not trusted is a
+/// Trusted is a handshake OpenSSL's client says it established, the line
+/// `-brief` writes on every handshake it completes: held to the bundle and
+/// the name, it completes none with a certificate they refuse -- whatever
+/// the server does after it, as chrony's key exchange closes at once on a
+/// client that offers no `ntske/1`, a race the client reports by its exit
+/// status, which so says nothing either way. Served and not trusted is a
 /// verify error it says. A server that closes before any handshake serves
 /// no certificate, and fails either: its client says it connected all the
 /// same, and `Verify return code: 0 (ok)` of the nothing it verified. Read
@@ -47,13 +48,12 @@ test \"$held\" -ne \"$3\"";
 /// judges its own `tls` so.
 const CERTIFICATE: &str = "said=$(echo | timeout \"$2\" openssl s_client -connect \"$0:$1\" \
 -servername \"$0\" -verify_return_error -verify_hostname \"$0\" -CAfile \"$4\" -brief 2>&1)
-worked=$?
 nl='
 '
 case $nl$said$nl in
 *\"${nl}verify error:\"*) test \"$3\" -eq 1 ;;
 *\"${nl}CONNECTION ESTABLISHED${nl}\"*) test \"$3\" -eq 0 ;;
-*) test \"$worked\" -eq 0 && test \"$3\" -eq 0 ;;
+*) exit 1 ;;
 esac";
 
 /// The page `$2` of `$0` at `$1`, given `$3` seconds, over TLS with the
@@ -389,7 +389,12 @@ mod tests {
             !holds(closed, 1, 0) && !holds(closed, 1, 1),
             "no certificate either way"
         );
-        assert!(holds("", 0, 0), "the client's own word, its exit status");
+        // `-brief` writes the line on every handshake it completes: a client
+        // that ends well without it completed none.
+        assert!(
+            !holds("", 0, 0) && !holds("", 0, 1),
+            "an exit status is no handshake"
+        );
         let _ = std::fs::remove_dir_all(&place);
     }
 

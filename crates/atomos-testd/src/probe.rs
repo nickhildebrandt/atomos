@@ -3052,7 +3052,7 @@ impl Prober {
         argv.extend(s_client_asking(&connect, name, &roots));
         let asked = format!("{name} on {connect} from {network}");
         match output_within(&argv, PATIENCE) {
-            Ok(ran) => certificate_answer(should, ran.worked, &ran.said, &asked),
+            Ok(ran) => certificate_answer(should, &ran.said, &asked),
             Err(why) => Answer::Failed(why),
         }
     }
@@ -4162,7 +4162,7 @@ fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a str) -> Vec<&
 }
 
 /// What a certificate `asked` answers, from whether OpenSSL's client, asked
-/// as [`s_client_asking`] asks it, `worked` and what it `said`: trusted by
+/// as [`s_client_asking`] asks it, `said`: trusted by
 /// the roots for the name -- or, where not `should`, served and refused for
 /// one of them, as its verify error says. One not served at all is neither.
 ///
@@ -4171,8 +4171,11 @@ fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a str) -> Vec<&
 /// certificate they refuse. chrony's key exchange completes TLS 1.3 with a
 /// client that offers no `ntske/1` and closes at once, without `close_notify`,
 /// and whether the client sees that end of file before it quits on its own
-/// is a race it reports by its exit code, as [`spoke`] meets it too.
-fn certificate_answer(should: bool, worked: bool, said: &str, asked: &str) -> Answer {
+/// is a race it reports by its exit code, as [`spoke`] meets it too -- so
+/// the exit code says nothing either way: `-brief` prints the line on every
+/// handshake it completes, and a client that exits well without it
+/// completed none.
+fn certificate_answer(should: bool, said: &str, asked: &str) -> Answer {
     // Read by whole lines, a refusal first: a server's certificate is
     // printed into the same output where it fails to verify (its subject on
     // OpenSSL's `depth=` line), so a subject that says CONNECTION
@@ -4181,8 +4184,7 @@ fn certificate_answer(should: bool, worked: bool, said: &str, asked: &str) -> An
         .lines()
         .find(|line| line.starts_with("verify error:"))
         .map(str::trim);
-    let trusted =
-        refused.is_none() && (worked || said.lines().any(|line| line == "CONNECTION ESTABLISHED"));
+    let trusted = refused.is_none() && said.lines().any(|line| line == "CONNECTION ESTABLISHED");
     match (should, trusted, refused) {
         (true, true, _) | (false, false, Some(_)) => Answer::Ok,
         (true, false, Some(why)) => Answer::Failed(format!("{asked}: {why}")),
@@ -5002,11 +5004,11 @@ mod tests {
              Peer Temp Key: X25519, 253 bits\n\
              40E7:error:0A000126:SSL routines::unexpected eof while reading:../ssl/record/rec_layer_s3.c:698:\n";
         assert_eq!(
-            certificate_answer(true, false, established_then_closed, asked),
+            certificate_answer(true, established_then_closed, asked),
             Answer::Ok
         );
         assert_eq!(
-            certificate_answer(false, false, established_then_closed, asked),
+            certificate_answer(false, established_then_closed, asked),
             Answer::Failed(format!(
                 "{asked} is served with a certificate the roots trust for the name"
             ))
@@ -5020,18 +5022,18 @@ mod tests {
              verify error:num=20:unable to get local issuer certificate\n\
              40E7:error:0A000086:SSL routines::certificate verify failed:../ssl/statem/statem_clnt.c:2124:\n";
         assert_eq!(
-            certificate_answer(true, false, forged, asked),
+            certificate_answer(true, forged, asked),
             Answer::Failed(format!(
                 "{asked}: verify error:num=20:unable to get local issuer certificate"
             ))
         );
-        assert_eq!(certificate_answer(false, false, forged, asked), Answer::Ok);
+        assert_eq!(certificate_answer(false, forged, asked), Answer::Ok);
         // The same end of file with no handshake before it: no certificate.
         let closed = "Connecting to 10.88.0.1\n\
              40E7:error:0A000126:SSL routines::unexpected eof while reading:../ssl/record/rec_layer_s3.c:698:\n";
         for should in [true, false] {
             assert_eq!(
-                certificate_answer(should, false, closed, asked),
+                certificate_answer(should, closed, asked),
                 Answer::Failed(format!(
                     "{asked} serves no certificate: 40E7:error:0A000126:SSL routines::unexpected \
                      eof while reading:../ssl/record/rec_layer_s3.c:698:"
@@ -5043,15 +5045,27 @@ mod tests {
              verify error:num=20:unable to get local issuer certificate\n\
              40F7:error:0A000086:SSL routines:tls_post_process_server_certificate:certificate \
              verify failed:../ssl/statem/statem_clnt.c:2124:\n";
-        assert_eq!(certificate_answer(false, false, refused, asked), Answer::Ok);
+        assert_eq!(certificate_answer(false, refused, asked), Answer::Ok);
         assert_eq!(
-            certificate_answer(true, false, refused, asked),
+            certificate_answer(true, refused, asked),
             Answer::Failed(format!(
                 "{asked}: verify error:num=20:unable to get local issuer certificate"
             ))
         );
-        // And the client that quit first, as it did most of the time.
-        assert_eq!(certificate_answer(true, true, "", asked), Answer::Ok);
+        // The client that quit first, as it did most of the time, said the
+        // same line; one that ended well without it completed no handshake.
+        assert_eq!(
+            certificate_answer(
+                true,
+                "Connecting to 10.88.0.1\nCONNECTION ESTABLISHED\n",
+                asked
+            ),
+            Answer::Ok
+        );
+        assert!(matches!(
+            certificate_answer(true, "", asked),
+            Answer::Failed(_)
+        ));
     }
 
     #[test]
@@ -5076,7 +5090,7 @@ mod tests {
             .map(|_| {
                 let argv = s_client_asking(&connect, "site.example", &roots);
                 match crate::answer::output_within(&argv, std::time::Duration::from_secs(10)) {
-                    Ok(ran) => certificate_answer(true, ran.worked, &ran.said, "site.example"),
+                    Ok(ran) => certificate_answer(true, &ran.said, "site.example"),
                     Err(why) => Answer::Failed(why),
                 }
             })
