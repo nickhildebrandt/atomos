@@ -3506,6 +3506,11 @@ PYEOF
 # and that is a named skip too, rather than a binary that counted nothing
 # among others that counted something.
 cargo_test_step() {
+    # --nothing-fails: a run that counts no test is a failure, not a skip --
+    # for a step that names what it runs, where nothing found means the name
+    # no longer names anything.
+    local nothing_fails=0
+    if [ "$1" = --nothing-fails ]; then nothing_fails=1; shift; fi
     local what="$1" nothing="$2"; shift 2
     if ! have_workspace; then skip "$what: no workspace yet"; return 0; fi
     if ! command -v cargo >/dev/null 2>&1; then
@@ -3527,6 +3532,10 @@ cargo_test_step() {
         skip "$what: $reason"
     done < <(sed -n 's/^skipped: //p' "$log")
     rm -f "$log"
+    if [ "$total" -eq 0 ] && [ "$nothing_fails" -eq 1 ]; then
+        fail "$what: $nothing"
+        return 1
+    fi
     if [ "$total" -eq 0 ]; then
         skip "$what: $nothing"
         return 0
@@ -3745,10 +3754,63 @@ oracle_tests() {
                 skipping+=(--skip "${other_rest#*:}")
             done
         fi
-        cargo_test_step "$crate oracle tests${only:+ ($only)}" \
-            "none are marked #[ignore] yet" \
-            cargo test -p "$crate" --tests -- --ignored ${only:+"$only"} "${skipping[@]}"
+        # A named group runs the crate's test targets that take a filter. A
+        # target with harness = false is a program of its own that runs
+        # whole whatever it is asked: in every named group it ran again, all
+        # of it, and its tests were counted as the group's. It runs once, in
+        # the crate's general group.
+        local targets=() named=()
+        if [ -n "$only" ]; then
+            # A group that names its tests and finds none names nothing any
+            # more: a test renamed, or moved where no target reads the filter.
+            named=(--nothing-fails)
+            mapfile -t targets < <(filtered_test_targets "$crate")
+            if [ ${#targets[@]} -eq 0 ]; then
+                fail "$crate oracle tests ($only): the crate has no test target that takes a filter"
+                action "name the group's tests in a target with the standard harness, or drop the group"
+                continue
+            fi
+        else
+            targets=(--tests)
+        fi
+        cargo_test_step "${named[@]}" "$crate oracle tests${only:+ ($only)}" \
+            "${only:+no ignored test is named $only any more}${only:-none are marked #[ignore] yet}" \
+            cargo test -p "$crate" "${targets[@]}" -- --ignored ${only:+"$only"} "${skipping[@]}"
     done
+}
+
+# The targets of a crate whose tests take a name filter, as cargo selects them:
+# `--lib` and `--bin <name>` for the unit tests in src/, `--test <name>` for a
+# file under tests/ -- every one that cargo tests by default, with the
+# standard harness, and whose required features this run turns on: none, as
+# the oracle groups turn none on, so a target that requires one is left as
+# `--tests` leaves it.
+filtered_test_targets() {
+    local crate="$1"
+    (cd "$REPO_ROOT" && cargo metadata --format-version 1 --no-deps --locked 2>/dev/null) \
+        | python3 -I -c '
+import json, sys, tomllib
+crate = sys.argv[1]
+for package in json.load(sys.stdin)["packages"]:
+    if package["name"] != crate:
+        continue
+    manifest = tomllib.load(open(package["manifest_path"], "rb"))
+    declared = [manifest.get("lib", {})] + manifest.get("bin", []) + manifest.get("test", [])
+    unharnessed = {t.get("name") for t in declared if t.get("harness", True) is False}
+    for target in package["targets"]:
+        if not target.get("test") or target["name"] in unharnessed \
+                or target.get("required-features"):
+            continue
+        kinds = target["kind"]
+        if "lib" in kinds or "rlib" in kinds or "cdylib" in kinds:
+            print("--lib")
+        elif "bin" in kinds:
+            print("--bin")
+            print(target["name"])
+        elif "test" in kinds:
+            print("--test")
+            print(target["name"])
+' "$crate"
 }
 
 # The commit tier's tests (F11): those of every crate the change touches and
@@ -4393,10 +4455,12 @@ stage_effect() {
     # atomos-testd with it, which the test images carry: one built by hand
     # some time before is a daemon that answers the claims as it did then.
     # And atomos-keyring, which an image whose vault opens at boot carries, and
-    # atomos-dyndns, which one that keeps its domain carries beside it.
-    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring and atomos-dyndns, the way they ship" cargo \
+    # atomos-dyndns, which one that keeps its domain carries beside it. And
+    # atomos itself, which a guest runs to write an image onto a disk as
+    # root, where a loop device is its own (§5d rule 33).
+    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring, atomos-dyndns and atomos, the way they ship" cargo \
          cargo build --quiet -p atomos-init -p atomos-testd -p atomos-keyring -p atomos-dyndns \
-         --release; then
+         -p atomos-cli --release; then
         return
     fi
 
@@ -5183,6 +5247,15 @@ while [ $# -gt 0 ]; do
         *) break ;;
     esac
 done
+
+# §5d rule 34: a property test runs its tier's case count, which proptest
+# reads from PROPTEST_CASES. Every tier runs proptest's own 256 until the cost
+# of more in the release tier is measured; ATOMOS_PROPTEST_CASES overrides it
+# for a run by hand.
+case "$TIER" in
+    commit|merge|release) PROPTEST_CASES="${ATOMOS_PROPTEST_CASES:-256}" ;;
+esac
+export PROPTEST_CASES
 
 if [ $# -eq 0 ]; then
     printf '%satomos — CONTRIBUTING.md pipeline%s' "$BOLD" "$OFF"
