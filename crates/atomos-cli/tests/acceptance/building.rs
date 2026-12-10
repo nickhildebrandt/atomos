@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The image built as the operator builds it: `atomos build` run on a
+//! configuration, the image and its disk, and the programs that ship.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use atomos_testkit::qemu::Disk;
+
+use super::atomos_test::shared_with_every_test;
+use super::record::{
+    every_file_is_the_one_the_record_names, the_build_said_what_it_built,
+    the_record_is_of_this_build, the_rescue_shell_runs, the_sbom_is_the_records,
+};
+
+/// The flagship example: two networks, a firewall with a route, packages, an
+/// account, SSH, and a clock. If anything in this project does not survive
+/// contact with a real kernel, it is in here.
+pub(crate) const CONFIGURATION: &str = "../../examples/office/gateway.atomos.yaml";
+
+/// One of the programs that run on the target, built the way it ships: a
+/// release build, linked dynamically against Debian's libraries (decision
+/// 0039).
+///
+/// Built by the `effect` stage before the tests run, not from inside one: a
+/// `cargo build` nested in a `cargo test` waits on the outer run's lock on the
+/// target directory.
+pub(crate) fn shipped(program: &str) -> PathBuf {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target/release")
+        .join(program);
+    assert!(
+        path.is_file(),
+        "{} is not there. The effect stage builds it; running this test by hand needs\n  \
+         cargo build -p {program} --release",
+        path.display()
+    );
+    path
+}
+
+/// Build the flagship example as it ships, and the image made from it for a
+/// test: its UKI.
+pub(crate) fn build_the_image(at: &Path) -> Vec<u8> {
+    build_from(at, CONFIGURATION)
+}
+
+/// `atomos build`: the program itself, from its arguments to the file and its
+/// record, with the init a release puts beside it -- and the image made from
+/// what it built for a test, by the engine's own function (Q-184).
+pub(crate) fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
+    built(at, configuration, true, None)
+}
+
+/// The same, for the one machine these settings describe (Q-052).
+pub(crate) fn build_for(at: &Path, configuration: &str, settings: &str) -> Vec<u8> {
+    let file = at.join("machine.settings.yaml");
+    std::fs::write(&file, settings).expect("a writable settings file");
+    built(at, configuration, true, Some(&file))
+}
+
+/// A wire between two machines, as QEMU is told of one end: a Unix socket in
+/// `at`, which the machine that starts first listens on and the other
+/// connects to. A file in the test's own directory, where a port on the
+/// loopback is one a test running beside this one could take first.
+pub(crate) fn wire(at: &Path, index: usize, listens: bool) -> String {
+    format!(
+        "stream,server={},addr.type=unix,addr.path={}",
+        if listens { "on" } else { "off" },
+        at.join(format!("wire{index}.sock")).display()
+    )
+}
+
+/// The file of one format, as the build named it after `--output`.
+pub(crate) fn output(at: &Path, ending: &str) -> PathBuf {
+    at.join(format!("image.{ending}"))
+}
+
+/// `atomos build`, as the image ships; and, for a test, the image made from it
+/// for one -- what `atomos test` makes, made by the function it makes it with,
+/// [`atomos_engine::deliver::tested`] (Q-184). What a machine here is started
+/// from: for a UKI, the test image's; for a disk, the disk as the build wrote
+/// it, and beside it [`started_from`], around the test image's UKI.
+///
+/// The harness boots what it builds itself, rather than through `atomos
+/// test`: what it asks of a machine -- a passphrase on the serial line, a
+/// credential from the hypervisor, a provider on a wire -- is more than a
+/// test of an image asks.
+pub(crate) fn built(
+    at: &Path,
+    configuration: &str,
+    test: bool,
+    settings: Option<&Path>,
+) -> Vec<u8> {
+    built_answering(at, configuration, (test, settings), &[])
+}
+
+/// [`built`], with `typed` on standard input, a line each, under `--yes`:
+/// the project's vault's passphrase, for a machine of a project whose vault
+/// opens at boot.
+pub(crate) fn built_answering(
+    at: &Path,
+    configuration: &str,
+    (test, settings): (bool, Option<&Path>),
+    typed: &[&str],
+) -> Vec<u8> {
+    use std::io::Write as _;
+    let mut build = atomos_build(at, configuration, settings);
+    let out = if typed.is_empty() {
+        build.output().expect("atomos runs")
+    } else {
+        let mut child = build
+            .arg("--yes")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("atomos runs");
+        let mut input = child.stdin.take().expect("a pipe");
+        for line in typed {
+            writeln!(input, "{line}").expect("it is still listening");
+        }
+        drop(input);
+        child.wait_with_output().expect("it finishes")
+    };
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "the build failed:\n{said}");
+
+    // The first format the configuration names, which is the one a machine is
+    // started from here: the UKI, or a virtual machine's qcow2.
+    let first = if said.contains("image.qcow2") {
+        "qcow2"
+    } else {
+        "efi"
+    };
+    let bytes = std::fs::read(output(at, first)).expect("the image is where it was asked to be");
+    let record = std::fs::read_to_string(at.join("image.manifest.json"))
+        .expect("the record is beside the image");
+    every_file_is_the_one_the_record_names(&record, at, &said);
+    the_record_is_of_this_build(&record, &said);
+    let sbom = std::fs::read_to_string(at.join("image.cdx.json"))
+        .expect("the bill of materials is beside the image");
+    the_sbom_is_the_records(&sbom, &record);
+    // Out of the UKI, which a virtual machine's disk holds where no search
+    // through its file can be sure to find it whole.
+    if first == "efi" {
+        the_build_said_what_it_built(&said, &bytes);
+        the_rescue_shell_runs(&bytes, at);
+    }
+    if !test {
+        return bytes;
+    }
+    let shipped_uki = atomos_image::read::image(&output(at, first))
+        .unwrap_or_else(|why| panic!("the image the build wrote: {why}"))
+        .uki;
+    let fitted = atomos_engine::deliver::tested(
+        &shipped_uki,
+        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+        atomos_engine::deliver::TestParts::default(),
+    )
+    .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
+    if first == "efi" {
+        return fitted;
+    }
+    around(&started_from(at), &fitted);
+    bytes
+}
+
+/// The disk a machine [`built`] as a disk for a test starts from: written to
+/// as the machine's own is, so that the ID it keeps on the ESP it started from
+/// is there when it starts again (Q-130).
+pub(crate) fn started_from(at: &Path) -> PathBuf {
+    at.join("started-from.qcow2")
+}
+
+/// A disk around a UKI, as `atomos test` wraps one: an ESP with it where the
+/// firmware looks, written by the build's own disk writer.
+pub(crate) fn around(disk: &Path, uki: &[u8]) {
+    use atomos_image::disk::{Layout, write};
+    use atomos_image::gpt::Guid;
+    let mut file = std::fs::File::create(disk).expect("a writable disk file");
+    write(
+        &Layout {
+            guid: Guid::from_bytes(*b"atomos test disk"),
+            esp: Guid::from_bytes(*b"atomos test esp "),
+            uki,
+            beside: &[],
+            data: Vec::new(),
+            whole: None,
+        },
+        &mut file,
+    )
+    .expect("a disk around the test image");
+}
+
+/// A machine built as a disk for a test, as it starts: from the disk around
+/// its test image, its own beside it.
+pub(crate) fn tested<'a>(disk: &'a Path, started_from: &'a Path) -> Disk<'a> {
+    Disk::of(disk).started_from(started_from)
+}
+
+/// `atomos build` of `configuration` into `at`, as the image ships, with the
+/// programs a release puts beside it.
+///
+/// Into a cache of its own, so every step runs and the base image is folded
+/// again: a build from nothing but its downloads, rather than from whatever
+/// the last one left behind. The downloads are shared across runs and tests,
+/// under `target/` -- the base image's blobs and Debian's packages (Q-081),
+/// linked into that cache. Nothing in either can be stale -- a blob is checked
+/// against its digest, a package against the signed index -- and fetching
+/// them is proved by the network tests of `atomos-oci` and the apt cache test,
+/// not here.
+pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Path>) -> Command {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
+    let cache = at.join("cache");
+    shared_with_every_test(&cache);
+
+    let image = at.join("image");
+    let mut build = Command::new(env!("CARGO_BIN_EXE_atomos"));
+    build.arg("build").arg(&source);
+    if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\nvault:")) {
+        build.arg("--keyring").arg(shipped("atomos-keyring"));
+    }
+    if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\ndyndns:")) {
+        build.arg("--dyndns").arg(shipped("atomos-dyndns"));
+    }
+    if let Some(settings) = settings {
+        build.arg("--settings").arg(settings);
+    }
+    build
+        .arg("--init")
+        .arg(shipped("atomos-init"))
+        .arg("--cache")
+        .arg(&cache)
+        // The examples ask for no generated key; were one to, the private
+        // halves would go here rather than beside the example.
+        .arg("--keys")
+        .arg(at.join("keys"))
+        .arg("--output")
+        .arg(&image);
+    build
+}
+
+/// A virtual machine with nothing else to it, written as a disk and as its
+/// UKI on its own.
+pub(crate) const SIGNED_CONFIGURATION: &str = "name: signed\ntarget: vm\noutputs: [qcow2, uki]\n";

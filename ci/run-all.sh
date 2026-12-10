@@ -1248,9 +1248,11 @@ check_no_external_commands() {
     # The sandbox's owners (decision 0050) *name* execve: it is one
     # of the system calls its seccomp filter hands over to be answered, and a
     # name in a list is not a program started. It starts nothing, so it keeps
-    # every ban about starting one and loses only the syscall names. One path,
-    # so widening it is a visible diff here.
-    local owners_path="crates/atomos-engine/src/sandbox/owners.rs"
+    # every ban about starting one and loses only the syscall names. Two
+    # paths, the module and the file that answers what it hands over, so
+    # widening it is a visible diff here.
+    local owners_path="crates/atomos-engine/src/sandbox/owners/mod.rs"
+    local answering_path="crates/atomos-engine/src/sandbox/owners/answering.rs"
     local starting_pattern='process::Command|process::Child|Command::new|posix_spawn'
 
     local build_paths=0
@@ -1263,6 +1265,7 @@ check_no_external_commands() {
         local applies="$pattern"
         is_unsafe_allowlisted "$relpath" && applies="$handover_pattern"
         [ "$relpath" = "$owners_path" ] && applies="$starting_pattern"
+        [ "$relpath" = "$answering_path" ] && applies="$starting_pattern"
         [ "$relpath" = "$sandbox_path" ] && continue
         [ "$relpath" = "$harness_path" ] && continue
         [ "$relpath" = "$daemon_path" ] && continue
@@ -2557,6 +2560,47 @@ check_parser_names() {
     note "$inspected source(s) and $targets read_ fuzz target(s) name a parser read, $kept file(s) excepted on ci/parser-names.tsv"
 }
 
+check_long_files() {
+    # §5d rule 10 (finding S6): no Rust source is longer than 3,000 lines, the
+    # limit rustc's own tidy holds (`LINES = 3000`). A file that must be
+    # longer -- a generated table -- is on ci/long-files.tsv with its reason;
+    # an entry whose file is no longer over the limit, or is gone, fails, so
+    # that the list only shrinks. Every tracked .rs file is counted, tests and
+    # fuzz targets as much as src/.
+    local listed="$REPO_ROOT/ci/long-files.tsv" limit=3000
+    local -A excepted=()
+    local entry reason file relpath length inspected=0 kept=0
+    if [ -f "$listed" ]; then
+        while IFS=$'\t' read -r entry reason; do
+            case "$entry" in ''|'#'*) continue ;; esac
+            if [ -z "$reason" ]; then
+                fail "ci/long-files.tsv lists $entry without its reason (§5d rule 10)"
+                action "say, after a tab, why the file is that long and what would end the exception"
+            fi
+            excepted["$entry"]=0
+        done <"$listed"
+    fi
+    while IFS= read -r file; do
+        relpath="$(rel "$file")"
+        inspected=$((inspected + 1))
+        length="$(wc -l <"$file")"
+        [ "$length" -gt "$limit" ] || continue
+        if [ -n "${excepted[$relpath]+listed}" ]; then
+            excepted["$relpath"]=1
+            kept=$((kept + 1))
+            continue
+        fi
+        fail "$relpath is $length lines long, over $limit (§5d rule 10)"
+        action "split it along its seams, a module a file; a file that must be longer goes on ci/long-files.tsv with why"
+    done < <(tracked_files '*.rs')
+    for entry in "${!excepted[@]}"; do
+        [ "${excepted[$entry]}" -eq 1 ] && continue
+        fail "ci/long-files.tsv lists $entry, which is no file over $limit lines now (§5d rule 10)"
+        action "take the line out: the list only shrinks"
+    done
+    note "$inspected Rust source(s), $kept of them over $limit lines and on ci/long-files.tsv"
+}
+
 check_module_docs() {
     # §5d rule 5 and §8: every file of a crate's src/ opens with the SPDX
     # line and a `//!` saying what it holds -- after the SPDX line and the
@@ -2912,6 +2956,7 @@ stage_contract() {
     check_identifier_words
     check_module_names
     check_parser_names
+    check_long_files
     check_module_docs
     check_item_docs
     check_attributes

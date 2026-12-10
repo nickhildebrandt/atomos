@@ -787,7 +787,7 @@ mod tests {
             let rebound = asked("intranet.example.org");
             let _ = dnsmasq.kill();
             let _ = dnsmasq.wait();
-            let read = |said: &str| crate::probe::dug(said).expect("an answer");
+            let read = |said: &str| crate::probe::lookup::dug(said).expect("an answer");
             assert_eq!(read(&bogus).status, "SERVFAIL", "{bogus}");
             assert!(read(&rebound).addresses.is_empty(), "refused: {rebound}");
             if trusted {

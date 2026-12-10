@@ -11,7 +11,7 @@
 
 /// The prober's source, read where it is so that a change to it alone selects
 /// this test (ci/affected.py) and rebuilds it.
-const PROBE: &str = include_str!("../../atomos-testd/src/probe.rs");
+const PROBE: &str = include_str!("../../atomos-testd/src/probe/audits.rs");
 
 /// The value of `const <name>: u32 = <n>;` in the prober's source.
 fn probe_constant(name: &str) -> u32 {
@@ -25,7 +25,7 @@ fn probe_constant(name: &str) -> u32 {
                 .parse()
                 .ok()
         })
-        .unwrap_or_else(|| panic!("crates/atomos-testd/src/probe.rs says no {name}"))
+        .unwrap_or_else(|| panic!("crates/atomos-testd/src/probe/audits.rs says no {name}"))
 }
 
 #[test]
@@ -37,7 +37,7 @@ fn the_prober_waits_on_the_limit_the_firewall_writes() {
         assert_eq!(
             probe_constant(name),
             firewall,
-            "{name}: crates/atomos-testd/src/probe.rs against crates/atomos-modules/src/firewall.rs"
+            "{name}: crates/atomos-testd/src/probe/audits.rs against crates/atomos-modules/src/firewall.rs"
         );
     }
 }

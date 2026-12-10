@@ -1,0 +1,772 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the prober is handed beside what the image carries: the keys and
+//! certificates the build made, the providers and the backup target it stands
+//! for, the devices it joins as, and the copy of the image's vault the test
+//! opens (Q-170).
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result, anyhow, bail};
+use atomos_config::schema::vault::Unlock;
+use secrecy::{ExposeSecret as _, SecretBox};
+
+use super::{Asked, Beside, Besides, Borrowed, Carried, Shadow, plan, qemu};
+
+/// The keys the build made the accounts it lets in over SSH, from the keys
+/// directory `keys` (Q-159): an account and its private half a line, the key
+/// escaped as a claim's field is. None where it holds none.
+pub(super) fn logins(keys: Option<&PathBuf>) -> Result<Option<String>> {
+    let Some(entries) = keys.and_then(|keys| std::fs::read_dir(keys).ok()) else {
+        return Ok(None);
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry = entry.context("reading the keys directory")?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // The private half: the public one beside it is `.pub`.
+        let public = entry
+            .path()
+            .extension()
+            .is_some_and(|ending| ending == "pub");
+        if let Some(account) = name
+            .strip_prefix("ssh-")
+            .filter(|account| !account.is_empty() && !public)
+        {
+            let key = std::fs::read_to_string(entry.path())
+                .with_context(|| format!("reading {}", entry.path().display()))?;
+            found.push(format!(
+                "{account}\t{}\n",
+                atomos_config::expectations::wire::escape(&key)
+            ));
+        }
+    }
+    found.sort();
+    Ok((!found.is_empty()).then(|| found.concat()))
+}
+
+/// A certificate for each client of the machine's PostgreSQL its claims
+/// connect as (Q-264), issued as `atomos vault postgres` issues one -- by the
+/// clients' authority, derived from the root in the test's copy of the
+/// vault -- for a day: a client and its certificate and key a line, each
+/// escaped as a claim's field is. None where no claim connects as one.
+///
+/// # Errors
+///
+/// A claim that connects as a client, where the test opens no copy of the
+/// vault or it holds no internal CA, or the certificate cannot be issued.
+pub(super) fn postgres_clients(
+    claims: &str,
+    shadow: Option<&Shadow>,
+    display: &str,
+) -> Result<Option<String>> {
+    use std::fmt::Write as _;
+
+    use atomos_config::expectations::wire::escape;
+    use atomos_vault::authority::{ENTRY, Root};
+
+    let mut roles: Vec<&str> = claims
+        .lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            (fields.get(3) == Some(&"postgres-connects"))
+                .then(|| fields.get(8).copied())
+                .flatten()
+        })
+        .collect();
+    roles.sort_unstable();
+    roles.dedup();
+    if roles.is_empty() {
+        return Ok(None);
+    }
+    let Some(shadow) = shadow else {
+        bail!(
+            "{display}'s PostgreSQL is reached by its clients with certificates of the internal \
+             CA in a vault the test does not open: one a TPM opens, or an image fitted for a \
+             test already"
+        );
+    };
+    let entry = shadow
+        .vault
+        .get(ENTRY)
+        .map_err(|_| anyhow!("{display}: the test's copy of its vault holds no internal CA"))?;
+    let root = Root::read(entry.expose_secret())?;
+    let now = std::time::SystemTime::now();
+    let authority = root.postgres_clients(now)?;
+    let mut lines = String::new();
+    for role in roles {
+        let issued = authority.client(role, 1, now)?;
+        let _ = writeln!(
+            lines,
+            "{role}\t{}\t{}",
+            escape(issued.certificate()),
+            escape(issued.key().expose_secret())
+        );
+    }
+    Ok(Some(lines))
+}
+
+/// The provider `keeper` names, as the prober stands for it, with the
+/// secret the test's copy of the image's vault holds for the machine.
+fn provided(
+    keeper: &atomos_config::expectations::wire::Keeper,
+    shadow: Option<&Shadow>,
+    display: &str,
+) -> Result<atomos_engine::world::Provided> {
+    let Some(shadow) = shadow else {
+        bail!(
+            "{display} keeps {} with a provider whose secret is in a vault the test does not \
+             open: one a TPM opens, or an image fitted for a test already",
+            keeper.domain
+        );
+    };
+    let secret = shadow.vault.get(&keeper.entry).with_context(|| {
+        format!(
+            "the secret {} is kept with, {:?} in the vault",
+            keeper.domain, keeper.entry
+        )
+    })?;
+    Ok(atomos_engine::world::provided(
+        keeper,
+        secret.expose_secret(),
+    )?)
+}
+
+/// What of the world the prober stands for with a secret of the test's copy
+/// of the vault's: the provider the domain is kept with, and the SFTP target
+/// the machine backs up to.
+pub(super) fn stood_for(
+    carried: &Carried,
+    shadow: Option<&Shadow>,
+    display: &str,
+) -> Result<(
+    Option<atomos_engine::world::Provided>,
+    Option<atomos_engine::world::Backed>,
+)> {
+    let provided = carried
+        .keeper
+        .as_ref()
+        .map(|keeper| provided(keeper, shadow, display))
+        .transpose()?;
+    let backed = carried
+        .backup
+        .as_ref()
+        .map(|backup| backed(backup, shadow, display))
+        .transpose()?;
+    Ok((provided, backed))
+}
+
+/// The target `backup` names, as the prober stands for it, with the key the
+/// test's copy of the image's vault holds for the machine (V6).
+fn backed(
+    backup: &atomos_config::expectations::wire::BackedUp,
+    shadow: Option<&Shadow>,
+    display: &str,
+) -> Result<atomos_engine::world::Backed> {
+    let Some(shadow) = shadow else {
+        bail!(
+            "{display} backs up to {} with a key in a vault the test does not open: one a TPM \
+             opens, or an image fitted for a test already",
+            backup.to
+        );
+    };
+    let key = shadow.vault.get(&backup.key).with_context(|| {
+        format!(
+            "the key {display} backs up to {} with, {:?} in the vault",
+            backup.to, backup.key
+        )
+    })?;
+    Ok(atomos_engine::world::backed(backup, key.expose_secret())?)
+}
+
+/// The passphrase of each WLAN the image joins, as the test's copy of its
+/// vault holds it: what the access point the test stands for lets in with.
+pub(super) fn aired(carried: &Carried, shadow: Option<&Shadow>) -> Result<Vec<SecretBox<str>>> {
+    carried
+        .radios
+        .iter()
+        .map(|aerial| {
+            let radio = &aerial.radio;
+            let shadow = shadow.ok_or_else(|| {
+                anyhow!(
+                    "the WLAN {} is joined with a passphrase from a vault the test does not \
+                     open",
+                    radio.network
+                )
+            })?;
+            let secret = shadow.vault.get(&radio.entry).with_context(|| {
+                format!(
+                    "the passphrase of the WLAN {}, {:?} in the vault",
+                    radio.network, radio.entry
+                )
+            })?;
+            let text = std::str::from_utf8(secret.expose_secret()).map_err(|_| {
+                anyhow!(
+                    "the passphrase of the WLAN {}, {:?} in the vault, is not text",
+                    radio.network,
+                    radio.entry
+                )
+            })?;
+            Ok(SecretBox::new(Box::from(text)))
+        })
+        .collect()
+}
+
+/// The instance's root, as `atomos vault ca` keeps it in the keys directory
+/// `keys` -- what the operator gives the devices, and what the prober asks a
+/// site of the internal CA's by (Q-198). None where there is no directory
+/// or no root in it: what is asked by it is then not asked, and said so.
+pub(super) fn instance_root(keys: Option<&Path>) -> Result<Option<String>> {
+    let Some(file) = keys.map(|keys| keys.join(crate::vault::CA_ROOT_FILE)) else {
+        return Ok(None);
+    };
+    match std::fs::read_to_string(&file) {
+        Ok(root) => Ok(Some(root)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error).with_context(|| format!("reading {}", file.display())),
+    }
+}
+
+/// What the test's own device is called, on a network it stands on as one
+/// (Q-251).
+const THE_TESTS: &str = "atomos-test";
+
+/// The devices the prober joins as (Q-159), a line for each: its network,
+/// its name, its address, its private half, the machine's public half, the
+/// port and what goes through the tunnel. Those `borrowed` first, each a
+/// device of a network of `tunnels` whose key is the one the image's
+/// `claims` say it lets in (Q-251); then those whose files the build wrote
+/// into the keys directory `keys` (Q-158); and, on each network of `tunnels`
+/// none of them is on, the test's own device (Q-251), where the directory
+/// -- or, for a machine of a project, the project's keys beside it, `shared`
+/// -- holds the machine's public half for it and the build set an address
+/// aside. None where there are none: what only a device asks is then not
+/// asked, and said so.
+///
+/// # Errors
+///
+/// A borrowed file that cannot be read or is none, of a device the image does
+/// not let in by that key -- which it would then not get in with -- or a file
+/// in the directory the build would not have written.
+pub(super) fn devices(
+    (keys, shared): (Option<&PathBuf>, Option<&Path>),
+    (tunnels, claims): (&[atomos_config::expectations::wire::Tunnel], &str),
+    borrowed: &[Borrowed],
+) -> Result<Option<String>> {
+    use std::fmt::Write as _;
+
+    let mut lines = String::new();
+    let mut joined = std::collections::BTreeSet::new();
+    for device in borrowed {
+        let (line, network) = lent(device, tunnels, claims)?;
+        lines.push_str(&line);
+        joined.insert(network);
+    }
+
+    let mut files = Vec::new();
+    if let Some(within) = keys.map(|keys| keys.join("wireguard"))
+        && let Ok(peers) = std::fs::read_dir(&within)
+    {
+        for peer in peers {
+            let peer = peer.with_context(|| format!("reading {}", within.display()))?;
+            for file in std::fs::read_dir(peer.path())
+                .with_context(|| format!("reading {}", peer.path().display()))?
+            {
+                let file = file.with_context(|| format!("reading {}", peer.path().display()))?;
+                files.push((peer.file_name(), file.path()));
+            }
+        }
+    }
+    files.sort();
+    for (peer, file) in files {
+        let (Some(network), Some(peer)) = (
+            file.file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_suffix(".conf")),
+            peer.to_str(),
+        ) else {
+            continue;
+        };
+        let text = std::fs::read_to_string(&file)
+            .with_context(|| format!("reading {}", file.display()))?;
+        let joining = atomos_engine::peers::read(&text).map_err(|_| {
+            anyhow!(
+                "{} is no file a device joins with, as the build writes one",
+                file.display()
+            )
+        })?;
+        let _ = writeln!(
+            lines,
+            "{network}\t{peer}\t{}\t{}\t{}\t{}\t{}",
+            joining.address, joining.private, joining.server, joining.port, joining.allowed
+        );
+        joined.insert(network.to_owned());
+    }
+    for tunnel in tunnels
+        .iter()
+        .filter(|tunnel| !joined.contains(&tunnel.network))
+    {
+        let server = [keys.map(PathBuf::as_path), shared]
+            .into_iter()
+            .flatten()
+            .find_map(|keys| {
+                std::fs::read_to_string(keys.join(format!("wireguard-{}.pub", tunnel.network))).ok()
+            });
+        let (Some(aside), Some(server)) = (&tunnel.aside, server) else {
+            continue;
+        };
+        let pair = atomos_engine::material::WireGuardPair::the_tests(&tunnel.network)?;
+        // Everything through its tunnel: what reaches the machine is the
+        // machine's to let through, as for every device the prober is.
+        let _ = writeln!(
+            lines,
+            "{}\t{THE_TESTS}\t{aside}\t{}\t{}\t{}\t0.0.0.0/0",
+            tunnel.network,
+            pair.private(),
+            server.trim(),
+            tunnel.port
+        );
+    }
+    Ok((!lines.is_empty()).then_some(lines))
+}
+
+/// The line of the device `borrowed` names, and its network: its file read
+/// as the build reads a device's file, its network one of the image's own
+/// `tunnels`, and its key the one the image's `claims` say its tunnel lets
+/// in for it, at the address its file says.
+///
+/// # Errors
+///
+/// The file unread or no device's file, or a device the image does not let
+/// in with it.
+fn lent(
+    borrowed: &Borrowed,
+    tunnels: &[atomos_config::expectations::wire::Tunnel],
+    claims: &str,
+) -> Result<(String, String)> {
+    let Borrowed {
+        network,
+        name,
+        file,
+    } = borrowed;
+    let said = || format!("--peer {network}/{name}={}", file.display());
+    if !tunnels.iter().any(|tunnel| &tunnel.network == network) {
+        bail!(
+            "{}: the image has no network {network:?} of its own that WireGuard makes, which a \
+             device's file stands on",
+            said()
+        );
+    }
+    let text = std::fs::read_to_string(file).with_context(|| format!("{}: reading it", said()))?;
+    let joining = atomos_engine::peers::read(&text).map_err(|_| {
+        anyhow!(
+            "{}: no file a device joins with -- wg-quick's, with its [Interface]'s key and \
+             address and its [Peer]'s key, endpoint and what goes through",
+            said()
+        )
+    })?;
+    // What the machine's tunnel holds for the device, as its claim asks
+    // `wg show <tunnel> allowed-ips`: the device's key, a tab, its address.
+    let claimed = format!("wireguard:peer/{network}/{name}\t");
+    let declared = claims
+        .lines()
+        .find_map(|line| line.strip_prefix(&claimed))
+        .and_then(|rest| rest.split('\t').nth(3))
+        .and_then(|needle| needle.split_once("\\t"))
+        .ok_or_else(|| {
+            anyhow!(
+                "{}: the image lets in no device {name:?} on {network:?}",
+                said()
+            )
+        })?;
+    let made = atomos_engine::material::WireGuardPair::kept(name, &joining.private)
+        .with_context(|| format!("{}: its private key", said()))?;
+    if made.public() != declared.0 {
+        bail!(
+            "{}: its key is not the one the image lets in for {name}, whose public half is {}",
+            said(),
+            declared.0
+        );
+    }
+    if !declared.1.starts_with(&format!("{}/32", joining.address)) {
+        bail!(
+            "{}: its address is {}, and the image lets {name} in at {}",
+            said(),
+            joining.address,
+            declared.1.split("\\n").next().unwrap_or_default()
+        );
+    }
+    Ok((
+        format!(
+            "{network}\t{name}\t{}\t{}\t{}\t{}\t{}\n",
+            joining.address, joining.private, joining.server, joining.port, joining.allowed
+        ),
+        network.clone(),
+    ))
+}
+
+/// The copy of the image's vault the test opens (Q-170): from the vault
+/// named for it, opened with its passphrase and sealed under one of the run's
+/// own.
+/// The copy of the image's vault the test opens, where it opens one at
+/// boot and is not fitted for a test already -- which a WLAN it joins needs:
+/// the access point the test stands for lets in with the passphrase the
+/// machine is given, which only that copy holds.
+pub(super) fn copied(
+    asked: &Asked<'_>,
+    carried: &Carried,
+    display: &str,
+) -> Result<Option<Shadow>> {
+    let shadow = match carried.vault {
+        Some(way) if !carried.fitted => Some(shadow(asked, way, display)?),
+        _ => None,
+    };
+    if let (Some(aerial), None) = (carried.radios.first(), &shadow) {
+        bail!(
+            "{display} joins the WLAN {}, whose passphrase is in a vault the test does not open: \
+             one a TPM opens, or an image fitted for a test already",
+            aerial.radio.network
+        );
+    }
+    Ok(shadow)
+}
+
+fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow> {
+    let Some(path) = asked.vault else {
+        bail!(
+            "{display} opens its vault at boot by its {}, and a test opens a copy of it under a \
+             passphrase of its own: name the vault it was built with, --vault <file>, or test \
+             the configuration it is beside",
+            way.word()
+        );
+    };
+    let (written, passphrase, vault) = crate::vault::shadow(path, asked.opened, asked.asking)
+        .with_context(|| format!("{display}: the test's copy of its vault"))?;
+    Ok(Shadow {
+        written,
+        passphrase,
+        way,
+        vault,
+    })
+}
+
+/// How the machine is handed the copy's passphrase: as its hypervisor hands
+/// the credential, from `credential` -- a file only this user reads -- or
+/// typed at its console.
+pub(super) fn opened<'a>(shadow: &'a Shadow, credential: &'a Path) -> Result<qemu::Opened<'a>> {
+    match shadow.way {
+        Unlock::Hypervisor => {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(credential)
+                .with_context(|| format!("creating {}", credential.display()))?;
+            std::io::Write::write_all(
+                &mut file,
+                format!(
+                    "io.systemd.credential:atomos.vault={}",
+                    shadow.passphrase.expose_secret()
+                )
+                .as_bytes(),
+            )
+            .with_context(|| format!("writing {}", credential.display()))?;
+            Ok(qemu::Opened::Credential(credential))
+        }
+        Unlock::Passphrase | Unlock::Tpm => Ok(qemu::Opened::Typed(&shadow.passphrase)),
+    }
+}
+
+/// The files the prober is handed: the claims it asks -- the image's, or
+/// none -- the image's networks and world, which of its cards is on which
+/// wire, and the world's names, signed for the run with a key of its own
+/// (Q-151), and its clock, certified for the run for every time server the
+/// image keeps time from (Q-150), the provider of its domain (Q-135) and
+/// the pages its project's tests ask it for (M1.7): the prober serves them
+/// and holds no key but the clock's -- and, standing
+/// for that provider, the secret the machine keeps its domain with, in the
+/// run's directory, which only this user reads.
+pub(super) fn handed(
+    run: &Path,
+    carried: &Carried,
+    asking: &str,
+    keys: Beside<'_>,
+) -> Result<Vec<(&'static str, PathBuf)>> {
+    // The provider's hosts and the pages' named and certified as the time
+    // servers are.
+    let served: Vec<String> = carried
+        .clocks
+        .iter()
+        .chain(keys.provider.iter().flat_map(|provided| &provided.hosts))
+        // A target by its name stands where the zone puts it; one by its
+        // address, there.
+        .chain(
+            keys.backed
+                .iter()
+                .map(|backed| &backed.host)
+                .filter(|host| host.parse::<std::net::Ipv4Addr>().is_err()),
+        )
+        .chain(&carried.pages)
+        .chain(keys.besides.iter().flat_map(|besides| &besides.certified))
+        .cloned()
+        .collect();
+    let beside = |own: &str, theirs: fn(&Besides) -> &str| {
+        format!("{own}{}", keys.besides.map_or_default(theirs))
+    };
+    let world =
+        atomos_engine::world::signed_naming(std::time::SystemTime::now(), &served, &carried.names)
+            .context("signing the world the prober serves")?;
+    [
+        ("claims", asking.to_owned()),
+        (
+            "networks",
+            beside(&carried.networks, |besides| &besides.world_networks),
+        ),
+        ("world", beside(&carried.world, |besides| &besides.world)),
+        (
+            "wires",
+            beside(&plan::for_the_prober(&carried.wires), |besides| {
+                &besides.world_wires
+            }),
+        ),
+        ("zone", world.zone),
+        ("clock", world.clock),
+    ]
+    .into_iter()
+    .chain(keys.authority.map(|root| ("authority", root.to_owned())))
+    .chain(keys.devices.map(|devices| ("devices", devices.to_owned())))
+    .chain(keys.logins.map(|logins| ("logins", logins.to_owned())))
+    .chain(keys.clients.map(|clients| ("postgres", clients.to_owned())))
+    .chain(
+        keys.provider
+            .map(|provided| ("provider", provided.terms.clone())),
+    )
+    .chain(keys.backed.into_iter().flat_map(|backed| {
+        [
+            ("backup", backed.terms.clone()),
+            ("backup-host-key", backed.host_key.clone()),
+        ]
+    }))
+    .chain(keys.left_out.map(|left| ("left-out", left.to_owned())))
+    .chain(keys.unbroken.map(|ids| ("unbroken", ids.to_owned())))
+    .chain(keys.unasked.then(|| {
+        (
+            "unasked",
+            "asked a claim at a time, as the breaking run asks it\n".to_owned(),
+        )
+    }))
+    .chain(
+        keys.provided
+            .map(|provided| ("provided", provided.to_owned())),
+    )
+    .map(|(name, text)| {
+        let file = run.join(name);
+        std::fs::write(&file, text).with_context(|| format!("writing {}", file.display()))?;
+        Ok((name, file))
+    })
+    .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::{devices, instance_root, logins, postgres_clients};
+    use crate::testing::Borrowed;
+
+    #[test]
+    fn the_instance_s_root_is_read_from_the_keys_directory_where_it_is() {
+        // Q-198: none where there is no directory or no root in it; a root
+        // that cannot be read is said, not taken for none.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-cli-root-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        assert_eq!(instance_root(None).expect("nothing to read"), None);
+        assert_eq!(instance_root(Some(at)).expect("nothing there"), None);
+        let root = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+        std::fs::write(at.join("ca-root.crt"), root).expect("written");
+        assert_eq!(
+            instance_root(Some(at)).expect("read").as_deref(),
+            Some(root)
+        );
+        let elsewhere = at.join("elsewhere");
+        std::fs::create_dir_all(elsewhere.join("ca-root.crt")).expect("a directory");
+        let said = instance_root(Some(&elsewhere)).expect_err("not a file");
+        assert!(format!("{said:#}").contains("ca-root.crt"), "{said:#}");
+    }
+
+    /// A gateway whose lab is a network of its own, with a camera whose key
+    /// is `camera`'s public half -- and the claims its image carries.
+    fn a_lab(camera: &str) -> (atomos_config::Config, String) {
+        let config = atomos_config::read(
+            "gw.yaml",
+            &format!(
+                "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
+                 consumer\n    address: dhcp\n    internet: exposed\n  - name: lab\n    role: \
+                 provider\n    address: 10.98.0.1/24\ndns:\n  upstream: [9.9.9.9, \
+                 149.112.112.112]\nwireguard:\n  - network: lab\n    port: 51822\n    peers:\n      \
+                 - name: camera\n        address: 10.98.0.2\n        key: {camera}\nvault:\n  \
+                 unlock: passphrase\n"
+            ),
+        )
+        .expect("parses");
+        let claims =
+            atomos_config::expectations::wire::write(&atomos_config::expectations::derive(&config));
+        (config, claims)
+    }
+
+    #[test]
+    fn a_borrowed_device_is_stood_as_where_the_image_lets_its_key_in() {
+        // Q-251: the camera's own file, its key the one the lab lets in. The
+        // prober then joins as it as it joins as a device whose pair the build
+        // made -- the same line -- and the test's own device is not needed.
+        let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let (config, claims) = a_lab(camera.public());
+        let world = atomos_config::expectations::wire::world_read(
+            &atomos_config::expectations::wire::world(&config),
+        )
+        .expect("the world");
+        let access = &config.wireguard[0];
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-borrowed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let written = |name: &str, private: &str, peer: usize| {
+            let file = at.join(name);
+            let text = atomos_engine::peers::file(
+                &config,
+                access,
+                &access.peers.value[peer],
+                private,
+                "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
+            )
+            .expect("a file");
+            std::fs::write(&file, text).expect("written");
+            file
+        };
+        let own = written("camera.conf", camera.private(), 0);
+        let lent = |file: &Path| -> anyhow::Result<Option<String>> {
+            devices(
+                (None, None),
+                (&world.tunnels, &claims),
+                &[format!("lab/camera={}", file.display())
+                    .parse::<Borrowed>()
+                    .expect("a device's file")],
+            )
+        };
+        let line = lent(&own).expect("lent").expect("a line");
+        assert_eq!(
+            line,
+            format!(
+                "lab\tcamera\t10.98.0.2\t{}\tc2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=\t\
+                 51822\t10.98.0.0/24\n",
+                camera.private()
+            )
+        );
+        // Another key the lab does not let in, said before anything boots.
+        let other = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let stranger = written("stranger.conf", other.private(), 0);
+        let refused = format!("{:#}", lent(&stranger).expect_err("refused"));
+        assert!(
+            refused.contains("not the one the image lets in"),
+            "{refused}"
+        );
+        // The camera's key at another address, which the lab routes to
+        // nobody.
+        let moved = at.join("moved.conf");
+        std::fs::write(
+            &moved,
+            std::fs::read_to_string(&own)
+                .expect("the file")
+                .replace("Address = 10.98.0.2/32", "Address = 10.98.0.9/32"),
+        )
+        .expect("written");
+        let refused = format!("{:#}", lent(&moved).expect_err("refused"));
+        assert!(refused.contains("its address is 10.98.0.9"), "{refused}");
+        // A device the image does not know, a network that is no tunnel, a
+        // file that is none.
+        for (borrowed, said) in [
+            (
+                format!("lab/printer={}", own.display()),
+                "lets in no device",
+            ),
+            (format!("uplink/camera={}", own.display()), "no network"),
+            ("lab/camera=/nowhere/camera.conf".to_owned(), "reading it"),
+        ] {
+            let refused = devices(
+                (None, None),
+                (&world.tunnels, &claims),
+                &[borrowed.parse::<Borrowed>().expect("a device's file")],
+            )
+            .expect_err("refused");
+            assert!(
+                format!("{refused:#}").contains(said),
+                "{borrowed}: {refused:#}"
+            );
+        }
+        for written in [
+            "lab=camera.conf",
+            "/camera=camera.conf",
+            "lab/camera=",
+            "camera",
+        ] {
+            assert!(written.parse::<Borrowed>().is_err(), "{written}");
+        }
+    }
+
+    #[test]
+    fn the_keys_the_build_made_the_accounts_are_handed_and_nothing_else() {
+        // Q-159: each account's private half, which the prober logs in with,
+        // escaped as a claim's field; not its public half, and nothing else
+        // the directory holds.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-logins-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let keys = temporary.path().to_path_buf();
+        for (name, text) in [
+            (
+                "ssh-root",
+                "-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl\n-----END OPENSSH PRIVATE KEY-----\n",
+            ),
+            ("ssh-root.pub", "ssh-ed25519 AAAA root@kept\n"),
+            ("wireguard-vpn.pub", "c2VydmVy\n"),
+            ("ca-root.crt", "-----BEGIN CERTIFICATE-----\n"),
+        ] {
+            std::fs::write(keys.join(name), text).expect("written");
+        }
+        assert_eq!(
+            logins(Some(&keys)).expect("read"),
+            Some(
+                "root\t-----BEGIN OPENSSH PRIVATE KEY-----\\nb3Bl\\n-----END OPENSSH PRIVATE \
+                 KEY-----\\n\n"
+                    .to_owned()
+            )
+        );
+        assert_eq!(logins(None).expect("nothing to read"), None);
+    }
+
+    #[test]
+    fn a_postgresql_client_is_issued_a_certificate_only_from_a_vault_the_test_opens() {
+        // Q-264: nothing where no claim connects as a client; where one does,
+        // a vault the test does not open is said, with the image.
+        assert_eq!(
+            postgres_clients("id\tL4\to:-\tport-open\tlan\tlan\ttcp/22\n", None, "gw")
+                .expect("nothing to issue"),
+            None
+        );
+        let claims = "postgres:reached/reporting/lan\tL4\to:-\tpostgres-connects\tlan\t\
+                      gw.office.example.com\tlan\t5432\treporting\tnotes\n";
+        let refused = postgres_clients(claims, None, "gw").expect_err("no vault to issue from");
+        assert!(
+            refused
+                .to_string()
+                .starts_with("gw's PostgreSQL is reached"),
+            "{refused}"
+        );
+    }
+}

@@ -12,7 +12,13 @@ crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/reading.rs	13
 crates/atomos-cli/src/testing/disturbing.rs	228
-crates/atomos-cli/src/testing/mod.rs	1730
+crates/atomos-cli/src/testing/booting.rs	587
+crates/atomos-cli/src/testing/breaking.rs	220
+crates/atomos-cli/src/testing/building.rs	132
+crates/atomos-cli/src/testing/handing.rs	244
+crates/atomos-cli/src/testing/mod.rs	285
+crates/atomos-cli/src/testing/running.rs	206
+crates/atomos-cli/src/testing/telling.rs	63
 crates/atomos-cli/src/testing/plan.rs	16
 crates/atomos-cli/src/testing/qemu.rs	87
 crates/atomos-cli/src/testing/report.rs	8
@@ -46,7 +52,16 @@ crates/atomos-engine/src/progress.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
 crates/atomos-engine/src/sandbox/mod.rs	269
-crates/atomos-engine/src/sandbox/owners.rs	614	varies: whether the ids a process inherited are looked up at the ancestor that switched depends on which of them makes a system call first; leaves with a probe in the sandbox that switches ids before its child's first call
+crates/atomos-engine/src/sandbox/owners/answering.rs	149
+crates/atomos-engine/src/sandbox/owners/asked.rs	32
+crates/atomos-engine/src/sandbox/owners/changing.rs	13
+crates/atomos-engine/src/sandbox/owners/creating.rs	44
+crates/atomos-engine/src/sandbox/owners/filter.rs	19
+crates/atomos-engine/src/sandbox/owners/mod.rs	54
+crates/atomos-engine/src/sandbox/owners/moving.rs	16
+crates/atomos-engine/src/sandbox/owners/processes.rs	78
+crates/atomos-engine/src/sandbox/owners/switching.rs	170	varies: whether the ids a process inherited are looked up at the ancestor that switched depends on which of them makes a system call first; leaves with a probe in the sandbox that switches ids before its child's first call
+crates/atomos-engine/src/sandbox/owners/telling.rs	39
 crates/atomos-engine/src/secure_boot.rs	116
 crates/atomos-engine/src/watchdog.rs	26	varies: what a stage past its limit is ended by depends on when its programs are looked at
 crates/atomos-engine/src/world.rs	11
@@ -113,7 +128,23 @@ crates/atomos-testd/src/full.rs	38
 crates/atomos-testd/src/json.rs	5
 crates/atomos-testd/src/main.rs	232
 crates/atomos-testd/src/nft.rs	13
-crates/atomos-testd/src/probe.rs	2118
+crates/atomos-testd/src/probe/audits.rs	111
+crates/atomos-testd/src/probe/backup.rs	82
+crates/atomos-testd/src/probe/crossing.rs	72
+crates/atomos-testd/src/probe/dhcp.rs	226
+crates/atomos-testd/src/probe/layout.rs	3
+crates/atomos-testd/src/probe/lookup.rs	84
+crates/atomos-testd/src/probe/mod.rs	205
+crates/atomos-testd/src/probe/pages.rs	55
+crates/atomos-testd/src/probe/ports.rs	113
+crates/atomos-testd/src/probe/postgres.rs	111
+crates/atomos-testd/src/probe/provider.rs	90
+crates/atomos-testd/src/probe/ssh.rs	62
+crates/atomos-testd/src/probe/standing.rs	334
+crates/atomos-testd/src/probe/timing.rs	80
+crates/atomos-testd/src/probe/tls.rs	83
+crates/atomos-testd/src/probe/tunnels.rs	179
+crates/atomos-testd/src/probe/world.rs	250
 crates/atomos-testd/src/provider.rs	160
 crates/atomos-testd/src/radios.rs	162
 crates/atomos-testd/src/tls.rs	133

@@ -1,0 +1,454 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Standing on the wires: a namespace for each, the card in it, an address as
+//! the network gives one, routes to every other network through the machine,
+//! and a listener.
+
+use std::collections::BTreeMap;
+use std::net::Ipv4Addr;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use super::crossing::received;
+use super::dhcp::{BOUND, leases};
+use super::lookup::{a_card, found_by_card, looked_up};
+use super::postgres::certificates;
+use super::ssh::keys;
+use super::world::{Beyond, zone};
+use super::{
+    ARRIVING, Address, CROSSING, Device, Prober, RUN, Side, Stand, card, itself, port, run,
+};
+use crate::answer::start;
+use crate::asked::Service;
+use crate::claim::Claim;
+
+impl Prober {
+    /// Stand on every wire: a namespace for each, the card in it, an address
+    /// as the network gives one, routes to every other network through the
+    /// machine, and a listener.
+    pub(super) fn up(
+        sides: Vec<Side>,
+        claims: &[Claim],
+        beyond: &Beyond,
+        (clock, authority, provider, logins, clients): (&str, &str, &str, &str, &str),
+        (backup, backup_host_key): (&str, &str),
+        devices: Vec<Device>,
+    ) -> Result<Self, String> {
+        std::fs::create_dir_all(RUN).map_err(|error| format!("{RUN}: {error}"))?;
+        let bound = PathBuf::from(RUN).join("bound");
+        std::fs::write(&bound, BOUND).map_err(|error| error.to_string())?;
+        run(&["chmod", "0755", &bound.to_string_lossy()])?;
+
+        let mut prober = Self {
+            sides,
+            targets: BTreeMap::new(),
+            others: BTreeMap::new(),
+            own: BTreeMap::new(),
+            leased: BTreeMap::new(),
+            narrowed: BTreeMap::new(),
+            members: BTreeMap::new(),
+            running: Vec::new(),
+            served: Vec::new(),
+            instance_root: None,
+            joined: Ok(Vec::new()),
+            provided: Err(
+                "the test was handed no provider of the domain: `atomos test` stands for the one \
+                 the machine's world names"
+                    .to_owned(),
+            ),
+            logins: BTreeMap::new(),
+            clients: BTreeMap::new(),
+        };
+        if !authority.is_empty() {
+            let root = PathBuf::from(RUN).join("authority.pem");
+            std::fs::write(&root, authority).map_err(|error| error.to_string())?;
+            prober.instance_root = Some(root);
+        }
+        prober.logins = keys(logins)?;
+        prober.clients = certificates(clients)?;
+        // The networks it runs first, so that a machine that boots after it
+        // finds its address waiting; then the ones it is a client on, which
+        // wait for the machine.
+        let order: Vec<usize> = (0..prober.sides.len())
+            .filter(|index| {
+                matches!(
+                    prober.sides[*index].stand,
+                    Stand::Server { .. } | Stand::Beside { .. } | Stand::Beyond { .. }
+                )
+            })
+            .chain((0..prober.sides.len()).filter(|index| {
+                matches!(prober.sides[*index].stand, Stand::Client | Stand::Leased)
+            }))
+            .collect();
+        // The tagged first: a card a network arrives on untagged moves into
+        // that network's namespace, and the other networks of its wire are
+        // made on it while it is still where every card starts.
+        let mut wiring = order.clone();
+        wiring.sort_by_key(|index| {
+            prober.sides[*index]
+                .wire
+                .as_ref()
+                .is_none_or(|wire| !wire.tagged)
+        });
+        for index in &wiring {
+            prober.wired(*index)?;
+        }
+        println!("TESTD probing: on every wire, waiting for the machine");
+        for index in order {
+            prober.addressed(index, &bound)?;
+        }
+        prober.internet()?;
+        prober.worldly(&beyond.resolvers)?;
+        prober.clocked(&beyond.clocks, clock)?;
+        prober.paged(&beyond.pages, clock)?;
+        prober.provide(provider, clock)?;
+        prober.backed_up(backup, backup_host_key)?;
+        prober.taken();
+        prober.joining(devices, &beyond.tunnels)?;
+        prober.routed()?;
+        prober.membered(claims)?;
+        prober.listening(claims)?;
+        // The first port each crossing names, for each client it is asked as.
+        for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
+            if let [from, to, written, member @ ..] = &claim.fields[..]
+                && port(written).is_some()
+            {
+                prober
+                    .narrowed
+                    .entry((from.clone(), to.clone(), member.first().cloned()))
+                    .or_insert_with(|| written.clone());
+            }
+        }
+        Ok(prober)
+    }
+
+    /// A namespace for each client of a group the claims are asked as, on its
+    /// network's wire: a card of its own beside the prober's -- with the
+    /// client's hardware address where the group bound it to one -- the
+    /// client's address, and every other network through the machine.
+    fn membered(&mut self, claims: &[Claim]) -> Result<(), String> {
+        for claim in claims {
+            let (("routes", [from, _, ip, mac]) | ("forwards-port", [from, _, _, ip, mac])) =
+                (claim.kind.as_str(), &claim.fields[..])
+            else {
+                continue;
+            };
+            // A network the prober does not stand on, or one with no
+            // address of the machine's to route through: the claim says so
+            // when it is asked.
+            let Some(side) = self.side(from).cloned() else {
+                continue;
+            };
+            let (Some(via), Address::Static { prefix, .. }) =
+                (self.targets.get(from).copied(), side.network.address)
+            else {
+                continue;
+            };
+            // A client of a group stands on a wire, which a network of its
+            // own has none of.
+            if self.members.contains_key(ip) || matches!(side.stand, Stand::Not(_) | Stand::Peer) {
+                continue;
+            }
+            let card = format!("member{}", self.members.len());
+            let namespace = format!("{}-{card}", side.namespace);
+            run(&[
+                "ip",
+                "-n",
+                &side.namespace,
+                "link",
+                "add",
+                "link",
+                "wire",
+                "name",
+                &card,
+                "type",
+                "macvlan",
+                "mode",
+                "bridge",
+            ])?;
+            if mac != "-" {
+                run(&[
+                    "ip",
+                    "-n",
+                    &side.namespace,
+                    "link",
+                    "set",
+                    &card,
+                    "address",
+                    mac,
+                ])?;
+            }
+            run(&["ip", "netns", "add", &namespace])?;
+            run(&[
+                "ip",
+                "-n",
+                &side.namespace,
+                "link",
+                "set",
+                &card,
+                "netns",
+                &namespace,
+            ])?;
+            run(&["ip", "-n", &namespace, "link", "set", &card, "name", "wire"])?;
+            run(&["ip", "-n", &namespace, "link", "set", "lo", "up"])?;
+            run(&["ip", "-n", &namespace, "link", "set", "wire", "up"])?;
+            run(&[
+                "ip",
+                "-n",
+                &namespace,
+                "addr",
+                "add",
+                &format!("{ip}/{prefix}"),
+                "dev",
+                "wire",
+            ])?;
+            for other in &self.sides {
+                if other.namespace == side.namespace {
+                    continue;
+                }
+                if let Some(subnet) = other.subnet() {
+                    run(&[
+                        "ip",
+                        "-n",
+                        &namespace,
+                        "route",
+                        "replace",
+                        &subnet,
+                        "via",
+                        &via.to_string(),
+                    ])?;
+                }
+            }
+            self.members.insert(ip.clone(), namespace);
+        }
+        Ok(())
+    }
+
+    /// The card in its namespace, up.
+    fn wired(&self, index: usize) -> Result<(), String> {
+        let side = &self.sides[index];
+        let namespace = side.namespace.as_str();
+        let wire = side
+            .wire
+            .as_ref()
+            .ok_or("a network stood on through a tunnel has no card to wire")?;
+        let mut device = card(&wire.mac)?;
+        run(&["ip", "netns", "add", namespace])?;
+        if let (true, Some(vlan)) = (wire.tagged, side.network.vlan) {
+            run(&["ip", "link", "set", &device, "up"])?;
+            let tagged = format!("vlan{vlan}");
+            run(&[
+                "ip",
+                "link",
+                "add",
+                "link",
+                &device,
+                "name",
+                &tagged,
+                "type",
+                "vlan",
+                "id",
+                &vlan.to_string(),
+            ])?;
+            device = tagged;
+        }
+        run(&["ip", "link", "set", &device, "netns", namespace])?;
+        run(&[
+            "ip", "-n", namespace, "link", "set", &device, "name", "wire",
+        ])?;
+        run(&["ip", "-n", namespace, "link", "set", "lo", "up"])?;
+        run(&["ip", "-n", namespace, "link", "set", "wire", "up"])?;
+        Ok(())
+    }
+
+    /// The world beyond the provider the machine dials, on `namespace`'s
+    /// wire: the prober `own`, the machine `target` on the provider's far
+    /// side, and the name server the provider hands out answering as the
+    /// world does.
+    fn beyond(
+        &mut self,
+        namespace: &str,
+        name: String,
+        own: Ipv4Addr,
+        target: Ipv4Addr,
+    ) -> Result<(), String> {
+        run(&[
+            "ip",
+            "-n",
+            namespace,
+            "addr",
+            "add",
+            &format!("{own}/24"),
+            "dev",
+            "wire",
+        ])?;
+        self.serving(
+            Service::Dns,
+            &[
+                "ip",
+                "netns",
+                "exec",
+                namespace,
+                &itself()?,
+                "serve-dns",
+                &own.to_string(),
+                &zone(),
+            ],
+        )?;
+        self.own.insert(name.clone(), own);
+        self.targets.insert(name, target);
+        Ok(())
+    }
+
+    /// An address on the wire, as the network gives one.
+    fn addressed(&mut self, index: usize, bound: &Path) -> Result<(), String> {
+        let side = self.sides[index].clone();
+        let namespace = side.namespace.as_str();
+        let name = side.network.name.clone();
+        match side.stand {
+            // A device's side is stood on once the tunnel is made.
+            Stand::Not(_) | Stand::Peer => {}
+            Stand::Beside { own } => {
+                if let Address::Static { prefix, .. } = side.network.address {
+                    run(&[
+                        "ip",
+                        "-n",
+                        namespace,
+                        "addr",
+                        "add",
+                        &format!("{own}/{prefix}"),
+                        "dev",
+                        "wire",
+                    ])?;
+                }
+                self.own.insert(name.clone(), own);
+                self.targets
+                    .extend(side.target().map(|target| (name, target)));
+            }
+            Stand::Server {
+                own,
+                target,
+                prefix,
+            } => self.serve(namespace, name, (own, target, prefix))?,
+            Stand::Beyond { own, target } => self.beyond(namespace, name, own, target)?,
+            Stand::Client => {
+                self.lease(namespace, &name, bound)?;
+                self.targets
+                    .extend(side.target().map(|target| (name, target)));
+            }
+            Stand::Leased => {
+                if self.lease(namespace, &name, bound)?
+                    && let Some(named) = &side.named
+                    && let Some(target) = if a_card(named) {
+                        found_by_card(namespace, named)
+                    } else {
+                        looked_up(namespace, named)
+                    }
+                {
+                    if let Some(other) = side
+                        .another
+                        .as_deref()
+                        .and_then(|another| found_by_card(namespace, another))
+                    {
+                        self.others.insert(name.clone(), other);
+                    }
+                    self.targets.insert(name, target);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Wait until the machine has taken the address it is handed on every
+    /// network the prober runs -- or until it has had long enough, and what
+    /// is asked of it there fails saying it is not there.
+    ///
+    /// Beyond a provider, the machine's session is up when anything arrives:
+    /// the provider puts nothing on the world's wire until the session
+    /// carries something, and a machine asks the world for a name or the
+    /// time within seconds of being on it.
+    fn taken(&self) {
+        let started = std::time::Instant::now();
+        for side in &self.sides {
+            let arrived = || match side.stand {
+                Stand::Server { .. } => !std::fs::read_to_string(leases(&side.namespace))
+                    .unwrap_or_default()
+                    .trim()
+                    .is_empty(),
+                Stand::Beyond { .. } => received(&side.namespace) > 0,
+                _ => true,
+            };
+            while started.elapsed() < ARRIVING && !arrived() {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        }
+    }
+
+    /// From every namespace, every other network through the machine.
+    fn routed(&self) -> Result<(), String> {
+        for side in &self.sides {
+            let Some(via) = self.targets.get(&side.network.name) else {
+                continue;
+            };
+            for other in &self.sides {
+                // Two ways out are joined by the internet, not by the
+                // machine on one of them ([`Self::internet`]).
+                if other.namespace == side.namespace
+                    || (side.network.way_out() && other.network.way_out())
+                {
+                    continue;
+                }
+                if let Some(subnet) = other.subnet() {
+                    // Replaced rather than added: a lease may have put a
+                    // route there already.
+                    run(&[
+                        "ip",
+                        "-n",
+                        &side.namespace,
+                        "route",
+                        "replace",
+                        &subnet,
+                        "via",
+                        &via.to_string(),
+                    ])?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A listener in every namespace: on the crossing port, and on every
+    /// port a route forwards to its network.
+    fn listening(&mut self, claims: &[Claim]) -> Result<(), String> {
+        for side in self.sides.clone() {
+            let Some(own) = self.own.get(&side.network.name).copied() else {
+                continue;
+            };
+            let mut ports = vec![CROSSING.to_owned()];
+            for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
+                if let [_, to, written, ..] = &claim.fields[..]
+                    && *to == side.network.name
+                    && port(written).is_some()
+                    && !ports.contains(written)
+                {
+                    ports.push(written.clone());
+                }
+            }
+            let mut listener = vec![
+                "ip".to_owned(),
+                "netns".to_owned(),
+                "exec".to_owned(),
+                side.namespace.clone(),
+                itself()?,
+                "listen".to_owned(),
+                own.to_string(),
+            ];
+            listener.extend(ports);
+            let listener: Vec<&str> = listener.iter().map(String::as_str).collect();
+            self.running.push(start(&listener)?);
+        }
+        // A listener that is not listening yet is a route that looks closed.
+        std::thread::sleep(Duration::from_secs(1));
+        Ok(())
+    }
+}

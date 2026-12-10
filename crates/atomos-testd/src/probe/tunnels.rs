@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The devices the prober joins as (Q-159): the files the keys directory hands
+//! it, the tunnel each is joined through, and the claims asked as a device.
+
+use std::net::Ipv4Addr;
+use std::path::Path;
+use std::time::Duration;
+
+use super::{Address, CROSSING, Device, Joined, Network, Prober, RUN, Side, Stand, run};
+use crate::answer::Answer;
+
+/// The devices as `atomos test` hands them, a line each -- the network, the
+/// name, the address, the private half, the machine's public half, the port,
+/// and what goes through the tunnel, comma-separated -- each at the address
+/// the machine has on its network. A device on a network the machine has no
+/// address of its own on is none the prober can stand where.
+///
+/// # Errors
+///
+/// A line that is not one, by its number.
+pub(crate) fn devices(
+    text: &str,
+    networks: &[Network],
+    tunnels: &[Network],
+) -> Result<Vec<Device>, String> {
+    let mut out = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let wrong = |why: &str| format!("devices, line {}: {why}", index + 1);
+        let [network, name, own, private, server, port, allowed] =
+            line.split('\t').collect::<Vec<_>>()[..]
+        else {
+            return Err(wrong("seven fields, separated by tabs"));
+        };
+        let Some(Address::Static {
+            address: target, ..
+        }) = networks
+            .iter()
+            .chain(tunnels)
+            .find(|declared| declared.name == network)
+            .map(|declared| declared.address)
+        else {
+            continue;
+        };
+        out.push(Device {
+            network: network.to_owned(),
+            name: name.to_owned(),
+            own: own.parse().map_err(|_| wrong("an address that is none"))?,
+            target,
+            private: private.to_owned(),
+            server: server.to_owned(),
+            port: port.parse().map_err(|_| wrong("a port that is none"))?,
+            allowed: allowed
+                .split(',')
+                .map(|cidr| cidr.trim().to_owned())
+                .collect(),
+        });
+    }
+    Ok(out)
+}
+
+impl Prober {
+    /// Stand as each device the test was handed the file of (Q-159): its
+    /// tunnel's interface made on the side the internet is, where the machine
+    /// is reached -- its key, the machine's and what goes through, as the file
+    /// says, at the machine's address there rather than the name the file
+    /// gives, which only the world's DNS could say -- and moved into a
+    /// namespace of the device's own, with its address and its routes, so
+    /// that what the device sends leaves through the tunnel as it would.
+    pub(super) fn joining(
+        &mut self,
+        devices: Vec<Device>,
+        tunnels: &[Network],
+    ) -> Result<(), String> {
+        if devices.is_empty() {
+            return Ok(());
+        }
+        let Some((public, at)) = self.way_out() else {
+            self.joined = Err(
+                "a device joins from the internet, and the prober is not the machine's way to it"
+                    .to_owned(),
+            );
+            return Ok(());
+        };
+        let mut joined = Vec::new();
+        for (index, device) in devices.into_iter().enumerate() {
+            let (namespace, interface) = tunnelled(&public, at, index, &device)?;
+            joined.push(Joined {
+                namespace,
+                interface,
+                endpoint: format!("{at}:{}", device.port),
+                device,
+            });
+        }
+        // A network of its own no wire is on is stood on as a device on it:
+        // one whose tunnel is whole where there is one, as what a route
+        // takes the network to it reaches -- so that what is asked from the
+        // network is asked through the tunnel, as a device there asks it.
+        for tunnel in tunnels {
+            if self.side(&tunnel.name).is_some() {
+                continue;
+            }
+            let on: Vec<&Joined> = joined
+                .iter()
+                .filter(|stood| stood.device.network == tunnel.name)
+                .collect();
+            let Some(stand_in) = on
+                .iter()
+                .find(|stood| stood.device.allowed.iter().any(|cidr| cidr == "0.0.0.0/0"))
+                .or_else(|| on.first())
+            else {
+                continue;
+            };
+            self.own.insert(tunnel.name.clone(), stand_in.device.own);
+            self.targets
+                .insert(tunnel.name.clone(), stand_in.device.target);
+            self.sides.push(Side {
+                network: tunnel.clone(),
+                wire: None,
+                namespace: stand_in.namespace.clone(),
+                stand: Stand::Peer,
+                named: None,
+                another: None,
+            });
+        }
+        self.joined = Ok(joined);
+        Ok(())
+    }
+
+    /// Where the prober stands as the device `name` of `network`, or why it
+    /// does not.
+    fn stood_as(&self, network: &str, name: &str) -> Result<&Joined, String> {
+        self.joined
+            .as_ref()
+            .map_err(Clone::clone)?
+            .iter()
+            .find(|joined| joined.device.network == network && joined.device.name == name)
+            .ok_or_else(|| {
+                format!(
+                    "the test was handed no file of {name:?} on {network:?}: `atomos test` hands \
+                     those the build wrote into the keys directory (Q-159)"
+                )
+            })
+    }
+
+    /// The device `name` of `network`, as the prober stands where it does:
+    /// its handshake with the machine made, or, `out`, the world reached
+    /// through its tunnel.
+    pub(super) fn as_device(&self, network: &str, name: &str, out: bool) -> Answer {
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        match self.stood_as(network, name) {
+            Ok(joined) if !out => handshaken(joined),
+            Ok(joined) => match self.world() {
+                Some(world) => match Self::reachable(&joined.namespace, world, CROSSING) {
+                    Ok(true) => Answer::Ok,
+                    Ok(false) => Answer::Failed(format!(
+                        "{CROSSING} at {world}, the world's, does not answer through the tunnel"
+                    )),
+                    Err(why) => Answer::Failed(why),
+                },
+                None => unasked("the prober is not the world beyond the machine".to_owned()),
+            },
+            Err(why) => unasked(why),
+        }
+    }
+}
+
+/// The `index`th device's tunnel: its interface made in the namespace
+/// `public`, where the machine is reached at `at`, as its file says, and moved
+/// into a namespace of the device's own, with its address and its routes --
+/// the namespace and the interface, by name.
+fn tunnelled(
+    public: &str,
+    at: Ipv4Addr,
+    index: usize,
+    device: &Device,
+) -> Result<(String, String), String> {
+    let namespace = format!("device{index}");
+    let interface = format!("join{index}");
+    let key = Path::new(RUN).join(format!("{namespace}.key"));
+    std::fs::write(&key, format!("{}\n", device.private))
+        .map_err(|error| format!("{}: {error}", key.display()))?;
+    run(&["chmod", "0600", &key.to_string_lossy()])?;
+    run(&["ip", "netns", "add", &namespace])?;
+    run(&["ip", "-n", &namespace, "link", "set", "lo", "up"])?;
+    run(&[
+        "ip",
+        "-n",
+        public,
+        "link",
+        "add",
+        &interface,
+        "type",
+        "wireguard",
+    ])?;
+    run(&[
+        "ip",
+        "netns",
+        "exec",
+        public,
+        "wg",
+        "set",
+        &interface,
+        "private-key",
+        &key.to_string_lossy(),
+        "peer",
+        &device.server,
+        "endpoint",
+        &format!("{at}:{}", device.port),
+        // Everything, rather than what the file sends: the prober stands for
+        // the network, and what reaches the machine is the machine's to let
+        // through or not -- the file's own list is held to WireGuard's tools
+        // where the build writes it.
+        "allowed-ips",
+        "0.0.0.0/0",
+        "persistent-keepalive",
+        "25",
+    ])?;
+    run(&[
+        "ip", "-n", public, "link", "set", &interface, "netns", &namespace,
+    ])?;
+    let own = format!("{}/32", device.own);
+    run(&[
+        "ip", "-n", &namespace, "addr", "add", &own, "dev", &interface,
+    ])?;
+    run(&["ip", "-n", &namespace, "link", "set", &interface, "up"])?;
+    for through in &device.allowed {
+        let to = if through == "0.0.0.0/0" {
+            "default"
+        } else {
+            through.as_str()
+        };
+        run(&[
+            "ip", "-n", &namespace, "route", "add", to, "dev", &interface,
+        ])?;
+    }
+    Ok((namespace, interface))
+}
+
+/// Whether the device's handshake with the machine is made, now: the
+/// machine taken off the tunnel's interface and put back, which forgets the
+/// handshake there was, something sent through it -- an echo, which the
+/// machine's firewall answers no more than any ICMP -- and the time of the
+/// last handshake asked of the interface for a few seconds, which is none
+/// until the machine took the device's key and the device the machine's.
+fn handshaken(joined: &Joined) -> Answer {
+    let within = |argv: &[&str]| {
+        let mut command = vec!["ip", "netns", "exec", &joined.namespace];
+        command.extend_from_slice(argv);
+        run(&command)
+    };
+    let interface = joined.interface.as_str();
+    let server = joined.device.server.as_str();
+    let again = within(&["wg", "set", interface, "peer", server, "remove"]).and_then(|_| {
+        within(&[
+            "wg",
+            "set",
+            interface,
+            "peer",
+            server,
+            "endpoint",
+            &joined.endpoint,
+            "allowed-ips",
+            "0.0.0.0/0",
+            "persistent-keepalive",
+            "25",
+        ])
+    });
+    if let Err(why) = again {
+        return Answer::Failed(why);
+    }
+    let target = joined.device.target.to_string();
+    let started = std::time::Instant::now();
+    while started.elapsed() < Duration::from_secs(10) {
+        let _ = within(&["busybox", "ping", "-c", "1", "-W", "1", &target]);
+        if within(&["wg", "show", interface, "latest-handshakes"]).is_ok_and(|shown| {
+            shown
+                .split_whitespace()
+                .nth(1)
+                .is_some_and(|when| when != "0")
+        }) {
+            return Answer::Ok;
+        }
+    }
+    Answer::Failed(format!(
+        "no handshake is made with the machine, at {target} on the network"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::devices;
+    use crate::probe::layout::networks;
+
+    #[test]
+    fn a_device_is_stood_as_at_its_network_s_address_of_the_machine_s() {
+        // As `atomos test` hands it: the sensor on the VPN the machine runs
+        // at 10.99.0.1, a tunnel of the world's, and a device on a network the
+        // machine dials, which the prober cannot stand where.
+        let networks =
+            networks("external\tconsumer\tpppoe\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\n")
+                .expect("networks");
+        let tunnels = crate::probe::world::world("tunnel\tvpn\t10.99.0.1/24\t51820\t-\n")
+            .expect("the world")
+            .tunnels;
+        let handed = "vpn\tsensor-hall\t10.99.0.2\tcHJpdmF0ZQ==\tc2VydmVy\t51820\t10.99.0.0/24, \
+                      192.168.20.0/24\nexternal\tnobody\t203.0.113.9\tcA==\tcw==\t51820\t0.0.0.0/0\n";
+        let stood = devices(handed, &networks, &tunnels).expect("read");
+        assert_eq!(stood.len(), 1, "{stood:?}");
+        assert_eq!(stood[0].name, "sensor-hall");
+        assert_eq!(
+            stood[0].target,
+            "10.99.0.1"
+                .parse::<std::net::Ipv4Addr>()
+                .expect("an address")
+        );
+        assert_eq!(stood[0].allowed, ["10.99.0.0/24", "192.168.20.0/24"]);
+        assert_eq!(stood[0].port, 51820);
+        let refused = devices("vpn\tsensor-hall\n", &networks, &tunnels).expect_err("refused");
+        assert!(
+            crate::probe::world::world("tunnel\tvpn\tnowhere\t51820\t-\n")
+                .expect_err("refused")
+                .contains("no address with a prefix")
+        );
+        assert!(refused.contains("line 1"), "{refused}");
+    }
+}

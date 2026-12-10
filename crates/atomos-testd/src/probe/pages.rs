@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Pages asked of the machine as a browser there asks them: how curl is asked
+//! for one, and what it printed of it.
+
+use std::time::Duration;
+
+use super::Prober;
+use crate::answer::{Answer, output_within};
+
+/// How curl is asked for a page: its host at the address `resolve` says,
+/// given `limit` seconds, trusting `roots` where it is over TLS -- the page
+/// printed, and its status on a line of its own after it.
+fn curl_asking<'a>(
+    resolve: &'a str,
+    limit: &'a str,
+    roots: Option<&'a str>,
+    url: &'a str,
+) -> Vec<&'a str> {
+    let mut argv = vec![
+        "curl",
+        "--silent",
+        "--show-error",
+        "--max-time",
+        limit,
+        "--resolve",
+        resolve,
+        "--output",
+        "-",
+        "--write-out",
+        "\\n%{http_code}",
+    ];
+    if let Some(roots) = roots {
+        argv.extend(["--cacert", roots]);
+    }
+    argv.push(url);
+    argv
+}
+
+/// What curl printed of a page, as the prober asks it to: the page, and its
+/// status on a line of its own after it.
+fn page_said(printed: &str) -> Option<(&str, u16)> {
+    let (body, code) = printed.rsplit_once('\n')?;
+    Some((body, code.trim().parse().ok()?))
+}
+
+impl Prober {
+    /// The page `url`, asked from `network` as a browser there asks it --
+    /// its host at the machine's address on `on`, given `seconds` --
+    /// answered with `status` and holding `contains`, or, where not
+    /// `should`, answered otherwise. One that is not answered at all is
+    /// neither: a page that is to be answered otherwise is a server saying
+    /// so.
+    pub(super) fn browsed(
+        &self,
+        (network, on): (&str, &str),
+        url: &str,
+        (status, seconds, contains): (&str, &str, Option<&str>),
+        should: bool,
+    ) -> Answer {
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let (Some(page), Ok(status), Ok(seconds)) = (
+            crate::page::Page::of(url),
+            status.parse::<u16>(),
+            seconds.parse::<u32>(),
+        ) else {
+            return unasked(format!(
+                "{url:?}, {status:?} and {seconds:?} are no page, status and time"
+            ));
+        };
+        let (from, address) = match self.approach(network, on) {
+            Ok(approached) => approached,
+            Err(why) => return unasked(why),
+        };
+        let roots = match (page.https, self.roots()) {
+            (false, _) => None,
+            (true, Ok(roots)) => Some(roots),
+            (true, Err(why)) => return unasked(why),
+        };
+        let (resolve, limit) = (
+            format!("{}:{}:{address}", page.host, page.port),
+            seconds.to_string(),
+        );
+        let mut argv = vec!["ip", "netns", "exec", &from.namespace];
+        argv.extend(curl_asking(&resolve, &limit, roots.as_deref(), url));
+        let asked = format!("{url} at {address} from {network}");
+        let ran = match output_within(&argv, Duration::from_secs(u64::from(seconds) + 10)) {
+            Ok(ran) if ran.worked => ran,
+            Ok(ran) => {
+                return Answer::Failed(format!(
+                    "{asked} is not answered: {}",
+                    ran.said
+                        .lines()
+                        .find(|line| line.starts_with("curl:"))
+                        .unwrap_or("curl failed")
+                ));
+            }
+            Err(why) => return Answer::Failed(why),
+        };
+        let Some((body, code)) = page_said(&ran.printed) else {
+            return Answer::Failed(format!("{asked}: curl said no status"));
+        };
+        let holds = contains.is_none_or(|text| body.contains(text));
+        let held = |text: Option<&str>| {
+            text.map_or_else(String::new, |text| format!(", holding {text:?}"))
+        };
+        match (should, code == status && holds) {
+            (true, true) | (false, false) => Answer::Ok,
+            (true, false) if code == status => Answer::Failed(format!(
+                "{asked} is answered with {code}, and not{}",
+                held(contains)
+            )),
+            (true, false) => {
+                Answer::Failed(format!("{asked} is answered with {code}, not {status}"))
+            }
+            (false, true) => {
+                Answer::Failed(format!("{asked} is answered with {code}{}", held(contains)))
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{curl_asking, page_said};
+    use crate::probe::tls::s_client_asking;
+
+    #[test]
+    fn what_curl_printed_is_the_page_and_its_status_after_it() {
+        assert_eq!(
+            page_said("<p>ok</p>\nsecond line\n200"),
+            Some(("<p>ok</p>\nsecond line", 200))
+        );
+        assert_eq!(page_said("\n404"), Some(("", 404)));
+        assert_eq!(page_said("no status"), None);
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs busybox's httpd and curl, and the mechanism stage runs it"]
+    fn the_page_is_asked_as_curl_answers_it() {
+        // The prober's own arguments, against a server: the host the URL
+        // names asked at the address the test says, a page that is there
+        // and one that is not, and a port nothing answers on.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-page-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        std::fs::write(root.join("index.html"), "a page of the operator's\n").expect("a page");
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .expect("a free port")
+            .port();
+        let mut server = std::process::Command::new("busybox")
+            .args(["httpd", "-f", "-p", &format!("127.0.0.1:{port}"), "-h"])
+            .arg(root)
+            .spawn()
+            .expect("busybox's httpd runs");
+        let resolve = format!("wiki.example:{port}:127.0.0.1");
+        let asked = |url: &str| {
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                let argv = curl_asking(&resolve, "5", None, url);
+                let out = std::process::Command::new(argv[0])
+                    .args(&argv[1..])
+                    .output()
+                    .expect("curl runs");
+                let printed = String::from_utf8_lossy(&out.stdout).into_owned();
+                if out.status.success() || std::time::Instant::now() > until {
+                    return (out.status.success(), printed);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+        };
+        let (worked, there) = asked(&format!("http://wiki.example:{port}/"));
+        let (_, missing) = asked(&format!("http://wiki.example:{port}/missing"));
+        let _ = server.kill();
+        let _ = server.wait();
+        let (nobody, _) = asked(&format!("http://wiki.example:{port}/"));
+        assert!(worked, "{there}");
+        assert_eq!(page_said(&there), Some(("a page of the operator's\n", 200)));
+        assert_eq!(page_said(&missing).map(|(_, status)| status), Some(404));
+        assert!(!nobody, "nothing answers once the server is gone");
+    }
+
+    #[test]
+    fn a_page_or_a_certificate_nobody_answers_fails_in_its_time() {
+        // A server that takes the connection and says nothing -- the kernel
+        // accepts for a listener that never does. curl gives up at the
+        // limit it is handed and fails; OpenSSL's client waits on, and the
+        // limit a probe is run under ends it, which the claim takes as
+        // failed. Neither holds, and neither waits past its time.
+        let silent = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = silent.local_addr().expect("its address").port();
+        let resolve = format!("silent.example:{port}:127.0.0.1");
+        let url = format!("http://silent.example:{port}/");
+        let started = std::time::Instant::now();
+        let paged = crate::answer::output_within(
+            &curl_asking(&resolve, "1", None, &url),
+            std::time::Duration::from_secs(20),
+        );
+        assert!(
+            paged.as_ref().is_ok_and(|ran| !ran.worked),
+            "curl, given a second: {:?}",
+            paged.map(|ran| ran.said)
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+        let connect = format!("127.0.0.1:{port}");
+        let started = std::time::Instant::now();
+        let certified = crate::answer::output_within(
+            &s_client_asking(
+                &connect,
+                "silent.example",
+                "/etc/ssl/certs/ca-certificates.crt",
+            ),
+            std::time::Duration::from_secs(1),
+        );
+        assert!(
+            certified.is_err(),
+            "openssl's client: {:?}",
+            certified.map(|ran| ran.said)
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
+        drop(silent);
+    }
+}

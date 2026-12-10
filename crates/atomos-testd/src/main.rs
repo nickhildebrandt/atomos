@@ -125,7 +125,7 @@ fn main() -> ExitCode {
         Some("air") => return radios::air(&arguments[2..]),
         // How long a connection to the machine takes, as a client waits for
         // it (Q-256).
-        Some("time-connections") => return probe::time_connections(&arguments[2..]),
+        Some("time-connections") => return probe::timing::time_connections(&arguments[2..]),
         _ => {}
     }
     let path = arguments
@@ -418,7 +418,7 @@ fn listening(arguments: &[String]) -> ExitCode {
         eprintln!("listen <address> <tcp/port or udp/port>...");
         return ExitCode::FAILURE;
     };
-    match probe::listen(address, ports) {
+    match probe::crossing::listen(address, ports) {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("listen: {why}");

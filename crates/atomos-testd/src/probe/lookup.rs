@@ -1,0 +1,310 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Names and addresses, as resolvers answer them: what `dig` and busybox's
+//! `nslookup` said, and the machine found by its name, or a device by its card,
+//! on a network another machine runs.
+
+use std::net::Ipv4Addr;
+use std::time::Duration;
+
+use super::{ARRIVING, PATIENCE, run};
+use crate::answer::{Answer, output_within};
+
+/// The address `name` is answered with by the router of the network in
+/// `namespace` -- its provider, whose resolver answers the machines on it by
+/// the names their leases carry -- asked until it answers, as the machine
+/// under test takes its lease after the prober took its own.
+pub(super) fn looked_up(namespace: &str, name: &str) -> Option<Ipv4Addr> {
+    let default = run(&["ip", "-n", namespace, "-4", "route", "show", "default"]).ok()?;
+    let router = default
+        .split_whitespace()
+        .skip_while(|word| *word != "via")
+        .nth(1)?
+        .to_owned();
+    let started = std::time::Instant::now();
+    while started.elapsed() < ARRIVING {
+        let asked = output_within(
+            &[
+                "ip", "netns", "exec", namespace, "busybox", "nslookup", name, &router,
+            ],
+            Duration::from_secs(10),
+        );
+        // Whatever its status: busybox asks for both kinds of address, and a
+        // resolver that has no IPv6 one for the name fails the question it
+        // answered.
+        if let Some(found) = asked.ok().and_then(|ran| answered(&ran.printed, name)) {
+            return Some(found);
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    None
+}
+
+/// The address of the card whose hardware address is `card`, on the network
+/// in `namespace`: a class's device, whose name only it knows -- made at
+/// boot from its machine ID (Q-273) -- found by its card, which the test
+/// gave it. Asked by ARP of the whole network the prober took its lease on,
+/// until it answers, as [`looked_up`] asks a name.
+pub(super) fn found_by_card(namespace: &str, card: &str) -> Option<Ipv4Addr> {
+    let own = run(&[
+        "ip", "-n", namespace, "-4", "-o", "address", "show", "scope", "global",
+    ])
+    .ok()?;
+    let network = own
+        .split_whitespace()
+        .skip_while(|word| *word != "inet")
+        .nth(1)?
+        .to_owned();
+    let started = std::time::Instant::now();
+    while started.elapsed() < ARRIVING {
+        let asked = output_within(
+            &[
+                "ip", "netns", "exec", namespace, "nmap", "-n", "-sn", &network,
+            ],
+            Duration::from_secs(60),
+        );
+        if let Some(found) = asked.ok().and_then(|ran| carded(&ran.printed, card)) {
+            return Some(found);
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    None
+}
+
+/// The address nmap's ping scan found the card `card` at: the host it
+/// reported last before the card's line.
+fn carded(said: &str, card: &str) -> Option<Ipv4Addr> {
+    let mut host = None;
+    for line in said.lines() {
+        if let Some(reported) = line.strip_prefix("Nmap scan report for ") {
+            host = reported.trim().parse().ok();
+        } else if let Some(address) = line.strip_prefix("MAC Address: ") {
+            let named = address.split_whitespace().next().unwrap_or_default();
+            if named.eq_ignore_ascii_case(card) {
+                return host;
+            }
+        }
+    }
+    None
+}
+
+/// The name a resolver answered the address it was asked of with, as
+/// busybox's `nslookup` prints a reverse answer: none where it found none.
+pub(super) fn reversed(said: &str) -> Option<String> {
+    said.lines()
+        .find_map(|line| Some(line.split_once("\tname = ")?.1.trim().to_owned()))
+}
+
+/// Whether what `atomos test` hands for a network another machine runs is a
+/// card's hardware address -- a class's device's -- rather than a name, which
+/// has no colon.
+pub(super) fn a_card(handed: &str) -> bool {
+    let parts: Vec<&str> = handed.split(':').collect();
+    parts.len() == 6
+        && parts
+            .iter()
+            .all(|part| part.len() == 2 && part.chars().all(|digit| digit.is_ascii_hexdigit()))
+}
+
+/// The address a resolver answered `name` with, as busybox's `nslookup`
+/// prints it: the `Address` after the `Name`, not the server's own.
+fn answered(said: &str, name: &str) -> Option<Ipv4Addr> {
+    said.lines()
+        .skip_while(|line| {
+            !line
+                .strip_prefix("Name:")
+                .is_some_and(|named| named.trim().starts_with(name))
+        })
+        .find_map(|line| line.strip_prefix("Address:")?.trim().parse().ok())
+}
+
+/// What a resolver answered: its status, whether it said the answer is
+/// authenticated, and the addresses it gave.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Dug {
+    pub(crate) status: String,
+    pub(crate) authenticated: bool,
+    pub(crate) addresses: Vec<Ipv4Addr>,
+}
+
+/// What `dig` said a resolver answered, where it answered at all: the status
+/// in its header, its flags, and the addresses in the answer section -- the
+/// signatures beside them are not addresses.
+pub(crate) fn dug(said: &str) -> Option<Dug> {
+    let status = said.lines().find_map(|line| {
+        let rest = &line[line.find("status: ")? + "status: ".len()..];
+        Some(rest.split(',').next()?.trim().to_owned())
+    })?;
+    let authenticated = said
+        .lines()
+        .find_map(|line| line.strip_prefix(";; flags:"))
+        .and_then(|flags| flags.split(';').next())
+        .is_some_and(|flags| flags.split_whitespace().any(|flag| flag == "ad"));
+    let addresses = said
+        .lines()
+        .skip_while(|line| !line.starts_with(";; ANSWER SECTION:"))
+        .skip(1)
+        .take_while(|line| !line.trim().is_empty())
+        .filter_map(
+            |line| match line.split_whitespace().collect::<Vec<_>>()[..] {
+                [_, _, "IN", "A", address] => address.parse().ok(),
+                _ => None,
+            },
+        )
+        .collect();
+    Some(Dug {
+        status,
+        authenticated,
+        addresses,
+    })
+}
+
+/// Whether the resolver at `resolver`, asked from inside `namespace` on
+/// `network`, answers `name` with an address -- `address` among them, and
+/// authenticated where `dnssec` -- and whether it should. One that does not
+/// answer at all answers nothing either way: a name that is not to resolve
+/// is a resolver saying so.
+pub(super) fn resolved(
+    (namespace, network): (&str, &str),
+    resolver: Ipv4Addr,
+    name: &str,
+    (address, dnssec): (Option<&str>, bool),
+    should: bool,
+) -> Answer {
+    let at = format!("@{resolver}");
+    let argv = [
+        "ip", "netns", "exec", namespace, "dig", "+time=2", "+tries=2", "+dnssec", &at, name, "A",
+    ];
+    let said = match output_within(&argv, PATIENCE) {
+        Ok(ran) => ran.printed,
+        Err(why) => return Answer::Failed(why),
+    };
+    let Some(answer) = dug(&said) else {
+        return Answer::Failed(format!(
+            "the resolver at {resolver} did not answer from {network}: {}",
+            said.lines()
+                .find(|line| line.starts_with(";;"))
+                .unwrap_or("nothing came back")
+        ));
+    };
+    let wanted: Option<Ipv4Addr> = address.and_then(|address| address.parse().ok());
+    let found = answer.status == "NOERROR"
+        && !answer.addresses.is_empty()
+        && wanted.is_none_or(|wanted| answer.addresses.contains(&wanted));
+    let given = if answer.addresses.is_empty() {
+        format!("{} and no address", answer.status)
+    } else {
+        let addresses: Vec<String> = answer.addresses.iter().map(ToString::to_string).collect();
+        addresses.join(", ")
+    };
+    match (should, found) {
+        (true, true) if dnssec && !answer.authenticated => Answer::Failed(format!(
+            "{name} is answered with {given} at {resolver} from {network}, and not as \
+             authenticated"
+        )),
+        (true, true) | (false, false) => Answer::Ok,
+        (true, false) => Answer::Failed(format!(
+            "{name} is answered with {given} at {resolver} from {network}{}",
+            wanted.map_or_else(String::new, |wanted| format!(", not {wanted}"))
+        )),
+        (false, true) => Answer::Failed(format!(
+            "{name} is answered with {given} at {resolver} from {network}"
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use super::dug;
+
+    #[test]
+    fn what_dig_says_is_read_for_its_status_its_flags_and_its_addresses_alone() {
+        // The signature beside an address is no address, and the flags of
+        // the EDNS line are not the header's.
+        let said = "; <<>> DiG 9.20 <<>> +dnssec @192.168.10.1 wiki.example.org A\n\
+            ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4242\n\
+            ;; flags: qr rd ra ad; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1\n\
+            \n\
+            ;; OPT PSEUDOSECTION:\n\
+            ; EDNS: version: 0, flags: do; udp: 1232\n\
+            ;; QUESTION SECTION:\n\
+            ;wiki.example.org.\t\tIN\tA\n\
+            \n\
+            ;; ANSWER SECTION:\n\
+            wiki.example.org.\t3600\tIN\tA\t198.19.0.2\n\
+            wiki.example.org.\t3600\tIN\tRRSIG\tA 15 3 3600 20261101000000 20261020000000 24709 . Ab==\n\
+            \n\
+            ;; Query time: 3 msec\n";
+        let read = dug(said).expect("an answer");
+        assert_eq!(read.status, "NOERROR");
+        assert!(read.authenticated);
+        assert_eq!(read.addresses, [std::net::Ipv4Addr::new(198, 19, 0, 2)]);
+        let plain = said.replace("qr rd ra ad;", "qr rd ra;");
+        assert!(!dug(&plain).expect("an answer").authenticated);
+        let refused = dug(";; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 1\n\
+            ;; flags: qr rd ra; QUERY: 1, ANSWER: 0\n")
+        .expect("an answer");
+        assert_eq!(
+            (refused.status.as_str(), refused.addresses.len()),
+            ("NXDOMAIN", 0)
+        );
+        assert_eq!(
+            dug(";; communications error to 192.168.10.1#53: timed out\n\
+                ;; no servers could be reached\n"),
+            None,
+            "no answer at all"
+        );
+    }
+
+    #[test]
+    fn an_address_is_the_name_its_reverse_answer_carries() {
+        // As Debian's busybox prints it -- and a lease that lost its name.
+        let named = "Server:\t\t192.168.37.1\nAddress:\t192.168.37.1:53\n\n\
+                     125.37.168.192.in-addr.arpa\tname = desk-387910aa\n\n";
+        assert_eq!(super::reversed(named).as_deref(), Some("desk-387910aa"));
+        let lost = "Server:\t\t192.168.37.1\nAddress:\t192.168.37.1:53\n\n\
+                    ** server can't find 124.37.168.192.in-addr.arpa: NXDOMAIN\n\n";
+        assert_eq!(super::reversed(lost), None);
+    }
+
+    #[test]
+    fn a_name_is_the_address_its_resolver_answers_it_with() {
+        // As Debian's busybox prints it, the IPv6 half refused after it.
+        let said = "Server:\t\t192.168.10.1\nAddress:\t192.168.10.1:53\n\n\
+                    Name:\trouter.lan.office.example.com\nAddress: 192.168.10.150\n\n\
+                    ** server can't find router: REFUSED\n";
+        assert_eq!(
+            super::answered(said, "router"),
+            Some(Ipv4Addr::new(192, 168, 10, 150))
+        );
+        assert_eq!(
+            super::answered("** server can't find router: NXDOMAIN\n", "router"),
+            None
+        );
+    }
+
+    #[test]
+    fn a_class_s_device_is_the_host_its_card_answered_the_ping_scan_from() {
+        // As nmap's ping scan prints a network: the router, the device, and
+        // the prober itself, which has no card line.
+        let said = "Starting Nmap 7.95 ( https://nmap.org )\n\
+                    Nmap scan report for 192.168.35.1\nHost is up (0.00030s latency).\n\
+                    MAC Address: 52:54:00:00:35:01 (QEMU virtual NIC)\n\
+                    Nmap scan report for 192.168.35.142\nHost is up (0.00041s latency).\n\
+                    MAC Address: 52:54:00:7A:10:02 (QEMU virtual NIC)\n\
+                    Nmap scan report for 192.168.35.150\nHost is up.\n\
+                    Nmap done: 256 IP addresses (3 hosts up) scanned in 2.10 seconds\n";
+        assert_eq!(
+            super::carded(said, "52:54:00:7a:10:02"),
+            Some(Ipv4Addr::new(192, 168, 35, 142))
+        );
+        assert_eq!(super::carded(said, "52:54:00:7a:10:03"), None);
+        // Handed a card rather than a name: six pairs of hex digits.
+        assert!(super::a_card("52:54:00:7a:10:02"));
+        assert!(!super::a_card("desk"));
+        assert!(!super::a_card("52:54:00:7a:10"));
+        assert!(!super::a_card("52:54:00:7a:10:0g"));
+    }
+}

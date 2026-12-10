@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A machine whose vault opens at boot: built with its vault, behind the
+//! provider it dials, opened by its hypervisor, and tested by `atomos test`;
+//! and the machine that joins a WLAN beside its wire.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use atomos_pppoe::{Concentrator, Proof, Terms};
+use atomos_testkit::qemu::Card;
+
+use super::atomos_test::{FIREWALL_ANSWERS, atomos_test_told};
+use super::building::built_answering;
+use super::kept::vault_secret;
+use super::vm::in_its_project;
+
+/// A machine on a wire that joins a WLAN too, with a radio and a sound
+/// card: the drivers module's scenario.
+pub(crate) const RADIO_CONFIGURATION: &str = "tests/fixtures/radio.atomos.yaml";
+
+/// A virtual machine that opens its vault from its hypervisor.
+const VAULTED_CONFIGURATION: &str = "tests/fixtures/vaulted/vaulted.atomos.yaml";
+
+/// Its one card, in the slot its configuration names: on QEMU's own network
+/// where nothing is to answer it, as for a machine that halts before its
+/// network comes up.
+pub(crate) const VAULTED_CARD: Card<'static> = Card {
+    mac: "52:54:00:00:03:01",
+    netdev: "user,ipv6=off",
+    slot: Some(0x10),
+};
+
+/// The vaulted machine's office, which nothing but the machine is on: what
+/// its `WireGuard` access beside the wire is asked about is the machine's.
+pub(crate) const VAULTED_OFFICE: Card<'static> = Card {
+    mac: "52:54:00:00:03:02",
+    netdev: "user,ipv6=off",
+    slot: Some(0x11),
+};
+
+/// The provider its PPPoE session dials: the account the fixture names, and
+/// the password the test puts in its vault -- the only ones it lets in, by
+/// `proof` first.
+pub(crate) fn its_provider(at: &Path, proof: Proof) -> Concentrator {
+    Concentrator::start(
+        at,
+        Terms {
+            account: "atomos".to_owned(),
+            password: secrecy::SecretBox::new(Box::from(&b"the ISP's password"[..])),
+            proof,
+            beyond: false,
+        },
+    )
+    .unwrap_or_else(|why| panic!("the provider: {why}"))
+}
+
+/// The vault's passphrase in this test.
+pub(crate) const PASSPHRASE: &str = "a passphrase for an acceptance test";
+
+/// `atomos <arguments>`, with these lines on standard input.
+pub(crate) fn atomos_typed(arguments: &[&std::ffi::OsStr], typed: &[&str]) -> String {
+    use std::io::Write as _;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .args(arguments)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("atomos runs");
+    let mut input = child.stdin.take().expect("a pipe");
+    for line in typed {
+        writeln!(input, "{line}").expect("it is still listening");
+    }
+    drop(input);
+    let out = child.wait_with_output().expect("it finishes");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "atomos {arguments:?} failed:\n{said}");
+    said
+}
+
+/// What the vaulted machine cannot make true in its harness: past the PPPoE
+/// provider there is no world, so its resolver -- which it runs because it
+/// serves its `WireGuard` network -- has no upstream to reach.
+pub(crate) const BEHIND_THE_PROVIDER: &[(&str, &str)] = &[
+    (
+        "dns:reaches/",
+        "the harness's provider answers PPP and nothing past it: there is no resolver to reach",
+    ),
+    (
+        "dns:answers_for_the_world",
+        "and so nothing to forward a query to",
+    ),
+    (
+        "dns:refuses_rebinding",
+        "and nothing to answer with a private address either",
+    ),
+    ("dns:validates", "nor any signed answer to check"),
+    ("dns:refuses_forgeries", "nor a forged one to refuse"),
+    ("time:synchronised", "nor a time server to follow"),
+];
+
+/// The ids, or beginnings of ids, a list of what is not built names: what a
+/// machine's daemon is told fails where it boots ([`Disk::failing`]), so
+/// that it does not wait for those to settle -- and the test still checks
+/// that each failed.
+pub(crate) fn named<'a>(not_built: &'a [(&'a str, &'a str)]) -> Vec<&'a str> {
+    not_built.iter().map(|(claim, _)| *claim).collect()
+}
+
+/// The vaulted fixture's project in `at`, its machine's file changed as
+/// `changed` says, with the project's vault made as an operator makes it:
+/// the ISP's password set, the server key of each `WireGuard` access the
+/// project declares, the key its domain is kept with, and the internal CA's
+/// root. Answers the machine's file.
+pub(crate) fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> PathBuf {
+    std::fs::create_dir_all(at).expect("a directory for the project");
+    in_its_project(at, VAULTED_CONFIGURATION);
+    let configuration = at.join("vaulted.atomos.yaml");
+    std::fs::write(
+        &configuration,
+        changed(std::fs::read_to_string(VAULTED_CONFIGURATION).expect("the fixture")),
+    )
+    .expect("a writable configuration");
+    let project = at.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), project],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(
+        &["vault".as_ref(), "set".as_ref(), project, "isp".as_ref()],
+        &[PASSPHRASE, "the ISP's password"],
+    );
+    // A server key for each network the project reaches by WireGuard.
+    let declared = atomos_config::project::read(
+        "atomos.project.yaml",
+        &std::fs::read_to_string(at.join(atomos_config::project::FILE)).expect("the project"),
+    )
+    .expect("the project reads");
+    for network in declared
+        .networks
+        .iter()
+        .filter(|network| network.wireguard.is_some())
+    {
+        atomos_typed(
+            &[
+                "vault".as_ref(),
+                "wireguard".as_ref(),
+                project,
+                network.name.value.as_ref(),
+            ],
+            &[PASSPHRASE],
+        );
+    }
+    // As `tsig-keygen` prints a key's secret: 32 bytes, base64.
+    atomos_typed(
+        &["vault".as_ref(), "set".as_ref(), project, "tsig".as_ref()],
+        &[PASSPHRASE, "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="],
+    );
+    // The internal CA's root, which the clock is served over NTS from.
+    atomos_typed(&["vault".as_ref(), "ca".as_ref(), project], &[PASSPHRASE]);
+    configuration
+}
+
+/// A build of the vaulted machine's project in `at`: the project's vault's
+/// passphrase typed, from which the build makes the machine's own vault --
+/// and the machine's own passphrase, which its hypervisor is handed.
+pub(crate) fn vaulted_built(at: &Path, configuration: &Path) -> (Vec<u8>, String) {
+    let disk = built_answering(
+        at,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
+    let own = vault_secret(at, "passphrase_vaulted");
+    assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
+    (disk, own)
+}
+
+/// What the vaulted machine answers of what its vault opens, each by its
+/// claim.
+pub(crate) const VAULTED_CLAIMS: &[&str] = &[
+    "vault:held_open/hypervisor",
+    "vault:opened_by/hypervisor",
+    "vault:not_opened_halts/hypervisor",
+    // NetworkManager took the keyring, asked it for the PPPoE password once
+    // the provider answered, and was given it (decision 0032) -- and the
+    // session is up, which the provider lets happen with that password
+    // alone.
+    "vault:known_to_networkmanager",
+    "networks:secret_from_vault/external",
+    "networks:pppoe_session/external",
+    // And the WireGuard access's key, which only the keyring can have
+    // given NetworkManager: the tunnel is up with its address, answers
+    // on its port, holds a key and lets its peer in (Q-132).
+    "networks:up/vpn",
+    "wireguard:keyed/vpn",
+    "wireguard:listens/vpn",
+    "wireguard:peer/vpn/sensor-hall",
+    "wireguard:routed/vpn/sensor-hall",
+    "wireguard:loose/vpn",
+    // And beside the office's wire: the tunnel up with the machine's
+    // address there alone, the laptop routed through it, and the wire
+    // answering for the laptop's address.
+    "networks:up/office",
+    "wireguard:up/office",
+    "wireguard:keyed/office",
+    "wireguard:listens/office",
+    "wireguard:peer/office/branch-office",
+    "wireguard:routed/office/branch-office",
+    "wireguard:loose/office",
+    "wireguard:proxied/office",
+    // And the program that keeps the domain: given its key by the keyring,
+    // confined, reading its settings as the build wrote them, and
+    // learning the address the PPPoE session brought -- which it then
+    // fails to keep here, past a provider that answers nothing else: the
+    // record is the prober's to ask, standing for the provider, below.
+    "dyndns:given",
+    "dyndns:reads/protocol",
+    "dyndns:reads/server",
+    "dyndns:reads/key_name",
+    "dyndns:reads/interface",
+    "dyndns:learns/external",
+    "hardening:confined/atomos-dyndns.service",
+    "hardening:running/atomos-dyndns.service",
+    // And the clock served over NTS (Q-263): chrony given the certificate
+    // the keyring issues from the internal CA's servers' intermediate at
+    // every boot. What the office's clients are shown is the prober's to
+    // ask, from the network, in the vaulted machine's atomos-test.
+    "time:nts_given",
+];
+
+/// The operator's own tests of the vaulted machine's clock (Q-186): the
+/// certificate it agrees NTS keys with, trusted as a device given the
+/// instance's root trusts it, and the port, which speaks TLS.
+pub(crate) const OPERATORS_TESTS_OF_THE_CLOCK: &str = "\ntests:\n  - name: the-clock-is-trusted\n    tls: \
+                                            vaulted.office.example.com:4460\n    from: office\n  \
+                                            - name: the-clock-is-encrypted\n    encrypted: \
+                                            tcp/4460\n    from: office\n  - name: \
+                                            the-clock-is-audited\n    audit: \
+                                            vaulted.office.example.com:4460\n    from: office\n";
+
+/// The vaulted configuration built above as `atomos test` tests it -- its
+/// build the cache's -- booted twice, the second time to break what it
+/// claims (Q-239): the tunnel beside the office's wire,
+/// the program that keeps its domain and the record it keeps, the session
+/// and the keyring, each mended again -- and the sensor on the network of its
+/// own `WireGuard` makes, which the prober joins as, with the file the build
+/// made it (Q-159), and the provider of its domain, which the prober stands
+/// for (Q-135).
+pub(crate) fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configuration: &Path) {
+    // Its cables and the world's resolvers are the gateway's to disturb: a session's keepalive outlasts ten seconds of cable, and a
+    // resolver gone is the same to both. What only this machine is -- its
+    // provider hanging up, after which it dials again at another address
+    // its domain and its devices follow -- is disturbed here. A reset and a
+    // reboot, each a round more of the prober's audits, are the release tier's
+    // here, the vault copy's and the radio's in a merge (Q-189).
+    let (said, passed) = atomos_test_told(
+        configuration,
+        at,
+        &[
+            "--yes",
+            "--leave-out",
+            "disk",
+            "--unbroken",
+            FIREWALL_ANSWERS,
+            "--leave-out",
+            "cables",
+            "--leave-out",
+            "dns",
+            "--leave-out",
+            "reset",
+            "--leave-out",
+            "reboot",
+        ],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(said.contains("Breaking passed"), "{said}");
+    assert!(said.contains("Disturbing passed"), "{said}");
+    // The clock of the internal CA's, asked by the instance's root from the
+    // keys directory beside the configuration (Q-198): trusted as a device
+    // that was given it trusts it, and audited with its chain (Q-249), by
+    // the claims and by the operator's own tests of it. The sensor, joined
+    // from the internet with its own file. And the domain, kept at the
+    // provider the prober stands for with the key the vault holds: the
+    // address the PPPoE session brought (Q-135). And the lab, whose camera's
+    // key is its own, asked from as the test's own device there (Q-251).
+    for claim in [
+        "time:nts/office",
+        "time:nts_audited/office",
+        "wireguard:joined/vpn/sensor-hall",
+        "dyndns:kept",
+        "firewall:closed/lab->external",
+        "tests:the-clock-is-trusted",
+        "tests:the-clock-is-audited",
+        "tests:the-clock-is-encrypted",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} did not hold:\n{said}"
+        );
+    }
+}
+
+/// The file the build made for the sensor, whose pair is the build's (Q-158):
+/// kept for the operator alone, naming the device's key, the machine's --
+/// the one `atomos vault wireguard` wrote -- and the domain it is reached at.
+/// That the machine lets that key in is `wireguard:peer/vpn/sensor-hall`'s.
+pub(crate) fn the_sensor_is_handed_its_file(at: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let handed = at.join("keys/wireguard/sensor-hall/vpn.conf");
+    let file = std::fs::read_to_string(&handed).expect("the sensor's file");
+    let mode = std::fs::metadata(&handed)
+        .expect("there")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600, "the operator's alone");
+    // Beside the project, where `atomos vault wireguard` writes it.
+    let server = std::fs::read_to_string(at.join("atomos.project.keys/wireguard-vpn.pub"))
+        .expect("the server's public half");
+    for line in [
+        format!("PublicKey = {}\n", server.trim()),
+        "Endpoint = office.example.com:51820\n".to_owned(),
+        "Address = 10.99.0.2/32\n".to_owned(),
+        "AllowedIPs = 10.99.0.0/24\n".to_owned(),
+    ] {
+        assert!(file.contains(&line), "{line:?} in:\n{file}");
+    }
+    let private = std::fs::read_to_string(at.join("keys/wireguard-vpn-sensor-hall"))
+        .expect("the device's key");
+    assert!(file.contains(&format!("PrivateKey = {}\n", private.trim())));
+}

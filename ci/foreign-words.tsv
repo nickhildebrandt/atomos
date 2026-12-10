@@ -21,7 +21,7 @@ zeroizing	the zeroize crate's Zeroizing
 authorization	HTTP's Authorization header field (RFC 9110, 11.6.2)
 qemu_img	the program qemu-img
 systemd_analyze	the program systemd-analyze
-crates/atomos-engine/src/sandbox/owners.rs:ERR	nix's PollFlags::ERR, poll(2)'s POLLERR
+crates/atomos-engine/src/sandbox/owners/answering.rs:ERR	nix's PollFlags::ERR, poll(2)'s POLLERR
 crates/atomos-modules/tests/apt.rs:err	std's Result::err, passed as a function
 crates/atomos-vault/src/lib.rs:msg	the aead crate's Payload, whose fields are msg and aad
 crates/atomos-vault/src/seal.rs:msg	the aead crate's Payload, whose fields are msg and aad

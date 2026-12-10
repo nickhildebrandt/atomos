@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the acceptance tests of `tests/qemu.rs` share: their helpers, their
+//! constants and their types, a module for each topic. The tests stay in
+//! that file's root, where the effect stage runs each by its name, and
+//! this directory is not named `qemu*`, which that stage takes for a test
+//! target of its own.
+
+pub(crate) mod atomos_test;
+pub(crate) mod backup;
+pub(crate) mod booted;
+pub(crate) mod building;
+pub(crate) mod kept;
+pub(crate) mod kiosk;
+pub(crate) mod login;
+pub(crate) mod prober;
+pub(crate) mod projects;
+pub(crate) mod record;
+pub(crate) mod reproducible;
+pub(crate) mod router;
+pub(crate) mod variants;
+pub(crate) mod vaulted;
+pub(crate) mod vm;

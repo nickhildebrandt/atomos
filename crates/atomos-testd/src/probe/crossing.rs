@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What crosses the machine, and what answers on a wire: the listeners in every
+//! namespace, echoes, the hardware address that answers for an address, and a
+//! connection from one network through the machine to another.
+
+use std::net::Ipv4Addr;
+use std::time::Duration;
+
+use super::{ECHO, Prober, port, run};
+use crate::answer::{Answer, output_within};
+
+/// Whether `address` answers an echo sent from inside `namespace`: three, a
+/// second apart, each given two seconds -- one answer is enough.
+pub(super) fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
+    output_within(
+        &[
+            "ip",
+            "netns",
+            "exec",
+            namespace,
+            "busybox",
+            "ping",
+            "-c",
+            "3",
+            "-W",
+            "2",
+            &address.to_string(),
+        ],
+        Duration::from_secs(20),
+    )
+    .is_ok_and(|ran| ran.worked)
+}
+
+/// Listen at `address` on every one of `ports` until stopped -- each
+/// `tcp/<port>` or `udp/<port>` -- taking each connection and closing it, and
+/// sending each datagram back: what a probe asks is whether it gets an
+/// answer, and a UDP port that never answers is not open to a scanner.
+///
+/// # Errors
+///
+/// A port that is not one, or could not be had.
+pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> {
+    let mut answering = Vec::new();
+    for written in ports {
+        let held = |error: std::io::Error| format!("{address}:{written}: {error}");
+        match port(written) {
+            Some(("tcp", number)) => {
+                let listener = std::net::TcpListener::bind((address, number)).map_err(held)?;
+                answering.push(std::thread::spawn(move || {
+                    for connection in listener.incoming() {
+                        drop(connection);
+                    }
+                }));
+            }
+            Some((_, number)) => {
+                let socket = std::net::UdpSocket::bind((address, number)).map_err(held)?;
+                answering.push(std::thread::spawn(move || {
+                    let mut datagram = [0_u8; 2048];
+                    while let Ok((length, sender)) = socket.recv_from(&mut datagram) {
+                        let _ = socket.send_to(&datagram[..length], sender);
+                    }
+                }));
+            }
+            None => return Err(format!("{written:?} is no port")),
+        }
+    }
+    for thread in answering {
+        let _ = thread.join();
+    }
+    Ok(())
+}
+
+/// How many packets `namespace`'s wire has received, as the kernel counts
+/// them: none where it cannot be asked.
+pub(super) fn received(namespace: &str) -> u64 {
+    packets_received(
+        &run(&["ip", "-n", namespace, "-s", "link", "show", "dev", "wire"]).unwrap_or_default(),
+    )
+}
+
+/// The packets received, as `ip -s link show` says them: the second count
+/// under its `RX:` heading.
+fn packets_received(shown: &str) -> u64 {
+    let mut lines = shown.lines();
+    lines
+        .by_ref()
+        .find(|line| line.trim_start().starts_with("RX:"))
+        .and_then(|_| lines.next())
+        .and_then(|counts| counts.split_whitespace().nth(1))
+        .and_then(|packets| packets.parse().ok())
+        .unwrap_or(0)
+}
+
+impl Prober {
+    /// Whether a connection from `from` -- as the client of a group at
+    /// `member`, where one is named -- to the prober's own address on `to`, at
+    /// `port`, gets through the machine, and whether it should.
+    pub(super) fn crossing(
+        &self,
+        from: &str,
+        to: &str,
+        port: &str,
+        should: bool,
+        member: Option<&str>,
+    ) -> Answer {
+        let (Some(source), Some(own)) = (self.side(from), self.own.get(to)) else {
+            return Answer::Failed(format!(
+                "not asked: the prober stands on {from} and {to} not both"
+            ));
+        };
+        let (namespace, sender) = match member {
+            None => (source.namespace.as_str(), from.to_owned()),
+            Some(member) => match self.members.get(member) {
+                Some(namespace) => (namespace.as_str(), format!("{member} on {from}")),
+                None => {
+                    return Answer::Failed(format!(
+                        "not asked: the prober could not stand for {member} on {from}"
+                    ));
+                }
+            },
+        };
+        let sent = if port == ECHO {
+            format!("an echo from {sender} to {own} on {to}")
+        } else {
+            format!("a connection from {sender} to {own} on {to}, port {port},")
+        };
+        match Self::reachable(namespace, *own, port) {
+            Ok(crossed) if crossed == should => Answer::Ok,
+            Ok(crossed) => Answer::Failed(format!(
+                "{sent} {}",
+                if crossed {
+                    "got through"
+                } else {
+                    "did not get through"
+                }
+            )),
+            Err(why) => Answer::Failed(why),
+        }
+    }
+}
+
+/// Whether the machine, at `own` on the wire in `namespace`, answers there
+/// for `address` -- with the hardware address it answers for its own, as a
+/// host on the wire would be told -- and whether it should.
+pub(super) fn answering(namespace: &str, own: Ipv4Addr, address: &str, should: bool) -> Answer {
+    let machine = match neighbour(namespace, &own.to_string()) {
+        Ok(Some(machine)) => machine,
+        Ok(None) => {
+            return Answer::Failed(format!(
+                "nothing answers for the machine's own address {own}"
+            ));
+        }
+        Err(why) => return Answer::Failed(why),
+    };
+    match neighbour(namespace, address) {
+        Ok(Some(answered)) if answered == machine => {
+            if should {
+                Answer::Ok
+            } else {
+                Answer::Failed(format!("the machine answers for {address}, as {machine}"))
+            }
+        }
+        Ok(answered) if should => Answer::Failed(match answered {
+            Some(other) => {
+                format!("{address} is answered by {other}, and the machine is {machine}")
+            }
+            None => format!("nothing answers for {address}"),
+        }),
+        Ok(_) => Answer::Ok,
+        Err(why) => Answer::Failed(why),
+    }
+}
+
+/// The hardware address that answers for `address` on the wire in
+/// `namespace`, asked as a host there asks for a neighbour -- `arping`, the
+/// first reply -- or None when nothing does. Patient enough for an answer the
+/// kernel delays, as it delays one it gives for a neighbour (`proxy_delay`).
+fn neighbour(namespace: &str, address: &str) -> Result<Option<String>, String> {
+    let ran = output_within(
+        &[
+            "ip", "netns", "exec", namespace, "busybox", "arping", "-f", "-c", "3", "-w", "5",
+            "-I", "wire", address,
+        ],
+        Duration::from_secs(20),
+    )?;
+    Ok(replied(&ran.printed))
+}
+
+/// The hardware address in the first reply `arping` printed: `Unicast reply
+/// from 192.168.10.30 [52:54:0:0:30:2] 0.512ms`.
+fn replied(printed: &str) -> Option<String> {
+    printed.lines().find_map(|line| {
+        let (_, after) = line.split_once(" reply from ")?;
+        let (_, bracketed) = after.split_once('[')?;
+        let (hardware, _) = bracketed.split_once(']')?;
+        Some(hardware.to_ascii_lowercase())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use super::{listen, replied};
+
+    #[test]
+    fn what_a_wire_received_is_the_kernel_s_count() {
+        let shown = "4: wire@if5: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue\n    \
+                     link/ether 52:54:00:00:31:01 brd ff:ff:ff:ff:ff:ff\n    \
+                     RX:  bytes packets errors dropped  missed   mcast\n            \
+                     1286      17      0       0       0       0\n    \
+                     TX:  bytes packets errors dropped carrier collsns\n             \
+                     866       9      0       0       0       0\n";
+        assert_eq!(super::packets_received(shown), 17);
+        assert_eq!(
+            super::packets_received(""),
+            0,
+            "nothing said, nothing counted"
+        );
+    }
+
+    #[test]
+    fn a_listener_takes_a_connection_and_sends_a_datagram_back() {
+        use std::time::{Duration, Instant};
+        // Ports the loopback has free, given back for the listener to take --
+        // and taken by another test meanwhile, now and then, the tests of
+        // this binary running side by side. A listener that could not take
+        // its ports says so at once, and is started again on others.
+        let started = Instant::now();
+        let answer = loop {
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "no listener answered"
+            );
+            let tcp = std::net::TcpListener::bind("127.0.0.1:0")
+                .and_then(|taken| taken.local_addr())
+                .expect("a free port")
+                .port();
+            let udp = std::net::UdpSocket::bind("127.0.0.1:0")
+                .and_then(|taken| taken.local_addr())
+                .expect("a free port")
+                .port();
+            let ports = vec![format!("tcp/{tcp}"), format!("udp/{udp}")];
+            let (told, heard) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = told.send(listen(Ipv4Addr::LOCALHOST, &ports));
+            });
+            if let Some(answer) = asked((tcp, udp), &heard) {
+                break answer;
+            }
+        };
+        assert_eq!(answer, b"atomos");
+        assert!(listen(Ipv4Addr::LOCALHOST, &["sctp/9".to_owned()]).is_err());
+    }
+
+    /// A connection taken on `tcp`, and the datagram sent back from `udp` --
+    /// sent again until it is, the datagram port being taken after the
+    /// stream port -- or nothing, once the listener says it could not take
+    /// them or five seconds have passed.
+    fn asked(
+        (tcp, udp): (u16, u16),
+        heard: &std::sync::mpsc::Receiver<Result<(), String>>,
+    ) -> Option<Vec<u8>> {
+        use std::time::{Duration, Instant};
+        let started = Instant::now();
+        let asking = std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket");
+        asking
+            .set_read_timeout(Some(Duration::from_millis(200)))
+            .expect("a timeout");
+        let mut answer = [0_u8; 16];
+        while started.elapsed() < Duration::from_secs(5) {
+            if heard.try_recv().is_ok() {
+                return None;
+            }
+            if std::net::TcpStream::connect(("127.0.0.1", tcp)).is_err() {
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            }
+            asking.send_to(b"atomos", ("127.0.0.1", udp)).expect("sent");
+            if let Ok((length, _)) = asking.recv_from(&mut answer) {
+                return Some(answer[..length].to_vec());
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn a_neighbour_is_the_hardware_address_of_the_first_reply() {
+        // As busybox's arping printed it, asked from one namespace for a veth
+        // in another; and as it prints nothing answering.
+        let answered = "ARPING 10.9.0.2 from 10.9.0.1 va\n\
+                        Unicast reply from 10.9.0.2 [BA:09:2b:3d:06:dc] 0.007ms\n\
+                        Sent 1 probe(s) (0 broadcast(s))\n\
+                        Received 1 response(s) (0 request(s), 0 broadcast(s))\n";
+        assert_eq!(replied(answered).as_deref(), Some("ba:09:2b:3d:06:dc"));
+        let unanswered = "ARPING 10.9.0.77 from 10.9.0.1 va\n\
+                          Sent 2 probe(s) (0 broadcast(s))\n\
+                          Received 0 response(s) (0 request(s), 0 broadcast(s))\n";
+        assert_eq!(replied(unanswered), None);
+    }
+}

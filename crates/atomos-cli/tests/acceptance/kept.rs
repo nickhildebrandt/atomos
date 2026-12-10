@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a machine keeps from boot to boot: its host keys and its vault's
+//! secrets, kept in its project, and the passphrase it asks for.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+use atomos_testkit::qemu::{Machine, plain};
+
+use super::booted::tail;
+use super::vaulted::{PASSPHRASE, atomos_typed};
+use super::vm::in_its_project;
+
+/// A virtual machine that keeps its SSH host key in its vault.
+const KEPT_CONFIGURATION: &str = "tests/fixtures/kept/kept.atomos.yaml";
+
+/// The kept machine's project, copied into `at` with the machine's file as
+/// `changed` makes it of the fixture's; and its vault made under
+/// [`PASSPHRASE`]. Answers the machine's file.
+pub(crate) fn kept_in_its_project(at: &Path, changed: impl FnOnce(String) -> String) -> PathBuf {
+    std::fs::create_dir_all(at).expect("a directory for the project");
+    in_its_project(at, KEPT_CONFIGURATION);
+    let configuration = at.join("kept.atomos.yaml");
+    std::fs::write(
+        &configuration,
+        changed(std::fs::read_to_string(KEPT_CONFIGURATION).expect("the fixture")),
+    )
+    .expect("a writable configuration");
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), at.as_os_str()],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    configuration
+}
+
+/// What the project's vault in `project` holds as `entry`, revealed: a
+/// machine's own passphrase, which its hypervisor is handed.
+pub(crate) fn vault_secret(project: &Path, entry: &str) -> String {
+    use std::io::Write as _;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .args(["--yes", "vault", "show"])
+        .arg(project)
+        .args([entry, "--reveal"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("atomos runs");
+    let mut input = child.stdin.take().expect("a pipe");
+    writeln!(input, "{PASSPHRASE}").expect("it is still listening");
+    drop(input);
+    let out = child.wait_with_output().expect("it finishes");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).expect("text")
+}
+
+/// The claims a machine that keeps its host key answers, on every boot.
+pub(crate) const KEPT_CLAIMS: &[&str] = &[
+    "vault:opened_by/hypervisor",
+    "vault:runtime_kept",
+    "vault:runtime_on_pool",
+    "vault:runtime_subvolume",
+    "ssh:host_key_ed25519",
+    "ssh:host_key_kept",
+];
+
+/// A port on the loopback nothing listens on now: where the hypervisor
+/// forwards to the machine's sshd.
+pub(crate) fn a_free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .expect("a port")
+        .port()
+}
+
+/// The host keys of `kinds` the sshd behind `port` answers with, as a client
+/// that has never seen it is told: what `ssh-keyscan` prints, the kind and
+/// the key, once it answers at all.
+pub(crate) fn host_keys_at(port: u16, kinds: &str, patience: Duration) -> Vec<String> {
+    let until = std::time::Instant::now() + patience;
+    loop {
+        let scanned = Command::new("ssh-keyscan")
+            .args(["-T", "5", "-t", kinds, "-p", &port.to_string(), "127.0.0.1"])
+            .output()
+            .expect("ssh-keyscan runs; the effect stage checks that it is installed");
+        let said = String::from_utf8_lossy(&scanned.stdout);
+        let keys: Vec<String> = said
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split_once(' ').map(|(_, key)| key.to_owned()))
+            .collect();
+        // The server's banner, as a comment: it answered, with or without a
+        // key of those kinds.
+        let answered = said
+            .lines()
+            .any(|line| line.starts_with('#') && line.contains(" SSH-2.0-"));
+        if answered || !keys.is_empty() || std::time::Instant::now() > until {
+            return keys;
+        }
+        // Thirty new connections a minute is what the firewall lets a client
+        // make; a scan every three seconds stays well under it.
+        std::thread::sleep(Duration::from_secs(3));
+    }
+}
+
+/// The machine ID `atomos-init` says it put in place, and whether it made it
+/// now rather than reading it off the ESP.
+pub(crate) fn machine_id(said: &str) -> (String, bool) {
+    let line = said
+        .lines()
+        .find_map(|line| {
+            line.split_once("atomos-init: the machine ID is ")
+                .map(|(_, rest)| rest)
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "atomos-init said nothing of the machine ID:\n{}",
+                tail(said)
+            )
+        });
+    let (id, how) = line.split_once(", ").expect("the ID, and where it is kept");
+    (id.to_owned(), how.starts_with("made now"))
+}
+
+/// Waits until `text` has been said `times` times, or `patience` is over,
+/// and answers what was said by then.
+pub(crate) fn said_times(
+    machine: &Machine,
+    text: &str,
+    times: usize,
+    patience: Duration,
+) -> String {
+    let until = std::time::Instant::now() + patience;
+    loop {
+        let said = plain(&machine.said());
+        if said.matches(text).count() >= times || std::time::Instant::now() > until {
+            return said;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}

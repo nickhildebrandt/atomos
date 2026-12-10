@@ -1,0 +1,1223 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The prober: the daemon on the machine at the other end of every wire
+//! (Q-144, [the prober](../../../docs/planning/the-prober.md)).
+//!
+//! A machine cannot say whether a port of its own answers *from a network*,
+//! or whether traffic crosses between two: those are questions asked from
+//! the networks. So a second machine stands on each of them — one card on
+//! each wire, each card in a network namespace of its own, so that every
+//! probe leaves from exactly one network — and asks.
+//!
+//! It is the same daemon in a test image of its own, given three files
+//! through QEMU's firmware configuration device: the claims of the machine
+//! under test, its networks ([`crate::claim`]'s format, and the one
+//! `docs/boot/testd.md` gives the networks), and the wires — which card is on
+//! which network. Where it finds them it is a prober; where it does not, it
+//! answers for its own machine and nothing else.
+//!
+//! On each network it stands for what the network is: a client where the
+//! machine runs the network and hands out addresses, the network itself where
+//! the machine joins one by DHCP — the rest of the world, on one the internet
+//! reaches into, and the router that translates addresses out of the
+//! network's own range, on one the internet is behind and does not reach into
+//! (Q-330) — and a neighbour with an address of its own beside a static one.
+
+mod audits;
+mod backup;
+pub(crate) mod crossing;
+mod dhcp;
+mod layout;
+pub(crate) mod lookup;
+mod pages;
+mod ports;
+mod postgres;
+mod provider;
+mod ssh;
+mod standing;
+pub(crate) mod timing;
+mod tls;
+mod tunnels;
+mod world;
+
+use std::collections::BTreeMap;
+use std::net::Ipv4Addr;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use self::audits::audited;
+use self::crossing::answering;
+use self::layout::{at_the_gateways, network_of, networks, plan, provided, wires};
+use self::lookup::resolved;
+use self::postgres::postgres_refused;
+use self::provider::kept;
+use self::tunnels::devices;
+use self::world::world;
+use crate::answer::{Answer, Running, output_within, start};
+use crate::asked::Service;
+use crate::claim::Claim;
+
+/// Where QEMU's firmware configuration device puts what it is given.
+const HANDED: &str = "/sys/firmware/qemu_fw_cfg/by_name/opt/org.atomos";
+
+/// Where the prober keeps what it writes while it runs.
+const RUN: &str = "/run/atomos-probe";
+
+/// The port a listener answers on in every namespace, for the question of
+/// whether traffic crosses at all: the echo port, which nothing on either
+/// machine serves.
+const CROSSING: &str = "tcp/7";
+
+/// What [`Prober::crossing`] sends for an echo rather than a connection: the
+/// one way through the machine that is no port.
+const ECHO: &str = "icmp";
+
+/// How long the machine under test is given to take an address, or to hand
+/// one out: it boots after the prober and may still be settling.
+const ARRIVING: Duration = Duration::from_secs(180);
+
+/// Where the prober stands on a network the machine dials by PPPoE: beyond
+/// the provider `atomos test` stands in front of it, which hands the machine
+/// [`DIALLED`] and answers for it there -- the specification's addresses,
+/// which the provider has too (docs/boot/testd.md).
+const BEYOND: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 254);
+const DIALLED: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 2);
+
+/// Where the prober stands on a network the internet reaches into that it
+/// hands the machine an address on: as an internet provider's network does,
+/// with an address that
+/// is nobody's private one -- which a provider of the domain keeps, and
+/// would not keep a private one -- and the machine at [`LEASED`]: of the
+/// range RFC 2544 sets aside for testing networks, which nothing on the
+/// internet routes, apart from the documentation's the world's servers and
+/// the provider a machine dials stand in.
+const PROVIDING: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 1);
+const LEASED: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 10);
+
+/// The namespace the internet between the ways out it stands on is
+/// ([`Prober::internet`]).
+const INTERNET: &str = "internet";
+
+/// How long the provider is waited for to hold the record a claim asks: what
+/// a program that just started takes to learn its address and keep it.
+const KEEPING: Duration = Duration::from_secs(15);
+
+/// How long a claim that failed is asked again, as long as the daemon on the
+/// machine asks its own: a service may bind its port a little after the
+/// network is up, and a clock synchronise half a minute late.
+const SETTLING: Duration = Duration::from_secs(60);
+
+/// How long one probe may take.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// A network the machine under test declares, as its test image says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Network {
+    pub(crate) name: String,
+    /// Whether the machine runs it, rather than joins it.
+    pub(crate) provider: bool,
+    pub(crate) address: Address,
+    pub(crate) vlan: Option<u16>,
+    /// What the internet is to it (Q-330).
+    pub(crate) internet: Internet,
+    /// The first and the last address it hands out, where it does.
+    pub(crate) range: Option<(Ipv4Addr, Ipv4Addr)>,
+    /// Its own range, where somebody else hands the machine an address out
+    /// of one -- which the prober, standing for that somebody, hands out of
+    /// -- as its first address and prefix length.
+    pub(crate) subnet: Option<(Ipv4Addr, u8)>,
+}
+
+/// What the internet is to a network, as its configuration says (Q-330).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Internet {
+    /// It is not behind it.
+    None,
+    /// It is behind it and does not reach in: the prober stands for the
+    /// router that translates addresses, and the network is an inward one.
+    Outbound,
+    /// It reaches in: the prober stands for the internet itself.
+    Exposed,
+}
+
+impl Network {
+    /// Whether the internet reaches into it.
+    pub(crate) fn exposed(&self) -> bool {
+        self.internet == Internet::Exposed
+    }
+
+    /// Whether it is a way out: the internet behind it, reaching in or not.
+    pub(crate) fn way_out(&self) -> bool {
+        self.internet != Internet::None
+    }
+}
+
+/// How the machine under test is addressed on a network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Address {
+    Dhcp,
+    Pppoe,
+    Static { address: Ipv4Addr, prefix: u8 },
+}
+
+/// One of the prober's cards, and the network its wire is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Wire {
+    pub(crate) network: String,
+    /// Its hardware address, in lower case.
+    pub(crate) mac: String,
+    /// Whether the network is carried on the wire tagged, under its VLAN id.
+    pub(crate) tagged: bool,
+}
+
+/// How the prober stands on one network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stand {
+    /// A client: it takes an address from the machine, which runs the
+    /// network.
+    Client,
+    /// A client of another machine of the project, which runs the network
+    /// the machine under test joins: it takes an address from that one, and
+    /// finds the machine under test by its name, which that one's resolver
+    /// answers (docs/planning/the-project-test-world.md).
+    Leased,
+    /// The network itself: it hands the machine `target` and is the way out,
+    /// at `own`, both of a network of `prefix`.
+    Server {
+        own: Ipv4Addr,
+        target: Ipv4Addr,
+        prefix: u8,
+    },
+    /// A neighbour, with an address of its own beside the machine's static
+    /// one.
+    Beside { own: Ipv4Addr },
+    /// The world beyond the provider the machine dials, at `own`, the
+    /// machine at `target` on the provider's far side.
+    Beyond { own: Ipv4Addr, target: Ipv4Addr },
+    /// A device on a network of its own `WireGuard` makes, joined through its
+    /// tunnel from the internet (Q-159).
+    Peer,
+    /// Not stood on, and why.
+    Not(&'static str),
+}
+
+/// The prober on one network.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Side {
+    pub(crate) network: Network,
+    /// The card it stands on -- none for a network of its own `WireGuard`
+    /// makes, stood on through a device's tunnel instead.
+    pub(crate) wire: Option<Wire>,
+    /// The namespace its card is moved into.
+    pub(crate) namespace: String,
+    pub(crate) stand: Stand,
+    /// The name the machine under test is found by, where another machine
+    /// runs the network ([`Stand::Leased`]) -- or, for a class's device,
+    /// whose name only it knows, its card's hardware address there.
+    pub(crate) named: Option<String>,
+    /// Another device of the class booted beside a class's device, by its
+    /// card there: what it is to be told apart from.
+    pub(crate) another: Option<String>,
+}
+
+/// A network another machine of the project runs, as `atomos test` hands
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Provided {
+    pub(crate) network: String,
+    /// How the machine under test is found there: the name it is answered
+    /// by, or a class's device's card.
+    pub(crate) found_by: String,
+    /// Another device of its class beside it, by its card there.
+    pub(crate) another: Option<String>,
+}
+
+impl Side {
+    /// The machine under test's address on this network, where it is known
+    /// before anything runs.
+    pub(crate) fn target(&self) -> Option<Ipv4Addr> {
+        match (self.stand, self.network.address) {
+            (Stand::Server { target, .. } | Stand::Beyond { target, .. }, _) => Some(target),
+            (Stand::Not(_), _) => None,
+            (_, Address::Static { address, .. }) => Some(address),
+            _ => None,
+        }
+    }
+
+    /// The network's addresses, as a route names them.
+    pub(crate) fn subnet(&self) -> Option<String> {
+        match (self.stand, self.network.address) {
+            (Stand::Server { own, prefix, .. }, _) => {
+                Some(format!("{}/{prefix}", network_of(own, prefix)))
+            }
+            (Stand::Beyond { own, .. }, _) => Some(format!("{}/24", network_of(own, 24))),
+            (Stand::Not(_), _) => None,
+            (_, Address::Static { address, prefix }) => {
+                Some(format!("{}/{prefix}", network_of(address, prefix)))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// What the prober is handed: the other machine's claims, its networks, its
+/// world and the wires.
+#[derive(Debug, Default)]
+pub(crate) struct Handed {
+    pub(crate) claims: String,
+    pub(crate) networks: String,
+    pub(crate) world: String,
+    pub(crate) wires: String,
+    /// The world's clock: the certificate for every time server the machine
+    /// keeps time from, and its key.
+    pub(crate) clock: String,
+    /// The instance's root, as the operator gives it to the devices: from
+    /// the keys directory (Q-198), and empty where the test had none.
+    pub(crate) authority: String,
+    /// The devices whose files the keys directory holds, which the prober
+    /// joins as (Q-159): empty where it holds none.
+    pub(crate) devices: String,
+    /// What the provider of the machine's domain holds to, its secret among
+    /// it (Q-135, Q-170): empty where the machine keeps no domain.
+    pub(crate) provider: String,
+    /// The SFTP target the machine backs up to, as the prober stands for it
+    /// (V6): its host, port, account and directory, and the key it lets the
+    /// machine in by; empty where the machine backs up nowhere.
+    pub(crate) backup: String,
+    /// The host key it answers with, as OpenSSH writes the private half.
+    pub(crate) backup_host_key: String,
+    /// The private halves of the SSH keys the build made the accounts, as
+    /// the operator logs in with them (Q-159): an account and its key a
+    /// line, the key escaped as the claims are; empty where it made none.
+    pub(crate) logins: String,
+    /// The certificates of the machine's PostgreSQL's clients, as the test
+    /// issued them (Q-264): a client, its certificate and its key a line,
+    /// each escaped as the claims are; empty where none connects.
+    pub(crate) postgres: String,
+    /// The claims the run leaves out (Q-187), a claim's id a line: empty
+    /// where it leaves out none.
+    pub(crate) left_out: String,
+    /// The networks another machine of the project runs, each with the name
+    /// the machine under test is answered by there: a network and a name a
+    /// line, tab-separated; empty where the machine is tested alone.
+    pub(crate) provided: String,
+    /// That it asks no round of its own, only what it is asked on its line:
+    /// the boot that breaks what the machine claims, which the first boot's
+    /// round answered already.
+    pub(crate) unasked: bool,
+}
+
+/// What the prober was handed, if it was handed anything. The world may be
+/// left out, by a machine that expects nothing of it.
+pub(crate) fn handed() -> Option<Handed> {
+    // The device's driver is a module the kernel loads when it finds the
+    // device; where nothing loaded it yet, asking costs nothing, and on a
+    // machine without the device it finds nothing.
+    if !Path::new(HANDED).exists() {
+        let _ = output_within(&["modprobe", "qemu_fw_cfg"], PATIENCE);
+    }
+    let read = |name: &str| std::fs::read_to_string(Path::new(HANDED).join(name).join("raw")).ok();
+    Some(Handed {
+        claims: read("claims")?,
+        networks: read("networks")?,
+        world: read("world").unwrap_or_default(),
+        wires: read("wires")?,
+        clock: read("clock").unwrap_or_default(),
+        authority: read("authority").unwrap_or_default(),
+        devices: read("devices").unwrap_or_default(),
+        provider: read("provider").unwrap_or_default(),
+        backup: read("backup").unwrap_or_default(),
+        backup_host_key: read("backup-host-key").unwrap_or_default(),
+        logins: read("logins").unwrap_or_default(),
+        postgres: read("postgres").unwrap_or_default(),
+        left_out: read("left-out").unwrap_or_default(),
+        provided: read("provided").unwrap_or_default(),
+        unasked: read("unasked").is_some(),
+    })
+}
+
+/// A device the prober joins as (Q-159): the network it joins and its name,
+/// its address there and the machine's, its private half, the machine's
+/// public half and the port it is reached on, and what goes through its
+/// tunnel -- what the file the build handed it says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Device {
+    network: String,
+    name: String,
+    own: Ipv4Addr,
+    target: Ipv4Addr,
+    private: String,
+    server: String,
+    port: u16,
+    allowed: Vec<String>,
+}
+
+/// Where the prober stands as a device (Q-159): its namespace, the tunnel's
+/// interface that was moved there, where the machine is reached, and the
+/// device.
+#[derive(Debug, Clone)]
+struct Joined {
+    namespace: String,
+    interface: String,
+    endpoint: String,
+    device: Device,
+}
+
+/// A server of the world's that a disturbance takes away and gives back
+/// (Q-187): what it serves, the command that starts it, and it while it
+/// runs.
+#[derive(Debug)]
+struct Served {
+    service: Service,
+    argv: Vec<String>,
+    running: Option<Running>,
+}
+
+/// The prober on its wires, once they are up.
+struct Prober {
+    sides: Vec<Side>,
+    /// The machine's address on each network it was handed one on, by name.
+    targets: BTreeMap<String, Ipv4Addr>,
+    /// Another device of a class's, beside the one under test, by the
+    /// network it was found on.
+    others: BTreeMap<String, Ipv4Addr>,
+    /// The prober's own address on each network, by name.
+    own: BTreeMap<String, Ipv4Addr>,
+    /// Whether the machine handed the prober an address, on each network it
+    /// runs.
+    leased: BTreeMap<String, bool>,
+    /// The port a route narrowed to ports is crossed on, by its two networks
+    /// and the client of a group it is crossed as, if any: one it lets
+    /// through, as a route open to every port is crossed on the echo port.
+    narrowed: BTreeMap<(String, String, Option<String>), String>,
+    /// The namespace the prober stands for a client of a group in, by the
+    /// client's address.
+    members: BTreeMap<String, String>,
+    /// What runs for as long as the prober does: the listeners, the
+    /// provider, the clock, each stopped when it is dropped.
+    running: Vec<Running>,
+    /// The DHCP servers and the resolvers, which a disturbance takes away
+    /// and gives back.
+    served: Vec<Served>,
+    /// The instance's root, which the operator gives the devices, where the
+    /// test was handed it (Q-198): what a server of the internal CA's is
+    /// trusted by.
+    instance_root: Option<PathBuf>,
+    /// Where it stands as each device it was handed the file of (Q-159) --
+    /// or why it stands as none: the machine is not reached from the
+    /// internet through it.
+    joined: Result<Vec<Joined>, String>,
+    /// Where the provider the machine keeps its domain with keeps what it
+    /// was told, and the machine's address as the world sees it (Q-135) --
+    /// or why the prober stands for none.
+    provided: Result<(PathBuf, Ipv4Addr), String>,
+    /// The key each account logs in with, where the test was handed it, by
+    /// the account's name (Q-159).
+    logins: BTreeMap<String, PathBuf>,
+    /// The certificate and key each client of the machine's PostgreSQL
+    /// connects with, where the test was handed them, by the client's name
+    /// (Q-264).
+    clients: BTreeMap<String, (PathBuf, PathBuf)>,
+}
+
+/// Run `argv`, and say what went wrong if it did not work.
+fn run(argv: &[&str]) -> Result<String, String> {
+    let ran = output_within(argv, PATIENCE)?;
+    if ran.worked {
+        Ok(ran.printed)
+    } else {
+        Err(format!("{}: {}", argv.join(" "), ran.said.trim()))
+    }
+}
+
+/// This daemon, as the program a namespace runs to serve DHCP or to listen.
+pub(crate) fn itself() -> Result<String, String> {
+    std::env::current_exe()
+        .map(|path| path.to_string_lossy().into_owned())
+        .map_err(|error| format!("where this daemon is: {error}"))
+}
+
+/// The name the kernel gives the card with this hardware address.
+fn card(mac: &str) -> Result<String, String> {
+    let cards = std::fs::read_dir("/sys/class/net").map_err(|error| error.to_string())?;
+    for card in cards.flatten() {
+        let address = std::fs::read_to_string(card.path().join("address")).unwrap_or_default();
+        if address.trim().eq_ignore_ascii_case(mac) {
+            return Ok(card.file_name().to_string_lossy().into_owned());
+        }
+    }
+    Err(format!("no card has the hardware address {mac}"))
+}
+
+impl Prober {
+    /// Start a server of the world's, kept as one a disturbance takes away.
+    fn serving(&mut self, service: Service, argv: &[&str]) -> Result<(), String> {
+        self.served.push(Served {
+            service,
+            argv: argv.iter().map(|word| (*word).to_owned()).collect(),
+            running: Some(start(argv)?),
+        });
+        Ok(())
+    }
+
+    /// Every server of `service` taken away, or given back -- started as it
+    /// was, so that a DHCP server hands out from the leases it kept: how
+    /// many there are.
+    fn served(&mut self, service: Service, there: bool) -> Result<usize, String> {
+        let mut count = 0;
+        for served in self
+            .served
+            .iter_mut()
+            .filter(|served| served.service == service)
+        {
+            count += 1;
+            if !there {
+                served.running = None;
+            } else if served.running.is_none() {
+                let argv: Vec<&str> = served.argv.iter().map(String::as_str).collect();
+                served.running = Some(start(&argv)?);
+            }
+        }
+        Ok(count)
+    }
+
+    /// The machine at `address` on `network` from now on: a session dialled
+    /// again is handed the next address, as a provider's are. The world asks
+    /// it there; on the exposed network the provider's record is held to it,
+    /// each device that joins from the internet sends to it, as a device that
+    /// reaches the machine by its name looks the name up again, and Let's
+    /// Encrypt's stand-in validates its sites there.
+    fn moved(&mut self, network: &str, address: Ipv4Addr) -> Result<(), String> {
+        let side = self
+            .sides
+            .iter_mut()
+            .find(|side| side.network.name == network)
+            .ok_or_else(|| format!("the prober stands on no network {network}"))?;
+        let Stand::Beyond { own, .. } = side.stand else {
+            return Err(format!(
+                "the machine's address on {network} is not one a provider hands it"
+            ));
+        };
+        side.stand = Stand::Beyond {
+            own,
+            target: address,
+        };
+        let public = side.network.exposed();
+        self.targets.insert(network.to_owned(), address);
+        if !public {
+            return Ok(());
+        }
+        if let Ok((_, target)) = &mut self.provided {
+            *target = address;
+        }
+        if let Ok(joined) = &mut self.joined {
+            for stood in joined.iter_mut() {
+                stood.endpoint = format!("{address}:{}", stood.device.port);
+                run(&[
+                    "ip",
+                    "netns",
+                    "exec",
+                    &stood.namespace,
+                    "wg",
+                    "set",
+                    &stood.interface,
+                    "peer",
+                    &stood.device.server,
+                    "endpoint",
+                    &stood.endpoint,
+                ])?;
+            }
+        }
+        Ok(())
+    }
+
+    fn side(&self, network: &str) -> Option<&Side> {
+        self.sides.iter().find(|side| side.network.name == network)
+    }
+
+    /// Where the prober stands on `network`, and the machine's address on
+    /// `on` that it asks there -- or why it cannot ask from there.
+    fn approach(&self, network: &str, on: &str) -> Result<(&Side, Ipv4Addr), String> {
+        let Some(from) = self.side(network) else {
+            return Err(format!("no wire is on {network}"));
+        };
+        if let Stand::Not(why) = from.stand {
+            return Err(format!("{network}: {why}"));
+        }
+        let Some(address) = self.targets.get(on).copied() else {
+            return Err(format!("the machine's address on {on} is not known"));
+        };
+        Ok((from, address))
+    }
+
+    /// The answer to one claim, if it is one of the prober's.
+    fn answer(&self, claim: &Claim) -> Option<Answer> {
+        self.answered(claim, false)
+    }
+
+    /// The answer to one claim, if it is one of the prober's -- asked
+    /// `afresh` where it would otherwise be answered from what the prober
+    /// learnt standing on the wires: whether the machine hands it an
+    /// address, which a machine broken since may no longer do.
+    fn answered(&self, claim: &Claim, afresh: bool) -> Option<Answer> {
+        let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        Some(match (claim.kind.as_str(), &fields[..]) {
+            (kind @ ("port-open" | "port-closed"), [network, port, on]) => {
+                self.approached((network, on), port, kind == "port-open", afresh)
+            }
+            // An echo to the machine's own address on the network it is sent
+            // from (Q-255).
+            (kind @ ("echo-answered" | "echo-unanswered"), [network]) => {
+                self.approached((network, network), ECHO, kind == "echo-answered", afresh)
+            }
+            // A route, as anybody on the network or as a client of a group:
+            // on a port it lets through, or the echo port.
+            ("routes", [from, to, member @ ..]) if member.len() != 1 => {
+                let member = member.first().copied();
+                let crossed = self
+                    .narrowed
+                    .get(&(
+                        (*from).to_owned(),
+                        (*to).to_owned(),
+                        member.map(str::to_owned),
+                    ))
+                    .map_or(CROSSING, String::as_str);
+                self.crossing(from, to, crossed, true, member)
+            }
+            // Nothing crosses at all -- tried on the echo port, which no
+            // route open to some ports carries -- or not on this port, from
+            // a host that is in none of the groups it is narrowed to.
+            ("no-route", [from, to]) => self.crossing(from, to, CROSSING, false, None),
+            ("ssh-audited", [network, on]) => match self.approach(network, on) {
+                Ok((from, address)) => audited(&from.namespace, address),
+                Err(why) => unasked(why),
+            },
+            (kind @ ("joined" | "joined-out"), [network, name]) => {
+                self.as_device(network, name, kind == "joined-out")
+            }
+            ("logs-in", [network, account]) => self.as_the_operator(network, account),
+            ("kept", [domain]) => match &self.provided {
+                Ok((directory, target)) => kept(directory, domain, *target),
+                Err(why) => unasked(why.clone()),
+            },
+            ("tls-audited", [network, name, on, port, how @ ("bare" | "postgresql")]) => {
+                self.as_an_auditor((network, on), name, port, how)
+            }
+            ("postgres-connects", [network, name, on, port, role, database]) => {
+                self.as_a_client_of_postgres((network, on), name, port, (role, database))
+            }
+            ("postgres-refused", [network, name, on, port, role, database]) => {
+                match self.approach(network, on) {
+                    Ok((from, address)) => {
+                        postgres_refused(&from.namespace, (address, port), name, (role, database))
+                    }
+                    Err(why) => Answer::Failed(format!("not asked: {why}")),
+                }
+            }
+            // A neighbour, asked for on the wire: answered by the machine,
+            // or by nobody that is the machine.
+            (kind @ ("answers-for" | "answers-not-for"), [network, address]) => {
+                match self.approach(network, network) {
+                    Ok((side, own)) => {
+                        answering(&side.namespace, own, address, kind == "answers-for")
+                    }
+                    Err(why) => unasked(why),
+                }
+            }
+            ("no-route" | "forwards-port", [from, to, written]) => {
+                self.crossing(from, to, written, claim.kind == "forwards-port", None)
+            }
+            ("forwards-port", [from, to, written, member, _]) => {
+                self.crossing(from, to, written, true, Some(member))
+            }
+            _ => return self.tested(&claim.kind, &fields),
+        })
+    }
+
+    /// The answer to one of the kinds only the operator's tests ask
+    /// (Q-186), if it is one: an echo, a name, a page, a certificate, the
+    /// time and an address -- each, but the echo, turned round by its
+    /// kind's other name.
+    fn tested(&self, kind: &str, fields: &[&str]) -> Option<Answer> {
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let (asked, should) = match kind.strip_suffix("-not") {
+            Some(asked) => (asked, false),
+            None => (kind, true),
+        };
+        Some(match (asked, fields) {
+            // An echo, which crosses by a rule of its own.
+            (kind @ ("echoed" | "not-echoed"), [from, to]) => {
+                self.crossing(from, to, ECHO, kind == "echoed", None)
+            }
+            ("resolves", [network, on, name, address, how @ ("dnssec" | "plain")]) => {
+                match self.approach(network, on) {
+                    Ok((from, resolver)) => resolved(
+                        (&from.namespace, network),
+                        resolver,
+                        name,
+                        (
+                            Some(*address).filter(|address| *address != "-"),
+                            *how == "dnssec",
+                        ),
+                        should,
+                    ),
+                    Err(why) => unasked(why),
+                }
+            }
+            ("http", [network, on, url, status, seconds, contains @ ..]) if contains.len() <= 1 => {
+                let asked = (*status, *seconds, contains.first().copied());
+                self.browsed((network, on), url, asked, should)
+            }
+            ("tls", [network, on, name, port]) => self.certified((network, on), name, port, should),
+            (kind @ ("clocked" | "not-clocked"), [network, on]) => {
+                self.timed(network, on, kind == "clocked")
+            }
+            (kind @ ("leased" | "not-leased"), [network, within]) => {
+                self.handed(network, within, kind == "leased")
+            }
+            ("apart", [network]) => self.apart(network),
+            ("exposed", [network, on, ports]) => self.scanned((network, on), ports, should),
+            ("encrypted", [network, on, port]) => self.spoken((network, on), port, should),
+            ("latency", [network, on, port, within]) => {
+                self.waited((network, on), port, within, should)
+            }
+            ("audited", [network, on, target]) => self.audited_by((network, on), target, should),
+            _ => return None,
+        })
+    }
+}
+
+/// A port as a claim writes it -- `tcp/443`, `udp/5060` -- as its protocol
+/// and its number.
+fn port(written: &str) -> Option<(&str, u16)> {
+    let (protocol, number) = written.split_once('/')?;
+    if !matches!(protocol, "tcp" | "udp") {
+        return None;
+    }
+    Some((protocol, number.parse().ok()?))
+}
+
+/// What failed in `answers` asked again by `ask`, every `pause`, until it
+/// holds or `until` has passed -- and at least once, whenever `until` is.
+/// Each answer is handed to `tell` once, as soon as it is final: what did not
+/// fail at once, what holds when asked again, and at the end what still
+/// fails, as it last answered.
+fn settled<C>(
+    answers: &mut [(C, Answer)],
+    until: std::time::Instant,
+    pause: Duration,
+    ask: impl Fn(&C) -> Option<Answer>,
+    mut tell: impl FnMut(&C, &Answer),
+) {
+    let failed = |answer: &Answer| matches!(answer, Answer::Failed(_));
+    for (claim, answer) in answers.iter() {
+        if !failed(answer) {
+            tell(claim, answer);
+        }
+    }
+    let failing = |answers: &[(C, Answer)]| answers.iter().any(|(_, answer)| failed(answer));
+    let mut asked_again = false;
+    while (!asked_again || std::time::Instant::now() < until) && failing(answers) {
+        asked_again = true;
+        std::thread::sleep(pause);
+        for (claim, answer) in answers.iter_mut() {
+            if failed(answer)
+                && let Some(again) = ask(claim)
+            {
+                *answer = again;
+                if !failed(answer) {
+                    tell(claim, answer);
+                }
+            }
+        }
+    }
+    for (claim, answer) in answers.iter() {
+        if failed(answer) {
+            tell(claim, answer);
+        }
+    }
+}
+
+/// Who asks a claim beside the others, if anybody does: a client on a
+/// network's wire asking the machine itself -- a port, an echo -- one thing
+/// at a time as one client asks; or the scanner, which scans every port of
+/// each network one network at a time, as one scan already sends all a
+/// machine is sent at once.
+///
+/// Only what is asked of the machine itself: every limit its firewall puts
+/// on what reaches it is a client's own -- an opening's, keyed on the
+/// sender's address or card, and an echo's, on its address -- so one client
+/// asking beside another is counted as when it asked alone. What crosses it
+/// is not: a route's rate is the route's, and a group's the group's
+/// together, and a probe dropped by one shared with a probe beside it would
+/// be a route that held for the wrong reason. Those, and DHCP, whose client
+/// takes the wire's address, are asked by nobody beside.
+///
+/// That rests on the firewall's guards (`guards` in the firewall module)
+/// staying a client's own and an opening's: a limit on all of a sender's new
+/// connections to the machine would let the scan from a network drop what
+/// that network's client asks beside it -- a closed port held for the wrong
+/// reason -- and would have to be met here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Asker<'a> {
+    Client(&'a str),
+    Scanner,
+}
+
+fn asker(claim: &Claim) -> Option<Asker<'_>> {
+    match (claim.kind.as_str(), claim.fields.as_slice()) {
+        ("exposed", [_, _, _]) => Some(Asker::Scanner),
+        ("port-open" | "port-closed", [network, port, on])
+            if !(port == "udp/67" && network == on) =>
+        {
+            Some(Asker::Client(network))
+        }
+        ("echo-answered" | "echo-unanswered", [network]) => Some(Asker::Client(network)),
+        _ => None,
+    }
+}
+
+/// The prober's answers to `claims`, in their order: what each [`Asker`]
+/// asks, asked beside what the others ask -- each one thing at a time, and
+/// so held to the rates the machine's firewall allows a client as before --
+/// and then the rest, one by one. A port the firewall drops is a connection
+/// waited for until it is given up, and the waits of four networks, one
+/// after another and after the scans, were the round's longest part.
+fn answered_beside_each_other(prober: &Prober, claims: &[&Claim]) -> Vec<Option<Answer>> {
+    let mut by_asker: std::collections::BTreeMap<Asker<'_>, Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for (index, claim) in claims.iter().enumerate() {
+        if let Some(asker) = asker(claim) {
+            by_asker.entry(asker).or_default().push(index);
+        }
+    }
+    let mut answers: Vec<Option<Answer>> = vec![None; claims.len()];
+    std::thread::scope(|scope| {
+        let asking: Vec<_> = by_asker
+            .values()
+            .map(|indices| {
+                scope.spawn(move || {
+                    indices
+                        .iter()
+                        .map(|&index| (index, prober.answer(claims[index])))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        for asked in asking {
+            // A thread that panicked is a panic of the round's, as it was
+            // when the round asked on one.
+            let asked = asked
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+            for (index, answer) in asked {
+                answers[index] = answer;
+            }
+        }
+    });
+    for (index, claim) in claims.iter().enumerate() {
+        if asker(claim).is_none() {
+            answers[index] = prober.answer(claim);
+        }
+    }
+    answers
+}
+
+/// Every claim handed to the prober asked, again while it fails and the
+/// machine settles, a line each and a summary. One that failed is asked
+/// again at least once after the whole round, however long it took: the
+/// scans of every port take longer than the machine is given, and a claim
+/// asked as the round began was asked of a machine still coming up. Not the
+/// operator's own tests, which this round would ask again while the machine
+/// settles: each is asked once, on the line, when whoever runs both machines
+/// has heard the machine answer for itself -- asked before, a test asked once
+/// would be asked of a machine still coming up.
+fn asked_round(prober: &Prober, claims: &[Claim]) {
+    let started = std::time::Instant::now();
+    let asked: Vec<&Claim> = claims.iter().filter(|claim| !claim.operators()).collect();
+    let mut answers: Vec<(&Claim, Answer)> = asked
+        .iter()
+        .copied()
+        .zip(answered_beside_each_other(prober, &asked))
+        .filter_map(|(claim, answer)| answer.map(|answer| (claim, answer)))
+        .collect();
+    // Each line said as soon as the claim's answer is final, so that whoever
+    // watches sees every claim as it is answered.
+    settled(
+        &mut answers,
+        started + SETTLING,
+        Duration::from_secs(3),
+        |claim| prober.answer(claim),
+        |claim, answer| {
+            let detail = answer.detail();
+            let separator = if detail.is_empty() { "" } else { "\t" };
+            println!(
+                "TESTD probed {} {} [{}]{separator}{detail}",
+                answer.word(),
+                claim.id,
+                claim.origin
+            );
+        },
+    );
+
+    let failed = answers
+        .iter()
+        .filter(|(_, answer)| matches!(answer, Answer::Failed(_)))
+        .count();
+    println!(
+        "TESTD probed summary {} answered, {failed} failed",
+        answers.len() - failed
+    );
+}
+
+/// What became of a disturbance's `gone` or `back`: the word and the
+/// service, and after a tab why nothing was done.
+fn said_served(word: &str, service: Service, done: Result<usize, String>) {
+    let service = service.word();
+    match done {
+        Ok(0) => println!("TESTD probed {word} {service}\tthe prober serves none"),
+        Ok(_) => println!("TESTD probed {word} {service}"),
+        Err(why) => println!("TESTD probed {word} {service}\t{why}"),
+    }
+}
+
+/// Stand on the wires and answer every claim that is asked from a network,
+/// printing each answer as the daemon prints its own, after `probed` -- and
+/// then stay there, the world the machine asks, until stopped: asked again on
+/// its line, where it has one. False where it could not stand on them.
+pub(crate) fn run_handed(handed: &Handed) -> bool {
+    let (mut claims, _) = crate::claim::read(&handed.claims);
+    crate::claim::leave_out(&mut claims, &handed.left_out);
+    let prober = networks(&handed.networks)
+        .and_then(|networks| Ok((networks, wires(&handed.wires)?, world(&handed.world)?)))
+        .and_then(|(networks, wires, beyond)| {
+            let mut sides = plan(&networks, &wires, &provided(&handed.provided)?)?;
+            at_the_gateways(&mut sides, &beyond.gateways);
+            Ok((networks, sides, beyond))
+        })
+        .and_then(|(networks, sides, beyond)| {
+            let devices = devices(&handed.devices, &networks, &beyond.tunnels)?;
+            Prober::up(
+                sides,
+                &claims,
+                &beyond,
+                (
+                    &handed.clock,
+                    &handed.authority,
+                    &handed.provider,
+                    &handed.logins,
+                    &handed.postgres,
+                ),
+                (&handed.backup, &handed.backup_host_key),
+                devices,
+            )
+        });
+    let mut prober = match prober {
+        Ok(prober) => prober,
+        Err(why) => {
+            println!("TESTD probed nothing\t{why}");
+            return false;
+        }
+    };
+
+    if handed.unasked {
+        println!("TESTD probed summary 0 answered, 0 failed");
+    } else {
+        asked_round(&prober, &claims);
+    }
+    // Asked on its line, where it has one: a round of its own -- the machine
+    // after something was done to it -- and one claim at a time, once each
+    // and afresh: what the machine broke, asked while it is broken, and
+    // asked again once it is mended (docs/boot/testd.md, "Asked on its
+    // line").
+    let mut rounds = 1;
+    crate::asked::serve(|command| {
+        let id = match command {
+            crate::asked::Command::Round => {
+                rounds += 1;
+                println!("TESTD probed round {rounds}");
+                asked_round(&prober, &claims);
+                return;
+            }
+            crate::asked::Command::At(network, address) => {
+                match prober.moved(&network, address) {
+                    Ok(()) => println!("TESTD probed at {network} {address}"),
+                    Err(why) => println!("TESTD probed at {network} {address}\t{why}"),
+                }
+                return;
+            }
+            crate::asked::Command::Gone(service) => {
+                said_served("gone", service, prober.served(service, false));
+                return;
+            }
+            crate::asked::Command::Back(service) => {
+                said_served("back", service, prober.served(service, true));
+                return;
+            }
+            // The world's clock set to the machine's, which the long run
+            // raced ahead (Q-266): what it asks of what the machine issued
+            // is asked by the time the machine issued it by.
+            crate::asked::Command::Clock(Some(seconds)) => {
+                match run(&["date", "-u", "-s", &format!("@{seconds}")]) {
+                    Ok(_) => println!("TESTD probed clock {seconds}"),
+                    Err(why) => println!("TESTD probed clock {seconds}\t{why}"),
+                }
+                return;
+            }
+            crate::asked::Command::Ask(id) => id,
+            _ => return,
+        };
+        match crate::claim::by_id(&claims, &id)
+            .and_then(|claim| Some((claim, prober.answered(claim, true)?)))
+        {
+            Some((claim, answer)) => {
+                let detail = answer.detail();
+                let separator = if detail.is_empty() { "" } else { "\t" };
+                println!(
+                    "TESTD probed {} {} [{}]{separator}{detail}",
+                    answer.word(),
+                    claim.id,
+                    claim.origin
+                );
+            }
+            None => println!("TESTD probed failed {id} [-]\tnot asked: no claim of the prober's"),
+        }
+    });
+    // And then it stays the world, whatever it was handed: the machine on
+    // the other end of its wires still asks it for names, an address and the
+    // time once the prober's own answers are given -- while its claims
+    // settle, while a breaking run breaks and mends them, and with no claims
+    // at all, for a machine booted to break what it claims (Q-239). It
+    // serves what it serves until it is stopped; what it found is in its
+    // summary above.
+    loop {
+        std::thread::park();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use super::layout::{networks, plan};
+    use super::{Internet, Wire, port, settled};
+    use crate::answer::Answer;
+
+    #[test]
+    fn a_claim_that_failed_is_asked_again_after_the_round_however_long_it_took() {
+        // The scans of every port take longer than the machine is given: a
+        // claim asked as the round began, of a machine still coming up, is
+        // asked again once the round is over even though its time has run
+        // out -- and only what failed is.
+        let asked = std::cell::RefCell::new(Vec::new());
+        let mut told = Vec::new();
+        let mut answers = vec![
+            ("held", Answer::Ok),
+            ("late", Answer::Failed("not yet".to_owned())),
+        ];
+        let past = std::time::Instant::now();
+        settled(
+            &mut answers,
+            past,
+            std::time::Duration::ZERO,
+            |claim| {
+                asked.borrow_mut().push(*claim);
+                Some(Answer::Ok)
+            },
+            |claim, answer| told.push((*claim, answer.clone())),
+        );
+        assert_eq!(answers[1].1, Answer::Ok);
+        assert_eq!(*asked.borrow(), ["late"]);
+        // Each told once, as soon as it was final: the one that held at once
+        // first.
+        assert_eq!(told, [("held", Answer::Ok), ("late", Answer::Ok)]);
+
+        // One that keeps failing past its time is asked again once, and
+        // reported as it last answered.
+        asked.borrow_mut().clear();
+        told.clear();
+        let mut answers = vec![("never", Answer::Failed("no".to_owned()))];
+        settled(
+            &mut answers,
+            past,
+            std::time::Duration::ZERO,
+            |claim| {
+                asked.borrow_mut().push(*claim);
+                Some(Answer::Failed("still no".to_owned()))
+            },
+            |claim, answer| told.push((*claim, answer.clone())),
+        );
+        assert_eq!(answers[0].1, Answer::Failed("still no".to_owned()));
+        assert_eq!(*asked.borrow(), ["never"]);
+        assert_eq!(told, [("never", Answer::Failed("still no".to_owned()))]);
+    }
+
+    /// The networks of a router that joins the world by DHCP and runs one
+    /// network, as its test image carries them.
+    pub(super) const ROUTER: &str = "uplink\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\n\
+        private\tprovider\t192.168.10.1/24\t10\t-\t192.168.10.100-192.168.10.200\ttrunk\ttagged\t-\n\
+        dmz\tprovider\t172.16.0.1/28\t20\t-\t-\tpci-0000:00:12.0\tuntagged\t-\n\
+        office\tconsumer\t10.20.0.5/16\t-\t-\t-\t-\t-\t-\n\
+        isp\tconsumer\tpppoe\t7\t-\t-\t-\t-\t-\n";
+
+    #[test]
+    fn what_each_network_asks_is_asked_beside_the_others_and_said_in_order() {
+        // Ports and echoes of the machine itself, asked as a client on a
+        // wire asks them, each wire's one at a time, and the scans one
+        // network at a time beside them; routes, whose limits are shared,
+        // DHCP, whose client takes the wire's address, and everything else
+        // after, one by one -- and every answer in its claim's place, as one
+        // by one would have put it.
+        use super::Asker::{Client, Scanner};
+        let prober = standing(Vec::new());
+        let claim = |kind: &str, fields: &[&str]| crate::claim::Claim {
+            id: format!("{kind}/{}", fields.join("/")),
+            live: true,
+            origin: "-".to_owned(),
+            kind: kind.to_owned(),
+            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+        };
+        let claims = [
+            (
+                claim("port-closed", &["office", "tcp/22", "office"]),
+                Some(Client("office")),
+            ),
+            (
+                claim("port-open", &["lab", "udp/123", "office"]),
+                Some(Client("lab")),
+            ),
+            (claim("port-open", &["office", "udp/67", "office"]), None),
+            (
+                claim("port-open", &["lab", "udp/67", "office"]),
+                Some(Client("lab")),
+            ),
+            (
+                claim("echo-unanswered", &["external"]),
+                Some(Client("external")),
+            ),
+            (claim("no-route", &["lab", "external"]), None),
+            (claim("routes", &["office", "external"]), None),
+            (
+                claim("routes", &["office", "lab", "desk", "10.0.0.9"]),
+                None,
+            ),
+            (claim("routes", &["office", "lab", "tcp/80"]), None),
+            (
+                claim("exposed", &["lab", "office", "tcp/22"]),
+                Some(Scanner),
+            ),
+            (claim("exposed", &["office", "office", "-"]), Some(Scanner)),
+            (claim("ssh-audited", &["office", "office"]), None),
+        ];
+        for (claim, asker) in &claims {
+            assert_eq!(super::asker(claim), *asker, "{}", claim.id);
+        }
+        let asked: Vec<&crate::claim::Claim> = claims.iter().map(|(claim, _)| claim).collect();
+        let one_by_one: Vec<_> = asked.iter().map(|claim| prober.answer(claim)).collect();
+        assert_eq!(
+            super::answered_beside_each_other(&prober, &asked),
+            one_by_one
+        );
+    }
+
+    /// A prober on `sides` that has started nothing.
+    fn standing(sides: Vec<super::Side>) -> super::Prober {
+        super::Prober {
+            sides,
+            targets: std::collections::BTreeMap::new(),
+            others: std::collections::BTreeMap::new(),
+            own: std::collections::BTreeMap::new(),
+            leased: std::collections::BTreeMap::new(),
+            narrowed: std::collections::BTreeMap::new(),
+            members: std::collections::BTreeMap::new(),
+            running: Vec::new(),
+            served: Vec::new(),
+            instance_root: None,
+            joined: Ok(Vec::new()),
+            provided: Err("none".to_owned()),
+            logins: std::collections::BTreeMap::new(),
+            clients: std::collections::BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn a_server_a_disturbance_takes_away_is_stopped_and_started_again_as_it_was() {
+        // `sleep` standing in for a server: taken away, it is not left
+        // running; given back, it is started again with what it was started
+        // with -- a DHCP server's leases among it. The other service's are
+        // another disturbance's.
+        use crate::asked::Service;
+        let mut prober = standing(Vec::new());
+        prober
+            .serving(Service::Dhcp, &["sleep", "60"])
+            .expect("started");
+        prober
+            .serving(Service::Dns, &["sleep", "61"])
+            .expect("started");
+        let first = prober.served[0].running.as_ref().expect("running").id();
+        assert_eq!(prober.served(Service::Dhcp, false), Ok(1));
+        assert!(prober.served[0].running.is_none());
+        assert!(
+            !std::path::Path::new(&format!("/proc/{first}")).exists(),
+            "the server is gone, not left running"
+        );
+        assert!(prober.served[1].running.is_some());
+        assert_eq!(prober.served(Service::Dhcp, true), Ok(1));
+        let again = prober.served[0].running.as_ref().expect("running").id();
+        assert_ne!(again, first);
+        assert_eq!(prober.served[0].argv, ["sleep", "60"]);
+        // Given back while there, it is left as it is.
+        assert_eq!(prober.served(Service::Dhcp, true), Ok(1));
+        assert_eq!(
+            prober.served[0].running.as_ref().expect("running").id(),
+            again
+        );
+    }
+
+    #[test]
+    fn a_session_dialled_again_moves_the_machine_where_the_world_asks_it() {
+        // A provider hands a session dialled again the next address: the
+        // world asks the machine there from then on, and on the public
+        // network the provider's record is held to it. Only an address a
+        // provider hands out moves; the world's own DHCP server hands the
+        // same one again.
+        let networks = networks(ROUTER).expect("read");
+        let wire = |network: &str| Wire {
+            network: network.to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let mut sides = plan(&networks, &[wire("uplink"), wire("isp")], &[]).expect("planned");
+        sides[1].network.internet = Internet::Exposed;
+        let dialled = Ipv4Addr::new(203, 0, 113, 2);
+        let mut prober = standing(sides);
+        prober.targets.insert("isp".to_owned(), dialled);
+        prober.provided = Ok((std::path::PathBuf::from("/nonexistent"), dialled));
+        let next = Ipv4Addr::new(203, 0, 113, 3);
+        prober.moved("isp", next).expect("moved");
+        assert_eq!(prober.sides[1].target(), Some(next));
+        assert_eq!(prober.targets.get("isp"), Some(&next));
+        assert!(
+            matches!(&prober.provided, Ok((_, at)) if *at == next),
+            "the provider's record is held to the new address"
+        );
+        let refused = prober.moved("uplink", next).expect_err("refused");
+        assert!(refused.contains("not one a provider hands it"), "{refused}");
+        assert_eq!(
+            prober.sides[0].target(),
+            Some(Ipv4Addr::new(198, 18, 0, 10))
+        );
+        assert!(prober.moved("nowhere", next).is_err());
+    }
+
+    #[test]
+    fn a_port_is_its_protocol_and_its_number() {
+        assert_eq!(port("tcp/443"), Some(("tcp", 443)));
+        assert_eq!(port("udp/5060"), Some(("udp", 5060)));
+        assert_eq!(port("sctp/9"), None);
+        assert_eq!(port("tcp/https"), None);
+        assert_eq!(port("tcp/70000"), None);
+        assert_eq!(port("443"), None);
+    }
+}

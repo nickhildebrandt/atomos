@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The gateway the prober asks what only its networks can answer: its
+//! wires, its `WireGuard` peer, what the prober is handed and what it asked.
+
+use std::path::{Path, PathBuf};
+
+use super::booted::{reported, tail};
+use super::vaulted::{PASSPHRASE, atomos_typed};
+use super::vm::{as_a_project, assembled};
+
+/// A gateway with three networks, each on a card of its own, the cards in the
+/// PCI slots its configuration names them by.
+pub(crate) const GATEWAY_CONFIGURATION: &str = "tests/fixtures/gateway.atomos.yaml";
+
+/// The machine at the other end of every wire (Q-144).
+pub(crate) const PROBER_CONFIGURATION: &str = "src/testing/prober.atomos.yaml";
+
+/// The gateway's networks, its cards on them, the slots those are in, and the
+/// prober's card at the other end of each wire.
+pub(crate) const GATEWAY_WIRES: [(&str, &str, u8, &str); 3] = [
+    ("uplink", "52:54:00:00:30:01", 0x10, "52:54:00:00:31:01"),
+    ("private", "52:54:00:00:30:02", 0x11, "52:54:00:00:31:02"),
+    ("dmz", "52:54:00:00:30:03", 0x12, "52:54:00:00:31:03"),
+];
+
+/// The networks that arrive tagged on another one's wire: a trunk, with the
+/// network the wire carries untagged.
+const GATEWAY_TRUNKED: [(&str, &str); 1] = [("voice", "private")];
+
+/// Four claims that are not true of the gateway, handed to the prober beside
+/// its real ones: a checker that answered everything with yes would pass
+/// every real claim too, and these are what tells the two apart. SSH answers
+/// on the private network alone -- so there is none to audit on the DMZ --
+/// nothing routes from the DMZ to the private network, and the private wire
+/// answers for its `WireGuard` peer and not for an address nobody holds.
+const UNTRUE: [(&str, &str); 4] = [
+    (
+        "untrue:ssh_from_uplink",
+        "port-open\tuplink\ttcp/22\tuplink",
+    ),
+    ("untrue:ssh_audited_on_dmz", "ssh-audited\tdmz\tdmz"),
+    ("untrue:dmz_to_private", "routes\tdmz\tprivate"),
+    (
+        "untrue:answered_for_nobody",
+        "answers-for\tprivate\t192.168.10.99",
+    ),
+];
+
+/// What makes the gateway the prober asks one with a vault (Q-132, Q-263):
+/// its domain, under which it serves its clock over NTS with a certificate
+/// the internal CA's root in the vault vouches for, the vault, opened at
+/// boot from the hypervisor's credential, and a `WireGuard` access beside the private
+/// network's wire, a camera whose address the wire answers for, which only a
+/// host on the wire can ask.
+const GATEWAY_WIREGUARD: &str = "\ndomain: office.example.com\n\nvault:\n  unlock: \
+                                 hypervisor\n\nwireguard:\n  - network: private\n    peers:\n      \
+                                 - name: camera-lobby\n        address: 192.168.10.30\n        \
+                                 key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+
+/// The gateway with its clock and its `WireGuard` access, written into `at`
+/// as the project of one machine, with its vault made as an operator makes
+/// it -- its internal CA too: the machine's file.
+pub(crate) fn gateway_with_wireguard(at: &Path) -> PathBuf {
+    let source =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(GATEWAY_CONFIGURATION))
+            .expect("the fixture")
+            + GATEWAY_WIREGUARD;
+    let configuration = as_a_project(at, &source);
+    let named = configuration.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), named],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(
+        &[
+            "vault".as_ref(),
+            "wireguard".as_ref(),
+            named,
+            "private".as_ref(),
+        ],
+        &[PASSPHRASE],
+    );
+    atomos_typed(&["vault".as_ref(), "ca".as_ref(), named], &[PASSPHRASE]);
+    configuration
+}
+
+/// What the prober is handed, written into `at`: the gateway's claims, its
+/// networks and the world it expects, as its test image carries them, and
+/// which of the prober's cards is on which wire. Answers the claims, for what was asked to be compared
+/// with.
+pub(crate) fn handed_to_the_prober(
+    at: &Path,
+    gateway: &Path,
+) -> (Vec<atomos_config::expectations::Expectation>, [PathBuf; 6]) {
+    use atomos_config::expectations::{derive, wire};
+    let config = assembled(gateway);
+    let claims = derive(&config);
+    let handed = |name: &str, text: String| {
+        let file = at.join(name);
+        std::fs::write(&file, text).expect("written");
+        file
+    };
+    let wires: Vec<String> = GATEWAY_WIRES
+        .iter()
+        .map(|(network, _, _, prober)| format!("{network}\t{prober}\tuntagged\n"))
+        .chain(GATEWAY_TRUNKED.iter().filter_map(|(network, carrier)| {
+            GATEWAY_WIRES
+                .iter()
+                .find(|(wire, ..)| wire == carrier)
+                .map(|(_, _, _, prober)| format!("{network}\t{prober}\ttagged\n"))
+        }))
+        .collect();
+    let untrue: Vec<String> = UNTRUE
+        .iter()
+        .map(|(id, check)| format!("{id}\t4\tthe test:-\t{check}\n"))
+        .collect();
+    // The world's names, signed for the run as `atomos test` signs them, and
+    // its clock, certified for the gateway's time servers.
+    let clocks = wire::world_read(&wire::world(&config))
+        .expect("the gateway's world")
+        .clocks;
+    let world = atomos_engine::world::signed(std::time::SystemTime::now(), &clocks)
+        .expect("the world, signed");
+    let files = [
+        handed("claims", wire::write(&claims) + &untrue.concat()),
+        handed("networks", wire::networks(&config)),
+        handed("world", wire::world(&config)),
+        handed("wires", wires.concat()),
+        handed("zone", world.zone),
+        handed("clock", world.clock),
+    ];
+    (claims, files)
+}
+
+/// Every claim of the gateway's that is asked from a network was asked by the
+/// prober, and held.
+pub(crate) fn the_prober_asked_every_one(
+    claims: &[atomos_config::expectations::Expectation],
+    prober_said: &str,
+) {
+    use atomos_config::expectations::Check;
+    let probed: Vec<&str> = reported(prober_said)
+        .into_iter()
+        .filter_map(|line| line.strip_prefix("TESTD probed "))
+        .collect();
+    for (id, _) in UNTRUE {
+        assert!(
+            probed
+                .iter()
+                .any(|line| line.starts_with(&format!("failed {id} ["))),
+            "{id} is not true of the gateway, and the prober did not say so:\n{}",
+            tail(prober_said)
+        );
+    }
+    let failed: Vec<String> = probed
+        .iter()
+        .filter(|line| {
+            line.starts_with("failed ")
+                && !UNTRUE
+                    .iter()
+                    .any(|(id, _)| line.starts_with(&format!("failed {id} ")))
+        })
+        .map(|line| format!("  {line}"))
+        .collect();
+    assert!(
+        failed.is_empty(),
+        "{} claim(s) asked from the gateway's networks did not hold:\n{}",
+        failed.len(),
+        failed.join("\n")
+    );
+    // The operator's own tests are asked on the prober's line once the
+    // machine has answered for itself, which `atomos test` does and this
+    // round does not (Q-186).
+    let from_a_network: Vec<&str> = claims
+        .iter()
+        .filter(|claim| !claim.id.starts_with("tests:"))
+        .filter(|claim| {
+            matches!(
+                claim.check,
+                Check::PortReachableFrom { .. }
+                    | Check::PortNotReachableFrom { .. }
+                    | Check::RoutesFrom { .. }
+                    | Check::DoesNotRouteFrom { .. }
+                    | Check::ForwardsPort { .. }
+                    | Check::SshAudited { .. }
+                    | Check::Certified(_)
+                    | Check::TlsAudited(_)
+                    | Check::AnswersFor { .. }
+            )
+        })
+        .map(|claim| claim.id.as_str())
+        .collect();
+    for id in &from_a_network {
+        assert!(
+            probed
+                .iter()
+                .any(|line| line.starts_with(&format!("ok {id} ["))),
+            "{id} was not asked by the prober:\n{}",
+            tail(prober_said)
+        );
+    }
+    assert!(
+        from_a_network.len() > 20,
+        "only {} claim(s) are asked from a network",
+        from_a_network.len()
+    );
+}
