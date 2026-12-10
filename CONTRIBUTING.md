@@ -632,8 +632,10 @@ fails a table of dependencies out of the order of their names.
    crate of the workspace's own, named for what it holds.
 
 **Enforcement:** the `contract` stage fails a `src/bin/`, a crate README, a
-source file without its `//!`, a non-Rust file under `src/`, and a path that
-reaches into another crate's `src/` or `tests/`.
+source file without its `//!` (`check_module_docs`; a file another
+`include!`s, where rustc refuses an inner doc, says it in a plain comment), a
+non-Rust file under `src/`, and a path that reaches into another crate's
+`src/` or `tests/`.
 
 ### Modules and files
 
@@ -656,7 +658,8 @@ reaches into another crate's `src/` or `tests/`.
 `clippy::partial_pub_fields` at `deny` in `[workspace.lints.clippy]`;
 `contract` counts lines against the list, fails a `pub use` of an item whose
 module is `pub`, a `pub use atomos_*` outside a crate root, and an
-undocumented item visible beyond its module.
+undocumented item visible beyond its module (`check_item_docs`: a field is no
+item, and `missing_docs` holds those a crate exports).
 
 ### Names
 

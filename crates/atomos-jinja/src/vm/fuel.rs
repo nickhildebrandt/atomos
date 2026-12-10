@@ -4,6 +4,14 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! Fuel: what bounds a render's work. One unit an instruction, one for each 64
+//! bytes of text written, made or read at once, and one for each item a list,
+//! a comparison or a filter goes through. A render that runs out stops, and
+//! says so, never with what it had answered.
+//!
+//! The counter is the thread's while a render runs, so that work deep inside a
+//! value, where no state is handed, is paid for too.
+
 use std::cell::Cell;
 
 use crate::compiler::instructions::Instruction;

@@ -4,6 +4,10 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! A template compiled against its environment, and the step from source to
+//! instructions: lexed, parsed and generated once, rendered as often as it is
+//! asked.
+
 use std::{fmt, io};
 
 use crate::compiler::codegen::CodeGenerator;
@@ -35,6 +39,7 @@ impl fmt::Debug for Template<'_, '_> {
 }
 
 impl<'env, 'source> Template<'env, 'source> {
+    /// A template of `compiled` instructions that renders in `env`.
     pub(crate) fn new(
         env: &'env Environment<'env>,
         compiled: CompiledTemplate<'source>,

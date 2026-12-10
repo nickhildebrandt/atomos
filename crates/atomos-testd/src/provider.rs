@@ -73,6 +73,8 @@ pub(crate) enum Update {
 
 /// Where the provider keeps what it was told and what it holds to.
 pub(crate) const TERMS: &str = "terms";
+/// The file in the same directory with the addresses the domain is at, a
+/// line each, written whole or not at all.
 pub(crate) const RECORD: &str = "record";
 
 /// How long a client is waited for between one message and the next.

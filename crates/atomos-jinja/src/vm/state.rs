@@ -4,6 +4,9 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! A render's state as a filter, a test or a formatter sees it: the names in
+//! scope, how a value is escaped, and the fuel, with the ways to spend it.
+
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::fmt;

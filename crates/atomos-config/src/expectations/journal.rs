@@ -85,6 +85,9 @@ fn journald_said() -> Vec<String> {
     .to_vec()
 }
 
+/// What the journal claims: no log file of its own beside it, kept on the pool
+/// where there is one and in memory where there is not, and nothing handed to
+/// a syslog daemon.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let written = config.journal.as_ref().map(|journal| &journal.value);
     let mut out = vec![

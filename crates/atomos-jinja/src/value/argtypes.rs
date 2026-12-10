@@ -4,6 +4,14 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! How a filter, a test or a function takes its arguments: the values it is
+//! called with turned into the Rust types it is written with -- an integer,
+//! text, a list, keyword arguments -- and its answer turned back into a value.
+//!
+//! A conversion refuses what Python would refuse: a float where an index is
+//! wanted, an undefined value where one must be there, a keyword argument
+//! nobody reads.
+
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -676,6 +684,8 @@ pub(crate) struct Kwargs {
     used: RefCell<HashSet<String>>,
 }
 
+/// The table inside [`Kwargs`]: the keyword arguments a call was given, by
+/// name, shared rather than copied as the call passes them on.
 #[repr(transparent)]
 #[derive(Debug, Default)]
 pub(crate) struct KwargsValues(ValueMap);

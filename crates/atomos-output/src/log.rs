@@ -27,6 +27,7 @@ pub(crate) struct Log {
 }
 
 impl Log {
+    /// The display `output`, made the log's listener.
     pub(crate) fn new(output: Output) -> Self {
         Self { output }
     }

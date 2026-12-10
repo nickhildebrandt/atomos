@@ -4,6 +4,14 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! The parser: tokens to the syntax tree of `ast`, by recursive descent, one
+//! function a level of precedence.
+//!
+//! What a template can nest is bounded here, before anything else walks it:
+//! brackets and statements to 150 levels, a chain of operators, filters or
+//! lookups to 1,000 links, a call to 2,000 arguments. A template past them is
+//! refused with a syntax error rather than a stack that overflows.
+
 use std::borrow::Cow;
 use std::fmt;
 use std::mem;

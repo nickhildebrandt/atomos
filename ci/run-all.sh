@@ -2557,6 +2557,196 @@ check_parser_names() {
     note "$inspected source(s) and $targets read_ fuzz target(s) name a parser read, $kept file(s) excepted on ci/parser-names.tsv"
 }
 
+check_module_docs() {
+    # §5d rule 5 and §8: every file of a crate's src/ opens with the SPDX
+    # line and a `//!` saying what it holds -- after the SPDX line and the
+    # plain comment beneath it, if any (an adopted file's provenance), and
+    # before any code. missing_docs cannot see this: it asks for a module's
+    # doc only where the module is exported. A file another includes with
+    # `include!("...")` cannot carry an inner doc, which rustc refuses there,
+    # and says what it holds in a plain comment instead; it is held to that.
+    have_python "the module docs" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs')
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+included = set()
+for path in paths:
+    text = open(path, encoding="utf-8").read()
+    for m in re.finditer(r"(?m)^[ \t]*include!\(\s*\"([^\"]+)\"\s*\)", text):
+        included.add(os.path.normpath(os.path.join(os.path.dirname(path), m.group(1))))
+checked = 0
+for path in paths:
+    where = os.path.relpath(path, root)
+    if not re.match(r"crates/[^/]+/src/", where):
+        continue
+    checked += 1
+    lines = open(path, encoding="utf-8").read().split("\n")
+    first, said = None, False
+    for line in lines[1:]:
+        text = line.strip()
+        if text.startswith("//!"):
+            first = "inner"
+            break
+        if text == "" or text == "//" or (text.startswith("//") and not text.startswith("///")):
+            said = said or text.startswith("// ")
+            continue
+        first = "code"
+        break
+    if os.path.normpath(path) in included:
+        if first == "inner" or not said:
+            print(f"INCLUDED\t{where}")
+    elif first != "inner":
+        print(f"MISSING\t{where}")
+print(checked)
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the module docs could not be read (§5d rule 5)"
+        return
+    fi
+    local count="${found##*$'\n'}" kind path missing=0
+    while IFS=$'\t' read -r kind path; do
+        case "$kind" in
+            MISSING)
+                missing=$((missing + 1))
+                fail "$path has no //! after its SPDX line (§5d rule 5)"
+                action "say, in a //! after the SPDX line and before any code, what the file holds and why it is a module of its own" ;;
+            INCLUDED)
+                missing=$((missing + 1))
+                fail "$path is included with include! and says what it holds in no plain comment (§5d rule 5)"
+                action "write what it holds as a // comment after the SPDX line: rustc refuses an inner doc in an included file" ;;
+        esac
+    done <<<"$found"
+    note "$count file(s) of src/, $missing without a module doc"
+}
+
+check_item_docs() {
+    # §5d rule 13 and §8: every item visible beyond its module -- pub,
+    # pub(crate), pub(super), pub(in ...) -- carries a `///`, in every
+    # crate's src/ outside its #[cfg(test)] module. missing_docs holds only
+    # what a crate exports, and clippy's missing_docs_in_private_items every
+    # private item too; no lint draws the line at the module, so this does.
+    # An item is a fn, struct, enum, union, trait, type, const, static, an
+    # inline mod (whose `//!` inside counts), and a macro_rules! that its
+    # file re-exports with `pub(...) use` or marks #[macro_export]. A field
+    # is no item, and a `mod name;` is the module docs' to hold. Comments and
+    # literals are masked first, a doc comment kept as its marker; a
+    # #[doc = "..."] attribute counts as a doc.
+    have_python "the item docs" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*/src/*.rs')
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(///(?!/)[^\n]*|/\*\*(?!/).*?\*/)|(//[^\n]*|/\*.*?\*/)"
+                   r"|(r(#*)\".*?\"\4|b?\"(?:[^\"\\]|\\.)*\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+item = re.compile(r"(?m)^[ \t]*pub(?:\((?:crate|super|in [^)]*)\))?[ \t]+"
+                  r"(?:(?:const|unsafe|async|extern(?:[ \t]+\"[^\"]*\")?)[ \t]+)*"
+                  r"(fn|struct|enum|union|trait|type|const|static|mod)[ \t]+(\w+)")
+macro = re.compile(r"(?m)^[ \t]*macro_rules![ \t]*(\w+)")
+reexport = re.compile(r"(?m)^[ \t]*pub(?:\([^)]*\))?[ \t]+use[ \t]+(?:\w+::)*(\w+)[ \t]*;")
+attribute_open = re.compile(r"#!?\[$")
+
+def masked(text):
+    out, last = [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        if m.group(1):
+            body = re.sub(r"[^\n]", " ", m.group(0))
+            out.append("///" + body[3:])
+        else:
+            out.append(re.sub(r"[^\n]", " ", m.group(0)))
+        last = m.end()
+    return "".join(out + [text[last:]])
+
+def tested(code):
+    spans = []
+    for m in re.finditer(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{", code):
+        depth, end = 0, m.end() - 1
+        for index in range(m.end() - 1, len(code)):
+            if code[index] == "{":
+                depth += 1
+            elif code[index] == "}":
+                depth -= 1
+                if depth == 0:
+                    end = index
+                    break
+        spans.append((m.start(), end))
+    return spans
+
+def documented(code, start):
+    before = code[:start]
+    while True:
+        before = before.rstrip()
+        if before.endswith("]"):
+            depth, index = 0, len(before) - 1
+            while index >= 0:
+                if before[index] == "]":
+                    depth += 1
+                elif before[index] == "[":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                index -= 1
+            opening = index - 1
+            if opening >= 0 and before[opening] == "#":
+                if re.match(r"\[\s*doc\b", before[index:]):
+                    return True
+                before = before[:opening]
+                continue
+            return False
+        last = before.rsplit("\n", 1)[-1].strip()
+        return last.startswith("///")
+
+checked = 0
+for path in paths:
+    where = os.path.relpath(path, root)
+    code = masked(open(path, encoding="utf-8").read())
+    spans = tested(code)
+    exported = set(reexport.findall(code))
+    found = []
+    for m in item.finditer(code):
+        if any(start <= m.start() <= end for start, end in spans):
+            continue
+        if "$" in code[m.start():code.find("\n", m.start())]:
+            continue
+        kind, name = m.group(1), m.group(2)
+        if kind == "mod":
+            rest = code[m.end():].lstrip()
+            if rest.startswith(";"):
+                continue
+            if rest.startswith("{") and rest[1:].lstrip().startswith("//!"):
+                checked += 1
+                continue
+        found.append((m.start(), kind, name))
+    for m in macro.finditer(code):
+        if any(start <= m.start() <= end for start, end in spans):
+            continue
+        head = code[max(0, m.start() - 200):m.start()]
+        if m.group(1) in exported or "#[macro_export]" in head.rsplit("\n\n", 1)[-1]:
+            found.append((m.start(), "macro", m.group(1)))
+    for start, kind, name in found:
+        checked += 1
+        if not documented(code, start):
+            print(f"{where}\t{code.count(chr(10), 0, start) + 1}\t{kind} {name}")
+print(checked)
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the item docs could not be read (§5d rule 13)"
+        return
+    fi
+    local count="${found##*$'\n'}" path line name missing=0
+    while IFS=$'\t' read -r path line name; do
+        [ "$path" = "$count" ] && continue
+        missing=$((missing + 1))
+        fail "$path:$line has no /// on $name, which is visible beyond its module (§5d rule 13)"
+        action "say in a /// what it is or does, and why a caller beyond the module needs it"
+    done <<<"$found"
+    note "$count item(s) visible beyond their module, $missing without a ///"
+}
+
 check_one_way_of_speaking() {
     # §6b: every tool shows what it does through atomos-output and asks through
     # atomos-tui, and nothing prints around them. The daemons that run inside
@@ -2656,6 +2846,8 @@ stage_contract() {
     check_identifier_words
     check_module_names
     check_parser_names
+    check_module_docs
+    check_item_docs
     check_one_way_of_speaking
     check_no_configuration_from_code
     check_no_external_commands

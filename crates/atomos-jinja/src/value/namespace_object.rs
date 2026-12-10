@@ -4,6 +4,10 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! What `namespace()` makes: the one value a template can change in place, by
+//! `{% set ns.name = ... %}`, so that a loop can carry something out of its
+//! body.
+
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -44,6 +48,7 @@ impl Object for Namespace {
 }
 
 impl Namespace {
+    /// Sets the attribute `key` to `value`: what `{% set ns.key = value %}` does.
     pub(crate) fn set_value(&self, key: &str, value: Value) {
         lock(&self.data).insert(key.into(), value);
     }

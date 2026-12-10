@@ -4,6 +4,15 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! The syntax tree the parser builds and the code generator walks: a
+//! statement or an expression for every construct the template language has,
+//! each node boxed with the span it was read from, so that an error points at
+//! the text it came from.
+//!
+//! What can be known before a render is worked out here too: an expression of
+//! constants alone -- a literal list, `1 + 2`, `'a' ~ 'b'` -- is folded to its
+//! value, bounded as the same expression would be at render time.
+
 use std::ops::Deref;
 
 use crate::compiler::tokens::Span;
@@ -75,6 +84,8 @@ pub(crate) enum Expr<'a> {
 }
 
 impl Expr<'_> {
+    /// Where in the source the expression was read, which an error at render
+    /// time points at.
     pub(crate) fn span(&self) -> Span {
         match self {
             Expr::Var(s) => s.span(),
@@ -94,6 +105,9 @@ impl Expr<'_> {
         }
     }
 
+    /// The expression's value, where it is made of constants alone and can be
+    /// worked out before a render; none where a name, a call or a filter is in
+    /// it, or where working it out would fail, which the render then says.
     pub(crate) fn as_const(&self) -> Option<Value> {
         match self {
             Expr::Const(c) => Some(c.value.clone()),
@@ -390,6 +404,7 @@ pub(crate) struct List<'a> {
 }
 
 impl List<'_> {
+    /// The list as one value, where every item is a constant.
     pub(crate) fn as_const(&self) -> Option<Value> {
         if !self.items.iter().all(|x| matches!(x, Expr::Const(_))) {
             return None;
@@ -412,6 +427,7 @@ pub(crate) struct Map<'a> {
 }
 
 impl Map<'_> {
+    /// The table as one value, where every key and every value is a constant.
     pub(crate) fn as_const(&self) -> Option<Value> {
         if !self.keys.iter().all(|x| matches!(x, Expr::Const(_)))
             || !self.values.iter().all(|x| matches!(x, Expr::Const(_)))

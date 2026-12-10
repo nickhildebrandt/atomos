@@ -286,6 +286,7 @@ pub(crate) struct Hashing<'w, W: Write> {
 }
 
 impl<'w, W: Write> Hashing<'w, W> {
+    /// A writer that hashes what it passes on to `inner`.
     pub(crate) fn new(inner: &'w mut W) -> Self {
         Self {
             inner,

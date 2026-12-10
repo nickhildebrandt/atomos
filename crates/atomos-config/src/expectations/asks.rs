@@ -89,6 +89,8 @@ test \"$held\" -ne \"$3\"";
 /// claim is broken, when the test names no address: one of TEST-NET-1's.
 const ELSEWHERE: &str = "192.0.2.53";
 
+/// One claim per test the project has this machine ask of another, each as
+/// the kind it asks for makes it.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     config
         .asks

@@ -138,11 +138,18 @@ pub(super) struct Symlink {
 /// The type numbers the format uses. The basic and extended forms of one thing
 /// are different numbers, not a flag.
 pub(super) mod kind {
+    /// A directory of the basic form: up to 64 KiB of entries, no index.
     pub(super) const BASIC_DIRECTORY: u16 = 1;
+    /// A file of the basic form: under 4 GiB, no sparse blocks, no attributes.
     pub(super) const BASIC_FILE: u16 = 2;
+    /// A symbolic link of the basic form, without extended attributes.
     pub(super) const BASIC_SYMLINK: u16 = 3;
+    /// A directory of the extended form: larger, indexed, or with attributes.
     pub(super) const EXTENDED_DIRECTORY: u16 = 8;
+    /// A file of the extended form: large, sparse, linked twice, or with
+    /// attributes.
     pub(super) const EXTENDED_FILE: u16 = 9;
+    /// A symbolic link of the extended form, which carries extended attributes.
     pub(super) const EXTENDED_SYMLINK: u16 = 10;
 }
 

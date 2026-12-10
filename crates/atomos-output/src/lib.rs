@@ -285,18 +285,23 @@ impl Output {
             .unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(route);
     }
 
+    /// Whether `--verbose` was given: the log's tracing is heard too.
     pub(crate) fn verbose(&self) -> bool {
         self.shared.verbose
     }
 
+    /// Whether status is drawn in place on a terminal, rather than written as
+    /// lines one after another.
     pub(crate) fn drawn(&self) -> bool {
         self.shared.drawn
     }
 
+    /// The look the output was made with: its colours and its marks.
     pub(crate) fn look(&self) -> look::Look {
         self.shared.look
     }
 
+    /// Where every line of status goes, above the running steps' lines.
     pub(crate) fn board(&self) -> &board::Board {
         &self.shared.board
     }

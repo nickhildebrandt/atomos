@@ -4,6 +4,10 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! The machine that renders: it runs a compiled template's instructions over
+//! a stack of values, in the frames of `context`, writing to an `Output`, and
+//! pays for each instruction and for what it makes in fuel.
+
 use std::borrow::Cow;
 
 use crate::compiler::instructions::{

@@ -11,6 +11,8 @@ use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::project::Trust;
 use crate::schema::Config;
 
+/// That the internal CA's root is among the authorities the machine trusts,
+/// where the project made one to give it; nothing where it did not.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some((trust, root)) = config
         .trust

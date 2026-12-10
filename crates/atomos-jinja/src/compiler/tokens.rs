@@ -4,6 +4,10 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! The tokens the lexer gives and the parser reads, and the span that says
+//! where in the source each was: a line and a column at either end, and the
+//! offsets between them.
+
 use std::fmt;
 
 /// Represents a token in the stream.

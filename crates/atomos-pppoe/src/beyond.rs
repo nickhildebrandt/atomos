@@ -43,6 +43,7 @@ pub(crate) struct Beyond {
 }
 
 impl Beyond {
+    /// The world's side, its card not known yet and nothing waiting.
     pub(crate) fn new(seen: Seen) -> Self {
         Self {
             seen,

@@ -4,6 +4,11 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! The names a render can see: a stack of frames, one for the context the
+//! template was given and one for each loop and block inside it, looked
+//! through from the innermost out, then the environment's globals. And the
+//! stack of values the instructions work on.
+
 use std::collections::BTreeMap;
 use std::fmt;
 
@@ -71,6 +76,8 @@ impl<'env> Locals<'env> {
     }
 }
 
+/// One level of names: what a loop, a `with` block or the template itself
+/// sets, the context it was handed, and the loop it runs, if it is one.
 pub(crate) struct Frame<'env> {
     pub(crate) locals: Locals<'env>,
     pub(crate) ctx: Value,
@@ -99,6 +106,8 @@ impl<'env> Frame<'env> {
     }
 }
 
+/// The values the instructions work on: each pushes what it makes and pops
+/// what it takes.
 pub(crate) struct Stack {
     values: Vec<Value>,
 }
@@ -115,10 +124,12 @@ impl Default for Stack {
 // instruction takes before that instruction: a stack short of them is a fault
 // in it, never in a template, and it stops the engine with what it assumed.
 impl Stack {
+    /// Pushes `arg`, for an instruction after this one.
     pub(crate) fn push(&mut self, arg: Value) {
         self.values.push(arg);
     }
 
+    /// Pops the top value, which an earlier instruction pushed.
     #[track_caller]
     pub(crate) fn pop(&mut self) -> Value {
         self.values
@@ -135,11 +146,15 @@ impl Stack {
             .unwrap_or_else(|| unreachable!("an instruction takes only what earlier ones pushed"))
     }
 
+    /// Turns the top `n` values round, so that what was pushed first is
+    /// popped first.
     pub(crate) fn reverse_top(&mut self, n: usize) {
         let start = self.top(n);
         self.values[start..].reverse();
     }
 
+    /// The arguments of a call, the top `n` values in the order they were
+    /// pushed; where `n` is none, an unpacking pushed their count above them.
     pub(crate) fn get_call_args(&mut self, n: Option<u16>) -> &[Value] {
         let n = match n {
             Some(n) => usize::from(n),
@@ -153,15 +168,19 @@ impl Stack {
         &self.values[start..]
     }
 
+    /// Drops the top `n` values: a call's arguments, once it was made.
     pub(crate) fn drop_top(&mut self, n: usize) {
         let start = self.top(n);
         self.values.truncate(start);
     }
 
+    /// Pops the top value, if there is one: what the instructions left when
+    /// they ended, where they left anything.
     pub(crate) fn try_pop(&mut self) -> Option<Value> {
         self.values.pop()
     }
 
+    /// The top value, left where it is.
     #[track_caller]
     pub(crate) fn peek(&self) -> &Value {
         self.values.last().unwrap_or_else(|| {
@@ -170,6 +189,8 @@ impl Stack {
     }
 }
 
+/// The frames of names a render can see, from the template's own to the
+/// innermost loop or block, and the environment beyond them.
 pub(crate) struct Context<'env> {
     env: &'env Environment<'env>,
     stack: Vec<Frame<'env>>,
@@ -266,6 +287,8 @@ impl<'env> Context<'env> {
             .find_map(|x| x.current_loop.as_mut())
     }
 
+    /// The innermost loop's next item, its frame's names cleared for the turn;
+    /// none where the loop is done.
     pub(crate) fn next_loop_item(&mut self) -> Option<Value> {
         let frame = self
             .stack

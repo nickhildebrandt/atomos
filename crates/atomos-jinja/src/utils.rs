@@ -4,6 +4,12 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! What many modules of the engine share: the bounds on what it makes, text
+//! and lists, and their errors; Python's reading of lines and whitespace;
+//! escaping, of a template's string literals and of HTML in an `autoescape`
+//! block; and the checks of a value every instruction makes, that it is
+//! defined and what its truth is.
+
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -24,10 +30,14 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// internal marker to seal up some trait methods
 pub(crate) struct SealedMarker;
 
+/// Where `needle` first is in `haystack`: the lexer's search for the next
+/// delimiter.
 pub(crate) fn memchr(haystack: &[u8], needle: u8) -> Option<usize> {
     haystack.iter().position(|&x| x == needle)
 }
 
+/// Where `needle` first starts in `haystack`: the lexer's search for the end
+/// of a comment, and for the next tag inside a raw block.
 pub(crate) fn memstr(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack
         .windows(needle.len())
@@ -180,6 +190,9 @@ impl fmt::Write for HtmlEscaping<'_, '_> {
     }
 }
 
+/// Writes `value` as `{{ }}` prints it, escaped as `auto_escape` says: text
+/// marked safe as it is, anything else for HTML where an `autoescape` block
+/// asks for it.
 #[inline]
 pub(crate) fn write_escaped(
     out: &mut Output,
@@ -377,6 +390,8 @@ fn bad_escape(detail: &str) -> Error {
     Error::new(ErrorKind::BadEscape, detail.to_owned())
 }
 
+/// A table's keys alone, in its debug form: what an environment's filters
+/// and tests are called says enough, and their values are functions.
 pub(crate) struct BTreeMapKeysDebug<'a, K: fmt::Debug, V>(pub &'a BTreeMap<K, V>);
 
 impl<K: fmt::Debug, V> fmt::Debug for BTreeMapKeysDebug<'_, K, V> {
@@ -385,6 +400,9 @@ impl<K: fmt::Debug, V> fmt::Debug for BTreeMapKeysDebug<'_, K, V> {
     }
 }
 
+/// `s` split at runs of whitespace into at most `maxsplits` pieces, the last
+/// the rest as it stands: Python's `str.split(None, maxsplit)`, by Python's
+/// reading of what whitespace is.
 pub(crate) fn splitn_whitespace(s: &str, maxsplits: usize) -> impl Iterator<Item = &str> + '_ {
     let mut splits = 1;
     let mut skip_ws = true;

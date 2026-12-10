@@ -4,6 +4,14 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! The lexer: a template's source to tokens, the text between tags as it is
+//! and the inside of `{{ }}` and `{% %}` as names, literals and operators.
+//!
+//! Only Jinja2's delimiters are read, and `-` beside one takes the whitespace
+//! on that side, as written; nothing else is trimmed. A string literal's
+//! escapes and a number's forms -- `0x1f`, `1_000`, `1e3` -- are read as
+//! Python reads them.
+
 use std::borrow::Cow;
 use std::ops::ControlFlow;
 

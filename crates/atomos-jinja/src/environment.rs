@@ -4,6 +4,10 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! The environment: the filters, tests and globals a template can use, the
+//! fuel a render has and the formatter that writes a value, set once and
+//! holding for every template compiled against it.
+
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt;

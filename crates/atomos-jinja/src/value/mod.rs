@@ -42,6 +42,8 @@ pub(crate) mod namespace_object;
 mod object;
 pub(crate) mod ops;
 
+/// A table's insides: its keys in their order, which is how a table prints
+/// and iterates.
 pub(crate) type ValueMap = std::collections::BTreeMap<Value, Value>;
 
 /// What a value is, as a template sees it.
@@ -131,6 +133,7 @@ pub(crate) struct SmallStr {
 }
 
 impl SmallStr {
+    /// `s` held inline, where it fits; none where it is too long.
     pub(crate) fn try_new(s: &str) -> Option<SmallStr> {
         let mut buf = [0u8; SMALL_STR_CAP];
         buf.get_mut(..s.len())?.copy_from_slice(s.as_bytes());
@@ -140,6 +143,7 @@ impl SmallStr {
         })
     }
 
+    /// The text, checked to be text each time it is read.
     pub(crate) fn as_str(&self) -> &str {
         // Checked rather than assumed, which `unsafe` would be: the buffer
         // only ever holds a `str`'s bytes. Checking costs, so what compares,
@@ -152,11 +156,15 @@ impl SmallStr {
         self.buf.get(..usize::from(self.len)).unwrap_or_default()
     }
 
+    /// Whether the text is empty.
     pub(crate) fn is_empty(&self) -> bool {
         self.len == 0
     }
 }
 
+/// What a value holds, one variant a kind and a size: integers as small as
+/// they fit, short text inline and longer text shared, and an error that
+/// fails wherever the value is used.
 #[derive(Clone)]
 pub(crate) enum ValueRepr {
     None,
@@ -941,6 +949,9 @@ impl Value {
         }
     }
 
+    /// Whether this is the undefined value Jinja2 lets through even where it is
+    /// strict: an argument not given, or the missing `else` of an if
+    /// expression.
     pub(crate) fn is_silent_undefined(&self) -> bool {
         matches!(&self.0, ValueRepr::Undefined(UndefinedType::Silent))
     }
@@ -1155,6 +1166,9 @@ impl Value {
         }
     }
 
+    /// The item under `key`: a table's by key, a list's by index -- a negative
+    /// one counting from the end -- and text's character by index; none where
+    /// there is none.
     pub(crate) fn get_item_opt(&self, key: &Value) -> Option<Value> {
         // A negative index counts from the end.
         fn index(value: &Value, len: impl Fn() -> Option<usize>) -> Option<usize> {
@@ -1254,6 +1268,9 @@ impl Value {
         }
     }
 
+    /// The value at a dotted `path`, as a filter's `attribute` argument names
+    /// one: `user.name`, `0.address`, a number an index and a name an
+    /// attribute.
     pub(crate) fn get_path(&self, path: &str) -> Result<Value, Error> {
         // Read for every item a filter looks it up on, and paid for each time.
         fuel::read(path.len());
@@ -1268,6 +1285,8 @@ impl Value {
         Ok(rv)
     }
 
+    /// The value at a dotted `path`, or `default` where the path leads nowhere
+    /// or to an undefined value.
     pub(crate) fn get_path_or_default(&self, path: &str, default: &Value) -> Value {
         match self.get_path(path) {
             Err(_) => default.clone(),

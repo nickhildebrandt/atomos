@@ -4,6 +4,9 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! The engine's one error: why a template could not be compiled or rendered,
+//! of what kind, and where in which template.
+
 use std::borrow::Cow;
 use std::fmt;
 use std::sync::Arc;
@@ -146,17 +149,24 @@ impl Error {
         }
     }
 
+    /// A copy of the error, its source shared: an error is not `Clone`, so
+    /// that a caller cannot copy one, but a value that holds one hands a copy to
+    /// each place it fails.
     pub(crate) fn internal_clone(&self) -> Error {
         Error {
             repr: self.repr.clone(),
         }
     }
 
+    /// Says the error happened in the template `filename` at `lineno`, where no
+    /// span is known.
     pub(crate) fn set_filename_and_line(&mut self, filename: &str, lineno: usize) {
         self.repr.name = Some(filename.into());
         self.repr.lineno = lineno;
     }
 
+    /// Says the error happened in the template `filename` at `span`, and so at
+    /// its first line.
     pub(crate) fn set_filename_and_span(&mut self, filename: &str, span: Span) {
         self.repr.name = Some(filename.into());
         self.repr.span = Some(span);

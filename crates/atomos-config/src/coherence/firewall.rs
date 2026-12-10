@@ -778,6 +778,9 @@ fn a_machine_that_serves_nothing_routes_nothing(path: &str, config: &Config) -> 
     ))
 }
 
+/// The networks the configuration declares, as the sentence a refusal ends
+/// with: the one place a mistyped network name is told what it could have
+/// been, here and in `wireguard`'s refusals alike.
 pub(super) fn known_networks(config: &Config) -> String {
     let known: Vec<&str> = config
         .networks

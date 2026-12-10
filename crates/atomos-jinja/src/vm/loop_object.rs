@@ -4,6 +4,10 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! A `{% for %}` loop as it runs: the iterator the machine takes items from,
+//! and the `loop` object the body sees -- its index, its length, the items
+//! around the one it is at, and `loop.cycle` and `loop.changed`.
+
 use std::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -13,6 +17,8 @@ use crate::utils::lock;
 use crate::value::{Object, ObjectRepr, Value, ValueIter};
 use crate::vm::state::State;
 
+/// A loop as the machine runs it: the iterator, whether its body names
+/// `loop`, where a recursive call returns to, and the `loop` object.
 pub(crate) struct LoopState {
     pub(crate) with_loop_var: bool,
 
@@ -52,10 +58,13 @@ impl LoopState {
         }
     }
 
+    /// Whether the loop has had no item: where `{% else %}` is rendered.
     pub(crate) fn did_not_iterate(&self) -> bool {
         self.object.idx.load(Ordering::Relaxed) == 0
     }
 
+    /// The next item, and the items around it kept where the body asks for
+    /// `loop.previtem` or `loop.nextitem`.
     pub(crate) fn next(&mut self) -> Option<Value> {
         self.object.idx.fetch_add(1, Ordering::Relaxed);
         // The items around this one, for `loop.previtem` and `loop.nextitem`
@@ -83,6 +92,8 @@ impl LoopState {
     }
 }
 
+/// What `loop` is inside a loop's body: its index, its length, its depth,
+/// what `loop.changed` saw last, and the items around the one it is at.
 pub(crate) struct Loop {
     pub(crate) len: usize,
     pub(crate) idx: AtomicUsize,

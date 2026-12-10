@@ -4,6 +4,12 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! The instructions a compiled template is: what the code generator emits and
+//! the machine in `vm` runs, one at a time, over a stack of values.
+//!
+//! Each instruction keeps where in the source it came from, by line and by
+//! span, so that an error at render time points at the text that made it.
+
 use crate::compiler::tokens::Span;
 use crate::value::Value;
 

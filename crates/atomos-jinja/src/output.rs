@@ -4,6 +4,10 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! Where a render writes: the output itself, or the innermost block that
+//! captures what is written. Every write is bounded and paid for here, so that
+//! no filter or instruction can write past 16 MiB, or write for free.
+
 use std::{fmt, io};
 
 use crate::error::{Error, ErrorKind};
@@ -128,6 +132,9 @@ impl fmt::Write for Output<'_> {
     }
 }
 
+/// An `io::Write` as the `fmt::Write` a render writes to, keeping the I/O
+/// error it refused with: formatting knows only that writing failed, and the
+/// caller is told why.
 pub(crate) struct WriteWrapper<W> {
     pub(crate) w: W,
     pub(crate) error: Option<io::Error>,

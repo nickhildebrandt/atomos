@@ -4,6 +4,14 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! The code generator: a syntax tree to the flat list of instructions the
+//! machine in `vm` runs.
+//!
+//! Every construct is lowered here -- loops with their jump targets, `if` and
+//! the short circuits of `and` and `or`, the blocks that capture what they
+//! write -- and the first filters and tests a template names are given a slot,
+//! so that the machine finds them again without a lookup by name.
+
 use std::collections::BTreeMap;
 
 use crate::compiler::ast;

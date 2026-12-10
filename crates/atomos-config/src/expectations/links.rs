@@ -31,6 +31,7 @@ for range in \"$@\"; do
   case \" $line \" in *\" $range \"*) ;; *) exit 1 ;; esac
 done";
 
+/// The claims of each link between sites this machine is an end of.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     config
         .links

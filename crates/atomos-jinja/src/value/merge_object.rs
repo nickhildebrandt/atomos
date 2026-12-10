@@ -4,6 +4,13 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! The lazy joins of tables and of lists: what `|chain` makes of tables or of
+//! lists, and `+` of two lists, without copying either side -- read through
+//! when they are used.
+//!
+//! A list joined in a loop, `items = items + [x]`, would otherwise nest one
+//! join a turn and be walked as deep; past a depth it is made flat.
+
 use std::collections::BTreeSet;
 use std::fmt;
 use std::sync::Arc;
@@ -82,12 +89,18 @@ impl fmt::Debug for MergeSeq {
 }
 
 impl MergeSeq {
+    /// How deep joins of joins may nest before they are made flat: past it a
+    /// list built up in a loop would be walked, and dropped, one stack frame a
+    /// join.
     pub(crate) const MAX_DEPTH: usize = 32;
 
+    /// The lists `values`, joined as one list: what `|chain` makes of lists.
     pub(crate) fn new(values: Vec<Value>) -> Self {
         Self::with_repr(values, ObjectRepr::Seq)
     }
 
+    /// The lists `values`, joined as something to go through rather than a list:
+    /// what `+` makes of two, one of which may be a stream.
     pub(crate) fn new_iterable(values: Vec<Value>) -> Self {
         Self::with_repr(values, ObjectRepr::Iterable)
     }
@@ -111,6 +124,8 @@ impl MergeSeq {
         }
     }
 
+    /// How deep a join of `values` would nest: one more than the deepest join
+    /// among them.
     pub(crate) fn depth_for_values(values: &[Value]) -> usize {
         values
             .iter()

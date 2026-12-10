@@ -4,6 +4,10 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! What every environment starts with: the filters and tests Jinja2 has, by
+//! the names a template writes, and the globals `range`, `dict`, `namespace`,
+//! `cycler` and `joiner`. Each table is built once per process and shared.
+
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
@@ -126,6 +130,8 @@ fn build_builtin_filters() -> BTreeMap<Cow<'static, str>, Value> {
     .collect()
 }
 
+/// Jinja2's filters by the names a template writes, built once and shared by
+/// every environment.
 pub(crate) fn get_builtin_filters() -> Arc<BTreeMap<Cow<'static, str>, Value>> {
     static FILTERS: OnceLock<Arc<BTreeMap<Cow<'static, str>, Value>>> = OnceLock::new();
     FILTERS
@@ -234,6 +240,8 @@ fn build_builtin_tests() -> BTreeMap<Cow<'static, str>, Value> {
     rv
 }
 
+/// Jinja2's tests by the names a template writes after `is`, built once and
+/// shared by every environment.
 pub(crate) fn get_builtin_tests() -> Arc<BTreeMap<Cow<'static, str>, Value>> {
     static TESTS: OnceLock<Arc<BTreeMap<Cow<'static, str>, Value>>> = OnceLock::new();
     TESTS
@@ -270,6 +278,8 @@ fn build_globals() -> BTreeMap<Cow<'static, str>, Value> {
     rv
 }
 
+/// The functions every template can call -- `range`, `dict`, `namespace`,
+/// `cycler`, `joiner` -- built once and shared by every environment.
 pub(crate) fn get_globals() -> Arc<BTreeMap<Cow<'static, str>, Value>> {
     static GLOBALS: OnceLock<Arc<BTreeMap<Cow<'static, str>, Value>>> = OnceLock::new();
     GLOBALS.get_or_init(|| Arc::new(build_globals())).clone()

@@ -4,6 +4,11 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! The operators on values -- arithmetic, `~`, `in`, slicing -- with Python's
+//! answers: integers exact to 128 bits and refused past them, `//` and `%`
+//! toward negative infinity, a division by nought refused, and every list or
+//! text an operator makes bounded and paid for.
+
 use crate::error::{Error, ErrorKind};
 use crate::numeric;
 use crate::utils::{MAX_ITEMS, MAX_TEXT, collect_bounded, too_long, too_many};
@@ -28,6 +33,8 @@ impl<I: Iterator<Item = Value> + Send + Sync> Iterator for LenIterWrap<I> {
     }
 }
 
+/// Two values as one kind an operator can work on: both integers, both
+/// floats, or both text.
 pub(crate) enum CoerceResult<'a> {
     I128(i128, i128),
     F64(f64, f64),
@@ -56,6 +63,10 @@ pub(crate) fn as_f64(value: &Value, lossy: bool) -> Option<f64> {
     }
 }
 
+/// `a` and `b` as one kind, as Python's arithmetic takes them: an integer
+/// and a float both floats -- the nearest where `lossy`, and otherwise only
+/// where the integer is one exactly -- and text only beside text. None where
+/// the two have no kind in common.
 pub(crate) fn coerce<'x>(a: &'x Value, b: &'x Value, lossy: bool) -> Option<CoerceResult<'x>> {
     match (&a.0, &b.0) {
         // equal mappings are trivial
@@ -144,6 +155,9 @@ fn narrow(index: i128) -> usize {
     usize::try_from(index).unwrap_or(0)
 }
 
+/// `value[start:end:step]`, as Python slices a list or text: a bound left
+/// out is the end it stands for, a negative one counts from the end, and a
+/// step of nought is refused.
 pub(crate) fn slice(value: Value, start: Value, end: Value, step: Value) -> Result<Value, Error> {
     let start = if start.is_none() {
         None
@@ -372,6 +386,8 @@ fn materialize_seq_concat(lhs: &Value, rhs: &Value, len: usize) -> Result<Value,
     Ok(Value::from(rv))
 }
 
+/// `lhs + rhs`: numbers added, exact to 128 bits; text joined, bounded; two
+/// lists joined without copying either.
 pub(crate) fn add(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
     if matches!(lhs.kind(), ValueKind::Seq | ValueKind::Iterable)
         && matches!(rhs.kind(), ValueKind::Seq | ValueKind::Iterable)
@@ -412,6 +428,7 @@ pub(crate) fn add(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
     }
 }
 
+/// `lhs - rhs`, exact to 128 bits.
 pub(crate) fn sub(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
     match coerce(lhs, rhs, true) {
         Some(CoerceResult::I128(a, b)) => a
@@ -423,6 +440,8 @@ pub(crate) fn sub(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
     }
 }
 
+/// `lhs % rhs`, as Python has it: the remainder takes the sign of `rhs`, and
+/// by nought is refused.
 pub(crate) fn rem(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
     match coerce(lhs, rhs, true) {
         Some(CoerceResult::I128(a, b)) => floor_mod(a, b)
@@ -434,6 +453,8 @@ pub(crate) fn rem(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
     }
 }
 
+/// `lhs * rhs`: numbers multiplied, exact to 128 bits; text or a list
+/// repeated, bounded before it is made.
 pub(crate) fn mul(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
     if let Some((s, n)) = lhs
         .as_str()
@@ -536,6 +557,7 @@ fn repeat_iterable(n: &Value, seq: &DynObject) -> Result<Value, Error> {
     }))
 }
 
+/// `lhs / rhs`, always a float, as Python 3 divides; by nought is refused.
 pub(crate) fn div(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
     match (as_f64(lhs, true), as_f64(rhs, true)) {
         (Some(_), Some(0.0)) => Err(by_zero("/")),
@@ -544,6 +566,8 @@ pub(crate) fn div(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
     }
 }
 
+/// `lhs // rhs`, as Python has it: rounded toward negative infinity, and by
+/// nought refused.
 pub(crate) fn int_div(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
     match coerce(lhs, rhs, true) {
         Some(CoerceResult::I128(a, b)) => floor_div(a, b)

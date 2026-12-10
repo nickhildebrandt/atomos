@@ -94,6 +94,8 @@ pub(crate) struct Provider {
 }
 
 impl Provider {
+    /// A provider that knows the machine by `account` and `password` and asks it
+    /// to prove itself by `proof`, before any machine asked for a session.
     pub(crate) fn new(account: &str, password: SecretBox<[u8]>, proof: Proof, seen: Seen) -> Self {
         Self {
             account: account.as_bytes().to_vec(),

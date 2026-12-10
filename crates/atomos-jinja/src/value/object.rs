@@ -4,6 +4,10 @@
 // changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
 // records.
 
+//! The objects a value can hold: the [`Object`] trait a caller implements to
+//! hand the engine a table, a list or something to go through, and the erased
+//! form the engine keeps it in.
+
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -463,38 +467,49 @@ impl DynObject {
         DynObject(object)
     }
 
+    /// How the object presents itself: a table, a list, something to go through,
+    /// or a plain object.
     pub(crate) fn repr(&self) -> ObjectRepr {
         Arc::clone(&self.0).repr()
     }
 
+    /// The object's value under `key`, as [`Object::get_value`] answers.
     pub(crate) fn get_value(&self, key: &Value) -> Option<Value> {
         Arc::clone(&self.0).get_value(key)
     }
 
+    /// The object's value under the name `key`, without making the name a value
+    /// first.
     pub(crate) fn get_value_by_str(&self, key: &str) -> Option<Value> {
         Arc::clone(&self.0).get_value_by_str(key)
     }
 
+    /// What the object's keys or items are, as [`Object::enumerate`] answers.
     pub(crate) fn enumerate(&self) -> Enumerator {
         Arc::clone(&self.0).enumerate()
     }
 
+    /// The object's truth, as `if` reads it.
     pub(crate) fn is_true(&self) -> bool {
         Arc::clone(&self.0).is_true()
     }
 
+    /// How many items the object has, where it knows without going through them.
     pub(crate) fn enumerator_len(&self) -> Option<usize> {
         Arc::clone(&self.0).enumerator_len()
     }
 
+    /// Calls the object with `args`, the keyword ones last.
     pub(crate) fn call(&self, state: &State<'_, '_>, args: &[Value]) -> Result<Value, Error> {
         Arc::clone(&self.0).call(state, args)
     }
 
+    /// Whether the object can be called.
     pub(crate) fn is_callable(&self) -> bool {
         Arc::clone(&self.0).is_callable()
     }
 
+    /// Calls the object's method `method` with `args`.
     pub(crate) fn call_method(
         &self,
         state: &State<'_, '_>,
@@ -504,6 +519,7 @@ impl DynObject {
         Arc::clone(&self.0).call_method(state, method, args)
     }
 
+    /// Writes the object as a template prints it.
     pub(crate) fn render(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         Arc::clone(&self.0).render(f)
     }
