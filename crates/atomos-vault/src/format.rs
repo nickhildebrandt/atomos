@@ -639,71 +639,70 @@ mod tests {
         let long = "a".repeat(65);
         assert!(usable_name(&long).is_err());
     }
-}
 
-#[cfg(test)]
-mod properties {
-    //! The reader against text nobody wrote (§7: every parser boundary): it
-    //! reads or it refuses, and what was written is what is read.
+    mod properties {
+        //! The reader against text nobody wrote (§7: every parser boundary): it
+        //! reads or it refuses, and what was written is what is read.
 
-    use std::collections::BTreeMap;
+        use std::collections::BTreeMap;
 
-    use proptest::prelude::*;
+        use proptest::prelude::*;
 
-    use super::{Half, MAGIC, base64, header, read, with_seal, write};
-    use crate::Cost;
+        use crate::Cost;
+        use crate::format::{Half, MAGIC, base64, header, read, with_seal, write};
 
-    /// One line of something that looks like a vault, often enough that the
-    /// reader gets past its first checks.
-    fn line() -> impl Strategy<Value = String> {
-        prop_oneof![
-            Just(MAGIC.to_owned()),
-            "sealed [A-Za-z0-9+/=]{0,40}",
-            "\\$argon2id\\$v=19\\$m=[0-9]{1,7},t=[0-9]{1,2},p=[0-9]{1,2}\\$[A-Za-z0-9+/]{0,30}",
-            "[A-Za-z0-9+/=]{0,40}",
-            "[a-z0-9_-]{0,12}\t[A-Za-z0-9+/=]{0,40}",
-            ".{0,40}",
-        ]
-    }
-
-    proptest! {
-        #[test]
-        fn any_text_is_read_or_refused_and_nothing_else(
-            lines in prop::collection::vec(line(), 0..8)
-        ) {
-            let _ = read(&lines.join("\n"), Half::Build);
+        /// One line of something that looks like a vault, often enough that the
+        /// reader gets past its first checks.
+        fn line() -> impl Strategy<Value = String> {
+            prop_oneof![
+                Just(MAGIC.to_owned()),
+                "sealed [A-Za-z0-9+/=]{0,40}",
+                "\\$argon2id\\$v=19\\$m=[0-9]{1,7},t=[0-9]{1,2},p=[0-9]{1,2}\\$[A-Za-z0-9+/]{0,30}",
+                "[A-Za-z0-9+/=]{0,40}",
+                "[a-z0-9_-]{0,12}\t[A-Za-z0-9+/=]{0,40}",
+                ".{0,40}",
+            ]
         }
 
-        #[test]
-        fn base64_reads_back_what_it_wrote_and_each_text_as_one_thing(
-            bytes in prop::collection::vec(any::<u8>(), 0..96),
-            text in "[A-Za-z0-9+/=\n ]{0,24}",
-        ) {
-            prop_assert_eq!(base64::decode(&base64::encode(&bytes)), Some(bytes));
-            // Whatever text is read is the one way of writing what it says.
-            if let Some(read) = base64::decode(&text) {
-                prop_assert_eq!(base64::encode(&read), text);
+        proptest! {
+            #[test]
+            fn any_text_is_read_or_refused_and_nothing_else(
+                lines in prop::collection::vec(line(), 0..8)
+            ) {
+                let _ = read(&lines.join("\n"), Half::Build);
             }
-        }
 
-        #[test]
-        fn what_is_written_is_what_is_read(
-            wrapped in prop::collection::vec(any::<u8>(), 0..64),
-            entries in prop::collection::btree_map(
-                "[a-z0-9_-]{1,12}",
-                prop::collection::vec(any::<u8>(), 0..64),
-                0..5,
-            ),
-        ) {
-            let written = header(Cost::FLOOR, &[7u8; 16]);
-            let file = read(
-                &with_seal(write(Half::Build, &written, &wrapped, &entries), &[5u8; 40]),
-                Half::Build,
-            )
-                .expect("it reads back");
-            prop_assert_eq!(file.header, written);
-            prop_assert_eq!(file.wrapped, wrapped);
-            prop_assert_eq!(file.entries, entries.into_iter().collect::<BTreeMap<_, _>>());
+            #[test]
+            fn base64_reads_back_what_it_wrote_and_each_text_as_one_thing(
+                bytes in prop::collection::vec(any::<u8>(), 0..96),
+                text in "[A-Za-z0-9+/=\n ]{0,24}",
+            ) {
+                prop_assert_eq!(base64::decode(&base64::encode(&bytes)), Some(bytes));
+                // Whatever text is read is the one way of writing what it says.
+                if let Some(read) = base64::decode(&text) {
+                    prop_assert_eq!(base64::encode(&read), text);
+                }
+            }
+
+            #[test]
+            fn what_is_written_is_what_is_read(
+                wrapped in prop::collection::vec(any::<u8>(), 0..64),
+                entries in prop::collection::btree_map(
+                    "[a-z0-9_-]{1,12}",
+                    prop::collection::vec(any::<u8>(), 0..64),
+                    0..5,
+                ),
+            ) {
+                let written = header(Cost::FLOOR, &[7u8; 16]);
+                let file = read(
+                    &with_seal(write(Half::Build, &written, &wrapped, &entries), &[5u8; 40]),
+                    Half::Build,
+                )
+                    .expect("it reads back");
+                prop_assert_eq!(file.header, written);
+                prop_assert_eq!(file.wrapped, wrapped);
+                prop_assert_eq!(file.entries, entries.into_iter().collect::<BTreeMap<_, _>>());
+            }
         }
     }
 }

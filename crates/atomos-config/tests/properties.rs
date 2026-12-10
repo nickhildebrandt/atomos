@@ -212,6 +212,8 @@ fn plausible_source() -> impl Strategy<Value = String> {
 }
 
 proptest! {
+    // More than the tier's count: the configuration is the one surface that
+    // takes input from outside the project, and a case is parsed in memory.
     #![proptest_config(ProptestConfig::with_cases(512))]
 
     /// The configuration is the only surface that takes input from outside the

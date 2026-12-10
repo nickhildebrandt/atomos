@@ -658,7 +658,8 @@ pub(crate) fn contains(container: &Value, value: &Value) -> Result<Value, Error>
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{add, div, int_div, mul, neg, slice, sub};
+    use crate::value::{Value, ValueKind};
 
     #[test]
     fn negating_the_smallest_integer_is_refused_as_out_of_range() {

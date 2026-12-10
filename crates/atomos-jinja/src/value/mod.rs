@@ -1333,7 +1333,9 @@ impl From<Error> for Value {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::cmp::Ordering;
+
+    use super::Value;
 
     #[test]
     fn a_value_takes_twenty_four_bytes() {

@@ -17,7 +17,6 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-#[cfg(feature = "network")]
 mod common;
 
 /// What this binary answers to when it is the inside rather than the test.
@@ -27,7 +26,6 @@ const SENTINEL: &str = "__sandbox";
 ///
 /// The question here is whether apt is content with the tree it is handed, not
 /// how long a big package takes.
-#[cfg(feature = "network")]
 const PACKAGES: &[&str] = &["tcpdump"];
 
 fn main() -> ExitCode {
@@ -44,15 +42,8 @@ fn main() -> ExitCode {
     }
     // What the sandbox says of its own is logged, from a thread of its own,
     // so whatever listens has to listen everywhere.
-    #[cfg(feature = "network")]
     tracing::subscriber::set_global_default(Heard).expect("the only listener");
     run()
-}
-
-#[cfg(not(feature = "network"))]
-fn run() -> ExitCode {
-    println!("test result: ok. 0 passed; 0 failed; the network feature is off");
-    ExitCode::SUCCESS
 }
 
 /// What one installed package leaves behind, claim by claim.
@@ -60,7 +51,6 @@ fn run() -> ExitCode {
 /// Out of line only because there is a limit on how long a function may be, and
 /// a list of claims is the part of a test that should be readable straight
 /// through.
-#[cfg(feature = "network")]
 fn what_the_package_left(
     image: &atomos_modulekit::Rootfs,
     base: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
@@ -192,7 +182,6 @@ fn what_the_package_left(
 
 /// What installing left under `/var/log`: nothing of anybody's own, as
 /// everything logs to the journal.
-#[cfg(feature = "network")]
 fn what_it_logged(
     image: &atomos_modulekit::Rootfs,
     base: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
@@ -233,7 +222,6 @@ fn what_it_logged(
 /// What a build gives its package steps in place of a network (§15.5),
 /// found out as a build does: the archive asked about the base image's
 /// suites, its release files verified and its indexes read.
-#[cfg(feature = "network")]
 struct Archive {
     established: atomos_engine::upstream::Established,
     indexes: Vec<atomos_engine::index::Index>,
@@ -243,7 +231,6 @@ struct Archive {
     epoch: Option<u64>,
 }
 
-#[cfg(feature = "network")]
 impl Archive {
     fn asked(base: &atomos_modulekit::Rootfs, fetch: atomos_engine::upstream::Fetch<'_>) -> Self {
         let registry = atomos_modules::registry().expect("it registers");
@@ -284,7 +271,6 @@ impl Archive {
 }
 
 /// One request, on a tree of its own.
-#[cfg(feature = "network")]
 fn install_of(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::Sandbox,
@@ -309,7 +295,6 @@ fn install_of(
 
 /// An error and everything it says caused it: a claim that failed says why
 /// down to what the programs printed, not only which step it was.
-#[cfg(feature = "network")]
 fn why(error: &dyn std::error::Error) -> String {
     let mut said = error.to_string();
     let mut cause = error.source();
@@ -329,7 +314,6 @@ fn why(error: &dyn std::error::Error) -> String {
 /// is not a function of its inputs — a timestamp, a map iterated, a temporary
 /// name — and every layer built on it is a different image for a reason nobody
 /// can see.
-#[cfg(feature = "network")]
 fn install_again(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::Sandbox,
@@ -339,7 +323,6 @@ fn install_again(
 
 /// What maintainer scripts decide, as the image keeps it: an identity they
 /// made is not kept, a user unit they enabled is.
-#[cfg(feature = "network")]
 fn what_scripts_decide(
     for_identity: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     for_user_units: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
@@ -386,7 +369,6 @@ fn what_scripts_decide(
 }
 
 /// The questions [`who_the_answers_say`] has Perl ask.
-#[cfg(feature = "network")]
 const SCRIPT: &str = r#"
 use strict; use warnings; use Socket; use POSIX ();
 my $path = "/run/peer.sock";
@@ -604,7 +586,6 @@ unlink $path;
 // does not see. Either the child is who its parent was, or the run is
 // refused as one whose provenance cannot be known (R3) -- never a child
 // that is silently root.
-#[cfg(feature = "network")]
 const CRASHING: &str = r#"
 use strict; use warnings; use POSIX ();
 my $parent = fork() // die "fork: $!";
@@ -629,7 +610,6 @@ sleep 2;
 // itself (CLONE_PARENT), and at once starts another of its own. Either the
 // first is 52 and the second root, or the run is refused because which is
 // whose cannot be known (R3) -- never one taken for the other.
-#[cfg(feature = "network")]
 const SIBLINGS: &str = r#"
 use strict; use warnings; use POSIX ();
 my $caller = fork() // die "fork: $!";
@@ -658,7 +638,6 @@ if ($sibling == 0) {
 
 /// Whether a child started beside its starter, while the parent started
 /// another, is told apart from it or the run refused, and what was found.
-#[cfg(feature = "network")]
 fn siblings_kept(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::Sandbox,
@@ -692,7 +671,6 @@ fn siblings_kept(
 
 /// Whether a child whose parent the kernel ended as it started it is its
 /// parent's, or the run is refused, and what was found.
-#[cfg(feature = "network")]
 fn provenance_kept(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::Sandbox,
@@ -740,7 +718,6 @@ fn provenance_kept(
 /// - `clone` with `CLONE_NEWUSER` is refused, `EPERM`;
 /// - root sets a POSIX ACL that names a group, and reads it back: both are
 ///   answered `EOPNOTSUPP`, as squashfs, which has no place for one, would.
-#[cfg(feature = "network")]
 fn who_the_answers_say(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::Sandbox,
@@ -811,7 +788,6 @@ fn who_the_answers_say(
 /// Each access control list refused that says more than a file's mode is
 /// said, with its path and who wanted it (Q-305): a program, or the package
 /// whose maintainer script ran it.
-#[cfg(feature = "network")]
 fn acls_said() -> (String, bool) {
     let heard = HEARD.lock().expect("what was heard").clone();
     let refused: Vec<&String> = heard
@@ -842,14 +818,11 @@ fn acls_said() -> (String, bool) {
 
 /// Every line logged at `info` or louder, in the order it was: what the
 /// sandbox said of its own among it.
-#[cfg(feature = "network")]
 static HEARD: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 /// A listener for the log that keeps what it says at `info` and louder.
-#[cfg(feature = "network")]
 struct Heard;
 
-#[cfg(feature = "network")]
 impl tracing::Subscriber for Heard {
     fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
         *metadata.level() <= tracing::Level::INFO
@@ -882,7 +855,6 @@ impl tracing::Subscriber for Heard {
 }
 
 /// What [`SCRIPT`] writes, what it shows, and what it must say.
-#[cfg(feature = "network")]
 const ANSWERS: &[(&str, &str, &str)] = &[
     // 0 and 50: read up to the locked page and answered; 14: EFAULT.
     (
@@ -946,7 +918,6 @@ const ANSWERS: &[(&str, &str, &str)] = &[
 /// each `.deb` in the cache first held to the SHA-256 the indexes the test
 /// verified give it, and a package passed over only if the base image had
 /// it -- `given`, at the same version.
-#[cfg(feature = "network")]
 fn as_their_packages_say(
     tree: &atomos_modulekit::Rootfs,
     supplied: &atomos_engine::run::Supplied<'_>,
@@ -1010,7 +981,6 @@ fn as_their_packages_say(
 ///   makes it set-user-ID only where that fails: the image holds the
 ///   capability in the form a machine's own root is given it (revision 2,
 ///   no namespace's root in it), and the program is not set-user-ID.
-#[cfg(feature = "network")]
 fn what_owners_debian_gives(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     supplied: &atomos_engine::run::Supplied<'_>,
@@ -1109,7 +1079,6 @@ fn what_owners_debian_gives(
 
 /// The real base image, because the question is whether apt is content with a
 /// root filesystem this project produced.
-#[cfg(feature = "network")]
 fn the_base_image() -> atomos_modulekit::Rootfs {
     atomos_engine::bootstrap::fetch(
         atomos_engine::bootstrap::BASE_IMAGE,
@@ -1125,7 +1094,6 @@ fn the_base_image() -> atomos_modulekit::Rootfs {
 /// copied into every image, makes a fleet of machines that agree about
 /// something they should each have decided for themselves (master prompt
 /// section 25).
-#[cfg(feature = "network")]
 fn an_identity_in(image: &atomos_modulekit::Rootfs) -> Option<String> {
     for path in ["/etc/machine-id", "/var/lib/dbus/machine-id"] {
         if image
@@ -1142,7 +1110,6 @@ fn an_identity_in(image: &atomos_modulekit::Rootfs) -> Option<String> {
 ///
 /// The first difference, not all of them: a list of four thousand paths is a
 /// list nobody reads, and the first one is nearly always the reason.
-#[cfg(feature = "network")]
 fn differ(one: &atomos_modulekit::Rootfs, other: &atomos_modulekit::Rootfs) -> Option<String> {
     for (path, entry) in one.entries() {
         match other.entries().get(path) {
@@ -1168,7 +1135,6 @@ fn differ(one: &atomos_modulekit::Rootfs, other: &atomos_modulekit::Rootfs) -> O
 /// neither may put any of the cache into the image. And the cache is the
 /// builder's: apt downloads as `_apt`, which on the host is an id the builder
 /// cannot delete as.
-#[cfg(feature = "network")]
 fn through_the_cache(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     work: &std::path::Path,
@@ -1268,7 +1234,6 @@ fn through_the_cache(
 }
 
 /// Whether anything but a directory lies beneath `directory`.
-#[cfg(feature = "network")]
 fn holds_files(image: &atomos_modulekit::Rootfs, directory: &str) -> bool {
     let within = format!("{}/", directory.trim_start_matches('/'));
     image.entries().iter().any(|(path, entry)| {
@@ -1278,7 +1243,6 @@ fn holds_files(image: &atomos_modulekit::Rootfs, directory: &str) -> bool {
 
 /// A downloaded package in the cache, as the inode and time that would change
 /// if it were fetched again.
-#[cfg(feature = "network")]
 fn find_deb(packages: &std::path::Path, name: &str) -> Option<(u64, std::time::SystemTime)> {
     use std::os::unix::fs::MetadataExt as _;
 
@@ -1295,14 +1259,12 @@ fn find_deb(packages: &std::path::Path, name: &str) -> Option<(u64, std::time::S
 }
 
 /// Who a path belongs to.
-#[cfg(feature = "network")]
 fn owner(path: &std::path::Path) -> u32 {
     use std::os::unix::fs::MetadataExt as _;
     std::fs::metadata(path).map_or(u32::MAX, |metadata| metadata.uid())
 }
 
 /// Whether everything in the cache belongs to the person running the build.
-#[cfg(feature = "network")]
 fn owned_by_the_builder(directory: &std::path::Path, me: u32) -> bool {
     use std::os::unix::fs::MetadataExt as _;
 
@@ -1319,7 +1281,6 @@ fn owned_by_the_builder(directory: &std::path::Path, me: u32) -> bool {
 
 /// Which of the base image's setuid and setgid files came back without
 /// their bits; `None` when it had none, which would make the question empty.
-#[cfg(feature = "network")]
 fn privileged_lost(
     base: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     image: &atomos_modulekit::Rootfs,
@@ -1349,7 +1310,6 @@ fn privileged_lost(
     )
 }
 
-#[cfg(feature = "network")]
 fn run() -> ExitCode {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-apt-")

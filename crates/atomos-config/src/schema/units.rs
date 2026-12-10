@@ -685,7 +685,10 @@ pub fn named(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        Counted, Duration, Limit, NAME, NETWORK_NAME, Per, Rate, Share, Size, Speed, TimeOfDay,
+        is_name,
+    };
 
     #[test]
     fn a_size_is_a_whole_number_and_a_binary_unit_and_nothing_else() {

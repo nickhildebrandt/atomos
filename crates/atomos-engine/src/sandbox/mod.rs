@@ -198,7 +198,7 @@ mod coverage {
 
     /// The most a record is copied out at: the instrumented build's largest
     /// is tens of mebibytes.
-    const LARGEST: u64 = 256 << 20;
+    pub(super) const LARGEST: u64 = 256 << 20;
 
     /// A file system of its own for the records, in `dev`: a program can
     /// neither run nor make devices there, and it holds nothing but them.
@@ -247,7 +247,7 @@ mod coverage {
     /// following a link -- the programs could have put one there, or a pipe.
     /// Never an error: a record that is not copied is a line that counts as
     /// not run.
-    fn copied(place: &Path, directory: &Path) {
+    pub(super) fn copied(place: &Path, directory: &Path) {
         use rustix::fs::{Mode, OFlags};
         use std::io::Read as _;
 
@@ -302,85 +302,6 @@ mod coverage {
                 continue;
             };
             let _ = std::io::copy(&mut file.take(LARGEST), &mut out);
-        }
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use std::path::Path;
-
-        /// A directory of the test's own, gone when the test is.
-        fn fresh(name: &str) -> tempfile::TempDir {
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-{name}-"))
-                .tempdir()
-                .expect("a directory of the test's own")
-        }
-
-        fn names(directory: &Path) -> Vec<String> {
-            let mut names: Vec<String> = std::fs::read_dir(directory)
-                .unwrap()
-                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-                .collect();
-            names.sort();
-            names
-        }
-
-        #[test]
-        fn only_regular_records_of_a_bounded_size_are_copied_out() {
-            let temporary = fresh("records-copied");
-            let root = temporary.path();
-            let (place, into) = (root.join("place"), root.join("into"));
-            std::fs::create_dir(&place).unwrap();
-            std::fs::create_dir(&into).unwrap();
-            std::fs::write(place.join("ran.profraw"), b"counts").unwrap();
-            std::fs::write(place.join("notes.txt"), b"not a record").unwrap();
-            std::fs::write(root.join("outside"), b"the host's").unwrap();
-            std::os::unix::fs::symlink(root.join("outside"), place.join("link.profraw")).unwrap();
-            std::fs::create_dir(place.join("directory.profraw")).unwrap();
-            std::fs::File::create(place.join("large.profraw"))
-                .unwrap()
-                .set_len(super::LARGEST + 1)
-                .unwrap();
-
-            super::copied(&place, &into);
-
-            let copied = names(&into);
-            assert_eq!(copied.len(), 1, "{copied:?}");
-            assert!(copied[0].starts_with("atomos-sandbox-"), "{copied:?}");
-            assert!(copied[0].ends_with(".profraw"), "{copied:?}");
-            assert_eq!(std::fs::read(into.join(&copied[0])).unwrap(), b"counts");
-        }
-
-        #[test]
-        fn records_with_nowhere_to_go_or_no_place_are_left() {
-            let temporary = fresh("records-left");
-            let root = temporary.path();
-            let place = root.join("place");
-            std::fs::create_dir(&place).unwrap();
-            std::fs::write(place.join("ran.profraw"), b"counts").unwrap();
-
-            // A directory that is not there takes nothing, and says nothing.
-            super::copied(&place, &root.join("missing"));
-            assert!(!root.join("missing").exists());
-            // Neither does a place that is not there.
-            super::copied(&root.join("no-place"), &root);
-            assert_eq!(names(&root), ["place"]);
-        }
-
-        #[test]
-        fn the_place_is_refused_where_dev_is_missing_or_mounting_is_not_allowed() {
-            let temporary = fresh("records-mounted");
-            let root = temporary.path();
-            assert!(matches!(
-                super::mounted_in(&root.join("missing")),
-                Err(crate::sandbox::Error::Io { path, .. }) if path.ends_with("missing/.coverage")
-            ));
-            // The tests run unprivileged, outside a namespace of their own.
-            assert!(matches!(
-                super::mounted_in(&root),
-                Err(crate::sandbox::Error::Unavailable { why }) if why.contains("coverage records")
-            ));
         }
     }
 }
@@ -2745,5 +2666,85 @@ mod tests {
             restricted_by_apparmor(Some("1"), Some("claude-desktop (unconfined)")),
             None
         );
+    }
+
+    /// What the coverage build copies out of the sandbox's `/dev`.
+    #[cfg(coverage)]
+    mod coverage {
+        use std::path::Path;
+
+        /// A directory of the test's own, gone when the test is.
+        fn fresh(name: &str) -> tempfile::TempDir {
+            tempfile::Builder::new()
+                .prefix(&format!("atomos-{name}-"))
+                .tempdir()
+                .expect("a directory of the test's own")
+        }
+
+        fn names(directory: &Path) -> Vec<String> {
+            let mut names: Vec<String> = std::fs::read_dir(directory)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        }
+
+        #[test]
+        fn only_regular_records_of_a_bounded_size_are_copied_out() {
+            let temporary = fresh("records-copied");
+            let root = temporary.path();
+            let (place, into) = (root.join("place"), root.join("into"));
+            std::fs::create_dir(&place).unwrap();
+            std::fs::create_dir(&into).unwrap();
+            std::fs::write(place.join("ran.profraw"), b"counts").unwrap();
+            std::fs::write(place.join("notes.txt"), b"not a record").unwrap();
+            std::fs::write(root.join("outside"), b"the host's").unwrap();
+            std::os::unix::fs::symlink(root.join("outside"), place.join("link.profraw")).unwrap();
+            std::fs::create_dir(place.join("directory.profraw")).unwrap();
+            std::fs::File::create(place.join("large.profraw"))
+                .unwrap()
+                .set_len(crate::sandbox::coverage::LARGEST + 1)
+                .unwrap();
+
+            crate::sandbox::coverage::copied(&place, &into);
+
+            let copied = names(&into);
+            assert_eq!(copied.len(), 1, "{copied:?}");
+            assert!(copied[0].starts_with("atomos-sandbox-"), "{copied:?}");
+            assert!(copied[0].ends_with(".profraw"), "{copied:?}");
+            assert_eq!(std::fs::read(into.join(&copied[0])).unwrap(), b"counts");
+        }
+
+        #[test]
+        fn records_with_nowhere_to_go_or_no_place_are_left() {
+            let temporary = fresh("records-left");
+            let root = temporary.path();
+            let place = root.join("place");
+            std::fs::create_dir(&place).unwrap();
+            std::fs::write(place.join("ran.profraw"), b"counts").unwrap();
+
+            // A directory that is not there takes nothing, and says nothing.
+            crate::sandbox::coverage::copied(&place, &root.join("missing"));
+            assert!(!root.join("missing").exists());
+            // Neither does a place that is not there.
+            crate::sandbox::coverage::copied(&root.join("no-place"), &root);
+            assert_eq!(names(&root), ["place"]);
+        }
+
+        #[test]
+        fn the_place_is_refused_where_dev_is_missing_or_mounting_is_not_allowed() {
+            let temporary = fresh("records-mounted");
+            let root = temporary.path();
+            assert!(matches!(
+                crate::sandbox::coverage::mounted_in(&root.join("missing")),
+                Err(crate::sandbox::Error::Io { path, .. }) if path.ends_with("missing/.coverage")
+            ));
+            // The tests run unprivileged, outside a namespace of their own.
+            assert!(matches!(
+                crate::sandbox::coverage::mounted_in(&root),
+                Err(crate::sandbox::Error::Unavailable { why }) if why.contains("coverage records")
+            ));
+        }
     }
 }

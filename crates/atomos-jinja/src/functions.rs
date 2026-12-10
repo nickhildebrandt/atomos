@@ -54,7 +54,7 @@ pub(crate) struct BoxedFunction(Arc<FuncFunc>, &'static str);
 /// [`Object::call`] which is what the engine actually uses internally.
 ///
 /// This trait is also used for [`filters`](crate::filters) and
-/// [`tests`](crate::tests).
+/// [`tests`](crate::predicates).
 ///
 /// # Basic Example
 ///

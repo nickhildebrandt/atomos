@@ -26,33 +26,33 @@ fn every_writer(built: &common::Built, case: &str) {
 const NAMED: &str = "name: gw\ndomain: office.example.com\nsystem:\n  hostname: gate\n";
 
 #[test]
-fn hostname() {
+fn hostname_writes_its_goldens() {
     built(NAMED).golden("hostname", "hostname/named");
     built("name: gw\n").golden("hostname", "hostname/unnamed");
 }
 
 #[test]
-fn timezone() {
+fn timezone_writes_its_goldens() {
     built("name: gw\nsystem:\n  timezone: Europe/Berlin\n").golden("timezone", "timezone/berlin");
 }
 
 #[test]
-fn memory() {
+fn memory_writes_its_goldens() {
     built("name: gw\n").golden("memory", "memory/every-image");
 }
 
 #[test]
-fn locale() {
+fn locale_writes_its_goldens() {
     built("name: gw\nsystem:\n  locale: de_DE.UTF-8\n").golden("locale", "locale/german");
 }
 
 #[test]
-fn keyboard() {
+fn keyboard_writes_its_goldens() {
     built("name: gw\nsystem:\n  keyboard: de\n").golden("keyboard", "keyboard/german");
 }
 
 #[test]
-fn sleep() {
+fn sleep_writes_its_goldens() {
     built("name: gw\nsystem:\n  sleep: never\n").golden("sleep", "sleep/never");
     // Allowed, the default, said or not: nothing of atomos's about it.
     for source in ["name: gw\n", "name: gw\nsystem:\n  sleep: allowed\n"] {
@@ -63,12 +63,12 @@ fn sleep() {
 }
 
 #[test]
-fn identity() {
+fn identity_writes_its_goldens() {
     built("name: gw\ndescription: The office's gateway\n").golden("identity", "identity/described");
 }
 
 #[test]
-fn dyndns() {
+fn dyndns_writes_its_goldens() {
     let keyed = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
                  consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: passphrase\n\
                  dyndns:\n  protocol: rfc2136\n  server: ns1.example.net:5353\n  key_name: \
@@ -83,7 +83,7 @@ fn dyndns() {
 }
 
 #[test]
-fn backup() {
+fn backup_writes_its_goldens() {
     // The project's SFTP target, which the machine names.
     let project = "name: office\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: \
                    keeper\n    instances: one\nbackups:\n  - name: nas\n    to: \
@@ -97,7 +97,7 @@ fn backup() {
 }
 
 #[test]
-fn postgres() {
+fn postgres_writes_its_goldens() {
     // Two databases on a machine with nothing to keep them on, and the same
     // on one with a pool, which the server waits for.
     let declared = "name: gw\npostgres:\n  databases:\n    - name: wiki\n    - name: shop\n\
@@ -112,7 +112,7 @@ fn postgres() {
 }
 
 #[test]
-fn services() {
+fn services_writes_its_goldens() {
     // The test laptop's release page (Q-332): Debian's nginx, on port 80 of
     // the home network, reading the releases' directory -- and a program the
     // image has already, on a port above 1024, reading nothing.
@@ -181,18 +181,18 @@ fn a_machine_whose_root_is_not_made_trusts_nothing_of_the_instance_s() {
 }
 
 #[test]
-fn the_kiosk() {
+fn kiosk_writes_its_goldens() {
     built_example("lobby/kiosk.atomos.yaml").golden("kiosk", "kiosk/example");
 }
 
 #[test]
-fn drivers() {
+fn drivers_writes_its_goldens() {
     built("name: gw\ndrivers: [amd_graphics, intel_graphics, audio, wifi]\nsystem:\n  timezone: Europe/Berlin\n")
         .golden("drivers", "drivers/four");
 }
 
 #[test]
-fn wireguard() {
+fn wireguard_writes_its_goldens() {
     let gateway = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
                    internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n  - \
                    name: office\n    role: provider\n    vlan: 20\n    address: 10.98.0.1/24\ndns:\n  \

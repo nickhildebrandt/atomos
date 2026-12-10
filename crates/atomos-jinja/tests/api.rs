@@ -962,6 +962,32 @@ fn a_stream_is_gone_through_once_each_time() {
 }
 
 #[test]
+fn an_iterable_is_a_sequence_only_where_it_knows_its_length() {
+    /// Items whose number is known only once they are gone through.
+    #[derive(Debug)]
+    struct Filtered;
+
+    impl Object for Filtered {
+        fn repr(self: &Arc<Self>) -> ObjectRepr {
+            ObjectRepr::Iterable
+        }
+
+        fn enumerate(self: &Arc<Self>) -> Enumerator {
+            Enumerator::Iter(Box::new((1..=3).filter(|n| n % 2 == 1).map(Value::from)))
+        }
+    }
+
+    // `+` joins two lists lazily, as an iterable that knows its length, which
+    // Python can take and index; a filtered stream does not know it, and the
+    // test does not go through it to find out.
+    let vars = context(&[("f", Value::from_object(Filtered))]);
+    assert_eq!(
+        rendered("{{ ([1, 2] + [3]) is sequence }}|{{ f is sequence }}", vars),
+        "True|False"
+    );
+}
+
+#[test]
 fn an_object_that_has_nothing_is_an_empty_table() {
     let nothing = Value::from_object(Nothing);
     assert_eq!(nothing.kind(), ValueKind::Map);

@@ -13,12 +13,16 @@ description = "The module standard library"
 # which the usual test harness has no way to express.
 harness = false
 name = "apt"
+# It talks to a Debian mirror: built only with the feature that says so.
+required-features = ["network"]
 
 [[test]]
 # A measurement of the sandbox under a flood of calls (M15.10), run by hand:
 # both halves in one binary, as the apt test.
 harness = false
 name = "flood"
+# Debian's base image comes from a mirror, as the apt test's does.
+required-features = ["network"]
 
 [dependencies]
 atomos-config = { workspace = true }

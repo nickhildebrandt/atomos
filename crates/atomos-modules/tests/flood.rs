@@ -19,7 +19,6 @@ use std::process::ExitCode;
 const SENTINEL: &str = "__sandbox";
 
 /// The program measured: each line `<what> <calls> <seconds>`.
-#[cfg(feature = "network")]
 const FLOOD: &str = r#"
 use strict; use warnings; use POSIX ();
 # perl-base has no Time::HiRes: clock_gettime(CLOCK_MONOTONIC) itself.
@@ -48,14 +47,11 @@ open(my $out, ">", "$at/flood.said") or die; print $out "$_\n" for @said; close 
 
 /// What the sandbox says at `debug` of its own answering: how many calls
 /// and how long its own code took over them.
-#[cfg(feature = "network")]
 static ANSWERED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 /// A listener for the one line of the log this measurement wants.
-#[cfg(feature = "network")]
 struct Answered;
 
-#[cfg(feature = "network")]
 impl tracing::Subscriber for Answered {
     fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
         true
@@ -101,18 +97,10 @@ fn main() -> ExitCode {
             }
         };
     }
-    #[cfg(feature = "network")]
     tracing::subscriber::set_global_default(Answered).expect("the only listener");
     measure()
 }
 
-#[cfg(not(feature = "network"))]
-fn measure() -> ExitCode {
-    println!("test result: ok. 0 passed; 0 failed; the network feature is off");
-    ExitCode::SUCCESS
-}
-
-#[cfg(feature = "network")]
 fn measure() -> ExitCode {
     // Only by hand: a measurement is not a test, and takes a minute.
     if std::env::var_os("ATOMOS_MEASURE").is_none() {

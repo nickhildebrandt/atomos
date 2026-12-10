@@ -26,6 +26,9 @@ fn kept(root: &Path, key: &str) -> PathBuf {
 }
 
 proptest! {
+    // Fewer than the tier's count: each case makes a store of its own on
+    // disk and writes, damages and reads its entries there, where other
+    // properties stay in memory.
     #![proptest_config(ProptestConfig::with_cases(64))]
 
     /// What is put under a key is what is got back, byte for byte, and a key

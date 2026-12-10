@@ -31,7 +31,9 @@ pub(crate) fn notify(socket: Option<&str>, state: &str) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::os::unix::net::{SocketAddr, UnixDatagram};
+
+    use super::notify;
 
     #[test]
     fn nobody_to_tell_is_nothing_sent() {

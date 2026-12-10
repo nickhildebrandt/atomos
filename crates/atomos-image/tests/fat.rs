@@ -338,7 +338,7 @@ fn one_path_asked_for_twice_is_refused() {
 // --- what somebody else's implementation reads ------------------------
 
 #[test]
-#[ignore = "needs mtools; the mechanism stage runs it where that is installed"]
+#[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
 fn mtools_reads_the_filesystem_and_finds_the_path_firmware_looks_for() {
     let uki = b"MZ, and then two hundred megabytes of kernel in the real thing";
     let at = image_file("mdir", &esp(uki));
@@ -368,7 +368,7 @@ fn mtools_reads_the_filesystem_and_finds_the_path_firmware_looks_for() {
 }
 
 #[test]
-#[ignore = "needs mtools; the mechanism stage runs it where that is installed"]
+#[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
 fn mtools_reads_a_volume_whose_last_cluster_once_had_no_table_entry() {
     // 507 MiB is the smallest of the sizes -- then every 513 MiB, among them
     // sizes an ESP grows to around a large UKI -- where the table was sized
@@ -391,7 +391,7 @@ fn mtools_reads_a_volume_whose_last_cluster_once_had_no_table_entry() {
 }
 
 #[test]
-#[ignore = "needs mtools; the mechanism stage runs it where that is installed"]
+#[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
 fn mtools_walks_a_tree_this_writer_made() {
     // More than one file and more than one directory, because a single file in a
     // single chain is the case that works by accident.

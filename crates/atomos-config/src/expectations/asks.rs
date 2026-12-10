@@ -16,7 +16,7 @@
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::schema::firewall::parse_port;
-use crate::schema::tests::{Kind, Test};
+use crate::schema::operator_tests::{Kind, Test};
 use crate::schema::{Config, Spanned};
 
 /// Where a client finds the authorities it trusts: the bundle
@@ -329,7 +329,7 @@ fn pointed(host: &str, address: &str) -> Breaker {
 mod tests {
     use super::{CERTIFICATE, asked, whole_name};
     use crate::schema::Config;
-    use crate::schema::tests::Test;
+    use crate::schema::operator_tests::Test;
 
     #[test]
     fn the_certificate_script_reads_whole_lines_and_lets_a_refusal_decide() {

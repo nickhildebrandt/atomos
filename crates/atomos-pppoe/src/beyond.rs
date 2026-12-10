@@ -195,8 +195,12 @@ fn hardware(card: [u8; 6]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::net::Ipv4Addr;
+
+    use super::{ARP, BROADCAST, Beyond, IPV4, KEPT, OURS, REPLY, REQUEST, arp, arp_of};
     use crate::MACHINE;
+    use crate::frame::{ethernet, ethernet_frame};
+    use crate::{BEYOND, PROVIDER, Seen};
 
     const WORLD: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x31, 0x01];
 

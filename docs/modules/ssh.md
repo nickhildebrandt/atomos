@@ -252,7 +252,7 @@ about either.
 | A build with no key for a `generate` account fails, naming `nick` and `ssh-nick`; validating plans without one | A machine locked against its own operator is a defect, not a configuration |
 | The server is installed by a step of its own, which lets nobody in | Who may log in is the other step's, so that changing it does not install the server again (Q-106) |
 
-**The key itself (L2).** `crates/atomos-engine/tests/keys_oracle.rs` hands a
+**The key itself (L2).** `crates/atomos-engine/tests/keys.rs` hands a
 generated key to `ssh-keygen` and requires OpenSSH to read it, and requires a
 key OpenSSH made to be one the build reuses
 ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)).

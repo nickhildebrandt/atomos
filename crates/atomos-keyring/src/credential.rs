@@ -57,7 +57,9 @@ pub(crate) fn passphrase(directory: Option<&Path>) -> Result<SecretBox<str>, Mis
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::{fs, io};
+
+    use super::{Missing, NAME, passphrase};
     use secrecy::ExposeSecret as _;
 
     fn holding(name: &str, value: Option<&[u8]>) -> tempfile::TempDir {

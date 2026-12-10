@@ -743,7 +743,16 @@ pub(crate) fn run_over(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+
+    use super::{
+        BROKEN, Broken, ByItsKind, Declared, OneByOne, Patience, broken, by_its_kind, declared,
+        run_over,
+    };
+    use crate::answer;
+    use crate::claim::Claim;
 
     fn claim(kind: &str, fields: &[&str]) -> Claim {
         Claim {

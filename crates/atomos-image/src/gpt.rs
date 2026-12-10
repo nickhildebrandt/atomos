@@ -532,7 +532,7 @@ fn crc32(bytes: &[u8]) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Guid, Kind, crc32};
 
     #[test]
     fn the_published_check_value_is_what_this_crc_produces() {

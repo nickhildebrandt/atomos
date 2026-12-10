@@ -1373,431 +1373,441 @@ fn unread(
 }
 
 #[cfg(test)]
-mod unread_indexes {
-    #[test]
-    fn indexes_not_read_end_a_build_that_installs_and_are_said_of_one_that_does_not() {
-        let Err(error) = super::unread("the mirror timed out".to_owned(), true) else {
-            panic!("a build that installs went on without its indexes");
-        };
-        let said = error.to_string();
-        assert!(
-            said.contains("the mirror timed out") && said.contains("a step installs packages"),
-            "{said}"
-        );
-        let (catalogue, warning, unkept) =
-            super::unread("the mirror timed out".to_owned(), false).expect("a warning");
-        assert!(catalogue.is_empty() && unkept.is_empty());
-        let warning = warning.expect("said");
-        assert_eq!(warning.id(), "indexes-unread");
-        // And why there was nothing to read, each way it comes about.
-        assert_eq!(super::nothing_named(false, None), "they name no package");
-        assert!(super::nothing_named(true, Some("refused")).ends_with("is kept: refused"));
-        assert!(super::nothing_named(true, None).starts_with("no module names an archive"));
-        assert!(
-            warning.text.contains("the mirror timed out"),
-            "{}",
-            warning.text
-        );
+mod tests {
+    mod unread_indexes {
+        #[test]
+        fn indexes_not_read_end_a_build_that_installs_and_are_said_of_one_that_does_not() {
+            let Err(error) = crate::build::unread("the mirror timed out".to_owned(), true) else {
+                panic!("a build that installs went on without its indexes");
+            };
+            let said = error.to_string();
+            assert!(
+                said.contains("the mirror timed out") && said.contains("a step installs packages"),
+                "{said}"
+            );
+            let (catalogue, warning, unkept) =
+                crate::build::unread("the mirror timed out".to_owned(), false).expect("a warning");
+            assert!(catalogue.is_empty() && unkept.is_empty());
+            let warning = warning.expect("said");
+            assert_eq!(warning.id(), "indexes-unread");
+            // And why there was nothing to read, each way it comes about.
+            assert_eq!(
+                crate::build::nothing_named(false, None),
+                "they name no package"
+            );
+            assert!(
+                crate::build::nothing_named(true, Some("refused")).ends_with("is kept: refused")
+            );
+            assert!(
+                crate::build::nothing_named(true, None).starts_with("no module names an archive")
+            );
+            assert!(
+                warning.text.contains("the mirror timed out"),
+                "{}",
+                warning.text
+            );
+        }
     }
-}
 
-#[cfg(test)]
-mod vault {
-    //! The unit that opens the vault, as each way writes it.
+    mod vault {
+        //! The unit that opens the vault, as each way writes it.
 
-    use super::keyring_unit;
-    use atomos_config::schema::vault::Unlock;
+        use atomos_config::schema::vault::Unlock;
 
-    #[test]
-    fn the_keyring_opens_the_vault_the_one_way_its_unit_names() {
-        for way in [Unlock::Hypervisor, Unlock::Passphrase] {
-            let unit = keyring_unit(way, false);
+        use crate::build::keyring_unit;
+
+        #[test]
+        fn the_keyring_opens_the_vault_the_one_way_its_unit_names() {
+            for way in [Unlock::Hypervisor, Unlock::Passphrase] {
+                let unit = keyring_unit(way, false);
+                let line = |line: &str| unit.lines().any(|written| written == line);
+                assert!(
+                    line(&format!(
+                        "ExecStart=/usr/lib/atomos/atomos-keyring {}",
+                        way.as_str()
+                    )),
+                    "{unit}"
+                );
+                // Ready when the vault is open, and a vault that does not open
+                // stops the machine: no fallback, no retry by another way.
+                assert!(line("Type=notify") && line("FailureAction=halt"), "{unit}");
+                assert!(
+                    line("Before=NetworkManager.service network-pre.target"),
+                    "{unit}"
+                );
+                // Root, and nothing a root process could otherwise do.
+                assert!(
+                    line("CapabilityBoundingSet=") && line("NoNewPrivileges=yes"),
+                    "{unit}"
+                );
+                assert!(
+                    line("RestrictAddressFamilies=AF_UNIX") && line("LimitCORE=0"),
+                    "{unit}"
+                );
+                assert!(line("ProtectSystem=strict"), "{unit}");
+                assert!(
+                    line("IPAddressDeny=any") && line("ProcSubset=pid"),
+                    "{unit}"
+                );
+                // The hypervisor's credential for the one way, the password
+                // agents' directory for the other, and neither for both.
+                assert_eq!(
+                    line("ImportCredential=atomos.vault"),
+                    way == Unlock::Hypervisor,
+                    "{unit}"
+                );
+                assert_eq!(
+                    line("ReadWritePaths=/run/systemd/ask-password"),
+                    way == Unlock::Passphrase,
+                    "{unit}"
+                );
+                assert!(!unit.contains("atomos\\x2dkeyring"), "{unit}");
+            }
+        }
+
+        /// The unit as `systemd-analyze security` scores it offline, in tenths.
+        fn scored(unit: &str) -> u32 {
+            let temporary = tempfile::Builder::new()
+                .prefix("atomos-keyring-unit-")
+                .tempdir()
+                .expect("a directory of the test's own");
+            let root = temporary.path();
+            let units = root.join("etc/systemd/system");
+            std::fs::create_dir_all(&units).expect("a tree");
+            std::fs::write(units.join("atomos-keyring.service"), unit).expect("the unit");
+            let program = root.join("usr/lib/atomos/atomos-keyring");
+            std::fs::create_dir_all(program.parent().expect("a directory")).expect("a tree");
+            std::fs::write(&program, b"").expect("the program");
+            let out = std::process::Command::new("systemd-analyze")
+                .args(["security", "--offline=true"])
+                .arg(format!("--root={}", root.display()))
+                .arg("atomos-keyring.service")
+                .env("LANG", "C")
+                .output()
+                .expect("systemd-analyze is installed; the mechanism stage checks for it");
+            let said = String::from_utf8_lossy(&out.stdout);
+            let level = said
+                .lines()
+                .find_map(|line| line.split("atomos-keyring.service: ").nth(1))
+                .and_then(|rest| rest.split_whitespace().next())
+                .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
+            let (whole, tenth) = level.split_once('.').expect("one decimal");
+            whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
+        }
+
+        #[test]
+        #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+        fn systemd_analyze_scores_the_keyring_under_its_ceiling() {
+            // The same ceiling the booted machine is held to
+            // (`hardening:confined/atomos-keyring.service`), asked of every way
+            // the unit is written.
+            use atomos_config::expectations::KEYRING_EXPOSURE;
+            for (way, runtime) in [
+                (Unlock::Hypervisor, false),
+                (Unlock::Passphrase, false),
+                (Unlock::Hypervisor, true),
+            ] {
+                let score = scored(&keyring_unit(way, runtime));
+                assert!(
+                    score <= KEYRING_EXPOSURE,
+                    "{} {runtime}: {score} over {KEYRING_EXPOSURE}",
+                    way.as_str()
+                );
+            }
+        }
+
+        #[test]
+        fn where_the_machine_keeps_a_runtime_vault_the_keyring_is_told_where_and_waits_for_it() {
+            let unit = keyring_unit(Unlock::Hypervisor, true);
             let line = |line: &str| unit.lines().any(|written| written == line);
             assert!(
-                line(&format!(
-                    "ExecStart=/usr/lib/atomos/atomos-keyring {}",
-                    way.as_str()
-                )),
+                line(
+                    "ExecStart=/usr/lib/atomos/atomos-keyring hypervisor /var/lib/atomos-keyring/vault"
+                ),
                 "{unit}"
             );
-            // Ready when the vault is open, and a vault that does not open
-            // stops the machine: no fallback, no retry by another way.
-            assert!(line("Type=notify") && line("FailureAction=halt"), "{unit}");
+            // Wanted and waited for, never required: a pool that is not there
+            // is said by the keyring, not a machine that stops.
             assert!(
-                line("Before=NetworkManager.service network-pre.target"),
-                "{unit}"
-            );
-            // Root, and nothing a root process could otherwise do.
-            assert!(
-                line("CapabilityBoundingSet=") && line("NoNewPrivileges=yes"),
+                line("After=var-lib-atomos\\x2dkeyring-vault.mount"),
                 "{unit}"
             );
             assert!(
-                line("RestrictAddressFamilies=AF_UNIX") && line("LimitCORE=0"),
+                line("Wants=var-lib-atomos\\x2dkeyring-vault.mount"),
+                "{unit}"
+            );
+            assert!(!unit.contains("Requires="), "{unit}");
+            // The one place it writes, beside its own directory.
+            assert!(
+                line("ReadWritePaths=-/var/lib/atomos-keyring/vault"),
                 "{unit}"
             );
             assert!(line("ProtectSystem=strict"), "{unit}");
-            assert!(
-                line("IPAddressDeny=any") && line("ProcSubset=pid"),
-                "{unit}"
-            );
-            // The hypervisor's credential for the one way, the password
-            // agents' directory for the other, and neither for both.
-            assert_eq!(
-                line("ImportCredential=atomos.vault"),
-                way == Unlock::Hypervisor,
-                "{unit}"
-            );
-            assert_eq!(
-                line("ReadWritePaths=/run/systemd/ask-password"),
-                way == Unlock::Passphrase,
-                "{unit}"
-            );
-            assert!(!unit.contains("atomos\\x2dkeyring"), "{unit}");
         }
     }
 
-    /// The unit as `systemd-analyze security` scores it offline, in tenths.
-    fn scored(unit: &str) -> u32 {
-        let temporary = tempfile::Builder::new()
-            .prefix("atomos-keyring-unit-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let root = temporary.path();
-        let units = root.join("etc/systemd/system");
-        std::fs::create_dir_all(&units).expect("a tree");
-        std::fs::write(units.join("atomos-keyring.service"), unit).expect("the unit");
-        let program = root.join("usr/lib/atomos/atomos-keyring");
-        std::fs::create_dir_all(program.parent().expect("a directory")).expect("a tree");
-        std::fs::write(&program, b"").expect("the program");
-        let out = std::process::Command::new("systemd-analyze")
-            .args(["security", "--offline=true"])
-            .arg(format!("--root={}", root.display()))
-            .arg("atomos-keyring.service")
-            .env("LANG", "C")
-            .output()
-            .expect("systemd-analyze is installed; the mechanism stage checks for it");
-        let said = String::from_utf8_lossy(&out.stdout);
-        let level = said
-            .lines()
-            .find_map(|line| line.split("atomos-keyring.service: ").nth(1))
-            .and_then(|rest| rest.split_whitespace().next())
-            .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
-        let (whole, tenth) = level.split_once('.').expect("one decimal");
-        whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
-    }
+    mod dyndns {
+        //! `atomos-dyndns`, put into the image with the vault whose keyring gives
+        //! it its secret -- and the build handed one when, and only when, the
+        //! configuration keeps its domain.
 
-    #[test]
-    #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-    fn systemd_analyze_scores_the_keyring_under_its_ceiling() {
-        // The same ceiling the booted machine is held to
-        // (`hardening:confined/atomos-keyring.service`), asked of every way
-        // the unit is written.
-        use atomos_config::expectations::KEYRING_EXPOSURE;
-        for (way, runtime) in [
-            (Unlock::Hypervisor, false),
-            (Unlock::Passphrase, false),
-            (Unlock::Hypervisor, true),
-        ] {
-            let score = scored(&keyring_unit(way, runtime));
-            assert!(
-                score <= KEYRING_EXPOSURE,
-                "{} {runtime}: {score} over {KEYRING_EXPOSURE}",
-                way.as_str()
-            );
-        }
-    }
+        use atomos_config::schema::dyndns::PROGRAM;
+        use atomos_modulekit::Rootfs;
 
-    #[test]
-    fn where_the_machine_keeps_a_runtime_vault_the_keyring_is_told_where_and_waits_for_it() {
-        let unit = keyring_unit(Unlock::Hypervisor, true);
-        let line = |line: &str| unit.lines().any(|written| written == line);
-        assert!(
-            line(
-                "ExecStart=/usr/lib/atomos/atomos-keyring hypervisor /var/lib/atomos-keyring/vault"
-            ),
-            "{unit}"
-        );
-        // Wanted and waited for, never required: a pool that is not there
-        // is said by the keyring, not a machine that stops.
-        assert!(
-            line("After=var-lib-atomos\\x2dkeyring-vault.mount"),
-            "{unit}"
-        );
-        assert!(
-            line("Wants=var-lib-atomos\\x2dkeyring-vault.mount"),
-            "{unit}"
-        );
-        assert!(!unit.contains("Requires="), "{unit}");
-        // The one place it writes, beside its own directory.
-        assert!(
-            line("ReadWritePaths=-/var/lib/atomos-keyring/vault"),
-            "{unit}"
-        );
-        assert!(line("ProtectSystem=strict"), "{unit}");
-    }
-}
+        use crate::build::{Error, deliver, fit_the_vault};
 
-#[cfg(test)]
-mod dyndns {
-    //! `atomos-dyndns`, put into the image with the vault whose keyring gives
-    //! it its secret -- and the build handed one when, and only when, the
-    //! configuration keeps its domain.
-
-    use atomos_config::schema::dyndns::PROGRAM;
-    use atomos_modulekit::Rootfs;
-
-    use super::{Error, deliver, fit_the_vault};
-
-    const KEEPING: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: wan\n    \
+        const KEEPING: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: wan\n    \
          role: consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: passphrase\n\
          dyndns:\n  protocol: rfc2136\n  server: ns1.example.net\n  \
          key_name: office-update.example.net\n  key: vault:tsig\n";
 
-    /// A program that needs nothing to start, as far as anything asks: a
-    /// 64-bit ELF for x86-64 with no program headers.
-    fn program() -> Vec<u8> {
-        let mut out = vec![0u8; 0x40];
-        out[..4].copy_from_slice(b"\x7fELF");
-        out[4] = 2;
-        out[5] = 1;
-        out[0x10..0x12].copy_from_slice(&3u16.to_le_bytes());
-        out[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
-        out[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
-        out[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
-        out
-    }
+        /// A program that needs nothing to start, as far as anything asks: a
+        /// 64-bit ELF for x86-64 with no program headers.
+        fn program() -> Vec<u8> {
+            let mut out = vec![0u8; 0x40];
+            out[..4].copy_from_slice(b"\x7fELF");
+            out[4] = 2;
+            out[5] = 1;
+            out[0x10..0x12].copy_from_slice(&3u16.to_le_bytes());
+            out[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
+            out[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
+            out[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
+            out
+        }
 
-    fn fitted(source: &str, dyndns: Option<&[u8]>) -> Result<Rootfs, Error> {
-        let config = atomos_config::parse("gw.yaml", source).expect("parses");
-        let mut rootfs = Rootfs::new();
-        fit_the_vault(
-            &config,
-            &mut rootfs,
-            deliver::Vaulted {
-                keyring: &program(),
-                dyndns,
-                vault: "the vault",
-            },
-        )
-        .map(|()| rootfs)
-    }
+        fn fitted(source: &str, dyndns: Option<&[u8]>) -> Result<Rootfs, Error> {
+            let config = atomos_config::parse("gw.yaml", source).expect("parses");
+            let mut rootfs = Rootfs::new();
+            fit_the_vault(
+                &config,
+                &mut rootfs,
+                deliver::Vaulted {
+                    keyring: &program(),
+                    dyndns,
+                    vault: "the vault",
+                },
+            )
+            .map(|()| rootfs)
+        }
 
-    #[test]
-    fn the_program_is_where_its_unit_runs_it_and_runs() {
-        let rootfs = fitted(KEEPING, Some(&program())).expect("fitted");
-        assert_eq!(rootfs.read(PROGRAM), Some(&program()[..]));
-        assert_eq!(
-            rootfs.entries().get(&PROGRAM[1..]).map(|entry| entry.mode),
-            Some(0o755)
-        );
-    }
+        #[test]
+        fn the_program_is_where_its_unit_runs_it_and_runs() {
+            let rootfs = fitted(KEEPING, Some(&program())).expect("fitted");
+            assert_eq!(rootfs.read(PROGRAM), Some(&program()[..]));
+            assert_eq!(
+                rootfs.entries().get(&PROGRAM[1..]).map(|entry| entry.mode),
+                Some(0o755)
+            );
+        }
 
-    #[test]
-    fn a_build_handed_the_wrong_programs_is_refused() {
-        assert!(matches!(fitted(KEEPING, None), Err(Error::Dyndns(true))));
-        // A vault that opens for a PPPoE password, and no domain kept.
-        let keeping_nothing = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
+        #[test]
+        fn a_build_handed_the_wrong_programs_is_refused() {
+            assert!(matches!(fitted(KEEPING, None), Err(Error::Dyndns(true))));
+            // A vault that opens for a PPPoE password, and no domain kept.
+            let keeping_nothing = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
              address: pppoe\n    internet: exposed\n    pppoe:\n      username: atomos\n      \
              password: vault:isp\nvault:\n  unlock: passphrase\n";
-        assert!(matches!(
-            fitted(keeping_nothing, Some(&program())),
-            Err(Error::Dyndns(false))
-        ));
-        assert!(fitted(keeping_nothing, None).is_ok());
-    }
-}
-
-#[cfg(test)]
-mod unchecked {
-    //! What a build says when a package step came from the cache unchecked.
-
-    use atomos_modulekit::Step;
-
-    use super::unchecked;
-    use crate::keys::Key;
-    use crate::plan::{Plan, Planned};
-    use crate::run::Report;
-    use crate::upstream::Asked;
-
-    fn plan(installs: &[bool]) -> Plan {
-        Plan {
-            steps: installs
-                .iter()
-                .map(|installs| Planned {
-                    step: Step::new("m", "a step", atomos_modulekit::Limit::minutes(1)),
-                    module: "m",
-                    key: Key::root(),
-                    installs: *installs,
-                })
-                .collect(),
+            assert!(matches!(
+                fitted(keeping_nothing, Some(&program())),
+                Err(Error::Dyndns(false))
+            ));
+            assert!(fitted(keeping_nothing, None).is_ok());
         }
     }
 
-    fn report(from_cache: &[bool]) -> Report {
-        Report {
-            from_cache: from_cache.to_vec(),
-            ..Report::default()
-        }
-    }
+    mod unchecked {
+        //! What a build says when a package step came from the cache unchecked.
 
-    #[test]
-    fn a_package_step_from_the_cache_that_nothing_checked_is_said() {
-        let said = unchecked(
-            &plan(&[false, true]),
-            &report(&[true, true]),
-            &Asked::Nothing,
-        )
-        .expect("said");
-        assert_eq!(said.id(), "packages-not-checked");
-        let said = said.text;
-        assert!(said.contains("not checked"), "{said}");
-        assert!(said.contains("--fresh"), "what to do about it: {said}");
-    }
+        use atomos_modulekit::Step;
 
-    #[test]
-    fn nothing_is_said_when_nothing_was_served_unchecked() {
-        // The package step ran: apt asked the archive itself.
-        assert_eq!(
-            unchecked(
-                &plan(&[false, true]),
-                &report(&[true, false]),
-                &Asked::Nothing
-            ),
-            None
-        );
-        // Nothing installs.
-        assert_eq!(
-            unchecked(&plan(&[false]), &report(&[true]), &Asked::Nothing),
-            None
-        );
-        // The archive was asked, and its answer is what the step was kept under.
-        let answered = Asked::Answered {
-            source: "the archive".to_owned(),
-            state: [1; 32],
-            releases: Vec::new(),
-        };
-        assert_eq!(unchecked(&plan(&[true]), &report(&[true]), &answered), None);
-    }
-}
+        use crate::build::unchecked;
+        use crate::keys::Key;
+        use crate::plan::{Plan, Planned};
+        use crate::run::Report;
+        use crate::upstream::Asked;
 
-#[cfg(test)]
-mod told {
-    //! What a build says about the finished tree.
-
-    use super::about_the_tree;
-    use crate::manifest::Package;
-
-    fn package(name: &str, sha256: Option<&str>) -> Package {
-        Package {
-            name: name.to_owned(),
-            version: "1".to_owned(),
-            architecture: "amd64".to_owned(),
-            sha256: sha256.map(str::to_owned),
-            url: None,
-        }
-    }
-
-    #[test]
-    fn a_package_without_its_checksum_is_said_when_the_indexes_were_read() {
-        let packages = [package("vim", Some("ab")), package("superseded", None)];
-        let told = about_the_tree(&packages, TODAY, true);
-        assert_eq!(told.len(), 1, "{told:?}");
-        assert_eq!(told[0].id(), "packages-without-checksum");
-        assert!(
-            told[0].text.contains("1 installed package(s)"),
-            "{}",
-            told[0].text
-        );
-        assert!(told[0].text.ends_with(": superseded"), "{}", told[0].text);
-        assert_eq!(about_the_tree(&packages, TODAY, false), Vec::new());
-    }
-
-    /// A day this atomos's Debian has years of support left on.
-    const TODAY: i64 = 1_793_577_600;
-
-    #[test]
-    fn the_end_of_the_debian_s_support_is_said_from_half_a_year_before() {
-        assert_eq!(about_the_tree(&[], TODAY, true), Vec::new());
-        let told = about_the_tree(
-            &[],
-            atomos_config::debian::ENDS.at - 10 * 24 * 60 * 60,
-            true,
-        );
-        assert_eq!(told.len(), 1, "{told:?}");
-        assert_eq!(told[0].id(), "debian-support-ending");
-        assert!(told[0].text.contains("in 10 days"), "{}", told[0].text);
-    }
-
-    #[test]
-    fn an_image_of_another_debian_is_refused_naming_both() {
-        let refused = super::Error::Debian("forky".to_owned()).to_string();
-        assert!(
-            refused.contains("Debian forky") && refused.contains("Debian trixie"),
-            "{refused}"
-        );
-        let none = super::Error::Debian(String::new()).to_string();
-        assert!(none.contains("no Debian release"), "{none}");
-    }
-
-    #[test]
-    fn the_debian_an_image_is_is_read_from_its_own_os_release() {
-        use atomos_modulekit::Rootfs;
-        let image = |text: Option<&str>| {
-            let mut rootfs = Rootfs::new();
-            if let Some(text) = text {
-                rootfs
-                    .write("/usr/lib/os-release", text.as_bytes(), 0o644)
-                    .expect("written");
+        fn plan(installs: &[bool]) -> Plan {
+            Plan {
+                steps: installs
+                    .iter()
+                    .map(|installs| Planned {
+                        step: Step::new("m", "a step", atomos_modulekit::Limit::minutes(1)),
+                        module: "m",
+                        key: Key::root(),
+                        installs: *installs,
+                    })
+                    .collect(),
             }
-            rootfs
-        };
-        let trixie = image(Some(
-            "PRETTY_NAME=\"Debian GNU/Linux 13\"\nVERSION_CODENAME=trixie\n",
-        ));
-        assert_eq!(super::debian(&trixie).expect("this atomos's"), "trixie");
-        let forky = image(Some("VERSION_CODENAME=\"forky\"\n"));
-        assert!(
-            matches!(super::debian(&forky), Err(super::Error::Debian(release)) if release == "forky")
-        );
-        assert!(
-            matches!(super::debian(&image(None)), Err(super::Error::Debian(release)) if release.is_empty())
-        );
+        }
+
+        fn report(from_cache: &[bool]) -> Report {
+            Report {
+                from_cache: from_cache.to_vec(),
+                ..Report::default()
+            }
+        }
+
+        #[test]
+        fn a_package_step_from_the_cache_that_nothing_checked_is_said() {
+            let said = unchecked(
+                &plan(&[false, true]),
+                &report(&[true, true]),
+                &Asked::Nothing,
+            )
+            .expect("said");
+            assert_eq!(said.id(), "packages-not-checked");
+            let said = said.text;
+            assert!(said.contains("not checked"), "{said}");
+            assert!(said.contains("--fresh"), "what to do about it: {said}");
+        }
+
+        #[test]
+        fn nothing_is_said_when_nothing_was_served_unchecked() {
+            // The package step ran: apt asked the archive itself.
+            assert_eq!(
+                unchecked(
+                    &plan(&[false, true]),
+                    &report(&[true, false]),
+                    &Asked::Nothing
+                ),
+                None
+            );
+            // Nothing installs.
+            assert_eq!(
+                unchecked(&plan(&[false]), &report(&[true]), &Asked::Nothing),
+                None
+            );
+            // The archive was asked, and its answer is what the step was kept under.
+            let answered = Asked::Answered {
+                source: "the archive".to_owned(),
+                state: [1; 32],
+                releases: Vec::new(),
+            };
+            assert_eq!(unchecked(&plan(&[true]), &report(&[true]), &answered), None);
+        }
     }
 
-    #[test]
-    fn an_account_moved_by_one_the_image_had_is_said_and_one_in_place_is_not() {
-        use atomos_modulekit::Rootfs;
-        use atomos_modulekit::rootfs::Entry;
-        let config = atomos_config::parse(
-            "u.yaml",
-            "name: gw\nusers:\n  - name: ada\n  - name: grace\n",
-        )
-        .expect("parses");
-        // ada's name leads to 36398, which a package's account holds here;
-        // grace has her own.
-        let passwd = "root:x:0:0::/root:/bin/bash\nholder:x:36398:36398::/:/bin/sh\n\
+    mod told {
+        //! What a build says about the finished tree.
+
+        use crate::build::about_the_tree;
+        use crate::manifest::Package;
+
+        fn package(name: &str, sha256: Option<&str>) -> Package {
+            Package {
+                name: name.to_owned(),
+                version: "1".to_owned(),
+                architecture: "amd64".to_owned(),
+                sha256: sha256.map(str::to_owned),
+                url: None,
+            }
+        }
+
+        #[test]
+        fn a_package_without_its_checksum_is_said_when_the_indexes_were_read() {
+            let packages = [package("vim", Some("ab")), package("superseded", None)];
+            let told = about_the_tree(&packages, TODAY, true);
+            assert_eq!(told.len(), 1, "{told:?}");
+            assert_eq!(told[0].id(), "packages-without-checksum");
+            assert!(
+                told[0].text.contains("1 installed package(s)"),
+                "{}",
+                told[0].text
+            );
+            assert!(told[0].text.ends_with(": superseded"), "{}", told[0].text);
+            assert_eq!(about_the_tree(&packages, TODAY, false), Vec::new());
+        }
+
+        /// A day this atomos's Debian has years of support left on.
+        const TODAY: i64 = 1_793_577_600;
+
+        #[test]
+        fn the_end_of_the_debian_s_support_is_said_from_half_a_year_before() {
+            assert_eq!(about_the_tree(&[], TODAY, true), Vec::new());
+            let told = about_the_tree(
+                &[],
+                atomos_config::debian::ENDS.at - 10 * 24 * 60 * 60,
+                true,
+            );
+            assert_eq!(told.len(), 1, "{told:?}");
+            assert_eq!(told[0].id(), "debian-support-ending");
+            assert!(told[0].text.contains("in 10 days"), "{}", told[0].text);
+        }
+
+        #[test]
+        fn an_image_of_another_debian_is_refused_naming_both() {
+            let refused = crate::build::Error::Debian("forky".to_owned()).to_string();
+            assert!(
+                refused.contains("Debian forky") && refused.contains("Debian trixie"),
+                "{refused}"
+            );
+            let none = crate::build::Error::Debian(String::new()).to_string();
+            assert!(none.contains("no Debian release"), "{none}");
+        }
+
+        #[test]
+        fn the_debian_an_image_is_is_read_from_its_own_os_release() {
+            use atomos_modulekit::Rootfs;
+            let image = |text: Option<&str>| {
+                let mut rootfs = Rootfs::new();
+                if let Some(text) = text {
+                    rootfs
+                        .write("/usr/lib/os-release", text.as_bytes(), 0o644)
+                        .expect("written");
+                }
+                rootfs
+            };
+            let trixie = image(Some(
+                "PRETTY_NAME=\"Debian GNU/Linux 13\"\nVERSION_CODENAME=trixie\n",
+            ));
+            assert_eq!(
+                crate::build::debian(&trixie).expect("this atomos's"),
+                "trixie"
+            );
+            let forky = image(Some("VERSION_CODENAME=\"forky\"\n"));
+            assert!(
+                matches!(crate::build::debian(&forky), Err(crate::build::Error::Debian(release)) if release == "forky")
+            );
+            assert!(
+                matches!(crate::build::debian(&image(None)), Err(crate::build::Error::Debian(release)) if release.is_empty())
+            );
+        }
+
+        #[test]
+        fn an_account_moved_by_one_the_image_had_is_said_and_one_in_place_is_not() {
+            use atomos_modulekit::Rootfs;
+            use atomos_modulekit::rootfs::Entry;
+            let config = atomos_config::parse(
+                "u.yaml",
+                "name: gw\nusers:\n  - name: ada\n  - name: grace\n",
+            )
+            .expect("parses");
+            // ada's name leads to 36398, which a package's account holds here;
+            // grace has her own.
+            let passwd = "root:x:0:0::/root:/bin/bash\nholder:x:36398:36398::/:/bin/sh\n\
                       ada:x:36399:36399::/home/ada:/bin/bash\n\
                       grace:x:47091:47091::/home/grace:/bin/bash\n";
-        let rootfs = Rootfs::seeded([("etc/passwd".to_owned(), Entry::file(passwd, 0o644))].into())
-            .expect("a tree");
-        let told = super::about_the_accounts(&config, &rootfs);
-        assert_eq!(told.len(), 1, "{told:?}");
-        assert_eq!(told[0].id(), "account-id-held-by-the-image");
-        assert!(
-            told[0]
-                .text
-                .starts_with("the account \"ada\" has id 36399 rather than 36398"),
-            "{}",
-            told[0].text
-        );
-        assert!(told[0].text.contains("\"holder\""), "{}", told[0].text);
-        // Nothing declared, or nothing made yet: nothing to say.
-        let none = atomos_config::parse("u.yaml", "name: gw\n").expect("parses");
-        assert_eq!(super::about_the_accounts(&none, &rootfs), Vec::new());
-        assert_eq!(
-            super::about_the_accounts(&config, &Rootfs::default()),
-            Vec::new()
-        );
+            let rootfs =
+                Rootfs::seeded([("etc/passwd".to_owned(), Entry::file(passwd, 0o644))].into())
+                    .expect("a tree");
+            let told = crate::build::about_the_accounts(&config, &rootfs);
+            assert_eq!(told.len(), 1, "{told:?}");
+            assert_eq!(told[0].id(), "account-id-held-by-the-image");
+            assert!(
+                told[0]
+                    .text
+                    .starts_with("the account \"ada\" has id 36399 rather than 36398"),
+                "{}",
+                told[0].text
+            );
+            assert!(told[0].text.contains("\"holder\""), "{}", told[0].text);
+            // Nothing declared, or nothing made yet: nothing to say.
+            let none = atomos_config::parse("u.yaml", "name: gw\n").expect("parses");
+            assert_eq!(crate::build::about_the_accounts(&none, &rootfs), Vec::new());
+            assert_eq!(
+                crate::build::about_the_accounts(&config, &Rootfs::default()),
+                Vec::new()
+            );
+        }
     }
 }

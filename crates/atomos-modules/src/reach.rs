@@ -2,8 +2,9 @@
 
 // Which modules a module's source reaches: pure text, so that the build
 // script that works out every module's epoch (build.rs) and this crate's
-// tests read the same functions. Included there with `include!`, which is
-// why this file has no inner doc comment and names its types in full.
+// tests read the same functions. Included in both with `include!`, the tests'
+// copy inside the crate's one test module, which is why this file has no
+// inner doc comment and names its types in full.
 
 /// The modules a source file names **in its code**.
 ///

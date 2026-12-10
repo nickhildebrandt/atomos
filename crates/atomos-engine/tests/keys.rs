@@ -65,7 +65,7 @@ fn ssh_keygen(arguments: &[&str]) -> String {
 }
 
 #[test]
-#[ignore = "needs ssh-keygen; the mechanism stage runs it where that is there"]
+#[ignore = "an oracle: needs ssh-keygen, and the mechanism stage runs it"]
 fn openssh_reads_what_this_build_writes() {
     let temporary = common::directory("ours");
     let directory = temporary.path();
@@ -86,7 +86,7 @@ fn openssh_reads_what_this_build_writes() {
 }
 
 #[test]
-#[ignore = "needs ssh-keygen; the mechanism stage runs it where that is there"]
+#[ignore = "an oracle: needs ssh-keygen, and the mechanism stage runs it"]
 fn a_key_openssh_made_is_one_this_build_reuses() {
     // The operator's directory is a place a person puts things: a key made with
     // `ssh-keygen` by somebody who prefers their own is a key a build must use

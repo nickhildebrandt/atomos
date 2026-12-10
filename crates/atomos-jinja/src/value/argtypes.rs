@@ -900,7 +900,12 @@ impl<I: Into<Value>> From<Option<I>> for Value {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::borrow::Cow;
+    use std::sync::Arc;
+
+    use super::{ArgType, Kwargs, Rest, StringInput, from_args};
+    use crate::error::ErrorKind;
+    use crate::value::Value;
 
     #[test]
     fn an_integer_or_a_float_converts_to_an_f64() {

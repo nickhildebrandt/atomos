@@ -69,7 +69,7 @@ pub struct Project {
     pub acknowledge: Vec<Acknowledgement>,
     /// Tests of its machines, each saying which with `on` (round 15).
     #[serde(default)]
-    pub tests: Vec<crate::schema::tests::Test>,
+    pub tests: Vec<crate::schema::operator_tests::Test>,
     /// `WireGuard` between two sites' machines, each declared once (round
     /// 15, Q-274).
     #[serde(default)]
@@ -397,7 +397,7 @@ impl Project {
             }
             let asked_from_a_machine = self.asked_from_a_machine(test).is_some();
             if asked_from_a_machine {
-                crate::schema::tests::validate_asked(path, test)?;
+                crate::schema::operator_tests::validate_asked(path, test)?;
             }
             let Some(on) = &test.on else {
                 if asked_from_a_machine {
@@ -451,7 +451,7 @@ impl Project {
     }
 
     /// The machine that asks a test, where its `machine` names one.
-    fn asked_from_a_machine(&self, test: &crate::schema::tests::Test) -> Option<&Entry> {
+    fn asked_from_a_machine(&self, test: &crate::schema::operator_tests::Test) -> Option<&Entry> {
         let asking = test.machine.as_ref()?;
         self.machines
             .iter()
@@ -999,7 +999,7 @@ fn written_there(project: &Project, entry: &Entry, config: &Config) -> Vec<FromT
         .chain(
             of_the_project(project, entry)
                 .chain(asked_by(project, entry))
-                .flat_map(crate::schema::tests::Test::spans)
+                .flat_map(crate::schema::operator_tests::Test::spans)
                 .map(|at| FromTheProject {
                     at,
                     field: "tests",
@@ -1042,13 +1042,13 @@ fn named_as_a_class(config: &mut Config, entry: &Entry) -> FromTheProject {
 /// A machine's tests, `own`, and the project's of it, each as its own -- its
 /// `on` said.
 fn with_the_project_s(
-    own: Vec<crate::schema::tests::Test>,
+    own: Vec<crate::schema::operator_tests::Test>,
     project: &Project,
     entry: &Entry,
-) -> Vec<crate::schema::tests::Test> {
+) -> Vec<crate::schema::operator_tests::Test> {
     own.into_iter()
         .chain(
-            of_the_project(project, entry).map(|test| crate::schema::tests::Test {
+            of_the_project(project, entry).map(|test| crate::schema::operator_tests::Test {
                 on: None,
                 ..test.clone()
             }),
@@ -1061,7 +1061,7 @@ fn with_the_project_s(
 fn of_the_project<'a>(
     project: &'a Project,
     entry: &'a Entry,
-) -> impl Iterator<Item = &'a crate::schema::tests::Test> + 'a {
+) -> impl Iterator<Item = &'a crate::schema::operator_tests::Test> + 'a {
     project.tests.iter().filter(|test| {
         test.on
             .as_ref()
@@ -1074,7 +1074,7 @@ fn of_the_project<'a>(
 fn asked_by<'a>(
     project: &'a Project,
     entry: &'a Entry,
-) -> impl Iterator<Item = &'a crate::schema::tests::Test> + 'a {
+) -> impl Iterator<Item = &'a crate::schema::operator_tests::Test> + 'a {
     project.tests.iter().filter(|test| {
         project
             .asked_from_a_machine(test)

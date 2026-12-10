@@ -296,7 +296,10 @@ pub(crate) fn round_int(n: i128, digits: i64) -> Option<i128> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        PAST_I128, PAST_U128, exact_float, exact_float_of_u128, float, float_of_u128, parse_int,
+        round_int, truncate, truncate_unsigned, whole,
+    };
 
     #[test]
     fn a_base_s_own_prefix_is_read_as_python_reads_it_and_another_s_is_not() {

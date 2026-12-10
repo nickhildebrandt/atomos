@@ -526,7 +526,23 @@ fn session_frame(to: [u8; 6], session: u16, ppp: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::net::Ipv4Addr;
+
+    use openssl::hash::{MessageDigest, hash};
+    use secrecy::SecretBox;
+
+    use super::{
+        AC_NAME, CHALLENGE, CHAP, CHAP_MD5, CONFIGURE_ACK, CONFIGURE_NAK, CONFIGURE_REJECT,
+        CONFIGURE_REQUEST, DISCOVERY, ECHO_REPLY, ECHO_REQUEST, FAILURE, HOST_UNIQ, IP, IPCP, LCP,
+        MAGIC, NAME, OURS, Out, PADI, PADO, PADR, PADS, PADT, PAP, PROTOCOL_REJECT, Provider,
+        RESPONSE, SERVICE_NAME, SESSION, SESSION_STAGE, SUCCESS, TERMINATE_ACK, TERMINATE_REQUEST,
+        ip_option,
+    };
+    use crate::frame::{
+        control, control_packet, ethernet, ethernet_frame, header, option, options, pppoe,
+        pppoe_packet, tags,
+    };
+    use crate::{BEYOND, MACHINE, PROVIDER, Proof, Seen};
 
     const CARD: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x03, 0x01];
 

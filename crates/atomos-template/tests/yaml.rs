@@ -448,7 +448,9 @@ fn any_text() -> impl Strategy<Value = String> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 512, ..ProptestConfig::default() })]
+    // More than the tier's count: a value is written and read in memory, and
+    // the text YAML treats specially is drawn in many more forms than cases.
+    #![proptest_config(ProptestConfig::with_cases(512))]
 
     #[test]
     fn where_a_value_goes_it_reads_back_as_itself(value in any_text()) {
@@ -620,7 +622,9 @@ fn unchomped(read: &serde_json::Value) -> serde_json::Value {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 2048, ..ProptestConfig::default() })]
+    // More than the tier's count, and than above: each case draws a template
+    // as well as a value, and most templates refuse or ignore the value.
+    #![proptest_config(ProptestConfig::with_cases(2048))]
 
     #[test]
     fn whatever_the_template_around_it_a_value_is_only_itself(

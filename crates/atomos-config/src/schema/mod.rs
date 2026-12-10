@@ -22,13 +22,13 @@ pub mod journal;
 pub mod kiosk;
 pub mod mounts;
 pub mod networks;
+pub mod operator_tests;
 mod packages;
 pub mod postgres;
 pub mod services;
 mod ssh;
 pub mod storage;
 pub(crate) mod system;
-pub mod tests;
 pub mod time;
 pub mod units;
 mod users;
@@ -145,7 +145,7 @@ pub struct Config<N = Network> {
     /// The operator's own tests (Q-186): each a claim the image carries
     /// beside the ones the configuration implies.
     #[serde(default)]
-    pub tests: Vec<tests::Test>,
+    pub tests: Vec<operator_tests::Test>,
 
     /// One page, shown on the machine's screen as one user. Absent means the
     /// machine shows nothing of its own accord.
@@ -264,7 +264,7 @@ pub struct Config<N = Network> {
     /// it: never in a file, taken from the project's as it is assembled.
     /// Each keeps its `on`, the machine asked, where its kind does not say.
     #[serde(skip)]
-    pub asks: Vec<tests::Test>,
+    pub asks: Vec<operator_tests::Test>,
 
     /// This machine's half of each link between sites it is an end of
     /// (Q-274): never in a file, derived as the project is assembled.
@@ -497,7 +497,7 @@ impl Config {
         }
         packages::validate(path, &self.packages)?;
         files::validate(path, &self.files)?;
-        tests::validate(path, &self.tests)?;
+        operator_tests::validate(path, &self.tests)?;
         if let Some(postgres) = &self.postgres {
             postgres::validate(path, postgres)?;
         }

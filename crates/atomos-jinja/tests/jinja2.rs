@@ -224,62 +224,62 @@ fn check(name: &str) {
 }
 
 #[test]
-fn syntax() {
+fn the_syntax_cases_render_as_jinja2_does() {
     check("syntax");
 }
 
 #[test]
-fn corners() {
+fn the_corners_cases_render_as_jinja2_does() {
     check("corners");
 }
 
 #[test]
-fn undefined() {
+fn the_undefined_cases_render_as_jinja2_does() {
     check("undefined");
 }
 
 #[test]
-fn matrix() {
+fn the_matrix_cases_render_as_jinja2_does() {
     check("matrix");
 }
 
 #[test]
-fn tables() {
+fn the_tables_cases_render_as_jinja2_does() {
     check("tables");
 }
 
 #[test]
-fn edges() {
+fn the_edges_cases_render_as_jinja2_does() {
     check("edges");
 }
 
 #[test]
-fn newlines() {
+fn the_newlines_cases_render_as_jinja2_does() {
     check("newlines");
 }
 
 #[test]
-fn smoke() {
+fn the_smoke_cases_render_as_jinja2_does() {
     check("smoke");
 }
 
 #[test]
-fn printf() {
+fn the_printf_cases_render_as_jinja2_does() {
     check("printf");
 }
 
 #[test]
-fn printf_floats() {
+fn the_printf_floats_cases_render_as_jinja2_does() {
     check("printf-floats");
 }
 
 #[test]
-fn floats() {
+fn the_floats_cases_render_as_jinja2_does() {
     check("floats");
 }
 
 #[test]
-fn builtins() {
+fn the_builtins_cases_render_as_jinja2_does() {
     check("builtins");
 }
 
@@ -308,7 +308,7 @@ fn every_difference_is_shown() {
 /// `StrictUndefined`, nothing escaped, the final line break kept and the `do`
 /// statement, as atomos's templates are rendered.
 #[test]
-#[ignore = "oracle: needs python3 with Jinja2"]
+#[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
 fn jinja2_still_answers_as_recorded() {
     let all: Vec<Case> = CASES
         .iter()
@@ -414,7 +414,7 @@ fn alike_for_all(items: &[String], template: impl Fn(&str) -> String, what: &str
 /// Python calls it printable, as its code where not -- the engine's table of
 /// which are, held to the Python Jinja2 runs on.
 #[test]
-#[ignore = "oracle: needs python3 with Jinja2"]
+#[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
 fn every_character_prints_in_a_list_as_jinja2_prints_it() {
     alike_for_all(
         &every_character(),
@@ -426,7 +426,7 @@ fn every_character_prints_in_a_list_as_jinja2_prints_it() {
 /// Every character is a word, or none, as `wordcount` counts it: the
 /// engine's table of what Python's `\w` matches, held to that Python.
 #[test]
-#[ignore = "oracle: needs python3 with Jinja2"]
+#[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
 fn every_character_is_a_word_as_jinja2_counts_one() {
     alike_for_all(
         &every_character(),
@@ -439,7 +439,7 @@ fn every_character_is_a_word_as_jinja2_counts_one() {
 /// at its hyphen only between letters -- `\w` that is no `\d`, which holds
 /// the table of digits to Python as well.
 #[test]
-#[ignore = "oracle: needs python3 with Jinja2"]
+#[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
 fn every_character_is_a_letter_as_jinja2_wraps_one() {
     let items: Vec<String> = every_character()
         .iter()
@@ -455,7 +455,7 @@ fn every_character_is_a_letter_as_jinja2_wraps_one() {
 /// Every character is space, or not, as `striptags` puts one space where
 /// Python's `str.split()` splits.
 #[test]
-#[ignore = "oracle: needs python3 with Jinja2"]
+#[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
 fn every_character_is_space_as_jinja2_strips_tags_around_it() {
     let items: Vec<String> = every_character().iter().map(|c| format!("a{c}b")).collect();
     alike_for_all(
@@ -468,7 +468,7 @@ fn every_character_is_space_as_jinja2_strips_tags_around_it() {
 /// Every character is space, or not, as `trim` takes it from the ends --
 /// Python's `str.strip()`.
 #[test]
-#[ignore = "oracle: needs python3 with Jinja2"]
+#[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
 fn every_character_is_space_as_jinja2_trims_it() {
     let items: Vec<String> = every_character()
         .iter()
@@ -487,7 +487,7 @@ fn every_character_is_space_as_jinja2_trims_it() {
 /// (`unicode-version`): there, and only there, Python leaves the character
 /// as it is.
 #[test]
-#[ignore = "oracle: needs python3 with Jinja2"]
+#[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
 fn every_character_changes_case_as_jinja2_changes_it_where_python_knows_its_case() {
     let characters = every_character();
     let filters = ["upper", "lower", "title", "capitalize"];
@@ -530,7 +530,7 @@ fn every_character_changes_case_as_jinja2_changes_it_where_python_knows_its_case
 /// through `float` -- and anything else as no number. Both read text the
 /// same way.
 #[test]
-#[ignore = "oracle: needs python3 with Jinja2"]
+#[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
 fn every_character_is_read_into_a_number_as_jinja2_reads_it() {
     alike_for_all(
         &every_character(),
@@ -551,7 +551,7 @@ fn every_character_is_read_into_a_number_as_jinja2_reads_it() {
 /// Every character is written in JSON, and quoted for a URL, as `tojson` and
 /// `urlencode` write it.
 #[test]
-#[ignore = "oracle: needs python3 with Jinja2"]
+#[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
 fn every_character_is_json_and_quoted_as_jinja2_writes_it() {
     alike_for_all(
         &every_character(),
@@ -564,7 +564,7 @@ fn every_character_is_json_and_quoted_as_jinja2_writes_it() {
 /// `striptags` ends with: every number one can name, written both ways, and
 /// every name HTML has -- alone, before more letters, and after text.
 #[test]
-#[ignore = "oracle: needs python3 with Jinja2"]
+#[ignore = "an oracle: needs python3 with Jinja2, and the mechanism stage runs it"]
 fn every_character_reference_unescapes_as_jinja2_reads_it() {
     let names = python_says("import html.entities; print('\\n'.join(html.entities.html5))");
     let mut items: Vec<String> = (0..=0x11_0001_u32).map(|n| format!("&#{n};")).collect();

@@ -189,7 +189,7 @@ impl Decompressor for Zstd {
 }
 
 #[cfg(test)]
-mod described {
+mod tests {
     use super::Zstd;
 
     #[test]

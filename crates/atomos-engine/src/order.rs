@@ -527,167 +527,169 @@ mod tests {
             assert!(because.to_string().contains(says), "{because}");
         }
     }
-}
 
-#[cfg(test)]
-mod properties {
-    use std::collections::BTreeSet;
+    mod properties {
+        use std::collections::BTreeSet;
 
-    use atomos_modulekit::{Place, Places};
-    use proptest::prelude::*;
+        use atomos_modulekit::{Place, Places};
+        use proptest::prelude::*;
 
-    use super::{Node, edges, order};
+        use crate::order::{Node, edges, order};
 
-    const MODULES: [&str; 5] = ["a", "b", "c", "d", "e"];
+        const MODULES: [&str; 5] = ["a", "b", "c", "d", "e"];
 
-    /// A few paths that overlap one another in every way a declaration can.
-    fn place() -> impl Strategy<Value = Place> {
-        prop_oneof![
-            Just(Place::path("etc/one")),
-            Just(Place::path("etc/two")),
-            Just(Place::under("etc")),
-            Just(Place::path("home/ada")),
-            Just(Place::under("home/ada/.ssh")),
-            Just(Place::path("usr/lib/os-release")),
-        ]
-    }
+        /// A few paths that overlap one another in every way a declaration can.
+        fn place() -> impl Strategy<Value = Place> {
+            prop_oneof![
+                Just(Place::path("etc/one")),
+                Just(Place::path("etc/two")),
+                Just(Place::under("etc")),
+                Just(Place::path("home/ada")),
+                Just(Place::under("home/ada/.ssh")),
+                Just(Place::path("usr/lib/os-release")),
+            ]
+        }
 
-    fn places() -> impl Strategy<Value = Places> {
-        prop_oneof![
-            1 => Just(Places::Everything),
-            4 => proptest::collection::vec(place(), 0..3)
-                .prop_map(|places| places.into_iter().fold(Places::nothing(), Places::and)),
-        ]
-    }
+        fn places() -> impl Strategy<Value = Places> {
+            prop_oneof![
+                1 => Just(Places::Everything),
+                4 => proptest::collection::vec(place(), 0..3)
+                    .prop_map(|places| places.into_iter().fold(Places::nothing(), Places::and)),
+            ]
+        }
 
-    /// One step: its module, what it reads, what it writes, what it takes
-    /// over, and whether a line asked for it.
-    fn step() -> impl Strategy<Value = (usize, Places, Places, bool, bool)> {
-        (
-            0..MODULES.len(),
-            places(),
-            places(),
-            any::<bool>(),
-            any::<bool>(),
-        )
-    }
+        /// One step: its module, what it reads, what it writes, what it takes
+        /// over, and whether a line asked for it.
+        fn step() -> impl Strategy<Value = (usize, Places, Places, bool, bool)> {
+            (
+                0..MODULES.len(),
+                places(),
+                places(),
+                any::<bool>(),
+                any::<bool>(),
+            )
+        }
 
-    /// Steps, numbered within their module in the order they were made.
-    fn nodes<'a>(
-        steps: &'a [(usize, Places, Places, bool, bool)],
-        taken: &'a [String],
-    ) -> Vec<Node<'a>> {
-        let mut seen = [0usize; MODULES.len()];
-        steps
-            .iter()
-            .map(|(module, reads, writes, takes, declared)| {
-                let index = seen[*module];
-                seen[*module] += 1;
-                Node {
-                    module: MODULES[*module],
-                    index,
-                    summary: MODULES[*module],
-                    reads,
-                    writes,
-                    takes_over: if *takes { taken } else { &[] },
-                    declared: *declared,
-                }
-            })
-            .collect()
-    }
+        /// Steps, numbered within their module in the order they were made.
+        fn nodes<'a>(
+            steps: &'a [(usize, Places, Places, bool, bool)],
+            taken: &'a [String],
+        ) -> Vec<Node<'a>> {
+            let mut seen = [0usize; MODULES.len()];
+            steps
+                .iter()
+                .map(|(module, reads, writes, takes, declared)| {
+                    let index = seen[*module];
+                    seen[*module] += 1;
+                    Node {
+                        module: MODULES[*module],
+                        index,
+                        summary: MODULES[*module],
+                        reads,
+                        writes,
+                        takes_over: if *takes { taken } else { &[] },
+                        declared: *declared,
+                    }
+                })
+                .collect()
+        }
 
-    /// Every step that waits for another, directly or not.
-    fn ancestors(before: &[Vec<(usize, super::Because)>], step: usize) -> BTreeSet<usize> {
-        let mut found = BTreeSet::new();
-        let mut asking = vec![step];
-        while let Some(next) = asking.pop() {
-            for (earlier, _) in &before[next] {
-                if found.insert(*earlier) {
-                    asking.push(*earlier);
+        /// Every step that waits for another, directly or not.
+        fn ancestors(
+            before: &[Vec<(usize, crate::order::Because)>],
+            step: usize,
+        ) -> BTreeSet<usize> {
+            let mut found = BTreeSet::new();
+            let mut asking = vec![step];
+            while let Some(next) = asking.pop() {
+                for (earlier, _) in &before[next] {
+                    if found.insert(*earlier) {
+                        asking.push(*earlier);
+                    }
                 }
             }
+            found
         }
-        found
-    }
 
-    proptest! {
-        // Cheap enough to ask many times: a wrong urgency shows only in the
-        // few graphs where a program and a step that touches nothing are
-        // otherwise unrelated.
-        #![proptest_config(ProptestConfig::with_cases(4096))]
+        proptest! {
+            // Cheap enough to ask many times: a wrong urgency shows only in the
+            // few graphs where a program and a step that touches nothing are
+            // otherwise unrelated.
+            #![proptest_config(ProptestConfig::with_cases(4096))]
 
-        #[test]
-        fn the_order_keeps_every_edge_puts_programs_first_and_is_the_same_every_time(
-            steps in proptest::collection::vec(step(), 0..12),
-            later_modules_after in proptest::collection::vec(any::<bool>(), MODULES.len()),
-            shuffle in any::<u64>(),
-        ) {
-            let taken = ["/etc/one".to_owned()];
-            let nodes = nodes(&steps, &taken);
-            // A module may come after the ones before it in the list, which
-            // keeps `after` itself free of circles the way the registry does.
-            let after = |module: &str| -> BTreeSet<&'static str> {
-                let at = MODULES.iter().position(|name| *name == module).unwrap_or_default();
-                if later_modules_after[at] { MODULES[..at].iter().copied().collect() } else { BTreeSet::new() }
-            };
-            let before = edges(&nodes, &after);
-            match order(&nodes, &after) {
-                Ok(order) => {
-                    let mut sorted = order.clone();
-                    sorted.sort_unstable();
-                    prop_assert_eq!(sorted, (0..nodes.len()).collect::<Vec<_>>());
-                    let position = |step: usize| order.iter().position(|&s| s == step);
-                    for (later, earlier) in before.iter().enumerate() {
-                        for (earlier, because) in earlier {
-                            prop_assert!(position(*earlier) < position(later), "{:?}", because);
-                        }
-                    }
-                    // A cheaper step goes first only when a dearer one waits
-                    // for it.
-                    let class = |step: usize| u8::from(nodes[step].writes != &Places::Everything);
-                    let urgency = |step: usize| {
-                        let mut waits = vec![step];
-                        let mut most = class(step);
-                        while let Some(next) = waits.pop() {
-                            for (later, earlier) in before.iter().enumerate() {
-                                if earlier.iter().any(|(e, _)| *e == next) {
-                                    most = most.min(class(later));
-                                    waits.push(later);
-                                }
+            #[test]
+            fn the_order_keeps_every_edge_puts_programs_first_and_is_the_same_every_time(
+                steps in proptest::collection::vec(step(), 0..12),
+                later_modules_after in proptest::collection::vec(any::<bool>(), MODULES.len()),
+                shuffle in any::<u64>(),
+            ) {
+                let taken = ["/etc/one".to_owned()];
+                let nodes = nodes(&steps, &taken);
+                // A module may come after the ones before it in the list, which
+                // keeps `after` itself free of circles the way the registry does.
+                let after = |module: &str| -> BTreeSet<&'static str> {
+                    let at = MODULES.iter().position(|name| *name == module).unwrap_or_default();
+                    if later_modules_after[at] { MODULES[..at].iter().copied().collect() } else { BTreeSet::new() }
+                };
+                let before = edges(&nodes, &after);
+                match order(&nodes, &after) {
+                    Ok(order) => {
+                        let mut sorted = order.clone();
+                        sorted.sort_unstable();
+                        prop_assert_eq!(sorted, (0..nodes.len()).collect::<Vec<_>>());
+                        let position = |step: usize| order.iter().position(|&s| s == step);
+                        for (later, earlier) in before.iter().enumerate() {
+                            for (earlier, because) in earlier {
+                                prop_assert!(position(*earlier) < position(later), "{:?}", because);
                             }
                         }
-                        most
-                    };
-                    for (at, &x) in order.iter().enumerate() {
-                        for &y in &order[at + 1..] {
-                            prop_assert!(
-                                urgency(x) <= urgency(y) || ancestors(&before, y).contains(&x),
-                                "{} before {} with nothing waiting", x, y
-                            );
+                        // A cheaper step goes first only when a dearer one waits
+                        // for it.
+                        let class = |step: usize| u8::from(nodes[step].writes != &Places::Everything);
+                        let urgency = |step: usize| {
+                            let mut waits = vec![step];
+                            let mut most = class(step);
+                            while let Some(next) = waits.pop() {
+                                for (later, earlier) in before.iter().enumerate() {
+                                    if earlier.iter().any(|(e, _)| *e == next) {
+                                        most = most.min(class(later));
+                                        waits.push(later);
+                                    }
+                                }
+                            }
+                            most
+                        };
+                        for (at, &x) in order.iter().enumerate() {
+                            for &y in &order[at + 1..] {
+                                prop_assert!(
+                                    urgency(x) <= urgency(y) || ancestors(&before, y).contains(&x),
+                                    "{} before {} with nothing waiting", x, y
+                                );
+                            }
                         }
+                        // The same steps given in another order: the same order
+                        // of steps, by what each is.
+                        let mut shuffled: Vec<usize> = (0..nodes.len()).collect();
+                        let mut seed = shuffle;
+                        for at in (1..shuffled.len()).rev() {
+                            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                            let other = usize::try_from(seed >> 33).unwrap_or_default() % (at + 1);
+                            shuffled.swap(at, other);
+                        }
+                        let given: Vec<Node<'_>> = shuffled.iter().map(|&step| nodes[step].clone()).collect();
+                        let again = crate::order::order(&given, &after).map_err(|circle| TestCaseError::fail(format!("{circle:?}")))?;
+                        let identity = |nodes: &[Node<'_>], order: &[usize]| -> Vec<(&str, usize)> {
+                            order.iter().map(|&step| (nodes[step].module, nodes[step].index)).collect()
+                        };
+                        prop_assert_eq!(identity(&given, &again), identity(&nodes, &order));
                     }
-                    // The same steps given in another order: the same order
-                    // of steps, by what each is.
-                    let mut shuffled: Vec<usize> = (0..nodes.len()).collect();
-                    let mut seed = shuffle;
-                    for at in (1..shuffled.len()).rev() {
-                        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-                        let other = usize::try_from(seed >> 33).unwrap_or_default() % (at + 1);
-                        shuffled.swap(at, other);
-                    }
-                    let given: Vec<Node<'_>> = shuffled.iter().map(|&step| nodes[step].clone()).collect();
-                    let again = super::order(&given, &after).map_err(|circle| TestCaseError::fail(format!("{circle:?}")))?;
-                    let identity = |nodes: &[Node<'_>], order: &[usize]| -> Vec<(&str, usize)> {
-                        order.iter().map(|&step| (nodes[step].module, nodes[step].index)).collect()
-                    };
-                    prop_assert_eq!(identity(&given, &again), identity(&nodes, &order));
-                }
-                Err(circle) => {
-                    // A circle that closes, made of real edges.
-                    prop_assert!(!circle.waits.is_empty());
-                    for (at, (_, earlier, _)) in circle.waits.iter().enumerate() {
-                        let next = &circle.waits[(at + 1) % circle.waits.len()].0;
-                        prop_assert_eq!(earlier, next);
+                    Err(circle) => {
+                        // A circle that closes, made of real edges.
+                        prop_assert!(!circle.waits.is_empty());
+                        for (at, (_, earlier, _)) in circle.waits.iter().enumerate() {
+                            let next = &circle.waits[(at + 1) % circle.waits.len()].0;
+                            prop_assert_eq!(earlier, next);
+                        }
                     }
                 }
             }

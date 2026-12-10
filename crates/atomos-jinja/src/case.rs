@@ -158,7 +158,7 @@ pub(crate) fn titlecase(c: char) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{TITLECASE, titlecase};
 
     #[test]
     fn the_table_is_sorted_for_its_search() {

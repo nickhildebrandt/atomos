@@ -28,9 +28,9 @@ mod firewall;
 mod kiosk;
 mod mounts;
 mod network;
+mod operator_tests;
 mod postgres;
 mod services;
-mod tests;
 mod vault;
 mod wireguard;
 
@@ -78,7 +78,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
 
     a_service_user_is_not_a_person(path, config)?;
     a_service_user_has_no_way_in(path, config)?;
-    tests::validate(path, config)?;
+    operator_tests::validate(path, config)?;
     postgres::validate(path, config)?;
     services::validate(path, config)?;
     inward_services_know_their_subnet(path, config)?;

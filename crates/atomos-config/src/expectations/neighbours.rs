@@ -13,7 +13,7 @@
 //! network asks it, is its own address there -- the one it was written, or
 //! the lease it was handed, which only the machine itself knows.
 
-use super::tests::answered_otherwise;
+use super::operator_tests::answered_otherwise;
 use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, dropped_on_the_way_out};
 use crate::schema::{Config, Role};
 

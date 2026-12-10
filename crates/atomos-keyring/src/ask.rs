@@ -108,7 +108,11 @@ fn one_line(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::fs;
+    use std::os::unix::net::UnixDatagram;
+    use std::path::PathBuf;
+
+    use super::{Answer, ask, one_line};
     use secrecy::ExposeSecret as _;
     use std::time::Duration;
 

@@ -10,7 +10,7 @@ use std::sync::{Arc, OnceLock};
 
 use crate::filters;
 use crate::functions;
-use crate::tests;
+use crate::predicates;
 use crate::value::{FunctionArgs, FunctionResult, Value};
 
 /// A filter whose parameters can also be given by name, `names` in the
@@ -137,69 +137,99 @@ fn build_builtin_tests() -> BTreeMap<Cow<'static, str>, Value> {
     let mut rv = BTreeMap::new();
     rv.insert(
         "undefined".into(),
-        Value::from_function(tests::is_undefined),
+        Value::from_function(predicates::is_undefined),
     );
-    rv.insert("defined".into(), Value::from_function(tests::is_defined));
-    rv.insert("none".into(), Value::from_function(tests::is_none));
-    let is_safe = Value::from_function(tests::is_safe);
+    rv.insert(
+        "defined".into(),
+        Value::from_function(predicates::is_defined),
+    );
+    rv.insert("none".into(), Value::from_function(predicates::is_none));
+    let is_safe = Value::from_function(predicates::is_safe);
     rv.insert("safe".into(), is_safe.clone());
     rv.insert("escaped".into(), is_safe);
     {
-        rv.insert("boolean".into(), Value::from_function(tests::is_boolean));
-        rv.insert("odd".into(), Value::from_function(tests::is_odd));
-        rv.insert("even".into(), Value::from_function(tests::is_even));
+        rv.insert(
+            "boolean".into(),
+            Value::from_function(predicates::is_boolean),
+        );
+        rv.insert("odd".into(), Value::from_function(predicates::is_odd));
+        rv.insert("even".into(), Value::from_function(predicates::is_even));
         rv.insert(
             "divisibleby".into(),
-            Value::from_function(tests::is_divisibleby),
+            Value::from_function(predicates::is_divisibleby),
         );
-        rv.insert("number".into(), Value::from_function(tests::is_number));
-        rv.insert("integer".into(), Value::from_function(tests::is_integer));
-        rv.insert("int".into(), Value::from_function(tests::is_integer));
-        rv.insert("float".into(), Value::from_function(tests::is_float));
-        rv.insert("string".into(), Value::from_function(tests::is_string));
-        rv.insert("sequence".into(), Value::from_function(tests::is_sequence));
-        rv.insert("iterable".into(), Value::from_function(tests::is_iterable));
-        rv.insert("mapping".into(), Value::from_function(tests::is_mapping));
+        rv.insert("number".into(), Value::from_function(predicates::is_number));
+        rv.insert(
+            "integer".into(),
+            Value::from_function(predicates::is_integer),
+        );
+        rv.insert("int".into(), Value::from_function(predicates::is_integer));
+        rv.insert("float".into(), Value::from_function(predicates::is_float));
+        rv.insert("string".into(), Value::from_function(predicates::is_string));
+        rv.insert(
+            "sequence".into(),
+            Value::from_function(predicates::is_sequence),
+        );
+        rv.insert(
+            "iterable".into(),
+            Value::from_function(predicates::is_iterable),
+        );
+        rv.insert(
+            "mapping".into(),
+            Value::from_function(predicates::is_mapping),
+        );
         rv.insert(
             "startingwith".into(),
-            Value::from_function(tests::is_startingwith),
+            Value::from_function(predicates::is_startingwith),
         );
         rv.insert(
             "endingwith".into(),
-            Value::from_function(tests::is_endingwith),
+            Value::from_function(predicates::is_endingwith),
         );
-        rv.insert("lower".into(), Value::from_function(tests::is_lower));
-        rv.insert("upper".into(), Value::from_function(tests::is_upper));
-        rv.insert("sameas".into(), Value::from_function(tests::is_sameas));
-        rv.insert("callable".into(), Value::from_function(tests::is_callable));
+        rv.insert("lower".into(), Value::from_function(predicates::is_lower));
+        rv.insert("upper".into(), Value::from_function(predicates::is_upper));
+        rv.insert("sameas".into(), Value::from_function(predicates::is_sameas));
+        rv.insert(
+            "callable".into(),
+            Value::from_function(predicates::is_callable),
+        );
 
         // operators, each under its names
         for (names, test) in [
             (
                 ["eq", "equalto", "=="].as_slice(),
-                Value::from_function(tests::is_eq),
+                Value::from_function(predicates::is_eq),
             ),
-            (["ne", "!="].as_slice(), Value::from_function(tests::is_ne)),
+            (
+                ["ne", "!="].as_slice(),
+                Value::from_function(predicates::is_ne),
+            ),
             (
                 ["lt", "lessthan", "<"].as_slice(),
-                Value::from_function(tests::is_lt),
+                Value::from_function(predicates::is_lt),
             ),
-            (["le", "<="].as_slice(), Value::from_function(tests::is_le)),
+            (
+                ["le", "<="].as_slice(),
+                Value::from_function(predicates::is_le),
+            ),
             (
                 ["gt", "greaterthan", ">"].as_slice(),
-                Value::from_function(tests::is_gt),
+                Value::from_function(predicates::is_gt),
             ),
-            (["ge", ">="].as_slice(), Value::from_function(tests::is_ge)),
+            (
+                ["ge", ">="].as_slice(),
+                Value::from_function(predicates::is_ge),
+            ),
         ] {
             for name in names {
                 rv.insert((*name).into(), test.clone());
             }
         }
-        rv.insert("in".into(), Value::from_function(tests::is_in));
-        rv.insert("true".into(), Value::from_function(tests::is_true));
-        rv.insert("false".into(), Value::from_function(tests::is_false));
-        rv.insert("filter".into(), Value::from_function(tests::is_filter));
-        rv.insert("test".into(), Value::from_function(tests::is_test));
+        rv.insert("in".into(), Value::from_function(predicates::is_in));
+        rv.insert("true".into(), Value::from_function(predicates::is_true));
+        rv.insert("false".into(), Value::from_function(predicates::is_false));
+        rv.insert("filter".into(), Value::from_function(predicates::is_filter));
+        rv.insert("test".into(), Value::from_function(predicates::is_test));
     }
     rv
 }

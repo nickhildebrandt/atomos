@@ -112,7 +112,7 @@ fn is_uuid(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Secret, read};
 
     const UUID: &str = "0f4e3c2a-1b2c-8d3e-9f40-112233445566";
 

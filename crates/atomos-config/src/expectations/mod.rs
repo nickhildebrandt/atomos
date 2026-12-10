@@ -35,13 +35,13 @@ mod mounts;
 mod neighbours;
 mod networks;
 mod nss;
+mod operator_tests;
 mod packages;
 mod postgres;
 mod services;
 mod ssh;
 mod storage;
 mod system;
-mod tests;
 pub(crate) mod time;
 mod trust;
 mod users;
@@ -1191,7 +1191,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
         country.as_ref(),
     ));
     out.extend(firewall::derive(config));
-    out.extend(tests::derive(config));
+    out.extend(operator_tests::derive(config));
     out.extend(asks::derive(config));
     out.extend(links::derive(config));
     out.extend(postgres::derive(config));

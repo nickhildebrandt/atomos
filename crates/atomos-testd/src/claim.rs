@@ -272,52 +272,52 @@ mod tests {
         let (claims, _) = read("i\t2\tf:-\tfile-equals\t/etc/motd\thello\r\n");
         assert_eq!(claims[0].fields[1], "hello\r");
     }
-}
 
-#[cfg(test)]
-mod properties {
-    use super::{Claim, read};
-    use proptest::prelude::*;
+    mod properties {
+        use proptest::prelude::*;
 
-    /// A field as the build writes it, which is what `docs/boot/testd.md`
-    /// says: a backslash, a tab and a newline escaped, and nothing else.
-    fn written(field: &str) -> String {
-        field
-            .replace('\\', "\\\\")
-            .replace('\t', "\\t")
-            .replace('\n', "\\n")
-    }
+        use crate::claim::{Claim, read};
 
-    /// A field: anything at all, or often the characters a line is made of.
-    fn field() -> impl Strategy<Value = String> {
-        prop_oneof![any::<String>(), "[a\\\\\t\n\r]{0,6}"]
-    }
-
-    proptest! {
-        #[test]
-        fn a_claim_written_the_way_the_specification_says_reads_back_as_itself(
-            id in field(),
-            level in 1u8..=4,
-            origin in field(),
-            kind in field(),
-            fields in proptest::collection::vec(field(), 0..5),
-        ) {
-            let line = [&id, &level.to_string(), &origin, &kind]
-                .into_iter()
-                .chain(&fields)
-                .map(|field| written(field))
-                .collect::<Vec<_>>()
-                .join("\t");
-            let (claims, unreadable) = read(&format!("{line}\n"));
-            prop_assert!(unreadable.is_empty(), "{:?}", unreadable);
-            prop_assert_eq!(claims, vec![Claim { id, live: level >= 3, origin, kind, fields }]);
+        /// A field as the build writes it, which is what `docs/boot/testd.md`
+        /// says: a backslash, a tab and a newline escaped, and nothing else.
+        fn written(field: &str) -> String {
+            field
+                .replace('\\', "\\\\")
+                .replace('\t', "\\t")
+                .replace('\n', "\\n")
         }
 
-        #[test]
-        fn every_line_is_a_claim_or_said_to_be_none(contents in any::<String>()) {
-            let (claims, unreadable) = read(&contents);
-            let lines = contents.split('\n').filter(|line| !line.trim().is_empty()).count();
-            prop_assert_eq!(claims.len() + unreadable.len(), lines);
+        /// A field: anything at all, or often the characters a line is made of.
+        fn field() -> impl Strategy<Value = String> {
+            prop_oneof![any::<String>(), "[a\\\\\t\n\r]{0,6}"]
+        }
+
+        proptest! {
+            #[test]
+            fn a_claim_written_the_way_the_specification_says_reads_back_as_itself(
+                id in field(),
+                level in 1u8..=4,
+                origin in field(),
+                kind in field(),
+                fields in proptest::collection::vec(field(), 0..5),
+            ) {
+                let line = [&id, &level.to_string(), &origin, &kind]
+                    .into_iter()
+                    .chain(&fields)
+                    .map(|field| written(field))
+                    .collect::<Vec<_>>()
+                    .join("\t");
+                let (claims, unreadable) = read(&format!("{line}\n"));
+                prop_assert!(unreadable.is_empty(), "{:?}", unreadable);
+                prop_assert_eq!(claims, vec![Claim { id, live: level >= 3, origin, kind, fields }]);
+            }
+
+            #[test]
+            fn every_line_is_a_claim_or_said_to_be_none(contents in any::<String>()) {
+                let (claims, unreadable) = read(&contents);
+                let lines = contents.split('\n').filter(|line| !line.trim().is_empty()).count();
+                prop_assert_eq!(claims.len() + unreadable.len(), lines);
+            }
         }
     }
 }

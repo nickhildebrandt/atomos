@@ -1112,6 +1112,69 @@ impl Drop for Workspace {
     }
 }
 
+/// The serial line's socket, once QEMU listens on it: a moment after it
+/// starts.
+fn connected(socket: &Path) -> std::os::unix::net::UnixStream {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        match std::os::unix::net::UnixStream::connect(socket) {
+            Ok(line) => return line,
+            Err(error) if std::time::Instant::now() > until => {
+                panic!(
+                    "QEMU did not open the serial line {}: {error}",
+                    socket.display()
+                )
+            }
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
+        }
+    }
+}
+
+/// The image's own disk, and network cards beside it -- the disk it starts
+/// from, if any, the caller's to put after whatever else it adds.
+fn wired(disk: Disk<'_>, cards: &[Card<'_>]) -> Vec<String> {
+    let mut medium = disk.own();
+    for (index, card) in cards.iter().enumerate() {
+        medium.extend([
+            "-netdev".to_owned(),
+            format!("{},id=card{index}", card.netdev),
+            "-device".to_owned(),
+            // With a speed and a duplex, as a real card has: a bond in LACP
+            // aggregates no link that cannot say either.
+            format!(
+                "virtio-net-pci,netdev=card{index},romfile=,mac={},speed=1000,duplex=full{}",
+                card.mac,
+                card.slot
+                    .map_or_default(|slot| format!(",addr={slot:#04x}"))
+            ),
+        ]);
+    }
+    medium
+}
+
+/// The first round of answers in `said` that has ended: from the line that
+/// starts it to the end of its summary's, wherever on a line of a console
+/// either stands.
+fn round_in(said: &str) -> Option<&str> {
+    let from = said.find("TESTD round ")?;
+    let summary = from + said[from..].find("TESTD summary ")?;
+    let to = summary + said[summary..].find('\n')? + 1;
+    Some(&said[from..to])
+}
+
+/// The hypervisor's way of handing a machine a credential: an SMBIOS type 11
+/// string systemd reads at boot. A comma ends an option for QEMU, so one in
+/// the value is written twice.
+fn credential(name: &str, value: &str) -> [String; 2] {
+    [
+        "-smbios".to_owned(),
+        format!(
+            "type=11,value=io.systemd.credential:{name}={}",
+            value.replace(',', ",,")
+        ),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::{heard, named_for, plain, whole_lines};
@@ -1275,117 +1338,52 @@ mod tests {
             "[    0.000000] Linux version 6.12\n"
         );
     }
-}
 
-/// The serial line's socket, once QEMU listens on it: a moment after it
-/// starts.
-fn connected(socket: &Path) -> std::os::unix::net::UnixStream {
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    loop {
-        match std::os::unix::net::UnixStream::connect(socket) {
-            Ok(line) => return line,
-            Err(error) if std::time::Instant::now() > until => {
-                panic!(
-                    "QEMU did not open the serial line {}: {error}",
-                    socket.display()
-                )
-            }
-            Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
+    mod credentials {
+        use crate::qemu::credential;
+
+        #[test]
+        fn a_credential_is_an_smbios_string_with_its_commas_doubled() {
+            assert_eq!(
+                credential("atomos.vault", "one, two"),
+                [
+                    "-smbios".to_owned(),
+                    "type=11,value=io.systemd.credential:atomos.vault=one,, two".to_owned()
+                ]
+            );
+        }
+
+        #[test]
+        fn the_claims_a_disk_is_told_fail_are_one_credential_and_none_is_none() {
+            let image = std::path::Path::new("/nowhere/image.qcow2");
+            let told = crate::qemu::Disk::of(image)
+                .failing(&["dns:validates", "networks:aggregated/"])
+                .start();
+            assert_eq!(
+                told,
+                credential("atomos.failing", "dns:validates networks:aggregated/")
+            );
+            assert_eq!(crate::qemu::Disk::of(image).start(), Vec::<String>::new());
         }
     }
-}
 
-/// The image's own disk, and network cards beside it -- the disk it starts
-/// from, if any, the caller's to put after whatever else it adds.
-fn wired(disk: Disk<'_>, cards: &[Card<'_>]) -> Vec<String> {
-    let mut medium = disk.own();
-    for (index, card) in cards.iter().enumerate() {
-        medium.extend([
-            "-netdev".to_owned(),
-            format!("{},id=card{index}", card.netdev),
-            "-device".to_owned(),
-            // With a speed and a duplex, as a real card has: a bond in LACP
-            // aggregates no link that cannot say either.
-            format!(
-                "virtio-net-pci,netdev=card{index},romfile=,mac={},speed=1000,duplex=full{}",
-                card.mac,
-                card.slot
-                    .map_or_default(|slot| format!(",addr={slot:#04x}"))
-            ),
-        ]);
-    }
-    medium
-}
+    mod rounds {
+        use crate::qemu::round_in;
 
-/// The first round of answers in `said` that has ended: from the line that
-/// starts it to the end of its summary's, wherever on a line of a console
-/// either stands.
-fn round_in(said: &str) -> Option<&str> {
-    let from = said.find("TESTD round ")?;
-    let summary = from + said[from..].find("TESTD summary ")?;
-    let to = summary + said[summary..].find('\n')? + 1;
-    Some(&said[from..to])
-}
-
-/// The hypervisor's way of handing a machine a credential: an SMBIOS type 11
-/// string systemd reads at boot. A comma ends an option for QEMU, so one in
-/// the value is written twice.
-fn credential(name: &str, value: &str) -> [String; 2] {
-    [
-        "-smbios".to_owned(),
-        format!(
-            "type=11,value=io.systemd.credential:{name}={}",
-            value.replace(',', ",,")
-        ),
-    ]
-}
-
-#[cfg(test)]
-mod credentials {
-    use super::credential;
-
-    #[test]
-    fn a_credential_is_an_smbios_string_with_its_commas_doubled() {
-        assert_eq!(
-            credential("atomos.vault", "one, two"),
-            [
-                "-smbios".to_owned(),
-                "type=11,value=io.systemd.credential:atomos.vault=one,, two".to_owned()
-            ]
-        );
-    }
-
-    #[test]
-    fn the_claims_a_disk_is_told_fail_are_one_credential_and_none_is_none() {
-        let image = std::path::Path::new("/nowhere/image.qcow2");
-        let told = super::Disk::of(image)
-            .failing(&["dns:validates", "networks:aggregated/"])
-            .start();
-        assert_eq!(
-            told,
-            credential("atomos.failing", "dns:validates networks:aggregated/")
-        );
-        assert_eq!(super::Disk::of(image).start(), Vec::<String>::new());
-    }
-}
-
-#[cfg(test)]
-mod rounds {
-    use super::round_in;
-
-    #[test]
-    fn a_round_is_read_from_its_line_to_its_summary_s_once_that_has_ended() {
-        let said = "[ 40.1] boot\n[ 41.0] TESTD round 2\nTESTD ok a:b [c:1]\n\
+        #[test]
+        fn a_round_is_read_from_its_line_to_its_summary_s_once_that_has_ended() {
+            let said = "[ 40.1] boot\n[ 41.0] TESTD round 2\nTESTD ok a:b [c:1]\n\
                     [ 41.2] atomos-testd[612]: TESTD round 2\nTESTD summary 1 answered";
-        assert_eq!(round_in(said), None, "its summary has not ended");
-        let ended = format!("{said}, 0 failed\nTESTD summary 1 answered, 0 failed\n");
-        assert_eq!(
-            round_in(&ended),
-            Some(
-                "TESTD round 2\nTESTD ok a:b [c:1]\n[ 41.2] atomos-testd[612]: TESTD round \
+            assert_eq!(round_in(said), None, "its summary has not ended");
+            let ended = format!("{said}, 0 failed\nTESTD summary 1 answered, 0 failed\n");
+            assert_eq!(
+                round_in(&ended),
+                Some(
+                    "TESTD round 2\nTESTD ok a:b [c:1]\n[ 41.2] atomos-testd[612]: TESTD round \
                  2\nTESTD summary 1 answered, 0 failed\n"
-            )
-        );
-        assert_eq!(round_in("TESTD summary 1 answered\n"), None, "no round");
+                )
+            );
+            assert_eq!(round_in("TESTD summary 1 answered\n"), None, "no round");
+        }
     }
 }

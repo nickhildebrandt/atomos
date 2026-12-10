@@ -632,7 +632,7 @@ pub fn world(config: &Config) -> String {
         line(&mut out, &["mount", by, name, subvolume, &mount.path.value]);
     }
     for test in config.asks.iter().filter(|test| !test.negated()) {
-        let Some(crate::schema::tests::Kind::Http(url, contains)) = test.kind() else {
+        let Some(crate::schema::operator_tests::Kind::Http(url, contains)) = test.kind() else {
             continue;
         };
         if let Some((host, port, path)) = super::asks::page(&url.value) {

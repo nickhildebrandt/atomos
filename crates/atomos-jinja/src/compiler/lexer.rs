@@ -723,7 +723,7 @@ pub(crate) fn tokenize(input: &str) -> impl Iterator<Item = Result<(Token<'_>, S
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{Token, Whitespace, skip_basic_tag, tokenize};
 
     #[test]
     fn a_basic_tag_is_skipped_only_by_its_own_name_with_its_whitespace_marker() {

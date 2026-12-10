@@ -363,7 +363,7 @@ impl<'source> Instructions<'source> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::Instruction;
 
     #[test]
     fn an_instruction_stays_32_bytes() {

@@ -682,7 +682,10 @@ undocumented item visible beyond its module.
     key, the same under `schema/`, `coherence/` and `expectations/`. A CLI
     subcommand is one module, named for the command. No two sibling modules
     differ only by inflection.
-20. **The module name `tests` is reserved** for `#[cfg(test)]` code.
+20. **The module name `tests` is reserved** for `#[cfg(test)]` code. A
+    module that holds the operator's `tests:` block is `operator_tests`,
+    under `schema/`, `coherence/` and `expectations/` alike; Jinja's `is`
+    tests are `predicates`.
 21. **A test is named as the sentence it proves.** No `test_` prefix; a test
     per case file or per module reads as a sentence too.
 
@@ -746,26 +749,36 @@ rustfmt cannot on stable.
     generator sits beside it as `make-fixtures.*`.
 33. **A test that asks a program** is `#[ignore = "an oracle: needs
     <programs>, and the mechanism stage runs it"]`, word for word, and sits
-    with its topic. **A test that needs something outside the machine** is
-    behind the feature named for it — `network`, `qemu` — once per file with
-    `#![cfg(feature = "…")]`, or by `required-features` for a
-    `harness = false` target.
+    with its topic: there is no `*_oracle.rs`. The one other reason is a
+    measurement's, run by hand: `"a measurement: run it with --ignored when
+    <when>"`; a test ignored for anything else is on `ci/ignore-reasons.tsv`
+    with why, a list that only shrinks. **A test that needs something
+    outside the machine** is behind the feature named for it — `network`,
+    `qemu` — once per file with `#![cfg(feature = "…")]`, or by
+    `required-features` for a `harness = false` target.
 34. **A property test runs its tier's case count**, set by `ci/run-all.sh`
-    through `PROPTEST_CASES`; a file sets its own only with
-    `ProptestConfig::with_cases` and a comment saying why.
+    through `PROPTEST_CASES` (until a tier sets it, proptest's own default,
+    256); a test sets its own only with `ProptestConfig::with_cases` and a
+    comment on the line above saying why.
 35. **A timeout is a category**, one of the testkit's named durations, never
     a literal; a test without one gets the strictest (§7).
 
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
 everywhere -- a unit test makes its directory with `tempfile` too, and code
 outside the tests that needs the system's temporary directory says why in an
-`expect`; `contract` fails a test function outside a `#[cfg(test)]` module in
-`src/` -- clippy's `tests_outside_test_module` cannot be used, since it fires
-on every test of an integration test, which no such module holds -- a second
-or misnamed test module, a helper defined in
-two files of one crate's `tests/`, an `ignore` reason off the pattern, a
-`cfg(feature` below a file's first item, a proptest case count without its
-comment, and a `Duration` literal in a test outside the testkit's categories.
+`expect`; in `contract`, `check_test_modules` fails a test function outside the
+`#[cfg(test)] mod tests` of a file in `src/` -- clippy's
+`tests_outside_test_module` cannot be used, since it fires on every test of an
+integration test, which no such module holds -- a second or misnamed test
+module, one that is not the file's last item or imports `super::*`, a file of
+tests of its own, and a module or file named `tests` outside `#[cfg(test)]`;
+`check_test_helpers` a helper defined in two files of one crate's `tests/`;
+`check_test_names` a test named in fewer than three words; `check_test_gates`
+an `ignore` reason of neither form that `ci/ignore-reasons.tsv` does not name,
+a `*_oracle.rs`, and a `cfg(feature` below the first item of a file in
+`tests/`; `check_property_cases` a case count set as the struct's field or
+without its comment; and a `Duration` literal in a test outside the testkit's
+categories.
 
 ### The glossary
 
@@ -777,6 +790,8 @@ comment, and a `Duration` literal in a test outside the testkit's categories.
 | An error value | `error` (`why` for a passed-on reason) | `e`, `err` |
 | A test's scratch directory | `TempDir` | `Workspace`, `Scratch` |
 | The kernel command line | `cmdline` (the kernel's word) | `command_line` |
+| The module of the operator's `tests:` block | `operator_tests` | `tests` |
+| Jinja's `is` tests, in the template engine | `predicates` | `tests` |
 
 ## §6 Error handling
 

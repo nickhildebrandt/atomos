@@ -54,9 +54,6 @@ pub mod trust;
 pub mod users;
 pub mod wireguard;
 
-#[cfg(test)]
-mod reach;
-
 mod epochs {
     //! What invalidates each module's cached results (§13).
     //!
@@ -193,4 +190,10 @@ mod tests {
         ],
         &["kiosk", "networks"],
     ];
+
+    /// Which modules a module's source reaches: the build script's own
+    /// functions, which it includes as this does.
+    mod reach {
+        include!("reach.rs");
+    }
 }

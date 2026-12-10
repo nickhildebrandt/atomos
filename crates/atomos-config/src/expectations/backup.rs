@@ -307,7 +307,7 @@ mod tests {
     use crate::schema::backup::{Backup, LONGEST_DAYS, calendar};
 
     #[test]
-    #[ignore = "an oracle: needs systemd-analyze, and the oracle stage runs it"]
+    #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
     fn systemd_analyze_calendar_reads_every_interval_as_its_claim_expects() {
         // Every interval a backup may be made at, its timer's calendar read by
         // systemd itself: what the claim looks for in the timer is what

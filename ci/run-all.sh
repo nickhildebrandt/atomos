@@ -1850,6 +1850,336 @@ print(inspected)
     note "$count test source(s) outside tests/common/: $twice name(s) defined in two files of a crate, $listing of them on ci/test-helpers.tsv"
 }
 
+check_test_modules() {
+    # §5d rules 20 and 29: a source file under src/ has at most one test
+    # module, #[cfg(test)] mod tests, and it is the file's last item; topics
+    # are modules nested inside it, and it imports by name, never super::*.
+    # A test function outside it fails -- clippy's tests_outside_test_module
+    # cannot say so, since it fires on every test of an integration test --
+    # and so does a file of tests of its own (#![cfg(test)]): its tests are a
+    # topic of the module. The name tests is reserved for that module: a
+    # module, a file or a directory under src/ named tests that is not the
+    # #[cfg(test)] mod tests fails. Comments and literals are masked first,
+    # so that a word in a string or a comment is not code.
+    have_python "the test modules" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*/src/*.rs')
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+module = re.compile(r"((?:#\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*)"
+                    r"(?:pub(?:\s*\([^)]*\))?\s+)?\bmod\s+(\w+)\s*([;{])")
+testing = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]")
+test = re.compile(r"#\s*\[\s*(?:\w+\s*::\s*)*test\s*\]")
+glob = re.compile(r"\buse\s+super\s*::\s*\*")
+
+def masked(text):
+    out, last = [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        out.append(re.sub(r"[^\n]", " ", m.group(0)))
+        last = m.end()
+    return "".join(out + [text[last:]])
+
+def closing(code, opening):
+    depth = 0
+    for at in range(opening, len(code)):
+        depth += {"{": 1, "}": -1}.get(code[at], 0)
+        if depth == 0:
+            return at
+    return len(code) - 1
+
+def line(code, at):
+    return code.count("\n", 0, at) + 1
+
+def fail(where, said, mend):
+    print(f"FAIL\t{where} {said}\t{mend}")
+
+read, declared = {}, set()
+for path in paths:
+    where = os.path.relpath(path, root)
+    code = masked(open(path, encoding="utf-8").read())
+    modules = []
+    for m in module.finditer(code):
+        name, form = m.group(2), m.group(3)
+        gated = bool(testing.search(m.group(1)))
+        end = closing(code, m.end() - 1) if form == "{" else m.end() - 1
+        modules.append((name, form, gated, m.start(2), end))
+        if gated and name == "tests" and form == ";":
+            directory, stem = os.path.split(where)
+            if os.path.splitext(stem)[0] not in ("lib", "main", "mod"):
+                directory = os.path.join(directory, os.path.splitext(stem)[0])
+            declared.update({os.path.join(directory, "tests.rs"), os.path.join(directory, "tests", "mod.rs")})
+    read[where] = (code, modules)
+
+for where, (code, modules) in read.items():
+    if where in declared:
+        for m in glob.finditer(code):
+            fail(f"{where}:{line(code, m.start())}", "imports super::* in its test module", "name what the tests use: use super::{...}")
+        continue
+    inside = where.split(os.sep)[3:]
+    if "tests" in [os.path.splitext(part)[0] for part in inside]:
+        fail(where, "is named tests and is no #[cfg(test)] mod tests", "the name tests is the test module\x27s alone: name the file for what it holds")
+    if re.match(r"\s*#!\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]", code):
+        fail(f"{where}:1", "is a file of tests of its own (#![cfg(test)])", "move its tests into the mod tests of the file that declares it, as a module nested there")
+        continue
+    gated = [module for module in modules if module[2]]
+    for name, form, _, at, _ in modules:
+        if name == "tests" and not any(module[3] == at for module in gated):
+            fail(f"{where}:{line(code, at)}", "declares a module named tests that is not under #[cfg(test)]", "the name tests is the test module\x27s alone: name the module for what it holds")
+    if len(gated) > 1:
+        names = ", ".join(module[0] for module in gated)
+        fail(f"{where}:{line(code, gated[1][3])}", f"has {len(gated)} #[cfg(test)] modules ({names})", "gather them into the one mod tests, each topic a module nested inside it")
+    for name, _, _, at, _ in gated:
+        if name != "tests":
+            fail(f"{where}:{line(code, at)}", f"names its test module {name}", "call it tests; a topic is a module nested inside it")
+    if gated:
+        _, form, _, at, end = gated[-1]
+        if code[end + 1:].strip():
+            fail(f"{where}:{line(code, at)}", "has items after its test module", "move the test module to the end of the file")
+    for _, _, _, at, end in gated:
+        for m in glob.finditer(code, at, end + 1):
+            fail(f"{where}:{line(code, m.start())}", "imports super::* in its test module", "name what the tests use: use super::{...}")
+    spans = [(at, end) for _, form, _, at, end in gated if form == "{"]
+    for m in test.finditer(code):
+        if not any(start <= m.start() <= end for start, end in spans):
+            fail(f"{where}:{line(code, m.start())}", "has a test outside its #[cfg(test)] mod tests", "move it into the file\x27s test module")
+print(len(paths))
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the test modules could not be read (§5d rule 29)"
+        return
+    fi
+    local count="${found##*$'\n'}" kind text mend departing=0
+    while IFS=$'\t' read -r kind text mend; do
+        [ "$kind" = FAIL ] || continue
+        departing=$((departing + 1))
+        fail "$text (§5d rules 20 and 29)"
+        action "$mend"
+    done <<<"$found"
+    note "$count source(s) under src/: $departing departure(s) from one #[cfg(test)] mod tests, last, imported by name"
+}
+
+check_test_names() {
+    # §5d rule 21: a test is named as the sentence it proves -- a test per
+    # case file or per module too -- and a sentence has three words at the
+    # least: the_syntax_cases_render_as_jinja2_does, hostname_writes_its_goldens.
+    # A #[test] function, in src/ or in tests/, whose name has fewer fails;
+    # clippy::redundant_test_prefix holds the test_ prefix. Comments and
+    # literals are masked first, so that a #[test] in a string is not one.
+    have_python "the test names" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs')
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+test = re.compile(r"#\s*\[\s*(?:\w+\s*::\s*)*test\s*\]\s*(?:#\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*"
+                  r"(?:pub(?:\s*\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)")
+
+def masked(text):
+    out, last = [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        out.append(re.sub(r"[^\n]", " ", m.group(0)))
+        last = m.end()
+    return "".join(out + [text[last:]])
+
+tests = 0
+for path in paths:
+    code = masked(open(path, encoding="utf-8").read())
+    for m in test.finditer(code):
+        tests += 1
+        name = m.group(1)
+        if len([word for word in name.split("_") if word]) < 3:
+            where = os.path.relpath(path, root)
+            print(f"{where}\t{code.count(chr(10), 0, m.start(1)) + 1}\t{name}")
+print(tests)
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the test names could not be read (§5d rule 21)"
+        return
+    fi
+    local count="${found##*$'\n'}" path line name short=0
+    while IFS=$'\t' read -r path line name; do
+        [ "$path" = "$count" ] && continue
+        short=$((short + 1))
+        fail "$path:$line names a test $name, which is no sentence (§5d rule 21)"
+        action "name it as the sentence it proves, three words at the least: what holds, of what"
+    done <<<"$found"
+    note "$count test(s), $short named in fewer than three words"
+}
+
+check_test_gates() {
+    # §5d rule 33: a test that asks a program is ignored with the one reason,
+    # "an oracle: needs <programs>, and the mechanism stage runs it", which
+    # the mechanism stage's oracle groups run, and sits with its topic -- in
+    # no file named *_oracle.rs. A measurement, run by hand, is the one other
+    # form: "a measurement: run it with --ignored when <when>". Any other
+    # reason, and an ignore without one, fails unless ci/ignore-reasons.tsv
+    # names the test with why; an entry whose test has one of the two forms
+    # now, or is gone, fails too, so that the list only shrinks. A test that
+    # needs something outside the machine is behind the feature named for it
+    # once per file -- #![cfg(feature = "...")] before the file's first item,
+    # or required-features for a harness = false target -- so a cfg(feature
+    # anywhere else in a crate's tests/ fails. Comments are blanked first, so
+    # that an #[ignore] a comment speaks of is not one.
+    have_python "the tests' gates" || return
+    local listed="$REPO_ROOT/ci/ignore-reasons.tsv"
+    local -A excepted=()
+    local entry name reason
+    if [ -f "$listed" ]; then
+        while IFS=$'\t' read -r entry name reason; do
+            case "$entry" in ''|'#'*) continue ;; esac
+            if [ -z "$name" ] || [ -z "$reason" ]; then
+                fail "ci/ignore-reasons.tsv lists $entry without its test or its reason (§5d rule 33)"
+                action "write <path>, a tab, the test, a tab, why it is ignored as neither an oracle nor a measurement"
+            fi
+            excepted["$entry"$'\t'"$name"]=0
+        done <"$listed"
+    fi
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs')
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+ignore = re.compile(r"#\s*\[\s*ignore\s*(?:=\s*\"((?:[^\"\\]|\\.)*)\"\s*)?\]")
+function = re.compile(r"\s*(?:#\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*(?:pub(?:\s*\([^)]*\))?\s+)?(?:async\s+)?fn\s+(\w+)")
+forms = [re.compile(r"an oracle: needs \S.*, and the mechanism stage runs it"),
+         re.compile(r"a measurement: run it with --ignored when \S.*")]
+gate = re.compile(r"\bcfg(?:_attr)?\s*\(\s*(?:(?:not|any|all)\s*\(\s*)*feature\b")
+head = re.compile(r"\s*(?:#!\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*)*")
+
+def uncommented(text):
+    out, last = [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        out.append(re.sub(r"[^\n]", " ", m.group(0)) if m.group(1) else m.group(0))
+        last = m.end()
+    return "".join(out + [text[last:]])
+
+ignored = 0
+for path in paths:
+    where = os.path.relpath(path, root)
+    code = uncommented(open(path, encoding="utf-8").read())
+    for m in ignore.finditer(code):
+        ignored += 1
+        reason = m.group(1)
+        follows = function.match(code, m.end())
+        name = follows.group(1) if follows else "?"
+        if reason is not None and any(form.fullmatch(reason) for form in forms):
+            print(f"FORMED\t{where}\t{name}")
+        else:
+            print(f"IGNORE\t{where}\t{name}\t{code.count(chr(10), 0, m.start()) + 1}\t{reason or str()}")
+    if where.split(os.sep)[2:3] != ["tests"]:
+        continue
+    if where.endswith("_oracle.rs"):
+        print(f"FAIL\t{where} keeps oracle tests in a file of their own\tmove them into the file of their topic: an oracle test sits with its topic")
+    first = head.match(code).end()
+    for m in gate.finditer(code):
+        if m.start() < first:
+            continue
+        print(f"FAIL\t{where}:{code.count(chr(10), 0, m.start()) + 1} gates by a feature below the file\x27s first item\tgate the whole file, #![cfg(feature = \"...\")] at its head, or a harness = false target with required-features")
+print(ignored)
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the tests' gates could not be read (§5d rule 33)"
+        return
+    fi
+    local count="${found##*$'\n'}" kind path test at said off=0 listing=0
+    while IFS=$'\t' read -r kind path test at said; do
+        case "$kind" in
+            FAIL)
+                fail "$path (§5d rule 33)"
+                action "$test" ;;
+            FORMED)
+                [ -n "${excepted["$path"$'\t'"$test"]+listed}" ] && excepted["$path"$'\t'"$test"]=2 ;;
+            IGNORE)
+                off=$((off + 1))
+                if [ -n "${excepted["$path"$'\t'"$test"]+listed}" ]; then
+                    excepted["$path"$'\t'"$test"]=1
+                    listing=$((listing + 1))
+                    continue
+                fi
+                if [ -n "$said" ]; then
+                    fail "$path:$at ignores $test for \"$said\" (§5d rule 33)"
+                else
+                    fail "$path:$at ignores $test without a reason (§5d rule 33)"
+                fi
+                action "#[ignore = \"an oracle: needs <programs>, and the mechanism stage runs it\"], or \"a measurement: run it with --ignored when <when>\"" ;;
+        esac
+    done <<<"$found"
+    for entry in "${!excepted[@]}"; do
+        case "${excepted[$entry]}" in
+            1) continue ;;
+            2) fail "ci/ignore-reasons.tsv lists ${entry#*$'\t'} in ${entry%%$'\t'*}, whose reason has one of the two forms now (§5d rule 33)" ;;
+            *) fail "ci/ignore-reasons.tsv lists ${entry#*$'\t'} in ${entry%%$'\t'*}, which ignores no such test (§5d rule 33)" ;;
+        esac
+        action "take the line out: the list only shrinks"
+    done
+    note "$count ignored test(s): $off for a reason of neither form, $listing of them on ci/ignore-reasons.tsv"
+}
+
+check_property_cases() {
+    # §5d rule 34: a property test runs the case count of its tier, which
+    # proptest reads from PROPTEST_CASES. A file sets its own only with
+    # ProptestConfig::with_cases and a comment on the line right above it
+    # saying why: the struct's own spelling, { cases: n, .. }, fails, and so
+    # does a with_cases without its comment.
+    have_python "the property tests' case counts" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs')
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+field = re.compile(r"\b(?:ProptestConfig|test_runner\s*::\s*Config)\s*\{[^{}]*\bcases\s*:")
+counted = re.compile(r"\bwith_cases\s*\(")
+
+def masked(text):
+    out, last = [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        out.append(re.sub(r"[^\n]", " ", m.group(0)))
+        last = m.end()
+    return "".join(out + [text[last:]])
+
+counts = 0
+for path in paths:
+    where = os.path.relpath(path, root)
+    text = open(path, encoding="utf-8").read()
+    code, lines = masked(text), text.split("\n")
+    for m in field.finditer(code):
+        counts += 1
+        print(f"FAIL\t{where}:{code.count(chr(10), 0, m.start()) + 1} sets a case count as the struct\x27s field\tProptestConfig::with_cases(n), with a comment on the line above saying why")
+    for m in counted.finditer(code):
+        counts += 1
+        at = code.count("\n", 0, m.start())
+        above = lines[at - 1].strip() if at > 0 else ""
+        if not above.startswith("//") or above.startswith("///"):
+            print(f"FAIL\t{where}:{at + 1} sets its own case count without saying why\ta comment on the line above: why this test runs more or fewer cases than its tier")
+print(counts)
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the property tests' case counts could not be read (§5d rule 34)"
+        return
+    fi
+    local count="${found##*$'\n'}" kind text mend departing=0
+    while IFS=$'\t' read -r kind text mend; do
+        [ "$kind" = FAIL ] || continue
+        departing=$((departing + 1))
+        fail "$text (§5d rule 34)"
+        action "$mend"
+    done <<<"$found"
+    note "$count case count(s) a test sets itself, $departing without the one spelling or its reason"
+}
+
 check_one_way_of_speaking() {
     # §6b: every tool shows what it does through atomos-output and asks through
     # atomos-tui, and nothing prints around them. The daemons that run inside
@@ -1940,6 +2270,10 @@ stage_contract() {
     check_error_impls
     check_string_errors
     check_test_helpers
+    check_test_modules
+    check_test_names
+    check_test_gates
+    check_property_cases
     check_one_way_of_speaking
     check_no_configuration_from_code
     check_no_external_commands

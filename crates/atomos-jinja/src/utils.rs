@@ -427,7 +427,8 @@ pub(crate) fn splitn_whitespace(s: &str, maxsplits: usize) -> impl Iterator<Item
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{HtmlEscape, splitn_whitespace, unescape};
+    use crate::error::ErrorKind;
 
     #[test]
     fn html_escaping_writes_markupsafes_entities_and_keeps_a_slash() {
