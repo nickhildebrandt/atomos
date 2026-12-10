@@ -16,6 +16,9 @@ path = "src/main.rs"
 anyhow = { workspace = true }
 atomos-config = { workspace = true }
 atomos-engine = { workspace = true }
+# Where `atomos test` finds QEMU and its firmware, and what it does to a
+# machine's hypervisor to disturb it (Q-187): its cables, its reset button
+# and what a reboot does, over QMP.
 # The image `atomos test` is handed, read: what it is, and its UKI's
 # sections.
 atomos-image = { workspace = true }
@@ -25,10 +28,8 @@ atomos-output = { workspace = true }
 # The provider `atomos test` stands in front of an image that dials one
 # (Q-157).
 atomos-pppoe = { workspace = true }
+atomos-qemu = { workspace = true }
 atomos-settings = { workspace = true }
-# What `atomos test` does to a machine's hypervisor to disturb it (Q-187):
-# its cables, its reset button and what a reboot does, over QMP.
-atomos-testkit = { workspace = true }
 atomos-tui = { workspace = true }
 atomos-vault = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
@@ -40,6 +41,9 @@ secrecy = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+# The harness the acceptance test boots the example configurations with, and
+# their pairwise variants: a development dependency only (§5d rule 3).
+atomos-testkit = { workspace = true }
 # The acceptance test reads the record a build writes, as anything reading it
 # would. Already in the build through atomos-engine.
 serde_json = { workspace = true }

@@ -6,8 +6,9 @@
 //! QEMU and its firmware are programs and files on the machine that runs the
 //! command, which nothing else in a build may start or read; a test of a
 //! machine is a machine started, and there is no other way to start one. Both
-//! are Debian's, at the paths Debian puts them -- no lookup along `PATH` --
-//! and the command says which is missing, and whether KVM is, before it
+//! are Debian's, at the paths Debian puts them, which `atomos-qemu`
+//! names for this file and the acceptance tests' harness alike -- no lookup
+//! along `PATH` -- and the command says which is missing, and whether KVM is, before it
 //! builds anything.
 //!
 //! Nothing the image is given is written back to it: its disk is attached
@@ -23,15 +24,8 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use atomos_qemu::{FIRMWARE, QEMU, VARIABLES, monitor};
 use secrecy::{ExposeSecret as _, SecretBox};
-
-/// QEMU, where Debian's `qemu-system-x86` installs it.
-const QEMU: &str = "/usr/bin/qemu-system-x86_64";
-
-/// The firmware, read-only, and its variables, which a machine writes and so
-/// gets a copy of: Debian's `ovmf`.
-const FIRMWARE: &str = "/usr/share/OVMF/OVMF_CODE_4M.fd";
-const VARIABLES: &str = "/usr/share/OVMF/OVMF_VARS_4M.fd";
 
 /// Where KVM is.
 const KVM: &str = "/dev/kvm";
@@ -512,7 +506,7 @@ impl Running {
     ///
     /// When its hypervisor cannot be asked.
     pub(crate) fn cable(&self, index: usize, plugged: bool) -> Result<()> {
-        atomos_testkit::monitor::cable(&self.qmp, &format!("card{index}"), plugged)
+        monitor::cable(&self.qmp, &format!("card{index}"), plugged)
             .map_err(|why| anyhow!("{}: {why}", self.name))
     }
 
@@ -522,7 +516,7 @@ impl Running {
     ///
     /// When its hypervisor cannot be asked.
     pub(crate) fn reset(&self) -> Result<()> {
-        atomos_testkit::monitor::reset(&self.qmp).map_err(|why| anyhow!("{}: {why}", self.name))
+        monitor::reset(&self.qmp).map_err(|why| anyhow!("{}: {why}", self.name))
     }
 
     /// Have a reboot it asks for start it again in place, or end it, as it
@@ -532,7 +526,7 @@ impl Running {
     ///
     /// When its hypervisor cannot be asked.
     pub(crate) fn reboots_in_place(&self, in_place: bool) -> Result<()> {
-        atomos_testkit::monitor::reboots_in_place(&self.qmp, in_place)
+        monitor::reboots_in_place(&self.qmp, in_place)
             .map_err(|why| anyhow!("{}: {why}", self.name))
     }
 

@@ -5,6 +5,10 @@
 //! greeting, the negotiation, an event between a command and its answer, a
 //! refusal, a screen dumped to a file, and a connection closed with no
 //! answer. That QEMU does what it is asked is the acceptance tests' to say.
+//!
+//! The client is `atomos-qemu`'s and the screen and keys are the
+//! harness's: one QMP of the test's own holds both, here, in the crate that
+//! reaches both -- rather than written twice (§5d rule 30).
 
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -12,7 +16,8 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
-use atomos_testkit::{monitor, screen};
+use atomos_qemu::monitor;
+use atomos_testkit::screen;
 
 /// How long nothing more is heard before the commands heard so far are
 /// all there are: the client waits for each answer, so its commands are

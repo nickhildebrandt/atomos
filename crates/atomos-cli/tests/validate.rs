@@ -363,7 +363,7 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
 fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
     // Q-120, Q-123: by name, and the memory, so that a very small virtual
     // machine is not built unawares.
-    let at = std::env::temp_dir().join(format!("atomos-hypervisor-{}", std::process::id()));
+    let at = std::env::temp_dir().join(format!("atomos-qemu-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&at);
     std::fs::create_dir_all(&at).expect("a directory");
     one(

@@ -25,6 +25,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-dyndns | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
 | atomos-https | yes | no -- one function of its own reads; the rest is ureq and OpenSSL, asked by its callers' tests | yes | yes |
+| atomos-qemu | yes | no -- its QMP client is held against a QMP of the test's own in atomos-testkit's `tests/monitor.rs`, beside the screen's keys that share it | no -- reads only whether QEMU's answer says `return` or `error` | no -- reads only whether QEMU's answer says `return` or `error` |
 | atomos-image | yes | yes | yes | yes |
 | atomos-init | yes | yes | yes | yes |
 | atomos-installer | no -- not built yet (V4): it says so and fails | yes | no -- not built yet | no -- not built yet |

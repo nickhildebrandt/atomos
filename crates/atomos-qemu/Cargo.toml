@@ -1,0 +1,12 @@
+[package]
+name = "atomos-qemu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The hypervisor a machine under test runs on: QEMU and its firmware where Debian installs them, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests"
+
+[lints]
+workspace = true

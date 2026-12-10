@@ -12,7 +12,7 @@
 
 use std::path::Path;
 
-use crate::monitor::Qmp;
+use atomos_qemu::monitor::Qmp;
 
 /// What a screen showed: its size, and every pixel, red, green and blue.
 #[derive(Debug, Clone, PartialEq, Eq)]

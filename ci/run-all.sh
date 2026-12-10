@@ -537,8 +537,12 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the twenty-two crates. The table lives here, in one
+    # §5: the direction between the twenty-three crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
+    #
+    # atomos-testkit is on no line's right-hand side: the harness is only ever
+    # a development dependency (§5d rule 3), and what the product needs from
+    # it is the product's -- atomos-qemu's, which the harness uses.
     local crates_seen=0 edges_seen=0
     local allowed_table=(
         # atomos-vault is on this line because the vault is *edited* through
@@ -547,15 +551,18 @@ check_dependency_direction() {
         # states is about what the target-side crates may depend on -- nothing
         # from the build side -- and that is unchanged: the edge points the
         # other way.
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-testkit atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe"
         "atomos-config:"
         "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template"
-        "atomos-modulekit: atomos-config atomos-testkit"
-        "atomos-modules: atomos-config atomos-modulekit atomos-testkit atomos-oci atomos-template"
+        "atomos-modulekit: atomos-config"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template"
         "atomos-cache:"
         "atomos-oci: atomos-https"
         "atomos-image:"
-        "atomos-testkit: atomos-config atomos-image atomos-init"
+        # The machine the harness boots on. §5 lets it depend on atomos-image
+        # and atomos-init, the crates it boots, too; it links neither, and
+        # the edge is added here when it does.
+        "atomos-testkit: atomos-qemu"
         "atomos-init:"
         # The TLS checker's handshake (Q-249): the basics in the HTTPS client,
         # the judging in the daemon.
@@ -568,6 +575,10 @@ check_dependency_direction() {
         # One HTTPS client on OpenSSL (Q-237): both sides ask over it, so it
         # depends on nothing of this project.
         "atomos-https:"
+        # The hypervisor a machine under test runs on: QEMU's and its
+        # firmware's paths and QMP, which atomos test and the harness both
+        # start a machine by; depending on nothing of this project.
+        "atomos-qemu:"
         # The provider a machine under test dials (Q-157): run by atomos test
         # and the acceptance tests on the host, and depending on nothing of
         # this project.
@@ -577,7 +588,9 @@ check_dependency_direction() {
         # depends on nothing: whoever may read the settings may not inherit half
         # the build through them.
         "atomos-settings:"
-        "atomos-installer: atomos-settings atomos-output atomos-tui"
+        # §5 lets the installer depend on atomos-settings and atomos-tui too;
+        # it links neither, and the edge is added here when it does.
+        "atomos-installer: atomos-output"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
         # It depends on nothing of this project but the engine it renders
         # with, and the modules that render something pull it in rather than
@@ -611,7 +624,10 @@ check_dependency_direction() {
             case " $allowed " in
                 *" $dep "*) ;;
                 *) fail "$crate depends on $dep, which §5 does not permit"
-                   action "invert the dependency, or move the shared type down into a crate both may see" ;;
+                   case "$dep" in
+                       atomos-testkit) action "list it under [dev-dependencies]: the harness is in no build (§5d rule 3), and what the product needs from it moves into the product" ;;
+                       *) action "invert the dependency, or move the shared type down into a crate both may see" ;;
+                   esac ;;
             esac
         done < <(awk '/^\[/ { in_deps = ($0 ~ /^\[(build-)?dependencies\]/); next }
                       in_deps && /^[[:space:]]*atomos-/ { print $1 }' "$manifest" | sort -u)
@@ -1198,10 +1214,12 @@ check_no_external_commands() {
 
     # The QEMU driver, which is the harness rather than the tool. §3 is about
     # what an operator's *build* reaches for, and a build reaches for none of
-    # this: atomos-testkit is a development dependency of one crate and is in
-    # no image. It moved out of a test file so that two acceptance tests could
-    # share one driver instead of two copies (§11c), and the exemption moved
-    # with it -- one path, so widening it is a visible diff here.
+    # this: atomos-testkit is in no image, is only ever a development
+    # dependency (§5d rule 3, held by the direction table), and is linked into
+    # no product binary. It moved out of a test file so that two acceptance
+    # tests could share one driver instead of two copies (§11c), and the
+    # exemption moved with it -- one path, so widening it is a visible diff
+    # here.
     local harness_path="crates/atomos-testkit/src/qemu.rs"
 
     # The assertion daemon, for the same reason and a narrower one. §3 is about
@@ -1345,8 +1363,9 @@ check_no_unwrap() {
     # here, on the code a build compiles.
     #
     # The test kit is the one crate excepted: it is the harness the acceptance
-    # tests drive, in no image, and a test that cannot start its machine has
-    # nothing better to do than stop and say why. One path.
+    # tests drive, in no image and linked into no product binary -- only ever
+    # a development dependency (§5d rule 3) -- and a test that cannot start
+    # its machine has nothing better to do than stop and say why. One path.
     local harness="crates/atomos-testkit/"
     local inspected=0
     while IFS= read -r file; do

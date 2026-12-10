@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
+use atomos_qemu::{FIRMWARE, QEMU, VARIABLES, monitor};
+
 /// The firmware a machine starts in.
 #[derive(Debug, Clone)]
 pub struct Firmware {
@@ -39,7 +41,8 @@ pub struct Firmware {
 const MACHINE: [&str; 5] = ["-enable-kvm", "-cpu", "host", "-nographic", "-nodefaults"];
 
 impl Firmware {
-    /// Where a Debian machine keeps OVMF.
+    /// Where a Debian machine keeps OVMF, as `atomos-qemu` names it for
+    /// `atomos test` too.
     ///
     /// The `effect` stage checks for these and skips with a name when they are
     /// missing, so a test that gets here and finds nothing says which stage
@@ -51,11 +54,7 @@ impl Firmware {
     /// caught it.
     #[must_use]
     pub fn find() -> Self {
-        Self::at(
-            "/usr/share/OVMF/OVMF_CODE_4M.fd",
-            "/usr/share/OVMF/OVMF_VARS_4M.fd",
-            false,
-        )
+        Self::at(FIRMWARE, VARIABLES, false)
     }
 
     /// Debian's OVMF with Secure Boot enforced, trusting its "snakeoil" key
@@ -619,7 +618,8 @@ impl Machine {
         } else {
             &[]
         };
-        let guest = Command::new("qemu-system-x86_64")
+        // By its absolute path, as `atomos test` starts it: never along PATH.
+        let guest = Command::new(QEMU)
             .args(MACHINE)
             .args(secure)
             .args(["-m", &megabytes.to_string()])
@@ -644,7 +644,7 @@ impl Machine {
             .arg("-qmp")
             .arg(format!("unix:{},server=on,wait=off", qmp.display()))
             .spawn()
-            .expect("qemu-system-x86_64 runs; the effect stage checks that it is installed");
+            .expect("QEMU starts; the effect stage checks that it is installed");
 
         // Connected once, for the machine's life, and read for it: a client
         // that came and went to type a line left the line refusing what the
@@ -714,7 +714,7 @@ impl Machine {
     ///
     /// When QEMU cannot be asked, or the machine has no such card.
     pub fn cable(&self, index: usize, plugged: bool) -> Result<(), String> {
-        crate::monitor::cable(&self.qmp, &format!("card{index}"), plugged)
+        monitor::cable(&self.qmp, &format!("card{index}"), plugged)
     }
 
     /// Press its reset button: started again at once, nothing shut down.
@@ -723,7 +723,7 @@ impl Machine {
     ///
     /// When QEMU cannot be asked.
     pub fn reset(&self) -> Result<(), String> {
-        crate::monitor::reset(&self.qmp)
+        monitor::reset(&self.qmp)
     }
 
     /// What its screen shows now.
@@ -764,7 +764,7 @@ impl Machine {
     ///
     /// When QEMU cannot be asked, or the machine has not stopped in time.
     pub fn power_off(&mut self, patience: Duration) -> Result<String, String> {
-        crate::monitor::power_button(&self.qmp)?;
+        monitor::power_button(&self.qmp)?;
         let said = self.finished(patience);
         match self.guest.try_wait() {
             Ok(Some(_)) => Ok(said),

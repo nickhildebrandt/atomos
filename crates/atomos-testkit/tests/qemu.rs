@@ -93,8 +93,8 @@ impl Host {
         };
         let kernel = PathBuf::from(format!("/boot/vmlinuz-{release}"));
 
-        let firmware = PathBuf::from("/usr/share/OVMF/OVMF_CODE_4M.fd");
-        let variables = PathBuf::from("/usr/share/OVMF/OVMF_VARS_4M.fd");
+        let firmware = PathBuf::from(atomos_qemu::FIRMWARE);
+        let variables = PathBuf::from(atomos_qemu::VARIABLES);
         let stub = PathBuf::from("/usr/lib/systemd/boot/efi/linuxx64.efi.stub");
         let busybox = PathBuf::from("/usr/bin/busybox");
         for path in [&firmware, &variables, &stub, &busybox] {

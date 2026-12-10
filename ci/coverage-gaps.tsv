@@ -54,6 +54,7 @@ crates/atomos-engine/src/watchdog.rs	26	varies: what a stage past its limit is e
 crates/atomos-engine/src/world.rs	11
 crates/atomos-https/src/lib.rs	8
 crates/atomos-https/src/tls.rs	3
+crates/atomos-qemu/src/monitor.rs	7
 crates/atomos-image/src/authenticode.rs	2
 crates/atomos-image/src/elf.rs	1
 crates/atomos-image/src/sparse.rs	1
@@ -123,10 +124,9 @@ crates/atomos-testd/src/provider.rs	185
 crates/atomos-testd/src/radios.rs	162
 crates/atomos-testd/src/tls.rs	133
 crates/atomos-testd/src/tunnels.rs	27
-crates/atomos-testkit/src/monitor.rs	7
 crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/project.rs	3
-crates/atomos-testkit/src/qemu.rs	423
+crates/atomos-testkit/src/qemu.rs	419
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-testkit/src/variants.rs	2

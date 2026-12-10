@@ -134,6 +134,7 @@ dependencies = [
  "atomos-modules",
  "atomos-output",
  "atomos-pppoe",
+ "atomos-qemu",
  "atomos-settings",
  "atomos-testkit",
  "atomos-tui",
@@ -318,6 +319,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-qemu"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
@@ -360,6 +365,7 @@ name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
  "atomos-image",
+ "atomos-qemu",
 ]
 
 [[package]]

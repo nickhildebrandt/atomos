@@ -12,7 +12,6 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-pub mod monitor;
 pub mod pairwise;
 pub mod project;
 pub mod qemu;

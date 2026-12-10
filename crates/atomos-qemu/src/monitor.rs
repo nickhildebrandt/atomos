@@ -12,8 +12,10 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// A connection to a machine's QMP socket, ready for commands.
-pub(crate) struct Qmp {
+/// A connection to a machine's QMP socket, ready for commands: for those the
+/// functions below do not write out, as the harness's screen and keys.
+#[derive(Debug)]
+pub struct Qmp {
     writer: UnixStream,
     reader: BufReader<UnixStream>,
 }
@@ -21,7 +23,12 @@ pub(crate) struct Qmp {
 impl Qmp {
     /// Connect, read the greeting and leave negotiation mode -- waiting for
     /// the socket while QEMU is still starting.
-    pub(crate) fn connect(socket: &Path) -> Result<Self, String> {
+    ///
+    /// # Errors
+    ///
+    /// When the socket does not open in time, or QEMU does not greet or
+    /// negotiate.
+    pub fn connect(socket: &Path) -> Result<Self, String> {
         let deadline = Instant::now() + Duration::from_secs(10);
         let stream = loop {
             match UnixStream::connect(socket) {
@@ -52,7 +59,12 @@ impl Qmp {
 
     /// Send one command and wait for its answer, passing over the events QEMU
     /// sends in between.
-    pub(crate) fn execute(&mut self, command: &str) -> Result<(), String> {
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be asked, refuses the command, or closes the
+    /// connection before answering it.
+    pub fn execute(&mut self, command: &str) -> Result<(), String> {
         writeln!(self.writer, "{command}").map_err(|error| format!("QMP: {error}"))?;
         loop {
             let mut line = String::new();

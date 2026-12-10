@@ -267,18 +267,22 @@ vault's cipher, AES-256-GCM-SIV ([Q-236](docs/QUESTIONS.md#settled)) --
 
 ## §5 Workspace and dependency direction
 
-All twenty-two crates are created on day one, even while empty. Cutting a grown
+All twenty-three crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
-seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, each
-time deliberately and with the reason written down (`Q-015`, `Q-019`, `Q-054`,
+seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
+twenty-three, each time deliberately and with the reason written down
+(`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
 [decision 0030](docs/decisions/0030-the-template-engine-is-ours.md), Q-157,
 which made the provider a test stands in front of an image a crate of its own,
-and Q-237, which made one HTTPS client on OpenSSL a crate both sides ask over).
+Q-237, which made one HTTPS client on OpenSSL a crate both sides ask over,
+and Q-339, whose §5d rules 3 and 28 made the hypervisor `atomos test` and the
+acceptance tests both start a machine on a crate the product holds and the
+harness uses).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -317,6 +321,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
 | `atomos-https` | One HTTPS client on OpenSSL, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci` and `atomos-dyndns` ask over; and the handshake the test daemon's TLS checker offers on its own terms (Q-249) |
+| `atomos-qemu` | The hypervisor a machine under test runs on: QEMU and its firmware where Debian installs them, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -336,7 +341,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   `atomos-output` and `atomos-tui`, through which it shows and asks, and on
   what it needs to look at the machine in front of it, and on nothing from the
   build side either. It runs where the hardware is. Today it links
-  `atomos-output` alone.
+  `atomos-output` alone, and the table in `ci/run-all.sh` permits that edge
+  alone: one to `atomos-settings` or `atomos-tui` is added there when it is
+  made.
 - `atomos-output` and `atomos-tui` depend on nothing of this project. Every
   tool shows and asks through them, and they cannot reach into what they show.
 - `atomos-template` depends on nothing of this project but `atomos-jinja`, and
@@ -353,11 +360,20 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-pppoe` depends on nothing of this project. It is the world outside an
   image, simulated (§7): a test stands it in front of a network the image
   dials, and nothing it does reaches into what it tests.
+- `atomos-qemu` depends on nothing of this project. It is the machine
+  a test starts an image on -- QEMU and its firmware, at the paths Debian
+  installs them, and QMP, which a machine's buttons and cables are worked
+  over -- and two sides start one: `atomos test` (§15.9) and the harness.
+  The product holds it, and the harness uses it (§5d rule 3).
 - `atomos-testkit` is the exception that proves it, and the only one: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
-  to put inside it. Today it links neither: only its own tests reach
-  `atomos-image`. An acceptance test lives with the crate whose output it
+  to put inside it, and on `atomos-qemu`, which it boots them on. Today
+  it links the hypervisor alone, and the table in `ci/run-all.sh` permits
+  that edge alone: one to `atomos-image` or `atomos-init` is added there when
+  it is made; only its own tests reach `atomos-image`. It is never linked
+  the other way: no crate depends on it but as a development dependency
+  (§5d rule 3). An acceptance test lives with the crate whose output it
   boots: `atomos-cli`'s builds the example configurations through the program
   and boots them with the harness.
 - Each on-target service reaches the vault for **its own secret and no other**.
@@ -369,12 +385,12 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 A pull request that violates the direction is rejected by the pipeline, not by a
 reviewer. The direction holds for what a build links: a development dependency
 is in no build and may reach what its tests need — `atomos-modules`' tests plan
-and run a build through `atomos-engine`. `atomos-cli` is the one crate that
-links the harness into a build: `atomos test` disturbs a machine's hypervisor
-through the testkit's QMP client (Q-187), and its acceptance tests boot
-through the same edge. §5d rule 3 makes the testkit a development dependency
-only; until QMP is the product's own, that edge is the one departure
-(finding S3 in [the code-structure audit](docs/planning/code-structure.md)).
+and run a build through `atomos-engine`. No crate links the harness into a
+build: `atomos test` disturbs a machine's hypervisor through
+`atomos-qemu`'s QMP client (Q-187), the one the harness uses too, and
+`atomos-cli`'s acceptance tests boot through the testkit as a development
+dependency (§5d rule 3; finding S3 in
+[the code-structure audit](docs/planning/code-structure.md)).
 
 ### Shipping
 
@@ -593,9 +609,11 @@ rule.
    only ever a development dependency; what the product needs from it is the
    product's.
 
-**Enforcement:** the `deps` stage fails a version written in a member, a
-`description` that differs from §5's table, and `atomos-testkit` outside
-`[dev-dependencies]`; `cargo sort --workspace --check` in `format`.
+**Enforcement:** the `deps` stage fails a version written in a member and a
+`description` that differs from §5's table; the `contract` stage's direction
+table names `atomos-testkit` for no crate, so that it fails the testkit
+anywhere but under `[dev-dependencies]`; `cargo sort --workspace --check` in
+`format`.
 
 ### A crate
 
@@ -2820,7 +2838,9 @@ still finds it; the eighth place is one withdrawn:
    the command ends, however it ends.
 
    It does not widen: two commands, one program and its firmware, one file --
-   `crates/atomos-cli/src/testing/qemu.rs` -- and the command says what is
+   `crates/atomos-cli/src/testing/qemu.rs` -- whose paths are named once, in
+   `atomos-qemu`, by which the acceptance tests' harness starts its
+   machines too; and the command says what is
    missing, and that KVM is, before it builds anything. No build starts
    QEMU: an image is built without it.
 
