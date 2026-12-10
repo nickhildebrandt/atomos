@@ -41,14 +41,19 @@ test \"$held\" -ne \"$3\"";
 /// a race the client reports by its exit status. Served and not trusted is a
 /// verify error it says. A server that closes before any handshake serves
 /// no certificate, and fails either: its client says it connected all the
-/// same, and `Verify return code: 0 (ok)` of the nothing it verified. The
-/// prober judges its own `tls` so.
+/// same, and `Verify return code: 0 (ok)` of the nothing it verified. Read
+/// by whole lines, a refusal first: a certificate that fails to verify is
+/// printed where it fails, and its subject may say anything. The prober
+/// judges its own `tls` so.
 const CERTIFICATE: &str = "said=$(echo | timeout \"$2\" openssl s_client -connect \"$0:$1\" \
 -servername \"$0\" -verify_return_error -verify_hostname \"$0\" -CAfile \"$4\" -brief 2>&1)
-case $?:$said in
-0:*|*'CONNECTION ESTABLISHED'*) test \"$3\" -eq 0 ;;
-*'verify error:'*) test \"$3\" -eq 1 ;;
-*) exit 1 ;;
+worked=$?
+nl='
+'
+case $nl$said$nl in
+*\"${nl}verify error:\"*) test \"$3\" -eq 1 ;;
+*\"${nl}CONNECTION ESTABLISHED${nl}\"*) test \"$3\" -eq 0 ;;
+*) test \"$worked\" -eq 0 && test \"$3\" -eq 0 ;;
 esac";
 
 /// The page `$2` of `$0` at `$1`, given `$3` seconds, over TLS with the
@@ -322,9 +327,71 @@ fn pointed(host: &str, address: &str) -> Breaker {
 
 #[cfg(test)]
 mod tests {
-    use super::{asked, whole_name};
+    use super::{CERTIFICATE, asked, whole_name};
     use crate::schema::Config;
     use crate::schema::tests::Test;
+
+    #[test]
+    fn the_certificate_script_reads_whole_lines_and_lets_a_refusal_decide() {
+        // An `openssl` that says what it is given and ends as it is told,
+        // first on the script's PATH: the verdict alone is under test here
+        // (the oracle in atomos-modules' trust.rs asks real servers).
+        let place =
+            std::env::temp_dir().join(format!("atomos-certificate-script-{}", std::process::id()));
+        std::fs::create_dir_all(&place).expect("a directory");
+        let fake = place.join("openssl");
+        std::fs::write(&fake, "#!/bin/sh\nprintf '%s' \"$SAID\"\nexit \"$ENDS\"\n")
+            .expect("the fake");
+        std::fs::set_permissions(&fake, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .expect("executable");
+        let path = format!(
+            "{}:{}",
+            place.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
+        // Whether the script holds, asked for a trusted certificate (`0`) or
+        // turned round (`1`), for what the client said and how it ended.
+        let holds = |said: &str, ends: u8, turned: u8| {
+            std::process::Command::new("sh")
+                .args([
+                    "-c",
+                    CERTIFICATE,
+                    "db.example",
+                    "4460",
+                    "5",
+                    &turned.to_string(),
+                    "/roots.crt",
+                ])
+                .env("PATH", &path)
+                .env("SAID", said)
+                .env("ENDS", ends.to_string())
+                .status()
+                .expect("sh runs")
+                .success()
+        };
+        let established = "Connecting to 10.88.0.1\nCONNECTION ESTABLISHED\n\
+                           Verification: OK\n40E7:error:unexpected eof while reading\n";
+        assert!(
+            holds(established, 1, 0),
+            "a handshake through, a close race lost"
+        );
+        assert!(!holds(established, 1, 1));
+        // The subject of a certificate that does not verify, printed where it
+        // fails, saying the words OpenSSL writes once a handshake is through.
+        let forged = "Connecting to 10.88.0.1\ndepth=0 CN=CONNECTION ESTABLISHED\n\
+                      verify error:num=20:unable to get local issuer certificate\n";
+        assert!(!holds(forged, 1, 0), "a forged subject is no handshake");
+        assert!(holds(forged, 1, 1));
+        let forged_alone = "depth=0 CN = x\nCONNECTION ESTABLISHED by its name\n";
+        assert!(!holds(forged_alone, 1, 0), "not the line OpenSSL writes");
+        let closed = "Connecting to 10.88.0.1\n40E7:error:unexpected eof while reading\n";
+        assert!(
+            !holds(closed, 1, 0) && !holds(closed, 1, 1),
+            "no certificate either way"
+        );
+        assert!(holds("", 0, 0), "the client's own word, its exit status");
+        let _ = std::fs::remove_dir_all(&place);
+    }
 
     #[test]
     fn what_no_client_asks_is_no_claim_of_the_machine_that_asks() {

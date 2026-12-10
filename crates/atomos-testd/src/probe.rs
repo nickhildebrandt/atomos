@@ -4173,11 +4173,16 @@ fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a str) -> Vec<&
 /// and whether the client sees that end of file before it quits on its own
 /// is a race it reports by its exit code, as [`spoke`] meets it too.
 fn certificate_answer(should: bool, worked: bool, said: &str, asked: &str) -> Answer {
-    let trusted = worked || said.contains("CONNECTION ESTABLISHED");
+    // Read by whole lines, a refusal first: a server's certificate is
+    // printed into the same output where it fails to verify (its subject on
+    // OpenSSL's `depth=` line), so a subject that says CONNECTION
+    // ESTABLISHED must not pass for the line OpenSSL writes itself.
     let refused = said
         .lines()
-        .find(|line| line.contains("verify error:"))
+        .find(|line| line.starts_with("verify error:"))
         .map(str::trim);
+    let trusted =
+        refused.is_none() && (worked || said.lines().any(|line| line == "CONNECTION ESTABLISHED"));
     match (should, trusted, refused) {
         (true, true, _) | (false, false, Some(_)) => Answer::Ok,
         (true, false, Some(why)) => Answer::Failed(format!("{asked}: {why}")),
@@ -5006,6 +5011,21 @@ mod tests {
                 "{asked} is served with a certificate the roots trust for the name"
             ))
         );
+        // A certificate that fails to verify is printed where it fails, its
+        // subject on OpenSSL's depth line: a subject that says CONNECTION
+        // ESTABLISHED is not the line OpenSSL writes once a handshake is
+        // through, and the refusal decides.
+        let forged = "Connecting to 10.88.0.1\n\
+             depth=0 CN=CONNECTION ESTABLISHED\n\
+             verify error:num=20:unable to get local issuer certificate\n\
+             40E7:error:0A000086:SSL routines::certificate verify failed:../ssl/statem/statem_clnt.c:2124:\n";
+        assert_eq!(
+            certificate_answer(true, false, forged, asked),
+            Answer::Failed(format!(
+                "{asked}: verify error:num=20:unable to get local issuer certificate"
+            ))
+        );
+        assert_eq!(certificate_answer(false, false, forged, asked), Answer::Ok);
         // The same end of file with no handshake before it: no certificate.
         let closed = "Connecting to 10.88.0.1\n\
              40E7:error:0A000126:SSL routines::unexpected eof while reading:../ssl/record/rec_layer_s3.c:698:\n";
