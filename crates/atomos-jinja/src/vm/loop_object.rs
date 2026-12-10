@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::error::{Error, ErrorKind};
-use crate::utils::lock;
+use crate::value::lock;
 use crate::value::{Object, ObjectRepr, Value, ValueIter};
 use crate::vm::state::State;
 
@@ -47,7 +47,7 @@ impl LoopState {
             with_loop_var,
             current_recursion_jump,
             object: Arc::new(Loop {
-                idx: AtomicUsize::new(!0usize),
+                index: AtomicUsize::new(!0usize),
                 len,
                 depth,
                 recurse_jump_target,
@@ -60,13 +60,13 @@ impl LoopState {
 
     /// Whether the loop has had no item: where `{% else %}` is rendered.
     pub(crate) fn did_not_iterate(&self) -> bool {
-        self.object.idx.load(Ordering::Relaxed) == 0
+        self.object.index.load(Ordering::Relaxed) == 0
     }
 
     /// The next item, and the items around it kept where the body asks for
     /// `loop.previtem` or `loop.nextitem`.
     pub(crate) fn next(&mut self) -> Option<Value> {
-        self.object.idx.fetch_add(1, Ordering::Relaxed);
+        self.object.index.fetch_add(1, Ordering::Relaxed);
         // The items around this one, for `loop.previtem` and `loop.nextitem`
         // -- kept only where the body may ask for them, which most loops do
         // not: a look ahead, two copies and a lock each turn otherwise.
@@ -96,7 +96,7 @@ impl LoopState {
 /// what `loop.changed` saw last, and the items around the one it is at.
 pub(crate) struct Loop {
     pub(crate) len: usize,
-    pub(crate) idx: AtomicUsize,
+    pub(crate) index: AtomicUsize,
     pub(crate) depth: usize,
     pub(crate) last_changed_value: Mutex<Option<Vec<Value>>>,
     pub(crate) recurse_jump_target: Option<u32>,
@@ -124,7 +124,7 @@ impl fmt::Debug for Loop {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Loop")
             .field("len", &self.len)
-            .field("idx", &self.idx)
+            .field("index", &self.index)
             .field("depth", &self.depth)
             .finish_non_exhaustive()
     }
@@ -188,8 +188,8 @@ impl Object for Loop {
                     "no items for cycling given",
                 ));
             };
-            let idx = self.idx.load(Ordering::Relaxed);
-            Ok(args.get(idx % count).cloned().unwrap_or(Value::UNDEFINED))
+            let index = self.index.load(Ordering::Relaxed);
+            Ok(args.get(index % count).cloned().unwrap_or(Value::UNDEFINED))
         } else {
             Err(Error::from(ErrorKind::UnknownMethod))
         }
@@ -200,26 +200,26 @@ impl Object for Loop {
     }
 
     fn get_value_by_str(self: &Arc<Self>, key: &str) -> Option<Value> {
-        let idx = self.idx.load(Ordering::Relaxed) as u64;
+        let index = self.index.load(Ordering::Relaxed) as u64;
         // if we never iterated, then all attributes are undefined.
         // this can happen in some rare circumstances where the engine
         // did not manage to iterate
-        if idx == !0 {
+        if index == !0 {
             return Some(Value::UNDEFINED);
         }
 
         if key == "index" {
-            return Some(Value::from(idx + 1));
+            return Some(Value::from(index + 1));
         }
 
         let len = self.len as u64;
         match key {
-            "index0" => Some(Value::from(idx)),
+            "index0" => Some(Value::from(index)),
             "length" => Some(Value::from(len)),
-            "revindex" => Some(Value::from(len.saturating_sub(idx))),
-            "revindex0" => Some(Value::from(len.saturating_sub(idx).saturating_sub(1))),
-            "first" => Some(Value::from(idx == 0)),
-            "last" => Some(Value::from(idx + 1 == len)),
+            "revindex" => Some(Value::from(len.saturating_sub(index))),
+            "revindex0" => Some(Value::from(len.saturating_sub(index).saturating_sub(1))),
+            "first" => Some(Value::from(index == 0)),
+            "last" => Some(Value::from(index + 1 == len)),
             // A loop that keeps no items around is one whose body cannot
             // ask for them.
             "previtem" => Some(self.adjacent.as_ref().map_or(Value::UNDEFINED, |adjacent| {
@@ -236,7 +236,7 @@ impl Object for Loop {
 
     fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // As Jinja2 shows its loop: the index from one, and the length.
-        let index = self.idx.load(Ordering::Relaxed).wrapping_add(1);
+        let index = self.index.load(Ordering::Relaxed).wrapping_add(1);
         write!(f, "<LoopContext {index}/{}>", self.len)
     }
 }

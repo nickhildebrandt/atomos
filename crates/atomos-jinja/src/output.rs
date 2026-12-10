@@ -10,8 +10,9 @@
 
 use std::{fmt, io};
 
+use crate::bounds::{MAX_TEXT, too_long};
 use crate::error::{Error, ErrorKind};
-use crate::utils::{AutoEscape, MAX_TEXT, too_long};
+use crate::escaping::AutoEscape;
 use crate::value::Value;
 
 /// Where a template's text goes as it renders: the output itself, or the
@@ -142,9 +143,9 @@ pub(crate) struct WriteWrapper<W> {
 
 impl<W> WriteWrapper<W> {
     /// Replaces the given error with the held error if available.
-    pub(crate) fn take_err(&mut self, original: Error) -> Error {
-        self.error.take().map_or(original, |io_err| {
-            Error::new(ErrorKind::WriteFailure, "I/O error during rendering").with_source(io_err)
+    pub(crate) fn take_error(&mut self, original: Error) -> Error {
+        self.error.take().map_or(original, |io_error| {
+            Error::new(ErrorKind::WriteFailure, "I/O error during rendering").with_source(io_error)
         })
     }
 }

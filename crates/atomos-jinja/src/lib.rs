@@ -49,12 +49,14 @@
 #[macro_use]
 mod macros;
 
+mod bounds;
 mod case;
 mod compiler;
 mod defaults;
 mod entities;
 mod environment;
 mod error;
+mod escaping;
 mod filters;
 mod functions;
 mod html;
@@ -64,16 +66,17 @@ mod output;
 mod predicates;
 mod printf;
 mod repr;
+mod splitting;
 mod template;
 mod textwrap;
+mod undefined;
 mod unicode;
-mod utils;
 mod value;
 mod vm;
 
-pub use self::environment::{DEFAULT_FUEL, Environment};
-pub use self::error::{Error, ErrorKind};
-pub use self::output::Output;
-pub use self::template::Template;
-pub use self::value::{DynObject, Enumerator, Object, ObjectRepr, Value, ValueIter, ValueKind};
-pub use self::vm::State;
+pub use environment::{DEFAULT_FUEL, Environment};
+pub use error::{Error, ErrorKind};
+pub use output::Output;
+pub use template::Template;
+pub use value::{DynObject, Enumerator, Object, ObjectRepr, Value, ValueIter, ValueKind};
+pub use vm::State;

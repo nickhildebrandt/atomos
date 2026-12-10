@@ -9,9 +9,9 @@
 //! toward negative infinity, a division by nought refused, and every list or
 //! text an operator makes bounded and paid for.
 
+use crate::bounds::{MAX_ITEMS, MAX_TEXT, collect_bounded, too_long, too_many};
 use crate::error::{Error, ErrorKind};
 use crate::numeric;
-use crate::utils::{MAX_ITEMS, MAX_TEXT, collect_bounded, too_long, too_many};
 use crate::value::merge_object::MergeSeq;
 use crate::value::{DynObject, ObjectRepr, Value, ValueKind, ValueRepr};
 use crate::vm::fuel;
@@ -379,7 +379,7 @@ fn seq_concat_len(lhs: &Value, rhs: &Value) -> Option<usize> {
     lhs.len()?.checked_add(rhs.len()?)
 }
 
-fn materialize_seq_concat(lhs: &Value, rhs: &Value, len: usize) -> Result<Value, Error> {
+fn materialise_seq_concat(lhs: &Value, rhs: &Value, len: usize) -> Result<Value, Error> {
     let mut rv = Vec::with_capacity(len);
     rv.extend(ok!(lhs.try_iter()));
     rv.extend(ok!(rhs.try_iter()));
@@ -411,7 +411,7 @@ pub(crate) fn add(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
         if depth > MergeSeq::MAX_DEPTH
             && let Some(len) = len
         {
-            return materialize_seq_concat(lhs, rhs, len);
+            return materialise_seq_concat(lhs, rhs, len);
         }
 
         return Ok(Value::from_object(MergeSeq::new_iterable(values)));
@@ -774,7 +774,7 @@ mod tests {
     fn adding_to_a_sized_iterable_stays_lazy() {
         struct CountingIter {
             next_count: std::sync::Arc<std::sync::atomic::AtomicUsize>,
-            idx: usize,
+            index: usize,
             len: usize,
         }
 
@@ -782,18 +782,18 @@ mod tests {
             type Item = Value;
 
             fn next(&mut self) -> Option<Self::Item> {
-                if self.idx == self.len {
+                if self.index == self.len {
                     return None;
                 }
-                let idx = self.idx;
-                self.idx += 1;
+                let index = self.index;
+                self.index += 1;
                 self.next_count
                     .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                Some(Value::from(idx))
+                Some(Value::from(index))
             }
 
             fn size_hint(&self) -> (usize, Option<usize>) {
-                let remaining = self.len - self.idx;
+                let remaining = self.len - self.index;
                 (remaining, Some(remaining))
             }
         }
@@ -802,7 +802,7 @@ mod tests {
         let lhs_next_count = next_count.clone();
         let lhs = Value::make_iterable(move || CountingIter {
             next_count: lhs_next_count.clone(),
-            idx: 0,
+            index: 0,
             len: 2,
         });
         let rhs = Value::from(vec![Value::from(2), Value::from(3)]);

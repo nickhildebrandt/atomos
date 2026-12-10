@@ -14,8 +14,8 @@ use std::fmt;
 use crate::compiler::instructions::Instructions;
 use crate::environment::Environment;
 use crate::error::{Error, ErrorKind};
+use crate::escaping::AutoEscape;
 use crate::output::Output;
-use crate::utils::AutoEscape;
 use crate::value::{ArgType, Value};
 use crate::vm::context::Context;
 use crate::vm::fuel::{self, FuelTracker};
@@ -95,7 +95,7 @@ impl<'template, 'env> State<'template, 'env> {
     /// Text past 16 MiB, which a list holding one list many times over
     /// reaches long before memory runs out; and running out of fuel.
     pub fn text_of<'v>(&self, value: &'v Value) -> Result<Cow<'v, str>, Error> {
-        let text = ok!(crate::utils::text_of(value));
+        let text = ok!(crate::bounds::text_of(value));
         if let Cow::Owned(ref made) = text {
             ok!(self.spend_text(made.len()));
         }

@@ -34,6 +34,7 @@ use crate::vm::fuel::{self, Metered, Payer};
 pub(crate) use crate::value::argtypes::{
     ArgType, FunctionArgs, FunctionResult, Given, Kwargs, Rest, StringInput, from_args, text_handed,
 };
+pub(crate) use crate::value::object::lock;
 pub use crate::value::object::{DynObject, Enumerator, Object, ObjectRepr};
 
 mod argtypes;
@@ -129,17 +130,17 @@ const SMALL_STR_CAP: usize = 22;
 #[derive(Clone)]
 pub(crate) struct SmallStr {
     len: u8,
-    buf: [u8; SMALL_STR_CAP],
+    bytes: [u8; SMALL_STR_CAP],
 }
 
 impl SmallStr {
     /// `s` held inline, where it fits; none where it is too long.
     pub(crate) fn try_new(s: &str) -> Option<SmallStr> {
-        let mut buf = [0u8; SMALL_STR_CAP];
-        buf.get_mut(..s.len())?.copy_from_slice(s.as_bytes());
+        let mut bytes = [0u8; SMALL_STR_CAP];
+        bytes.get_mut(..s.len())?.copy_from_slice(s.as_bytes());
         Some(SmallStr {
             len: u8::try_from(s.len()).ok()?,
-            buf,
+            bytes,
         })
     }
 
@@ -153,7 +154,7 @@ impl SmallStr {
 
     /// The text's bytes, unchecked: the same order and equality as the text.
     pub(crate) fn as_bytes(&self) -> &[u8] {
-        self.buf.get(..usize::from(self.len)).unwrap_or_default()
+        self.bytes.get(..usize::from(self.len)).unwrap_or_default()
     }
 
     /// Whether the text is empty.
@@ -422,7 +423,7 @@ pub(crate) fn python_cmp(op: &str, left: &Value, right: &Value) -> Result<Option
 /// table: an undefined name, and a table. Not a list: the engine's lists are
 /// Python's tuples too, which hash.
 pub(crate) fn assert_hashable(value: &Value) -> Result<(), Error> {
-    ok!(crate::utils::assert_defined(value));
+    ok!(crate::undefined::assert_defined(value));
     if value.kind() == ValueKind::Map {
         return Err(Error::new(
             ErrorKind::InvalidOperation,
@@ -1051,8 +1052,8 @@ impl Value {
     /// Looks up an index of the value.
     ///
     /// This is a shortcut for [`get_item`](Self::get_item).
-    pub(crate) fn get_item_by_index(&self, idx: usize) -> Result<Value, Error> {
-        self.get_item(&Value::from(idx))
+    pub(crate) fn get_item_by_index(&self, index: usize) -> Result<Value, Error> {
+        self.get_item(&Value::from(index))
     }
 
     /// `value[key]`: an item of a list by its index, counted from the end
@@ -1130,14 +1131,16 @@ impl Value {
                     let self_clone = o.clone();
                     Some(Value::make_iterable(move || {
                         let self_clone = self_clone.clone();
-                        (0..l).rev().map(move |idx| {
-                            self_clone.get_value(&Value::from(idx)).unwrap_or_default()
+                        (0..l).rev().map(move |index| {
+                            self_clone
+                                .get_value(&Value::from(index))
+                                .unwrap_or_default()
                         })
                     }))
                 }
                 // Gone through to its end first, as a list would be.
                 Enumerator::Iter(iter) => {
-                    let mut v = ok!(crate::utils::collect_bounded(Metered(iter)));
+                    let mut v = ok!(crate::bounds::collect_bounded(Metered(iter)));
                     v.reverse();
                     Some(Value::iterable_of(v))
                 }
@@ -1189,24 +1192,24 @@ impl Value {
                     // The default behavior is to try to index into the iterable
                     // as if nth() was called.  This lets one slice an array and
                     // then index into it.
-                    if let Some(idx) = index(key, || dy.enumerator_len())
+                    if let Some(position) = index(key, || dy.enumerator_len())
                         && let Some(mut iter) = dy.try_iter()
-                        && let Some(rv) = iter.nth(idx)
+                        && let Some(rv) = iter.nth(position)
                     {
                         return Some(rv);
                     }
                     None
                 }
                 ObjectRepr::Seq => {
-                    let idx = index(key, || dy.enumerator_len()).map(Value::from);
-                    dy.get_value(idx.as_ref().unwrap_or(key))
+                    let position = index(key, || dy.enumerator_len()).map(Value::from);
+                    dy.get_value(position.as_ref().unwrap_or(key))
                 }
             },
             ValueRepr::String(..) | ValueRepr::SmallStr(_) => {
                 let text = some!(self.as_str());
                 fuel::read(text.len());
-                let idx = some!(index(key, || Some(text.chars().count())));
-                text.chars().nth(idx).map(Value::from)
+                let position = some!(index(key, || Some(text.chars().count())));
+                text.chars().nth(position).map(Value::from)
             }
             _ => None,
         }

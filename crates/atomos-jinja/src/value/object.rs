@@ -12,7 +12,7 @@ use std::any::Any;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::hash::Hash;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::error::{Error, ErrorKind};
 use crate::value::{Value, ValueRepr};
@@ -213,8 +213,8 @@ macro_rules! impl_object_helpers {
                 Enumerator::Empty => Some(Box::new(None::<Value>.into_iter())),
                 Enumerator::Seq(l) => {
                     let self_clone = self.clone();
-                    let iter = (0..l).map(move |idx| {
-                        self_clone.get_value(&Value::from(idx)).unwrap_or_default()
+                    let iter = (0..l).map(move |index| {
+                        self_clone.get_value(&Value::from(index)).unwrap_or_default()
                     });
                     Some(paid(iter, payer))
                 }
@@ -240,8 +240,8 @@ macro_rules! impl_object_helpers {
                 })))
             } else {
                 let iter = some!(self.try_iter());
-                Some(Box::new(iter.enumerate().map(move |(idx, item)| {
-                    (Value::from(idx), item)
+                Some(Box::new(iter.enumerate().map(move |(index, item)| {
+                    (Value::from(index), item)
                 })))
             }
         }
@@ -695,4 +695,11 @@ where
     fn from(value: [T; N]) -> Self {
         Value::from_object(value)
     }
+}
+
+/// A mutex's guard, poisoned or not. What the engine keeps behind one is
+/// whole between any two statements, so a panic elsewhere while it was held
+/// leaves nothing half done to refuse.
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

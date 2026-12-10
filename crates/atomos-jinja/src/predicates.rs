@@ -13,7 +13,7 @@ use crate::error::Error;
 use crate::value::Value;
 use crate::vm::State;
 
-pub(crate) use self::builtins::*;
+pub(crate) use builtins::*;
 
 /// Checks if a value is undefined.
 ///
@@ -160,7 +160,7 @@ mod builtins {
         match v.kind() {
             ValueKind::String | ValueKind::Seq | ValueKind::Map => true,
             ValueKind::Iterable => v.len().is_some(),
-            ValueKind::Undefined => crate::utils::assert_defined(v).is_ok(),
+            ValueKind::Undefined => crate::undefined::assert_defined(v).is_ok(),
             _ => false,
         }
     }
@@ -175,7 +175,7 @@ mod builtins {
         if v.is_none() {
             return Ok(false);
         }
-        ok!(crate::utils::assert_defined(v));
+        ok!(crate::undefined::assert_defined(v));
         Ok(v.try_iter().is_ok())
     }
 
@@ -220,8 +220,8 @@ mod builtins {
     ///
     /// By default aliased to `equalto` and `==`.
     pub(crate) fn is_eq(value: &Value, other: &Value) -> Result<bool, Error> {
-        ok!(crate::utils::assert_defined(value));
-        ok!(crate::utils::assert_defined(other));
+        ok!(crate::undefined::assert_defined(value));
+        ok!(crate::undefined::assert_defined(other));
         Ok(*value == *other)
     }
 
@@ -304,8 +304,8 @@ mod builtins {
     ///
     /// This is useful when combined with [`select`](crate::filters::select).
     pub(crate) fn is_in(value: &Value, other: &Value) -> Result<bool, Error> {
-        ok!(crate::utils::assert_defined(value));
-        ok!(crate::utils::assert_defined(other));
+        ok!(crate::undefined::assert_defined(value));
+        ok!(crate::undefined::assert_defined(other));
         ops::contains(other, value).map(|found| found.is_true())
     }
 
@@ -357,7 +357,7 @@ mod builtins {
     /// {{ 'foo' is lower }} -> true
     /// ```
     pub(crate) fn is_lower(state: &State, v: &Value) -> Result<bool, Error> {
-        ok!(crate::utils::assert_defined(v));
+        ok!(crate::undefined::assert_defined(v));
         Ok(cased_and_all(&ok!(state.text_of(v)), char::is_lowercase))
     }
 
@@ -367,7 +367,7 @@ mod builtins {
     /// {{ 'FOO' is upper }} -> true
     /// ```
     pub(crate) fn is_upper(state: &State, v: &Value) -> Result<bool, Error> {
-        ok!(crate::utils::assert_defined(v));
+        ok!(crate::undefined::assert_defined(v));
         Ok(cased_and_all(&ok!(state.text_of(v)), char::is_uppercase))
     }
 

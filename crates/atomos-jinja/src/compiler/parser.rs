@@ -17,7 +17,7 @@ use std::fmt;
 use std::mem;
 
 use crate::compiler::ast::{self, Spanned};
-use crate::compiler::lexer::Tokenizer;
+use crate::compiler::lexer::Lexer;
 use crate::compiler::tokens::{Span, Token};
 use crate::error::{Error, ErrorKind};
 use crate::value::Value;
@@ -50,16 +50,16 @@ fn make_const(value: Value, span: Span) -> ast::Expr<'static> {
     ast::Expr::Const(Spanned::new(ast::Const { value }, span))
 }
 
-fn syntax_error(msg: Cow<'static, str>) -> Error {
-    Error::new(ErrorKind::SyntaxError, msg)
+fn syntax_error(message: Cow<'static, str>) -> Error {
+    Error::new(ErrorKind::SyntaxError, message)
 }
 
 macro_rules! syntax_error {
-    ($msg:expr) => {{
-        return Err(syntax_error(Cow::Borrowed($msg)));
+    ($message:expr) => {{
+        return Err(syntax_error(Cow::Borrowed($message)));
     }};
-    ($msg:expr, $($tt:tt)*) => {{
-        return Err(syntax_error(Cow::Owned(format!($msg, $($tt)*))));
+    ($message:expr, $($tt:tt)*) => {{
+        return Err(syntax_error(Cow::Owned(format!($message, $($tt)*))));
     }};
 }
 
@@ -115,7 +115,7 @@ enum SetParseResult<'a> {
 }
 
 struct TokenStream<'a> {
-    tokenizer: Tokenizer<'a>,
+    lexer: Lexer<'a>,
     current: Result<Option<(Token<'a>, Span)>, Error>,
     last_span: Span,
 }
@@ -123,10 +123,10 @@ struct TokenStream<'a> {
 impl<'a> TokenStream<'a> {
     /// Tokenize a template
     pub(crate) fn new(source: &'a str, filename: &'a str) -> TokenStream<'a> {
-        let mut tokenizer = Tokenizer::new(source, filename);
-        let current = tokenizer.next_token();
+        let mut lexer = Lexer::new(source, filename);
+        let current = lexer.next_token();
         TokenStream {
-            tokenizer,
+            lexer,
             current,
             last_span: Span::default(),
         }
@@ -135,7 +135,7 @@ impl<'a> TokenStream<'a> {
     /// Advance the stream.
     #[inline]
     pub(crate) fn next(&mut self) -> Result<Option<(Token<'a>, Span)>, Error> {
-        let rv = mem::replace(&mut self.current, self.tokenizer.next_token());
+        let rv = mem::replace(&mut self.current, self.lexer.next_token());
         match rv {
             Ok(Some((token, span))) => {
                 self.last_span = span;
@@ -273,8 +273,9 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Parses a template.
-    pub(crate) fn parse(&mut self) -> Result<ast::Stmt<'a>, Error> {
+    /// The whole template, read to its end: its statements as the children
+    /// of one template node.
+    pub(crate) fn read(&mut self) -> Result<ast::Stmt<'a>, Error> {
         let span = self.stream.last_span();
         self.subparse(&|_| false)
             .map(|children| {
@@ -288,7 +289,7 @@ impl<'a> Parser<'a> {
 
     /// Returns the current filename.
     pub(crate) fn filename(&self) -> &str {
-        self.stream.tokenizer.filename()
+        self.stream.lexer.filename()
     }
 
     fn parse_if_else(&mut self) -> Result<ast::Expr<'a>, Error> {
@@ -451,20 +452,20 @@ impl<'a> Parser<'a> {
                                 self.stream.expand_span(span),
                             ));
                         }
-                        Some((Token::Int(idx), idx_span)) => {
+                        Some((Token::Int(index), index_span)) => {
                             expr = ast::Expr::GetItem(Spanned::new(
                                 ast::GetItem {
                                     expr,
-                                    subscript_expr: make_const(Value::from(idx), idx_span),
+                                    subscript_expr: make_const(Value::from(index), index_span),
                                 },
                                 self.stream.expand_span(span),
                             ));
                         }
-                        Some((Token::Int128(idx), idx_span)) => {
+                        Some((Token::Int128(index), index_span)) => {
                             expr = ast::Expr::GetItem(Spanned::new(
                                 ast::GetItem {
                                     expr,
-                                    subscript_expr: make_const(Value::from(*idx), idx_span),
+                                    subscript_expr: make_const(Value::from(*index), index_span),
                                 },
                                 self.stream.expand_span(span),
                             ));
@@ -550,7 +551,7 @@ impl<'a> Parser<'a> {
 
         if is_dotted {
             Ok((
-                &self.stream.tokenizer.source()[start_offset..end_offset],
+                &self.stream.lexer.source()[start_offset..end_offset],
                 self.stream.expand_span(span),
             ))
         } else {
@@ -811,16 +812,16 @@ impl<'a> Parser<'a> {
     /// `first` and the strings written right after it, as one: as in
     /// Python, strings next to each other are one.
     fn adjacent_strings(&mut self, first: &str) -> Result<String, Error> {
-        let mut buf = first.to_owned();
+        let mut joined = first.to_owned();
         loop {
             match ok!(self.stream.current()) {
-                Some((Token::Str(s), _)) => buf.push_str(s),
-                Some((Token::String(s), _)) => buf.push_str(s),
+                Some((Token::Str(s), _)) => joined.push_str(s),
+                Some((Token::String(s), _)) => joined.push_str(s),
                 _ => break,
             }
             ok!(self.stream.next());
         }
-        Ok(buf)
+        Ok(joined)
     }
 
     fn parse_tuple_or_expression(&mut self, span: Span) -> Result<ast::Expr<'a>, Error> {
@@ -1183,10 +1184,11 @@ impl<'a> Parser<'a> {
     }
 }
 
-/// Parses a template.
-pub(crate) fn parse<'source>(
+/// The syntax tree of the template `source`, called `filename` in what an
+/// error says, or the syntax error that stopped it, where it stopped.
+pub(crate) fn read<'source>(
     source: &'source str,
     filename: &'source str,
 ) -> Result<ast::Stmt<'source>, Error> {
-    Parser::new(source, filename).parse()
+    Parser::new(source, filename).read()
 }

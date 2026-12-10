@@ -10,17 +10,16 @@
 
 use std::borrow::Cow;
 
+use crate::bounds::{MAX_ITEMS, MAX_TEXT, too_long, untrusted_size_hint};
 use crate::compiler::instructions::{
     CompareOp, Instruction, Instructions, LOOP_FLAG_ADJACENT, LOOP_FLAG_RECURSIVE,
     LOOP_FLAG_WITH_LOOP_VAR, MAX_LOCALS,
 };
 use crate::environment::Environment;
 use crate::error::{Error, ErrorKind};
+use crate::escaping::AutoEscape;
 use crate::output::Output;
-use crate::utils::{
-    AutoEscape, MAX_ITEMS, MAX_TEXT, assert_defined, is_true, too_long, undefined_lookup,
-    untrusted_size_hint,
-};
+use crate::undefined::{assert_defined, is_true, undefined_lookup};
 use crate::value::namespace_object::Namespace;
 use crate::value::{Kwargs, ObjectRepr, Value, ValueMap, ops, python_order};
 use crate::vm::context::{Frame, Stack};
@@ -39,17 +38,17 @@ pub(crate) struct Vm<'env> {
     env: &'env Environment<'env>,
 }
 
-fn get_or_lookup_local<'a, F>(vec: &mut [Option<&'a Value>], idx: u8, f: F) -> Option<&'a Value>
+fn get_or_lookup_local<'a, F>(vec: &mut [Option<&'a Value>], index: u8, f: F) -> Option<&'a Value>
 where
     F: FnOnce() -> Option<&'a Value>,
 {
-    if idx == !0 {
+    if index == !0 {
         f()
-    } else if let Some(Some(rv)) = vec.get(idx as usize) {
+    } else if let Some(Some(rv)) = vec.get(index as usize) {
         Some(*rv)
     } else {
         let val = some!(f());
-        vec[idx as usize] = Some(val);
+        vec[index as usize] = Some(val);
         Some(val)
     }
 }
@@ -85,11 +84,11 @@ fn concat(state: &State, left: &Value, right: &Value) -> Result<Value, Error> {
     Ok(Value::from(text))
 }
 
-fn normalize_filter_test_name(name: &str) -> Cow<'_, str> {
+fn normalise_filter_test_name(name: &str) -> Cow<'_, str> {
     if name.as_bytes().iter().any(u8::is_ascii_whitespace) {
-        let mut normalized = String::with_capacity(name.len());
-        normalized.extend(name.chars().filter(|c| !c.is_ascii_whitespace()));
-        Cow::Owned(normalized)
+        let mut normalised = String::with_capacity(name.len());
+        normalised.extend(name.chars().filter(|c| !c.is_ascii_whitespace()));
+        Cow::Owned(normalised)
     } else {
         Cow::Borrowed(name)
     }
@@ -211,7 +210,7 @@ impl<'env> Vm<'env> {
             macro_rules! bail {
                 ($error:expr) => {{
                     error = $error;
-                    process_err(&mut error, pc, state);
+                    place_error(&mut error, pc, state);
                     return Err(error);
                 }};
             }
@@ -410,8 +409,8 @@ impl<'env> Vm<'env> {
                     b = stack.pop();
                     // the in-operator can fail if either side is undefined and
                     // we are in strict mode.
-                    ctx_ok!(crate::utils::assert_defined(&a));
-                    ctx_ok!(crate::utils::assert_defined(&b));
+                    ctx_ok!(crate::undefined::assert_defined(&a));
+                    ctx_ok!(crate::undefined::assert_defined(&b));
                     stack.push(ctx_ok!(ops::contains(&a, &b)));
                 }
                 Instruction::CompareAndPreserve(op) => {
@@ -563,15 +562,15 @@ impl<'env> Vm<'env> {
                     stack.push(out.end_capture(state.auto_escape.get()));
                 }
                 Instruction::ApplyFilter(name, arg_count, local_id) => {
-                    let normalized_name = normalize_filter_test_name(name);
+                    let normalised_name = normalise_filter_test_name(name);
                     let filter = ctx_ok!(
                         get_or_lookup_local(&mut loaded_filters, *local_id, || {
-                            state.env().get_filter(normalized_name.as_ref())
+                            state.env().get_filter(normalised_name.as_ref())
                         })
                         .ok_or_else(|| {
                             Error::new(
                                 ErrorKind::UnknownFilter,
-                                format!("filter {} is unknown", normalized_name.as_ref()),
+                                format!("filter {} is unknown", normalised_name.as_ref()),
                             )
                         })
                     );
@@ -583,15 +582,15 @@ impl<'env> Vm<'env> {
                     stack.push(a);
                 }
                 Instruction::PerformTest(name, arg_count, local_id) => {
-                    let normalized_name = normalize_filter_test_name(name);
+                    let normalised_name = normalise_filter_test_name(name);
                     let test = ctx_ok!(
                         get_or_lookup_local(&mut loaded_tests, *local_id, || {
-                            state.env().get_test(normalized_name.as_ref())
+                            state.env().get_test(normalised_name.as_ref())
                         })
                         .ok_or_else(|| {
                             Error::new(
                                 ErrorKind::UnknownTest,
-                                format!("test {} is unknown", normalized_name.as_ref()),
+                                format!("test {} is unknown", normalised_name.as_ref()),
                             )
                         })
                     );
@@ -663,7 +662,7 @@ impl<'env> Vm<'env> {
         // inside a value and stopped short there.
         if fuel::ran_out() {
             let mut error = Error::from(ErrorKind::OutOfFuel);
-            process_err(&mut error, pc.saturating_sub(1), state);
+            place_error(&mut error, pc.saturating_sub(1), state);
             return Err(error);
         }
         Ok(stack.try_pop())
@@ -672,7 +671,7 @@ impl<'env> Vm<'env> {
     fn merge_kwargs(values: Vec<Value>) -> Result<Value, Error> {
         let mut rv = ValueMap::new();
         for value in values {
-            ok!(crate::utils::assert_defined(&value));
+            ok!(crate::undefined::assert_defined(&value));
             let iter = ok!(value
                 .as_object()
                 .filter(|x| x.repr() == ObjectRepr::Map)
@@ -717,13 +716,13 @@ impl<'env> Vm<'env> {
                     // recursion is defined.  This helps provide a more helpful error message.
                     // For better reporting we basically turn this around.  jump_pc - 1 is the
                     // location of FastRecurse or CallFunction.
-                    process_err(&mut error, pc, state);
-                    let mut call_err = Error::new(
+                    place_error(&mut error, pc, state);
+                    let mut call_error = Error::new(
                         ErrorKind::InvalidOperation,
                         "cannot recurse because of non-iterable value",
                     );
-                    process_err(&mut call_err, jump_instr - 1, state);
-                    call_err.with_source(error)
+                    place_error(&mut call_error, jump_instr - 1, state);
+                    call_error.with_source(error)
                 } else {
                     error
                 }
@@ -738,7 +737,7 @@ impl<'env> Vm<'env> {
         let (iter, len) = if let Some(len) = exact {
             (iter, len)
         } else {
-            let items = ok!(crate::utils::collect_bounded(iter));
+            let items = ok!(crate::bounds::collect_bounded(iter));
             let len = items.len();
             (ok!(Value::from(items).turns()), len)
         };
@@ -796,7 +795,7 @@ impl<'env> Vm<'env> {
 
 #[inline(never)]
 #[cold]
-fn process_err(error: &mut Error, pc: u32, state: &State) {
+fn place_error(error: &mut Error, pc: u32, state: &State) {
     // Work inside a value that ran out of fuel stopped short, and what it
     // answered then may be what failed here: the fuel is the reason.
     if fuel::ran_out() && error.kind() != ErrorKind::OutOfFuel {

@@ -838,6 +838,8 @@ categories.
 | The kernel command line | `cmdline` (the kernel's word) | `command_line` |
 | The module of the operator's `tests:` block | `operator_tests` | `tests` |
 | Jinja's `is` tests, in the template engine | `predicates` | `tests` |
+| The template engine's lexer | `Lexer`, `lex` | `Tokenizer`, `tokenize` |
+| A module of what several others need | named for what it holds: `bounds`, `escaping`, `undefined`, `splitting` | `utils`, `util`, `common`, `helpers` |
 
 ## §6 Error handling
 

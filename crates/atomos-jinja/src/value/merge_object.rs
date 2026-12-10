@@ -158,17 +158,17 @@ impl Object for MergeSeq {
             return None;
         }
 
-        if let Some(idx) = key.as_usize() {
-            let mut current_idx = 0;
+        if let Some(index) = key.as_usize() {
+            let mut current_index = 0;
             for value in &self.values {
                 if !fuel::step() {
                     return None;
                 }
                 let len = value.len().unwrap_or(0);
-                if idx < current_idx + len {
-                    return value.get_item(&Value::from(idx - current_idx)).ok();
+                if index < current_index + len {
+                    return value.get_item(&Value::from(index - current_index)).ok();
                 }
-                current_idx += len;
+                current_index += len;
             }
         }
         None

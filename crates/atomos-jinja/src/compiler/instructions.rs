@@ -261,13 +261,13 @@ impl<'source> Instructions<'source> {
 
     /// Returns an instruction by index
     #[inline]
-    pub(crate) fn get(&self, idx: u32) -> Option<&Instruction<'source>> {
-        self.code.get(usize::try_from(idx).ok()?)
+    pub(crate) fn get(&self, index: u32) -> Option<&Instruction<'source>> {
+        self.code.get(usize::try_from(index).ok()?)
     }
 
     /// Returns an instruction by index mutably
-    pub(crate) fn get_mut(&mut self, idx: u32) -> Option<&mut Instruction<'source>> {
-        self.code.get_mut(usize::try_from(idx).ok()?)
+    pub(crate) fn get_mut(&mut self, index: u32) -> Option<&mut Instruction<'source>> {
+        self.code.get_mut(usize::try_from(index).ok()?)
     }
 
     /// The index the next instruction added gets.
@@ -339,28 +339,28 @@ impl<'source> Instructions<'source> {
     }
 
     /// Looks up the line for an instruction
-    pub(crate) fn get_line(&self, idx: u32) -> Option<usize> {
+    pub(crate) fn get_line(&self, index: u32) -> Option<usize> {
         let loc = match self
             .line_infos
-            .binary_search_by_key(&idx, |x| x.first_instruction)
+            .binary_search_by_key(&index, |x| x.first_instruction)
         {
-            Ok(idx) => &self.line_infos[idx],
+            Ok(index) => &self.line_infos[index],
             Err(0) => return None,
-            Err(idx) => &self.line_infos[idx - 1],
+            Err(index) => &self.line_infos[index - 1],
         };
         Some(loc.line as usize)
     }
 
     /// Looks up a span for an instruction.
-    pub(crate) fn get_span(&self, idx: u32) -> Option<Span> {
+    pub(crate) fn get_span(&self, index: u32) -> Option<Span> {
         {
             let loc = match self
                 .span_infos
-                .binary_search_by_key(&idx, |x| x.first_instruction)
+                .binary_search_by_key(&index, |x| x.first_instruction)
             {
-                Ok(idx) => &self.span_infos[idx],
+                Ok(index) => &self.span_infos[index],
                 Err(0) => return None,
-                Err(idx) => &self.span_infos[idx - 1],
+                Err(index) => &self.span_infos[index - 1],
             };
             (loc.span != Span::default()).then_some(loc.span)
         }

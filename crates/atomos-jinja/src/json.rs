@@ -7,8 +7,8 @@
 
 use std::fmt::Write as _;
 
+use crate::bounds::{MAX_TEXT, too_long};
 use crate::error::{Error, ErrorKind};
-use crate::utils::{MAX_TEXT, too_long};
 use crate::value::{ObjectRepr, Value, ValueKind, ValueRepr};
 
 /// `value` as JSON, laid out over lines and indented by `indent` at each
@@ -41,7 +41,7 @@ pub(crate) fn dumps(value: &Value, indent: Option<&str>) -> Result<String, Error
 }
 
 /// A value of the kind JSON has not.
-fn not_serializable(value: &Value) -> Error {
+fn not_serialisable(value: &Value) -> Error {
     let kind = match value.kind() {
         ValueKind::Undefined => "Undefined",
         _ => "this kind",
@@ -66,7 +66,7 @@ fn write(value: &Value, indent: Option<&str>, level: usize, out: &mut String) ->
         ValueRepr::String(ref text, _) => string(text, out),
         ValueRepr::SmallStr(ref text) => string(text.as_str(), out),
         ValueRepr::Invalid(_) => return value.clone().validate().map(drop),
-        ValueRepr::Undefined(_) => return Err(not_serializable(value)),
+        ValueRepr::Undefined(_) => return Err(not_serialisable(value)),
         ValueRepr::Object(ref object) => match object.repr() {
             ObjectRepr::Map => {
                 let entries: Vec<(Value, Value)> =
@@ -97,7 +97,7 @@ fn write(value: &Value, indent: Option<&str>, level: usize, out: &mut String) ->
                     |item, level, out| write(item, indent, level, out),
                 );
             }
-            _ => return Err(not_serializable(value)),
+            _ => return Err(not_serialisable(value)),
         },
     }
     Ok(())

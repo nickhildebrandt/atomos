@@ -15,9 +15,10 @@ use std::sync::Arc;
 
 use crate::defaults;
 use crate::error::Error;
+use crate::escaping::write_escaped;
 use crate::output::Output;
 use crate::template::{CompiledTemplate, Template};
-use crate::utils::{BTreeMapKeysDebug, assert_defined, write_escaped};
+use crate::undefined::assert_defined;
 use crate::value::Value;
 use crate::vm::State;
 
@@ -156,5 +157,15 @@ impl<'source> Environment<'source> {
             None => write_escaped(out, state.auto_escape(), value),
             Some(ref formatter) => formatter(out, state, value),
         }
+    }
+}
+
+/// A table's keys alone, in its debug form: what an environment's filters
+/// and tests are called says enough, and their values are functions.
+struct BTreeMapKeysDebug<'a, K: fmt::Debug, V>(&'a BTreeMap<K, V>);
+
+impl<K: fmt::Debug, V> fmt::Debug for BTreeMapKeysDebug<'_, K, V> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(self.0.iter().map(|x| x.0)).finish()
     }
 }

@@ -25,19 +25,7 @@ crates/atomos-engine/src/sandbox/owners.rs:ERR	nix's PollFlags::ERR, poll(2)'s P
 crates/atomos-modules/tests/apt.rs:err	std's Result::err, passed as a function
 crates/atomos-vault/src/lib.rs:msg	the aead crate's Payload, whose fields are msg and aad
 crates/atomos-vault/src/seal.rs:msg	the aead crate's Payload, whose fields are msg and aad
-crates/atomos-jinja/src/compiler/codegen.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/compiler/instructions.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/compiler/lexer.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/compiler/parser.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/defaults.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/filters.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/json.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/output.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/utils.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/value/argtypes.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/value/merge_object.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/value/mod.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/value/object.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/value/ops.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/vm/loop_object.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
-crates/atomos-jinja/src/vm/mod.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/defaults.rs:capitalize	Jinja2's filter capitalize, which a template writes by that name; the function is registered under it
+crates/atomos-jinja/src/defaults.rs:center	Jinja2's filter center, which a template writes by that name; the function is registered under it
+crates/atomos-jinja/src/filters.rs:capitalize	Jinja2's filter capitalize, which a template writes by that name
+crates/atomos-jinja/src/filters.rs:center	Jinja2's filter center, which a template writes by that name

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
-use crate::utils::lock;
+use crate::value::lock;
 use crate::value::{Object, ObjectRepr, Value};
 
 /// What `namespace()` makes: attributes a `{% set ns.name = ... %}` can

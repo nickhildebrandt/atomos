@@ -12,7 +12,7 @@ use std::{fmt, io};
 
 use crate::compiler::codegen::CodeGenerator;
 use crate::compiler::instructions::Instructions;
-use crate::compiler::parser::parse;
+use crate::compiler::parser;
 use crate::environment::Environment;
 use crate::error::{Error, ErrorKind};
 use crate::output::{Output, WriteWrapper};
@@ -61,7 +61,7 @@ impl<'env, 'source> Template<'env, 'source> {
                 &mut Output::new(&mut w),
             )
             .map(drop)
-            .map_err(|error| w.take_err(error))
+            .map_err(|error| w.take_error(error))
     }
 }
 
@@ -86,7 +86,7 @@ impl<'source> CompiledTemplate<'source> {
                 ),
             ));
         }
-        let ast = parse(source, name)?;
+        let ast = parser::read(source, name)?;
         let mut g = CodeGenerator::new(name);
         g.compile_stmt(&ast);
         Ok(CompiledTemplate {

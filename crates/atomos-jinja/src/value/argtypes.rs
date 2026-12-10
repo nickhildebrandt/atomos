@@ -167,7 +167,7 @@ macro_rules! tuple_impls {
             fn from_values(state: Option<&'a State>, mut values: &'a [Value]) -> Result<Self::Output, Error> {
                 #![expect(non_snake_case, reason = "bound under the type parameters' names")]
                 $( let $name; )*
-                let mut idx = 0;
+                let mut index = 0;
 
                 // special case: the last type is marked trailing (eg: for Kwargs) and we have at
                 // least one value.  In that case we need to read it first before going to the rest
@@ -181,21 +181,21 @@ macro_rules! tuple_impls {
                     None
                 };
                 $(
-                    let (val, offset) = ok!($name::from_state_and_values(state, values, idx));
+                    let (val, offset) = ok!($name::from_state_and_values(state, values, index));
                     $name = val;
-                    idx += offset;
+                    index += offset;
                 )*
 
                 let $rest_name = match first {
                     Some(val) => val,
                     None => {
-                        let (val, offset) = ok!($rest_name::from_state_and_values(state, values, idx));
-                        idx += offset;
+                        let (val, offset) = ok!($rest_name::from_state_and_values(state, values, index));
+                        index += offset;
                         val
                     }
                 };
 
-                if values.get(idx).is_some() {
+                if values.get(index).is_some() {
                     Err(Error::from(ErrorKind::TooManyArguments))
                 } else {
                     Ok(($($name,)* $rest_name,))
@@ -289,8 +289,8 @@ impl From<u128> for Value {
 impl From<char> for Value {
     #[inline]
     fn from(val: char) -> Self {
-        let mut buf = [0u8; 4];
-        Value::from(&*val.encode_utf8(&mut buf))
+        let mut encoded = [0u8; 4];
+        Value::from(&*val.encode_utf8(&mut encoded))
     }
 }
 
@@ -432,7 +432,7 @@ impl<'a, T: ArgType<'a>> ArgType<'a> for Option<T> {
     fn from_value(value: Option<&'a Value>) -> Result<Self::Output, Error> {
         match value {
             Some(value) => {
-                ok!(crate::utils::assert_defined(value));
+                ok!(crate::undefined::assert_defined(value));
                 if value.is_undefined() || value.is_none() {
                     Ok(None)
                 } else {
@@ -458,7 +458,7 @@ fn value_to_string_cow(value: &Value) -> Result<Cow<'_, str>, Error> {
                     "cannot convert kwargs to string",
                 ));
             }
-            return crate::utils::text_of(value);
+            return crate::bounds::text_of(value);
         }
     })
 }
@@ -539,7 +539,7 @@ impl<'a> ArgType<'a> for StringInput<'_> {
         value: Option<&'a Value>,
     ) -> Result<(Self::Output, usize), Error> {
         let value = value.ok_or_else(|| Error::from(ErrorKind::MissingArgument))?;
-        ok!(crate::utils::assert_defined(value));
+        ok!(crate::undefined::assert_defined(value));
         Ok((ok!(StringInput::from_value(value)), 1))
     }
 }
@@ -560,7 +560,7 @@ impl<'a> ArgType<'a> for Cow<'_, str> {
         value: Option<&'a Value>,
     ) -> Result<(Self::Output, usize), Error> {
         if let Some(value) = value {
-            ok!(crate::utils::assert_defined(value));
+            ok!(crate::undefined::assert_defined(value));
         }
         Ok((ok!(Self::from_value(value)), 1))
     }
@@ -875,7 +875,7 @@ impl<'a> ArgType<'a> for String {
                         "cannot convert kwargs to string",
                     ));
                 }
-                crate::utils::text_of(value).map(Cow::into_owned)
+                crate::bounds::text_of(value).map(Cow::into_owned)
             }
             None => Err(Error::from(ErrorKind::MissingArgument)),
         }
@@ -886,7 +886,7 @@ impl<'a> ArgType<'a> for String {
         value: Option<&'a Value>,
     ) -> Result<(Self::Output, usize), Error> {
         if let Some(value) = value {
-            ok!(crate::utils::assert_defined(value));
+            ok!(crate::undefined::assert_defined(value));
         }
         Ok((ok!(Self::from_value(value)), 1))
     }

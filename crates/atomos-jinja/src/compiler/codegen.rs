@@ -719,9 +719,9 @@ impl<'source> CodeGenerator<'source> {
         self.push_span(c.span());
         self.compile_expr(&c.expr);
         let mut cleanup_jumps = Vec::new();
-        for (idx, op) in c.ops.iter().enumerate() {
+        for (index, op) in c.ops.iter().enumerate() {
             self.compile_expr(&op.expr);
-            if idx + 1 == c.ops.len() {
+            if index + 1 == c.ops.len() {
                 self.emit_compare(op.op);
             } else {
                 self.add(Instruction::CompareAndPreserve(compare_op(op.op)));

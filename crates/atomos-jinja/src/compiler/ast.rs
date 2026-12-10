@@ -150,10 +150,10 @@ fn eval_binop(op: BinOpKind, left: &Value, right: &Value) -> Option<Value> {
         BinOpKind::Rem => ops::rem(left, right).ok(),
         BinOpKind::Pow => ops::pow(left, right).ok(),
         BinOpKind::Concat => {
-            let left = crate::utils::text_of(left).ok()?;
-            let right = crate::utils::text_of(right).ok()?;
+            let left = crate::bounds::text_of(left).ok()?;
+            let right = crate::bounds::text_of(right).ok()?;
             // Past the bound it is left to the render, which refuses it.
-            (left.len() + right.len() <= crate::utils::MAX_TEXT)
+            (left.len() + right.len() <= crate::bounds::MAX_TEXT)
                 .then(|| Value::from([left, right].concat()))
         }
         BinOpKind::Eq => Some(Value::from(left == right)),

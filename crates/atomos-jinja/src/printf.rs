@@ -13,9 +13,9 @@
 
 use std::fmt::{self, Write};
 
+use crate::bounds::{MAX_TEXT, too_long};
 use crate::error::{Error, ErrorKind};
 use crate::numeric;
-use crate::utils::{MAX_TEXT, too_long};
 use crate::value::{Value, ValueKind, ValueRepr};
 
 /// The largest width or precision a field takes: far past any column a
@@ -109,7 +109,7 @@ impl Taken<'_> {
         };
         self.next += 1;
         let value = ok!(value.ok_or_else(|| refused("not enough arguments for format string")));
-        crate::utils::assert_defined(&value).map(|()| value)
+        crate::undefined::assert_defined(&value).map(|()| value)
     }
 
     /// The keyword argument `key`. Once a field has taken one, the mapping
@@ -125,7 +125,7 @@ impl Taken<'_> {
                 format!("no keyword argument `{key}` for the format string"),
             )
         }));
-        crate::utils::assert_defined(&value).map(|()| value)
+        crate::undefined::assert_defined(&value).map(|()| value)
     }
 }
 
@@ -276,7 +276,7 @@ impl<'s> Field<'s> {
     fn write(&self, value: &Value, out: &mut String) -> Result<(), Error> {
         match self.kind {
             's' => {
-                self.write_text(&ok!(crate::utils::text_of(value)), out);
+                self.write_text(&ok!(crate::bounds::text_of(value)), out);
                 Ok(())
             }
             'r' => {
@@ -682,7 +682,7 @@ fn repr(value: &Value, ascii: bool) -> Result<String, Error> {
             let _ = crate::repr::text(text, value.is_safe(), &mut out);
             out
         }
-        None => ok!(crate::utils::text_of(value)).into_owned(),
+        None => ok!(crate::bounds::text_of(value)).into_owned(),
     };
     Ok(if ascii {
         crate::repr::ascii(&repr)

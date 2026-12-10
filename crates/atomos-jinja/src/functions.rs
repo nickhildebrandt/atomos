@@ -16,12 +16,15 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::error::{Error, ErrorKind};
-use crate::utils::SealedMarker;
 use crate::value::{ArgType, Enumerator, FunctionArgs, FunctionResult, Object, ObjectRepr, Value};
 use crate::vm::State;
 use crate::vm::fuel;
 
-pub(crate) use self::builtins::*;
+pub(crate) use builtins::*;
+
+/// What a sealed trait method takes, so that only this crate can call it:
+/// a type nobody outside can name.
+pub(crate) struct SealedMarker;
 
 type FuncFunc = dyn Fn(&State, &[Value]) -> Result<Value, Error> + Sync + Send + 'static;
 
@@ -359,7 +362,7 @@ impl Object for Cycler {
     }
 
     fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
-        let at = *crate::utils::lock(&self.at);
+        let at = *crate::value::lock(&self.at);
         match key.as_str()? {
             "current" => self.items.get(at).cloned(),
             "items" => Some(Value::from(self.items.clone())),
@@ -383,7 +386,7 @@ impl Object for Cycler {
                 format!("{method}() takes no arguments"),
             ));
         }
-        let mut at = crate::utils::lock(&self.at);
+        let mut at = crate::value::lock(&self.at);
         if method == "reset" {
             *at = 0;
             return Ok(Value::from(()));
@@ -498,8 +501,8 @@ mod builtins {
         };
         let count = usize::try_from(count)
             .ok()
-            .filter(|&count| count <= crate::utils::MAX_ITEMS)
-            .ok_or_else(crate::utils::too_many)?;
+            .filter(|&count| count <= crate::bounds::MAX_ITEMS)
+            .ok_or_else(crate::bounds::too_many)?;
         Ok(Value::from_object(Range {
             start,
             step,
@@ -529,7 +532,7 @@ mod builtins {
             )
         }));
         let mut pairs = Vec::new();
-        for (index, item) in ok!(crate::utils::collect_bounded(items))
+        for (index, item) in ok!(crate::bounds::collect_bounded(items))
             .into_iter()
             .enumerate()
         {

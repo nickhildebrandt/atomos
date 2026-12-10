@@ -14,10 +14,10 @@
 
 use std::borrow::Cow;
 use std::ops::ControlFlow;
+use std::str::Chars;
 
 use crate::compiler::tokens::{Span, Token};
 use crate::error::{Error, ErrorKind};
-use crate::utils::{memchr, memstr, unescape};
 
 // Jinja2's delimiters, the only ones this engine reads.
 const VARIABLE_END: &str = "}}";
@@ -26,7 +26,7 @@ const BLOCK_END: &str = "%}";
 const COMMENT_END: &str = "#}";
 
 /// Tokenizes jinja templates.
-pub(crate) struct Tokenizer<'s> {
+pub(crate) struct Lexer<'s> {
     stack: Vec<LexerState>,
     source: &'s str,
     filename: &'s str,
@@ -87,18 +87,18 @@ fn find_start_marker_memchr(a: &str) -> Option<(usize, StartMarker, usize, White
     let bytes = a.as_bytes();
     let mut offset = 0;
     loop {
-        let idx = some!(memchr(&bytes[offset..], b'{'));
-        let marker = match bytes.get(offset + idx + 1).copied() {
+        let index = some!(memchr(&bytes[offset..], b'{'));
+        let marker = match bytes.get(offset + index + 1).copied() {
             Some(b'{') => StartMarker::Variable,
             Some(b'%') => StartMarker::Block,
             Some(b'#') => StartMarker::Comment,
             _ => {
-                offset += idx + 1;
+                offset += index + 1;
                 continue;
             }
         };
-        let ws = Whitespace::from_byte(bytes.get(offset + idx + 2).copied());
-        return Some((offset + idx, marker, 2 + ws.len(), ws));
+        let ws = Whitespace::from_byte(bytes.get(offset + index + 2).copied());
+        return Some((offset + index, marker, 2 + ws.len(), ws));
     }
 }
 
@@ -110,10 +110,10 @@ fn lex_identifier(s: &str) -> usize {
     s.as_bytes()
         .iter()
         .enumerate()
-        .take_while(|&(idx, &c)| {
+        .take_while(|&(index, &c)| {
             if c == b'_' {
                 true
-            } else if idx == 0 {
+            } else if index == 0 {
                 c.is_ascii_alphabetic()
             } else {
                 c.is_ascii_alphanumeric()
@@ -157,13 +157,13 @@ fn skip_basic_tag(
         .map(|ptr| (block_str.len() - ptr.len(), ws))
 }
 
-impl<'s> Tokenizer<'s> {
-    /// A tokenizer at the start of `input`, which keeps its final line
+impl<'s> Lexer<'s> {
+    /// A lexer at the start of `input`, which keeps its final line
     /// break, as `keep_trailing_newline` has it in Jinja2.
-    pub(crate) fn new(input: &'s str, filename: &'s str) -> Tokenizer<'s> {
+    pub(crate) fn new(input: &'s str, filename: &'s str) -> Lexer<'s> {
         let mut stack = Vec::with_capacity(8);
         stack.push(LexerState::Template);
-        Tokenizer {
+        Lexer {
             source: input,
             filename,
             stack,
@@ -186,7 +186,7 @@ impl<'s> Tokenizer<'s> {
         self.source
     }
 
-    /// Produces the next token from the tokenizer.
+    /// Produces the next token from the lexer.
     pub(crate) fn next_token(&mut self) -> Result<Option<(Token<'s>, Span)>, Error> {
         loop {
             if self.rest_bytes().is_empty() {
@@ -195,9 +195,9 @@ impl<'s> Tokenizer<'s> {
                 return Ok(None);
             }
             let outcome = match self.stack.last() {
-                Some(LexerState::Template) => self.tokenize_root(),
-                Some(LexerState::Block) => self.tokenize_block_or_var(BlockSentinel::Block),
-                Some(LexerState::Variable) => self.tokenize_block_or_var(BlockSentinel::Variable),
+                Some(LexerState::Template) => self.lex_root(),
+                Some(LexerState::Block) => self.lex_block_or_variable(BlockSentinel::Block),
+                Some(LexerState::Variable) => self.lex_block_or_variable(BlockSentinel::Variable),
                 None => unreachable!("the template state stays at the bottom of the lexer's stack"),
             };
             match ok!(outcome) {
@@ -270,7 +270,7 @@ impl<'s> Tokenizer<'s> {
     }
 
     #[inline]
-    fn syntax_error(&mut self, msg: &'static str) -> Error {
+    fn syntax_error(&mut self, message: &'static str) -> Error {
         let mut span = self.span(self.loc());
         // The character the error is at, where there is one, as wide as it
         // is: a mark inside a character marks nothing. Saturating, as the
@@ -281,7 +281,7 @@ impl<'s> Tokenizer<'s> {
                 .end_offset
                 .saturating_add(u32::try_from(c.len_utf8()).unwrap_or(1));
         }
-        let mut error = Error::new(ErrorKind::SyntaxError, msg);
+        let mut error = Error::new(ErrorKind::SyntaxError, message);
         error.set_filename_and_span(self.filename, span);
         error
     }
@@ -378,7 +378,7 @@ impl<'s> Tokenizer<'s> {
         // A line break written into the string is `\n` whatever the file's
         // line ends are, as Jinja2 reads it; `\r` written as an escape stays.
         let token = if inner.contains('\r') {
-            Token::String(ok!(unescape(&normalize_newlines(inner))).into_boxed_str())
+            Token::String(ok!(unescape(&normalise_newlines(inner))).into_boxed_str())
         } else if has_escapes {
             Token::String(ok!(unescape(inner)).into_boxed_str())
         } else {
@@ -407,7 +407,7 @@ impl<'s> Tokenizer<'s> {
         }
     }
 
-    fn tokenize_root(&mut self) -> Result<ControlFlow<(Token<'s>, Span)>, Error> {
+    fn lex_root(&mut self) -> Result<ControlFlow<(Token<'s>, Span)>, Error> {
         if let Some((marker, len)) = self.pending_start_marker.take() {
             return self.handle_start_marker(marker, len);
         }
@@ -559,7 +559,7 @@ impl<'s> Tokenizer<'s> {
         None
     }
 
-    fn tokenize_block_or_var(
+    fn lex_block_or_variable(
         &mut self,
         sentinel: BlockSentinel,
     ) -> Result<ControlFlow<(Token<'s>, Span)>, Error> {
@@ -705,7 +705,7 @@ fn integer_len(bytes: &[u8]) -> (usize, u32) {
 
 /// `text` with each `\r\n` and each lone `\r` as `\n`: Jinja2's newline
 /// sequence, which it writes for every line break a template holds.
-pub(crate) fn normalize_newlines(text: &str) -> String {
+pub(crate) fn normalise_newlines(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
@@ -722,16 +722,123 @@ fn two_character_operator(bytes: &[u8]) -> Option<Token<'static>> {
     }
 }
 
-/// Utility function to quickly tokenize into an iterator.
+/// Where `needle` first is in `haystack`: the lexer's search for the next
+/// delimiter.
+fn memchr(haystack: &[u8], needle: u8) -> Option<usize> {
+    haystack.iter().position(|&x| x == needle)
+}
+
+/// Where `needle` first starts in `haystack`: the lexer's search for the end
+/// of a comment, and for the next tag inside a raw block.
+fn memstr(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+}
+
+/// A string literal's text with its escapes read as Python's `unicode-escape`
+/// reads them, which is how Jinja2 reads a literal: `\n`, `\t` and their
+/// like; octal `\101`; `\x41`, `\u0041` and `\U00000041`; a backslash before
+/// a line break as nothing; and any other escape as the two characters it is.
+/// A surrogate, which Python keeps and Rust's text cannot hold, is refused,
+/// and so is `\N{...}`: the engine has no table of Unicode's names.
+fn unescape(s: &str) -> Result<String, Error> {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        let Some(escaped) = chars.next() else {
+            return Err(bad_escape("a backslash with nothing after it"));
+        };
+        let code = match escaped {
+            '\n' => continue,
+            '\\' | '\'' | '"' => u32::from(escaped),
+            'a' => 0x07,
+            'b' => 0x08,
+            'f' => 0x0c,
+            'n' => 0x0a,
+            'r' => 0x0d,
+            't' => 0x09,
+            'v' => 0x0b,
+            '0'..='7' => {
+                let mut code = escaped.to_digit(8).unwrap_or(0);
+                for _ in 0..2 {
+                    match chars.peek().and_then(|c| c.to_digit(8)) {
+                        Some(digit) => {
+                            code = code * 8 + digit;
+                            chars.next();
+                        }
+                        None => break,
+                    }
+                }
+                code
+            }
+            'x' => ok!(hex_digits(&mut chars, 2, "\\x")),
+            'u' => ok!(hex_digits(&mut chars, 4, "\\u")),
+            'U' => ok!(hex_digits(&mut chars, 8, "\\U")),
+            'N' => {
+                return Err(bad_escape(
+                    "\\N{...} names a character by Unicode's name, which this engine has no \
+                     table of: write the character itself, or \\u with its number",
+                ));
+            }
+            other => {
+                out.push('\\');
+                out.push(other);
+                continue;
+            }
+        };
+        match char::from_u32(code) {
+            Some(c) => out.push(c),
+            None => {
+                return Err(bad_escape(&format!(
+                    "U+{code:04X} is not a character text can hold"
+                )));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The `count` hex digits after `escape`, as a number.
+fn hex_digits(
+    chars: &mut std::iter::Peekable<Chars<'_>>,
+    count: usize,
+    escape: &str,
+) -> Result<u32, Error> {
+    let mut code = 0;
+    for _ in 0..count {
+        match chars.peek().and_then(|c| c.to_digit(16)) {
+            Some(digit) => {
+                code = code * 16 + digit;
+                chars.next();
+            }
+            None => {
+                return Err(bad_escape(&format!("{escape} takes {count} hex digits")));
+            }
+        }
+    }
+    Ok(code)
+}
+
+fn bad_escape(detail: &str) -> Error {
+    Error::new(ErrorKind::BadEscape, detail.to_owned())
+}
+
+/// Utility function to quickly lex into an iterator.
 #[cfg(test)]
-pub(crate) fn tokenize(input: &str) -> impl Iterator<Item = Result<(Token<'_>, Span), Error>> {
-    let mut tokenizer = Tokenizer::new(input, "<string>");
-    std::iter::from_fn(move || tokenizer.next_token().transpose())
+pub(crate) fn lex(input: &str) -> impl Iterator<Item = Result<(Token<'_>, Span), Error>> {
+    let mut lexer = Lexer::new(input, "<string>");
+    std::iter::from_fn(move || lexer.next_token().transpose())
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Token, Whitespace, skip_basic_tag, tokenize};
+    use super::{Token, Whitespace, lex, skip_basic_tag, unescape};
+    use crate::error::ErrorKind;
 
     #[test]
     fn a_basic_tag_is_skipped_only_by_its_own_name_with_its_whitespace_marker() {
@@ -758,7 +865,7 @@ mod tests {
     fn an_identifier_may_begin_with_an_underscore_but_not_with_a_digit() {
         fn assert_ident(s: &str) {
             let source = format!("{{{{ {s} }}}}");
-            match tokenize(&source).nth(1) {
+            match lex(&source).nth(1) {
                 Some(Ok((Token::Ident(ident), _))) if ident == s => {}
                 _ => panic!("did not get a matching token result: {s:?}"),
             }
@@ -766,7 +873,7 @@ mod tests {
 
         fn assert_not_ident(s: &str) {
             let source = format!("{{{{ {s} }}}}");
-            let res = tokenize(&source).collect::<Result<Vec<_>, _>>();
+            let res = lex(&source).collect::<Result<Vec<_>, _>>();
             if let Ok(tokens) = res
                 && let [_, (Token::Ident(_), _), _] = &tokens[..]
             {
@@ -780,5 +887,46 @@ mod tests {
         assert_ident("_world42");
         assert_ident("world42");
         assert_not_ident("42world");
+    }
+
+    #[test]
+    fn unescaping_reads_pythons_escapes_keeps_unknown_ones_and_refuses_broken_ones() {
+        // Python's escapes, and what Python makes of them.
+        assert_eq!(unescape(r"foo\u2603bar").unwrap(), "foo\u{2603}bar");
+        assert_eq!(
+            unescape(r"\t\b\f\r\n\\\a\v").unwrap(),
+            "\t\x08\x0c\r\n\\\x07\x0b"
+        );
+        assert_eq!(unescape("foobarbaz").unwrap(), "foobarbaz");
+        assert_eq!(unescape(r"\U0001F600").unwrap(), "\u{1f600}");
+        assert_eq!(unescape("a\\\nb").unwrap(), "ab");
+        assert_eq!(unescape(r#"\'\""#).unwrap(), "'\"");
+        assert_eq!(unescape(r"\x00\x42\xab").unwrap(), "\0B\u{ab}");
+        assert_eq!(
+            unescape(r"\0\1\12\123\101\102\103").unwrap(),
+            "\0\x01\nSABC"
+        );
+        assert_eq!(unescape(r"\777\400").unwrap(), "\u{1ff}\u{100}");
+        assert_eq!(unescape(r"\1234").unwrap(), "S4");
+        // Any other escape is the two characters, a slash among them.
+        for kept in [r"\s", r"\q", r"\8", r"\9", r"\/"] {
+            assert_eq!(unescape(kept).unwrap(), kept);
+        }
+        // Refused: too few digits, a surrogate, past Unicode, a name.
+        for refused in [
+            r"\x",
+            r"\x1",
+            r"\x1g",
+            r"\u12",
+            r"\U1234567",
+            r"\ud83d",
+            r"\udca9",
+            r"\U00110000",
+            r"\N{DASH}",
+            "\\",
+        ] {
+            let error = unescape(refused).unwrap_err();
+            assert_eq!(error.kind(), ErrorKind::BadEscape, "{refused}");
+        }
     }
 }
