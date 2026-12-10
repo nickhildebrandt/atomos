@@ -11,7 +11,7 @@ mod common;
 
 use std::fs;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -44,7 +44,7 @@ impl CacheDir {
 
 /// One build, against one cache.
 fn build_cached(source: &str, cache: &Cache) -> (Rootfs, run::Report) {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
+    let config = read("gw.yaml", source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new("/nonexistent");
     let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
@@ -105,7 +105,7 @@ fn a_change_costs_the_step_it_changed_and_everything_after_it() {
 
     // The order is the plan's, and the plan is asked rather than assumed: what
     // matters is where the changed step sits, not which step happens to be first.
-    let config = parse("gw.yaml", changed).expect("the fixture parses");
+    let config = read("gw.yaml", changed).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     let order: Vec<&str> = plan
@@ -156,7 +156,7 @@ fn a_second_configuration_reuses_what_the_first_one_did() {
     // (Q-106). What ran again is the name and the cheap steps after it.
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(
-        &parse("gw.yaml", &renamed).expect("the fixture parses"),
+        &read("gw.yaml", &renamed).expect("the fixture parses"),
         &registry,
         &plan::Auxiliary::new(),
     )

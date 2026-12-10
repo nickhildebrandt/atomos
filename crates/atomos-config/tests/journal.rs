@@ -4,7 +4,7 @@
 //! machine built from it is asked.
 
 use atomos_config::expectations::{Check, Expectation, Level};
-use atomos_config::{Error, parse};
+use atomos_config::{Error, read};
 
 mod common;
 use common::claims::{claim, claims};
@@ -180,7 +180,7 @@ fn a_size_is_written_for_journald_in_the_largest_unit_it_is_whole_in() {
 
 /// What the reader says of a value that is not of its kind at all.
 fn unreadable(body: &str) -> String {
-    match parse("gw.yaml", body) {
+    match read("gw.yaml", body) {
         Err(Error::Parse { message, .. }) => message,
         Err(other) => panic!("refused for something else: {other}"),
         Ok(_) => panic!("accepted:\n{body}"),
@@ -188,7 +188,7 @@ fn unreadable(body: &str) -> String {
 }
 
 fn why_refused(body: &str) -> String {
-    match parse("gw.yaml", body) {
+    match read("gw.yaml", body) {
         Err(error @ (Error::Invalid(_) | Error::Contradiction(_))) => error.to_string(),
         Err(other) => panic!("refused for something else: {other}"),
         Ok(_) => panic!("accepted:\n{body}"),
@@ -207,7 +207,7 @@ fn a_keep_that_is_not_days_is_refused_saying_how_to_write_it() {
         assert!(said.contains("a week is 7d"), "{keep}: {said}");
     }
     for keep in ["1d", "90d", "3650d", "48h"] {
-        parse("gw.yaml", &format!("name: gw\njournal:\n  keep: {keep}\n"))
+        read("gw.yaml", &format!("name: gw\njournal:\n  keep: {keep}\n"))
             .unwrap_or_else(|error| panic!("{keep}: {error}"));
     }
 }
@@ -222,7 +222,7 @@ fn a_size_below_what_memory_holds_or_without_a_unit_is_refused() {
         let said = why_refused(&format!("{WITH_A_POOL}journal:\n  size: \"{size}\"\n"));
         assert!(said.contains("journal.size"), "{size}: {said}");
     }
-    parse(
+    read(
         "gw.yaml",
         &format!("{WITH_A_POOL}journal:\n  size: 64MiB\n"),
     )
@@ -236,7 +236,7 @@ fn a_size_on_a_machine_without_a_pool_is_refused_and_a_keep_is_not() {
     assert!(said.contains("64 MiB"), "{said}");
     // How long is a question for memory too: a machine up for a year keeps
     // no more of what it was told than anybody decided.
-    parse("gw.yaml", "name: gw\njournal:\n  keep: 7d\n").expect("keep without a pool");
+    read("gw.yaml", "name: gw\njournal:\n  keep: 7d\n").expect("keep without a pool");
 }
 
 #[test]
@@ -248,7 +248,7 @@ fn nobody_mounts_anything_over_the_journal() {
 
 #[test]
 fn an_unknown_field_in_the_block_is_refused() {
-    let said = match parse("gw.yaml", "name: gw\njournal:\n  forward: syslog\n") {
+    let said = match read("gw.yaml", "name: gw\njournal:\n  forward: syslog\n") {
         Err(error) => error.to_string(),
         Ok(_) => panic!("accepted an unknown field"),
     };

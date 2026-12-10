@@ -487,7 +487,7 @@ description: \"{{ who }}\"
     let rendered = variables::rendered("gw.yaml", source, &resolved).expect("it renders");
     assert!(rendered.contains("description: \"the one in the cupboard\""));
 
-    let config = atomos_config::parse("gw.yaml", &rendered).expect("and parses");
+    let config = atomos_config::read("gw.yaml", &rendered).expect("and parses");
     assert_eq!(
         config.description.as_ref().map(|d| d.value.as_str()),
         Some("the one in the cupboard")
@@ -560,7 +560,7 @@ description: \"{{{{ who }}}}\"
         );
         let resolved = resolve(&source, &directory);
         let rendered = variables::rendered("gw.yaml", &source, &resolved).expect("it renders");
-        let config = atomos_config::parse("gw.yaml", &rendered).expect("it parses");
+        let config = atomos_config::read("gw.yaml", &rendered).expect("it parses");
         let mut registry = atomos_modulekit::Registry::new();
         registry.add(Box::new(Says)).expect("one module");
         let plan =
@@ -600,7 +600,7 @@ users:
 ";
     let resolved = resolve(source, &directory);
     let rendered = variables::rendered("gw.yaml", source, &resolved).expect("it renders");
-    let config = atomos_config::parse("gw.yaml", &rendered).expect("and parses");
+    let config = atomos_config::read("gw.yaml", &rendered).expect("and parses");
     let names: Vec<&str> = config
         .users
         .iter()

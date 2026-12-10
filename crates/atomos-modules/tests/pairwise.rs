@@ -47,7 +47,7 @@ impl std::fmt::Display for Outcome {
 /// `source` read, planned, built in process and its claims derived -- twice
 /// for the claims, which have to be the same -- or refused.
 fn tried(source: &str) -> Result<Outcome, String> {
-    let config = match atomos_config::parse("variant.yaml", source) {
+    let config = match atomos_config::read("variant.yaml", source) {
         Ok(config) => config,
         Err(atomos_config::Error::Invalid(invalid)) => {
             return Ok(Outcome::Refused(
@@ -230,7 +230,7 @@ fn every_variant_is_the_machine_of_the_project_it_splits_into() {
             None => source.clone(),
         };
         let source = &source;
-        let Ok(single) = atomos_config::parse("single.yaml", source) else {
+        let Ok(single) = atomos_config::read("single.yaml", source) else {
             continue;
         };
         let (written, file) = atomos_testkit::project::split(source);

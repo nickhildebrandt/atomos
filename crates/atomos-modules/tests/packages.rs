@@ -16,7 +16,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -145,7 +145,7 @@ fn the_packages_are_sorted_so_that_two_ways_of_writing_a_set_are_one_step() {
 
     // The same set written the other way round is the same step, and therefore
     // the same cache key (§13).
-    let config = |source| parse("gw.yaml", source).expect("the fixture parses");
+    let config = |source| read("gw.yaml", source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let key = |source| {
         plan::derive(&config(source), &registry, &Auxiliary::new())
@@ -354,7 +354,7 @@ fn what_the_sandbox_produced_is_what_the_image_became() {
 fn a_build_with_no_sandbox_says_so_rather_than_installing_nothing() {
     use atomos_modulekit::sandbox::Refusing;
 
-    let config = parse("gw.yaml", TWO).expect("the fixture parses");
+    let config = read("gw.yaml", TWO).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
@@ -393,7 +393,7 @@ fn a_configuration_with_no_packages_asks_for_none_of_its_own() {
         "{asked:?}"
     );
 
-    let config = parse("gw.yaml", "name: gw\n").expect("it parses");
+    let config = read("gw.yaml", "name: gw\n").expect("it parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     assert_eq!(

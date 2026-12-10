@@ -53,7 +53,7 @@ impl Digest {
     /// # Errors
     ///
     /// [`Error::NotADigest`].
-    pub fn parse(written: &str) -> Result<Self, Error> {
+    pub fn read(written: &str) -> Result<Self, Error> {
         let refuse = |why| {
             Err(Error::NotADigest {
                 written: written.to_owned(),
@@ -131,7 +131,7 @@ mod tests {
     fn a_digest_of_known_bytes_is_the_one_everybody_else_computes() {
         // The empty string's SHA-256, which is the value to check an
         // implementation against.
-        let digest = Digest::parse(EMPTY).expect("a digest");
+        let digest = Digest::read(EMPTY).expect("a digest");
         assert_eq!(
             verified(&digest, Vec::new()).expect("the empty blob"),
             Vec::<u8>::new()
@@ -142,15 +142,15 @@ mod tests {
     fn a_digest_is_held_in_one_spelling() {
         // Two spellings of one digest would let a blob store hold the same
         // blob twice, under two names.
-        let upper = Digest::parse(&EMPTY.to_ascii_uppercase().replace("SHA256", "sha256"))
+        let upper = Digest::read(&EMPTY.to_ascii_uppercase().replace("SHA256", "sha256"))
             .expect("a digest");
         assert_eq!(upper.to_string(), EMPTY);
-        assert_eq!(upper, Digest::parse(EMPTY).expect("a digest"));
+        assert_eq!(upper, Digest::read(EMPTY).expect("a digest"));
     }
 
     #[test]
     fn bytes_that_are_not_what_was_asked_for_are_refused() {
-        let digest = Digest::parse(EMPTY).expect("a digest");
+        let digest = Digest::read(EMPTY).expect("a digest");
         let Err(error) = verified(&digest, b"not empty".to_vec()) else {
             panic!("the wrong bytes should be refused");
         };
@@ -179,7 +179,7 @@ mod tests {
                 "not hexadecimal",
             ),
         ] {
-            let Err(Error::NotADigest { why, .. }) = Digest::parse(written) else {
+            let Err(Error::NotADigest { why, .. }) = Digest::read(written) else {
                 panic!("{written:?} should be refused");
             };
             assert!(why.contains(expected), "for {written:?}: {why}");
@@ -188,6 +188,6 @@ mod tests {
 
     #[test]
     fn a_digest_renders_back_as_it_came() {
-        assert_eq!(Digest::parse(EMPTY).expect("a digest").to_string(), EMPTY);
+        assert_eq!(Digest::read(EMPTY).expect("a digest").to_string(), EMPTY);
     }
 }

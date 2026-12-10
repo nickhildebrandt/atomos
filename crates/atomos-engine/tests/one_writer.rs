@@ -104,7 +104,7 @@ fn two_on_one_path(second: Touch) -> Registry {
 }
 
 fn run_on(registry: &Registry, cache: &Cache) -> Result<run::Report, run::Error> {
-    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
+    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, registry, &plan::Auxiliary::new()).expect("a plan");
     run::run(
         &plan,
@@ -137,7 +137,7 @@ fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
         .expect("a usable cache")
         .on("sha256:the-stand-in-base");
     let registry = two_on_one_path(Touch::Write);
-    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
+    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     let mut first = Rootfs::new();
     first.write("/etc/one", b"first", 0o644).expect("written");
@@ -307,7 +307,7 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
     let cache = Cache::at(workspace)
         .expect("a usable cache")
         .on("sha256:the-stand-in-base");
-    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
+    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     let mut second = Rootfs::new();
     second
@@ -437,7 +437,7 @@ fn and_a_step_from_the_cache_says_the_same() {
         .expect("a usable cache")
         .on("sha256:the-stand-in-base");
     let registry = after_the_installing_one("/etc/ours");
-    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
+    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
 
     // What the first step did, as it would have been kept.

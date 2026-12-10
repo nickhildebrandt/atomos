@@ -430,7 +430,7 @@ fn not_found(url: &str) -> upstream::Unfetched {
 
 #[test]
 fn a_prepared_build_is_the_record_s_only_with_the_same_plan() {
-    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
+    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let sources = atomos_modulekit::Sources::new("/nonexistent");
     let prepared = || {
         atomos_engine::build::prepare(

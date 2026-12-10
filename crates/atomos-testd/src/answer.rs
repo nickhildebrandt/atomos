@@ -289,7 +289,7 @@ fn about_the_firewall(kind: &str, fields: &[&str]) -> Option<Answer> {
     Some(match output_of(&argv) {
         Ok(Ran {
             worked: true, said, ..
-        }) => match crate::json::parse(&said) {
+        }) => match crate::json::read(&said) {
             Ok(answer) => {
                 crate::nft::judge(&answer, &narrowing).map_or_else(Answer::Failed, |()| Answer::Ok)
             }

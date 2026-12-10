@@ -14,8 +14,19 @@
 //! quotes what the person wrote.
 
 use std::fmt;
+use std::marker::PhantomData;
+use std::str::FromStr;
 
 use serde::de::{self, Deserialize, Deserializer, Visitor};
+
+/// Text that is not a value of the kind asked for: what was expected, as the
+/// kind's `EXPECTED` says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("expected {expected}")]
+pub struct Malformed {
+    /// What a value of the kind is.
+    pub expected: &'static str,
+}
 
 /// The binary units a size is written in, smallest first.
 const SIZES: &[(&str, u64)] = &[
@@ -69,19 +80,17 @@ fn counted<T: Copy>(text: &str, units: &[(&str, T)]) -> Option<(u64, T)> {
 
 /// Read a value of one of these kinds from the text a field holds, and say
 /// what the field expected where it is not one.
-pub(super) fn read<'de, D, T>(
-    deserializer: D,
-    expecting: &'static str,
-    from: fn(&str) -> Option<T>,
-) -> Result<T, D::Error>
+pub(super) fn read<'de, D, T>(deserializer: D, expecting: &'static str) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
+    T: FromStr,
 {
-    /// What the field expects, and how its text is read: a pair rather than
-    /// named fields, as nothing of it is a field of the configuration.
-    struct Text<T>(&'static str, fn(&str) -> Option<T>);
+    /// What the field expects, and the kind its text is read as: a pair
+    /// rather than named fields, as nothing of it is a field of the
+    /// configuration.
+    struct Text<T>(&'static str, PhantomData<fn() -> T>);
 
-    impl<T> Visitor<'_> for Text<T> {
+    impl<T: FromStr> Visitor<'_> for Text<T> {
         type Value = T;
 
         fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -89,8 +98,9 @@ where
         }
 
         fn visit_str<E: de::Error>(self, written: &str) -> Result<T, E> {
-            (self.1)(written)
-                .ok_or_else(|| E::custom(format!("expected {}, and found {written:?}", self.0)))
+            written
+                .parse()
+                .map_err(|_| E::custom(format!("expected {}, and found {written:?}", self.0)))
         }
 
         fn visit_u64<E: de::Error>(self, written: u64) -> Result<T, E> {
@@ -108,7 +118,7 @@ where
         }
     }
 
-    deserializer.deserialize_any(Text(expecting, from))
+    deserializer.deserialize_any(Text(expecting, PhantomData))
 }
 
 /// How much room something takes: a whole number and a binary unit, `512MiB`.
@@ -127,20 +137,26 @@ impl Size {
     pub const EXPECTED: &'static str =
         "a size: a whole number and a binary unit, B, KiB, MiB, GiB or TiB -- 512MiB, 8GiB";
 
-    /// Read one from its text.
-    #[must_use]
-    pub fn from_text(text: &str) -> Option<Self> {
-        let (count, factor) = counted(text, SIZES)?;
-        Some(Self {
-            bytes: count.checked_mul(factor)?,
-            written: text.to_owned(),
-        })
-    }
-
     /// How many bytes.
     #[must_use]
     pub fn bytes(&self) -> u64 {
         self.bytes
+    }
+}
+
+impl FromStr for Size {
+    type Err = Malformed;
+
+    /// Read one from its text.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        let error = Malformed {
+            expected: Self::EXPECTED,
+        };
+        let (count, factor) = counted(text, SIZES).ok_or(error)?;
+        Ok(Self {
+            bytes: count.checked_mul(factor).ok_or(error)?,
+            written: text.to_owned(),
+        })
     }
 }
 
@@ -152,7 +168,7 @@ impl fmt::Display for Size {
 
 impl<'de> Deserialize<'de> for Size {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read(deserializer, Self::EXPECTED, Self::from_text)
+        read(deserializer, Self::EXPECTED)
     }
 }
 
@@ -169,19 +185,26 @@ impl Share {
     /// What a share is.
     pub const EXPECTED: &'static str = "a share: a whole number from 1 to 100 and % -- 10%";
 
-    /// Read one from its text.
-    #[must_use]
-    pub fn from_text(text: &str) -> Option<Self> {
-        let percent = whole(text.strip_suffix('%')?)?;
-        (percent <= 100).then(|| Self {
-            percent: u8::try_from(percent).unwrap_or(100),
-        })
-    }
-
     /// How many per cent.
     #[must_use]
     pub fn percent(self) -> u8 {
         self.percent
+    }
+}
+
+impl FromStr for Share {
+    type Err = Malformed;
+
+    /// Read one from its text.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        text.strip_suffix('%')
+            .and_then(whole)
+            .filter(|percent| *percent <= 100)
+            .and_then(|percent| u8::try_from(percent).ok())
+            .map(|percent| Self { percent })
+            .ok_or(Malformed {
+                expected: Self::EXPECTED,
+            })
     }
 }
 
@@ -193,7 +216,7 @@ impl fmt::Display for Share {
 
 impl<'de> Deserialize<'de> for Share {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read(deserializer, Self::EXPECTED, Self::from_text)
+        read(deserializer, Self::EXPECTED)
     }
 }
 
@@ -212,13 +235,19 @@ impl Memory {
     /// What an amount of memory is.
     pub const EXPECTED: &'static str =
         "a size -- 512MiB -- or a share of the machine's memory, 25%";
+}
+
+impl FromStr for Memory {
+    type Err = Malformed;
 
     /// Read one from its text.
-    #[must_use]
-    pub fn from_text(text: &str) -> Option<Self> {
-        Share::from_text(text)
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        text.parse()
             .map(Self::Share)
-            .or_else(|| Size::from_text(text).map(Self::Size))
+            .or_else(|_| text.parse().map(Self::Size))
+            .map_err(|_| Malformed {
+                expected: Self::EXPECTED,
+            })
     }
 }
 
@@ -233,7 +262,7 @@ impl fmt::Display for Memory {
 
 impl<'de> Deserialize<'de> for Memory {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read(deserializer, Self::EXPECTED, Self::from_text)
+        read(deserializer, Self::EXPECTED)
     }
 }
 
@@ -251,16 +280,6 @@ impl Duration {
     /// What a duration is.
     pub const EXPECTED: &'static str =
         "a duration: a whole number and one unit, ms, s, min, h or d -- 30s, 5min, 90d";
-
-    /// Read one from its text.
-    #[must_use]
-    pub fn from_text(text: &str) -> Option<Self> {
-        let (count, factor) = counted(text, DURATIONS)?;
-        Some(Self {
-            milliseconds: count.checked_mul(factor)?,
-            written: text.to_owned(),
-        })
-    }
 
     /// So many days, written in days: `7d`.
     #[must_use]
@@ -299,6 +318,22 @@ impl Duration {
     }
 }
 
+impl FromStr for Duration {
+    type Err = Malformed;
+
+    /// Read one from its text.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        let error = Malformed {
+            expected: Self::EXPECTED,
+        };
+        let (count, factor) = counted(text, DURATIONS).ok_or(error)?;
+        Ok(Self {
+            milliseconds: count.checked_mul(factor).ok_or(error)?,
+            written: text.to_owned(),
+        })
+    }
+}
+
 impl fmt::Display for Duration {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.written)
@@ -307,7 +342,7 @@ impl fmt::Display for Duration {
 
 impl<'de> Deserialize<'de> for Duration {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read(deserializer, Self::EXPECTED, Self::from_text)
+        read(deserializer, Self::EXPECTED)
     }
 }
 
@@ -326,14 +361,19 @@ impl Limit {
     /// What a limit is.
     pub const EXPECTED: &'static str =
         "a duration -- 30s, 5min -- or unlimited, for no limit at all";
+}
+
+impl FromStr for Limit {
+    type Err = Malformed;
 
     /// Read one from its text.
-    #[must_use]
-    pub fn from_text(text: &str) -> Option<Self> {
+    fn from_str(text: &str) -> Result<Self, Malformed> {
         if text == "unlimited" {
-            return Some(Self::Unlimited);
+            return Ok(Self::Unlimited);
         }
-        Duration::from_text(text).map(Self::Within)
+        text.parse().map(Self::Within).map_err(|_| Malformed {
+            expected: Self::EXPECTED,
+        })
     }
 }
 
@@ -348,7 +388,7 @@ impl fmt::Display for Limit {
 
 impl<'de> Deserialize<'de> for Limit {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read(deserializer, Self::EXPECTED, Self::from_text)
+        read(deserializer, Self::EXPECTED)
     }
 }
 
@@ -408,24 +448,6 @@ impl Rate {
     pub const EXPECTED: &'static str = "a rate: a count or a size, / and s, min or h -- \
                                         100/s, 1000/min, 10MiB/s";
 
-    /// Read one from its text.
-    #[must_use]
-    pub fn from_text(text: &str) -> Option<Self> {
-        let (amount, period) = text.split_once('/')?;
-        let per = PERIODS
-            .iter()
-            .find_map(|(unit, per)| (*unit == period).then_some(*per))?;
-        let counted = match whole(amount) {
-            Some(count) => Counted::Packets(count),
-            None => Counted::Bytes(Size::from_text(amount)?.bytes()),
-        };
-        Some(Self {
-            counted,
-            per,
-            written: text.to_owned(),
-        })
-    }
-
     /// What it counts, and how many of them.
     #[must_use]
     pub fn counted(&self) -> Counted {
@@ -439,6 +461,34 @@ impl Rate {
     }
 }
 
+impl FromStr for Rate {
+    type Err = Malformed;
+
+    /// Read one from its text.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        /// What the text counts and over what, where it is a rate.
+        fn parts(text: &str) -> Option<(Counted, Per)> {
+            let (amount, period) = text.split_once('/')?;
+            let per = PERIODS
+                .iter()
+                .find_map(|(unit, per)| (*unit == period).then_some(*per))?;
+            let counted = match whole(amount) {
+                Some(count) => Counted::Packets(count),
+                None => Counted::Bytes(amount.parse::<Size>().ok()?.bytes()),
+            };
+            Some((counted, per))
+        }
+        let (counted, per) = parts(text).ok_or(Malformed {
+            expected: Self::EXPECTED,
+        })?;
+        Ok(Self {
+            counted,
+            per,
+            written: text.to_owned(),
+        })
+    }
+}
+
 impl fmt::Display for Rate {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.written)
@@ -447,7 +497,7 @@ impl fmt::Display for Rate {
 
 impl<'de> Deserialize<'de> for Rate {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read(deserializer, Self::EXPECTED, Self::from_text)
+        read(deserializer, Self::EXPECTED)
     }
 }
 
@@ -464,20 +514,26 @@ impl Speed {
     pub const EXPECTED: &'static str =
         "a speed: a whole number and kbit/s, Mbit/s or Gbit/s -- 100Mbit/s";
 
-    /// Read one from its text.
-    #[must_use]
-    pub fn from_text(text: &str) -> Option<Self> {
-        let (count, factor) = counted(text, SPEEDS)?;
-        Some(Self {
-            bits: count.checked_mul(factor)?,
-            written: text.to_owned(),
-        })
-    }
-
     /// How many bits a second.
     #[must_use]
     pub fn bits_per_second(&self) -> u64 {
         self.bits
+    }
+}
+
+impl FromStr for Speed {
+    type Err = Malformed;
+
+    /// Read one from its text.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        let error = Malformed {
+            expected: Self::EXPECTED,
+        };
+        let (count, factor) = counted(text, SPEEDS).ok_or(error)?;
+        Ok(Self {
+            bits: count.checked_mul(factor).ok_or(error)?,
+            written: text.to_owned(),
+        })
     }
 }
 
@@ -489,7 +545,7 @@ impl fmt::Display for Speed {
 
 impl<'de> Deserialize<'de> for Speed {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read(deserializer, Self::EXPECTED, Self::from_text)
+        read(deserializer, Self::EXPECTED)
     }
 }
 
@@ -504,19 +560,6 @@ impl TimeOfDay {
     /// What a time of day is.
     pub const EXPECTED: &'static str = "a time of day: HH:MM on 24 hours -- 03:30, 22:00";
 
-    /// Read one from its text.
-    #[must_use]
-    pub fn from_text(text: &str) -> Option<Self> {
-        let (hour, minute) = text.split_once(':')?;
-        let two = |digits: &str| {
-            (digits.len() == 2 && digits.bytes().all(|byte| byte.is_ascii_digit()))
-                .then(|| digits.parse::<u8>().ok())
-                .flatten()
-        };
-        let (hour, minute) = (two(hour)?, two(minute)?);
-        (hour < 24 && minute < 60).then_some(Self { hour, minute })
-    }
-
     /// The hour, 0 to 23.
     #[must_use]
     pub fn hour(self) -> u8 {
@@ -530,6 +573,26 @@ impl TimeOfDay {
     }
 }
 
+impl FromStr for TimeOfDay {
+    type Err = Malformed;
+
+    /// Read one from its text.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        let two = |digits: &str| {
+            (digits.len() == 2 && digits.bytes().all(|byte| byte.is_ascii_digit()))
+                .then(|| digits.parse::<u8>().ok())
+                .flatten()
+        };
+        text.split_once(':')
+            .and_then(|(hour, minute)| Some((two(hour)?, two(minute)?)))
+            .filter(|(hour, minute)| *hour < 24 && *minute < 60)
+            .map(|(hour, minute)| Self { hour, minute })
+            .ok_or(Malformed {
+                expected: Self::EXPECTED,
+            })
+    }
+}
+
 impl fmt::Display for TimeOfDay {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{:02}:{:02}", self.hour, self.minute)
@@ -538,7 +601,7 @@ impl fmt::Display for TimeOfDay {
 
 impl<'de> Deserialize<'de> for TimeOfDay {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read(deserializer, Self::EXPECTED, Self::from_text)
+        read(deserializer, Self::EXPECTED)
     }
 }
 
@@ -686,9 +749,29 @@ pub fn named(
 #[cfg(test)]
 mod tests {
     use super::{
-        Counted, Duration, Limit, NAME, NETWORK_NAME, Per, Rate, Share, Size, Speed, TimeOfDay,
-        is_name,
+        Counted, Duration, Limit, Malformed, Memory, NAME, NETWORK_NAME, Per, Rate, Share, Size,
+        Speed, TimeOfDay, is_name,
     };
+
+    #[test]
+    fn text_that_is_no_value_of_its_kind_says_what_the_kind_is() {
+        let error = "8G".parse::<Size>().expect_err("no size");
+        assert_eq!(error.to_string(), format!("expected {}", Size::EXPECTED));
+        assert_eq!(
+            "25%".parse::<Memory>(),
+            Ok(Memory::Share("25%".parse().expect("a share")))
+        );
+        assert_eq!(
+            "512MiB".parse::<Memory>(),
+            Ok(Memory::Size("512MiB".parse().expect("a size")))
+        );
+        assert_eq!(
+            "a lot".parse::<Memory>(),
+            Err(Malformed {
+                expected: Memory::EXPECTED
+            })
+        );
+    }
 
     #[test]
     fn a_size_is_a_whole_number_and_a_binary_unit_and_nothing_else() {
@@ -700,7 +783,7 @@ mod tests {
             ("64KiB", 64 << 10),
         ] {
             assert_eq!(
-                Size::from_text(written).map(|size| size.bytes()),
+                written.parse::<Size>().ok().map(|size| size.bytes()),
                 Some(bytes),
                 "{written}"
             );
@@ -719,7 +802,13 @@ mod tests {
             "",
             "99999999999TiB",
         ] {
-            assert_eq!(Size::from_text(refused), None, "{refused}");
+            assert_eq!(
+                refused.parse::<Size>(),
+                Err(Malformed {
+                    expected: Size::EXPECTED
+                }),
+                "{refused}"
+            );
         }
     }
 
@@ -733,7 +822,10 @@ mod tests {
             ("90d", 7_776_000_000),
         ] {
             assert_eq!(
-                Duration::from_text(written).map(|duration| duration.milliseconds()),
+                written
+                    .parse::<Duration>()
+                    .ok()
+                    .map(|duration| duration.milliseconds()),
                 Some(milliseconds),
                 "{written}"
             );
@@ -741,23 +833,46 @@ mod tests {
         for refused in [
             "5m", "1h30min", "30", "0s", "1.5h", "30 s", "s", "1w", "30S",
         ] {
-            assert_eq!(Duration::from_text(refused), None, "{refused}");
+            assert_eq!(
+                refused.parse::<Duration>(),
+                Err(Malformed {
+                    expected: Duration::EXPECTED
+                }),
+                "{refused}"
+            );
         }
-        assert_eq!(Duration::from_text("1500ms").map(|d| d.seconds()), Some(2));
+        assert_eq!(
+            "1500ms".parse::<Duration>().ok().map(|d| d.seconds()),
+            Some(2)
+        );
     }
 
     #[test]
     fn a_limit_is_a_duration_or_said_to_be_none() {
-        assert_eq!(Limit::from_text("unlimited"), Some(Limit::Unlimited));
-        assert!(matches!(Limit::from_text("60s"), Some(Limit::Within(_))));
+        assert_eq!("unlimited".parse::<Limit>().ok(), Some(Limit::Unlimited));
+        assert!(matches!(
+            "60s".parse::<Limit>().ok(),
+            Some(Limit::Within(_))
+        ));
         for refused in ["0", "none", "-1", "0s", "forever"] {
-            assert_eq!(Limit::from_text(refused), None, "{refused}");
+            assert_eq!(
+                refused.parse::<Limit>(),
+                Err(Malformed {
+                    expected: Limit::EXPECTED
+                }),
+                "{refused}"
+            );
         }
     }
 
     #[test]
     fn a_rate_counts_packets_or_bytes_over_a_second_a_minute_or_an_hour() {
-        let rate = |written| Rate::from_text(written).map(|rate| (rate.counted(), rate.per()));
+        let rate = |written: &str| {
+            written
+                .parse::<Rate>()
+                .ok()
+                .map(|rate| (rate.counted(), rate.per()))
+        };
         assert_eq!(rate("100/s"), Some((Counted::Packets(100), Per::Second)));
         assert_eq!(
             rate("1000/min"),
@@ -783,46 +898,79 @@ mod tests {
             "100 / s",
             "100/d",
         ] {
-            assert_eq!(Rate::from_text(refused), None, "{refused}");
+            assert_eq!(
+                refused.parse::<Rate>(),
+                Err(Malformed {
+                    expected: Rate::EXPECTED
+                }),
+                "{refused}"
+            );
         }
     }
 
     #[test]
     fn a_speed_is_in_bits_and_powers_of_ten() {
         assert_eq!(
-            Speed::from_text("100Mbit/s").map(|speed| speed.bits_per_second()),
+            "100Mbit/s"
+                .parse::<Speed>()
+                .ok()
+                .map(|speed| speed.bits_per_second()),
             Some(100_000_000)
         );
         assert_eq!(
-            Speed::from_text("1Gbit/s").map(|speed| speed.bits_per_second()),
+            "1Gbit/s"
+                .parse::<Speed>()
+                .ok()
+                .map(|speed| speed.bits_per_second()),
             Some(1_000_000_000)
         );
         for refused in ["100M", "100mbps", "100Mbit", "100MiB/s", "100mbit/s"] {
-            assert_eq!(Speed::from_text(refused), None, "{refused}");
+            assert_eq!(
+                refused.parse::<Speed>(),
+                Err(Malformed {
+                    expected: Speed::EXPECTED
+                }),
+                "{refused}"
+            );
         }
     }
 
     #[test]
     fn a_share_is_a_whole_per_cent() {
-        assert_eq!(Share::from_text("10%").map(Share::percent), Some(10));
-        assert_eq!(Share::from_text("100%").map(Share::percent), Some(100));
+        assert_eq!("10%".parse::<Share>().ok().map(Share::percent), Some(10));
+        assert_eq!("100%".parse::<Share>().ok().map(Share::percent), Some(100));
         for refused in ["0%", "101%", "10", "0.1", "10 %", "%"] {
-            assert_eq!(Share::from_text(refused), None, "{refused}");
+            assert_eq!(
+                refused.parse::<Share>(),
+                Err(Malformed {
+                    expected: Share::EXPECTED
+                }),
+                "{refused}"
+            );
         }
     }
 
     #[test]
     fn a_time_of_day_is_two_digits_each_on_a_clock_of_twenty_four_hours() {
         assert_eq!(
-            TimeOfDay::from_text("03:30").map(|at| (at.hour(), at.minute())),
+            "03:30"
+                .parse::<TimeOfDay>()
+                .ok()
+                .map(|at| (at.hour(), at.minute())),
             Some((3, 30))
         );
         assert_eq!(
-            TimeOfDay::from_text("23:59").map(|at| at.to_string()),
+            "23:59".parse::<TimeOfDay>().ok().map(|at| at.to_string()),
             Some("23:59".into())
         );
         for refused in ["3:30", "24:00", "12:60", "03:30:00", "3am", "0330"] {
-            assert_eq!(TimeOfDay::from_text(refused), None, "{refused}");
+            assert_eq!(
+                refused.parse::<TimeOfDay>(),
+                Err(Malformed {
+                    expected: TimeOfDay::EXPECTED
+                }),
+                "{refused}"
+            );
         }
     }
 

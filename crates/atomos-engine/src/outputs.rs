@@ -440,7 +440,7 @@ mod tests {
     use super::{Error, Identity, digest, installed_disk, layout, one};
 
     fn config(source: &str) -> atomos_config::Config {
-        atomos_config::parse("vm.yaml", source).expect("the fixture parses")
+        atomos_config::read("vm.yaml", source).expect("the fixture parses")
     }
 
     const TWO_POOLS: &str = "\

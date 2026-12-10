@@ -7,7 +7,7 @@
 
 mod common;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 
 use common::sandboxes::Recording;
@@ -15,7 +15,7 @@ use common::sandboxes::Recording;
 /// What apt was asked for in a build of `source`, and the plan's steps of
 /// this module.
 fn asked_and_steps(source: &str) -> (Vec<String>, usize) {
-    let config = parse("keyring.yaml", source).expect("the fixture parses");
+    let config = read("keyring.yaml", source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let steps = plan::steps_of(&plan, atomos_modules::keyring::ID).len();

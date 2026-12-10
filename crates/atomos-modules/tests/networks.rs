@@ -8,7 +8,7 @@
 
 mod common;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -206,7 +206,7 @@ fn a_machine_that_runs_no_network_serves_nothing() {
 #[test]
 fn every_served_network_is_a_step_of_its_own() {
     // Adding a second network does not redo the first.
-    let config = parse(
+    let config = read(
         "gw.yaml",
         "name: gw\nnetworks:\n  \
          - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: guest\n    \
@@ -937,7 +937,7 @@ fn a_machine_with_no_network_is_bound_to_nothing_and_built() {
     // `--settings` for a configuration that declares no network: there is
     // nothing to bind, and no step that binds it.
     use atomos_config::machine::Machine;
-    let mut config = parse("kiosk.yaml", "name: kiosk\n").expect("the fixture parses");
+    let mut config = read("kiosk.yaml", "name: kiosk\n").expect("the fixture parses");
     config
         .bind(Machine {
             hostname: "kiosk".to_owned(),
@@ -979,7 +979,7 @@ fn bound() -> Rootfs {
         mode,
         contents: contents.to_owned(),
     };
-    let mut config = parse("gw.yaml", GATEWAY).expect("the fixture parses");
+    let mut config = read("gw.yaml", GATEWAY).expect("the fixture parses");
     config
         .bind(Machine {
             hostname: "gw".to_owned(),

@@ -308,7 +308,7 @@ fn digest_of(bytes: &[u8]) -> atomos_oci::Digest {
     for byte in digest(bytes) {
         let _ = write!(hex, "{byte:02x}");
     }
-    atomos_oci::Digest::parse(&format!("sha256:{hex}")).expect("a digest")
+    atomos_oci::Digest::read(&format!("sha256:{hex}")).expect("a digest")
 }
 
 #[test]
@@ -365,7 +365,7 @@ fn steps_and_blobs_do_not_share_a_key_space() {
         .keep(&key(), &image, &changed, &changed)
         .expect("kept");
 
-    let collided = atomos_oci::Digest::parse(&format!("sha256:{}", key()))
+    let collided = atomos_oci::Digest::read(&format!("sha256:{}", key()))
         .expect("a step key is the same shape as a digest");
     assert_eq!(
         cache.blob(&collided),
@@ -794,7 +794,7 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
     let cache = on_base(&workspace);
     let mut registry = atomos_modulekit::Registry::new();
     registry.add(Box::new(Undeclared)).expect("registers");
-    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
+    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
 
     // What the step is kept as: a file under /opt removed. Put back into an

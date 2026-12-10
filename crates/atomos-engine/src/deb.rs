@@ -123,7 +123,7 @@ pub struct Shipped {
 /// # Errors
 ///
 /// As [`contents`], or contents that are not a tar.
-pub fn shipped(deb: &[u8]) -> Result<Vec<Shipped>, Error> {
+pub fn read(deb: &[u8]) -> Result<Vec<Shipped>, Error> {
     let mut archive = contents(deb)?;
     let mut out = Vec::new();
     while let Some(member) = archive
@@ -154,7 +154,7 @@ pub fn shipped(deb: &[u8]) -> Result<Vec<Shipped>, Error> {
 pub(crate) mod tests {
     use atomos_oci::tar::Kind;
 
-    use super::{Shipped, members, shipped};
+    use super::{Shipped, members, read};
 
     /// An `ar` member's header, as `dpkg-deb` writes one.
     pub(crate) fn ar_header(name: &str, size: usize) -> String {
@@ -284,12 +284,10 @@ pub(crate) mod tests {
 
     #[test]
     fn what_a_package_installs_is_each_file_with_its_mode_and_owners() {
-        assert_eq!(shipped(&package(INSTALLED)).ok(), Some(installed()));
+        assert_eq!(read(&package(INSTALLED)).ok(), Some(installed()));
+        assert!(read(b"!<arch>\n").is_err_and(|error| error.to_string().contains("no data.tar")));
         assert!(
-            shipped(b"!<arch>\n").is_err_and(|error| error.to_string().contains("no data.tar"))
-        );
-        assert!(
-            shipped(&deb("data.tar.xz", b"xxxx"))
+            read(&deb("data.tar.xz", b"xxxx"))
                 .is_err_and(|error| error.to_string().contains("do not read"))
         );
     }
@@ -300,9 +298,9 @@ pub(crate) mod tests {
         let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         gz.write_all(&tar(INSTALLED)).expect("compressed");
         let gz = gz.finish().expect("compressed");
-        assert_eq!(shipped(&deb("data.tar.gz", &gz)).ok(), Some(installed()));
+        assert_eq!(read(&deb("data.tar.gz", &gz)).ok(), Some(installed()));
         assert_eq!(
-            shipped(&deb("data.tar", &tar(INSTALLED))).ok(),
+            read(&deb("data.tar", &tar(INSTALLED))).ok(),
             Some(installed())
         );
     }
@@ -316,7 +314,7 @@ pub(crate) mod tests {
                 "{}/../../fuzz/corpus/read_deb/seed-{form}.deb",
                 env!("CARGO_MANIFEST_DIR")
             );
-            shipped(&std::fs::read(&path).expect("the seed"))
+            read(&std::fs::read(&path).expect("the seed"))
         };
         let xz = seed("xz").expect("read");
         let helper = xz
@@ -344,7 +342,7 @@ pub(crate) mod tests {
     #[test]
     fn a_form_that_is_not_read_is_refused_by_its_name() {
         for name in ["data.tar.zst", "data.tar.bz2", "data.tar.lzma"] {
-            let Err(error) = shipped(&deb(name, b"anything")) else {
+            let Err(error) = read(&deb(name, b"anything")) else {
                 panic!("{name} read");
             };
             let why = error.to_string();

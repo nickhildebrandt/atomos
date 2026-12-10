@@ -64,7 +64,7 @@ impl Reference {
     ///
     /// [`Error`], naming what is wrong rather than reporting that parsing
     /// failed.
-    pub fn parse(reference: &str) -> Result<Self, Error> {
+    pub fn read(reference: &str) -> Result<Self, Error> {
         let refuse = |why| {
             Err(Error {
                 reference: reference.to_owned(),
@@ -81,7 +81,7 @@ impl Reference {
         let (name, version) = match reference.split_once('@') {
             // The digest's own rule, hexadecimal included: one that is not
             // would otherwise reach a URL.
-            Some((name, digest)) => match crate::digest::Digest::parse(digest) {
+            Some((name, digest)) => match crate::digest::Digest::read(digest) {
                 Ok(_) => (name, Version::Digest(digest.to_owned())),
                 Err(_) => return refuse("the part after @ is not a sha256 digest"),
             },
@@ -176,14 +176,14 @@ fn split_registry(name: &str) -> (String, String) {
 mod tests {
     use super::{Reference, Version};
 
-    fn parse(reference: &str) -> Reference {
-        Reference::parse(reference).unwrap_or_else(|error| panic!("{error}"))
+    fn read(reference: &str) -> Reference {
+        Reference::read(reference).unwrap_or_else(|error| panic!("{error}"))
     }
 
     #[test]
     fn a_bare_name_expands_the_way_every_registry_client_expands_it() {
         // None of this is obvious, which is why it is done once and here.
-        let reference = parse("debian");
+        let reference = read("debian");
         assert_eq!(reference.registry, "registry-1.docker.io");
         assert_eq!(reference.repository, "library/debian");
         assert_eq!(reference.version, Version::Tag("latest".to_owned()));
@@ -192,7 +192,7 @@ mod tests {
     #[test]
     fn a_tag_is_taken_from_the_end() {
         assert_eq!(
-            parse("debian:trixie-slim").version,
+            read("debian:trixie-slim").version,
             Version::Tag("trixie-slim".to_owned())
         );
     }
@@ -200,7 +200,7 @@ mod tests {
     #[test]
     fn a_colon_in_a_host_is_a_port_and_not_a_tag() {
         // The case that makes a naive split wrong.
-        let reference = parse("localhost:5000/base");
+        let reference = read("localhost:5000/base");
         assert_eq!(reference.registry, "localhost:5000");
         assert_eq!(reference.repository, "base");
         assert_eq!(reference.version, Version::Tag("latest".to_owned()));
@@ -214,7 +214,7 @@ mod tests {
             ("library/debian", "registry-1.docker.io", "library/debian"),
             ("atomos/base", "registry-1.docker.io", "atomos/base"),
         ] {
-            let reference = parse(written);
+            let reference = read(written);
             assert_eq!(
                 (reference.registry.as_str(), reference.repository.as_str()),
                 (registry, repository),
@@ -230,7 +230,7 @@ mod tests {
             "docker.io/library/redis",
             "index.docker.io/redis",
         ] {
-            let reference = parse(written);
+            let reference = read(written);
             assert_eq!(
                 (reference.registry.as_str(), reference.repository.as_str()),
                 ("registry-1.docker.io", "library/redis"),
@@ -238,7 +238,7 @@ mod tests {
             );
         }
         assert_eq!(
-            parse("docker.io/traefik/whoami").repository,
+            read("docker.io/traefik/whoami").repository,
             "traefik/whoami"
         );
     }
@@ -265,7 +265,7 @@ mod tests {
                 format!("docker.io/library/redis@{digest}"),
             ),
         ] {
-            assert_eq!(parse(written).named(), named, "for {written}");
+            assert_eq!(read(written).named(), named, "for {written}");
         }
     }
 
@@ -273,7 +273,7 @@ mod tests {
     fn a_digest_is_recognised_before_anything_else() {
         // It contains a colon that would otherwise read as the start of a tag.
         let digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        let reference = parse(&format!("debian@{digest}"));
+        let reference = read(&format!("debian@{digest}"));
         assert_eq!(reference.version, Version::Digest(digest.to_owned()));
         assert_eq!(reference.repository, "library/debian");
     }
@@ -292,7 +292,7 @@ mod tests {
             ("ghcr.io/", "no repository"),
             ("ghcr.io/a//b", "empty path component"),
         ] {
-            let Err(error) = Reference::parse(written) else {
+            let Err(error) = Reference::read(written) else {
                 panic!("{written:?} should be refused");
             };
             assert!(

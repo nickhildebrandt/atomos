@@ -299,7 +299,7 @@ mod tests {
     fn a_timezone_tzdata_does_not_have_is_noticed_and_not_refused() {
         // Q-105: a misspelling, said before the build finds it -- and only
         // said, because a zone newer than the copy is real.
-        let config = crate::parse("t.yaml", "name: gw\nsystem:\n  timezone: Europe/Berlinn\n")
+        let config = crate::read("t.yaml", "name: gw\nsystem:\n  timezone: Europe/Berlinn\n")
             .expect("a note, never a refusal");
         let noticed = gather(&config);
         assert_eq!(noticed.len(), 1, "{noticed:?}");
@@ -315,7 +315,7 @@ mod tests {
 
         // A zone with a country, one without, a link, and the default.
         for zone in ["Europe/Berlin", "Etc/GMT+1", "Europe/Kiev", "UTC"] {
-            let config = crate::parse(
+            let config = crate::read(
                 "t.yaml",
                 &format!("name: gw\nsystem:\n  timezone: {zone}\n"),
             )
@@ -326,7 +326,7 @@ mod tests {
 
     #[test]
     fn a_configuration_with_no_resolvers_has_nothing_to_notice() {
-        let config = crate::parse("t.yaml", "name: gw\n").expect("it parses");
+        let config = crate::read("t.yaml", "name: gw\n").expect("it parses");
         assert_eq!(gather(&config), Vec::new());
     }
 
@@ -334,7 +334,7 @@ mod tests {
     fn a_resolver_that_does_not_answer_is_noticed_and_not_refused() {
         // 192.0.2.0/24 is the range set aside for documentation, so nothing
         // answers there and nothing ever will.
-        let config = crate::parse(
+        let config = crate::read(
             "t.yaml",
             "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    \

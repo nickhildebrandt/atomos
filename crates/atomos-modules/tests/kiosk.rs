@@ -9,7 +9,7 @@
 
 mod common;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_modulekit::Sources;
 
 use common::build;
@@ -456,7 +456,7 @@ fn chromium_goes_where_the_kiosk_s_list_says_and_nowhere_else() {
         let image = build(&source, &Recording::default());
         let policy = text(&image, POLICY);
         let rules = Rules::of(
-            &parse("kiosk.yaml", &source)
+            &read("kiosk.yaml", &source)
                 .expect("the case parses")
                 .kiosk
                 .expect("a kiosk")

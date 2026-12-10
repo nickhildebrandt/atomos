@@ -64,7 +64,7 @@ pub fn resolve(
     cache: &Cache,
     unkept: &mut Vec<Unstored>,
 ) -> Result<Resolved, Error> {
-    let reference = Reference::parse(written)?;
+    let reference = Reference::read(written)?;
     let remembered = cache.token_source(&reference.registry, &reference.repository);
     let mut client = Client::new(&reference);
     if let Some(address) = remembered.clone() {
@@ -84,7 +84,7 @@ pub fn resolve(
     };
     let (document, digest, bytes) = match (&reference.version, named) {
         (_, Some(entry)) => {
-            let wanted = Digest::parse(&entry.digest)?;
+            let wanted = Digest::read(&entry.digest)?;
             let bytes = kept(cache, &wanted, unkept, || client.manifest(&entry))?;
             (
                 manifest::read(&entry.media_type, &bytes)?,
@@ -93,7 +93,7 @@ pub fn resolve(
             )
         }
         (Version::Digest(digest), None) => {
-            let wanted = Digest::parse(digest)?;
+            let wanted = Digest::read(digest)?;
             if let Some(bytes) = cache.blob(&wanted) {
                 (manifest::read_kept(&bytes)?, digest.clone(), bytes)
             } else {
@@ -129,7 +129,7 @@ pub fn resolve(
             // for this machine is addressed by digest like a layer, so it is
             // kept like one and held to the index that named it.
             let entry = index.for_this_machine()?;
-            let wanted = Digest::parse(&entry.digest)?;
+            let wanted = Digest::read(&entry.digest)?;
             let bytes = kept(cache, &wanted, unkept, || client.manifest(entry))?;
             let read = manifest::read(&entry.media_type, &bytes)?;
             documents.push((entry.digest.clone(), bytes));
@@ -188,7 +188,7 @@ impl Resolved {
         let mut allowance = layer::Allowance::whole();
         let mut layers = Vec::with_capacity(self.manifest.layers.len());
         for descriptor in &self.manifest.layers {
-            let wanted = Digest::parse(&descriptor.digest)?;
+            let wanted = Digest::read(&descriptor.digest)?;
             allowance.admit(descriptor.size)?;
             let client = &mut self.client;
             let bytes = kept(cache, &wanted, unkept, || {

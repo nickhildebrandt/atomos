@@ -8,7 +8,7 @@
 
 mod common;
 
-use atomos_config::{expectations, parse};
+use atomos_config::{expectations, read};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::Build;
 use atomos_modulekit::Rootfs;
@@ -98,7 +98,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
     use atomos_config::expectations::Check;
 
     for source in [CONSUMER, PROVIDER] {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         let image = build(source, &Nothing);
         let settings = text(&image, "/etc/sysctl.d/90-atomos.conf");
 
@@ -185,7 +185,7 @@ fn a_machine_that_runs_a_network_forwards_and_one_that_joins_does_not() {
 
 #[test]
 fn the_step_says_which_of_the_two_it_is() {
-    let config = parse("gw.yaml", PROVIDER).expect("the fixture parses");
+    let config = read("gw.yaml", PROVIDER).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 

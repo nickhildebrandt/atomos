@@ -45,7 +45,7 @@ fn layer(files: &[(&str, &[u8])]) -> Vec<u8> {
 fn keep(cache: &Cache, bytes: &[u8]) -> String {
     let named = digest(bytes);
     cache
-        .keep_blob(&Digest::parse(&named).expect("a digest"), bytes)
+        .keep_blob(&Digest::read(&named).expect("a digest"), bytes)
         .expect("kept");
     named
 }

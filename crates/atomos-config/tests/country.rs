@@ -8,11 +8,11 @@
 //! does. Each case here is one a person could get wrong by reasoning about it.
 
 use atomos_config::country::{self, WORLD};
-use atomos_config::{Error, parse};
+use atomos_config::{Error, read};
 
 fn of(system: &str) -> country::Country {
     let source = format!("name: gw\nsystem:\n{system}");
-    country::of(&parse("gw.yaml", &source).expect("the fixture parses"))
+    country::of(&read("gw.yaml", &source).expect("the fixture parses"))
 }
 
 #[test]
@@ -49,7 +49,7 @@ fn a_timezone_that_names_no_country_leaves_it_to_the_locale() {
 
 #[test]
 fn nothing_said_is_the_world_domain_which_is_legal_everywhere() {
-    let nothing = country::of(&parse("gw.yaml", "name: gw\n").expect("it parses"));
+    let nothing = country::of(&read("gw.yaml", "name: gw\n").expect("it parses"));
     assert_eq!(nothing.code, WORLD);
     assert!(nothing.because.contains("legal everywhere"), "{nothing:?}");
 
@@ -76,7 +76,7 @@ fn a_country_that_is_not_one_is_refused_including_a_language_code() {
         ("DEU", "three letters"),
     ] {
         let source = format!("name: gw\nsystem:\n  country: {value}\n");
-        let Err(Error::Invalid(invalid)) = parse("gw.yaml", &source) else {
+        let Err(Error::Invalid(invalid)) = read("gw.yaml", &source) else {
             panic!("{value} ({why}) should be refused");
         };
         assert_eq!(invalid.field, "system.country", "{value}");

@@ -53,7 +53,7 @@ pub(crate) fn cache(directory: &Path) -> Cache {
 
 /// A machine's configuration, from its text.
 pub(crate) fn config(source: &str) -> Config {
-    atomos_config::parse("gw.yaml", source).expect("the fixture parses")
+    atomos_config::read("gw.yaml", source).expect("the fixture parses")
 }
 
 /// A registry of the modules given, in their order.

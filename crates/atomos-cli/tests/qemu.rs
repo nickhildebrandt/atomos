@@ -4868,7 +4868,7 @@ fn to_boot(
     let bootable: Vec<_> = variants
         .into_iter()
         .filter(|(variant, name)| {
-            let config = atomos_config::parse("variant.yaml", &variant.source)
+            let config = atomos_config::read("variant.yaml", &variant.source)
                 .unwrap_or_else(|error| panic!("{}: {error}", variant.levels));
             let Some(why) = unbootable(&config) else {
                 return true;
@@ -4961,7 +4961,7 @@ fn booted(
     let directory = at.join(name);
     std::fs::create_dir_all(&directory).expect("a directory for the variant");
     let configuration = as_a_project(&directory, &source);
-    let config = atomos_config::parse(&configuration.to_string_lossy(), &source)
+    let config = atomos_config::read(&configuration.to_string_lossy(), &source)
         .unwrap_or_else(|error| panic!("{name}: {error}"));
     if config.vault.is_some() {
         let named = configuration.as_os_str();

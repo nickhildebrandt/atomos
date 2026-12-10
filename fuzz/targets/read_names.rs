@@ -25,16 +25,16 @@ fn exercise(data: &[u8]) {
             if let Ok(Reference {
                 version: Version::Digest(digest),
                 ..
-            }) = Reference::parse(text)
+            }) = Reference::read(text)
             {
-                assert!(Digest::parse(&digest).is_ok(), "{digest:?}");
+                assert!(Digest::read(&digest).is_ok(), "{digest:?}");
             }
         }
         1 => {
-            let _ = Digest::parse(text);
+            let _ = Digest::read(text);
         }
         _ => {
-            if let Some(challenge) = Challenge::parse(text) {
+            if let Ok(challenge) = Challenge::read(text) {
                 let _ = challenge.token_url();
             }
         }

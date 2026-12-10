@@ -369,7 +369,7 @@ fn written(value: &Json, out: &mut String) {
 #[cfg(test)]
 mod tests {
     use super::{Narrowing, Port, judge};
-    use crate::json::parse;
+    use crate::json;
 
     /// What `nft -j list ruleset` answered for a ruleset the firewall module
     /// writes -- the web for everyone, SSH for the administrators, loose and
@@ -397,7 +397,7 @@ mod tests {
     }
 
     fn judged(answer: &str, narrowing: &Narrowing<'_>) -> Result<(), String> {
-        judge(&parse(answer).expect("JSON"), narrowing)
+        judge(&json::read(answer).expect("JSON"), narrowing)
     }
 
     #[test]

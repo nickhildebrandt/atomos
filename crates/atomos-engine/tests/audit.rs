@@ -331,7 +331,7 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
         }
     }
 
-    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
+    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let mut registry = Registry::new();
     registry.add(Box::new(Impatient)).expect("one module");
     let aux = plan::Auxiliary::new();

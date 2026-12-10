@@ -25,7 +25,7 @@ fn wiring(hostname: &str) -> Machine {
 
 #[test]
 fn a_configuration_bound_to_its_machine_carries_its_profiles_and_its_name() {
-    let mut config = atomos_config::parse("kiosk.yaml", KIOSK).expect("parses");
+    let mut config = atomos_config::read("kiosk.yaml", KIOSK).expect("parses");
     assert!(
         atomos_config::unbuilt::derive(&config)
             .iter()
@@ -45,7 +45,7 @@ fn a_configuration_bound_to_its_machine_carries_its_profiles_and_its_name() {
 
 #[test]
 fn the_settings_name_the_machine_when_the_configuration_does_not() {
-    let mut config = atomos_config::parse(
+    let mut config = atomos_config::read(
         "kiosk.yaml",
         &KIOSK.replace("system:\n  hostname: kiosk01\n", ""),
     )
@@ -70,7 +70,7 @@ fn the_settings_name_the_machine_when_the_configuration_does_not() {
 
 #[test]
 fn a_machine_with_two_names_is_refused() {
-    let mut config = atomos_config::parse("kiosk.yaml", KIOSK).expect("parses");
+    let mut config = atomos_config::read("kiosk.yaml", KIOSK).expect("parses");
     let two = config.bind(wiring("kiosk02")).expect_err("two names");
     assert!(two.to_string().contains("kiosk02") && two.to_string().contains("kiosk01"));
     assert!(config.machine.is_none(), "nothing half bound");
@@ -82,7 +82,7 @@ fn a_network_bound_untagged_claims_no_tag_and_one_bound_tagged_its_own() {
                   - name: private\n    role: provider\n    vlan: 10\n    address: \
                   192.168.10.1/24\n";
     let claimed = |tagged: Option<Vec<String>>| {
-        let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
+        let mut config = atomos_config::read("gw.yaml", source).expect("parses");
         if let Some(tagged) = tagged {
             let mut bound = wiring("gw");
             bound.tagged = tagged;
@@ -108,7 +108,7 @@ fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
     let source = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    \
                   address: dhcp\n    internet: exposed\n";
     let claims = |mode: &str| {
-        let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
+        let mut config = atomos_config::read("gw.yaml", source).expect("parses");
         let mut bound = wiring("gw");
         bound.bonds = vec![atomos_config::machine::Bonded {
             network: "uplink".to_owned(),
@@ -159,7 +159,7 @@ fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
             "{mode} agrees nothing with a switch"
         );
     }
-    let mut unbonded = atomos_config::parse("gw.yaml", source).expect("parses");
+    let mut unbonded = atomos_config::read("gw.yaml", source).expect("parses");
     unbonded.bind(wiring("gw")).expect("bound");
     assert!(
         !atomos_config::expectations::derive(&unbonded)
@@ -179,7 +179,7 @@ fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
                   consumer\n    address: dhcp\n    vlan: 20\n    port: pci-0000:03:00.0\n    \
                   tagged: true\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
                   internet: exposed\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n";
-    let config = atomos_config::parse("gw.yaml", source).expect("parses");
+    let config = atomos_config::read("gw.yaml", source).expect("parses");
     let claims = atomos_config::expectations::derive(&config);
     let claim = |id: &str| {
         claims
@@ -232,7 +232,7 @@ fn a_wlan_on_a_radio_it_names_is_claimed_on_that_radio_without_a_tag() {
     let source = "name: gw\nnetworks:\n  - name: shop\n    role: consumer\n    address: dhcp\n    \
                   port: 3c:22:fb:5a:10:01\n    wlan:\n      ssid: Shop Floor\n      passphrase: \
                   vault:shop-wifi\ndrivers: [wifi]\nvault:\n  unlock: passphrase\n";
-    let config = atomos_config::parse("gw.yaml", source).expect("parses");
+    let config = atomos_config::read("gw.yaml", source).expect("parses");
     let claims = atomos_config::expectations::derive(&config);
     let on_port = claims
         .iter()
@@ -263,7 +263,7 @@ fn a_session_s_claims_are_about_what_it_runs_over_and_the_session_itself() {
                   pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
                   internet: exposed\n    vlan: 7\n    port: a4:bb:6d:00:1f:09\n    tagged: true\n\
                   vault:\n  unlock: passphrase\n";
-    let config = atomos_config::parse("gw.yaml", source).expect("parses");
+    let config = atomos_config::read("gw.yaml", source).expect("parses");
     let claims = atomos_config::expectations::derive(&config);
     let claim = |id: &str| {
         claims
@@ -307,7 +307,7 @@ fn a_session_s_claims_are_about_what_it_runs_over_and_the_session_itself() {
 
     // Untagged, it runs over the socket, which is claimed by its address.
     let untagged = source.replace("tagged: true", "tagged: false");
-    let config = atomos_config::parse("gw.yaml", &untagged).expect("parses");
+    let config = atomos_config::read("gw.yaml", &untagged).expect("parses");
     let claims = atomos_config::expectations::derive(&config);
     let on_port = claims
         .iter()
@@ -331,7 +331,7 @@ fn a_session_bound_by_its_settings_is_claimed_over_what_they_bound_it_to() {
     let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
                   pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
                   internet: exposed\n    vlan: 7\nvault:\n  unlock: passphrase\n";
-    let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
+    let mut config = atomos_config::read("gw.yaml", source).expect("parses");
     let over = |config: &atomos_config::Config| {
         atomos_config::expectations::derive(config)
             .into_iter()
@@ -361,7 +361,7 @@ fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
     let source = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
                   dhcp\n    internet: exposed\n    port: trunk\n    tagged: false\nbonds:\n  - name: \
                   trunk\n    mode: lacp\n    ports: [pci-0000:03:00.0, pci-0000:03:00.1]\n";
-    let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
+    let mut config = atomos_config::read("gw.yaml", source).expect("parses");
     let mut bound = wiring("gw");
     bound.bonds = vec![atomos_config::machine::Bonded {
         network: "uplink".to_owned(),
@@ -388,7 +388,7 @@ fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
 
     // A bond whose mode is the default points at its name instead.
     let mut config =
-        atomos_config::parse("gw.yaml", &source.replace("    mode: lacp\n", "")).expect("parses");
+        atomos_config::read("gw.yaml", &source.replace("    mode: lacp\n", "")).expect("parses");
     let mut bound = wiring("gw");
     bound.bonds = vec![atomos_config::machine::Bonded {
         network: "uplink".to_owned(),

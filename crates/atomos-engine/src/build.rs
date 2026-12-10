@@ -1576,7 +1576,7 @@ mod tests {
         }
 
         fn fitted(source: &str, dyndns: Option<&[u8]>) -> Result<Rootfs, Error> {
-            let config = atomos_config::parse("gw.yaml", source).expect("parses");
+            let config = atomos_config::read("gw.yaml", source).expect("parses");
             let mut rootfs = Rootfs::new();
             fit_the_vault(
                 &config,
@@ -1777,7 +1777,7 @@ mod tests {
         fn an_account_moved_by_one_the_image_had_is_said_and_one_in_place_is_not() {
             use atomos_modulekit::Rootfs;
             use atomos_modulekit::rootfs::Entry;
-            let config = atomos_config::parse(
+            let config = atomos_config::read(
                 "u.yaml",
                 "name: gw\nusers:\n  - name: ada\n  - name: grace\n",
             )
@@ -1802,7 +1802,7 @@ mod tests {
             );
             assert!(told[0].text.contains("\"holder\""), "{}", told[0].text);
             // Nothing declared, or nothing made yet: nothing to say.
-            let none = atomos_config::parse("u.yaml", "name: gw\n").expect("parses");
+            let none = atomos_config::read("u.yaml", "name: gw\n").expect("parses");
             assert_eq!(crate::build::about_the_accounts(&none, &rootfs), Vec::new());
             assert_eq!(
                 crate::build::about_the_accounts(&config, &Rootfs::default()),

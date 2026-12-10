@@ -10,13 +10,13 @@ use std::collections::BTreeSet;
 use atomos_config::expectations::{
     Breaker, Check, KERNEL_COMMAND_LINE, Level, Member, Speaks, TlsFrom, derive,
 };
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_config::schema::{Port, Protocol};
 use indoc::indoc;
 use std::os::unix::fs::PermissionsExt as _;
 
 fn config(source: &str) -> atomos_config::Config {
-    parse("test.yaml", source).expect("fixture must parse")
+    read("test.yaml", source).expect("fixture must parse")
 }
 
 #[test]
@@ -463,7 +463,7 @@ fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
         assert!(asked.iter().any(|id| id == written), "{written}: {asked:?}");
     }
     // One on the internet, with no way to it, is no resolver of its.
-    assert!(parse("test.yaml", &source.replace("192.168.10.54", "9.9.9.9")).is_err());
+    assert!(read("test.yaml", &source.replace("192.168.10.54", "9.9.9.9")).is_err());
     // Through the network it marks public, the world is reached.
     let public = ids(&source
         .replace("192.168.10.53, 192.168.10.54", "9.9.9.9, 149.112.112.112")
@@ -4059,7 +4059,7 @@ fn a_claim_about_a_file_names_the_file_and_one_about_a_program_does_not() {
 
 #[test]
 fn a_mount_claims_the_filesystem_it_names_mounted_where_it_says_and_confined() {
-    let config = atomos_config::parse(
+    let config = atomos_config::read(
         "gw.yaml",
         "name: runner\ntarget: vm\nmounts:\n  - path: /srv/cache\n    uuid: \
          0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b\n  - path: /var/lib/builds\n    label: scratch\n    \
@@ -5537,7 +5537,7 @@ fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
             "tests.within",
         ),
     ] {
-        let parsed = atomos_config::parse(
+        let parsed = atomos_config::read(
             "gw.yaml",
             &format!(
                 "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
@@ -5572,7 +5572,7 @@ fn a_ready_kind_is_held_to_what_it_takes() {
             "tests.free",
         ),
     ] {
-        let parsed = atomos_config::parse("gw.yaml", &format!("name: gw\ntests:\n{block}"));
+        let parsed = atomos_config::read("gw.yaml", &format!("name: gw\ntests:\n{block}"));
         let Err(atomos_config::Error::Invalid(refused)) = &parsed else {
             panic!("{block}: {parsed:?}");
         };
@@ -5583,7 +5583,7 @@ fn a_ready_kind_is_held_to_what_it_takes() {
         "  - name: t\n    memory: 0MiB\n",
         "  - name: t\n    disk: /\n    free: 0GiB\n",
     ] {
-        let parsed = atomos_config::parse("gw.yaml", &format!("name: gw\ntests:\n{block}"));
+        let parsed = atomos_config::read("gw.yaml", &format!("name: gw\ntests:\n{block}"));
         assert!(
             matches!(&parsed, Err(atomos_config::Error::Parse { message, .. })
                 if message.starts_with("expected a size")),

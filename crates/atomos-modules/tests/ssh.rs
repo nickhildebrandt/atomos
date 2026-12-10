@@ -11,7 +11,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -115,7 +115,7 @@ fn a_machine_that_did_not_ask_for_ssh_does_not_get_it() {
         "and nothing installed it: {asked:?}"
     );
 
-    let config = parse("gw.yaml", WITHOUT).expect("it parses");
+    let config = read("gw.yaml", WITHOUT).expect("it parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     assert_eq!(
@@ -368,7 +368,7 @@ fn a_generated_public_key_is_the_one_the_account_gets() {
     // The half the operator keeps never comes near this: what the image gets is
     // the public line, and it gets it from the material the build produced
     // rather than from the configuration, which does not contain it.
-    let config = parse("gw.yaml", GENERATED).expect("the fixture parses");
+    let config = read("gw.yaml", GENERATED).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
 
     let line = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB+madeUpButWellFormedEnough nick@gw";
@@ -406,7 +406,7 @@ fn rooted() -> String {
 fn root_logs_in_by_the_key_the_build_made_it_and_only_where_the_block_names_it() {
     // Q-178: by key alone, as `sshd` is told of root by name; its key in its
     // own home, the one every image has.
-    let config = parse("gw.yaml", &rooted()).expect("the fixture parses");
+    let config = read("gw.yaml", &rooted()).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let ours = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB+madeUpButWellFormedEnough nick@gw";
     let roots = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB+madeUpForRootWellFormedToo root@gw";
@@ -458,7 +458,7 @@ fn root_logs_in_by_a_key_of_the_operator_s_own_or_by_both() {
             "    - user: root\n      keys: [generate]\n",
             &format!("    - user: root\n      keys: {keys}\n"),
         );
-        let config = parse("gw.yaml", &source).expect("the fixture parses");
+        let config = read("gw.yaml", &source).expect("the fixture parses");
         let material = Generated::of([
             (
                 "ssh-nick".to_owned(),
@@ -497,7 +497,7 @@ fn a_generated_key_changes_the_step_it_is_in() {
     // Why the public half travels through the step rather than being read at
     // run time: two different keys have to be two different cache keys, or the
     // second build serves the first one's `authorized_keys` (§13).
-    let config = parse("gw.yaml", GENERATED).expect("the fixture parses");
+    let config = read("gw.yaml", GENERATED).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let planned = |line: &str| {
         let material = Generated::of([("ssh-nick".to_owned(), line.to_owned())]);
@@ -517,7 +517,7 @@ fn a_build_that_produced_no_key_for_a_generated_account_says_so() {
     // and nobody could get in with anything: a machine locked against its own
     // operator. It is a defect rather than a configuration error, so it says
     // what is missing and stops (§6a).
-    let config = parse("gw.yaml", GENERATED).expect("the fixture parses");
+    let config = read("gw.yaml", GENERATED).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
 
     let Err(error) = plan::derive(
@@ -539,7 +539,7 @@ fn validating_plans_a_generated_account_without_making_a_key() {
     // `atomos validate` derives a plan and must not leave a private key on
     // somebody's disk, so it plans against no material at all -- which is a
     // different thing from a build that produced none.
-    let config = parse("gw.yaml", GENERATED).expect("the fixture parses");
+    let config = read("gw.yaml", GENERATED).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new())
         .expect("a plan can be derived without a key being made");
@@ -770,7 +770,7 @@ fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
     // with, whose sshd reads its key from /etc/ssh (§13).
     let registry = atomos_modules::registry().expect("it registers");
     let keys = |source: &str| {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         plan::derive(&config, &registry, &Auxiliary::new())
             .expect("a plan")
             .steps

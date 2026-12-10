@@ -20,7 +20,7 @@
 
 use crate::squashfs::{Compressor, Decompressor, Uncompressed, Undecompressed};
 
-/// What is wrong with a metadata block that [`read_block`] was given.
+/// What is wrong with a metadata block that [`read`] was given.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The stream ends before the block's header.
@@ -196,7 +196,7 @@ impl Writer {
 /// rather than as a panic.
 ///
 /// [decision 0005]: ../../../../docs/decisions/0005-own-squashfs-writer.md
-pub fn read_block(
+pub fn read(
     stream: &[u8],
     at: usize,
     decompressor: &dyn Decompressor,

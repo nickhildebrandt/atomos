@@ -76,7 +76,7 @@ const DEEPEST: usize = 64;
 /// # Errors
 ///
 /// What is wrong, and at which byte.
-pub(crate) fn parse(text: &str) -> Result<Json, String> {
+pub(crate) fn read(text: &str) -> Result<Json, String> {
     let mut reader = Reader {
         bytes: text.as_bytes(),
         at: 0,
@@ -313,17 +313,17 @@ impl Reader<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Json, parse};
+    use super::{Json, read};
 
     #[test]
     fn an_answer_of_nfts_is_read_as_it_was_written() {
-        let read = parse(
+        let answer = read(
             "{\"nftables\": [{\"rule\": {\"handle\": 6, \"expr\": [{\"match\": {\"op\": \"==\", \
              \"right\": {\"set\": [22, 80]}}}, {\"accept\": null}], \"on\": true, \"off\": false, \
              \"name\": \"a \\\"quoted\\\" \\\\ \\/ \\b\\f\\n\\r\\t \\u00e9 \\ud83d\\ude00 \\ud800x\"}}]}",
         )
         .expect("it is JSON");
-        let rule = read
+        let rule = answer
             .get("nftables")
             .and_then(Json::as_array)
             .and_then(|entries| entries[0].get("rule"))
@@ -350,8 +350,8 @@ mod tests {
             .collect();
         assert_eq!(ports, [Some(22), Some(80)]);
         assert_eq!(expr[1].get("accept"), Some(&Json::Null));
-        assert_eq!(parse("[]"), Ok(Json::Array(Vec::new())));
-        assert_eq!(parse("{}"), Ok(Json::Object(Vec::new())));
+        assert_eq!(read("[]"), Ok(Json::Array(Vec::new())));
+        assert_eq!(read("{}"), Ok(Json::Object(Vec::new())));
     }
 
     #[test]
@@ -367,7 +367,7 @@ mod tests {
             ("\"22\"", None),
         ] {
             assert_eq!(
-                parse(written).expect("it is JSON").as_port(),
+                read(written).expect("it is JSON").as_port(),
                 port,
                 "{written}"
             );
@@ -393,16 +393,16 @@ mod tests {
             "[] []",
             "@",
         ] {
-            assert!(parse(broken).is_err(), "{broken:?} was read");
+            assert!(read(broken).is_err(), "{broken:?} was read");
         }
         let deep = "[".repeat(100) + &"]".repeat(100);
-        assert!(parse(&deep).is_err_and(|why| why.contains("nested deeper")));
+        assert!(read(&deep).is_err_and(|why| why.contains("nested deeper")));
     }
 
     proptest::proptest! {
         #[test]
         fn no_text_makes_the_reader_panic(text in "\\PC{0,200}") {
-            let _ = parse(&text);
+            let _ = read(&text);
         }
 
         #[test]
@@ -416,7 +416,7 @@ mod tests {
                     other => other.to_string(),
                 })
                 .collect();
-            proptest::prop_assert_eq!(parse(&format!("\"{written}\"")), Ok(Json::String(text)));
+            proptest::prop_assert_eq!(read(&format!("\"{written}\"")), Ok(Json::String(text)));
         }
     }
 }

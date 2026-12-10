@@ -114,7 +114,7 @@ pub enum Unsized {
 /// [`Error`], naming the parameter and what it should have looked like, for
 /// a value that is there and wrong. Silently falling back to the default
 /// would mean a machine that boots with a setting nobody chose.
-pub fn parse(cmdline: &str) -> Result<Options, Error> {
+pub fn read(cmdline: &str) -> Result<Options, Error> {
     let mut options = Options {
         rescue: asks_for_rescue(cmdline),
         ..Options::default()
@@ -134,7 +134,7 @@ pub fn parse(cmdline: &str) -> Result<Options, Error> {
 /// Not refused for a byte that is not UTF-8: in somebody else's parameter it
 /// would make the whole line unreadable, and with it the boot -- and
 /// `atomos.rescue` beside it. Ours are ASCII, and a value of ours with such a
-/// byte in it is refused by [`parse`], as any other wrong value is.
+/// byte in it is refused by [`read`], as any other wrong value is.
 #[must_use]
 pub fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
@@ -216,7 +216,7 @@ pub fn echoed(priority: u8, printk: &str) -> bool {
 /// Whether the command line asks for the rescue shell, by name and as a bare
 /// word.
 ///
-/// On its own rather than only through [`parse`]: the boots the rescue shell
+/// On its own rather than only through [`read`]: the boots the rescue shell
 /// is for are the ones where something is wrong, and a wrong value in another
 /// parameter is one of them — refusing to see `atomos.rescue` because of it
 /// would turn the shell off exactly when it was asked for.
@@ -294,7 +294,7 @@ pub const INIT_CANDIDATES: &[&str] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::{DEFAULT_UPPER_SHARE, Options, UpperSize, parse};
+    use super::{DEFAULT_UPPER_SHARE, Options, UpperSize, read};
 
     proptest::proptest! {
         #[test]
@@ -302,7 +302,7 @@ mod tests {
             // Whatever the bootloader was given: quotes left open, an `=`
             // first, a lone quote, anything. A refusal is an answer; a panic
             // in PID 1 is a machine that does not boot.
-            let _ = parse(&cmdline);
+            let _ = read(&cmdline);
             let _ = super::asks_for_rescue(&cmdline);
         }
 
@@ -352,12 +352,12 @@ mod tests {
             "quiet \"atomos.upper_size=4G\" ro",
         ] {
             assert_eq!(
-                parse(cmdline).unwrap().upper_size,
+                read(cmdline).unwrap().upper_size,
                 UpperSize::Bytes(4 * 1024 * 1024 * 1024),
                 "{cmdline}"
             );
         }
-        assert!(parse("\"atomos.rescue\"").unwrap().rescue);
+        assert!(read("\"atomos.rescue\"").unwrap().rescue);
     }
 
     #[test]
@@ -366,7 +366,7 @@ mod tests {
         // space, it was a request for a root shell.
         let cmdline = "quiet note=\"boot with atomos.rescue if it hangs\" ro";
         assert!(!super::asks_for_rescue(cmdline));
-        assert!(!parse(cmdline).unwrap().rescue);
+        assert!(!read(cmdline).unwrap().rescue);
         assert!(super::asks_for_rescue("note=\"a b\"\tatomos.rescue"));
         // And one the kernel splits at a vertical tab, which Rust's own idea
         // of whitespace does not include.
@@ -375,7 +375,7 @@ mod tests {
 
     #[test]
     fn the_size_named_with_nothing_after_it_is_refused() {
-        let error = parse("quiet atomos.upper_size ro").unwrap_err().to_string();
+        let error = read("quiet atomos.upper_size ro").unwrap_err().to_string();
         assert!(error.contains("not a number"), "{error}");
     }
 
@@ -383,7 +383,7 @@ mod tests {
     fn a_command_line_with_nothing_of_ours_on_it_gives_the_defaults() {
         // The usual case: the kernel's parameters and the operator's, and
         // nothing addressed to us.
-        let options = parse("ro quiet console=ttyS0 root=UUID=1234").unwrap();
+        let options = read("ro quiet console=ttyS0 root=UUID=1234").unwrap();
         assert_eq!(
             options,
             Options {
@@ -405,7 +405,7 @@ mod tests {
             ("65536", UpperSize::Bytes(65536)),
             ("2g", UpperSize::Bytes(2 * 1024 * 1024 * 1024)),
         ] {
-            let options = parse(&format!("quiet atomos.upper_size={written} ro")).unwrap();
+            let options = read(&format!("quiet atomos.upper_size={written} ro")).unwrap();
             assert_eq!(options.upper_size, expected, "for {written}");
         }
     }
@@ -423,7 +423,7 @@ mod tests {
             ("99999999999999999999G", "not a number"),
             ("18014398509481984G", "larger than any machine"),
         ] {
-            let error = parse(&format!("atomos.upper_size={written}"))
+            let error = read(&format!("atomos.upper_size={written}"))
                 .expect_err("a value that cannot mean anything")
                 .to_string();
             assert!(
@@ -441,19 +441,19 @@ mod tests {
     fn a_byte_that_is_not_utf_8_is_somebody_else_s_problem() {
         // A boot loader's Latin-1 in its own parameter leaves ours readable.
         let cmdline = super::text(b"quiet label=caf\xe9 atomos.upper_size=2G atomos.rescue");
-        let options = parse(&cmdline).expect("ours are all there");
+        let options = read(&cmdline).expect("ours are all there");
         assert!(options.rescue);
         assert_eq!(options.upper_size, UpperSize::Bytes(2 << 30));
         // In ours it is a wrong value, said as one.
         let cmdline = super::text(b"atomos.upper_size=2\xe9G atomos.rescue");
-        assert!(parse(&cmdline).is_err());
+        assert!(read(&cmdline).is_err());
         assert!(super::asks_for_rescue(&cmdline));
     }
 
     #[test]
     fn the_rescue_shell_is_asked_for_even_beside_a_parameter_that_is_wrong() {
         let cmdline = "quiet atomos.upper_size=4GB atomos.rescue";
-        assert!(parse(cmdline).is_err(), "the size is wrong");
+        assert!(read(cmdline).is_err(), "the size is wrong");
         assert!(
             super::asks_for_rescue(cmdline),
             "and the shell is still asked for"
@@ -463,10 +463,10 @@ mod tests {
 
     #[test]
     fn the_rescue_shell_is_off_unless_it_is_asked_for_by_name() {
-        assert!(!parse("quiet ro").unwrap().rescue);
-        assert!(parse("quiet atomos.rescue ro").unwrap().rescue);
+        assert!(!read("quiet ro").unwrap().rescue);
+        assert!(read("quiet atomos.rescue ro").unwrap().rescue);
         assert!(
-            !parse("quiet atomos.rescue=0").unwrap().rescue,
+            !read("quiet atomos.rescue=0").unwrap().rescue,
             "a bare name is the switch; anything else is a parameter we do not have"
         );
     }
@@ -475,7 +475,7 @@ mod tests {
     fn a_later_value_wins_over_an_earlier_one() {
         // Which is how the kernel treats its own parameters, and how anyone
         // appending to a command line expects it to work.
-        let options = parse("atomos.upper_size=50% atomos.upper_size=2G").unwrap();
+        let options = read("atomos.upper_size=50% atomos.upper_size=2G").unwrap();
         assert_eq!(options.upper_size, UpperSize::Bytes(2 * 1024 * 1024 * 1024));
     }
 

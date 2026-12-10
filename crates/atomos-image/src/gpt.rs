@@ -40,7 +40,7 @@
 //! its **first three groups little-endian** and the last two as written. A table
 //! whose type GUIDs are byte-reversed looks perfectly well-formed and identifies
 //! every partition as something else, so the conversion happens in exactly one
-//! place (`Guid::from_text`) and the tests check it against the bytes a real
+//! place (`Guid::from_written`) and the tests check it against the bytes a real
 //! ESP has on disk.
 
 /// What a sector is, everywhere firmware is concerned.
@@ -112,7 +112,7 @@ impl Guid {
     /// Never for the constants in this module, which are the only callers a build
     /// has; a malformed literal is a mistake in this file and the panic names it.
     #[must_use]
-    pub(crate) fn from_text(text: &str) -> Self {
+    pub(crate) fn from_written(text: &str) -> Self {
         let groups: Vec<&str> = text.split('-').collect();
         assert_eq!(groups.len(), 5, "a GUID has five groups: {text:?}");
         let mut bytes = [0u8; 16];
@@ -165,8 +165,8 @@ impl Kind {
     #[must_use]
     pub fn guid(self) -> Guid {
         match self {
-            Self::EfiSystem => Guid::from_text("C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
-            Self::LinuxData => Guid::from_text("0FC63DAF-8483-4772-8E79-3D69D8477DE4"),
+            Self::EfiSystem => Guid::from_written("C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
+            Self::LinuxData => Guid::from_written("0FC63DAF-8483-4772-8E79-3D69D8477DE4"),
         }
     }
 }
@@ -562,7 +562,7 @@ mod tests {
     #[should_panic(expected = "\"G1\" is not hexadecimal")]
     fn a_guid_literal_with_a_digit_that_is_not_one_names_it() {
         // A mistake in this file's constants, said where it is.
-        let _ = Guid::from_text("G12A7328-F81F-11D2-BA4B-00A0C93EC93B");
+        let _ = Guid::from_written("G12A7328-F81F-11D2-BA4B-00A0C93EC93B");
     }
 
     #[test]
@@ -576,7 +576,7 @@ mod tests {
 
         // And the reading agrees with a GUID written down by somebody else:
         // the ESP's type is version one.
-        let esp = Guid::from_text("C12A7328-F81F-11D2-BA4B-00A0C93EC93B");
+        let esp = Guid::from_written("C12A7328-F81F-11D2-BA4B-00A0C93EC93B");
         assert_eq!(
             u16::from_le_bytes([esp.bytes()[6], esp.bytes()[7]]) >> 12,
             1

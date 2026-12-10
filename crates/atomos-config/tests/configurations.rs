@@ -95,7 +95,7 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
             if path.ends_with(atomos_config::project::FILE) {
                 return project(path, &shown).err().map(|error| error.to_string());
             }
-            atomos_config::parse(&shown, &source)
+            atomos_config::read(&shown, &source)
                 .and_then(|config| atomos_config::warnings::weakening(&shown, &config))
                 .err()
                 .map(|error| error.to_string())

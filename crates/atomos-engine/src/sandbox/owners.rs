@@ -524,12 +524,22 @@ pub fn spelled(uid: u32, gid: u32) -> String {
     format!("{uid}:{gid}")
 }
 
+/// An owner attribute that does not say `uid:gid`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("an owner that is not uid:gid")]
+pub struct Malformed;
+
 /// An owner from what the attribute holds.
-#[must_use]
-pub fn read(value: &[u8]) -> Option<(u32, u32)> {
-    let text = std::str::from_utf8(value).ok()?;
-    let (uid, gid) = text.split_once(':')?;
-    Some((uid.parse().ok()?, gid.parse().ok()?))
+///
+/// # Errors
+///
+/// [`Malformed`] for a value that is not two numbers with a colon between.
+pub fn read(value: &[u8]) -> Result<(u32, u32), Malformed> {
+    std::str::from_utf8(value)
+        .ok()
+        .and_then(|text| text.split_once(':'))
+        .and_then(|(uid, gid)| Some((uid.parse().ok()?, gid.parse().ok()?)))
+        .ok_or(Malformed)
 }
 
 /// The owner written on a path (not following a link), if one is.
@@ -540,7 +550,7 @@ pub fn read(value: &[u8]) -> Option<(u32, u32)> {
 pub fn written(path: &Path) -> io::Result<Option<(u32, u32)>> {
     let mut buffer = [0u8; 32];
     match rustix::fs::lgetxattr(path, ATTRIBUTE, &mut buffer) {
-        Ok(length) => Ok(read(&buffer[..length])),
+        Ok(length) => Ok(read(&buffer[..length]).ok()),
         Err(Errno::NODATA | Errno::NOTSUP | Errno::PERM) => Ok(None),
         Err(error) => Err(error.into()),
     }
@@ -591,7 +601,7 @@ pub fn decode_by_path(bytes: &[u8]) -> ByPath {
     let mut parts = bytes.split(|byte| *byte == 0);
     let mut table = ByPath::new();
     while let (Some(owner), Some(path)) = (parts.next(), parts.next()) {
-        if let Some(owner) = read(owner) {
+        if let Ok(owner) = read(owner) {
             table.insert(String::from_utf8_lossy(path).into_owned(), owner);
         }
     }
@@ -3362,7 +3372,7 @@ fn readlink(place: &str) -> Result<String, Errno> {
 fn owner_of(place: &str) -> Option<(u32, u32)> {
     let mut buffer = [0u8; 32];
     let length = rustix::fs::getxattr(place, ATTRIBUTE, &mut buffer).ok()?;
-    read(&buffer[..length])
+    read(&buffer[..length]).ok()
 }
 
 /// One request, and what it takes to read and write the asker's memory and
@@ -4069,8 +4079,8 @@ mod tests {
 
     use super::{
         ByPath, CAP_CHOWN, CAP_SETUID, Capabilities, Credentials, FileCapabilities, Grants, Ids,
-        KEEP, NEWEST_REVIEWED, SECBIT_KEEP_CAPS, SECBIT_NO_SETUID_FIXUP, SECBIT_NOROOT, SURFACE,
-        UNSEEN, answerable, call, decode_by_path, encode_by_path, filter, flags_refused,
+        KEEP, Malformed, NEWEST_REVIEWED, SECBIT_KEEP_CAPS, SECBIT_NO_SETUID_FIXUP, SECBIT_NOROOT,
+        SURFACE, UNSEEN, answerable, call, decode_by_path, encode_by_path, filter, flags_refused,
         memory_refused, names, pidfd_of, read, refuse, spelled, split_leaf, starttime,
     };
     use libseccomp::{ScmpAction, ScmpFilterContext};
@@ -4253,8 +4263,11 @@ mod tests {
 
     #[test]
     fn an_owner_is_spelled_and_read_back() {
-        assert_eq!(read(spelled(100, 101).as_bytes()), Some((100, 101)));
-        assert_eq!(read(b"x:1"), None);
+        assert_eq!(read(spelled(100, 101).as_bytes()), Ok((100, 101)));
+        assert_eq!(read(b"x:1"), Err(Malformed));
+        assert_eq!(read(b"100"), Err(Malformed));
+        assert_eq!(read(b"\xff:1"), Err(Malformed));
+        assert_eq!(Malformed.to_string(), "an owner that is not uid:gid");
     }
 
     #[test]

@@ -9,7 +9,7 @@
 
 mod common;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::Sources;
 use atomos_modulekit::rootfs::Content;
@@ -133,7 +133,7 @@ fn a_network_with_its_own_clock_names_it_and_plain_ntp_only_where_it_says_so() {
     assert!(named.contains("\nnocerttimecheck 1\n"), "{named}");
 
     // And never over plain NTP (Q-243): there is no way to say it.
-    let plain = parse(
+    let plain = read(
         "gw.yaml",
         "name: lab\ntime:\n  servers: [10.0.0.123]\n  nts: false\n",
     )
@@ -216,7 +216,7 @@ fn the_step_says_which_of_the_two_it_is() {
              10.20.16.0/20",
         ),
     ] {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
@@ -426,7 +426,7 @@ fn chrony_keeps_time_only_from_a_server_that_proves_who_it_is() {
         text(&build(&roaming, &Recording::default()), CONFIGURATION),
     )
     .expect("written");
-    let config = parse("laptop.yaml", &roaming).expect("the fixture parses");
+    let config = read("laptop.yaml", &roaming).expect("the fixture parses");
     let claims: Vec<(String, String)> = derive(&config)
         .into_iter()
         .filter(|claim| claim.id.starts_with("time:"))

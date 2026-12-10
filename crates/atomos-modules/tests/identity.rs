@@ -4,7 +4,7 @@
 
 mod common;
 
-use atomos_config::{expectations, parse};
+use atomos_config::{expectations, read};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -44,7 +44,7 @@ fn build_on_debian(source: &str) -> Rootfs {
         )
         .expect("and a link to it");
 
-    let config = parse("gw.yaml", source).expect("the fixture parses");
+    let config = read("gw.yaml", source).expect("the fixture parses");
     common::build_into(&mut image, &config, &common::sandboxes::Nothing);
     image
 }
@@ -109,7 +109,7 @@ fn every_claim_about_identity_is_a_line_something_writes() {
     // With a quote in it, so that the claim has to spell it the way the
     // module writes it.
     let source = "name: gw\ndescription: The \"one\" in the cupboard\n";
-    let config = parse("gw.yaml", source).expect("it parses");
+    let config = read("gw.yaml", source).expect("it parses");
     let written = text(&build_on_debian(source), OS_RELEASE);
 
     let mut seen = 0;
@@ -168,7 +168,7 @@ fn the_image_carries_no_machine_identity_of_its_own() {
         )
         .expect("the one the base image ships");
 
-    let config = parse("gw.yaml", "name: gw\n").expect("it parses");
+    let config = read("gw.yaml", "name: gw\n").expect("it parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     run::run(
@@ -343,7 +343,7 @@ fn changing_how_it_reaches_its_machine_is_a_different_step() {
     use atomos_engine::plan::{self, Auxiliary};
 
     let key = |source: &str| {
-        let config = atomos_config::parse("gw.yaml", source).expect("the fixture parses");
+        let config = atomos_config::read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         plan::steps_of(&plan, "identity")

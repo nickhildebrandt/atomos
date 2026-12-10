@@ -9,7 +9,7 @@
 
 mod common;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -181,7 +181,7 @@ fn what_reads_the_rules_at_boot_is_enabled() {
 #[test]
 fn the_step_is_there_whatever_the_configuration_says() {
     for source in ["name: gw\n", "name: gw\npackages:\n  - vim\n"] {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         assert_eq!(plan::steps_of(&plan, "firewall").len(), 1, "{source}");
@@ -192,7 +192,7 @@ fn the_step_is_there_whatever_the_configuration_says() {
 fn the_step_says_what_the_ruleset_lets_in() {
     // In the build's log: nothing at all, or what is open and what crosses.
     let said = |source: &str| {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         plan::steps_of(&plan, "firewall")[0].step.summary.clone()
@@ -237,7 +237,7 @@ impl atomos_modulekit::sandbox::Sandbox for RefusingTheFirewall {
 
 #[test]
 fn a_build_that_cannot_install_the_firewall_fails_rather_than_shipping_without_one() {
-    let config = parse("gw.yaml", "name: gw\n").expect("the fixture parses");
+    let config = read("gw.yaml", "name: gw\n").expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
@@ -1106,7 +1106,7 @@ fn a_tree_that_will_not_take_the_connection_table_s_size_says_so() {
     // kernel's, a sixteenth of which is not the ceiling the ruleset says.
     use atomos_modulekit::rootfs::Owner;
 
-    let config = parse("gw.yaml", ROUTER).expect("the fixture parses");
+    let config = read("gw.yaml", ROUTER).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let mut image = common::image();
@@ -1260,7 +1260,7 @@ fn the_step_says_how_many_of_each_it_wrote() {
             "Configure firewall (nftables): deny by default, 4 openings, 1 forwarding route",
         ),
     ] {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         assert_eq!(plan::steps_of(&plan, "firewall")[0].step.summary, summary);
@@ -1976,7 +1976,7 @@ fn the_narrowing_claim_fails_where_the_port_crosses_without_its_groups() {
     // whole network beside it, it says no.
     use atomos_config::expectations;
 
-    let config = parse("gw.yaml", ROUTER).expect("the fixture parses");
+    let config = read("gw.yaml", ROUTER).expect("the fixture parses");
     let claimed = expectations::derive(&config)
         .into_iter()
         .find(|claim| claim.id == "firewall:narrowed/private->external/tcp/443")
@@ -2063,7 +2063,7 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
     for (n, source) in fixtures.iter().enumerate() {
         let sandbox = Recording::default();
         let written = rules(&build(source, &sandbox));
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
 
         // A needle and whether it is there, or `None` for a claim that is
         // the command's yes or no.

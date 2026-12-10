@@ -10,7 +10,7 @@ mod common;
 
 use std::fs;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -53,7 +53,7 @@ impl Shipped {
 
     /// Build a configuration that ships these files, and say what went wrong.
     fn try_build(&self, source: &str) -> Result<Rootfs, run::Error> {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let sources = Sources::new(self.path());
         let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
@@ -74,7 +74,7 @@ impl Shipped {
 
     /// Build a configuration that ships these files.
     fn build(&self, source: &str) -> Rootfs {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let sources = Sources::new(self.path());
         let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
@@ -275,7 +275,7 @@ files:
     group: ada
 ";
 
-    let config = parse("gw.yaml", source).expect("the fixture parses");
+    let config = read("gw.yaml", source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new(shipped.path());
     let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
@@ -482,7 +482,7 @@ fn a_source_that_moved_since_the_check_says_which_one() {
     shipped.file("motd", b"hello\n", 0o644);
 
     let config =
-        parse("gw.yaml", &copy("  - from: motd\n    to: /etc/motd\n")).expect("the fixture parses");
+        read("gw.yaml", &copy("  - from: motd\n    to: /etc/motd\n")).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new(shipped.path());
     let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())

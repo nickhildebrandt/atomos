@@ -41,7 +41,7 @@ crates/atomos-engine/src/material.rs	20
 crates/atomos-engine/src/openpgp/packet.rs	1
 crates/atomos-engine/src/openpgp/signature.rs	1
 crates/atomos-engine/src/outputs.rs	84
-crates/atomos-engine/src/peers.rs	2
+crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/progress.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1

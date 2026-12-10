@@ -6,7 +6,7 @@
 //! one that cannot be acknowledged, one twice, or gives no reason.
 
 use atomos_config::warnings::{self, Warning};
-use atomos_config::{Error, parse};
+use atomos_config::{Error, read};
 
 mod common;
 use common::refusals::expect_contradiction;
@@ -28,7 +28,7 @@ fn isolated(acknowledge: &str) -> String {
 
 #[test]
 fn a_warning_acknowledged_with_a_reason_is_said_as_acknowledged() {
-    let config = parse(
+    let config = read(
         "gw.yaml",
         &isolated(
             "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: the switch \
@@ -44,14 +44,14 @@ fn a_warning_acknowledged_with_a_reason_is_said_as_acknowledged() {
         Some("the switch keeps every guest port apart")
     );
     // Without the acknowledgement, the same warning, said as one.
-    let config = parse("gw.yaml", &isolated("")).expect("accepted");
+    let config = read("gw.yaml", &isolated("")).expect("accepted");
     let said = warnings::said(&config, atomos_config::caveats::derive(&config), true);
     assert_eq!(said[0].because, None);
 }
 
 #[test]
 fn an_acknowledgement_nothing_answers_is_a_warning_once_every_warning_is_known() {
-    let config = parse(
+    let config = read(
         "gw.yaml",
         "name: gw\nacknowledge:\n  - warning: raw-image-is-only-the-esp\n    because: it is a \
          boot stick and nothing more\n",
@@ -108,7 +108,7 @@ fn an_acknowledgement_without_a_sentence_for_its_reason_is_refused() {
     }
     // And `because` is not optional.
     assert!(
-        parse(
+        read(
             "gw.yaml",
             &isolated("acknowledge:\n  - warning: clients-isolated-on-a-wire\n")
         )
@@ -131,7 +131,7 @@ fn databases_are_warned_of_where_no_pool_keeps_them() {
     // keeps them there, and there is nothing to say.
     let postgres = "postgres:\n  databases:\n    - name: notes\n";
     let warned = |source: &str| -> Vec<String> {
-        let config = parse("gw.yaml", source).expect("accepted");
+        let config = read("gw.yaml", source).expect("accepted");
         atomos_config::caveats::derive(&config)
             .iter()
             .filter(|warning| warning.id() == "databases-in-memory")
@@ -185,7 +185,7 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
         ),
     ] {
         let source = format!("name: gw\n{body}");
-        let config = parse("gw.yaml", &source).unwrap_or_else(|error| panic!("{id}: {error}"));
+        let config = read("gw.yaml", &source).unwrap_or_else(|error| panic!("{id}: {error}"));
         let Err(Error::Invalid(refused)) = warnings::weakening("gw.yaml", &config) else {
             panic!("{id} builds unacknowledged");
         };
@@ -195,7 +195,7 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
         let acknowledged = format!(
             "{source}acknowledge:\n  - warning: {id}\n    because: this machine is right anyway\n"
         );
-        let config = parse("gw.yaml", &acknowledged).expect("acknowledged");
+        let config = read("gw.yaml", &acknowledged).expect("acknowledged");
         warnings::weakening("gw.yaml", &config).unwrap_or_else(|error| panic!("{id}: {error}"));
     }
 }

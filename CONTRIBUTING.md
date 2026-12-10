@@ -677,7 +677,10 @@ undocumented item visible beyond its module.
 17. **Parsers are `read`.** A parser is `pub fn read(input) -> Result<T,
     Error>`, pure; its input is `&[u8]`, or `&str` where the format is text by
     its own definition (this amends §7's signature). A conversion that can
-    fail only by "not one of these" is `FromStr`.
+    fail only by "not one of these" is `FromStr`, its error typed. A function
+    that cannot fail -- every input has a meaning -- is no parser, and is
+    named for what it answers (`dyndns2::outcome`). A fuzz target `read_*`
+    feeds a `read`.
 18. **The word a variant is written with** in a file is `fn word(self) ->
     &'static str`. A value's one text for a person is its `Display`; `said()`
     is the sentence it gives the log beside it. No other names for either:
@@ -709,9 +712,11 @@ stem or an American form (`color`, `center`, `dialed`, `armor`) that
 named for no module of `schema/` and is not on `ci/cross-block-modules.tsv`,
 and two sibling modules apart only by inflection; `check_test_modules` a
 module named `tests` without `#[cfg(test)]`; `check_test_names` a test name of
-fewer than three words; `clippy::redundant_test_prefix` at `deny`. A
-`pub fn parse`/`from_text` is slice 12's, with §7. Whether a `why` binds a
-`String` the compiler alone knows, and review holds it.
+fewer than three words; `clippy::redundant_test_prefix` at `deny`;
+`check_parser_names` a function `parse` or `from_text` visible beyond its
+module, and a fuzz target `read_*` that calls no `read`, against
+`ci/parser-names.tsv`, which only shrinks. Whether a `why` binds a `String`
+the compiler alone knows, and review holds it.
 
 ### Writing
 
@@ -1186,10 +1191,14 @@ Two rules govern them, and the second is the one that gets forgotten:
   §2 is not bent for it. AFL++ pulls a C toolchain into the **test environment
   only** — the instrumented targets are test binaries and never reach an image,
   so §3 is unaffected.
-- **Every parser is a pure function** `&[u8] -> Result<T, E>`: no I/O, no global
-  state. That is what lets one target serve `afl.rs`, `proptest`, and
-  `cargo-fuzz` should the sanitizer flags ever stabilise. It is also why fuzzing
-  a parser is cheap enough to do continuously.
+- **Every parser is a pure function** `read(input) -> Result<T, Error>` (§5d
+  rule 17): no I/O, no global state. Its input is `&[u8]`, or `&str` where the
+  format is text by its own definition -- YAML, a configuration line, a header
+  value, the kernel command line (amended under Q-339, 2026-12-10; it said
+  `&[u8]` alone). A fuzz target named `read_*` feeds that `read`. That is what
+  lets one target serve `afl.rs`, `proptest`, and `cargo-fuzz` should the
+  sanitizer flags ever stabilise. It is also why fuzzing a parser is cheap
+  enough to do continuously.
 - **Fuzzing without coverage feedback is not fuzzing.** Running inputs and
   having something inspect coverage between runs does not substitute: the
   feedback loop is per-execution and runs millions of times an hour. Nothing

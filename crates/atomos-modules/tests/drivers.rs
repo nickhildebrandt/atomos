@@ -12,7 +12,7 @@
 
 mod common;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::Rootfs;
 
@@ -157,7 +157,7 @@ fn the_same_categories_in_a_different_order_are_the_same_step() {
     // §13: the step's key is its inputs, so two files that ask for the same
     // hardware differently must not be two builds.
     let key = |source: &str| {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         plan::steps_of(&plan, "drivers")
@@ -435,7 +435,7 @@ fn the_country_reaches_the_key_only_where_it_decides_something() {
     // its step must be a different step -- and a machine with no wireless card
     // must not be rebuilt for a country it never uses.
     let key = |source: &str| {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         plan::steps_of(&plan, "drivers")

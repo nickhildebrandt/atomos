@@ -16,7 +16,7 @@
 
 use std::collections::BTreeMap;
 
-use atomos_image::squashfs::metadata::{BLOCK_SIZE, read_block};
+use atomos_image::squashfs::metadata::{BLOCK_SIZE, read};
 use atomos_image::squashfs::{Decompressor, Zstd};
 
 use super::{u32_at, u64_at};
@@ -397,7 +397,7 @@ fn read_stream(image: &[u8], at: usize, need: usize) -> Vec<u8> {
     let mut out = Vec::new();
     let mut cursor = at;
     while out.len() < need && cursor < image.len() {
-        let Ok((chunk, next)) = read_block(image, cursor, &zstd) else {
+        let Ok((chunk, next)) = read(image, cursor, &zstd) else {
             break;
         };
         out.extend_from_slice(&chunk);

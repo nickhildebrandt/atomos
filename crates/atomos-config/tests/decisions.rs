@@ -8,11 +8,11 @@
 //! derived from, and that it changes when what it was derived from does.
 
 use atomos_config::decisions::{Decision, derive};
-use atomos_config::parse;
+use atomos_config::read;
 use indoc::indoc;
 
 fn decided(source: &str) -> Vec<Decision> {
-    derive(&parse("gw.yaml", source).expect("the fixture parses"))
+    derive(&read("gw.yaml", source).expect("the fixture parses"))
 }
 
 fn about<'a>(decisions: &'a [Decision], what: &str) -> &'a Decision {

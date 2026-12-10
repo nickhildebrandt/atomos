@@ -10,7 +10,7 @@ use atomos_config::error::Contradiction;
 use atomos_config::expectations::{Breaker, Check, Level, derive};
 use atomos_config::openings::{Of, openings};
 use atomos_config::schema::{Port, Protocol};
-use atomos_config::{Config, Error, parse, project};
+use atomos_config::{Config, Error, project, read};
 
 mod common;
 use common::claims::{claim, claims};
@@ -33,11 +33,11 @@ fn at_home(services: &str) -> String {
 }
 
 fn accepted(source: &str) -> Config {
-    parse("laptop.yaml", source).unwrap_or_else(|error| panic!("accepted:\n{error}"))
+    read("laptop.yaml", source).unwrap_or_else(|error| panic!("accepted:\n{error}"))
 }
 
 fn invalid(source: &str) -> atomos_config::error::Invalid {
-    match parse("laptop.yaml", source) {
+    match read("laptop.yaml", source) {
         Err(Error::Invalid(invalid)) => *invalid,
         Err(other) => panic!("expected a refused field, got:\n{other}"),
         Ok(_) => panic!("expected this to be refused:\n{source}"),
@@ -45,7 +45,7 @@ fn invalid(source: &str) -> atomos_config::error::Invalid {
 }
 
 fn contradiction(source: &str) -> Contradiction {
-    match parse("laptop.yaml", source) {
+    match read("laptop.yaml", source) {
         Err(Error::Contradiction(contradiction)) => *contradiction,
         Err(other) => panic!("expected a contradiction, got:\n{other}"),
         Ok(_) => panic!("expected this to be refused as a whole:\n{source}"),
@@ -105,7 +105,7 @@ fn a_package_is_a_debian_package_s_name() {
 #[test]
 fn a_command_is_a_program_by_its_absolute_path() {
     for command in ["[nginx, -g, \"daemon off;\"]", "/usr/sbin/nginx", "[]"] {
-        let said = parse("laptop.yaml", &one(&format!("    command: {command}\n")))
+        let said = read("laptop.yaml", &one(&format!("    command: {command}\n")))
             .expect_err("refused")
             .to_string();
         assert!(said.contains("a program to run"), "{command}: {said}");
@@ -176,7 +176,7 @@ fn what_it_reads_is_data_and_not_what_every_service_reads_already() {
 
 #[test]
 fn a_field_the_block_does_not_have_is_refused() {
-    let said = parse("laptop.yaml", &one("    run: [/usr/sbin/nginx]\n"))
+    let said = read("laptop.yaml", &one("    run: [/usr/sbin/nginx]\n"))
         .expect_err("refused")
         .to_string();
     assert!(said.contains("run"), "{said}");

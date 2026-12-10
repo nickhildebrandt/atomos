@@ -135,11 +135,29 @@ pub struct Joining {
     pub allowed: String,
 }
 
+/// What a device's file lacks of what joining takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// A field is not there.
+    #[error("no {key} in its {section}")]
+    Missing {
+        /// The section it belongs in, `[Peer]`.
+        section: &'static str,
+        /// The field, `Endpoint`.
+        key: &'static str,
+    },
+    /// The endpoint ends in no port.
+    #[error("an endpoint without a port")]
+    Portless,
+}
+
 /// A device's file read back: its `[Interface]`'s key and address, and its
-/// `[Peer]`'s key, port and what goes through -- None where any is missing,
-/// as in a file somebody else wrote.
-#[must_use]
-pub fn read(file: &str) -> Option<Joining> {
+/// `[Peer]`'s key, port and what goes through.
+///
+/// # Errors
+///
+/// [`Error`] where any is missing, as in a file somebody else wrote.
+pub fn read(file: &str) -> Result<Joining, Error> {
     let mut section = "";
     let mut fields = std::collections::BTreeMap::new();
     for line in file.lines().map(str::trim) {
@@ -149,23 +167,32 @@ pub fn read(file: &str) -> Option<Joining> {
             fields.insert((section, key.trim()), value.trim());
         }
     }
-    let field = |section: &str, key: &str| fields.get(&(section, key)).copied();
-    let (_, port) = field("[Peer]", "Endpoint")?.rsplit_once(':')?;
-    Some(Joining {
+    let field = |section: &'static str, key: &'static str| {
+        fields
+            .get(&(section, key))
+            .copied()
+            .ok_or(Error::Missing { section, key })
+    };
+    let port = field("[Peer]", "Endpoint")?
+        .rsplit_once(':')
+        .and_then(|(_, port)| port.parse().ok())
+        .ok_or(Error::Portless)?;
+    let address = field("[Interface]", "Address")?;
+    Ok(Joining {
         private: field("[Interface]", "PrivateKey")?.to_owned(),
-        address: field("[Interface]", "Address")?
-            .split('/')
-            .next()?
+        address: address
+            .split_once('/')
+            .map_or(address, |(address, _)| address)
             .to_owned(),
         server: field("[Peer]", "PublicKey")?.to_owned(),
-        port: port.parse().ok()?,
+        port,
         allowed: field("[Peer]", "AllowedIPs")?.to_owned(),
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Joining, file, read};
+    use super::{Error, Joining, file, read};
 
     /// A gateway whose VPN is a network of its own, reached at its domain.
     const SOURCE: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: external\n    \
@@ -177,7 +204,7 @@ mod tests {
 
     #[test]
     fn a_device_is_handed_its_key_the_server_s_and_where_it_is_reached() {
-        let config = atomos_config::parse("gw.yaml", SOURCE).expect("parses");
+        let config = atomos_config::read("gw.yaml", SOURCE).expect("parses");
         let access = &config.wireguard[0];
         let written = file(
             &config,
@@ -199,7 +226,7 @@ mod tests {
         }
         assert!(written.starts_with("# Written by atomos for the device sensor-hall"));
         // And what its network is routed to, but the internet.
-        let routed = atomos_config::parse(
+        let routed = atomos_config::read(
             "gw.yaml",
             &SOURCE
                 .replace(
@@ -223,7 +250,7 @@ mod tests {
         // Read back as it was written.
         assert_eq!(
             read(&written),
-            Some(Joining {
+            Ok(Joining {
                 private: "cGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE=".to_owned(),
                 address: "10.99.0.2".to_owned(),
                 server: "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=".to_owned(),
@@ -231,9 +258,8 @@ mod tests {
                 allowed: "10.99.0.0/24".to_owned(),
             })
         );
-        assert_eq!(read(&written.replace("Endpoint", "Nowhere")), None);
         // Without a domain, at the exposed network's fixed address.
-        let fixed = atomos_config::parse(
+        let fixed = atomos_config::read(
             "gw.yaml",
             &SOURCE.replace("domain: office.example.com\n", "").replace(
                 "    address: dhcp\n",
@@ -248,7 +274,7 @@ mod tests {
             "{written}"
         );
         // A whole tunnel: everything, and names asked of the machine.
-        let whole = atomos_config::parse(
+        let whole = atomos_config::read(
             "gw.yaml",
             &SOURCE
                 .replace(
@@ -272,7 +298,36 @@ mod tests {
         assert!(!written.contains("10.99.0.0/24"), "{written}");
         assert_eq!(
             read(&written).map(|joining| joining.allowed).as_deref(),
-            Some("0.0.0.0/0")
+            Ok("0.0.0.0/0")
         );
+    }
+
+    #[test]
+    fn a_file_without_what_joining_takes_says_what_it_lacks() {
+        const JOINS: &str = "[Interface]\nPrivateKey = a\nAddress = 10.99.0.2\n\n[Peer]\n\
+                             PublicKey = b\nEndpoint = office.example.com:51821\n\
+                             AllowedIPs = 10.99.0.0/24\n";
+        assert_eq!(
+            read(JOINS).map(|joining| joining.address).as_deref(),
+            Ok("10.99.0.2")
+        );
+        let refused = read(&JOINS.replace("Endpoint", "Nowhere"));
+        assert_eq!(
+            refused,
+            Err(Error::Missing {
+                section: "[Peer]",
+                key: "Endpoint"
+            })
+        );
+        assert_eq!(
+            refused.map_err(|error| error.to_string()),
+            Err("no Endpoint in its [Peer]".to_owned())
+        );
+        assert_eq!(read(&JOINS.replace(":51821", "")), Err(Error::Portless));
+        assert_eq!(
+            read(&JOINS.replace(":51821", ":port")),
+            Err(Error::Portless)
+        );
+        assert_eq!(Error::Portless.to_string(), "an endpoint without a port");
     }
 }

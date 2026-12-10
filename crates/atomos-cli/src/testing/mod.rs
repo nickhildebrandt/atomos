@@ -1770,7 +1770,7 @@ fn devices(
         };
         let text = std::fs::read_to_string(&file)
             .with_context(|| format!("reading {}", file.display()))?;
-        let joining = atomos_engine::peers::read(&text).ok_or_else(|| {
+        let joining = atomos_engine::peers::read(&text).map_err(|_| {
             anyhow!(
                 "{} is no file a device joins with, as the build writes one",
                 file.display()
@@ -1839,7 +1839,7 @@ fn lent(
         );
     }
     let text = std::fs::read_to_string(file).with_context(|| format!("{}: reading it", said()))?;
-    let joining = atomos_engine::peers::read(&text).ok_or_else(|| {
+    let joining = atomos_engine::peers::read(&text).map_err(|_| {
         anyhow!(
             "{}: no file a device joins with -- wg-quick's, with its [Interface]'s key and \
              address and its [Peer]'s key, endpoint and what goes through",
@@ -3469,7 +3469,7 @@ mod tests {
     /// A gateway whose lab is a network of its own, with a camera whose key
     /// is `camera`'s public half -- and the claims its image carries.
     fn a_lab(camera: &str) -> (atomos_config::Config, String) {
-        let config = atomos_config::parse(
+        let config = atomos_config::read(
             "gw.yaml",
             &format!(
                 "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \

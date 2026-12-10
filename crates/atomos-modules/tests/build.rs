@@ -9,7 +9,7 @@
 
 mod common;
 
-use atomos_config::{Config, parse};
+use atomos_config::{Config, read};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -51,7 +51,7 @@ impl Tree {
 }
 
 fn config(source: &str) -> Config {
-    parse("gw.yaml", source).expect("the fixture must parse")
+    read("gw.yaml", source).expect("the fixture must parse")
 }
 
 fn build(workspace: &mut Tree, source: &str) -> atomos_engine::Report {

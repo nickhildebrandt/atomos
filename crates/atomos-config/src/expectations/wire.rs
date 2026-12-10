@@ -1190,7 +1190,7 @@ mod tests {
 
     #[test]
     fn the_networks_are_a_line_each_as_the_document_shows() {
-        let config = crate::parse(
+        let config = crate::read(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: private\n    role: provider\n    vlan: 10\n    \
@@ -1209,7 +1209,7 @@ mod tests {
 
     #[test]
     fn a_network_that_names_its_socket_carries_it_and_how_it_arrives() {
-        let config = crate::parse(
+        let config = crate::read(
             "gw.yaml",
             "name: gw\ntarget: vm\nnetworks:\n  - name: uplink\n    role: consumer\n    \
              address: dhcp\n    internet: exposed\n    port: pci-0000:00:10.0\n    tagged: false\n",
@@ -1220,7 +1220,7 @@ mod tests {
             "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\n"
         );
         // Behind somebody else's router, with the range it hands out of.
-        let behind = crate::parse(
+        let behind = crate::read(
             "desk.yaml",
             "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
              internet: outbound\n    range: 192.168.1.0/24\n",
@@ -1291,7 +1291,7 @@ mod tests {
     fn a_network_of_its_own_wireguard_makes_is_a_tunnel_line_of_the_world() {
         // Q-159: the world joins it through the tunnel, and the prober stands
         // on it as a device does, at the machine's address there.
-        let config = crate::parse(
+        let config = crate::read(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\ndns:\n  \
@@ -1319,7 +1319,7 @@ mod tests {
         );
         // A network with room for nobody but the machine and its peer sets
         // nothing aside.
-        let full = crate::parse(
+        let full = crate::read(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/30\ndns:\n  \
@@ -1340,7 +1340,7 @@ mod tests {
     fn a_wlan_is_a_radio_line_of_the_world_without_its_passphrase() {
         // The access point a test stands for: the name it broadcasts, and
         // where its passphrase is -- the vault's entry, never the secret.
-        let config = crate::parse(
+        let config = crate::read(
             "kiosk.yaml",
             "name: kiosk\ntarget: vm\nnetworks:\n  - name: shop\n    role: consumer\n    \
              address: dhcp\n    wlan:\n      ssid: 'Cafe\\Guest'\n      passphrase: \
@@ -1367,7 +1367,7 @@ mod tests {
     #[test]
     fn a_name_a_test_resolves_is_a_name_line_of_the_world() {
         // Q-186: the world has it, at the test's address or at its own.
-        let config = crate::parse(
+        let config = crate::read(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
@@ -1397,7 +1397,7 @@ mod tests {
     fn a_mount_by_its_label_or_its_uuid_is_a_mount_line_of_the_world() {
         // M3.24: a test stands a blank disk in for each, found as the mount
         // finds it, with the subvolume it mounts.
-        let config = crate::parse(
+        let config = crate::read(
             "laptop.yaml",
             "name: laptop\nmounts:\n  - path: /srv/work\n    label: atomos-work\n  - path: \
              /srv/data\n    uuid: 0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d\n    subvolume: data\n",
@@ -1438,7 +1438,7 @@ mod tests {
         // M1.7: the world serves it as it is to be answered -- not one
         // turned round, nor one in the clear, which no machine asks, nor
         // another kind; and nothing the prober asks from a network.
-        let mut config = crate::parse(
+        let mut config = crate::read(
             "desk.yaml",
             "name: desk\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
              tests:\n  - name: status\n    http: https://status.example.net/health?full=1#top\n    \
@@ -1530,7 +1530,7 @@ mod tests {
     #[test]
     fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
         let vaulted = |target: &str, unlock: &str| {
-            crate::parse(
+            crate::read(
                 "gw.yaml",
                 &format!(
                     "name: gw\ntarget: {target}\nnetworks:\n  - name: uplink\n    role: consumer\n    \
@@ -1552,7 +1552,7 @@ mod tests {
             super::world(&vaulted("vm", "hypervisor")),
             documented.join("\n") + "\n"
         );
-        let nothing = crate::parse("gw.yaml", "name: gw\n").expect("parses");
+        let nothing = crate::read("gw.yaml", "name: gw\n").expect("parses");
         assert_eq!(super::world(&nothing), "");
         // A person at its console, or nothing a test can hand: the TPM's
         // seal is the installer's.
@@ -1585,7 +1585,7 @@ mod tests {
         );
         // A fixed public address's router, where the world stands on its
         // network (Q-275); and read back.
-        let fixed = crate::parse(
+        let fixed = crate::read(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
              198.51.100.20/24\n    gateway: 198.51.100.1\n    internet: exposed\ndns:\n  upstream: \
@@ -1615,7 +1615,7 @@ mod tests {
         // Q-135, Q-170: the prober stands for the provider, with the secret
         // the test's copy of the vault holds -- never in the line itself.
         let kept = |block: &str| {
-            crate::parse(
+            crate::read(
                 "gw.yaml",
                 &format!(
                     "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
@@ -1663,7 +1663,7 @@ mod tests {
     #[test]
     fn the_breakers_are_a_line_for_each_claim_its_module_breaks_as_the_document_shows() {
         let config =
-            crate::parse("gw.yaml", "name: gw\nsystem:\n  hostname: gw01\n").expect("parses");
+            crate::read("gw.yaml", "name: gw\nsystem:\n  hostname: gw01\n").expect("parses");
         let derived: Vec<_> = crate::expectations::derive(&config)
             .into_iter()
             .filter(|claim| {

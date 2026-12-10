@@ -4,7 +4,7 @@
 //! out of text that is not YAML yet, the values rendered into it, and what
 //! comes out parsed (§7: every parser boundary; §14b).
 //!
-//! `parse_config` starts where this ends. Between the two is a textual slice
+//! `read_config` starts where this ends. Between the two is a textual slice
 //! of the block, a template engine and a renderer -- three places a strange
 //! input could go wrong before the parser sees anything.
 //!
@@ -41,7 +41,7 @@ fn exercise(data: &[u8]) {
     let Ok(rendered) = atomos_engine::variables::rendered("fuzz.yaml", source, &resolved) else {
         return;
     };
-    let _ = atomos_config::parse("fuzz.yaml", &rendered);
+    let _ = atomos_config::read("fuzz.yaml", &rendered);
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

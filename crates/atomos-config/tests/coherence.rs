@@ -6,14 +6,14 @@
 //! these are the errors that do not announce themselves, and each one must be
 //! reported naming every line involved.
 
-use atomos_config::{Error, parse};
+use atomos_config::{Error, read};
 use indoc::indoc;
 
 mod common;
 use common::refusals::{expect_contradiction, expect_invalid};
 
 fn accepts(source: &str) {
-    parse("gw.yaml", source).unwrap_or_else(|error| panic!("should be accepted:\n{error}"));
+    read("gw.yaml", source).unwrap_or_else(|error| panic!("should be accepted:\n{error}"));
 }
 
 // --- networks ----------------------------------------------------------
@@ -288,8 +288,8 @@ fn root_logs_in_by_a_generated_key_or_by_a_key_of_its_own() {
              upstream: [9.9.9.9, 149.112.112.112]\n"
         )
     };
-    atomos_config::parse("gw.yaml", &root("[generate]")).expect("root by a generated key");
-    atomos_config::parse(
+    atomos_config::read("gw.yaml", &root("[generate]")).expect("root by a generated key");
+    atomos_config::read(
         "gw.yaml",
         &root("[\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse root@desk\"]"),
     )
@@ -309,7 +309,7 @@ fn an_ssh_block_reachable_from_nowhere_is_rejected() {
             - user: nick
               keys: [generate]
     "};
-    let error = parse("gw.yaml", source).expect_err("rejected");
+    let error = read("gw.yaml", source).expect_err("rejected");
     assert!(matches!(error, Error::Invalid(_)), "{error}");
 }
 
@@ -2347,14 +2347,14 @@ vm:
 
 #[test]
 fn a_virtual_machine_with_its_pools_sized_at_the_image_is_valid() {
-    let config = atomos_config::parse("vm.yaml", VM).expect("a valid vm");
+    let config = atomos_config::read("vm.yaml", VM).expect("a valid vm");
     assert_eq!(
         config.artefacts(),
         [atomos_config::schema::Artefact::Qcow2],
         "built as its disk when the file does not say"
     );
     // And the stateless one, with no storage at all.
-    atomos_config::parse("vm.yaml", "name: runner\ntarget: vm\n")
+    atomos_config::read("vm.yaml", "name: runner\ntarget: vm\n")
         .expect("a VM needs no data partition");
 }
 
@@ -2362,7 +2362,7 @@ fn a_virtual_machine_with_its_pools_sized_at_the_image_is_valid() {
 fn each_target_takes_every_format_that_fits_it_at_once() {
     // A virtual machine as every disk a hypervisor takes, and the bare UKI
     // beside them (Q-085).
-    let config = atomos_config::parse(
+    let config = atomos_config::read(
         "vm.yaml",
         &format!("{VM}outputs: [qcow2, vmdk, vhd, raw, uki]\n"),
     )
@@ -2374,7 +2374,7 @@ fn each_target_takes_every_format_that_fits_it_at_once() {
         "name: gw\noutputs: [uki, raw]\n",
         "name: gw\ntarget: network_boot\noutputs: [uki, raw]\n",
     ] {
-        atomos_config::parse("gw.yaml", source).unwrap_or_else(|error| panic!("{error}"));
+        atomos_config::read("gw.yaml", source).unwrap_or_else(|error| panic!("{error}"));
     }
 }
 
@@ -2451,7 +2451,7 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
             "not virtual",
         ),
     ] {
-        let error = match atomos_config::parse("vm.yaml", &source) {
+        let error = match atomos_config::read("vm.yaml", &source) {
             Err(error @ (Error::Contradiction(_) | Error::Invalid(_))) => error,
             other => panic!("expected a refusal for:\n{source}\ngot {other:?}"),
         };
@@ -2465,7 +2465,7 @@ fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() 
     use atomos_config::schema::vm::MINIMUM_POOL;
 
     let Err(Error::Parse { message, .. }) =
-        atomos_config::parse("vm.yaml", &VM.replace("size: 8GiB", "size: 8GB"))
+        atomos_config::read("vm.yaml", &VM.replace("size: 8GiB", "size: 8GB"))
     else {
         panic!("8GB is no size");
     };
@@ -2476,7 +2476,7 @@ fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() 
         ("1025TiB", "larger than a virtual machine's disk"),
     ] {
         let source = VM.replace("size: 8GiB", &format!("size: {size}"));
-        let Err(Error::Invalid(invalid)) = atomos_config::parse("vm.yaml", &source) else {
+        let Err(Error::Invalid(invalid)) = atomos_config::read("vm.yaml", &source) else {
             panic!("{size} should be refused");
         };
         assert_eq!(invalid.field, "vm.pools.size");
@@ -2523,7 +2523,7 @@ fn the_smallest_pool_is_one_btrfs_can_use() {
 fn a_size_on_a_virtual_machine_with_no_pools_says_there_are_none() {
     use atomos_config::Error;
 
-    let Err(Error::Invalid(invalid)) = atomos_config::parse(
+    let Err(Error::Invalid(invalid)) = atomos_config::read(
         "vm.yaml",
         "name: runner\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\n",
     ) else {
@@ -2565,7 +2565,7 @@ fn a_copy_replaces_only_what_atomos_writes_of_its_own_accord() {
     assert_eq!(c.related[0].location.line, 2);
 
     // What no block describes: accepted, and said with the build's decisions.
-    let config = atomos_config::parse(
+    let config = atomos_config::read(
         "gw.yaml",
         "name: gw\nfiles:\n  - from: ./sources.list\n    \
          to: /etc/apt/sources.list\n    replaces_atomos: true\n",
@@ -2764,7 +2764,7 @@ fn a_kiosk_runs_as_its_account_and_never_as_root() {
     );
     // Root is no account a kiosk may name (Q-226): neither by the field that
     // once said so, which no longer exists, nor by its name.
-    let said = atomos_config::parse(
+    let said = atomos_config::read(
         "lobby.yaml",
         "name: lobby\nkiosk:\n  needs_root: true\n  command: [/usr/bin/console-app]\n",
     )
@@ -2794,13 +2794,13 @@ fn a_device_a_session_runs_over_is_named_apart_from_every_network() {
                   internet: exposed\n  - name: uplink-office-b\n    role: consumer\n    address: \
                   pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n\
                   vault:\n  unlock: passphrase\n";
-    let error = atomos_config::parse("gw.yaml", source).expect_err("one name, two devices");
+    let error = atomos_config::read("gw.yaml", source).expect_err("one name, two devices");
     let said = error.to_string();
     assert!(
         said.contains("the PPPoE session \"uplink-office-b\" runs over \"uplink-off_port\""),
         "{said}"
     );
-    atomos_config::parse("gw.yaml", &source.replace("uplink-office-b", "branch"))
+    atomos_config::read("gw.yaml", &source.replace("uplink-office-b", "branch"))
         .expect("named apart");
 }
 
@@ -3165,7 +3165,7 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
         "wireguard.peers.tunnel"
     );
     // Said as anything else, refused, naming the two it may be.
-    let sideways = parse(
+    let sideways = read(
         "gw.yaml",
         &whole.replace("tunnel: full", "tunnel: sideways"),
     )
@@ -3178,7 +3178,7 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
 fn the_tunnel_beside_a_wire_is_the_one_its_access_makes() {
     // One access, to a network with a wire: its tunnel is beside that
     // network and no other.
-    let config = parse(
+    let config = read(
         "gw.yaml",
         &wireguard_replacing(
             "  - network: vpn\n    port: 51821\n    peers:\n      - name: sensor-hall\n        \

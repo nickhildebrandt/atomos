@@ -213,7 +213,7 @@ mod tests {
     use super::{Named, Opening, Placing};
 
     fn config(source: &str) -> atomos_config::Config {
-        atomos_config::parse("gw.yaml", source).expect("a configuration")
+        atomos_config::read("gw.yaml", source).expect("a configuration")
     }
 
     #[test]

@@ -12,7 +12,7 @@
 //! and runs in the ordinary test suite; AFL goes deeper and runs on the merge
 //! tier. Neither replaces the other.
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_config::schema::parse_mode;
 use proptest::prelude::*;
 use std::fmt::Write as _;
@@ -221,13 +221,13 @@ proptest! {
     /// belongs.
     #[test]
     fn no_input_makes_the_parser_panic(source in plausible_source()) {
-        let _ = parse("fuzz.yaml", &source);
+        let _ = read("fuzz.yaml", &source);
     }
 
     /// Nor does arbitrary text, which is what a truncated or pasted file is.
     #[test]
     fn no_text_at_all_makes_the_parser_panic(source in ".{0,300}") {
-        let _ = parse("fuzz.yaml", &source);
+        let _ = read("fuzz.yaml", &source);
     }
 
     /// §13 as a property rather than as one example: parsing is a function.
@@ -236,8 +236,8 @@ proptest! {
     /// up here and nowhere else.
     #[test]
     fn parsing_the_same_bytes_twice_gives_the_same_answer(source in plausible_source()) {
-        let first = parse("fuzz.yaml", &source);
-        let second = parse("fuzz.yaml", &source);
+        let first = read("fuzz.yaml", &source);
+        let second = read("fuzz.yaml", &source);
         match (first, second) {
             (Ok(a), Ok(b)) => {
                 let (a, b) = (atomos_config::expectations::derive(&a),
@@ -253,7 +253,7 @@ proptest! {
     /// one identifier means one of them cannot be reported or skipped.
     #[test]
     fn claims_are_uniquely_identified_whatever_the_file_says(source in plausible_source()) {
-        let Ok(config) = parse("fuzz.yaml", &source) else { return Ok(()); };
+        let Ok(config) = read("fuzz.yaml", &source) else { return Ok(()); };
         let expectations = atomos_config::expectations::derive(&config);
         let mut ids: Vec<&str> = expectations.iter().map(|expectation| expectation.id.as_str()).collect();
         ids.sort_unstable();
@@ -289,7 +289,7 @@ fn the_generator_actually_reaches_the_derivation() {
             .new_tree(&mut runner)
             .expect("the strategy must produce a value")
             .current();
-        if parse("fuzz.yaml", &source).is_ok() {
+        if read("fuzz.yaml", &source).is_ok() {
             accepted += 1;
         }
     }

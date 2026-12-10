@@ -13,7 +13,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Entry;
@@ -126,7 +126,7 @@ fn the_index_built_in_the_sandbox_does_not_travel() {
 
 #[test]
 fn the_step_says_what_it_is_for() {
-    let config = parse("gw.yaml", "name: gw\n").expect("the fixture parses");
+    let config = read("gw.yaml", "name: gw\n").expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let summaries: Vec<&str> = plan::steps_of(&plan, "manuals")

@@ -6,7 +6,7 @@
 //! file declares it, and not otherwise, so that a build that says "not built
 //! yet" is saying something about this machine.
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_config::unbuilt::derive;
 
 mod common;
@@ -14,7 +14,7 @@ mod common;
 /// What a machine built from `source` says it does not build, by what each
 /// part is about.
 fn unbuilt(source: &str) -> Vec<&'static str> {
-    derive(&parse("gw.yaml", source).expect("it parses"))
+    derive(&read("gw.yaml", source).expect("it parses"))
         .into_iter()
         .map(|part| part.about)
         .collect()
@@ -51,7 +51,7 @@ fn what_is_missing_of_storage_is_said_for_the_target_it_is_missing_on() {
                 enforce_integrity: false\n      subvolumes:\n        - name: work\n          \
                 path: /srv/work\n";
     let said = |rest: &str| {
-        derive(&parse("gw.yaml", &format!("name: gw\n{pool}{rest}")).expect("parses"))
+        derive(&read("gw.yaml", &format!("name: gw\n{pool}{rest}")).expect("parses"))
             .into_iter()
             .find(|part| part.about == "storage")
             .map(|part| part.instead)
@@ -121,7 +121,7 @@ fn an_encrypted_pool_is_claimed_from_the_line_that_says_so() {
     let source = "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
                   encrypted: true\n      subvolumes:\n        - name: work\n          \
                   path: /srv/work\n";
-    let config = parse("gw.yaml", source).expect("it parses");
+    let config = read("gw.yaml", source).expect("it parses");
     let claim = atomos_config::expectations::derive(&config)
         .into_iter()
         .find(|claim| claim.id == "storage:encrypted/data")

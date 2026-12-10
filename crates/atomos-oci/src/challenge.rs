@@ -25,23 +25,36 @@ pub struct Challenge {
     pub parameters: BTreeMap<String, String>,
 }
 
+/// Why a header is no challenge atomos can answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// A scheme other than `Bearer`.
+    #[error("a scheme other than Bearer")]
+    NotBearer,
+    /// No realm: nowhere to ask for a token.
+    #[error("no realm to ask for a token")]
+    Realmless,
+}
+
 impl Challenge {
     /// Read a `WWW-Authenticate` header.
     ///
-    /// Returns nothing for a scheme that is not `Bearer`: a registry asking
-    /// for HTTP basic authentication is one atomos has no credentials for, and
-    /// pretending to understand the challenge would turn that into a confusing
-    /// failure later.
-    #[must_use]
-    pub fn parse(header: &str) -> Option<Self> {
-        let rest = header.strip_prefix("Bearer ")?;
+    /// # Errors
+    ///
+    /// [`Error::NotBearer`] for a scheme that is not `Bearer`: a registry
+    /// asking for HTTP basic authentication is one atomos has no credentials
+    /// for, and pretending to understand the challenge would turn that into a
+    /// confusing failure later. [`Error::Realmless`] for one that names no
+    /// realm.
+    pub fn read(header: &str) -> Result<Self, Error> {
+        let rest = header.strip_prefix("Bearer ").ok_or(Error::NotBearer)?;
 
         let mut parameters = BTreeMap::new();
         for (key, value) in fields(rest) {
             parameters.insert(key, value);
         }
-        let realm = parameters.remove("realm")?;
-        Some(Self { realm, parameters })
+        let realm = parameters.remove("realm").ok_or(Error::Realmless)?;
+        Ok(Self { realm, parameters })
     }
 
     /// The address to ask for a token, with the challenge's own parameters on
@@ -123,11 +136,11 @@ fn escape(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::Challenge;
+    use super::{Challenge, Error};
 
     #[test]
     fn docker_hubs_challenge_is_read() {
-        let challenge = Challenge::parse(
+        let challenge = Challenge::read(
             r#"Bearer realm="https://auth.docker.io/token",service="registry.docker.io""#,
         )
         .expect("a bearer challenge");
@@ -138,7 +151,7 @@ mod tests {
     #[test]
     fn an_equals_sign_inside_a_value_is_the_value_s() {
         // Base64 ends in them, quoted or not.
-        let challenge = Challenge::parse(
+        let challenge = Challenge::read(
             r#"Bearer realm="https://auth.example/token",nonce=YWJj=,service="a=b""#,
         )
         .expect("a bearer challenge");
@@ -150,7 +163,7 @@ mod tests {
     fn a_comma_inside_a_value_does_not_split_it() {
         // The mistake this module exists to not make. Scopes contain commas
         // when more than one is asked for.
-        let challenge = Challenge::parse(
+        let challenge = Challenge::read(
             r#"Bearer realm="https://auth.example/token",scope="repository:a:pull,repository:b:pull""#,
         )
         .expect("a bearer challenge");
@@ -165,7 +178,7 @@ mod tests {
     fn the_token_address_carries_the_parameters_back_unchanged() {
         // A registry that asks for a scope gets that scope. Inventing one here
         // would be guessing what a registry we have never seen wants.
-        let challenge = Challenge::parse(
+        let challenge = Challenge::read(
             r#"Bearer realm="https://auth.docker.io/token",service="registry.docker.io",scope="repository:library/debian:pull""#,
         )
         .expect("a bearer challenge");
@@ -179,7 +192,7 @@ mod tests {
     #[test]
     fn a_realm_that_already_has_a_query_gets_an_ampersand() {
         let challenge =
-            Challenge::parse(r#"Bearer realm="https://auth.example/token?v=2",service="s""#)
+            Challenge::read(r#"Bearer realm="https://auth.example/token?v=2",service="s""#)
                 .expect("a bearer challenge");
         assert_eq!(
             challenge.token_url(),
@@ -190,7 +203,7 @@ mod tests {
     #[test]
     fn a_realm_on_its_own_is_used_as_it_is() {
         let challenge =
-            Challenge::parse(r#"Bearer realm="https://auth.example/token""#).expect("a challenge");
+            Challenge::read(r#"Bearer realm="https://auth.example/token""#).expect("a challenge");
         assert_eq!(challenge.token_url(), "https://auth.example/token");
     }
 
@@ -198,8 +211,12 @@ mod tests {
     fn a_scheme_we_have_no_credentials_for_is_not_pretended_to_be_understood() {
         // Turning this into a token request would produce a confusing failure
         // two steps later.
-        assert!(Challenge::parse(r#"Basic realm="registry""#).is_none());
-        assert!(Challenge::parse("Bearer").is_none());
+        assert_eq!(
+            Challenge::read(r#"Basic realm="registry""#),
+            Err(Error::NotBearer)
+        );
+        assert_eq!(Challenge::read("Bearer"), Err(Error::NotBearer));
+        assert_eq!(Error::NotBearer.to_string(), "a scheme other than Bearer");
     }
 
     #[test]
@@ -207,7 +224,7 @@ mod tests {
         // A trailing comma, or two in a row, leave a field with no name: it
         // is nothing to pass back, not a parameter called "".
         let challenge =
-            Challenge::parse(r#"Bearer realm="https://auth.example/token",,service="s","#)
+            Challenge::read(r#"Bearer realm="https://auth.example/token",,service="s","#)
                 .expect("a challenge");
         assert_eq!(challenge.parameters.len(), 1);
         assert_eq!(
@@ -219,13 +236,15 @@ mod tests {
     #[test]
     fn a_challenge_without_a_realm_is_not_one() {
         // There is nowhere to ask, so there is nothing to do with it.
-        assert!(Challenge::parse(r#"Bearer service="registry.docker.io""#).is_none());
+        let refused = Challenge::read(r#"Bearer service="registry.docker.io""#);
+        assert_eq!(refused, Err(Error::Realmless));
+        assert_eq!(Error::Realmless.to_string(), "no realm to ask for a token");
     }
 
     #[test]
     fn characters_a_query_string_cannot_carry_are_escaped() {
         let challenge =
-            Challenge::parse(r#"Bearer realm="https://auth.example/token",scope="a b&c#d+e""#)
+            Challenge::read(r#"Bearer realm="https://auth.example/token",scope="a b&c#d+e""#)
                 .expect("a challenge");
         assert_eq!(
             challenge.token_url(),

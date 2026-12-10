@@ -221,7 +221,7 @@ pub(crate) fn said(message: &str, priority: Priority) {
 fn run() -> Result<(), Failure> {
     let cmdline =
         command_line().map_err(|error| Failure::new("reading the kernel command line", error))?;
-    let options = boot::parse(&cmdline)
+    let options = boot::read(&cmdline)
         .map_err(|problem| Failure::new("reading its own parameters", problem))?;
 
     load_drivers()?;

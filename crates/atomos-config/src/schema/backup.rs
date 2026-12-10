@@ -13,10 +13,12 @@
 //! [Q-271]: ../../../../docs/QUESTIONS.md
 //! [Q-297]: ../../../../docs/QUESTIONS.md
 
+use std::str::FromStr;
+
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-use super::units::Duration;
+use super::units::{Duration, Malformed};
 use super::{VaultRef, at};
 use crate::error::{Error, Location};
 
@@ -45,15 +47,6 @@ impl Every {
     /// What a field of it expects.
     const EXPECTED: &'static str = "a duration in whole days -- 1d, 7d";
 
-    /// Read one from its text.
-    fn from_text(text: &str) -> Option<Self> {
-        match text {
-            "daily" => Some(Self::Daily),
-            "weekly" => Some(Self::Weekly),
-            _ => Duration::from_text(text).map(Self::Duration),
-        }
-    }
-
     /// The duration it is: a former word's, `1d` or `7d`.
     #[must_use]
     pub fn duration(&self) -> Duration {
@@ -61,6 +54,21 @@ impl Every {
             Self::Duration(duration) => duration.clone(),
             Self::Daily => Duration::of_days(1),
             Self::Weekly => Duration::of_days(7),
+        }
+    }
+}
+
+impl FromStr for Every {
+    type Err = Malformed;
+
+    /// Read one from its text.
+    fn from_str(text: &str) -> Result<Self, Malformed> {
+        match text {
+            "daily" => Ok(Self::Daily),
+            "weekly" => Ok(Self::Weekly),
+            _ => text.parse().map(Self::Duration).map_err(|_| Malformed {
+                expected: Self::EXPECTED,
+            }),
         }
     }
 }
@@ -77,7 +85,7 @@ impl super::former::Said for Every {
 
 impl<'de> Deserialize<'de> for Every {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        super::units::read(deserializer, Self::EXPECTED, Self::from_text)
+        super::units::read(deserializer, Self::EXPECTED)
     }
 }
 

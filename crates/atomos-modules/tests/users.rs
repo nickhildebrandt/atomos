@@ -9,7 +9,7 @@
 
 mod common;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::Sources;
 
@@ -91,7 +91,7 @@ fn the_step_says_which_kind_it_is_making() {
     // six decisions hang off it, so a cache that answered one with the other
     // would produce an account somebody can log into (§13).
     let key = |source: &str| {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         let step = plan::steps_of(&plan, "users")
@@ -115,7 +115,7 @@ fn an_account_keeps_its_id_when_another_goes() {
     // Q-125: the id is in the step, and removing one account does not change
     // the other's -- so its files on a pool stay its own.
     let step_of = |source: &str| {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         plan::steps_of(&plan, "users")
@@ -170,7 +170,7 @@ fn a_persons_keys_are_a_step_of_their_own_and_no_keys_are_no_step() {
     // A key is what an operator changes most about an account, so it is a
     // step of its own, after every account (Q-106) -- and an account with no
     // keys has nothing to put there.
-    let config = parse(
+    let config = read(
         "gw.yaml",
         "\
 name: gw

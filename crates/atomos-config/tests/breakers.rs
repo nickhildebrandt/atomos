@@ -214,7 +214,7 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
     // Run as they are written, against a copy of the four files: the account
     // gone, or its id or its home made another -- and every file put back
     // byte for byte. Nothing but the account named is touched.
-    let config = atomos_config::parse(
+    let config = atomos_config::read(
         "gw.yaml",
         "name: gw\nusers:\n  - name: keeper\n    service: true\n",
     )
@@ -359,7 +359,7 @@ fn a_profile_put_back_comes_up_by_itself_and_is_asked_for_only_late() {
     let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
                   pppoe\n    internet: exposed\n    pppoe:\n      username: ISP-user\n      password: \
                   vault:isp\nvault:\n  unlock: passphrase\n";
-    let config = atomos_config::parse("gw.yaml", source).expect("it parses");
+    let config = atomos_config::read("gw.yaml", source).expect("it parses");
     let claims = derive(&config);
     let Breaker::Commands { mends, .. } = &claims
         .iter()
@@ -447,7 +447,7 @@ fn a_profile_is_taken_away_only_once_none_of_its_name_is_left() {
     let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
                   pppoe\n    internet: exposed\n    pppoe:\n      username: ISP-user\n      password: \
                   vault:isp\nvault:\n  unlock: passphrase\n";
-    let config = atomos_config::parse("gw.yaml", source).expect("it parses");
+    let config = atomos_config::read("gw.yaml", source).expect("it parses");
     let Breaker::Commands { breaks, .. } = &derive(&config)
         .into_iter()
         .find(|claim| claim.id == "networks:configured/external")

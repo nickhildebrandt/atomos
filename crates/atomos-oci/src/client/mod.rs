@@ -359,7 +359,7 @@ impl Client {
         // Asked for by digest, it has to be what the digest names, as a blob
         // does; asked for by tag, its digest is what this finds out.
         let body = match version {
-            Version::Digest(digest) => digest::verified(&Digest::parse(digest)?, body)?,
+            Version::Digest(digest) => digest::verified(&Digest::read(digest)?, body)?,
             Version::Tag(_) => body,
         };
         let rendered = render(&openssl::sha::sha256(&body));
@@ -390,7 +390,7 @@ impl Client {
         let answer = self.get(Method::Head, &url, &manifest::accepted(), &doing, 0)?;
         // A digest that is not one is a registry not saying, not a registry
         // to be believed.
-        let Some(digest) = answer.digest.and_then(|said| Digest::parse(&said).ok()) else {
+        let Some(digest) = answer.digest.and_then(|said| Digest::read(&said).ok()) else {
             return Ok(None);
         };
         Ok(Some(Descriptor {
@@ -415,7 +415,7 @@ impl Client {
     /// [`Error`], including [`Error::Digest`] when the bytes are not the
     /// manifest the entry named.
     pub fn manifest(&mut self, entry: &Descriptor) -> Result<Vec<u8>, Error> {
-        let wanted = Digest::parse(&entry.digest)?;
+        let wanted = Digest::read(&entry.digest)?;
         let url = format!(
             "https://{}/v2/{}/manifests/{wanted}",
             self.registry, self.repository
@@ -485,7 +485,7 @@ impl Client {
         // issued is one atomos cannot talk to, and retrying would only make
         // that take longer to find out.
         let header = response.challenge.unwrap_or_default();
-        let Some(challenge) = Challenge::parse(&header) else {
+        let Ok(challenge) = Challenge::read(&header) else {
             return Err(Error::Unauthenticated {
                 registry: self.registry.clone(),
                 header,
@@ -889,7 +889,7 @@ mod tests {
             /// A client of `library/x` on this registry, trusting its key alone.
             fn client(&self) -> Client {
                 let reference =
-                    Reference::parse(&format!("localhost:{}/library/x:latest", self.port))
+                    Reference::read(&format!("localhost:{}/library/x:latest", self.port))
                         .expect("named");
                 let mut client = Client::new(&reference);
                 client.agent =
@@ -1114,13 +1114,13 @@ mod tests {
                 .document(&Version::Digest(named.clone()))
                 .expect("by digest");
             assert_eq!(client.manifest(&entry).expect("the entry"), manifest);
-            let blob = Digest::parse(&render(&openssl::sha::sha256(BLOB))).expect("a digest");
+            let blob = Digest::read(&render(&openssl::sha::sha256(BLOB))).expect("a digest");
             assert_eq!(
                 client.blob(&blob, BLOB.len() as u64).expect("the blob"),
                 BLOB
             );
             // A blob the registry does not have: said with what it said.
-            let missing = Digest::parse(&format!("sha256:{}", "1".repeat(64))).expect("a digest");
+            let missing = Digest::read(&format!("sha256:{}", "1".repeat(64))).expect("a digest");
             let error = client.blob(&missing, 1000).expect_err("not there");
             assert!(
                 matches!(&error, Error::Status { status: 404, detail, .. } if detail.contains("NOT_FOUND")),
@@ -1291,7 +1291,7 @@ mod tests {
                 .document(&Version::Tag("latest".to_owned()))
                 .expect("the manifest");
             // More than the manifest said the blob is: refused while it comes.
-            let blob = Digest::parse(&render(&openssl::sha::sha256(BLOB))).expect("a digest");
+            let blob = Digest::read(&render(&openssl::sha::sha256(BLOB))).expect("a digest");
             let longer = client.blob(&blob, 3).expect_err("longer than said");
             assert!(matches!(longer, Error::Request { .. }), "{longer:?}");
             // The registry gone: nothing answers where it was.

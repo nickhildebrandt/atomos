@@ -100,7 +100,7 @@ pub(crate) fn documented(
         .and_then(|line| line.strip_prefix("# "))
         .and_then(|line| line.strip_suffix(".atomos.yaml"))
     else {
-        return atomos_config::parse(at, text);
+        return atomos_config::read(at, text);
     };
     let read = documentation();
     let entry = read

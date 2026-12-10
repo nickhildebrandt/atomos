@@ -7,7 +7,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Entry;
@@ -112,7 +112,7 @@ fn an_initramfs_that_appeared_anyway_does_not_ship() {
 #[test]
 fn the_step_is_there_whatever_the_configuration_says() {
     for source in ["name: gw\n", "name: gw\npackages:\n  - vim\n"] {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         let steps = plan::steps_of(&plan, "kernel");

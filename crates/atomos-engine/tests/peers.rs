@@ -33,7 +33,7 @@ const PEERED: &str = "name: gw\nnetworks:\n  - name: external\n    role: consume
 #[test]
 #[ignore = "an oracle: needs wg, wg-quick, ip and unshare, and the mechanism stage runs it"]
 fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
-    let config = atomos_config::parse("gw.yaml", PEERED).expect("the fixture parses");
+    let config = atomos_config::read("gw.yaml", PEERED).expect("the fixture parses");
     let material = Material::produced(&Material::wanted(&config), &Given::new()).expect("a key");
     let (_, device) = material.pairs().next().expect("the device's pair");
     let server = WireGuardPair::made().expect("the server's");

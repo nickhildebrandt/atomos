@@ -347,7 +347,7 @@ impl Keeper {
                 account: (username.clone(), secret.to_owned()),
             },
             Keeping::Rfc2136 { server, key_name } => Self::Rfc2136 {
-                server: update::Server::parse(server).ok_or_else(|| Error::Serverless {
+                server: server.parse().map_err(|_| Error::Serverless {
                     server: server.clone(),
                 })?,
                 key: tsig::Key::new(

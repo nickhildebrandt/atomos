@@ -356,7 +356,7 @@ pub(crate) fn checked(place: &Place, route: &Route, reading: &Reading) -> Result
     let (config, referred) = route.run(reading.check, || {
         let (config, referred) = match place {
             Place::File(_) => (
-                atomos_config::parse(&display, &rendered).map_err(|error| lines.of(error))?,
+                atomos_config::read(&display, &rendered).map_err(|error| lines.of(error))?,
                 None,
             ),
             Place::Machine { project, name, .. } => {

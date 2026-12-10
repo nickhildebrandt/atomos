@@ -222,7 +222,7 @@ pub(crate) fn example(example: &str) -> (atomos_config::Config, Rootfs) {
 /// `source`, one machine's configuration, built against the stand-in image
 /// with `sandbox`: the tree the modules wrote.
 pub(crate) fn build(source: &str, sandbox: &dyn Sandbox) -> Rootfs {
-    let config = atomos_config::parse("gw.yaml", source).expect("the fixture parses");
+    let config = atomos_config::read("gw.yaml", source).expect("the fixture parses");
     build_config(&config, sandbox)
 }
 
@@ -412,7 +412,7 @@ pub(crate) fn built_assembled(config: atomos_config::Config) -> Built {
 }
 
 fn built_from(source: &str, sources: &Sources) -> Built {
-    let config = atomos_config::parse("case.yaml", source)
+    let config = atomos_config::read("case.yaml", source)
         .unwrap_or_else(|error| panic!("the case parses: {error}"));
     built_config(config, sources)
 }

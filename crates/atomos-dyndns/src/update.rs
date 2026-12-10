@@ -11,6 +11,7 @@
 
 use std::io::{Read as _, Write as _};
 use std::net::{Ipv4Addr, TcpStream, ToSocketAddrs as _};
+use std::str::FromStr;
 use std::time::Duration;
 
 use crate::tsig::{self, Key, Unbelieved};
@@ -65,22 +66,30 @@ pub struct Server {
     pub port: u16,
 }
 
-impl Server {
+/// A server written with what is no port after its colon.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("a server is a name or an address, and a port from 1 to 65535 after a colon")]
+pub struct Portless;
+
+impl FromStr for Server {
+    type Err = Portless;
+
     /// As the block writes it: `ns1.example.net`, `192.0.2.53:5353`.
-    #[must_use]
-    pub fn parse(written: &str) -> Option<Self> {
+    fn from_str(written: &str) -> Result<Self, Portless> {
         match written.rsplit_once(':') {
-            Some((host, port)) => Some(Self {
+            Some((host, port)) => Ok(Self {
                 host: host.to_owned(),
-                port: port.parse().ok().filter(|port| *port > 0)?,
+                port: port.parse().ok().filter(|port| *port > 0).ok_or(Portless)?,
             }),
-            None => Some(Self {
+            None => Ok(Self {
                 host: written.to_owned(),
                 port: 53,
             }),
         }
     }
+}
 
+impl Server {
     /// One message there, and its answer.
     fn exchange(&self, message: &[u8]) -> Result<Vec<u8>, Error> {
         let unreachable = |source| Error::Unreachable {
@@ -226,7 +235,7 @@ fn header(id: u16, flags: u16, counts: [u16; 4]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, Server, message, zone_in};
+    use super::{Error, Portless, Server, message, zone_in};
     use crate::wire::{self, CLASS_IN, TYPE_SOA};
     use std::net::Ipv4Addr;
 
@@ -296,13 +305,20 @@ mod tests {
     #[test]
     fn a_server_is_a_host_and_a_port_where_not_53() {
         assert_eq!(
-            Server::parse("ns1.example.net"),
-            Some(Server {
+            "ns1.example.net".parse::<Server>(),
+            Ok(Server {
                 host: "ns1.example.net".to_owned(),
                 port: 53
             })
         );
-        assert_eq!(Server::parse("192.0.2.53:5353").map(|s| s.port), Some(5353));
-        assert_eq!(Server::parse("ns1:0"), None);
+        assert_eq!(
+            "192.0.2.53:5353".parse::<Server>().map(|s| s.port),
+            Ok(5353)
+        );
+        assert_eq!("ns1:0".parse::<Server>(), Err(Portless));
+        assert_eq!(
+            Portless.to_string(),
+            "a server is a name or an address, and a port from 1 to 65535 after a colon"
+        );
     }
 }

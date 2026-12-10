@@ -7,7 +7,7 @@
 //! case for each row of the rulebook's former spellings a machine's own file
 //! may write; a project's are in `project.rs`.
 
-use atomos_config::{Config, Error, parse};
+use atomos_config::{Config, Error, read};
 
 mod common;
 use common::caveats::former_spellings;
@@ -29,16 +29,16 @@ struct Former<'a> {
 }
 
 /// `former` read, said, refused beside its successor and silent without it;
-/// `read` holds of what the former file and the successor's are read as.
-fn holds(former: &Former<'_>, read: impl Fn(&Config)) {
-    let old = parse("test.yaml", former.old).unwrap_or_else(|error| panic!("{error}"));
-    read(&old);
+/// `check` holds of what the former file and the successor's are read as.
+fn holds(former: &Former<'_>, check: impl Fn(&Config)) {
+    let old = read("test.yaml", former.old).unwrap_or_else(|error| panic!("{error}"));
+    check(&old);
     assert_eq!(former_spellings(&old), [former.said]);
-    let new = parse("test.yaml", former.new).unwrap_or_else(|error| panic!("{error}"));
-    read(&new);
+    let new = read("test.yaml", former.new).unwrap_or_else(|error| panic!("{error}"));
+    check(&new);
     assert_eq!(new.translated, []);
     assert_eq!(former_spellings(&new), Vec::<String>::new());
-    let Err(Error::Contradiction(both)) = parse("test.yaml", former.both) else {
+    let Err(Error::Contradiction(both)) = read("test.yaml", former.both) else {
         panic!("both spellings refused: {}", former.both);
     };
     assert_eq!(
@@ -108,7 +108,7 @@ fn a_subvolume_s_mount_is_read_as_its_path() {
 
 #[test]
 fn a_subvolume_with_neither_its_path_nor_its_former_spelling_is_refused() {
-    let Err(Error::Invalid(invalid)) = parse("test.yaml", &pooled("")) else {
+    let Err(Error::Invalid(invalid)) = read("test.yaml", &pooled("")) else {
         panic!("a subvolume mounted nowhere");
     };
     assert_eq!(
@@ -257,7 +257,7 @@ fn an_ssh_grant_s_name_is_read_as_its_user() {
             assert!(grant.name.is_none(), "read, and taken out");
         },
     );
-    let Err(Error::Invalid(invalid)) = parse("test.yaml", &granted("")) else {
+    let Err(Error::Invalid(invalid)) = read("test.yaml", &granted("")) else {
         panic!("a grant of nobody");
     };
     assert_eq!(
@@ -304,7 +304,7 @@ fn a_client_s_database_named_by_name_is_read_as_its_database() {
         },
     );
     // Neither: said at what the entry does write, or at its client.
-    let Err(Error::Invalid(invalid)) = parse("test.yaml", &reached("")) else {
+    let Err(Error::Invalid(invalid)) = read("test.yaml", &reached("")) else {
         panic!("a database of no name");
     };
     assert_eq!(
@@ -312,7 +312,7 @@ fn a_client_s_database_named_by_name_is_read_as_its_database() {
         ("postgres.clients.databases.database", 16)
     );
     let bare = reached("").replace("        - access: read\n", "        - {}\n");
-    let Err(Error::Invalid(invalid)) = parse("test.yaml", &bare) else {
+    let Err(Error::Invalid(invalid)) = read("test.yaml", &bare) else {
         panic!("a database of no name");
     };
     assert_eq!(
@@ -360,7 +360,7 @@ fn postgresql_s_bare_count_of_connections_is_read_as_its_concurrent() {
     // Q-331: how many may be connected at once is `concurrent`, in a map
     // of connections, as a firewall group says it; the bare count it was
     // written as is read as that.
-    let old = parse("test.yaml", &connected("  connections: 40\n"))
+    let old = read("test.yaml", &connected("  connections: 40\n"))
         .unwrap_or_else(|error| panic!("{error}"));
     let postgres = &old.postgres.as_ref().expect("postgres").value;
     assert_eq!(postgres.connections(), 40);
@@ -383,7 +383,7 @@ fn postgresql_s_bare_count_of_connections_is_read_as_its_concurrent() {
         "  connections:\n    concurrent: 40\n",
         "  connections: {concurrent: 40}\n",
     ] {
-        let new = parse("test.yaml", &connected(written)).unwrap_or_else(|error| panic!("{error}"));
+        let new = read("test.yaml", &connected(written)).unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(
             new.postgres
                 .as_ref()
@@ -395,7 +395,7 @@ fn postgresql_s_bare_count_of_connections_is_read_as_its_concurrent() {
         assert_eq!(former_spellings(&new), Vec::<String>::new());
     }
     // Unwritten, PostgreSQL's own, and nothing said.
-    let unwritten = parse("test.yaml", &connected("")).unwrap_or_else(|error| panic!("{error}"));
+    let unwritten = read("test.yaml", &connected("")).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(
         unwritten
             .postgres
@@ -407,14 +407,14 @@ fn postgresql_s_bare_count_of_connections_is_read_as_its_concurrent() {
     // A key YAML holds once: the former count and the map cannot both be
     // written, and the parser says so.
     assert!(matches!(
-        parse(
+        read(
             "test.yaml",
             &connected("  connections: 40\n  connections: {concurrent: 40}\n")
         ),
         Err(Error::Parse { .. })
     ));
     // The count read is held to the bounds the map's is, and said as it.
-    let Err(Error::Invalid(invalid)) = parse("test.yaml", &connected("  connections: 10001\n"))
+    let Err(Error::Invalid(invalid)) = read("test.yaml", &connected("  connections: 10001\n"))
     else {
         panic!("more connections than a machine runs processes for");
     };
@@ -462,7 +462,7 @@ fn a_test_s_dhcp_by_a_network_s_range_is_read_as_the_run_it_spans() {
         ("192.168.10.5/32", "192.168.10.5-192.168.10.5"),
         ("0.0.0.0/0", "0.0.0.0-255.255.255.255"),
     ] {
-        let old = parse("test.yaml", &leasing(&format!("    dhcp: {range}\n")))
+        let old = read("test.yaml", &leasing(&format!("    dhcp: {range}\n")))
             .unwrap_or_else(|error| panic!("{range}: {error}"));
         assert_eq!(
             old.tests[0]
@@ -480,19 +480,19 @@ fn a_test_s_dhcp_by_a_network_s_range_is_read_as_the_run_it_spans() {
                  {run}`; write that instead"
             )]
         );
-        let new = parse("test.yaml", &leasing(&format!("    dhcp: {run}\n")))
+        let new = read("test.yaml", &leasing(&format!("    dhcp: {run}\n")))
             .unwrap_or_else(|error| panic!("{run}: {error}"));
         assert_eq!(leased_within(&new), run);
         assert_eq!(new.translated, [], "{run}");
     }
     // `any` is no range, and stays what it is.
     let any =
-        parse("test.yaml", &leasing("    dhcp: any\n")).unwrap_or_else(|error| panic!("{error}"));
+        read("test.yaml", &leasing("    dhcp: any\n")).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(leased_within(&any), "any");
     assert_eq!(any.translated, []);
     // What is no range at all is not translated, and is refused as the
     // field is: a run, or `any`.
-    let Err(Error::Invalid(invalid)) = parse("test.yaml", &leasing("    dhcp: 192.168.10.0/33\n"))
+    let Err(Error::Invalid(invalid)) = read("test.yaml", &leasing("    dhcp: 192.168.10.0/33\n"))
     else {
         panic!("a prefix past 32 refused");
     };

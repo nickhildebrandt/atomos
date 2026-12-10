@@ -722,7 +722,7 @@ fn every_configuration() -> Vec<(String, atomos_config::Config)> {
     let mut found: Vec<(String, atomos_config::Config)> = atomos_testkit::variants::rows()
         .into_iter()
         .map(|variant| {
-            let config = atomos_config::parse("variant.yaml", &variant.source)
+            let config = atomos_config::read("variant.yaml", &variant.source)
                 .unwrap_or_else(|error| panic!("{}: {error}", variant.levels));
             (variant.levels, config)
         })
@@ -746,7 +746,7 @@ fn every_configuration() -> Vec<(String, atomos_config::Config)> {
                 found.extend(machines_of(&path));
             } else if shown.ends_with(".atomos.yaml") {
                 let source = std::fs::read_to_string(&path).expect("readable");
-                let config = atomos_config::parse(&shown, &source)
+                let config = atomos_config::read(&shown, &source)
                     .unwrap_or_else(|error| panic!("{shown}: {error}"));
                 found.push((shown, config));
             }

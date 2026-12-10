@@ -215,7 +215,7 @@ fn nothing_written(path: &str, source: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// Parse a configuration and check it against itself.
+/// Read a configuration and check it against itself.
 ///
 /// This is levels one and two of the check step: the text is well formed, and
 /// it does not contradict itself. Level three — whether the inputs it names
@@ -231,7 +231,7 @@ fn nothing_written(path: &str, source: &str) -> Result<(), Error> {
 /// Returns a [`Error`] when the YAML cannot be parsed into the schema, or
 /// when the resulting configuration is not valid. Either way the error names a
 /// line and column.
-pub fn parse(path: &str, source: &str) -> Result<Config, Error> {
+pub fn read(path: &str, source: &str) -> Result<Config, Error> {
     let mut config: Config = serde_saphyr::from_str(source).map_err(|error| {
         let location = error.location().map(|l| Location {
             line: l.line(),

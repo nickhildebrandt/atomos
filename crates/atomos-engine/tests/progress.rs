@@ -47,7 +47,7 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
             }))
             .expect("registers");
     }
-    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
+    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     let temporary = tempfile::Builder::new()
         .prefix("atomos-progress-")
@@ -122,7 +122,7 @@ fn a_build_that_cannot_install_stops_at_its_first_stage() {
     // stage that asks whether the sandbox can be made began, and did not end.
     let mut registry = Registry::new();
     registry.add(Box::new(Installs)).expect("registers");
-    let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
+    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let recorded = Recorded::default();
     let refused = atomos_engine::build::assemble(
         &config,
@@ -141,7 +141,7 @@ fn a_build_that_cannot_install_stops_at_its_first_stage() {
 fn every_stage_is_known_before_the_first_begins() {
     let mut registry = Registry::new();
     registry.add(Box::new(Installs)).expect("registers");
-    let config = atomos_config::parse("gw.yaml", "name: gw\noutputs: [uki, raw, live_installer]\n")
+    let config = atomos_config::read("gw.yaml", "name: gw\noutputs: [uki, raw, live_installer]\n")
         .expect("it parses");
     let prepared = atomos_engine::build::prepare(
         &config,
@@ -191,7 +191,7 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
         ("passphrase", "vm", true),
         ("tpm", "installation", false),
     ] {
-        let config = atomos_config::parse(
+        let config = atomos_config::read(
             "gw.yaml",
             &format!(
                 "name: gw\ntarget: {target}\nnetworks:\n  - name: wan\n    role: consumer\n    \
@@ -227,7 +227,7 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
 
 #[test]
 fn the_program_that_keeps_the_domain_is_put_in_with_the_vault_and_said_to_be() {
-    let config = atomos_config::parse(
+    let config = atomos_config::read(
         "gw.yaml",
         "name: gw\ndomain: office.example.com\nnetworks:\n  - name: wan\n    \
          role: consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: passphrase\n\

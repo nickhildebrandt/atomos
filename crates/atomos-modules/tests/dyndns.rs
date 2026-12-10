@@ -9,7 +9,6 @@
 mod common;
 
 use atomos_config::expectations::{self, Breaker, Check};
-use atomos_config::parse;
 use atomos_config::schema::dyndns::{CREDENTIAL, PROGRAM, SETTINGS, UNIT};
 use atomos_config::schema::vault::GIVE;
 use atomos_modulekit::Sources;
@@ -48,7 +47,7 @@ fn what_the_build_writes_is_what_the_program_reads_and_says() {
         let said = read.said();
         // Every claim the configuration makes of what the program read is
         // in what it says it read.
-        let config = parse("dyndns.yaml", source).expect("parses");
+        let config = atomos_config::read("dyndns.yaml", source).expect("parses");
         let claims: Vec<_> = expectations::derive(&config)
             .into_iter()
             .filter(|claim| claim.id.starts_with("dyndns:reads/"))
@@ -71,7 +70,7 @@ fn what_the_build_writes_is_what_the_program_reads_and_says() {
 fn the_address_learned_is_asked_as_the_program_says_it() {
     let image = build(KEYED, &Recording::default());
     let read = atomos_dyndns::settings::read(&text(&image, SETTINGS)).expect("read");
-    let config = parse("dyndns.yaml", KEYED).expect("parses");
+    let config = atomos_config::read("dyndns.yaml", KEYED).expect("parses");
     let claim = expectations::derive(&config)
         .into_iter()
         .find(|claim| claim.id == "dyndns:learns/uplink")
@@ -86,7 +85,7 @@ fn the_address_learned_is_asked_as_the_program_says_it() {
         "{line:?} in {argv:?}"
     );
     // Behind somebody else's NAT the address is the prober's to say.
-    let behind = parse("dyndns.yaml", BEHIND).expect("parses");
+    let behind = atomos_config::read("dyndns.yaml", BEHIND).expect("parses");
     assert!(
         !expectations::derive(&behind)
             .iter()
@@ -101,7 +100,7 @@ fn the_record_is_broken_by_an_address_the_program_says_it_kept() {
     // never says would never be done, and one that did not wait would have
     // the record asked before it was broken.
     for source in [KEYED, BEHIND] {
-        let config = parse("dyndns.yaml", source).expect("parses");
+        let config = atomos_config::read("dyndns.yaml", source).expect("parses");
         let claim = expectations::derive(&config)
             .into_iter()
             .find(|claim| claim.id == "dyndns:kept")
@@ -137,7 +136,7 @@ fn a_claim_of_another_setting_is_not_in_what_the_program_says() {
     let said = atomos_dyndns::settings::read(&text(&behind, SETTINGS))
         .expect("read")
         .said();
-    let keyed = parse("dyndns.yaml", KEYED).expect("parses");
+    let keyed = atomos_config::read("dyndns.yaml", KEYED).expect("parses");
     for claim in expectations::derive(&keyed)
         .into_iter()
         .filter(|claim| claim.id.starts_with("dyndns:reads/"))
@@ -262,7 +261,7 @@ fn under_a_vault_a_tpm_opens_none_of_it_is_written_and_it_is_said_to_be_not_buil
     assert!(!image.exists("/etc/atomos/credentials.d/dyndns"));
     // Each of its claims, and that it runs confined, said to be not built --
     // and no provider for a test to stand for.
-    let config = parse("dyndns.yaml", &source).expect("the fixture parses");
+    let config = atomos_config::read("dyndns.yaml", &source).expect("the fixture parses");
     let claims = expectations::derive(&config);
     let of_it: Vec<&expectations::Expectation> = claims
         .iter()
@@ -284,7 +283,7 @@ fn under_a_vault_a_tpm_opens_none_of_it_is_written_and_it_is_said_to_be_not_buil
     assert!(!provider(&config));
     // Where the vault opens at boot, there is one.
     assert!(provider(
-        &parse("dyndns.yaml", KEYED).expect("the fixture parses")
+        &atomos_config::read("dyndns.yaml", KEYED).expect("the fixture parses")
     ));
 }
 

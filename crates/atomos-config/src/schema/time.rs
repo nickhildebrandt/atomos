@@ -200,7 +200,7 @@ mod tests {
     #[test]
     fn what_is_no_server_is_refused_at_its_line() {
         let refused = |source: &str| {
-            crate::parse("t.yaml", source)
+            crate::read("t.yaml", source)
                 .expect_err("refused")
                 .to_string()
         };
@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn names_and_addresses_are_servers() {
-        let config = crate::parse(
+        let config = crate::read(
             "t.yaml",
             "name: gw\ntime:\n  servers: [clock.example.net, 10.0.0.123]\n",
         )
@@ -249,7 +249,7 @@ mod tests {
     #[test]
     fn a_clock_two_networks_are_named_by_is_asked_once() {
         // Asked twice, one server would count twice in chrony's vote.
-        let mut config = crate::parse(
+        let mut config = crate::read(
             "t.yaml",
             "name: desk\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n  \
              - name: lab\n    role: consumer\n    address: dhcp\n  - name: guest\n    \

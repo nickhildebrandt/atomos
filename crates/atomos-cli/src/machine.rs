@@ -591,7 +591,7 @@ mod tests {
 
     /// A network this machine joins, bound as the lines say.
     fn joining(rest: &str) -> atomos_config::Config {
-        atomos_config::parse(
+        atomos_config::read(
             "gw.yaml",
             &format!(
                 "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n{rest}"
@@ -603,7 +603,7 @@ mod tests {
     #[test]
     fn the_modes_a_configuration_writes_are_the_settings_modes() {
         for mode in Mode::ALL {
-            let config = atomos_config::parse(
+            let config = atomos_config::read(
                 "gw.yaml",
                 &format!(
                     "name: gw\nbonds:\n  - name: trunk\n    mode: {}\n    ports: \
@@ -624,7 +624,7 @@ mod tests {
         } else {
             ""
         };
-        atomos_config::parse(
+        atomos_config::read(
             "gw.yaml",
             &format!(
                 "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
@@ -764,7 +764,7 @@ mod tests {
     #[test]
     fn a_binding_the_settings_rules_refuse_is_refused_at_its_line() {
         // Two networks untagged on one socket: the port rule, at the second.
-        let config = atomos_config::parse(
+        let config = atomos_config::read(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
              port: a4:bb:6d:00:1f:01\n    tagged: false\n  - name: wan\n    role: consumer\n    \
@@ -791,7 +791,7 @@ mod tests {
         // socket the settings put another network on untagged.
         let mut file = settings("gw", "wan");
         file.networks[0].port = "a4:bb:6d:00:1f:01".to_owned();
-        let config = atomos_config::parse(
+        let config = atomos_config::read(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
              port: a4:bb:6d:00:1f:01\n    tagged: false\n  - name: wan\n    role: consumer\n    \
@@ -818,7 +818,7 @@ mod tests {
         every_network_is_bound("gw.yaml", &config, Some(&settings("gw", "lan")))
             .expect("bound by the settings");
         // With a pool, the installer binds what the configuration leaves.
-        let persistent = atomos_config::parse(
+        let persistent = atomos_config::read(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
              storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: \
@@ -830,7 +830,7 @@ mod tests {
 
     #[test]
     fn a_wireguard_network_of_its_own_is_on_no_socket_and_is_declared_a_tunnel() {
-        let config = atomos_config::parse(
+        let config = atomos_config::read(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
@@ -878,7 +878,7 @@ mod tests {
 
     #[test]
     fn a_network_with_a_wire_an_access_joins_has_its_tunnel_beside_it() {
-        let config = atomos_config::parse(
+        let config = atomos_config::read(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
@@ -924,7 +924,7 @@ mod tests {
 
     #[test]
     fn a_configuration_is_bound_with_the_profiles_its_networks_become() {
-        let mut config = atomos_config::parse("kiosk.yaml", KIOSK).expect("parses");
+        let mut config = atomos_config::read("kiosk.yaml", KIOSK).expect("parses");
         bind(&mut config, &settings("kiosk01", "office"), true).expect("bound");
         let machine = config.machine.as_ref().expect("a machine");
         let paths: Vec<&str> = machine
@@ -943,7 +943,7 @@ mod tests {
 
     #[test]
     fn a_binding_that_does_not_fit_is_refused_naming_why() {
-        let mut config = atomos_config::parse("kiosk.yaml", KIOSK).expect("parses");
+        let mut config = atomos_config::read("kiosk.yaml", KIOSK).expect("parses");
         let said = format!(
             "{:#}",
             bind(&mut config, &settings("kiosk01", "lab"), true).expect_err("not declared")
@@ -959,7 +959,7 @@ mod tests {
 
     #[test]
     fn every_network_is_declared_as_what_it_is() {
-        let config = atomos_config::parse(
+        let config = atomos_config::read(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
              10\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
@@ -995,7 +995,7 @@ mod tests {
         assert!(!declared[2].way_out);
         // Behind somebody else's router, the internet is a way out as well
         // (Q-330): the default route leaves there.
-        let behind = atomos_config::parse(
+        let behind = atomos_config::read(
             "desk.yaml",
             "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
              internet: outbound\n",
@@ -1004,7 +1004,7 @@ mod tests {
         assert!(super::declared(&behind)[0].way_out, "a way out");
         assert_eq!(super::declared(&behind)[0].resolvers, Vec::<String>::new());
         // A fixed address there is told no resolver: it asks its own.
-        let fixed = atomos_config::parse(
+        let fixed = atomos_config::read(
             "desk.yaml",
             "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: \
              192.168.1.20/24\n    gateway: 192.168.1.1\n    internet: outbound\ndns:\n  \
@@ -1026,7 +1026,7 @@ mod tests {
         });
         assert_eq!(super::declared(&provided)[0].resolvers, ["192.168.1.1"]);
         // A fixed address with no way out and none written is told none.
-        let storage = atomos_config::parse(
+        let storage = atomos_config::read(
             "files.yaml",
             "name: files\nnetworks:\n  - name: storage\n    role: consumer\n    address: \
              10.0.0.2/24\n",

@@ -11,7 +11,7 @@
 
 mod common;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -67,7 +67,7 @@ fn there_is_no_second_place_holding_the_timezone() {
 fn a_zone_the_image_does_not_have_is_refused_rather_than_linked_to() {
     // A dangling /etc/localtime is a machine that quietly runs on UTC, and
     // nothing about it looks wrong afterwards.
-    let config = parse(
+    let config = read(
         "gw.yaml",
         "name: gw\nsystem:\n  timezone: Europe/Atlantis\n",
     )
@@ -95,7 +95,7 @@ fn a_zone_the_image_does_not_have_is_refused_rather_than_linked_to() {
 fn a_region_is_not_a_zone() {
     // `Europe` is a directory under /usr/share/zoneinfo, so it is there --
     // and a link to it is a machine on UTC.
-    let config = parse("gw.yaml", "name: gw\nsystem:\n  timezone: Europe\n")
+    let config = read("gw.yaml", "name: gw\nsystem:\n  timezone: Europe\n")
         .expect("the schema accepts the shape; the image is what has no such zone");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
@@ -207,7 +207,7 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
         }
     }
     let installed = |source: &str| {
-        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let config = read("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         let recording = Recording(std::sync::Mutex::default());

@@ -9,7 +9,7 @@
 //! package `dpkg-deb` built in each form it writes, or one cut short.
 
 fn exercise(data: &[u8]) {
-    let _ = atomos_engine::deb::shipped(data);
+    let _ = atomos_engine::deb::read(data);
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

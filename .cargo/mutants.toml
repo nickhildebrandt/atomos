@@ -99,7 +99,7 @@ exclude_re = [
     'replace <impl Module for (AccountModule|Apt|Dnsmasq|SystemdUnit|SystemFileModule)>::steps -> Result<Vec<Step>, Error> with Ok\(vec!\[\]\)$',
     # A digest's two hexadecimal digits put together: the high one shifted
     # past the low one's four bits.
-    'replace \| with \^ in Digest::parse',
+    'replace \| with \^ in Digest::read',
     # How much of a layer is decoded at a time: less, the same entries, in
     # more reads.
     'atomos-oci/src/layer\.rs:\d+:\d+: replace \* with (\+|/)$',

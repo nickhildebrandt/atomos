@@ -17,7 +17,7 @@
 //! [Decision 0005]: ../../docs/decisions/0005-own-squashfs-writer.md
 
 use atomos_image::squashfs::Zstd;
-use atomos_image::squashfs::metadata::read_block;
+use atomos_image::squashfs::metadata;
 
 /// One run: walk the stream as a reader would, until it ends or complains.
 fn exercise(data: &[u8]) {
@@ -26,7 +26,7 @@ fn exercise(data: &[u8]) {
     // Bounded so that a stream of tiny blocks cannot turn one input into an
     // unbounded loop; a real image's metadata stream is far shorter than this.
     for _ in 0..4096 {
-        match read_block(data, at, &zstd) {
+        match metadata::read(data, at, &zstd) {
             Ok((_, next)) if next > at => at = next,
             _ => return,
         }

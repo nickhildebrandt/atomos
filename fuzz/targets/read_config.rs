@@ -21,7 +21,7 @@ fn exercise(data: &[u8]) {
     let Ok(source) = std::str::from_utf8(data) else {
         return;
     };
-    let _ = atomos_config::parse("fuzz.yaml", source);
+    let _ = atomos_config::read("fuzz.yaml", source);
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.
@@ -36,7 +36,7 @@ fn main() {
 /// fallback: it is how a crash found by AFL gets reproduced, under a debugger
 /// and without the fuzzer in the way.
 ///
-///     cargo run --manifest-path fuzz/Cargo.toml --bin parse_config < crash
+///     cargo run --manifest-path fuzz/Cargo.toml --bin read_config < crash
 ///
 /// It also means the target is compiled by every ordinary build, so it cannot
 /// quietly rot into something that no longer builds while the fuzz stage is
@@ -46,7 +46,7 @@ fn main() {
     use std::io::Read as _;
     let mut data = Vec::new();
     if std::io::stdin().read_to_end(&mut data).is_err() {
-        eprintln!("parse_config: could not read the input from stdin");
+        eprintln!("read_config: could not read the input from stdin");
         std::process::exit(3);
     }
     exercise(&data);

@@ -250,7 +250,7 @@ pub fn held_to_their_packages(
                 });
             }
         };
-        let shipped = crate::deb::shipped(&deb).map_err(|why| Error::Package { file, why })?;
+        let shipped = crate::deb::read(&deb).map_err(|why| Error::Package { file, why })?;
         installed.push((name, shipped));
     }
     Ok(unlike_their_packages(image, &installed)

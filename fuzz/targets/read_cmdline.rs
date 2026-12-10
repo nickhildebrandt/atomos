@@ -9,7 +9,7 @@
 /// when another parameter is wrong.
 fn exercise(data: &[u8]) {
     if let Ok(cmdline) = std::str::from_utf8(data) {
-        if let Ok(options) = atomos_init::boot::parse(cmdline) {
+        if let Ok(options) = atomos_init::boot::read(cmdline) {
             let _ = options.upper_size.mount_option();
         }
         let _ = atomos_init::boot::asks_for_rescue(cmdline);

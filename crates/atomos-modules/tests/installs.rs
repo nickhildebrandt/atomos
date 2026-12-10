@@ -112,7 +112,7 @@ fn so_does_every_branch_the_examples_do_not_reach() {
          networks:\n  - name: office\n    role: consumer\n    address: dhcp\n",
     ] {
         let config =
-            atomos_config::parse("fixture.yaml", source).unwrap_or_else(|error| panic!("{error}"));
+            atomos_config::read("fixture.yaml", source).unwrap_or_else(|error| panic!("{error}"));
         let [declared, asked] =
             declared_and_asked("fixture.yaml", &config, &Sources::new("/nonexistent"));
         assert_eq!(declared, asked, "{source}");

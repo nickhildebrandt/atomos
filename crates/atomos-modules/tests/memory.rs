@@ -13,7 +13,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -56,7 +56,7 @@ impl Sandbox for Watching {
 /// `source` built with `sandbox`: the tree, and the modules of the plan's
 /// steps in their order.
 fn build_in_order(source: &str, sandbox: &Watching) -> (Rootfs, Vec<&'static str>) {
-    let config = parse("memory.yaml", source).expect("the fixture parses");
+    let config = read("memory.yaml", source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let order = plan.steps.iter().map(|planned| planned.module).collect();

@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::material::{Error, Given, Material, Want};
 use zeroize::Zeroizing;
 
@@ -29,7 +29,7 @@ const DECLARED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provid
      AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs nick@somewhere\"\n";
 
 fn wanted(source: &str) -> Vec<Want> {
-    Material::wanted(&parse("gw.yaml", source).expect("the fixture parses"))
+    Material::wanted(&read("gw.yaml", source).expect("the fixture parses"))
 }
 
 /// The material a configuration wants, made from nothing given.

@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn a_device_the_build_made_a_key_for_is_given_its_file_and_its_operator_alone() {
-        let mut config = atomos_config::parse("gw.yaml", GATEWAY).expect("it parses");
+        let mut config = atomos_config::read("gw.yaml", GATEWAY).expect("it parses");
         let made = Material::produced(&Material::wanted(&config), &Given::new()).expect("made");
         let name = named_for_a_peer("office", "branch-office");
         let (_, pair) = made
@@ -128,7 +128,7 @@ mod tests {
             .find(|(made, _)| *made == name)
             .expect("a pair");
         // Nothing to hand where the build made nothing.
-        let mut unmade = atomos_config::parse("gw.yaml", GATEWAY).expect("it parses");
+        let mut unmade = atomos_config::read("gw.yaml", GATEWAY).expect("it parses");
         assert!(handed(&mut unmade, &Material::default()).is_empty());
         let devices = handed(&mut config, &made);
         assert_eq!(

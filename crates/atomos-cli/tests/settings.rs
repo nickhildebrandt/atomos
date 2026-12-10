@@ -141,7 +141,7 @@ fn the_names_settings_take_are_the_names_an_image_gives() {
         "w\u{e4}n".to_owned(),
     ];
     for name in &names {
-        let image = atomos_config::parse(
+        let image = atomos_config::read(
             "image.yaml",
             &format!(
                 "name: t\nnetworks:\n  - name: {name:?}\n    role: provider\n    \
@@ -158,7 +158,7 @@ fn the_names_settings_take_are_the_names_an_image_gives() {
             "the network {name:?}: the image says {image:?}, the settings {settings:?}"
         );
 
-        let image = atomos_config::parse(
+        let image = atomos_config::read(
             "image.yaml",
             &format!(
                 "name: t\nstorage:\n  pools:\n    - name: {name:?}\n      disks: 2\n      \

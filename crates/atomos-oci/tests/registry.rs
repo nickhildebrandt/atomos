@@ -70,7 +70,7 @@ fn walk(client: &mut Client, reference: &Reference) -> atomos_oci::Manifest {
 
 #[test]
 fn the_base_image_can_be_fetched_and_its_blobs_are_what_they_claim() {
-    let reference = Reference::parse(BASE).expect("a usable reference");
+    let reference = Reference::read(BASE).expect("a usable reference");
     let mut client = Client::new(&reference);
     let image = walk(&mut client, &reference);
 
@@ -86,7 +86,7 @@ fn the_base_image_can_be_fetched_and_its_blobs_are_what_they_claim() {
     // The property the whole verification rests on, against a registry rather
     // than against our own bytes. The configuration blob rather than a layer:
     // it is a few hundred bytes and answers the same question.
-    let wanted = Digest::parse(&image.config.digest).expect("a digest");
+    let wanted = Digest::read(&image.config.digest).expect("a digest");
     let bytes = client
         .blob(&wanted, image.config.size)
         .expect("the blob verifies");
@@ -99,7 +99,7 @@ fn the_base_image_can_be_fetched_and_its_blobs_are_what_they_claim() {
 
 #[test]
 fn asking_for_something_that_is_not_there_says_what_the_registry_answered() {
-    let reference = Reference::parse("debian:no-such-tag-exists-here").expect("a usable reference");
+    let reference = Reference::read("debian:no-such-tag-exists-here").expect("a usable reference");
     let mut client = Client::new(&reference);
 
     let Err(error) = client.document(&reference.version) else {
@@ -120,7 +120,7 @@ fn asking_for_something_that_is_not_there_says_what_the_registry_answered() {
 fn where_tokens_come_from_is_learned_once_and_asked_first_after_that() {
     // A tag that is not there: the conversation is the same, and an answer of
     // "no such manifest" is not one a registry counts against a quota.
-    let reference = Reference::parse("debian:no-such-tag-exists-here").expect("a usable reference");
+    let reference = Reference::read("debian:no-such-tag-exists-here").expect("a usable reference");
     let mut first = Client::new(&reference);
     let _ = first.document(&reference.version);
     let source = first

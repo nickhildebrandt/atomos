@@ -889,9 +889,9 @@ pub(crate) fn default_cache() -> Result<PathBuf> {
 /// configuration writes one: `80GiB`, never nothing.
 fn a_cache_size(text: &str) -> Result<u64, String> {
     use atomos_config::schema::units::Size;
-    Size::from_text(text)
+    text.parse::<Size>()
         .map(|size| size.bytes())
-        .ok_or_else(|| format!("expected {}", Size::EXPECTED))
+        .map_err(|error| error.to_string())
 }
 
 /// How much the cache may keep: what `--cache-size` said, or

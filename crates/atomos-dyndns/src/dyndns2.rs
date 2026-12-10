@@ -57,7 +57,7 @@ pub fn url(server: &str, domain: &str, address: Ipv4Addr) -> String {
 
 /// What the provider's answer means: its first word.
 #[must_use]
-pub fn read(answer: &str) -> Outcome {
+pub fn outcome(answer: &str) -> Outcome {
     match answer.split_whitespace().next().unwrap_or_default() {
         "good" => Outcome::Kept,
         "nochg" => Outcome::Unchanged,
@@ -132,12 +132,12 @@ pub fn send(
             server: server.to_owned(),
             why,
         })?;
-    Ok(read(&body))
+    Ok(outcome(&body))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{LATER, Outcome, read, url};
+    use super::{LATER, Outcome, outcome, url};
     use std::net::Ipv4Addr;
 
     #[test]
@@ -154,19 +154,19 @@ mod tests {
 
     #[test]
     fn each_answer_says_whether_to_go_on_wait_or_stop() {
-        assert_eq!(read("good 203.0.113.7"), Outcome::Kept);
-        assert_eq!(read("nochg 203.0.113.7\n"), Outcome::Unchanged);
+        assert_eq!(outcome("good 203.0.113.7"), Outcome::Kept);
+        assert_eq!(outcome("nochg 203.0.113.7\n"), Outcome::Unchanged);
         for stop in [
             "badauth", "!donator", "notfqdn", "nohost", "numhost", "abuse", "badagent",
         ] {
             assert!(
-                matches!(read(stop), Outcome::Stop(why) if why.starts_with(stop)),
+                matches!(outcome(stop), Outcome::Stop(why) if why.starts_with(stop)),
                 "{stop}"
             );
         }
         for later in ["dnserr", "911", "", "something new"] {
             assert!(
-                matches!(read(later), Outcome::Later(wait, _) if wait == LATER),
+                matches!(outcome(later), Outcome::Later(wait, _) if wait == LATER),
                 "{later:?}"
             );
         }

@@ -1340,7 +1340,7 @@ check_no_configuration_from_code() {
     # reads as YAML is a call nobody's compiler checks. The parser is the
     # configuration crate's, for the operator's file; the CLI reads that file,
     # and the settings crate reads its own format.
-    local pattern='atomos_config::parse\(|block_of\(|serde_saphyr::'
+    local pattern='atomos_config::read\(|block_of\(|serde_saphyr::'
     local inspected=0
     while IFS= read -r file; do
         [ -z "$file" ] && continue
@@ -2498,6 +2498,65 @@ check_module_names() {
     note "$inspected module(s) beside the blocks named for one or listed, $twins sibling pair(s) apart only by inflection"
 }
 
+check_parser_names() {
+    # §5d rule 17 and §7: a parser is `read(input) -> Result<T, Error>`, and
+    # a conversion that can fail only by "not one of these" is FromStr. So a
+    # function called parse or from_text that is visible beyond its module --
+    # pub, pub(crate), pub(super) -- in a crate's src/ fails; and a fuzz
+    # target called read_* that calls no function named read fails, as a
+    # target is named for the parser it feeds. Either may be on
+    # ci/parser-names.tsv with its reason; an entry that no longer holds
+    # fails, so that the list only shrinks. Comments and test code are not
+    # read.
+    local listed="$REPO_ROOT/ci/parser-names.tsv"
+    local -A excepted=()
+    local entry reason file relpath line text inspected=0 targets=0 kept=0
+    if [ -f "$listed" ]; then
+        while IFS=$'\t' read -r entry reason; do
+            case "$entry" in ''|'#'*) continue ;; esac
+            if [ -z "$reason" ]; then
+                fail "ci/parser-names.tsv lists $entry without its reason (§5d rule 17)"
+                action "say, after a tab, why the name stays and what would end the exception"
+            fi
+            excepted["$entry"]=0
+        done <"$listed"
+    fi
+    while IFS= read -r file; do
+        relpath="$(rel "$file")"
+        inspected=$((inspected + 1))
+        while IFS=: read -r line text; do
+            [ -z "$line" ] && continue
+            if [ -n "${excepted[$relpath]+listed}" ]; then
+                [ "${excepted[$relpath]}" -eq 0 ] && kept=$((kept + 1))
+                excepted["$relpath"]=1
+                continue
+            fi
+            fail "$relpath:$line names a parser $(printf '%s' "$text" | grep -oE '(parse|from_text)' | head -1) (§5d rule 17)"
+            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
+            action "call it read, returning Result<T, Error>; a conversion that fails only by not being one of its kind is FromStr"
+        done < <(production_code "$file" \
+            | grep -nE '(^|[^[:alnum:]_])pub(\([^)]*\))?[[:space:]]+(const[[:space:]]+)?fn[[:space:]]+(parse|from_text)[[:space:]]*[<(]' || true)
+    done < <(tracked_files 'crates/*/src/*.rs')
+    while IFS= read -r file; do
+        relpath="$(rel "$file")"
+        targets=$((targets + 1))
+        production_code "$file" | grep -qE '(^|[^[:alnum:]_])read[[:space:]]*\(' && continue
+        if [ -n "${excepted[$relpath]+listed}" ]; then
+            excepted["$relpath"]=1
+            kept=$((kept + 1))
+            continue
+        fi
+        fail "$relpath is a read_ fuzz target that calls no function named read (§5d rule 17)"
+        action "feed it the format's read, or name the target for what it does; one that reads its format through more than one function goes on ci/parser-names.tsv with why"
+    done < <(tracked_files 'fuzz/targets/read_*.rs')
+    for entry in "${!excepted[@]}"; do
+        [ "${excepted[$entry]}" -eq 1 ] && continue
+        fail "ci/parser-names.tsv lists $entry, which names no parser otherwise now (§5d rule 17)"
+        action "take the line out: the list only shrinks"
+    done
+    note "$inspected source(s) and $targets read_ fuzz target(s) name a parser read, $kept file(s) excepted on ci/parser-names.tsv"
+}
+
 check_one_way_of_speaking() {
     # §6b: every tool shows what it does through atomos-output and asks through
     # atomos-tui, and nothing prints around them. The daemons that run inside
@@ -2596,6 +2655,7 @@ stage_contract() {
     check_text_methods
     check_identifier_words
     check_module_names
+    check_parser_names
     check_one_way_of_speaking
     check_no_configuration_from_code
     check_no_external_commands

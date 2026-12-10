@@ -6,7 +6,7 @@
 
 mod common;
 
-use atomos_config::parse;
+use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -59,7 +59,7 @@ fn the_resolver_runs_under_the_baseline_and_keeps_only_what_answering_needs() {
 
 #[test]
 fn a_machine_that_runs_no_resolver_hardens_none() {
-    let config = parse("gw.yaml", "name: gw\n").expect("parses");
+    let config = read("gw.yaml", "name: gw\n").expect("parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let mut image = common::image();

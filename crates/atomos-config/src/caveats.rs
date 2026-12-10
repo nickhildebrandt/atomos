@@ -205,7 +205,7 @@ mod tests {
     fn isolated_clients_on_a_wire_are_said_to_be_the_switch_s_as_well() {
         // Q-199: on a wire, isolation is the switch's job too, and the build
         // says so; a network of WireGuard's own has no wire to say it of.
-        let wired = crate::parse(
+        let wired = crate::read(
             "w.yaml",
             "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\n    clients: isolated\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
@@ -219,7 +219,7 @@ mod tests {
             said[0].text
         );
         assert_eq!(said[0].id(), "clients-isolated-on-a-wire");
-        let together = crate::parse(
+        let together = crate::read(
             "w.yaml",
             "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
@@ -230,7 +230,7 @@ mod tests {
 
     #[test]
     fn a_kiosk_as_its_account_is_nothing_to_say() {
-        let account = crate::parse(
+        let account = crate::read(
             "k.yaml",
             "name: k\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: \
              kiosk\n  command: [/usr/bin/app]\n",
@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn an_account_given_another_id_than_its_own_is_said() {
-        let config = crate::parse(
+        let config = crate::read(
             "u.yaml",
             "name: gw\nusers:\n  - name: svcaal\n    service: true\n  - name: svcaai\n    \
              service: true\n",
@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn a_raw_disk_of_a_machine_that_is_not_virtual_is_said_to_be_only_its_esp() {
-        let said = |source: &str| super::derive(&crate::parse("gw.yaml", source).expect("parses"));
+        let said = |source: &str| super::derive(&crate::read("gw.yaml", source).expect("parses"));
         let raw = said("name: gw\noutputs: [uki, raw]\n");
         assert_eq!(raw.len(), 1, "{raw:?}");
         assert_eq!(raw[0].id(), "raw-image-is-only-the-esp");
@@ -288,7 +288,7 @@ mod tests {
 
     #[test]
     fn answers_passed_on_unchecked_are_said_at_every_build() {
-        let said = |source: &str| super::derive(&crate::parse("gw.yaml", source).expect("parses"));
+        let said = |source: &str| super::derive(&crate::read("gw.yaml", source).expect("parses"));
         let gateway = "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
                        address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
         let unchecked = said(&format!("{gateway}  dnssec: false\n"));
@@ -308,7 +308,7 @@ mod tests {
     fn root_let_in_over_ssh_is_said_and_nobody_else_is() {
         // Q-178: allowed, by key alone, and said with the line that lets it.
         let rooted = |also: &str| {
-            crate::parse(
+            crate::read(
                 "gw.yaml",
                 &format!(
                     "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \

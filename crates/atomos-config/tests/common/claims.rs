@@ -3,11 +3,11 @@
 //! What a machine built from a file is asked.
 
 use atomos_config::expectations::{Expectation, derive};
-use atomos_config::parse;
+use atomos_config::read;
 
 /// Every claim a machine built from `source` is asked.
 pub(crate) fn claims(source: &str) -> Vec<Expectation> {
-    derive(&parse("gw.yaml", source).unwrap_or_else(|error| panic!("accepted:\n{error}")))
+    derive(&read("gw.yaml", source).unwrap_or_else(|error| panic!("accepted:\n{error}")))
 }
 
 /// The claim `id` among `claims`.
