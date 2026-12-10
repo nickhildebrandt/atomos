@@ -1,15 +1,16 @@
 [package]
 name = "atomos-modulekit"
-description = "Traits and helpers that modules are written against"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "Traits and helpers that modules are written against"
 
 [dependencies]
-atomos-config = { version = "0.1.0", path = "../atomos-config" }
-thiserror = "2.0.20"
+atomos-config = { workspace = true }
+thiserror = { workspace = true }
 
 [lints]
 workspace = true

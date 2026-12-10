@@ -1730,7 +1730,82 @@ for node in metadata["resolve"]["nodes"]:
     note "no -sys crate compiles a copy of its library; every C library is Debian's"
 }
 
+# CONTRIBUTING §5d rules 1 and 2: every dependency is versioned once, in the
+# root manifest's [workspace.dependencies], and a member writes
+# `{ workspace = true }`; a member manifest has its sections in one order,
+# inherits `publish`, and its `description` is its sentence in §5's table,
+# word for word. Each finding is printed as `<rule> <text>`; the last line is
+# the number of manifests read. Key order within a section is not read here.
+check_manifests() {
+    have_python "the member manifests' shape" || return
+    local manifests=() found
+    mapfile -t manifests < <(crate_manifests)
+    if ! found="$(python3 -I -c '
+import re, sys, tomllib
+
+contributing, root, manifests = sys.argv[1], sys.argv[2], sys.argv[3:]
+order = ["package", "[bin]", "[test]", "dependencies", "dev-dependencies",
+         "build-dependencies", "features", "lints"]
+tables = ("dependencies", "dev-dependencies", "build-dependencies")
+
+text = open(contributing, encoding="utf-8").read()
+start = text.index("\n## §5 ")
+section = text[start:text.index("\n## ", start + 1)]
+sentences = {}
+for line in section.splitlines():
+    row = re.fullmatch(r"\| `(atomos-[a-z]+)` \| (.*) \|", line)
+    if row:
+        sentences[row.group(1)] = row.group(2)
+
+for path in manifests:
+    where = path.removeprefix(root + "/")
+    source = open(path, encoding="utf-8").read()
+    manifest = tomllib.loads(source)
+    package = manifest.get("package", {})
+    name = package.get("name", where)
+    said = package.get("description")
+    if name not in sentences:
+        print(f"2 {where}: {name} has no row in the table of §5")
+    elif said != sentences[name]:
+        print(f"2 {where}: the description \"{said}\" is not the sentence of the table of §5, \"{sentences[name]}\"")
+    if package.get("publish") != {"workspace": True}:
+        print(f"2 {where}: publish is not inherited from [workspace.package]")
+    for table in tables:
+        for dep, value in manifest.get(table, {}).items():
+            if not isinstance(value, dict) or value.get("workspace") is not True:
+                print(f"1 {where}: [{table}] {dep} is written {value!r}, not {{ workspace = true }}")
+            elif {"version", "path", "git"} & value.keys():
+                print(f"1 {where}: [{table}] {dep} inherits from the workspace and names its own source as well")
+    rank = -1
+    for header in re.findall(r"^\[(\[?[^\]]+\]?)\]\s*$", source, re.MULTILINE):
+        if header not in order:
+            print(f"2 {where}: [{header}] is not one of the sections §5d rule 2 names")
+        elif order.index(header) < rank:
+            print(f"2 {where}: [{header}] comes after [{order[rank]}]")
+        else:
+            rank = order.index(header)
+print(len(manifests))
+' "$REPO_ROOT/CONTRIBUTING.md" "$REPO_ROOT" "${manifests[@]}")"; then
+        fail "the member manifests could not be read (§5d rules 1 and 2)"
+        return
+    fi
+    local count="${found##*$'\n'}" findings=0 line
+    while IFS= read -r line; do
+        [ "$line" = "$count" ] && continue
+        findings=$((findings + 1))
+        fail "${line#* } (§5d rule ${line%% *})"
+        case "${line%% *}" in
+            1) action "name it once, with its version, in the root Cargo.toml's [workspace.dependencies], and write { workspace = true } here with only the features this crate needs" ;;
+            *) action "give the manifest the shape of §5d rule 2: [package] (publish.workspace = true, description as in §5), [[bin]], [[test]], [dependencies], [dev-dependencies], [build-dependencies], [features], [lints]; where the table of §5 and the description disagree, make both say the more precise sentence" ;;
+        esac
+    done <<<"$found"
+    if [ "$findings" -eq 0 ]; then
+        note "$count member manifest(s): every dependency from the workspace, the sections in order, the description as in §5"
+    fi
+}
+
 stage_deps() {
+    check_manifests
     check_dependency_docs
     check_linked_from_debian
     cargo_step "cargo deny"  cargo-deny  cargo deny check || true

@@ -1,21 +1,22 @@
 [package]
 name = "atomos-pppoe"
-description = "The provider's access concentrator a machine under test dials, and the IP beyond it"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157)"
 
 [dependencies]
 # CHAP's MD5, and its challenges' randomness: OpenSSL, the one cryptography
 # library (Q-204, decision 0040).
-openssl = "0.10.81"
+openssl = { workspace = true }
 # The account's password, held where it is wiped when the concentrator stops.
-secrecy = "0.10.3"
+secrecy = { workspace = true }
 
 [dev-dependencies]
-proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+proptest = { workspace = true }
 
 [lints]
 workspace = true

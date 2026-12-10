@@ -1,43 +1,44 @@
 [package]
 name = "atomos-keyring"
-description = "The open vault on a running machine, and the credentials it gives its units"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access"
 
 [dependencies]
-atomos-vault = { version = "0.1.0", path = "../atomos-vault" }
+atomos-vault = { workspace = true }
 # NetworkManager asks for a profile's secret over D-Bus (decision 0032),
 # answered through Debian's libdbus, synchronous, on the keyring's own thread
 # (decision 0041).
-dbus = "0.9.12"
+dbus = { workspace = true }
 # The kernel's word on who is at the other end of a socket, and the
 # filesystem the runtime vault is on (decision 0033). Already in the build
 # (decision 0011).
-rustix = { version = "1.1.5", features = ["fs", "net"] }
+rustix = { workspace = true, features = ["fs", "net"] }
 # The passphrase, from whoever gives it, held as the vault holds its keys:
 # never printed by accident, wiped when it goes (decision 0012).
-secrecy = "0.10.3"
-thiserror = "2.0.21"
+secrecy = { workspace = true }
+thiserror = { workspace = true }
 # The buffers a passphrase passes through on its way in, wiped as well.
-zeroize = "1.9.0"
+zeroize = { workspace = true }
 
 [dev-dependencies]
 # How long before the root ends the claim `trust:root_lasts` fails, which the
 # watch says too: one number, held to by tests/watch.rs.
-atomos-config = { version = "0.1.0", path = "../atomos-config" }
+atomos-config = { workspace = true }
 # What the program is linked against, read by the reader the build checks
 # it with (tests/linked.rs, decision 0039).
-atomos-image = { version = "0.1.0", path = "../atomos-image" }
-# Whose the runtime vault's directory is, in its test: the test's own user.
-rustix = { version = "1.1.5", features = ["fs", "net", "process"] }
+atomos-image = { workspace = true }
 # The intermediate the keyring issues, held to its root by OpenSSL itself,
 # which the program reaches through the vault crate.
-openssl = "0.10.81"
+openssl = { workspace = true }
 # Its readers held to any input (M0.17).
-proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+proptest = { workspace = true }
+# Whose the runtime vault's directory is, in its test: the test's own user.
+rustix = { workspace = true, features = ["fs", "net", "process"] }
 
 [lints]
 workspace = true

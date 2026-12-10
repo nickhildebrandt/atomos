@@ -1,14 +1,15 @@
 [package]
 name = "atomos-installer"
-description = "Assigns hardware and writes the machine's bindings, with its terminal interface"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "The program that assigns hardware and writes the machine's bindings, with its terminal interface"
 
 [dependencies]
-atomos-output = { version = "0.1.0", path = "../atomos-output" }
+atomos-output = { workspace = true }
 
 [lints]
 workspace = true

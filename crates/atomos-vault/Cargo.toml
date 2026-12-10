@@ -1,34 +1,35 @@
 [package]
 name = "atomos-vault"
-description = "Secrets, keys and TPM sealing"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "Secrets, keys and TPM sealing"
 
 [dependencies]
+# XChaCha20-Poly1305, which sealed a vault until Q-236: read by the conversion
+# `atomos vault check` makes, and nothing else, until 1.0.
+# `zeroize`, so that the copy of the key a cipher holds is wiped when it goes.
+chacha20poly1305 = { workspace = true, features = ["alloc", "zeroize"] }
 # Argon2id, with the parameters read from the vault header rather than
 # compiled in (decision 0001); HKDF-SHA256, which derives the key a machine's
 # runtime vault is wrapped with from the build-time vault's master key (Q-128,
 # decision 0033); base64 and randomness. OpenSSL, Debian's (decision 0040),
 # which wipes what its derivation held from the passphrase when it is done.
-openssl = "0.10.81"
-# XChaCha20-Poly1305, which sealed a vault until Q-236: read by the conversion
-# `atomos vault check` makes, and nothing else, until 1.0.
-# `zeroize`, so that the copy of the key a cipher holds is wiped when it goes.
-chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
+openssl = { workspace = true }
 # Keys leave no copy behind when they go out of scope, and cannot be printed
 # by accident (master prompt section 20).
-secrecy = "0.10.3"
-thiserror = "2.0.21"
+secrecy = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # Property tests over the file format (§7: every parser boundary). The vault
 # has no afl target: a file whose header parses goes on to derive a key with a
 # gigabyte of memory, which no fuzzer can do millions of times an hour, and the
 # reader is the crate's own rather than an export to reach from outside.
-proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+proptest = { workspace = true }
 
 [lints]
 workspace = true

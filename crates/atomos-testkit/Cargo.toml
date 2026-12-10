@@ -1,19 +1,18 @@
 [package]
 name = "atomos-testkit"
-description = "Test harness, QEMU driver, the level hierarchy and the pairwise variants"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
-
-[dependencies]
+rust-version.workspace = true
+description = "Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants"
 
 [dev-dependencies]
 # §5 permits exactly this edge, and only here: atomos-testkit holds the
 # harness, so it may depend on the crates it boots. A test that cannot reach
 # the thing it tests is a test somewhere else.
-atomos-image = { version = "0.1.0", path = "../atomos-image" }
+atomos-image = { workspace = true }
 
 [features]
 # The level 3 and 4 acceptance tests need QEMU and nested virtualisation, so

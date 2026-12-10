@@ -1,31 +1,32 @@
 [package]
 name = "atomos-dyndns"
-description = "Determines the public address and keeps the record current"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "Determines the public address and keeps the record current"
 
 [dependencies]
-# HMAC-SHA256 for TSIG, the randomness of a message's id, and base64:
-# OpenSSL, Debian's (decision 0040).
-openssl = "0.10.81"
-# The kernel's addresses over route netlink, without unsafe code (§3).
-rustix = { version = "1.1.5", features = ["net", "time"] }
-thiserror = "2.0.20"
 # dyndns2 and `address_from` over HTTPS, as atomos-oci asks registries:
 # OpenSSL with the machine's own trust store (Q-237).
-atomos-https = { version = "0.1.0", path = "../atomos-https" }
-ureq = { version = "3.4.2", default-features = false }
+atomos-https = { workspace = true }
+# HMAC-SHA256 for TSIG, the randomness of a message's id, and base64:
+# OpenSSL, Debian's (decision 0040).
+openssl = { workspace = true }
+# The kernel's addresses over route netlink, without unsafe code (§3).
+rustix = { workspace = true, features = ["net", "time"] }
+thiserror = { workspace = true }
+ureq = { workspace = true }
 
 [dev-dependencies]
 # What the program is linked against, read by the reader the build checks
 # it with (tests/linked.rs, decision 0039).
-atomos-image = { version = "0.1.0", path = "../atomos-image" }
+atomos-image = { workspace = true }
 # Property tests over what a server answers (§7: every parser boundary); the
 # afl target is fuzz/targets/read_dns_answer.rs.
-proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+proptest = { workspace = true }
 
 [lints]
 workspace = true

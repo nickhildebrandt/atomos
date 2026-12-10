@@ -1,26 +1,26 @@
 [package]
 name = "atomos-image"
-description = "squashfs, initramfs and UKI encoders"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "squashfs, initramfs and UKI encoders"
 
 [dependencies]
 # Deflate, for a VMDK's grains: the crate the base image's layers are already
 # unpacked with (Q-085), on Debian's zlib, linked dynamically (decision 0039).
-flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
-thiserror = "2.0.20"
+flate2 = { workspace = true }
+thiserror = { workspace = true }
 # libzstd, linked rather than invoked (decision 0008) -- Debian's, dynamically,
 # found by pkg-config (decision 0039). Default features off: the ones we drop
 # pull in a threading runtime and a legacy-format decoder that nothing here
 # asks for.
-zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }
+zstd = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-proptest = { version = "1.12.0", default-features = false, features = ["std"] }
-zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }

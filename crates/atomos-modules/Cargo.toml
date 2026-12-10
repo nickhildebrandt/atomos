@@ -1,54 +1,55 @@
 [package]
 name = "atomos-modules"
-description = "The module standard library"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "The module standard library"
+
+[[test]]
+# Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
+# which the usual test harness has no way to express.
+harness = false
+name = "apt"
+
+[[test]]
+# A measurement of the sandbox under a flood of calls (M15.10), run by hand:
+# both halves in one binary, as the apt test.
+harness = false
+name = "flood"
 
 [dependencies]
-atomos-config = { version = "0.1.0", path = "../atomos-config" }
-atomos-modulekit = { version = "0.1.0", path = "../atomos-modulekit" }
-atomos-template = { version = "0.1.0", path = "../atomos-template" }
+atomos-config = { workspace = true }
+atomos-modulekit = { workspace = true }
+atomos-template = { workspace = true }
 # What it says about itself, for whoever asks with -v: decision 0023.
-tracing = { version = "0.1.44", default-features = false, features = ["std"] }
+tracing = { workspace = true }
 
 [dev-dependencies]
 # The program the dyndns module writes for, whose own reader reads what the
 # module writes: the two are held together without the build linking it.
-atomos-dyndns = { version = "0.1.0", path = "../atomos-dyndns" }
-atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
+atomos-dyndns = { workspace = true }
+atomos-engine = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
-atomos-keyring = { version = "0.1.0", path = "../atomos-keyring" }
+atomos-keyring = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
-atomos-oci = { version = "0.1.0", path = "../atomos-oci" }
+atomos-oci = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations).
-atomos-testkit = { version = "0.1.0", path = "../atomos-testkit" }
-serde_json = "1.0.145"
+atomos-testkit = { workspace = true }
 # A configuration read as the schema reads it and checked by nothing, which
 # the in-file tests hand a module to see it refuse what the check would.
-serde-saphyr = "1.3.0"
+serde-saphyr = { workspace = true }
+serde_json = { workspace = true }
 # The derivation's source, read as Rust for the strings it writes claims'
 # ids with: the module contract's reverse check, exact where a text search
 # misses ids in helpers and macros (decision 0007).
-syn = { version = "3.0.6", default-features = false, features = ["full", "parsing", "visit"] }
-
-[[test]]
-name = "apt"
-# Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
-# which the usual test harness has no way to express.
-harness = false
-
-[[test]]
-name = "flood"
-# A measurement of the sandbox under a flood of calls (M15.10), run by hand:
-# both halves in one binary, as the apt test.
-harness = false
+syn = { workspace = true, features = ["full", "parsing", "visit"] }
 
 [features]
 # Installing a package for real, which needs a Debian mirror. Off by default so

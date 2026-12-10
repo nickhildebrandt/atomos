@@ -1,40 +1,41 @@
 [package]
 name = "atomos-oci"
-description = "Fetching and unpacking container images"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "Fetching and unpacking the base image from its registry, and fetching what Debian's archive signs about itself: the one place with network load (§14)"
 
 [dependencies]
-# Layers arrive as gzip-compressed tar. gzip is not something to write: a
-# subtle mistake in a decompressor shows up as an image that is almost right,
-# and Debian's zlib is what every tool on the machine trusts. The tar inside is
-# read by `src/tar.rs`, written here (Q-205), and held to the `tar` crate's
-# writer and to Python's `tarfile` in the tests.
-flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.145"
-# Every blob is held to its SHA-256 digest: OpenSSL's (decision 0040).
-openssl = "0.10.81"
-thiserror = "2.0.20"
-# What it says about itself, for whoever asks with -v: decision 0023.
-tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 # The one place in the project with network load (§14): HTTP over the one
 # HTTPS client, OpenSSL with the machine's own trust store and no bundled
 # list of roots (Q-237). A vendored bundle is a second trust store that ages
 # on its own schedule, while the machine's own is what its operator maintains
 # and what every other tool on it already honours.
-atomos-https = { version = "0.1.0", path = "../atomos-https" }
-ureq = { version = "3.4.2", default-features = false }
+atomos-https = { workspace = true }
+# Layers arrive as gzip-compressed tar. gzip is not something to write: a
+# subtle mistake in a decompressor shows up as an image that is almost right,
+# and Debian's zlib is what every tool on the machine trusts. The tar inside is
+# read by `src/tar.rs`, written here (Q-205), and held to the `tar` crate's
+# writer and to Python's `tarfile` in the tests.
+flate2 = { workspace = true }
+# Every blob is held to its SHA-256 digest: OpenSSL's (decision 0040).
+openssl = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+# What it says about itself, for whoever asks with -v: decision 0023.
+tracing = { workspace = true }
+ureq = { workspace = true }
 
 [dev-dependencies]
 # Property tests of the tar reader (§7: every parser boundary).
-proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+proptest = { workspace = true }
 # The layers the tests read, written by a tar implementation that is not the
 # reader under test.
-tar = "0.4.46"
+tar = { workspace = true }
 
 [features]
 # Talking to a real registry. Off by default so that an ordinary test run needs

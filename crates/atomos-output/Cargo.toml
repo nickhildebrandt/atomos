@@ -1,21 +1,22 @@
 [package]
 name = "atomos-output"
-description = "How every atomos tool shows what it does: the route, its steps, the log and the summary"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b)"
 
 [dependencies]
 # How wide the terminal is, as the kernel says (TIOCGWINSZ), without unsafe
 # code (§3); already in the build (decision 0011). The lines drawn on it, their
 # colours and their widths are written here (Q-205).
-rustix = { version = "1.1.5", features = ["termios"] }
+rustix = { workspace = true, features = ["termios"] }
 # What every part of atomos says about itself, received and laid out here:
 # decision 0028.
-tracing = { version = "0.1.44", default-features = false, features = ["std"] }
-tracing-subscriber = { version = "0.3.23", default-features = false, features = ["registry", "std"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["registry", "std"] }
 
 [lints]
 workspace = true

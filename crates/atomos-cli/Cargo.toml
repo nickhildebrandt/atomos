@@ -1,50 +1,48 @@
 [package]
 name = "atomos-cli"
-description = "Commands, arguments and output for atomos"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "Commands, arguments and output; the only place `anyhow` may appear"
 
 [[bin]]
 name = "atomos"
 path = "src/main.rs"
 
 [dependencies]
-anyhow = "1.0.104"
-atomos-config = { version = "0.1.0", path = "../atomos-config" }
-atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
+anyhow = { workspace = true }
+atomos-config = { workspace = true }
+atomos-engine = { workspace = true }
 # The image `atomos test` is handed, read: what it is, and its UKI's
 # sections.
-atomos-image = { version = "0.1.0", path = "../atomos-image" }
-atomos-modulekit = { version = "0.1.0", path = "../atomos-modulekit" }
-atomos-modules = { version = "0.1.0", path = "../atomos-modules" }
-atomos-output = { version = "0.1.0", path = "../atomos-output" }
+atomos-image = { workspace = true }
+atomos-modulekit = { workspace = true }
+atomos-modules = { workspace = true }
+atomos-output = { workspace = true }
 # The provider `atomos test` stands in front of an image that dials one
 # (Q-157).
-atomos-pppoe = { version = "0.1.0", path = "../atomos-pppoe" }
-atomos-settings = { version = "0.1.0", path = "../atomos-settings" }
+atomos-pppoe = { workspace = true }
+atomos-settings = { workspace = true }
 # What `atomos test` does to a machine's hypervisor to disturb it (Q-187):
 # its cables, its reset button and what a reboot does, over QMP.
-atomos-testkit = { version = "0.1.0", path = "../atomos-testkit" }
-atomos-tui = { version = "0.1.0", path = "../atomos-tui" }
-atomos-vault = { version = "0.1.0", path = "../atomos-vault" }
-clap = { version = "4.6.7", features = ["derive"] }
+atomos-testkit = { workspace = true }
+atomos-tui = { workspace = true }
+atomos-vault = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
 # Completion scripts for bash, zsh, fish, elvish and PowerShell, from the
 # parser itself: decision 0023.
-clap_complete = "4.6.11"
-rustix = { version = "1.1.5", features = ["fs", "process"] }
-secrecy = "0.10.3"
-zeroize = "1.8.2"
+clap_complete = { workspace = true }
+rustix = { workspace = true, features = ["fs", "process"] }
+secrecy = { workspace = true }
+zeroize = { workspace = true }
 
 [dev-dependencies]
-# §5 permits this edge: the acceptance test boots what this program builds, and
-# the harness that boots it is the testkit's.
-atomos-testkit = { version = "0.1.0", path = "../atomos-testkit" }
 # The acceptance test reads the record a build writes, as anything reading it
 # would. Already in the build through atomos-engine.
-serde_json = "1.0.151"
+serde_json = { workspace = true }
 
 [features]
 # The acceptance test needs QEMU, nested virtualisation and a network for the

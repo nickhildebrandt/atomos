@@ -1,66 +1,67 @@
 [package]
 name = "atomos-engine"
-description = "Planner, cache keys, execution, build sandbox and delivery"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "Planner, cache keys, execution, build sandbox and delivery"
+
+[[test]]
+# Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
+# which the usual test harness has no way to express.
+harness = false
+name = "sandbox"
 
 [dependencies]
-atomos-cache = { version = "0.1.0", path = "../atomos-cache" }
-atomos-config = { version = "0.1.0", path = "../atomos-config" }
-atomos-template = { version = "0.1.0", path = "../atomos-template" }
-atomos-image = { version = "0.1.0", path = "../atomos-image" }
-atomos-modulekit = { version = "0.1.0", path = "../atomos-modulekit" }
-atomos-oci = { version = "0.1.0", path = "../atomos-oci" }
+atomos-cache = { workspace = true }
+atomos-config = { workspace = true }
+atomos-image = { workspace = true }
+atomos-modulekit = { workspace = true }
+atomos-oci = { workspace = true }
+atomos-template = { workspace = true }
 # A runtime's release, where it is a zip (Q-168): inflated by Debian's zlib,
 # linked dynamically (decision 0039); the zip around it is read here.
-flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
+flate2 = { workspace = true }
 # The archive's package index is xz-compressed, and the security suite
 # offers no other form (decision 0025): unpacked by Debian's liblzma, linked
 # dynamically (decision 0039).
-liblzma = "0.4.8"
-rustix = { version = "1.1.5", features = ["thread", "mount", "process", "fs", "rand", "system", "pipe", "event"] }
+liblzma = { workspace = true }
 # Ownership as data, through seccomp user notification (decision 0050).
-libseccomp = "0.4.0"
+libseccomp = { workspace = true }
 # What a program asks about is read and answered through process_vm_readv and
 # process_vm_writev, which keep to its pages' protection as the kernel does,
 # and a socket's peer is asked without rustix's NonZero pid (decision 0050).
-nix = { version = "0.31.4", default-features = false, features = ["uio", "process", "socket", "sched"] }
-serde = { version = "1.0.228", features = ["derive"] }
-serde_json = "1.0.145"
+nix = { workspace = true, features = ["uio", "process", "socket", "sched"] }
 # Every cache key, every package and output digest, every signature, the
 # internal CA, Secure Boot's signature, SSH and WireGuard keys: OpenSSL, the one
 # cryptography library (decision 0040). The structures around them -- DER,
 # OpenSSH's key file -- are written here.
-openssl = "0.10.81"
-thiserror = "2.0.20"
+openssl = { workspace = true }
+rustix = { workspace = true, features = ["thread", "mount", "process", "fs", "rand", "system", "pipe", "event"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
 # What it says about itself, for whoever asks with -v: decision 0023.
-tracing = { version = "0.1.44", default-features = false, features = ["std"] }
-zeroize = "1.8.2"
+tracing = { workspace = true }
+zeroize = { workspace = true }
 
 [dev-dependencies]
-# The order of a build's steps is a property of any graph of them, not of the
-# few a fixture shows (Q-106).
-proptest = { version = "1.12.0", default-features = false, features = ["std"] }
 # The places the keyring answers at and reads from, held equal to the ones a
 # build writes into the image's units. §5 permits the edge in this direction
 # alone: the build knows what runs on the target, never the other way round.
-atomos-keyring = { version = "0.1.0", path = "../atomos-keyring" }
+atomos-keyring = { workspace = true }
+# The bill of materials held to CycloneDX's own JSON schema, vendored with
+# its checksum (decision 0046): no network, no file loading, no TLS.
+jsonschema = { workspace = true }
+# The order of a build's steps is a property of any graph of them, not of the
+# few a fixture shows (Q-106).
+proptest = { workspace = true }
 # The base image the tests keep in a cache: layers written by a tar
 # implementation that is not the reader under test, compressed as a registry
 # serves them (by flate2, above).
-tar = "0.4.46"
-# The bill of materials held to CycloneDX's own JSON schema, vendored with
-# its checksum (decision 0046): no network, no file loading, no TLS.
-jsonschema = { version = "0.64.1", default-features = false }
-
-[[test]]
-name = "sandbox"
-# Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
-# which the usual test harness has no way to express.
-harness = false
+tar = { workspace = true }
 
 [features]
 # Building against a real registry, which is where the base image comes from.

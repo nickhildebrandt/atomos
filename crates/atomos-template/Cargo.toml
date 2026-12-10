@@ -1,29 +1,30 @@
 [package]
 name = "atomos-template"
-description = "Rendering a template: the pure half, with no process and no filesystem"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "Rendering a template with a set of values: the pure half, with no process and no filesystem"
 
 [dependencies]
-atomos-jinja = { version = "0.1.0", path = "../atomos-jinja" }
+atomos-jinja = { workspace = true }
 # The parser the configuration is read with -- serde-saphyr's, at the version
 # it uses, so that one parser says where each printed value landed and reads
 # the result back (Q-101, decision 0021). A second version beside it is one
 # cargo-deny refuses, which keeps the two the same parser.
-granit-parser = "=1.3.0"
-thiserror = "2.0.20"
+granit-parser = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # The oracle for what a configuration renders to: the parser it is read with
 # (Q-101). Both already in the build through atomos-config.
-proptest = { version = "1.12.0", default-features = false, features = ["std"] }
-serde = "1.0.228"
-serde-saphyr = "1.3.0"
+proptest = { workspace = true }
+serde = { workspace = true }
+serde-saphyr = { workspace = true }
 # Any YAML read into one type, for comparing two of them.
-serde_json = "1.0.151"
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

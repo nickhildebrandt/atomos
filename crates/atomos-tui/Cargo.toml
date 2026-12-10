@@ -1,20 +1,21 @@
 [package]
 name = "atomos-tui"
-description = "Everything atomos asks a person: a secret with the echo off, a confirmation typed out"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b)"
 
 [dependencies]
 # The terminal's echo, turned off while a secret is typed: decision 0028.
-rustix = { version = "1.1.5", features = ["termios"] }
+rustix = { workspace = true, features = ["termios"] }
 # A secret held so that it is never printed by accident: decision 0012.
-secrecy = "0.10.3"
-thiserror = "2.0.20"
+secrecy = { workspace = true }
+thiserror = { workspace = true }
 # What was typed, wiped when it goes: decision 0012.
-zeroize = "1.8.2"
+zeroize = { workspace = true }
 
 [lints]
 workspace = true

@@ -1,42 +1,43 @@
 [package]
 name = "atomos-testd"
-description = "Assertion daemon running inside the guest"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
 license.workspace = true
+publish.workspace = true
 repository.workspace = true
+rust-version.workspace = true
+description = "Assertion daemon running inside the guest"
 
 [dependencies]
 # The TLS checker (Q-249): the handshake, offered on its own terms, from the
 # HTTPS client; and OpenSSL's names for what was met. libssl3t64, which it
 # links, is in every image: systemd depends on it.
-atomos-https = { version = "0.1.0", path = "../atomos-https" }
-openssl = "0.10.81"
+atomos-https = { workspace = true }
+openssl = { workspace = true }
 # A path's access control list, read, and taken away and put back by a
 # breaker: extended attributes, which the standard library does not reach.
-rustix = { version = "1.1.5", features = ["fs"] }
+rustix = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]
 # What a kept domain is, as the configuration says it: the provider's tests
 # stand for the one the machine keeps it with.
-atomos-config = { version = "0.1.0", path = "../atomos-config" }
+atomos-config = { workspace = true }
 # The program that keeps a domain, whose own client asks the provider the
 # daemon stands for (tests/provider.rs, Q-135).
-atomos-dyndns = { version = "0.1.0", path = "../atomos-dyndns" }
+atomos-dyndns = { workspace = true }
 # The world the prober is handed, signed as `atomos test` signs it, for the
 # tests of what it serves.
-atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
+atomos-engine = { workspace = true }
 # What the program is linked against, read by the reader the build checks
 # it with (tests/linked.rs, decision 0039).
-atomos-image = { version = "0.1.0", path = "../atomos-image" }
-proptest = { version = "1.12.0", default-features = false, features = ["std"] }
-# The HTTP client atomos-dyndns asks with, given the world's authority to
-# trust (tests/provider.rs).
-ureq = { version = "3.4.2", default-features = false }
+atomos-image = { workspace = true }
+proptest = { workspace = true }
 # A port held bound and never listening, so that nothing else takes the one
 # a test asks to find closed.
-rustix = { version = "1.1.5", features = ["fs", "net"] }
+rustix = { workspace = true, features = ["fs", "net"] }
+# The HTTP client atomos-dyndns asks with, given the world's authority to
+# trust (tests/provider.rs).
+ureq = { workspace = true }
 
 [lints]
 workspace = true

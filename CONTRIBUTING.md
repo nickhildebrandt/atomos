@@ -267,19 +267,19 @@ vault's cipher, AES-256-GCM-SIV ([Q-236](docs/QUESTIONS.md#settled)) --
 
 ## §5 Workspace and dependency direction
 
-All twenty-one crates are created on day one, even while empty. Cutting a grown
+All twenty-two crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
-seventeen, then nineteen, then twenty, then twenty-one, each time deliberately
-and with the reason written down (`Q-015`, `Q-019`, `Q-054`, the owner's order
-of 2026-10-10 that put showing and asking each in a crate of its own, §6b,
-that of 2026-10-11 that made the template engine atomos's own, decision 0030,
-and Q-157, which made the provider a test stands in front of an image a crate
-of its own).
-That
-is the bar: a crate is added because a responsibility is genuinely new, not
+seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, each
+time deliberately and with the reason written down (`Q-015`, `Q-019`, `Q-054`,
+the owner's order of 2026-10-10 that put showing and asking each in a crate of
+its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
+[decision 0030](docs/decisions/0030-the-template-engine-is-ours.md), Q-157,
+which made the provider a test stands in front of an image a crate of its own,
+and Q-237, which made one HTTPS client on OpenSSL a crate both sides ask over).
+That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
 stays a process that answers a local socket and never makes an outbound request.
@@ -295,26 +295,26 @@ interface in the same crate as a file format is a crate nobody can test.
 
 | Crate | Responsibility |
 | --- | --- |
-| `atomos-cli` | Commands, arguments, output; the only place `anyhow` may appear |
-| `atomos-config` | Schema, parsing, validation |
-| `atomos-engine` | Planner, composer, execution, sandbox |
-| `atomos-modulekit` | Traits and helpers that modules use |
+| `atomos-cli` | Commands, arguments and output; the only place `anyhow` may appear |
+| `atomos-config` | Configuration schema, parsing and validation |
+| `atomos-engine` | Planner, cache keys, execution, build sandbox and delivery |
+| `atomos-modulekit` | Traits and helpers that modules are written against |
 | `atomos-modules` | The module standard library |
 | `atomos-cache` | The store a build keeps its results in |
 | `atomos-oci` | Fetching and unpacking the base image from its registry, and fetching what Debian's archive signs about itself: the one place with network load (§14) |
-| `atomos-image` | squashfs, initramfs, UKI |
-| `atomos-testkit` | Test harness, QEMU, level hierarchy, the configuration's pairwise variants |
-| `atomos-init` | PID 1 inside the image |
-| `atomos-testd` | Assertion daemon inside the guest |
-| `atomos-vault` | Secrets, keys, TPM |
+| `atomos-image` | squashfs, initramfs and UKI encoders |
+| `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
+| `atomos-init` | PID 1 inside the built image |
+| `atomos-testd` | Assertion daemon running inside the guest |
+| `atomos-vault` | Secrets, keys and TPM sealing |
 | `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
-| `atomos-installer` | The program that assigns hardware and writes those bindings, with its terminal interface |
+| `atomos-installer` | The program that assigns hardware and writes the machine's bindings, with its terminal interface |
 | `atomos-template` | Rendering a template with a set of values: the pure half, with no process and no filesystem |
-| `atomos-jinja` | The template engine: Jinja2's language, atomos's own ([decision 0030](docs/decisions/0030-the-template-engine-is-ours.md)) |
-| `atomos-output` | How every tool shows what it does: the route, its steps, the log and the summary (§6b) |
-| `atomos-tui` | Everything a tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
+| `atomos-jinja` | The template engine: Jinja2's language, atomos's own (decision 0030) |
+| `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
+| `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
 | `atomos-https` | One HTTPS client on OpenSSL, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci` and `atomos-dyndns` ask over; and the handshake the test daemon's TLS checker offers on its own terms (Q-249) |
 
@@ -329,12 +329,14 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-init`, `atomos-testd`, `atomos-vault`, `atomos-keyring` and
   `atomos-dyndns` depend on nothing from the build side. They run on the target
   system and must stay small and independently auditable.
-- `atomos-settings` depends on nothing at all. It is a file format, and both
-  sides of the machine's life read it: whoever may read the settings may not
-  inherit half the build through them.
-- `atomos-installer` depends on `atomos-settings` and on what it needs to look
-  at the machine in front of it, and on nothing from the build side either. It
-  runs where the hardware is.
+- `atomos-settings` depends on nothing of this project. It is a file format,
+  and both sides of the machine's life read it: whoever may read the settings
+  may not inherit half the build through them.
+- `atomos-installer` may depend on `atomos-settings`, the file it writes, on
+  `atomos-output` and `atomos-tui`, through which it shows and asks, and on
+  what it needs to look at the machine in front of it, and on nothing from the
+  build side either. It runs where the hardware is. Today it links
+  `atomos-output` alone.
 - `atomos-output` and `atomos-tui` depend on nothing of this project. Every
   tool shows and asks through them, and they cannot reach into what they show.
 - `atomos-template` depends on nothing of this project but `atomos-jinja`, and
@@ -354,7 +356,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 - `atomos-testkit` is the exception that proves it, and the only one: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
-  to put inside it. An acceptance test lives with the crate whose output it
+  to put inside it. Today it links neither: only its own tests reach
+  `atomos-image`. An acceptance test lives with the crate whose output it
   boots: `atomos-cli`'s builds the example configurations through the program
   and boots them with the harness.
 - Each on-target service reaches the vault for **its own secret and no other**.
@@ -366,8 +369,12 @@ Dependency direction is a rule the pipeline enforces, not an intention:
 A pull request that violates the direction is rejected by the pipeline, not by a
 reviewer. The direction holds for what a build links: a development dependency
 is in no build and may reach what its tests need — `atomos-modules`' tests plan
-and run a build through `atomos-engine`, and `atomos-cli`'s boot one with
-`atomos-testkit`.
+and run a build through `atomos-engine`. `atomos-cli` is the one crate that
+links the harness into a build: `atomos test` disturbs a machine's hypervisor
+through the testkit's QMP client (Q-187), and its acceptance tests boot
+through the same edge. §5d rule 3 makes the testkit a development dependency
+only; until QMP is the product's own, that edge is the one departure
+(finding S3 in [the code-structure audit](docs/planning/code-structure.md)).
 
 ### Shipping
 
