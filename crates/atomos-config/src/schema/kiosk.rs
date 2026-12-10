@@ -127,29 +127,50 @@ pub struct Listed {
     pub path: String,
 }
 
+/// What an entry cannot be, in a phrase.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unlistable {
+    /// No scheme before the host.
+    #[error("not an http or https address")]
+    Unaddressed,
+    /// A query or a fragment.
+    #[error("a query or a fragment, which no entry can say")]
+    Queried,
+    /// Who logs in.
+    #[error("who logs in, which is not where a page goes")]
+    LoggingIn,
+    /// A port that is not a number.
+    #[error("not a port")]
+    Unported,
+    /// A wildcard anywhere but before the host.
+    #[error("a wildcard anywhere but before the host")]
+    Wildcard,
+    /// A wildcard before a single name or an address.
+    #[error("a wildcard before a single name or an address")]
+    WildcardTooWide,
+}
+
 impl Listed {
     /// An entry as the configuration writes it, which the check step has let
     /// through as an address; or what it cannot say.
     ///
     /// # Errors
     ///
-    /// What the entry cannot be, in a phrase: a wildcard anywhere but before
-    /// the host, or before a host that is a single name or an address; a
-    /// query or a fragment; who logs in.
-    pub fn read(text: &str) -> Result<Self, &'static str> {
-        let (scheme, rest) = text
-            .split_once("://")
-            .ok_or("not an http or https address")?;
+    /// [`Unlistable`], what the entry cannot be: a wildcard anywhere but
+    /// before the host, or before a host that is a single name or an
+    /// address; a query or a fragment; who logs in.
+    pub fn read(text: &str) -> Result<Self, Unlistable> {
+        let (scheme, rest) = text.split_once("://").ok_or(Unlistable::Unaddressed)?;
         if rest.contains(['?', '#']) {
-            return Err("a query or a fragment, which no entry can say");
+            return Err(Unlistable::Queried);
         }
         let (authority, path) = rest.find('/').map_or((rest, ""), |at| rest.split_at(at));
         if authority.contains('@') {
-            return Err("who logs in, which is not where a page goes");
+            return Err(Unlistable::LoggingIn);
         }
         let (host, port) = match authority.rsplit_once(':') {
             Some((host, port)) if !port.contains(']') => {
-                (host, port.parse::<u16>().map_err(|_| "not a port")?)
+                (host, port.parse::<u16>().map_err(|_| Unlistable::Unported)?)
             }
             _ => (authority, if scheme == "https" { 443 } else { 80 }),
         };
@@ -157,14 +178,14 @@ impl Listed {
             .strip_prefix("*.")
             .map_or((false, host), |rest| (true, rest));
         if host.contains('*') || path.contains('*') {
-            return Err("a wildcard anywhere but before the host");
+            return Err(Unlistable::Wildcard);
         }
         if below
             && (!host.contains('.')
                 || host.starts_with('[')
                 || host.parse::<std::net::Ipv4Addr>().is_ok())
         {
-            return Err("a wildcard before a single name or an address");
+            return Err(Unlistable::WildcardTooWide);
         }
         Ok(Self {
             scheme: scheme.to_ascii_lowercase(),
@@ -317,7 +338,7 @@ pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), Error> {
                     path: path.to_owned(),
                     location: at(entry),
                     field: field.to_owned(),
-                    problem: problem.to_owned(),
+                    problem: problem.to_string(),
                     expected: "a scheme, a host -- `*.` before it for every name under it \
                                too -- a port if not the scheme's, and the start of a path: \
                                https://*.example.com/docs/"

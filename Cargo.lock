@@ -205,6 +205,7 @@ version = "0.1.0"
 dependencies = [
  "openssl",
  "proptest",
+ "thiserror",
  "ureq",
 ]
 
@@ -225,6 +226,7 @@ dependencies = [
  "atomos-image",
  "libc",
  "proptest",
+ "thiserror",
 ]
 
 [[package]]
@@ -322,6 +324,9 @@ dependencies = [
 [[package]]
 name = "atomos-qemu"
 version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-settings"
@@ -367,6 +372,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-image",
  "atomos-qemu",
+ "thiserror",
 ]
 
 [[package]]

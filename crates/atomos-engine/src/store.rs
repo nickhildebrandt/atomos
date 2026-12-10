@@ -30,7 +30,7 @@
 use std::collections::BTreeSet;
 
 use atomos_cache::Store;
-use atomos_image::squashfs::Compressor;
+use atomos_image::squashfs::{Compressor, Uncompressed};
 use atomos_modulekit::Rootfs;
 use atomos_oci::Digest;
 use atomos_oci::digest;
@@ -628,7 +628,7 @@ impl std::fmt::Debug for Remembering<'_> {
 }
 
 impl Compressor for Remembering<'_> {
-    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, Uncompressed> {
         let Some(store) = self.store else {
             return self.inner.compress(data);
         };

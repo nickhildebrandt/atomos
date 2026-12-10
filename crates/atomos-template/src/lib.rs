@@ -285,7 +285,7 @@ pub fn render_yaml(what: &str, template: &str, context: &Context) -> Result<Stri
             return match yaml::placed(&text, &printed) {
                 Ok(placed) if placed.len() <= LARGEST => Ok(placed),
                 Ok(_) => Err(too_long(what)),
-                Err(unplaceable) => Err(rendering.where_it_was(&asked_at, unplaceable)),
+                Err(unplaceable) => Err(rendering.where_it_was(&asked_at, &unplaceable)),
             };
         }
     }
@@ -533,7 +533,7 @@ fn printing(
         }
         let mut tally = state.tally;
         let printed = yaml::printed(value, &mut tally).map_err(|why| {
-            atomos_jinja::Error::new(atomos_jinja::ErrorKind::InvalidOperation, why)
+            atomos_jinja::Error::new(atomos_jinja::ErrorKind::InvalidOperation, why.to_string())
         })?;
         if tally.held > LARGEST {
             return Err(atomos_jinja::Error::new(
@@ -602,7 +602,7 @@ impl Rendering<'_, '_> {
     /// The error for a value that could not be placed, at its place in the
     /// template: the template is rendered again, the same way, and stopped at
     /// the value, which the engine places.
-    fn where_it_was(&self, asked_at: &[usize], unplaceable: yaml::Unplaceable) -> Error {
+    fn where_it_was(&self, asked_at: &[usize], unplaceable: &yaml::Unplaceable) -> Error {
         let found = asked_at.get(unplaceable.mark).and_then(|&asked| {
             lock(&self.marks).stop = Some(asked);
             self.marked().err()
@@ -616,7 +616,7 @@ impl Rendering<'_, '_> {
         };
         Error::Unrenderable {
             at,
-            why: unplaceable.why,
+            why: unplaceable.why.to_string(),
         }
     }
 }
@@ -723,16 +723,16 @@ mod tests {
         };
         let error = rendering.where_it_was(
             &[],
-            yaml::Unplaceable {
+            &yaml::Unplaceable {
                 mark: 0,
                 line: 3,
                 column: 7,
-                why: "why".to_owned(),
+                why: yaml::Misplaced::MarkUnknown,
             },
         );
         assert_eq!(
             error.to_string(),
-            "a.yaml, line 3 of what it renders to, column 7: why"
+            "a.yaml, line 3 of what it renders to, column 7: a mark no value stands for"
         );
     }
 

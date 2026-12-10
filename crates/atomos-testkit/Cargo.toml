@@ -13,6 +13,7 @@ description = "Test harness, QEMU driver, the level hierarchy and the configurat
 # Debian installs them, and QMP -- the product's, which the harness uses and
 # the product does not reach through it (§5d rule 3).
 atomos-qemu = { workspace = true }
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # §5 permits exactly this edge, and only here: atomos-testkit holds the

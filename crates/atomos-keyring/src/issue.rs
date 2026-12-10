@@ -70,14 +70,34 @@ pub fn issues(name: &str) -> bool {
         || name.starts_with(crate::credentials::ISSUED)
 }
 
+/// Why the internal CA's could not be issued, in words for the journal.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The vault holds no root.
+    #[error(
+        "a unit is to be given the internal CA's intermediate, and the vault holds no root to \
+         issue it from ({why}): `atomos vault ca` makes one"
+    )]
+    Rootless {
+        /// What the vault said.
+        why: atomos_vault::Error,
+    },
+    /// The root cannot be read, or cannot issue.
+    #[error("{why}")]
+    Unissued {
+        /// What the authority said.
+        why: atomos_vault::authority::Error,
+    },
+}
+
 /// What `table` asks the keyring to issue, issued from the root in `vault`,
 /// at `now`: nothing where it asks for nothing.
 ///
 /// # Errors
 ///
-/// What is wrong, in words for the journal: the vault holds no root, or one
+/// [`Error`], in words for the journal: the vault holds no root, or one
 /// that cannot be read or issue.
-pub fn issued(table: &Table, vault: &Vault, now: SystemTime) -> Result<Issued, String> {
+pub fn issued(table: &Table, vault: &Vault, now: SystemTime) -> Result<Issued, Error> {
     issued_lasting(table, vault, now, crate::periods::Periods::SHIPPED.lasts)
 }
 
@@ -92,25 +112,19 @@ pub fn issued_lasting(
     vault: &Vault,
     now: SystemTime,
     lasts: i64,
-) -> Result<Issued, String> {
+) -> Result<Issued, Error> {
     if !table.entries_given().any(issues) {
         return Ok(Issued::default());
     }
-    let entry = vault.get(ENTRY).map_err(|error| {
-        format!(
-            "a unit is to be given the internal CA's intermediate, and the vault holds no root \
-             to issue it from ({error}): `atomos vault ca` makes one"
-        )
-    })?;
-    let root = Root::read(entry.expose_secret()).map_err(|error| error.to_string())?;
-    let servers = root
-        .servers_lasting(now, lasts)
-        .map_err(|error| error.to_string())?;
+    let entry = vault.get(ENTRY).map_err(|why| Error::Rootless { why })?;
+    let unissued = |why| Error::Unissued { why };
+    let root = Root::read(entry.expose_secret()).map_err(unissued)?;
+    let servers = root.servers_lasting(now, lasts).map_err(unissued)?;
     let bytes = |text: &str| SecretBox::new(Box::new(text.as_bytes().to_vec()));
     let mut given = BTreeMap::from([
         (
             ROOT_CERTIFICATE.to_owned(),
-            bytes(&root.certificate().map_err(|error| error.to_string())?),
+            bytes(&root.certificate().map_err(unissued)?),
         ),
         (SERVERS_CERTIFICATE.to_owned(), bytes(servers.certificate())),
         (SERVERS_KEY.to_owned(), bytes(servers.key().expose_secret())),
@@ -119,9 +133,7 @@ pub fn issued_lasting(
     // as long as it lasts.
     for (certificate, key, names) in table.servers() {
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        let server = servers
-            .server(&names, now)
-            .map_err(|error| error.to_string())?;
+        let server = servers.server(&names, now).map_err(unissued)?;
         given.insert(certificate.to_owned(), bytes(server.certificate()));
         given.insert(key, bytes(server.key().expose_secret()));
     }
@@ -131,9 +143,7 @@ pub fn issued_lasting(
         .entries_given()
         .any(|entry| entry == crate::credentials::POSTGRES_CLIENTS)
     {
-        let authority = root
-            .postgres_clients(now)
-            .map_err(|error| error.to_string())?;
+        let authority = root.postgres_clients(now).map_err(unissued)?;
         given.insert(
             crate::credentials::POSTGRES_CLIENTS.to_owned(),
             bytes(authority.certificate()),
@@ -143,7 +153,7 @@ pub fn issued_lasting(
         given,
         ends: Some(Ends {
             intermediate: servers.ends(),
-            root: root.ends().map_err(|error| error.to_string())?,
+            root: root.ends().map_err(unissued)?,
         }),
     })
 }

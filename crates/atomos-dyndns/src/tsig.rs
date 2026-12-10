@@ -37,16 +37,25 @@ impl std::fmt::Debug for Key {
     }
 }
 
+/// A secret OpenSSL could not hold as a key.
+#[derive(Debug, thiserror::Error)]
+#[error("the key: {why}")]
+pub struct Unkeyed {
+    /// What OpenSSL said.
+    pub why: openssl::error::ErrorStack,
+}
+
 impl Key {
     /// The key `name`, from the secret's bytes.
     ///
     /// # Errors
     ///
-    /// What OpenSSL said, where it could not hold the secret as a key.
-    pub fn new(name: &str, secret: &[u8]) -> Result<Self, String> {
+    /// [`Unkeyed`], with what OpenSSL said, where it could not hold the
+    /// secret as a key.
+    pub fn new(name: &str, secret: &[u8]) -> Result<Self, Unkeyed> {
         Ok(Self {
             name: name.trim_end_matches('.').to_ascii_lowercase(),
-            secret: PKey::hmac(secret).map_err(|error| format!("the key: {error}"))?,
+            secret: PKey::hmac(secret).map_err(|why| Unkeyed { why })?,
         })
     }
 

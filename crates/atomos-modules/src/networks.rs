@@ -133,31 +133,43 @@ fn backend(config: &Config) -> Step {
     })
 }
 
-/// What the backend step says of the machine, or which of it is missing.
-fn backend_of(step: &Step) -> Result<networkmanager::Backend, &'static str> {
+/// What the backend step says of the machine.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`], naming which of it is missing.
+fn backend_of(step: &Step) -> Result<networkmanager::Backend, Error> {
     let said = |key: &str| step.inputs.get(key).map(String::as_str);
     Ok(networkmanager::Backend {
         resolution: match said("resolution") {
             Some("this machine") => networkmanager::Resolution::ThisMachine,
             Some("whoever answers") => networkmanager::Resolution::WhoeverAnswers,
-            _ => return Err("resolution"),
+            _ => return Err(missing("resolution")),
         },
         dials: match said("dials") {
             Some("pppoe") => true,
             Some("nothing") => false,
-            _ => return Err("dialling"),
+            _ => return Err(missing("dialling")),
         },
         wireless: match said("wireless") {
             Some("declared") => true,
             Some("none") => false,
-            _ => return Err("wireless"),
+            _ => return Err(missing("wireless")),
         },
         written: match said("addresses written") {
             Some("none") => Vec::new(),
             Some(names) => names.split(',').map(str::to_owned).collect(),
-            None => return Err("addresses written"),
+            None => return Err(missing("addresses written")),
         },
     })
+}
+
+/// A step that lacks `what`, which the planner does not produce.
+fn missing(what: &str) -> Error {
+    Error::Unsupported {
+        module: ID,
+        problem: format!("a step with no {what} in it, which the planner does not produce"),
+    }
 }
 
 /// Whether this machine serves a network of its own.
@@ -399,17 +411,13 @@ impl Module for Networks {
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let missing = |what: &str| Error::Unsupported {
-            module: ID,
-            problem: format!("a step with no {what} in it, which the planner does not produce"),
-        };
         // The step that binds the networks to one machine's sockets.
         if step.inputs.keys().any(|key| key.starts_with(PROFILE)) {
             return bind(step, build);
         }
         // The step that installs the backend, which names no network either.
         if step.inputs.contains_key("backend") {
-            let backend = backend_of(step).map_err(missing)?;
+            let backend = backend_of(step)?;
             let resolution = backend.resolution;
             networkmanager::own_the_interfaces(build, &backend)?;
 

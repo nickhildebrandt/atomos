@@ -13,6 +13,9 @@ description = "PID 1 inside the built image"
 # mount(2), finit_module(2), chroot(2), execv(3), the loop ioctls and
 # sysinfo(2). Linked, never invoked (§3, decision 0007).
 libc = { workspace = true }
+# Its errors' types (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # What the program is linked against, read by the reader the build checks

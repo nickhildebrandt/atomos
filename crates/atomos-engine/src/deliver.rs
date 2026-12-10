@@ -295,7 +295,7 @@ pub enum Error {
         /// Which program.
         program: &'static str,
         /// What is wrong with it.
-        why: &'static str,
+        why: atomos_image::elf::Error,
     },
 
     /// A program atomos puts into the image needs a library the image does

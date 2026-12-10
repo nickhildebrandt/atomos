@@ -214,6 +214,23 @@ pub enum Parse {
     Yaml,
 }
 
+/// Structured output that does not read: what the parser said, where in the
+/// output it was, and nothing else.
+#[derive(Debug, thiserror::Error)]
+#[error("{}", unstructured(why))]
+pub struct Unstructured {
+    /// What the parser said: boxed, as it is large and an error is passed on.
+    pub why: Box<serde_saphyr::Error>,
+}
+
+/// What the parser said, after the line and the column where it says them.
+fn unstructured(error: &serde_saphyr::Error) -> String {
+    let said = crate::parser_said(error);
+    error.location().map_or(said.clone(), |at| {
+        format!("line {}, column {}: {said}", at.line(), at.column())
+    })
+}
+
 /// Read structured output as a value.
 ///
 /// With the parser the configuration itself is read with, so nothing new is
@@ -221,17 +238,13 @@ pub enum Parse {
 ///
 /// # Errors
 ///
-/// What the parser said, where in the output it was, and nothing else —
-/// including for output that is empty, which is no value a template could use.
-/// Not the excerpt the parser would quote: the output is not a file anybody
-/// has open, and its name in the excerpt would be `<input>`.
-pub fn structured(text: &str) -> Result<Datum, String> {
-    serde_saphyr::from_str::<Datum>(text).map_err(|error| {
-        let said = crate::parser_said(&error);
-        error.location().map_or(said.clone(), |at| {
-            format!("line {}, column {}: {said}", at.line(), at.column())
-        })
-    })
+/// [`Unstructured`]: what the parser said, where in the output it was, and
+/// nothing else -- including for output that is empty, which is no value a
+/// template could use. Not the excerpt the parser would quote: the output is
+/// not a file anybody has open, and its name in the excerpt would be
+/// `<input>`.
+pub fn structured(text: &str) -> Result<Datum, Unstructured> {
+    serde_saphyr::from_str::<Datum>(text).map_err(|why| Unstructured { why: Box::new(why) })
 }
 
 /// Just the variables, for reading the block before the file is renderable.

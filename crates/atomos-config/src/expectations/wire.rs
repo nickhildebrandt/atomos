@@ -134,33 +134,89 @@ pub struct Binding {
     pub tagged: bool,
 }
 
+/// Why a file the image carries does not read back: the line, counted from
+/// one, and what is wrong with it.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// A networks line of another number of fields than nine.
+    #[error("line {line}: {count} fields, and a network is nine")]
+    Fields {
+        /// The line.
+        line: usize,
+        /// How many fields it has.
+        count: usize,
+    },
+    /// A networks line whose eighth field says neither way.
+    #[error("line {line}: {said:?} is neither tagged, untagged nor -")]
+    Tagging {
+        /// The line.
+        line: usize,
+        /// What the field says.
+        said: String,
+    },
+    /// A field that is no number of the kind it is.
+    #[error("line {line}: {field:?} is no {what}")]
+    Unnumbered {
+        /// The line.
+        line: usize,
+        /// The field.
+        field: String,
+        /// What it would be: `port` or `status`.
+        what: &'static str,
+    },
+    /// A domain's keeper of no protocol there is.
+    #[error("line {line}: {protocol:?} is no protocol a domain is kept by")]
+    Protocol {
+        /// The line.
+        line: usize,
+        /// What it says.
+        protocol: String,
+    },
+    /// A vault that opens in no way a test can hand it.
+    #[error("line {line}: a vault that opens by {way:?}, which no test hands it")]
+    Vault {
+        /// The line.
+        line: usize,
+        /// How it says it opens.
+        way: String,
+    },
+    /// A world line of no kind there is.
+    #[error(
+        "line {line}: neither a resolver, a provider, a clock, a tunnel, the domain's provider, a \
+         name, a page, a mount, a radio nor a vault"
+    )]
+    Unknown {
+        /// The line.
+        line: usize,
+    },
+}
+
 /// The networks file, as [`networks`] writes it, read back for each
 /// network's binding.
 ///
 /// # Errors
 ///
-/// A line that is not nine fields, or whose eighth says neither `tagged`,
-/// `untagged` nor `-`: the line, counted from one, and what is wrong.
-pub fn bindings(text: &str) -> Result<Vec<Binding>, String> {
+/// [`Error`] for a line that is not nine fields, or whose eighth says
+/// neither `tagged`, `untagged` nor `-`.
+pub fn bindings(text: &str) -> Result<Vec<Binding>, Error> {
     text.lines()
         .enumerate()
         .map(|(index, line)| {
             let fields: Vec<String> = line.split('\t').map(unescape).collect();
             let [network, _, _, _, _, _, socket, tagged, _] = &fields[..] else {
-                return Err(format!(
-                    "line {}: {} fields, and a network is nine",
-                    index + 1,
-                    fields.len()
-                ));
+                return Err(Error::Fields {
+                    line: index + 1,
+                    count: fields.len(),
+                });
             };
             let tagged = match tagged.as_str() {
                 "tagged" => true,
                 "untagged" | "-" => false,
                 other => {
-                    return Err(format!(
-                        "line {}: {other:?} is neither tagged, untagged nor -",
-                        index + 1
-                    ));
+                    return Err(Error::Tagging {
+                        line: index + 1,
+                        said: other.to_owned(),
+                    });
                 }
             };
             Ok(Binding {
@@ -350,9 +406,9 @@ pub struct Provider {
 ///
 /// # Errors
 ///
-/// A line that is none of the three kinds, or a vault that opens in no way a
-/// test can hand it: the line, counted from one, and what is wrong.
-pub fn world_read(text: &str) -> Result<World, String> {
+/// [`Error`] for a line of no kind there is, or a vault that opens in no
+/// way a test can hand it.
+pub fn world_read(text: &str) -> Result<World, Error> {
     use crate::schema::vault::Unlock;
     let mut read = World::default();
     for (index, line) in text.lines().enumerate() {
@@ -381,9 +437,11 @@ pub fn world_read(text: &str) -> Result<World, String> {
                 read.tunnels.push(Tunnel {
                     network: network.clone(),
                     address: address.clone(),
-                    port: port
-                        .parse()
-                        .map_err(|_| format!("line {}: {port:?} is no port", index + 1))?,
+                    port: port.parse().map_err(|_| Error::Unnumbered {
+                        line: index + 1,
+                        field: port.clone(),
+                        what: "port",
+                    })?,
                     aside: (aside != "-").then(|| aside.clone()),
                 });
             }
@@ -407,10 +465,10 @@ pub fn world_read(text: &str) -> Result<World, String> {
             [kind, protocol, server, domain, account, entry, from] if kind == "dyndns" => {
                 let protocol =
                     crate::schema::dyndns::Protocol::named(protocol).ok_or_else(|| {
-                        format!(
-                            "line {}: {protocol:?} is no protocol a domain is kept by",
-                            index + 1
-                        )
+                        Error::Protocol {
+                            line: index + 1,
+                            protocol: protocol.clone(),
+                        }
                     })?;
                 read.keeper = Some(Keeper {
                     protocol,
@@ -432,19 +490,15 @@ pub fn world_read(text: &str) -> Result<World, String> {
                     "hypervisor" => Unlock::Hypervisor,
                     "passphrase" => Unlock::Passphrase,
                     other => {
-                        return Err(format!(
-                            "line {}: a vault that opens by {other:?}, which no test hands it",
-                            index + 1
-                        ));
+                        return Err(Error::Vault {
+                            line: index + 1,
+                            way: other.to_owned(),
+                        });
                     }
                 });
             }
             _ => {
-                return Err(format!(
-                    "line {}: neither a resolver, a provider, a clock, a tunnel, the domain's \
-                     provider, a name, a page, a mount, a radio nor a vault",
-                    index + 1
-                ));
+                return Err(Error::Unknown { line: index + 1 });
             }
         }
     }
@@ -458,11 +512,13 @@ fn page_read(
     (port, path): (&str, &str),
     status: &str,
     contains: &str,
-) -> Result<Page, String> {
-    let number = |field: &str, what: &str| {
-        field
-            .parse::<u16>()
-            .map_err(|_| format!("line {line}: {field:?} is no {what}"))
+) -> Result<Page, Error> {
+    let number = |field: &str, what: &'static str| {
+        field.parse::<u16>().map_err(|_| Error::Unnumbered {
+            line,
+            field: field.to_owned(),
+            what,
+        })
     };
     Ok(Page {
         host: host.to_owned(),
@@ -1213,11 +1269,12 @@ mod tests {
     #[test]
     fn a_networks_line_that_is_not_one_is_refused_by_its_number() {
         assert_eq!(
-            super::bindings("uplink\tconsumer\n"),
+            super::bindings("uplink\tconsumer\n").map_err(|error| error.to_string()),
             Err("line 1: 2 fields, and a network is nine".to_owned())
         );
         assert_eq!(
-            super::bindings("a\tb\tc\td\te\tf\tg\tsometimes\t-\n"),
+            super::bindings("a\tb\tc\td\te\tf\tg\tsometimes\t-\n")
+                .map_err(|error| error.to_string()),
             Err("line 1: \"sometimes\" is neither tagged, untagged nor -".to_owned())
         );
         assert_eq!(super::bindings(""), Ok(Vec::new()));

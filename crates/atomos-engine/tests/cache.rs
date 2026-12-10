@@ -648,7 +648,7 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
 struct Counting(std::sync::atomic::AtomicUsize);
 
 impl atomos_image::squashfs::Compressor for Counting {
-    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, atomos_image::squashfs::Uncompressed> {
         self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Ok(data.iter().rev().copied().collect())
     }

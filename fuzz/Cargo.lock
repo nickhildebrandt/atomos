@@ -123,6 +123,7 @@ name = "atomos-https"
 version = "0.1.0"
 dependencies = [
  "openssl",
+ "thiserror",
  "ureq",
 ]
 
@@ -140,6 +141,7 @@ name = "atomos-init"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "thiserror",
 ]
 
 [[package]]

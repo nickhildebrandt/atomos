@@ -16,6 +16,46 @@ use std::time::Duration;
 use rustix::net::netlink::SocketAddrNetlink;
 use rustix::net::{AddressFamily, RecvFlags, SendFlags, SocketType};
 
+/// Why the address could not be had from where it is asked.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// It could not be asked.
+    #[error("asking {url}: {why}")]
+    Unasked {
+        /// Where.
+        url: String,
+        /// What the client said.
+        why: ureq::Error,
+    },
+    /// The answer could not be read.
+    #[error("reading what {url} answered: {why}")]
+    Unread {
+        /// Where.
+        url: String,
+        /// What the client said.
+        why: ureq::Error,
+    },
+    /// The answer is no address.
+    #[error("{url} answered {body:?}, which is no IPv4 address")]
+    NotAddress {
+        /// Where.
+        url: String,
+        /// What it answered, trimmed.
+        body: String,
+    },
+}
+
+/// What the kernel answered instead of its list of addresses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unlisted {
+    /// A message shorter than it says it is.
+    #[error("a netlink message cut short")]
+    Cut,
+    /// The kernel refused the request.
+    #[error("the kernel refused the request for addresses")]
+    Refused,
+}
+
 /// `RTM_NEWADDR`: an address added, or one in a dump.
 const NEW_ADDRESS: u16 = 20;
 /// `RTM_GETADDR`: the request for a dump.
@@ -144,19 +184,19 @@ pub fn of_interface(name: &str) -> std::io::Result<Vec<Ipv4Addr>> {
 ///
 /// # Errors
 ///
-/// What the kernel answered instead.
-pub fn addresses(messages: &[u8], index: u32, found: &mut Vec<Ipv4Addr>) -> Result<bool, String> {
+/// [`Unlisted`]: what the kernel answered instead.
+pub fn addresses(messages: &[u8], index: u32, found: &mut Vec<Ipv4Addr>) -> Result<bool, Unlisted> {
     let mut at = 0;
     while at + 16 <= messages.len() {
         let length = u32::from_ne_bytes(ne(&messages[at..at + 4])) as usize;
         let kind = u16::from_ne_bytes([messages[at + 4], messages[at + 5]]);
         if length < 16 || at + length > messages.len() {
-            return Err("a netlink message cut short".to_owned());
+            return Err(Unlisted::Cut);
         }
         let message = &messages[at..at + length];
         match kind {
             DONE => return Ok(true),
-            FAILED => return Err("the kernel refused the request for addresses".to_owned()),
+            FAILED => return Err(Unlisted::Refused),
             NEW_ADDRESS if message.len() >= 24 => {
                 let family = message[16];
                 let interface = u32::from_ne_bytes(ne(&message[20..24]));
@@ -215,22 +255,29 @@ pub fn private(address: Ipv4Addr) -> bool {
 ///
 /// # Errors
 ///
-/// What went wrong asking, or a body that is no address.
-pub fn asked(agent: &ureq::Agent, url: &str) -> Result<Ipv4Addr, String> {
+/// [`Error`]: what went wrong asking, or a body that is no address.
+pub fn asked(agent: &ureq::Agent, url: &str) -> Result<Ipv4Addr, Error> {
     let mut answer = agent
         .get(url)
         .header("User-Agent", crate::USER_AGENT)
         .call()
-        .map_err(|error| format!("asking {url}: {error}"))?;
+        .map_err(|why| Error::Unasked {
+            url: url.to_owned(),
+            why,
+        })?;
     let body = answer
         .body_mut()
         .with_config()
         .limit(1024)
         .read_to_string()
-        .map_err(|error| format!("reading what {url} answered: {error}"))?;
-    body.trim()
-        .parse()
-        .map_err(|_| format!("{url} answered {:?}, which is no IPv4 address", body.trim()))
+        .map_err(|why| Error::Unread {
+            url: url.to_owned(),
+            why,
+        })?;
+    body.trim().parse().map_err(|_| Error::NotAddress {
+        url: url.to_owned(),
+        body: body.trim().to_owned(),
+    })
 }
 
 #[cfg(test)]

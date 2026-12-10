@@ -149,17 +149,17 @@ impl Table {
             let fields: Vec<&str> = line.split('\t').collect();
             match fields.as_slice() {
                 ["give", unit, credential, entry] => {
-                    unit_name(unit).map_err(malformed)?;
-                    credential_name(credential).map_err(malformed)?;
+                    unit_name(unit).map_err(|why| malformed(why.to_string()))?;
+                    credential_name(credential).map_err(|why| malformed(why.to_string()))?;
                     atomos_vault::usable_name(entry)
                         .map_err(|error| malformed(error.to_string()))?;
                     self.give(unit, credential, (*entry).to_owned())
-                        .map_err(malformed)?;
+                        .map_err(|why| malformed(why.to_string()))?;
                 }
                 ["issue", unit, certificate, key, names] => {
-                    unit_name(unit).map_err(malformed)?;
-                    credential_name(certificate).map_err(malformed)?;
-                    credential_name(key).map_err(malformed)?;
+                    unit_name(unit).map_err(|why| malformed(why.to_string()))?;
+                    credential_name(certificate).map_err(|why| malformed(why.to_string()))?;
+                    credential_name(key).map_err(|why| malformed(why.to_string()))?;
                     let names: Vec<String> = names.split(',').map(str::to_owned).collect();
                     if let Some(bad) = names.iter().find(|name| !server_name(name)) {
                         return Err(malformed(format!("{bad:?} is no server's name")));
@@ -169,18 +169,19 @@ impl Table {
                         (*certificate, entry.clone()),
                         (*key, format!("{entry}{KEY}")),
                     ] {
-                        self.give(unit, credential, entry).map_err(malformed)?;
+                        self.give(unit, credential, entry)
+                            .map_err(|why| malformed(why.to_string()))?;
                     }
                     self.issues.insert(entry, names);
                 }
                 ["postgres", unit, certificate] => {
-                    unit_name(unit).map_err(malformed)?;
-                    credential_name(certificate).map_err(malformed)?;
+                    unit_name(unit).map_err(|why| malformed(why.to_string()))?;
+                    credential_name(certificate).map_err(|why| malformed(why.to_string()))?;
                     self.give(unit, certificate, POSTGRES_CLIENTS.to_owned())
-                        .map_err(malformed)?;
+                        .map_err(|why| malformed(why.to_string()))?;
                 }
                 ["keep", unit, entry] => {
-                    unit_name(unit).map_err(malformed)?;
+                    unit_name(unit).map_err(|why| malformed(why.to_string()))?;
                     atomos_vault::usable_name(entry)
                         .map_err(|error| malformed(error.to_string()))?;
                     self.keeps.insert(((*unit).to_owned(), (*entry).to_owned()));
@@ -199,12 +200,42 @@ impl Table {
     }
 }
 
+/// A unit's credential given twice.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{unit}'s credential {credential} is given twice")]
+pub struct GivenTwice {
+    /// The unit.
+    pub unit: String,
+    /// The credential.
+    pub credential: String,
+}
+
+/// A name that no unit or credential can be called.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unnamed {
+    /// No unit's name.
+    #[error("{name:?} is no unit's name")]
+    Unit {
+        /// The name.
+        name: String,
+    },
+    /// No credential's name.
+    #[error("{name:?} is no credential's name")]
+    Credential {
+        /// The name.
+        name: String,
+    },
+}
+
 impl Table {
     /// `unit` given `entry` as its credential `credential` -- once.
-    fn give(&mut self, unit: &str, credential: &str, entry: String) -> Result<(), String> {
+    fn give(&mut self, unit: &str, credential: &str, entry: String) -> Result<(), GivenTwice> {
         let given = (unit.to_owned(), credential.to_owned());
         if self.gives.insert(given, entry).is_some() {
-            return Err(format!("{unit}'s credential {credential} is given twice"));
+            return Err(GivenTwice {
+                unit: unit.to_owned(),
+                credential: credential.to_owned(),
+            });
         }
         Ok(())
     }
@@ -232,7 +263,7 @@ fn server_name(name: &str) -> bool {
 
 /// Whether `name` is a unit's name as systemd gives it: its letters, digits
 /// and `:-_.\@`, and a type after its last dot.
-fn unit_name(name: &str) -> Result<(), String> {
+fn unit_name(name: &str) -> Result<(), Unnamed> {
     let usable = !name.is_empty()
         && name.len() <= 255
         && name
@@ -244,13 +275,15 @@ fn unit_name(name: &str) -> Result<(), String> {
     if usable {
         Ok(())
     } else {
-        Err(format!("{name:?} is no unit's name"))
+        Err(Unnamed::Unit {
+            name: name.to_owned(),
+        })
     }
 }
 
 /// Whether `name` is a credential's name as systemd takes one: printable
 /// ASCII without a slash, and not `.` or `..`.
-fn credential_name(name: &str) -> Result<(), String> {
+fn credential_name(name: &str) -> Result<(), Unnamed> {
     let usable = !name.is_empty()
         && name.len() <= 255
         && name != "."
@@ -261,7 +294,9 @@ fn credential_name(name: &str) -> Result<(), String> {
     if usable {
         Ok(())
     } else {
-        Err(format!("{name:?} is no credential's name"))
+        Err(Unnamed::Credential {
+            name: name.to_owned(),
+        })
     }
 }
 

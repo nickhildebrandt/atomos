@@ -82,7 +82,8 @@ impl Drop for Fake {
 
 /// One connection: the greeting, then an answer for each command -- an
 /// event before it now and then, as QEMU sends them, a refusal for a card
-/// it does not have, a picture for a screen dump, and nothing at all for
+/// it does not have, a picture for a screen dump -- but for a file named
+/// `unwritten`, which it answers without writing -- and nothing at all for
 /// the power button, which ends the connection unanswered.
 fn answer(stream: UnixStream, tell: &mpsc::Sender<String>) {
     let mut writer = stream.try_clone().expect("cloned");
@@ -108,6 +109,7 @@ fn answer(stream: UnixStream, tell: &mpsc::Sender<String>) {
             .split_once(r#""filename":""#)
             .and_then(|(_, rest)| rest.split_once('"'))
             .map(|(file, _)| file)
+            .filter(|file| !file.contains("unwritten"))
         {
             // Two pixels of one colour, as QEMU writes a screen.
             let mut picture = b"P6\n2 1\n255\n".to_vec();
@@ -143,15 +145,29 @@ fn each_button_and_cable_is_asked_for_as_qmp_documents_it() {
 }
 
 #[test]
+fn a_screen_dump_that_wrote_no_picture_is_said_by_its_file() {
+    let fake = Fake::start("unwritten");
+    let file = fake.socket.with_file_name("unwritten.ppm");
+    let why = screen::shown(&fake.socket, &file)
+        .expect_err("no picture")
+        .to_string();
+    assert!(why.starts_with(&format!("{}: ", file.display())), "{why}");
+}
+
+#[test]
 fn a_refusal_or_no_answer_is_said_and_names_the_command() {
     let fake = Fake::start("refused");
-    let refused = monitor::cable(&fake.socket, "nosuchcard", true).expect_err("refused");
+    let refused = monitor::cable(&fake.socket, "nosuchcard", true)
+        .expect_err("refused")
+        .to_string();
     assert!(
         refused.starts_with("QMP refused {\"execute\":\"set_link\"")
             && refused.contains("DeviceNotFound"),
         "{refused}"
     );
-    let unanswered = monitor::power_button(&fake.socket).expect_err("closed");
+    let unanswered = monitor::power_button(&fake.socket)
+        .expect_err("closed")
+        .to_string();
     assert_eq!(
         unanswered,
         r#"QMP closed before answering {"execute":"system_powerdown"}"#
@@ -172,7 +188,9 @@ fn keys_are_pressed_one_by_one_or_together_and_a_screen_is_read() {
         ]
     );
     // A key that is not a name is refused before anything is sent.
-    let refused = screen::press_together(&fake.socket, &["alt", "\"x"]).expect_err("no key");
+    let refused = screen::press_together(&fake.socket, &["alt", "\"x"])
+        .expect_err("no key")
+        .to_string();
     assert_eq!(refused, r#""\"x" is not a key QEMU names"#);
     assert_eq!(fake.commands(), Vec::<String>::new());
 

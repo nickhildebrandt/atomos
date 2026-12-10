@@ -13,6 +13,50 @@ use std::path::Path;
 use openssl::ssl::{SslConnector, SslMethod, SslStream, SslVerifyMode, SslVersion};
 use openssl::x509::X509;
 
+/// Why there was no handshake, or no answer over one.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// OpenSSL's client would not take what is offered.
+    #[error("OpenSSL's client: {why}")]
+    Unoffered {
+        /// What OpenSSL said.
+        why: openssl::error::ErrorStack,
+    },
+    /// A protocol's name longer than the byte its length is written in.
+    #[error("{protocol:?} is too long a protocol's name")]
+    LongProtocol {
+        /// The name.
+        protocol: String,
+    },
+    /// The handshake could not be begun.
+    #[error("no handshake: {why}")]
+    Unbegun {
+        /// What OpenSSL said.
+        why: openssl::error::ErrorStack,
+    },
+    /// The server refused the handshake, or broke it off.
+    #[error("no handshake: {why}")]
+    Unmet {
+        /// What OpenSSL said.
+        why: openssl::ssl::Error,
+    },
+    /// The request could not be written.
+    #[error("asking for /: {why}")]
+    Unasked {
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The answer could not be read.
+    #[error("reading the answer to /: {why}")]
+    Unanswered {
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// What was read is no HTTP answer.
+    #[error("no answer to / that is HTTP")]
+    NotHttp,
+}
+
 /// What a handshake offers.
 #[derive(Debug, Clone, Copy)]
 pub struct Offer<'a> {
@@ -72,10 +116,10 @@ pub struct Met {
 ///
 /// # Errors
 ///
-/// A handshake the client could not offer, or that the server refused or
-/// broke off.
-pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met, String> {
-    let refused = |error: openssl::error::ErrorStack| format!("OpenSSL's client: {error}");
+/// [`Error`]: a handshake the client could not offer, or that the server
+/// refused or broke off.
+pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met, Error> {
+    let refused = |why| Error::Unoffered { why };
     let mut builder = SslConnector::builder(SslMethod::tls_client()).map_err(refused)?;
     let (oldest, newest) = offer.versions;
     builder
@@ -114,8 +158,9 @@ pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met
     }
     if let Some(protocol) = offer.protocol {
         // On the wire, each name after its length in a byte.
-        let named = u8::try_from(protocol.len())
-            .map_err(|_| format!("{protocol:?} is too long a protocol's name"))?;
+        let named = u8::try_from(protocol.len()).map_err(|_| Error::LongProtocol {
+            protocol: protocol.to_owned(),
+        })?;
         let mut wire = vec![named];
         wire.extend_from_slice(protocol.as_bytes());
         builder.set_alpn_protos(&wire).map_err(refused)?;
@@ -123,9 +168,7 @@ pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met
     let connector = builder.build();
     let mut configured = connector.configure().map_err(refused)?;
     configured.set_verify_hostname(offer.roots.is_some());
-    let stream = configured
-        .connect(name, stream)
-        .map_err(|error| format!("no handshake: {}", said(&error)))?;
+    let stream = configured.connect(name, stream).map_err(unmet)?;
     let ssl = stream.ssl();
     let verified = offer.roots.map(|_| match ssl.verify_result() {
         openssl::x509::X509VerifyResult::OK => Ok(()),
@@ -152,12 +195,14 @@ pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met
     })
 }
 
-/// What OpenSSL said of a handshake that did not come about, on one line.
-fn said<S>(error: &openssl::ssl::HandshakeError<S>) -> String {
+/// What OpenSSL said of a handshake that did not come about.
+fn unmet<S>(error: openssl::ssl::HandshakeError<S>) -> Error {
     use openssl::ssl::HandshakeError;
     match error {
-        HandshakeError::SetupFailure(stack) => stack.to_string(),
-        HandshakeError::Failure(mid) | HandshakeError::WouldBlock(mid) => mid.error().to_string(),
+        HandshakeError::SetupFailure(why) => Error::Unbegun { why },
+        HandshakeError::Failure(mid) | HandshakeError::WouldBlock(mid) => Error::Unmet {
+            why: mid.into_error(),
+        },
     }
 }
 
@@ -166,12 +211,12 @@ fn said<S>(error: &openssl::ssl::HandshakeError<S>) -> String {
 ///
 /// # Errors
 ///
-/// The request cannot be written, or no answer is read.
-pub fn headers(stream: &mut SslStream<TcpStream>, name: &str) -> Result<String, String> {
+/// [`Error`]: the request cannot be written, or no answer is read.
+pub fn headers(stream: &mut SslStream<TcpStream>, name: &str) -> Result<String, Error> {
     let request = format!("GET / HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n");
     stream
         .write_all(request.as_bytes())
-        .map_err(|error| format!("asking for /: {error}"))?;
+        .map_err(|why| Error::Unasked { why })?;
     let mut read = Vec::new();
     let mut buffer = [0_u8; 4096];
     // Looked for in what each read added, and the three bytes before it,
@@ -182,7 +227,7 @@ pub fn headers(stream: &mut SslStream<TcpStream>, name: &str) -> Result<String, 
         match stream.read(&mut buffer) {
             Ok(0) => break,
             Ok(count) => read.extend_from_slice(&buffer[..count]),
-            Err(error) => return Err(format!("reading the answer to /: {error}")),
+            Err(why) => return Err(Error::Unanswered { why }),
         }
     }
     head(&read)
@@ -194,14 +239,14 @@ pub fn headers(stream: &mut SslStream<TcpStream>, name: &str) -> Result<String, 
 ///
 /// # Errors
 ///
-/// What was read is no HTTP answer.
-pub fn head(read: &[u8]) -> Result<String, String> {
+/// [`Error::NotHttp`]: what was read is no HTTP answer.
+pub fn head(read: &[u8]) -> Result<String, Error> {
     let text = String::from_utf8_lossy(read);
     let head = text.split("\r\n\r\n").next().unwrap_or_default();
     if head.starts_with("HTTP/") {
         Ok(head.replace("\r\n", "\n"))
     } else {
-        Err("no answer to / that is HTTP".to_owned())
+        Err(Error::NotHttp)
     }
 }
 
@@ -299,7 +344,7 @@ mod tests {
                 ..Offer::tls13()
             },
         );
-        assert!(refused.is_err_and(|why| why.contains("too long")));
+        assert!(refused.is_err_and(|why| why.to_string().contains("too long")));
     }
 
     #[test]
@@ -337,7 +382,7 @@ mod tests {
                 ..Offer::tls13()
             },
         );
-        assert!(refused.is_err_and(|why| why.starts_with("OpenSSL's client: ")));
+        assert!(refused.is_err_and(|why| why.to_string().starts_with("OpenSSL's client: ")));
     }
 
     #[test]
@@ -351,7 +396,7 @@ mod tests {
             versions: (SslVersion::TLS1_2, SslVersion::TLS1_2),
             ..Offer::tls13()
         });
-        assert!(older.is_err_and(|why| why.starts_with("no handshake: ")));
+        assert!(older.is_err_and(|why| why.to_string().starts_with("no handshake: ")));
         assert!(
             offered(&Offer {
                 suites: Some("TLS_CHACHA20_POLY1305_SHA256"),
@@ -373,18 +418,19 @@ mod tests {
                 groups: Some("no-such-group"),
                 ..Offer::tls13()
             })
-            .is_err_and(|why| why.starts_with("OpenSSL's client: "))
+            .is_err_and(|why| why.to_string().starts_with("OpenSSL's client: "))
         );
     }
 
     #[test]
     fn the_head_of_an_answer_is_read_and_what_is_no_http_refused() {
         assert_eq!(
-            super::head(b"HTTP/1.1 204 No Content\r\nServer: x\r\n\r\nbody"),
+            super::head(b"HTTP/1.1 204 No Content\r\nServer: x\r\n\r\nbody")
+                .map_err(|error| error.to_string()),
             Ok("HTTP/1.1 204 No Content\nServer: x".to_owned())
         );
         assert_eq!(
-            super::head(b"SSH-2.0-OpenSSH_9.9\r\n"),
+            super::head(b"SSH-2.0-OpenSSH_9.9\r\n").map_err(|error| error.to_string()),
             Err("no answer to / that is HTTP".to_owned())
         );
     }

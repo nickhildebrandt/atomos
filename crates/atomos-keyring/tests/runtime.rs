@@ -70,6 +70,16 @@ fn the_keeper(_: u32) -> Option<String> {
 /// names it, for `unit` and `credential`.
 fn asked_as_systemd(socket: &Path, unit: &str, credential: &str) -> Vec<u8> {
     use std::io::Read as _;
+    let mut given = Vec::new();
+    connected_as_systemd(socket, unit, credential)
+        .read_to_end(&mut given)
+        .expect("read");
+    given
+}
+
+/// A connection to the keyring whose end is named as systemd names it, for
+/// `unit` and `credential`.
+fn connected_as_systemd(socket: &Path, unit: &str, credential: &str) -> UnixStream {
     let end = rustix::net::socket(
         rustix::net::AddressFamily::UNIX,
         rustix::net::SocketType::STREAM,
@@ -87,9 +97,7 @@ fn asked_as_systemd(socket: &Path, unit: &str, credential: &str) -> Vec<u8> {
         &rustix::net::SocketAddrUnix::new(socket).expect("a path"),
     )
     .expect("connected");
-    let mut given = Vec::new();
-    UnixStream::from(end).read_to_end(&mut given).expect("read");
-    given
+    UnixStream::from(end)
 }
 
 #[test]
@@ -278,7 +286,8 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     std::fs::remove_dir_all(&pool).expect("gone");
     let refused = keep::hand_over(&keeping, "ssh_host_ed25519_key", b"the host key")
         .expect("the keyring answered")
-        .expect_err("refused");
+        .expect_err("refused")
+        .to_string();
     assert!(refused.contains("the runtime vault at"), "{refused}");
     assert!(
         !kept
@@ -401,6 +410,19 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
         b""
     );
+
+    // A unit gone before its credential is written -- the keyring asking
+    // the kernel after it left -- costs nobody else theirs: the next is
+    // given its own.
+    giving(me, |_| {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        Some("ssh.service".to_owned())
+    });
+    drop(connected_as_systemd(&socket, "ssh.service", "token"));
+    assert_eq!(
+        asked_as_systemd(&socket, "ssh.service", "token"),
+        b"the token"
+    );
     let _ = std::fs::remove_dir_all(at);
 }
 
@@ -438,13 +460,27 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
         ("another", b"x", "may not keep another"),
     ] {
         let refused = handed(entry, secret).expect_err("refused");
-        assert!(refused.contains(why), "{entry}: {refused}");
+        assert!(refused.why.contains(why), "{entry}: {refused}");
     }
     let too_much = vec![b'x'; keep::MOST + 1];
     assert!(
         handed("ssh_host_ed25519_key", &too_much)
             .expect_err("refused")
+            .why
             .contains("more than")
+    );
+
+    // A unit that hands nothing over, and does not say it is done, is
+    // refused once the keyring's patience is spent.
+    let silent = UnixStream::connect(&socket).expect("connected");
+    silent
+        .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+        .expect("a timeout");
+    let mut answer = String::new();
+    std::io::Read::read_to_string(&mut &silent, &mut answer).expect("answered");
+    assert!(
+        answer.starts_with("refused: keeper.service handed nothing over: "),
+        "{answer}"
     );
 
     // Written to the pool before it answered, and the same on the next boot.
@@ -627,7 +663,8 @@ fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
         )
         .expect("a table");
     let why = issue::issued(&asking, &vault, std::time::SystemTime::now())
-        .expect_err("no root to issue from");
+        .expect_err("no root to issue from")
+        .to_string();
     assert!(why.contains("`atomos vault ca`"), "{why}");
     assert!(issue::issues(SERVERS_KEY) && !issue::issues("api_token"));
     // A root, and a clock before 1970: no time to issue from, said so.
@@ -645,7 +682,9 @@ fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
         )
         .expect("put");
     let before = std::time::SystemTime::UNIX_EPOCH - std::time::Duration::from_secs(1);
-    let why = issue::issued(&asking, &rooted, before).expect_err("no time to issue at");
+    let why = issue::issued(&asking, &rooted, before)
+        .expect_err("no time to issue at")
+        .to_string();
     assert!(why.contains("before 1970"), "{why}");
 }
 

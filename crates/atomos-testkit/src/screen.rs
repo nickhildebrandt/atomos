@@ -10,9 +10,62 @@
 //!
 //! Nothing here asserts.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use atomos_qemu::monitor::Qmp;
+use atomos_qemu::monitor::{self, Qmp};
+
+/// Why a screen could not be read, or keys not pressed.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// QEMU could not be asked.
+    #[error(transparent)]
+    Monitor(#[from] monitor::Error),
+    /// The picture QEMU wrote could not be read.
+    #[error("{}: {why}", file.display())]
+    Unread {
+        /// Where it was written.
+        file: PathBuf,
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The header ends before its four fields.
+    #[error("the header ends before its four fields")]
+    Headless,
+    /// A field of the header that is no number.
+    #[error("{field:?} is not a number")]
+    Unnumbered {
+        /// The field.
+        field: String,
+    },
+    /// Another kind of picture than a binary PPM.
+    #[error("{magic:?} is not a binary PPM")]
+    NotPpm {
+        /// What it begins with.
+        magic: String,
+    },
+    /// A largest value other than 255.
+    #[error("a largest value of {largest}, not 255")]
+    Depth {
+        /// What the header says.
+        largest: String,
+    },
+    /// Other than three bytes for each pixel.
+    #[error("{bytes} bytes of pixels for {width} by {height}")]
+    Pixels {
+        /// How many bytes there are.
+        bytes: usize,
+        /// The width the header says.
+        width: usize,
+        /// The height.
+        height: usize,
+    },
+    /// A key that is no name, which would be read as more JSON.
+    #[error("{key:?} is not a key QEMU names")]
+    Unnamed {
+        /// What was given.
+        key: String,
+    },
+}
 
 /// What a screen showed: its size, and every pixel, red, green and blue.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,8 +84,8 @@ impl Picture {
     ///
     /// # Errors
     ///
-    /// What about the file is not such a picture.
-    pub fn from_ppm(bytes: &[u8]) -> Result<Self, String> {
+    /// [`Error`]: what about the file is not such a picture.
+    pub fn from_ppm(bytes: &[u8]) -> Result<Self, Error> {
         let mut fields = Vec::with_capacity(4);
         let mut at = 0;
         while fields.len() < 4 {
@@ -44,30 +97,35 @@ impl Picture {
                 at += 1;
             }
             if start == at {
-                return Err("the header ends before its four fields".to_owned());
+                return Err(Error::Headless);
             }
             fields.push(String::from_utf8_lossy(&bytes[start..at]).into_owned());
         }
         // One whitespace byte, and then the pixels.
         at += 1;
         let number = |field: &str| {
-            field
-                .parse::<usize>()
-                .map_err(|_| format!("{field:?} is not a number"))
+            field.parse::<usize>().map_err(|_| Error::Unnumbered {
+                field: field.to_owned(),
+            })
         };
         if fields[0] != "P6" {
-            return Err(format!("{:?} is not a binary PPM", fields[0]));
+            return Err(Error::NotPpm {
+                magic: fields[0].clone(),
+            });
         }
         let (width, height) = (number(&fields[1])?, number(&fields[2])?);
         if fields[3] != "255" {
-            return Err(format!("a largest value of {}, not 255", fields[3]));
+            return Err(Error::Depth {
+                largest: fields[3].clone(),
+            });
         }
         let data = bytes.get(at..).unwrap_or_default();
         if data.len() != width * height * 3 {
-            return Err(format!(
-                "{} bytes of pixels for {width} by {height}",
-                data.len()
-            ));
+            return Err(Error::Pixels {
+                bytes: data.len(),
+                width,
+                height,
+            });
         }
         let pixels = data.as_chunks::<3>().0.to_vec();
         Ok(Self {
@@ -123,14 +181,17 @@ fn count(n: usize) -> f64 {
 ///
 /// # Errors
 ///
-/// When QEMU cannot be asked, or what it wrote is not a picture.
-pub fn shown(socket: &Path, file: &Path) -> Result<Picture, String> {
+/// [`Error`] when QEMU cannot be asked, or what it wrote is not a picture.
+pub fn shown(socket: &Path, file: &Path) -> Result<Picture, Error> {
     let _ = std::fs::remove_file(file);
     Qmp::connect(socket)?.execute(&format!(
         r#"{{"execute":"screendump","arguments":{{"filename":"{}"}}}}"#,
         file.display()
     ))?;
-    let bytes = std::fs::read(file).map_err(|error| format!("{}: {error}", file.display()))?;
+    let bytes = std::fs::read(file).map_err(|why| Error::Unread {
+        file: file.to_owned(),
+        why,
+    })?;
     Picture::from_ppm(&bytes)
 }
 
@@ -138,8 +199,8 @@ pub fn shown(socket: &Path, file: &Path) -> Result<Picture, String> {
 ///
 /// # Errors
 ///
-/// When QEMU cannot be asked, or does not know a key.
-pub fn press(socket: &Path, keys: &[&str]) -> Result<(), String> {
+/// [`Error`] when QEMU cannot be asked, or does not know a key.
+pub fn press(socket: &Path, keys: &[&str]) -> Result<(), Error> {
     let mut qmp = Qmp::connect(socket)?;
     for key in keys {
         qmp.execute(&format!(
@@ -155,23 +216,26 @@ pub fn press(socket: &Path, keys: &[&str]) -> Result<(), String> {
 ///
 /// # Errors
 ///
-/// When QEMU cannot be asked, or does not know a key.
-pub fn press_together(socket: &Path, keys: &[&str]) -> Result<(), String> {
+/// [`Error`] when QEMU cannot be asked, or does not know a key.
+pub fn press_together(socket: &Path, keys: &[&str]) -> Result<(), Error> {
     let pressed = keys
         .iter()
         .map(|key| qcode(key))
-        .collect::<Result<Vec<String>, String>>()?;
+        .collect::<Result<Vec<String>, Error>>()?;
     Qmp::connect(socket)?.execute(&format!(
         r#"{{"execute":"send-key","arguments":{{"keys":[{}]}}}}"#,
         pressed.join(",")
-    ))
+    ))?;
+    Ok(())
 }
 
 /// A key as QMP's `send-key` takes it -- refused when it is not a name, so
 /// that nothing in it is read as more JSON.
-fn qcode(key: &str) -> Result<String, String> {
+fn qcode(key: &str) -> Result<String, Error> {
     if key.is_empty() || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-        return Err(format!("{key:?} is not a key QEMU names"));
+        return Err(Error::Unnamed {
+            key: key.to_owned(),
+        });
     }
     Ok(format!(r#"{{"type":"qcode","data":"{key}"}}"#))
 }
@@ -207,7 +271,7 @@ mod tests {
             (b"P6\n1", "before its four fields"),
             (b"P6\nwide 1\n255\nxxx", "not a number"),
         ] {
-            let said = Picture::from_ppm(bytes).expect_err(why);
+            let said = Picture::from_ppm(bytes).expect_err(why).to_string();
             assert!(said.contains(why), "{said}");
         }
         let empty = Picture {

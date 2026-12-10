@@ -18,6 +18,20 @@ use std::time::{Duration, Instant};
 
 use atomos_qemu::{FIRMWARE, QEMU, VARIABLES, monitor};
 
+/// Why a machine could not be stopped by its power button.
+#[derive(Debug, thiserror::Error)]
+pub enum Unstopped {
+    /// QEMU could not be asked to press it.
+    #[error(transparent)]
+    Unasked(#[from] monitor::Error),
+    /// The machine still ran when its time was up.
+    #[error("the machine did not stop within {patience:?} of its power button")]
+    Running {
+        /// How long it had.
+        patience: Duration,
+    },
+}
+
 /// The firmware a machine starts in.
 #[derive(Debug, Clone)]
 pub struct Firmware {
@@ -713,7 +727,7 @@ impl Machine {
     /// # Errors
     ///
     /// When QEMU cannot be asked, or the machine has no such card.
-    pub fn cable(&self, index: usize, plugged: bool) -> Result<(), String> {
+    pub fn cable(&self, index: usize, plugged: bool) -> Result<(), monitor::Error> {
         monitor::cable(&self.qmp, &format!("card{index}"), plugged)
     }
 
@@ -722,7 +736,7 @@ impl Machine {
     /// # Errors
     ///
     /// When QEMU cannot be asked.
-    pub fn reset(&self) -> Result<(), String> {
+    pub fn reset(&self) -> Result<(), monitor::Error> {
         monitor::reset(&self.qmp)
     }
 
@@ -731,7 +745,7 @@ impl Machine {
     /// # Errors
     ///
     /// When QEMU cannot be asked, or the machine has no screen.
-    pub fn screen(&self) -> Result<crate::screen::Picture, String> {
+    pub fn screen(&self) -> Result<crate::screen::Picture, crate::screen::Error> {
         crate::screen::shown(&self.qmp, &self.picture)
     }
 
@@ -742,7 +756,7 @@ impl Machine {
     /// # Errors
     ///
     /// When QEMU cannot be asked, or does not know a key.
-    pub fn press(&self, keys: &[&str]) -> Result<(), String> {
+    pub fn press(&self, keys: &[&str]) -> Result<(), crate::screen::Error> {
         crate::screen::press(&self.qmp, keys)
     }
 
@@ -752,7 +766,7 @@ impl Machine {
     /// # Errors
     ///
     /// When QEMU cannot be asked, or does not know a key.
-    pub fn press_together(&self, keys: &[&str]) -> Result<(), String> {
+    pub fn press_together(&self, keys: &[&str]) -> Result<(), crate::screen::Error> {
         crate::screen::press_together(&self.qmp, keys)
     }
 
@@ -763,14 +777,12 @@ impl Machine {
     /// # Errors
     ///
     /// When QEMU cannot be asked, or the machine has not stopped in time.
-    pub fn power_off(&mut self, patience: Duration) -> Result<String, String> {
+    pub fn power_off(&mut self, patience: Duration) -> Result<String, Unstopped> {
         monitor::power_button(&self.qmp)?;
         let said = self.finished(patience);
         match self.guest.try_wait() {
             Ok(Some(_)) => Ok(said),
-            _ => Err(format!(
-                "the machine did not stop within {patience:?} of its power button"
-            )),
+            _ => Err(Unstopped::Running { patience }),
         }
     }
 

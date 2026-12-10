@@ -15,14 +15,21 @@ pub struct Peer {
     pub user: u32,
 }
 
+/// The kernel could not be asked who is on the other end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("who asked could not be told: {why}")]
+pub struct Untold {
+    /// What the kernel said.
+    pub why: rustix::io::Errno,
+}
+
 /// The process on the other end of `stream`, as the kernel says.
 ///
 /// # Errors
 ///
-/// Where the kernel could not be asked, said as a reason.
-pub fn of(stream: &UnixStream) -> Result<Peer, String> {
-    let peer = rustix::net::sockopt::socket_peercred(stream)
-        .map_err(|error| format!("who asked could not be told: {error}"))?;
+/// [`Untold`], where the kernel could not be asked.
+pub fn of(stream: &UnixStream) -> Result<Peer, Untold> {
+    let peer = rustix::net::sockopt::socket_peercred(stream).map_err(|why| Untold { why })?;
     Ok(Peer {
         process: u32::try_from(peer.pid.as_raw_nonzero().get()).unwrap_or(0),
         user: peer.uid.as_raw(),

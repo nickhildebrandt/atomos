@@ -73,47 +73,122 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper) {
     }
 }
 
+/// Why what a unit handed over was not kept.
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    /// Who asked could not be told.
+    #[error(transparent)]
+    Untold(#[from] crate::peer::Untold),
+    /// A process in no unit.
+    #[error("process {pid} asked, and is in no unit the kernel names")]
+    Unitless {
+        /// The process.
+        pid: u32,
+    },
+    /// Nothing could be read.
+    #[error("{unit} handed nothing over: {why}")]
+    Nothing {
+        /// The unit.
+        unit: String,
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// No line break after a name.
+    #[error("{unit} handed over no name")]
+    Unnamed {
+        /// The unit.
+        unit: String,
+    },
+    /// A name that is no text.
+    #[error("{unit} handed over a name that is no text")]
+    NotText {
+        /// The unit.
+        unit: String,
+    },
+    /// More than an entry kept may be.
+    #[error("{unit} handed over more than {MOST} bytes for {entry}")]
+    TooMuch {
+        /// The unit.
+        unit: String,
+        /// The entry.
+        entry: String,
+    },
+    /// An entry the table does not let the unit keep.
+    #[error("{unit} may not keep {entry}")]
+    Forbidden {
+        /// The unit.
+        unit: String,
+        /// The entry.
+        entry: String,
+    },
+    /// An entry in the vault the image carries.
+    #[error(
+        "{entry} is in the vault this image was built with, and a name is in one half or the \
+         other (Q-128)"
+    )]
+    InTheVault {
+        /// The entry.
+        entry: String,
+    },
+    /// An entry kept already.
+    #[error("{entry} is kept already, and what is kept is never replaced")]
+    KeptAlready {
+        /// The entry.
+        entry: String,
+    },
+    /// The runtime vault did not take it; said with every cause under it.
+    #[error("{}", crate::said(why))]
+    Unkept {
+        /// What the runtime vault said.
+        why: crate::kept::Failure,
+    },
+}
+
+/// What the keyring answered a unit that handed it something to keep: it was
+/// refused, and why.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{why}")]
+pub struct Refused {
+    /// Why, as the keyring said it.
+    pub why: String,
+}
+
 /// Keeps what the unit on the other end of `stream` hands over, and says so.
-fn keep(stream: &mut UnixStream, keeper: &Keeper) -> Result<String, String> {
+fn keep(stream: &mut UnixStream, keeper: &Keeper) -> Result<String, Error> {
     let pid = crate::peer::of(stream)?.process;
-    let unit = (keeper.unit_of)(pid)
-        .ok_or_else(|| format!("process {pid} asked, and is in no unit the kernel names"))?;
+    let unit = (keeper.unit_of)(pid).ok_or(Error::Unitless { pid })?;
     // Wiped when it goes: the secret passes through it.
     let mut request = zeroize::Zeroizing::new(Vec::new());
     (&mut *stream)
         .take(u64::try_from(MOST + 128).unwrap_or(u64::MAX))
         .read_to_end(&mut request)
-        .map_err(|error| format!("{unit} handed nothing over: {error}"))?;
-    let at = request
-        .iter()
-        .position(|&byte| byte == b'\n')
-        .ok_or_else(|| format!("{unit} handed over no name"))?;
-    let entry = std::str::from_utf8(&request[..at])
-        .map_err(|_| format!("{unit} handed over a name that is no text"))?
-        .to_owned();
+        .map_err(|why| Error::Nothing {
+            unit: unit.clone(),
+            why,
+        })?;
+    let Some(at) = request.iter().position(|&byte| byte == b'\n') else {
+        return Err(Error::Unnamed { unit });
+    };
+    let Ok(entry) = std::str::from_utf8(&request[..at]) else {
+        return Err(Error::NotText { unit });
+    };
+    let entry = entry.to_owned();
     let secret = &request[at + 1..];
     if secret.len() > MOST {
-        return Err(format!(
-            "{unit} handed over more than {MOST} bytes for {entry}"
-        ));
+        return Err(Error::TooMuch { unit, entry });
     }
     if !keeper.table.keeps(&unit, &entry) {
-        return Err(format!("{unit} may not keep {entry}"));
+        return Err(Error::Forbidden { unit, entry });
     }
     if keeper.vault.holds(&entry) {
-        return Err(format!(
-            "{entry} is in the vault this image was built with, and a name is in one half or \
-             the other (Q-128)"
-        ));
+        return Err(Error::InTheVault { entry });
     }
     let mut kept = keeper.kept.lock().unwrap_or_else(PoisonError::into_inner);
     if kept.holds(&entry) {
-        return Err(format!(
-            "{entry} is kept already, and what is kept is never replaced"
-        ));
+        return Err(Error::KeptAlready { entry });
     }
     kept.keep(&entry, &SecretBox::new(Box::new(secret.to_vec())))
-        .map_err(|failure| crate::said(&failure))?;
+        .map_err(|why| Error::Unkept { why })?;
     Ok(format!("{entry} was kept for {unit}"))
 }
 
@@ -122,8 +197,13 @@ fn keep(stream: &mut UnixStream, keeper: &Keeper) -> Result<String, String> {
 ///
 /// # Errors
 ///
-/// Where the keyring could not be reached or did not answer.
-pub fn hand_over(socket: &Path, entry: &str, secret: &[u8]) -> std::io::Result<Result<(), String>> {
+/// Where the keyring could not be reached or did not answer; what it
+/// answered is [`Refused`] where it did not keep it.
+pub fn hand_over(
+    socket: &Path,
+    entry: &str,
+    secret: &[u8],
+) -> std::io::Result<Result<(), Refused>> {
     let mut stream = UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(PATIENCE))?;
     stream.write_all(entry.as_bytes())?;
@@ -134,9 +214,11 @@ pub fn hand_over(socket: &Path, entry: &str, secret: &[u8]) -> std::io::Result<R
     stream.take(4096).read_to_string(&mut answer)?;
     Ok(match answer.trim_end_matches('\n') {
         "kept" => Ok(()),
-        answer => Err(answer
-            .strip_prefix("refused: ")
-            .unwrap_or("the keyring said nothing")
-            .to_owned()),
+        answer => Err(Refused {
+            why: answer
+                .strip_prefix("refused: ")
+                .unwrap_or("the keyring said nothing")
+                .to_owned(),
+        }),
     })
 }

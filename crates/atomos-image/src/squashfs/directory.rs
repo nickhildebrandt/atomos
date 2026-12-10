@@ -16,6 +16,17 @@
 
 use super::inode::EntryType;
 
+/// A name a directory listing cannot hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "a directory entry name of {length} bytes; the kernel reads at most 256, and an empty name \
+     is not a name"
+)]
+pub struct Unnameable {
+    /// How long the name is.
+    pub length: usize,
+}
+
 /// The most entries one header may describe. The count field stores one less
 /// than the number of entries, in a byte's worth of range.
 const ENTRIES_PER_HEADER: usize = 256;
@@ -46,8 +57,8 @@ pub(super) struct Entry {
 ///
 /// # Errors
 ///
-/// A message naming the entry, if a name is longer than the format's field.
-pub(super) fn encode(entries: &mut [Entry]) -> Result<Vec<u8>, String> {
+/// [`Unnameable`], if a name is longer than the format's field, or empty.
+pub(super) fn encode(entries: &mut [Entry]) -> Result<Vec<u8>, Unnameable> {
     entries.sort_by(|a, b| a.name.cmp(&b.name));
 
     let mut out = Vec::new();
@@ -55,11 +66,9 @@ pub(super) fn encode(entries: &mut [Entry]) -> Result<Vec<u8>, String> {
 
     for entry in entries.iter() {
         if entry.name.len() > 256 || entry.name.is_empty() {
-            return Err(format!(
-                "a directory entry name of {} bytes; the kernel reads at most 256, and an empty \
-                 name is not a name",
-                entry.name.len()
-            ));
+            return Err(Unnameable {
+                length: entry.name.len(),
+            });
         }
         if !run.is_empty() && !belongs_with(run[0], entry, run.len()) {
             flush(&mut out, &run);

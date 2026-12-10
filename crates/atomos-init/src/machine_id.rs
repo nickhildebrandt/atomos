@@ -26,6 +26,119 @@ use crate::sys;
 /// are loaded: a USB stick takes seconds to be counted, a virtual disk none.
 const PATIENCE: Duration = Duration::from_secs(15);
 
+/// Where randomness that waits until the kernel's generator is seeded is read.
+const RANDOM: &str = "/dev/random";
+
+/// Why the ID, or the name from it, could not be kept.
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    /// A file could not be read.
+    #[error("reading {}: {why}", path.display())]
+    Unread {
+        /// The file.
+        path: PathBuf,
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// A file could not be written.
+    #[error("writing {}: {why}", path.display())]
+    Unwritten {
+        /// The file.
+        path: PathBuf,
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// A file could not be created.
+    #[error("creating {}: {why}", path.display())]
+    Uncreated {
+        /// The file.
+        path: PathBuf,
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// A directory could not be made.
+    #[error("making {}: {why}", path.display())]
+    Unmade {
+        /// The directory.
+        path: PathBuf,
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The kernel's release could not be read.
+    #[error("reading the kernel's release: {why}")]
+    Release {
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The ESP could not be mounted.
+    #[error("mounting {}: {why}", partition.display())]
+    Unmounted {
+        /// Its device.
+        partition: PathBuf,
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The ESP could not be let go of.
+    #[error("unmounting {}: {why}", partition.display())]
+    StillMounted {
+        /// Its device.
+        partition: PathBuf,
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The ID under its earlier name could not be moved.
+    #[error("moving {} to {}: {why}", from.display(), to.display())]
+    Unmoved {
+        /// Where it is.
+        from: PathBuf,
+        /// Where it goes.
+        to: PathBuf,
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The file holds no machine ID.
+    #[error("{} is not a machine ID, and is left as it is", path.display())]
+    NotAnId {
+        /// The file.
+        path: PathBuf,
+    },
+    /// The EFI variables could not be mounted.
+    #[error("mounting the EFI variables: {why}")]
+    VariablesUnmounted {
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The EFI variables could not be let go of.
+    #[error("unmounting the EFI variables: {why}")]
+    VariablesStillMounted {
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The firmware's variable could not be read.
+    #[error("reading {}: {why}", esp::LOADER_DEVICE_PART_UUID)]
+    VariableUnread {
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The firmware's variable holds no partition's GUID.
+    #[error("{} does not hold a partition's GUID", esp::LOADER_DEVICE_PART_UUID)]
+    Unguided,
+    /// No disk showed the partition in time.
+    #[error(
+        "no disk holds the partition the firmware booted from within {} s",
+        PATIENCE.as_secs()
+    )]
+    NoPartition,
+    /// A module could not be loaded.
+    #[error("loading {file}: {why}")]
+    Unloaded {
+        /// The module's file.
+        file: String,
+        /// What the system said.
+        why: std::io::Error,
+    },
+}
+
 /// How the ID came to be.
 enum Kept {
     /// It was on the ESP.
@@ -90,10 +203,12 @@ pub(crate) fn name(root: &Path) {
 }
 
 /// [`name`]'s doing: the name filled, or none for a single machine.
-fn named(root: &Path) -> Result<Option<String>, String> {
+fn named(root: &Path) -> Result<Option<String>, Error> {
     let read = |path: &Path| {
-        std::fs::read_to_string(path)
-            .map_err(|error| format!("reading {}: {error}", path.display()))
+        std::fs::read_to_string(path).map_err(|why| Error::Unread {
+            path: path.to_owned(),
+            why,
+        })
     };
     let hostname = root.join("etc/hostname");
     let Ok(written) = std::fs::read_to_string(&hostname) else {
@@ -113,29 +228,38 @@ fn named(root: &Path) -> Result<Option<String>, String> {
         kept
     } else {
         let mut random = [0u8; 16];
-        std::fs::File::open("/dev/random")
+        std::fs::File::open(RANDOM)
             .and_then(|mut source| source.read_exact(&mut random))
-            .map_err(|error| format!("reading /dev/random: {error}"))?;
+            .map_err(|why| Error::Unread {
+                path: RANDOM.into(),
+                why,
+            })?;
         let made = esp::fresh_machine_id(random);
-        std::fs::write(&etc, format!("{made}\n"))
-            .map_err(|error| format!("writing {}: {error}", etc.display()))?;
+        if let Err(why) = std::fs::write(&etc, format!("{made}\n")) {
+            return Err(Error::Unwritten { path: etc, why });
+        }
         made
     };
     let Some(name) = atomos_init::host::filled(template, &id) else {
         return Ok(None);
     };
-    std::fs::write(&hostname, format!("{name}\n"))
-        .map_err(|error| format!("writing {}: {error}", hostname.display()))?;
+    if let Err(why) = std::fs::write(&hostname, format!("{name}\n")) {
+        return Err(Error::Unwritten {
+            path: hostname,
+            why,
+        });
+    }
     let hosts = root.join("etc/hosts");
-    std::fs::write(&hosts, read(&hosts)?.replace(template, &name))
-        .map_err(|error| format!("writing {}: {error}", hosts.display()))?;
+    if let Err(why) = std::fs::write(&hosts, read(&hosts)?.replace(template, &name)) {
+        return Err(Error::Unwritten { path: hosts, why });
+    }
     Ok(Some(name))
 }
 
 /// The ID, read or made, written to the new root's `/etc/machine-id`.
-fn kept(lower: &Path, root: &Path) -> Result<Kept, String> {
+fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
     let release = std::fs::read_to_string("/proc/sys/kernel/osrelease")
-        .map_err(|error| format!("reading the kernel's release: {error}"))?;
+        .map_err(|why| Error::Release { why })?;
     let modules = Modules::of(&lower.join("usr/lib/modules").join(release.trim()))?;
 
     let Some(wanted) = booted_from(&modules)? else {
@@ -146,20 +270,26 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, String> {
         modules.load(module)?;
     }
     let mounted = Path::new(esp::MOUNTED_AT);
-    std::fs::create_dir_all(mounted)
-        .map_err(|error| format!("making {}: {error}", mounted.display()))?;
-    sys::mount(&partition.display().to_string(), mounted, "vfat", "")
-        .map_err(|error| format!("mounting {}: {error}", partition.display()))?;
+    std::fs::create_dir_all(mounted).map_err(|why| Error::Unmade {
+        path: mounted.to_owned(),
+        why,
+    })?;
+    if let Err(why) = sys::mount(&partition.display().to_string(), mounted, "vfat", "") {
+        return Err(Error::Unmounted { partition, why });
+    }
     let read_or_made = moved_on(mounted).and_then(|()| read_or_make(&mounted.join(esp::ID_FILE)));
     // Let go before anything else is said: what was written is on the disk
     // once the filesystem is unmounted, and not before.
     let unmounted = sys::unmount(mounted);
     let (id, made) = read_or_made?;
-    unmounted.map_err(|error| format!("unmounting {}: {error}", partition.display()))?;
+    if let Err(why) = unmounted {
+        return Err(Error::StillMounted { partition, why });
+    }
 
     let etc = root.join("etc/machine-id");
-    std::fs::write(&etc, format!("{id}\n"))
-        .map_err(|error| format!("writing {}: {error}", etc.display()))?;
+    if let Err(why) = std::fs::write(&etc, format!("{id}\n")) {
+        return Err(Error::Unwritten { path: etc, why });
+    }
     let partition = partition.display().to_string();
     Ok(if made {
         Kept::Made { id, partition }
@@ -171,84 +301,93 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, String> {
 /// The ID kept under its earlier name on the ESP mounted at `esp`, moved to
 /// where it is kept now -- a machine keeps its ID across the change -- where
 /// there is none there yet.
-fn moved_on(esp: &Path) -> Result<(), String> {
+fn moved_on(esp: &Path) -> Result<(), Error> {
     let (earlier, now) = (esp.join(esp::EARLIER_ID_FILE), esp.join(esp::ID_FILE));
     if now.exists() || !earlier.exists() {
         return Ok(());
     }
-    std::fs::rename(&earlier, &now)
-        .map_err(|error| format!("moving {} to {}: {error}", earlier.display(), now.display()))
+    match std::fs::rename(&earlier, &now) {
+        Ok(()) => Ok(()),
+        Err(why) => Err(Error::Unmoved {
+            from: earlier,
+            to: now,
+            why,
+        }),
+    }
 }
 
 /// The ID in the file, or a new one written there where there is no file;
 /// and whether it was made.
-fn read_or_make(file: &Path) -> Result<(String, bool), String> {
+fn read_or_make(file: &Path) -> Result<(String, bool), Error> {
     match std::fs::read(file) {
         Ok(content) => esp::machine_id(&content)
             .map(|id| (id, false))
-            .ok_or_else(|| {
-                format!(
-                    "{} is not a machine ID, and is left as it is",
-                    file.display()
-                )
+            .ok_or_else(|| Error::NotAnId {
+                path: file.to_owned(),
             }),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             let mut random = [0u8; 16];
             // /dev/random rather than urandom: it waits until the kernel's
             // generator is seeded, which an ID that is to last the machine's
             // life is worth the wait for -- none, on any kernel this boots.
-            std::fs::File::open("/dev/random")
+            std::fs::File::open(RANDOM)
                 .and_then(|mut source| source.read_exact(&mut random))
-                .map_err(|error| format!("reading /dev/random: {error}"))?;
+                .map_err(|why| Error::Unread {
+                    path: RANDOM.into(),
+                    why,
+                })?;
             let id = esp::fresh_machine_id(random);
             if let Some(directory) = file.parent() {
-                std::fs::create_dir_all(directory)
-                    .map_err(|error| format!("making {}: {error}", directory.display()))?;
+                std::fs::create_dir_all(directory).map_err(|why| Error::Unmade {
+                    path: directory.to_owned(),
+                    why,
+                })?;
             }
-            let mut written = std::fs::File::create(file)
-                .map_err(|error| format!("creating {}: {error}", file.display()))?;
+            let mut written = std::fs::File::create(file).map_err(|why| Error::Uncreated {
+                path: file.to_owned(),
+                why,
+            })?;
             written
                 .write_all(format!("{id}\n").as_bytes())
                 .and_then(|()| written.sync_all())
-                .map_err(|error| format!("writing {}: {error}", file.display()))?;
+                .map_err(|why| Error::Unwritten {
+                    path: file.to_owned(),
+                    why,
+                })?;
             Ok((id, true))
         }
-        Err(error) => Err(format!("reading {}: {error}", file.display())),
+        Err(why) => Err(Error::Unread {
+            path: file.to_owned(),
+            why,
+        }),
     }
 }
 
 /// The partition GUID the firmware's variable names, or nothing on a machine
 /// that did not boot from a disk -- or not through EFI at all.
-fn booted_from(modules: &Modules) -> Result<Option<[u8; 16]>, String> {
+fn booted_from(modules: &Modules) -> Result<Option<[u8; 16]>, Error> {
     let efivars = Path::new(esp::EFIVARS);
     if !efivars.exists() {
         return Ok(None);
     }
     modules.load(esp::EFIVARS_MODULE)?;
     sys::mount("efivarfs", efivars, "efivarfs", "")
-        .map_err(|error| format!("mounting the EFI variables: {error}"))?;
+        .map_err(|why| Error::VariablesUnmounted { why })?;
     let variable = std::fs::read(efivars.join(esp::LOADER_DEVICE_PART_UUID));
     // systemd mounts them again itself, with the options it chooses.
     let unmounted = sys::unmount(efivars);
     let wanted = match variable {
-        Ok(variable) => Some(esp::partition_guid(&variable).ok_or_else(|| {
-            format!(
-                "{} does not hold a partition's GUID",
-                esp::LOADER_DEVICE_PART_UUID
-            )
-        })?),
+        Ok(variable) => Some(esp::partition_guid(&variable).ok_or(Error::Unguided)?),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => {
-            return Err(format!("reading {}: {error}", esp::LOADER_DEVICE_PART_UUID));
-        }
+        Err(why) => return Err(Error::VariableUnread { why }),
     };
-    unmounted.map_err(|error| format!("unmounting the EFI variables: {error}"))?;
+    unmounted.map_err(|why| Error::VariablesStillMounted { why })?;
     Ok(wanted)
 }
 
 /// The partition with this GUID: the drivers for whatever stores data loaded
 /// until a disk with it is there, or the patience is spent.
-fn find(modules: &Modules, wanted: [u8; 16]) -> Result<PathBuf, String> {
+fn find(modules: &Modules, wanted: [u8; 16]) -> Result<PathBuf, Error> {
     let deadline = Instant::now() + PATIENCE;
     let mut loaded = BTreeSet::new();
     loop {
@@ -268,10 +407,7 @@ fn find(modules: &Modules, wanted: [u8; 16]) -> Result<PathBuf, String> {
             return Ok(partition);
         }
         if Instant::now() > deadline {
-            return Err(format!(
-                "no disk holds the partition the firmware booted from within {} s",
-                PATIENCE.as_secs()
-            ));
+            return Err(Error::NoPartition);
         }
         std::thread::sleep(Duration::from_millis(100));
     }
@@ -350,10 +486,13 @@ struct Modules {
 }
 
 impl Modules {
-    fn of(directory: &Path) -> Result<Self, String> {
+    fn of(directory: &Path) -> Result<Self, Error> {
         let read = |name: &str| {
-            std::fs::read_to_string(directory.join(name))
-                .map_err(|error| format!("reading {}: {error}", directory.join(name).display()))
+            let path = directory.join(name);
+            match std::fs::read_to_string(&path) {
+                Ok(text) => Ok(text),
+                Err(why) => Err(Error::Unread { path, why }),
+            }
         };
         Ok(Self {
             dependencies: read("modules.dep")?,
@@ -373,7 +512,7 @@ impl Modules {
 
     /// Load a module and what it needs. One built into the kernel is not in
     /// `modules.dep`, and is there already; one loaded already is too.
-    fn load(&self, module: &str) -> Result<(), String> {
+    fn load(&self, module: &str) -> Result<(), Error> {
         let Some(order) = esp::load_order(&self.dependencies, module) else {
             return Ok(());
         };
@@ -381,7 +520,7 @@ impl Modules {
             match sys::load_module(&self.directory.join(&file)) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                Err(error) => return Err(format!("loading {file}: {error}")),
+                Err(why) => return Err(Error::Unloaded { file, why }),
             }
         }
         Ok(())

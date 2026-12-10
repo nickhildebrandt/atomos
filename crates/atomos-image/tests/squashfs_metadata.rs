@@ -7,14 +7,14 @@
 //! rather than by asking the writer what it wrote.
 
 use atomos_image::squashfs::metadata::{BLOCK_SIZE, Reference, Writer, read_block};
-use atomos_image::squashfs::{Compressor, Decompressor, Zstd};
+use atomos_image::squashfs::{Compressor, Decompressor, Uncompressed, Zstd};
 
 /// A compressor that never shrinks anything, so the uncompressed path is
 /// reachable on purpose rather than by luck.
 struct Expands;
 
 impl Compressor for Expands {
-    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, Uncompressed> {
         let mut out = data.to_vec();
         out.push(0xFF);
         Ok(out)
@@ -179,7 +179,9 @@ fn a_malformed_stream_is_a_message_rather_than_a_panic() {
         (vec![0xFF, 0x7F, 0x01], 0, "does not have"),
         (vec![0x10, 0x00, 0x01, 0x02], 0, "does not have"),
     ] {
-        let error = read_block(&stream, at, &zstd).expect_err("not a readable block");
+        let error = read_block(&stream, at, &zstd)
+            .expect_err("not a readable block")
+            .to_string();
         assert!(
             error.contains(expected),
             "for {stream:?} expected {expected:?}, got: {error}"
@@ -199,7 +201,9 @@ fn a_block_claiming_to_decompress_past_the_ceiling_is_refused() {
         .to_vec();
     stream.extend_from_slice(&oversized);
 
-    let error = read_block(&stream, 0, &zstd).expect_err("past the ceiling");
+    let error = read_block(&stream, 0, &zstd)
+        .expect_err("past the ceiling")
+        .to_string();
     assert!(
         error.contains("more than") || error.contains("past the"),
         "{error}"
@@ -210,7 +214,9 @@ fn a_block_claiming_to_decompress_past_the_ceiling_is_refused() {
 fn a_compressed_block_that_is_not_compressed_data_is_a_message() {
     let zstd = Zstd::default();
     let stream = vec![0x04, 0x00, 0xDE, 0xAD, 0xBE, 0xEF];
-    let error = read_block(&stream, 0, &zstd).expect_err("not a zstd frame");
+    let error = read_block(&stream, 0, &zstd)
+        .expect_err("not a zstd frame")
+        .to_string();
     assert!(!error.is_empty(), "an empty explanation is no explanation");
 }
 
@@ -226,7 +232,9 @@ fn a_stored_block_larger_than_the_ceiling_is_refused_too() {
         .to_vec();
     stream.extend_from_slice(&body);
 
-    let error = read_block(&stream, 0, &zstd).expect_err("past the ceiling");
+    let error = read_block(&stream, 0, &zstd)
+        .expect_err("past the ceiling")
+        .to_string();
     assert!(error.contains("past the"), "{error}");
 }
 

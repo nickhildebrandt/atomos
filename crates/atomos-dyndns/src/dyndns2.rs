@@ -14,6 +14,27 @@ use std::time::Duration;
 /// no time.
 pub const LATER: Duration = Duration::from_mins(30);
 
+/// Why the provider could not be asked, or its answer not read.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// It could not be asked.
+    #[error("asking {server}: {why}")]
+    Unasked {
+        /// The provider's server.
+        server: String,
+        /// What the client said.
+        why: ureq::Error,
+    },
+    /// Its answer could not be read.
+    #[error("reading what {server} answered: {why}")]
+    Unread {
+        /// The provider's server.
+        server: String,
+        /// What the client said.
+        why: ureq::Error,
+    },
+}
+
 /// What an answer means for what happens next.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
@@ -64,16 +85,16 @@ pub fn read(answer: &str) -> Outcome {
 ///
 /// # Errors
 ///
-/// What went wrong asking -- the provider unreachable, or an HTTP error other
-/// than the refusal of the account, which is an [`Outcome::Stop`], and too
-/// many requests, which is an [`Outcome::Later`].
+/// [`Error`]: what went wrong asking -- the provider unreachable, or an HTTP
+/// error other than the refusal of the account, which is an
+/// [`Outcome::Stop`], and too many requests, which is an [`Outcome::Later`].
 pub fn send(
     agent: &ureq::Agent,
     server: &str,
     (username, password): (&str, &str),
     domain: &str,
     address: Ipv4Addr,
-) -> Result<Outcome, String> {
+) -> Result<Outcome, Error> {
     let credentials = openssl::base64::encode_block(format!("{username}:{password}").as_bytes());
     let answered = agent
         .get(&url(server, domain, address))
@@ -95,14 +116,22 @@ pub fn send(
                 "HTTP 429: the provider asks to be asked less often",
             ));
         }
-        Err(error) => return Err(format!("asking {server}: {error}")),
+        Err(why) => {
+            return Err(Error::Unasked {
+                server: server.to_owned(),
+                why,
+            });
+        }
     };
     let body = answer
         .body_mut()
         .with_config()
         .limit(4096)
         .read_to_string()
-        .map_err(|error| format!("reading what {server} answered: {error}"))?;
+        .map_err(|why| Error::Unread {
+            server: server.to_owned(),
+            why,
+        })?;
     Ok(read(&body))
 }
 

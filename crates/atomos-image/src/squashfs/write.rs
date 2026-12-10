@@ -49,11 +49,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::{Seek, SeekFrom, Write};
 
-use super::Compressor;
-use super::directory;
+use super::directory::{self, Unnameable};
 use super::inode::{self, EntryType, Header, NO_FRAGMENT};
 use super::metadata::{self, Reference};
 use super::tables::{self, Attribute, Fragment, Ids, UNCOMPRESSED, Xattrs};
+use super::{Compressor, Uncompressed, Undescribable};
 
 /// The size of a data block. Fixed, not chosen: one block size is the whole
 /// reason this writer is small enough to own ([decision 0005]).
@@ -157,13 +157,41 @@ pub enum Error {
         why: &'static str,
     },
 
-    /// Something the format cannot describe.
-    #[error("squashfs: {0}")]
-    Unsupported(String),
+    /// A symlink whose target is longer than Linux holds.
+    #[error(
+        "squashfs: {path:?} is a link to a target of {length} bytes, and Linux holds one to 4095"
+    )]
+    LongLink {
+        /// The link.
+        path: String,
+        /// How long its target is.
+        length: usize,
+    },
 
-    /// The compressor or a table refused.
+    /// More owners than the id table can index.
     #[error("squashfs: {0}")]
-    Encoding(String),
+    Owners(Undescribable),
+
+    /// Extended attributes the attribute table cannot describe.
+    #[error("squashfs: {path}: {why}")]
+    Attributes {
+        /// The node that carries them.
+        path: String,
+        /// What the table cannot describe.
+        why: Undescribable,
+    },
+
+    /// A name a directory listing cannot hold.
+    #[error("squashfs: {0}")]
+    Unnameable(Unnameable),
+
+    /// The compressor refused.
+    #[error("squashfs: {0}")]
+    Uncompressed(Uncompressed),
+
+    /// A thread compressing blocks ended without a result.
+    #[error("squashfs: a compression thread stopped without saying why")]
+    Stopped,
 
     /// Writing out failed.
     #[error("squashfs: writing the image")]
@@ -197,10 +225,10 @@ impl<'a> Tree<'a> {
         if let Content::Symlink(target) = &node.content
             && target.len() > 4095
         {
-            return Err(Error::Unsupported(format!(
-                "{path:?} is a link to a target of {} bytes, and Linux holds one to 4095",
-                target.len()
-            )));
+            return Err(Error::LongLink {
+                path,
+                length: target.len(),
+            });
         }
         if self.nodes.contains_key(&path) {
             return Err(Error::Duplicate(path));
@@ -448,12 +476,16 @@ impl<'a> Writer<'a> {
         let root = self.write_inodes(&mut inodes, &mut listings)?;
 
         let inode_table = position;
-        let inode_stream = inodes.finish(self.compressor).map_err(Error::Encoding)?;
+        let inode_stream = inodes
+            .finish(self.compressor)
+            .map_err(Error::Uncompressed)?;
         out.write_all(&inode_stream)?;
         position += inode_stream.len() as u64;
 
         let directory_table = position;
-        let listing_stream = listings.finish(self.compressor).map_err(Error::Encoding)?;
+        let listing_stream = listings
+            .finish(self.compressor)
+            .map_err(Error::Uncompressed)?;
         out.write_all(&listing_stream)?;
         position += listing_stream.len() as u64;
 
@@ -800,11 +832,7 @@ impl<'a> Writer<'a> {
                 })
                 .collect();
             for handle in handles {
-                parts.push(handle.join().unwrap_or_else(|_| {
-                    Err(Error::Encoding(
-                        "a compression thread stopped without saying why".to_owned(),
-                    ))
-                }));
+                parts.push(handle.join().unwrap_or(Err(Error::Stopped)));
             }
         });
 
@@ -828,7 +856,10 @@ impl<'a> Writer<'a> {
     /// The same rule as metadata blocks, in a different field: the size a
     /// block records carries a bit that says it was stored.
     fn squeeze(&self, block: &[u8]) -> Result<Squeezed, Error> {
-        let compressed = self.compressor.compress(block).map_err(Error::Encoding)?;
+        let compressed = self
+            .compressor
+            .compress(block)
+            .map_err(Error::Uncompressed)?;
         if compressed.len() < block.len() {
             Ok((compressed, 0))
         } else {
@@ -890,10 +921,10 @@ impl<'a> Writer<'a> {
             });
         }
 
-        let listing = directory::encode(&mut entries).map_err(Error::Encoding)?;
+        let listing = directory::encode(&mut entries).map_err(Error::Unnameable)?;
         let at = listings
             .push(&listing, self.compressor)
-            .map_err(Error::Encoding)?;
+            .map_err(Error::Uncompressed)?;
 
         let (header, xattr) = self.header_for(path)?;
         let encoded = inode::encode(
@@ -910,7 +941,7 @@ impl<'a> Writer<'a> {
         );
         let reference = inodes
             .push(&encoded, self.compressor)
-            .map_err(Error::Encoding)?;
+            .map_err(Error::Uncompressed)?;
         self.written.insert(path.to_owned(), reference);
         Ok(reference)
     }
@@ -956,7 +987,7 @@ impl<'a> Writer<'a> {
 
         inodes
             .push(&inode::encode(header, &kind), self.compressor)
-            .map_err(Error::Encoding)
+            .map_err(Error::Uncompressed)
     }
 
     fn file_kind(placed: &Placed, links: u32, xattr: u32) -> inode::Kind {
@@ -1000,15 +1031,18 @@ impl<'a> Writer<'a> {
             ),
             None => (IMPLIED_DIRECTORY_MODE, 0, 0, 0, Vec::new()),
         };
-        let uid = self.ids.index_of(uid).map_err(Error::Unsupported)?;
-        let gid = self.ids.index_of(gid).map_err(Error::Unsupported)?;
+        let uid = self.ids.index_of(uid).map_err(Error::Owners)?;
+        let gid = self.ids.index_of(gid).map_err(Error::Owners)?;
         // With the path in front of it: which attribute the format has no
         // number for is half the answer, and *which file carries it* is the
         // half somebody needs to do anything about it (§6).
         let xattr = self
             .xattrs
             .index_of(&xattrs)
-            .map_err(|why| Error::Unsupported(format!("{path}: {why}")))?;
+            .map_err(|why| Error::Attributes {
+                path: path.to_owned(),
+                why,
+            })?;
         Ok((
             Header {
                 mode,
@@ -1055,8 +1089,8 @@ impl<'a> Writer<'a> {
         if self.fragments.is_empty() {
             return Ok(u64::MAX);
         }
-        let encoded =
-            tables::encode_fragments(&self.fragments, self.compressor).map_err(Error::Encoding)?;
+        let encoded = tables::encode_fragments(&self.fragments, self.compressor)
+            .map_err(Error::Uncompressed)?;
         write_table(out, position, &encoded.stream, &encoded.block_starts)
     }
 
@@ -1065,7 +1099,10 @@ impl<'a> Writer<'a> {
         out: &mut W,
         position: &mut u64,
     ) -> Result<u64, Error> {
-        let encoded = self.ids.encode(self.compressor).map_err(Error::Encoding)?;
+        let encoded = self
+            .ids
+            .encode(self.compressor)
+            .map_err(Error::Uncompressed)?;
         write_table(out, position, &encoded.stream, &encoded.block_starts)
     }
 
@@ -1081,7 +1118,7 @@ impl<'a> Writer<'a> {
         let (pairs, ids) = self
             .xattrs
             .encode(self.compressor)
-            .map_err(Error::Encoding)?;
+            .map_err(Error::Uncompressed)?;
 
         let pairs_start = *position;
         out.write_all(&pairs)?;

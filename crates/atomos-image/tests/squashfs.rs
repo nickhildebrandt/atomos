@@ -749,7 +749,7 @@ fn a_compressor_that_panics_ends_the_write_instead_of_the_image() {
     struct Panics;
 
     impl atomos_image::squashfs::Compressor for Panics {
-        fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+        fn compress(&self, data: &[u8]) -> Result<Vec<u8>, atomos_image::squashfs::Uncompressed> {
             assert!(
                 data.len() < BLOCK_SIZE as usize,
                 "this compressor gives up on a whole block"
@@ -767,9 +767,10 @@ fn a_compressor_that_panics_ends_the_write_instead_of_the_image() {
 
     let mut buffer = Cursor::new(Vec::new());
     let error = write(&tree, &mut buffer, &Panics).expect_err("a write that cannot compress");
-    let Error::Encoding(why) = error else {
-        panic!("a panicking compressor should read as an encoding failure");
+    let Error::Stopped = error else {
+        panic!("a panicking compressor should read as a stopped thread: {error}");
     };
+    let why = error.to_string();
     assert!(why.contains("stopped without saying why"), "{why}");
 }
 

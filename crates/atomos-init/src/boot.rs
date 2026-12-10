@@ -70,6 +70,40 @@ impl Default for Options {
     }
 }
 
+/// A value of ours that is there and wrong, named with what it should have
+/// looked like.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "{UPPER_SIZE}={value}: {why}. Write a share of memory such as 80%, or a size such as 4G, \
+     512M, 1024K or a plain number of bytes"
+)]
+pub struct Error {
+    /// The value as written.
+    pub value: String,
+    /// What is wrong with it.
+    pub why: Unsized,
+}
+
+/// Why a value is no size of the upper layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unsized {
+    /// A share that is no whole number.
+    #[error("not a whole percentage between 1 and 100")]
+    Fraction,
+    /// A share outside 1 to 100.
+    #[error("a share outside 1 to 100")]
+    Share,
+    /// A size that is no number.
+    #[error("not a number")]
+    NotNumber,
+    /// More bytes than a number holds.
+    #[error("a size larger than any machine has memory")]
+    Huge,
+    /// Nothing.
+    #[error("a size of zero, which is a system that cannot write anything")]
+    Zero,
+}
+
 /// Read the options out of a kernel command line.
 ///
 /// Unknown parameters are ignored, because the command line is not ours: the
@@ -77,10 +111,10 @@ impl Default for Options {
 ///
 /// # Errors
 ///
-/// A message naming the parameter and what it should have looked like, for a
-/// value that is there and wrong. Silently falling back to the default would
-/// mean a machine that boots with a setting nobody chose.
-pub fn parse(cmdline: &str) -> Result<Options, String> {
+/// [`Error`], naming the parameter and what it should have looked like, for
+/// a value that is there and wrong. Silently falling back to the default
+/// would mean a machine that boots with a setting nobody chose.
+pub fn parse(cmdline: &str) -> Result<Options, Error> {
     let mut options = Options {
         rescue: asks_for_rescue(cmdline),
         ..Options::default()
@@ -192,20 +226,20 @@ pub fn asks_for_rescue(cmdline: &str) -> bool {
 }
 
 /// `80%`, or a byte count with an optional `K`, `M` or `G`.
-fn parse_size(value: &str) -> Result<UpperSize, String> {
-    let refuse = |why: &str| {
-        Err(format!(
-            "{UPPER_SIZE}={value}: {why}. Write a share of memory such as 80%, or a size such \
-             as 4G, 512M, 1024K or a plain number of bytes"
-        ))
+fn parse_size(value: &str) -> Result<UpperSize, Error> {
+    let refuse = |why| {
+        Err(Error {
+            value: value.to_owned(),
+            why,
+        })
     };
 
     if let Some(digits) = value.strip_suffix('%') {
         let Ok(share) = digits.parse::<u8>() else {
-            return refuse("not a whole percentage between 1 and 100");
+            return refuse(Unsized::Fraction);
         };
         if !(1..=100).contains(&share) {
-            return refuse("a share outside 1 to 100");
+            return refuse(Unsized::Share);
         }
         return Ok(UpperSize::Percent(share));
     }
@@ -217,13 +251,13 @@ fn parse_size(value: &str) -> Result<UpperSize, String> {
         _ => (value, 1),
     };
     let Ok(count) = digits.parse::<u64>() else {
-        return refuse("not a number");
+        return refuse(Unsized::NotNumber);
     };
     let Some(bytes) = count.checked_mul(scale) else {
-        return refuse("a size larger than any machine has memory");
+        return refuse(Unsized::Huge);
     };
     if bytes == 0 {
-        return refuse("a size of zero, which is a system that cannot write anything");
+        return refuse(Unsized::Zero);
     }
     Ok(UpperSize::Bytes(bytes))
 }
@@ -341,7 +375,7 @@ mod tests {
 
     #[test]
     fn the_size_named_with_nothing_after_it_is_refused() {
-        let error = parse("quiet atomos.upper_size ro").unwrap_err();
+        let error = parse("quiet atomos.upper_size ro").unwrap_err().to_string();
         assert!(error.contains("not a number"), "{error}");
     }
 
@@ -390,7 +424,8 @@ mod tests {
             ("18014398509481984G", "larger than any machine"),
         ] {
             let error = parse(&format!("atomos.upper_size={written}"))
-                .expect_err("a value that cannot mean anything");
+                .expect_err("a value that cannot mean anything")
+                .to_string();
             assert!(
                 error.contains(expected),
                 "for {written} expected {expected:?}, got: {error}"

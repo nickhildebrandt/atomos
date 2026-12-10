@@ -36,10 +36,36 @@ mod directory;
 mod inode;
 pub mod metadata;
 
-pub use tables::Attribute;
+pub use directory::Unnameable;
+pub use tables::{Attribute, Undescribable};
 pub use write::{BLOCK_SIZE, Content, Error, Node, Tree, append, append_measuring, write};
 mod tables;
 mod write;
+
+/// A block the compressor could not compress.
+#[derive(Debug, thiserror::Error)]
+#[error("{why}")]
+pub struct Uncompressed {
+    /// What the compressor said.
+    pub why: std::io::Error,
+}
+
+/// A block that could not be decompressed within its limit.
+#[derive(Debug, thiserror::Error)]
+pub enum Undecompressed {
+    /// The decompressor refused the data.
+    #[error("{why}")]
+    Refused {
+        /// What the decompressor said.
+        why: std::io::Error,
+    },
+    /// The data decompresses to more than it may.
+    #[error("decompresses to more than {limit} bytes")]
+    Overlong {
+        /// The most it may be.
+        limit: usize,
+    },
+}
 
 /// Something that compresses a block.
 ///
@@ -61,8 +87,8 @@ pub trait Compressor: Sync {
     ///
     /// # Errors
     ///
-    /// Whatever the underlying compressor reports, as text.
-    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String>;
+    /// [`Uncompressed`], with whatever the underlying compressor reports.
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, Uncompressed>;
 
     /// The identifier squashfs records in its superblock: 1 gzip, 2 lzma,
     /// 3 lzo, 4 xz, 5 lz4, 6 zstd.
@@ -81,9 +107,9 @@ pub trait Decompressor {
     ///
     /// # Errors
     ///
-    /// Whatever the underlying decompressor reports, or a message saying the
-    /// limit was reached.
-    fn decompress(&self, data: &[u8], limit: usize) -> Result<Vec<u8>, String>;
+    /// [`Undecompressed`]: whatever the underlying decompressor reports, or
+    /// that the limit was reached.
+    fn decompress(&self, data: &[u8], limit: usize) -> Result<Vec<u8>, Undecompressed>;
 }
 
 /// zstd, which is what ships.
@@ -132,8 +158,8 @@ impl Zstd {
 }
 
 impl Compressor for Zstd {
-    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, String> {
-        zstd::bulk::compress(data, self.level).map_err(|error| error.to_string())
+    fn compress(&self, data: &[u8]) -> Result<Vec<u8>, Uncompressed> {
+        zstd::bulk::compress(data, self.level).map_err(|why| Uncompressed { why })
     }
 
     fn id(&self) -> u16 {
@@ -142,10 +168,11 @@ impl Compressor for Zstd {
 }
 
 impl Decompressor for Zstd {
-    fn decompress(&self, data: &[u8], limit: usize) -> Result<Vec<u8>, String> {
+    fn decompress(&self, data: &[u8], limit: usize) -> Result<Vec<u8>, Undecompressed> {
         use std::io::Read as _;
 
-        let mut decoder = zstd::stream::Decoder::new(data).map_err(|error| error.to_string())?;
+        let refused = |why| Undecompressed::Refused { why };
+        let mut decoder = zstd::stream::Decoder::new(data).map_err(refused)?;
         let mut out = Vec::new();
         // One byte past the limit, so that reaching it is distinguishable from
         // a block that happens to be exactly that long.
@@ -153,9 +180,9 @@ impl Decompressor for Zstd {
             .by_ref()
             .take(limit as u64 + 1)
             .read_to_end(&mut out)
-            .map_err(|error| error.to_string())?;
+            .map_err(refused)?;
         if out.len() > limit {
-            return Err(format!("decompresses to more than {limit} bytes"));
+            return Err(Undecompressed::Overlong { limit });
         }
         Ok(out)
     }

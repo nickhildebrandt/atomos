@@ -27,6 +27,7 @@
 
 use std::convert::Infallible;
 use std::net::Ipv4Addr;
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -51,6 +52,80 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// many.
 const SPACING: Duration = Duration::from_secs(update::TTL as u64);
 
+/// Why the service stops, or the address could not be learned or kept.
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    /// The settings could not be read.
+    #[error("reading {}: {why}", settings::FILE)]
+    Unread {
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The settings do not read.
+    #[error(transparent)]
+    Settings(#[from] settings::Error),
+    /// systemd handed the service no credentials.
+    #[error(
+        "systemd handed the service no credentials; its unit loads the secret from the keyring"
+    )]
+    Uncredentialed,
+    /// The credential could not be read.
+    #[error("reading the credential {}: {why}", path.display())]
+    Credential {
+        /// Where it was.
+        path: PathBuf,
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The kernel's announcements could not be listened for.
+    #[error("listening for the kernel's addresses: {why}")]
+    Unwatched {
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The kernel's announcements could not be waited for.
+    #[error("waiting for the kernel's addresses: {why}")]
+    Unwaited {
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The kernel could not be asked for an interface's addresses.
+    #[error("asking the kernel for {name}'s addresses: {why}")]
+    Interface {
+        /// The interface.
+        name: String,
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// The address could not be had from where it is asked.
+    #[error(transparent)]
+    Asked(#[from] address::Error),
+    /// A server that is none.
+    #[error("{server:?} is no server")]
+    Serverless {
+        /// What the settings say.
+        server: String,
+    },
+    /// A key in the vault that is not base64.
+    #[error("the key in the vault is not base64, as tsig-keygen prints a key's secret")]
+    NotBase64,
+    /// A secret OpenSSL could not hold as a key.
+    #[error(transparent)]
+    Unkeyed(#[from] tsig::Unkeyed),
+    /// The dyndns2 provider could not be asked.
+    #[error(transparent)]
+    Dyndns2(#[from] dyndns2::Error),
+    /// An update that failed, said with every cause under it.
+    #[error("{}", atomos_dyndns::said(why))]
+    Unkept {
+        /// What the update said.
+        why: update::Error,
+    },
+    /// No randomness for a message's id.
+    #[error("the machine's randomness could not be had")]
+    Unrandom,
+}
+
 fn main() -> ExitCode {
     match run() {
         Ok(never) => match never {},
@@ -61,17 +136,15 @@ fn main() -> ExitCode {
     }
 }
 
-fn run() -> Result<Infallible, String> {
-    let written = std::fs::read_to_string(settings::FILE)
-        .map_err(|error| format!("reading {}: {error}", settings::FILE))?;
+fn run() -> Result<Infallible, Error> {
+    let written = std::fs::read_to_string(settings::FILE).map_err(|why| Error::Unread { why })?;
     let settings = settings::read(&written)?;
     let mut keeper = Keeper::new(&settings, &secret()?)?;
     eprintln!("<6>atomos-dyndns: {}", settings.said());
     let watch = match &settings.source {
-        Source::Interface(_) => Some(
-            address::Watch::new()
-                .map_err(|error| format!("listening for the kernel's addresses: {error}"))?,
-        ),
+        Source::Interface(_) => {
+            Some(address::Watch::new().map_err(|why| Error::Unwatched { why })?)
+        }
         Source::Asked { .. } => None,
     };
     let agent = agent();
@@ -114,7 +187,7 @@ fn run() -> Result<Infallible, String> {
                 let patience = until_retry.map_or(RECHECK, |wait| wait.min(RECHECK));
                 watch
                     .wait(patience.max(Duration::from_secs(1)))
-                    .map_err(|error| format!("waiting for the kernel's addresses: {error}"))?;
+                    .map_err(|why| Error::Unwaited { why })?;
             }
             (Source::Asked { every, .. }, _) => {
                 std::thread::sleep(until_retry.map_or(*every, |wait| wait.min(*every)));
@@ -209,7 +282,7 @@ impl Record {
 }
 
 /// The address now, where there is one.
-fn learn(source: &Source, agent: &ureq::Agent) -> Result<Option<Ipv4Addr>, String> {
+fn learn(source: &Source, agent: &ureq::Agent) -> Result<Option<Ipv4Addr>, Error> {
     match source {
         Source::Interface(name) => address::of_interface(name)
             .map(|found| {
@@ -219,8 +292,11 @@ fn learn(source: &Source, agent: &ureq::Agent) -> Result<Option<Ipv4Addr>, Strin
                     .find(|address| !address::private(*address))
                     .or_else(|| found.first().copied())
             })
-            .map_err(|error| format!("asking the kernel for {name}'s addresses: {error}")),
-        Source::Asked { url, .. } => address::asked(agent, url).map(Some),
+            .map_err(|why| Error::Interface {
+                name: name.clone(),
+                why,
+            }),
+        Source::Asked { url, .. } => Ok(Some(address::asked(agent, url)?)),
     }
 }
 
@@ -229,14 +305,13 @@ fn shown(kept: Option<Ipv4Addr>) -> String {
 }
 
 /// The secret, as the keyring gave it the unit.
-fn secret() -> Result<String, String> {
-    let directory = std::env::var_os("CREDENTIALS_DIRECTORY").ok_or(
-        "systemd handed the service no credentials; its unit loads the secret from the keyring",
-    )?;
+fn secret() -> Result<String, Error> {
+    let directory = std::env::var_os("CREDENTIALS_DIRECTORY").ok_or(Error::Uncredentialed)?;
     let path = std::path::Path::new(&directory).join(atomos_dyndns::CREDENTIAL);
-    std::fs::read_to_string(&path)
-        .map(|secret| secret.trim_end_matches('\n').to_owned())
-        .map_err(|error| format!("reading the credential {}: {error}", path.display()))
+    match std::fs::read_to_string(&path) {
+        Ok(secret) => Ok(secret.trim_end_matches('\n').to_owned()),
+        Err(why) => Err(Error::Credential { path, why }),
+    }
 }
 
 /// An HTTP client with the machine's own trust store, over OpenSSL (Q-237),
@@ -265,20 +340,19 @@ enum Keeper {
 }
 
 impl Keeper {
-    fn new(settings: &Settings, secret: &str) -> Result<Self, String> {
+    fn new(settings: &Settings, secret: &str) -> Result<Self, Error> {
         Ok(match &settings.keeping {
             Keeping::Dyndns2 { server, username } => Self::Dyndns2 {
                 server: server.clone(),
                 account: (username.clone(), secret.to_owned()),
             },
             Keeping::Rfc2136 { server, key_name } => Self::Rfc2136 {
-                server: update::Server::parse(server)
-                    .ok_or_else(|| format!("{server:?} is no server"))?,
+                server: update::Server::parse(server).ok_or_else(|| Error::Serverless {
+                    server: server.clone(),
+                })?,
                 key: tsig::Key::new(
                     key_name,
-                    &openssl::base64::decode_block(secret.trim()).map_err(|_| {
-                        "the key in the vault is not base64, as tsig-keygen prints a key's secret"
-                    })?,
+                    &openssl::base64::decode_block(secret.trim()).map_err(|_| Error::NotBase64)?,
                 )?,
                 zone: None,
             },
@@ -291,17 +365,18 @@ impl Keeper {
         domain: &str,
         address: Ipv4Addr,
         agent: &ureq::Agent,
-    ) -> Result<Outcome, String> {
+    ) -> Result<Outcome, Error> {
         match self {
             Self::Dyndns2 { server, account } => {
                 dyndns2::send(agent, server, (&account.0, &account.1), domain, address)
+                    .map_err(Error::from)
             }
             Self::Rfc2136 { server, key, zone } => {
                 let zone = if let Some(zone) = zone {
                     zone.clone()
                 } else {
                     let found = update::zone_of(server, domain, id()?)
-                        .map_err(|error| atomos_dyndns::said(&error))?;
+                        .map_err(|why| Error::Unkept { why })?;
                     eprintln!("<6>atomos-dyndns: {domain} is in the zone {found}");
                     zone.insert(found).clone()
                 };
@@ -311,7 +386,7 @@ impl Keeper {
                     Err(update::Error::Unbelieved(tsig::Unbelieved::Refused(why))) => {
                         Ok(Outcome::Stop(why))
                     }
-                    Err(error) => Err(atomos_dyndns::said(&error)),
+                    Err(why) => Err(Error::Unkept { why }),
                 }
             }
         }
@@ -319,10 +394,9 @@ impl Keeper {
 }
 
 /// A message id nobody between can guess.
-fn id() -> Result<u16, String> {
+fn id() -> Result<u16, Error> {
     let mut bytes = [0u8; 2];
-    openssl::rand::rand_bytes(&mut bytes)
-        .map_err(|_| "the machine's randomness could not be had".to_owned())?;
+    openssl::rand::rand_bytes(&mut bytes).map_err(|_| Error::Unrandom)?;
     Ok(u16::from_be_bytes(bytes))
 }
 

@@ -14,7 +14,36 @@
 use std::collections::BTreeMap;
 
 use super::metadata::{self, BLOCK_SIZE, Reference};
-use super::{Compressor, inode::NO_XATTR};
+use super::{Compressor, Uncompressed, inode::NO_XATTR};
+
+/// Why a table cannot describe what it is given.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Undescribable {
+    /// More owners than a 16-bit index reaches.
+    #[error(
+        "more than 65535 distinct owners in one image; the format stores a 16-bit index in every \
+         inode and a 16-bit count in the superblock, and cannot describe that"
+    )]
+    Owners,
+    /// A count wider than its field.
+    #[error("{what}: {count}, more than the format can hold")]
+    Unheld {
+        /// What it counts.
+        what: &'static str,
+        /// How many.
+        count: usize,
+    },
+    /// An extended attribute of a prefix the format has no number for.
+    #[error(
+        "an extended attribute named {:?}: squashfs stores the prefix as a number and knows only \
+         user., trusted. and security.",
+        String::from_utf8_lossy(name)
+    )]
+    Unprefixed {
+        /// Its whole name.
+        name: Vec<u8>,
+    },
+}
 
 /// Owners and groups, deduplicated.
 ///
@@ -40,8 +69,9 @@ impl Ids {
     ///
     /// # Errors
     ///
-    /// A message, if the table would grow past what a 16-bit index reaches.
-    pub(super) fn index_of(&mut self, id: u32) -> Result<u16, String> {
+    /// [`Undescribable::Owners`], if the table would grow past what a 16-bit index
+    /// reaches.
+    pub(super) fn index_of(&mut self, id: u32) -> Result<u16, Undescribable> {
         if let Some(&found) = self.seen.get(&id) {
             return Ok(found);
         }
@@ -50,11 +80,7 @@ impl Ids {
         let index = u16::try_from(self.values.len())
             .ok()
             .filter(|index| *index < u16::MAX)
-            .ok_or_else(|| {
-                "more than 65535 distinct owners in one image; the format stores a 16-bit index \
-                 in every inode and a 16-bit count in the superblock, and cannot describe that"
-                    .to_owned()
-            })?;
+            .ok_or(Undescribable::Owners)?;
         self.values.push(id);
         self.seen.insert(id, index);
         Ok(index)
@@ -71,8 +97,8 @@ impl Ids {
     ///
     /// # Errors
     ///
-    /// Whatever the compressor reports.
-    pub(super) fn encode(&self, compressor: &dyn Compressor) -> Result<Encoded, String> {
+    /// [`Uncompressed`].
+    pub(super) fn encode(&self, compressor: &dyn Compressor) -> Result<Encoded, Uncompressed> {
         let mut bytes = Vec::with_capacity(self.values.len() * 4);
         for value in &self.values {
             bytes.extend_from_slice(&value.to_le_bytes());
@@ -100,11 +126,11 @@ pub(super) const UNCOMPRESSED: u32 = 0x0100_0000;
 ///
 /// # Errors
 ///
-/// Whatever the compressor reports.
+/// [`Uncompressed`].
 pub(super) fn encode_fragments(
     fragments: &[Fragment],
     compressor: &dyn Compressor,
-) -> Result<Encoded, String> {
+) -> Result<Encoded, Uncompressed> {
     let mut bytes = Vec::with_capacity(fragments.len() * 16);
     for fragment in fragments {
         bytes.extend_from_slice(&fragment.start.to_le_bytes());
@@ -170,9 +196,10 @@ impl Xattrs {
     ///
     /// # Errors
     ///
-    /// A message, if a name or value is larger than its field or carries a
-    /// prefix the format has no number for.
-    pub(super) fn index_of(&mut self, attributes: &[Attribute]) -> Result<u32, String> {
+    /// [`Undescribable::Unheld`] if a name or value is larger than its field, and
+    /// [`Undescribable::Unprefixed`] if it carries a prefix the format has no number
+    /// for.
+    pub(super) fn index_of(&mut self, attributes: &[Attribute]) -> Result<u32, Undescribable> {
         if attributes.is_empty() {
             return Ok(NO_XATTR);
         }
@@ -225,8 +252,11 @@ impl Xattrs {
     ///
     /// # Errors
     ///
-    /// Whatever the compressor reports.
-    pub(super) fn encode(&self, compressor: &dyn Compressor) -> Result<(Vec<u8>, Encoded), String> {
+    /// [`Uncompressed`].
+    pub(super) fn encode(
+        &self,
+        compressor: &dyn Compressor,
+    ) -> Result<(Vec<u8>, Encoded), Uncompressed> {
         let pairs = stream_and_index(&self.pairs, compressor)?;
 
         let mut ids = Vec::with_capacity(self.sets.len() * 16);
@@ -248,8 +278,8 @@ impl Xattrs {
 
 /// A count as the field the format keeps it in, or what it counts, said with
 /// it, where the field is too narrow to hold it.
-fn held<T: TryFrom<usize>>(count: usize, what: &str) -> Result<T, String> {
-    T::try_from(count).map_err(|_| format!("{what}: {count}, more than the format can hold"))
+fn held<T: TryFrom<usize>>(count: usize, what: &'static str) -> Result<T, Undescribable> {
+    T::try_from(count).map_err(|_| Undescribable::Unheld { what, count })
 }
 
 /// A metadata stream with the offsets of its blocks.
@@ -263,7 +293,7 @@ pub(super) struct Encoded {
 }
 
 /// Chop a flat byte run into metadata blocks and record where each one begins.
-fn stream_and_index(bytes: &[u8], compressor: &dyn Compressor) -> Result<Encoded, String> {
+fn stream_and_index(bytes: &[u8], compressor: &dyn Compressor) -> Result<Encoded, Uncompressed> {
     let mut writer = metadata::Writer::new();
     let mut block_starts = Vec::new();
     for chunk in bytes.chunks(BLOCK_SIZE) {
@@ -282,7 +312,7 @@ fn stream_and_index(bytes: &[u8], compressor: &dyn Compressor) -> Result<Encoded
 /// prefix outside the three the format knows cannot be stored at all — there
 /// is no number for it, and dropping the attribute silently would be worse
 /// than refusing the tree.
-fn prefix_of(name: &[u8]) -> Result<(u16, usize), String> {
+fn prefix_of(name: &[u8]) -> Result<(u16, usize), Undescribable> {
     for (index, prefix) in [&b"user."[..], b"trusted.", b"security."]
         .iter()
         .enumerate()
@@ -291,11 +321,9 @@ fn prefix_of(name: &[u8]) -> Result<(u16, usize), String> {
             return Ok((u16::try_from(index).unwrap_or(0), prefix.len()));
         }
     }
-    Err(format!(
-        "an extended attribute named {:?}: squashfs stores the prefix as a number and knows \
-         only user., trusted. and security.",
-        String::from_utf8_lossy(name)
-    ))
+    Err(Undescribable::Unprefixed {
+        name: name.to_vec(),
+    })
 }
 
 #[cfg(test)]
@@ -343,7 +371,8 @@ mod tests {
                 name,
                 value: Vec::new(),
             }])
-            .expect_err("too long");
+            .expect_err("too long")
+            .to_string();
         assert_eq!(
             error,
             "the bytes of an attribute's name: 65536, more than the format can hold"
@@ -377,7 +406,7 @@ mod tests {
             ids.index_of(id).expect("inside the range");
         }
         assert_eq!(ids.count(), 65_535);
-        let error = ids.index_of(65_535).expect_err("one too many");
+        let error = ids.index_of(65_535).expect_err("one too many").to_string();
         assert!(error.contains("16-bit index"), "{error}");
     }
 }

@@ -12,6 +12,7 @@ description = "One HTTPS client on OpenSSL, with the machine's own trust store a
 # TLS: Debian's libssl, the one cryptography library (Q-204, decision 0040),
 # with the machine's own trust store -- no list of roots compiled in (Q-237).
 openssl = { workspace = true }
+thiserror = { workspace = true }
 # HTTP, with no TLS of its own: the TLS step is this crate's.
 ureq = { workspace = true }
 

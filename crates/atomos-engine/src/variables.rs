@@ -191,7 +191,7 @@ pub enum Error {
         /// The command or the file, as the log names it.
         from: String,
         /// What the parser said.
-        why: String,
+        why: atomos_config::schema::variables::Unstructured,
     },
 
     /// More than any value a configuration holds.

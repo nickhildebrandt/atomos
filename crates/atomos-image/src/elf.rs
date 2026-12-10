@@ -24,6 +24,60 @@ pub struct Program {
     pub needed: Vec<String>,
 }
 
+/// Why bytes are not a program for this machine that [`read`] can read: each
+/// a sentence about "it", for a message that names the file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// Fewer bytes than ELF's identification.
+    #[error("it is too short to be a binary")]
+    Short,
+    /// No ELF magic.
+    #[error("it is not an ELF binary")]
+    NotElf,
+    /// A 32-bit binary.
+    #[error("it is not a 64-bit binary")]
+    Not64Bit,
+    /// A big-endian binary.
+    #[error("it is not a little-endian binary")]
+    BigEndian,
+    /// An object file or a core dump.
+    #[error("it is not a program: an object file, or a core dump")]
+    NotProgram,
+    /// The file header is cut short.
+    #[error("its header stops in the middle")]
+    HeaderCut,
+    /// A binary for another machine.
+    #[error("it is not a binary for x86-64")]
+    NotX86_64,
+    /// The program headers point past the file.
+    #[error("its program headers are outside the file")]
+    HeadersOutside,
+    /// The interpreter's name points past the file.
+    #[error("its interpreter's name is outside the file")]
+    InterpreterOutside,
+    /// The interpreter is named by a relative path, or not in UTF-8.
+    #[error("its interpreter is not named by an absolute path")]
+    InterpreterRelative,
+    /// The dynamic section points past the file.
+    #[error("its dynamic section is outside the file")]
+    DynamicOutside,
+    /// The dynamic section is cut short.
+    #[error("its dynamic section stops in the middle")]
+    DynamicCut,
+    /// Libraries are needed, and no table names them.
+    #[error("it needs libraries and has no table of their names")]
+    NamesMissing,
+    /// The table of names is in no segment that is loaded.
+    #[error("its table of names is in no segment it loads")]
+    NamesUnloaded,
+    /// The table of names points past the file.
+    #[error("its table of names is outside the file")]
+    NamesOutside,
+    /// A library is named by something that is not a file's name.
+    #[error("a library it needs is not named by a file's name")]
+    LibraryUnnamed,
+}
+
 /// Program header types.
 const PT_LOAD: u32 = 1;
 const PT_DYNAMIC: u32 = 2;
@@ -40,28 +94,27 @@ const DT_STRSZ: u64 = 10;
 ///
 /// # Errors
 ///
-/// A sentence saying what is wrong with it, for a message that names the
-/// file.
-pub fn read(binary: &[u8]) -> Result<Program, &'static str> {
-    let magic = binary.get(..4).ok_or("it is too short to be a binary")?;
+/// [`Error`]: what is wrong with it, for a message that names the file.
+pub fn read(binary: &[u8]) -> Result<Program, Error> {
+    let magic = binary.get(..4).ok_or(Error::Short)?;
     if magic != b"\x7fELF" {
-        return Err("it is not an ELF binary");
+        return Err(Error::NotElf);
     }
     if binary.get(4) != Some(&2) {
-        return Err("it is not a 64-bit binary");
+        return Err(Error::Not64Bit);
     }
     if binary.get(5) != Some(&1) {
-        return Err("it is not a little-endian binary");
+        return Err(Error::BigEndian);
     }
     match u16_at(binary, 0x10) {
         // A position-independent program and a shared library are both of
         // the second kind; an object file or a core is neither.
         Some(2 | 3) => {}
-        Some(_) => return Err("it is not a program: an object file, or a core dump"),
-        None => return Err("its header stops in the middle"),
+        Some(_) => return Err(Error::NotProgram),
+        None => return Err(Error::HeaderCut),
     }
     if u16_at(binary, 0x12) != Some(62) {
-        return Err("it is not a binary for x86-64");
+        return Err(Error::NotX86_64);
     }
 
     let headers = program_headers(binary)?;
@@ -69,14 +122,14 @@ pub fn read(binary: &[u8]) -> Result<Program, &'static str> {
         .iter()
         .find(|header| header.kind == PT_INTERP)
         .map(|header| {
-            let bytes = slice(binary, header.offset, header.size)
-                .ok_or("its interpreter's name is outside the file")?;
+            let bytes =
+                slice(binary, header.offset, header.size).ok_or(Error::InterpreterOutside)?;
             let name = bytes.split(|byte| *byte == 0).next().unwrap_or_default();
             std::str::from_utf8(name)
                 .ok()
                 .filter(|name| name.starts_with('/'))
                 .map(str::to_owned)
-                .ok_or("its interpreter is not named by an absolute path")
+                .ok_or(Error::InterpreterRelative)
         })
         .transpose()?;
 
@@ -87,13 +140,12 @@ pub fn read(binary: &[u8]) -> Result<Program, &'static str> {
             needed: Vec::new(),
         });
     };
-    let section = slice(binary, dynamic.offset, dynamic.size)
-        .ok_or("its dynamic section is outside the file")?;
+    let section = slice(binary, dynamic.offset, dynamic.size).ok_or(Error::DynamicOutside)?;
     let mut needed = Vec::new();
     let (mut table, mut table_size) = (None, None);
     for entry in section.as_chunks::<16>().0 {
-        let tag = u64_at(entry, 0).ok_or("its dynamic section stops in the middle")?;
-        let value = u64_at(entry, 8).ok_or("its dynamic section stops in the middle")?;
+        let tag = u64_at(entry, 0).ok_or(Error::DynamicCut)?;
+        let value = u64_at(entry, 8).ok_or(Error::DynamicCut)?;
         match tag {
             DT_NULL => break,
             DT_NEEDED => needed.push(value),
@@ -109,7 +161,7 @@ pub fn read(binary: &[u8]) -> Result<Program, &'static str> {
         });
     }
     let (Some(table), Some(table_size)) = (table, table_size) else {
-        return Err("it needs libraries and has no table of their names");
+        return Err(Error::NamesMissing);
     };
     // The table is named by its address when loaded: where that is in the
     // file, the segment that loads it says.
@@ -123,8 +175,8 @@ pub fn read(binary: &[u8]) -> Result<Program, &'static str> {
                     .is_some_and(|end| end <= header.address.saturating_add(header.size))
         })
         .and_then(|header| header.offset.checked_add(table - header.address))
-        .ok_or("its table of names is in no segment it loads")?;
-    let strings = slice(binary, at, table_size).ok_or("its table of names is outside the file")?;
+        .ok_or(Error::NamesUnloaded)?;
+    let strings = slice(binary, at, table_size).ok_or(Error::NamesOutside)?;
     let names = needed
         .into_iter()
         .map(|offset| {
@@ -138,7 +190,7 @@ pub fn read(binary: &[u8]) -> Result<Program, &'static str> {
                 .map(str::to_owned)
         })
         .collect::<Option<Vec<String>>>()
-        .ok_or("a library it needs is not named by a file's name")?;
+        .ok_or(Error::LibraryUnnamed)?;
     Ok(Program {
         interpreter,
         needed: names,
@@ -154,12 +206,12 @@ struct Header {
     size: u64,
 }
 
-fn program_headers(binary: &[u8]) -> Result<Vec<Header>, &'static str> {
-    let stops = "its header stops in the middle";
+fn program_headers(binary: &[u8]) -> Result<Vec<Header>, Error> {
+    let stops = Error::HeaderCut;
     let offset = u64_at(binary, 0x20).ok_or(stops)?;
     let size = u64::from(u16_at(binary, 0x36).ok_or(stops)?);
     let count = u64::from(u16_at(binary, 0x38).ok_or(stops)?);
-    let outside = "its program headers are outside the file";
+    let outside = Error::HeadersOutside;
     (0..count)
         .map(|index| {
             let at = index
@@ -279,14 +331,21 @@ mod tests {
 
     #[test]
     fn what_is_not_a_program_for_this_machine_says_so() {
-        assert_eq!(read(b"#!/bin/sh\n"), Err("it is not an ELF binary"));
-        assert_eq!(read(b"\x7fE"), Err("it is too short to be a binary"));
+        let said = |binary: &[u8]| read(binary).map_err(|error| error.to_string());
+        assert_eq!(
+            said(b"#!/bin/sh\n"),
+            Err("it is not an ELF binary".to_owned())
+        );
+        assert_eq!(
+            said(b"\x7fE"),
+            Err("it is too short to be a binary".to_owned())
+        );
         let mut arm = elf(&[], &[]);
         arm[0x12] = 183;
-        assert_eq!(read(&arm), Err("it is not a binary for x86-64"));
+        assert_eq!(said(&arm), Err("it is not a binary for x86-64".to_owned()));
         let mut object = elf(&[], &[]);
         object[0x10] = 1;
-        assert!(read(&object).is_err_and(|why| why.contains("object file")));
+        assert!(said(&object).is_err_and(|why| why.contains("object file")));
     }
 
     #[test]

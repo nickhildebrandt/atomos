@@ -64,7 +64,10 @@ fn the_update_carries_the_domain_the_address_and_the_account() {
         ADDRESS,
     );
     let head = served.join().expect("served");
-    assert_eq!(outcome, Ok(Outcome::Kept));
+    assert_eq!(
+        outcome.map_err(|error| error.to_string()),
+        Ok(Outcome::Kept)
+    );
     let lines: Vec<&str> = head.lines().collect();
     assert_eq!(
         lines[0],
@@ -114,7 +117,11 @@ fn each_answer_of_the_provider_is_read_as_it_means() {
         let (base, served) = serve(status, body);
         let outcome = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
         served.join().expect("served");
-        assert_eq!(outcome, Ok(expected), "{status} {body:?}");
+        assert_eq!(
+            outcome.map_err(|error| error.to_string()),
+            Ok(expected),
+            "{status} {body:?}"
+        );
     }
 }
 
@@ -123,23 +130,66 @@ fn a_provider_that_fails_is_asked_again_rather_than_obeyed() {
     let (base, served) = serve("503 Service Unavailable", "busy");
     let outcome = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
     served.join().expect("served");
-    let why = outcome.expect_err("an error, which is asked again a minute later");
+    let why = outcome
+        .expect_err("an error, which is asked again a minute later")
+        .to_string();
     assert!(why.contains("503"), "{why}");
 }
 
 #[test]
 fn the_address_is_the_body_alone_and_nothing_else() {
     let (base, served) = serve("200 OK", "203.0.113.7\n");
-    assert_eq!(address::asked(&agent(), &base), Ok(ADDRESS));
+    assert_eq!(
+        address::asked(&agent(), &base).map_err(|error| error.to_string()),
+        Ok(ADDRESS)
+    );
     let head = served.join().expect("served");
     assert!(head.contains(atomos_dyndns::USER_AGENT), "{head}");
 
     for body in ["<html>203.0.113.7</html>", "2001:db8::1", ""] {
         let (base, served) = serve("200 OK", body);
-        let why = address::asked(&agent(), &base).expect_err("no address");
+        let why = address::asked(&agent(), &base)
+            .expect_err("no address")
+            .to_string();
         served.join().expect("served");
         assert!(why.contains("no IPv4 address"), "{body:?}: {why}");
     }
+}
+
+#[test]
+fn an_answer_longer_than_any_is_refused_and_where_it_came_from_said() {
+    // Read to a bound, as an answer is a line: one past it is no answer of
+    // a provider's, nor an address.
+    let long: &'static str = "x".repeat(8192).leak();
+    let (base, served) = serve("200 OK", long);
+    let why = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS)
+        .expect_err("too long")
+        .to_string();
+    served.join().expect("served");
+    assert!(
+        why.starts_with(&format!("reading what {base} answered: ")),
+        "{why}"
+    );
+    let (base, served) = serve("200 OK", long);
+    let why = address::asked(&agent(), &base)
+        .expect_err("too long")
+        .to_string();
+    served.join().expect("served");
+    assert!(
+        why.starts_with(&format!("reading what {base} answered: ")),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_server_that_is_not_there_is_said_by_its_address() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    let base = format!("http://{}", listener.local_addr().expect("its address"));
+    drop(listener);
+    let why = address::asked(&agent(), &base)
+        .expect_err("nobody there")
+        .to_string();
+    assert!(why.starts_with(&format!("asking {base}: ")), "{why}");
 }
 
 #[test]

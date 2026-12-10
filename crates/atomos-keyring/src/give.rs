@@ -89,34 +89,126 @@ pub fn asked(name: &[u8]) -> Option<(&str, &str)> {
         .then_some((unit, credential))
 }
 
+/// Why a unit was not given its credential.
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    /// Who asked could not be told.
+    #[error(transparent)]
+    Untold(#[from] crate::peer::Untold),
+    /// Asked as another user than systemd's.
+    #[error(
+        "process {pid} asked as user {user}, and systemd sets a unit's credentials up as {expected}"
+    )]
+    Stranger {
+        /// The process.
+        pid: u32,
+        /// Its user.
+        user: u32,
+        /// systemd's.
+        expected: u32,
+    },
+    /// Where systemd asked from could not be told.
+    #[error("where systemd asked from could not be told: {why}")]
+    Unaddressed {
+        /// What the system said.
+        why: std::io::Error,
+    },
+    /// systemd's end of the connection names nothing.
+    #[error("systemd's end of the connection names no unit and credential")]
+    Unnamed,
+    /// Asked for another unit's credential than its own.
+    #[error(
+        "process {pid} asked for {unit}'s credential {credential}, and is in {}",
+        within.as_deref().unwrap_or("no unit the kernel names")
+    )]
+    Elsewhere {
+        /// The process.
+        pid: u32,
+        /// The unit it named.
+        unit: String,
+        /// The credential.
+        credential: String,
+        /// The unit it is in.
+        within: Option<String>,
+    },
+    /// A credential no entry is for.
+    #[error("{unit} asked for its credential {credential}, which no entry is for")]
+    Ungiven {
+        /// The unit.
+        unit: String,
+        /// The credential.
+        credential: String,
+    },
+    /// The internal CA's, which was not issued.
+    #[error(
+        "{unit}'s credential {credential} is the internal CA's {entry}, which was not issued: the \
+         journal said why when the keyring started"
+    )]
+    Unissued {
+        /// The unit.
+        unit: String,
+        /// The credential.
+        credential: String,
+        /// The CA's entry.
+        entry: String,
+    },
+    /// The entry could not be had.
+    #[error("{unit}'s credential {credential}: {why}")]
+    Unopened {
+        /// The unit.
+        unit: String,
+        /// The credential.
+        credential: String,
+        /// What the vault said.
+        why: atomos_vault::Error,
+    },
+    /// The unit did not take it.
+    #[error("{unit}'s credential {credential} was not taken: {why}")]
+    Untaken {
+        /// The unit.
+        unit: String,
+        /// The credential.
+        credential: String,
+        /// What the system said.
+        why: std::io::Error,
+    },
+}
+
 /// Gives the unit on the other end of `stream` its credential, and says so.
-fn give(stream: &mut UnixStream, giver: &Giver) -> Result<String, String> {
+fn give(stream: &mut UnixStream, giver: &Giver) -> Result<String, Error> {
     let peer = crate::peer::of(stream)?;
     let pid = peer.process;
     if peer.user != giver.user {
-        return Err(format!(
-            "process {pid} asked as user {}, and systemd sets a unit's credentials up as {}",
-            peer.user, giver.user
-        ));
+        return Err(Error::Stranger {
+            pid,
+            user: peer.user,
+            expected: giver.user,
+        });
     }
     let address = stream
         .peer_addr()
-        .map_err(|error| format!("where systemd asked from could not be told: {error}"))?;
+        .map_err(|why| Error::Unaddressed { why })?;
     let (unit, credential) = address
         .as_abstract_name()
         .and_then(asked)
-        .ok_or("systemd's end of the connection names no unit and credential")?;
+        .ok_or(Error::Unnamed)?;
     // The name is the asker's to choose; the unit it is in is not.
     let within = (giver.unit_of)(pid);
     if within.as_deref() != Some(unit) {
-        return Err(format!(
-            "process {pid} asked for {unit}'s credential {credential}, and is in {}",
-            within.as_deref().unwrap_or("no unit the kernel names")
-        ));
+        return Err(Error::Elsewhere {
+            pid,
+            unit: unit.to_owned(),
+            credential: credential.to_owned(),
+            within,
+        });
     }
-    let entry = giver.table.given(unit, credential).ok_or_else(|| {
-        format!("{unit} asked for its credential {credential}, which no entry is for")
-    })?;
+    let entry = giver
+        .table
+        .given(unit, credential)
+        .ok_or_else(|| Error::Ungiven {
+            unit: unit.to_owned(),
+            credential: credential.to_owned(),
+        })?;
     let issued = giver
         .issued
         .read()
@@ -126,10 +218,11 @@ fn give(stream: &mut UnixStream, giver: &Giver) -> Result<String, String> {
     let secret = if let Some(issued) = issued {
         issued
     } else if crate::issue::issues(entry) {
-        return Err(format!(
-            "{unit}'s credential {credential} is the internal CA's {entry}, which was not \
-             issued: the journal said why when the keyring started"
-        ));
+        return Err(Error::Unissued {
+            unit: unit.to_owned(),
+            credential: credential.to_owned(),
+            entry: entry.to_owned(),
+        });
     } else {
         let kept = giver.kept.lock().unwrap_or_else(PoisonError::into_inner);
         if kept.holds(entry) {
@@ -137,11 +230,19 @@ fn give(stream: &mut UnixStream, giver: &Giver) -> Result<String, String> {
         } else {
             giver.vault.get(entry)
         }
-        .map_err(|error| format!("{unit}'s credential {credential}: {error}"))?
+        .map_err(|why| Error::Unopened {
+            unit: unit.to_owned(),
+            credential: credential.to_owned(),
+            why,
+        })?
     };
     stream
         .write_all(secret.expose_secret())
-        .map_err(|error| format!("{unit}'s credential {credential} was not taken: {error}"))?;
+        .map_err(|why| Error::Untaken {
+            unit: unit.to_owned(),
+            credential: credential.to_owned(),
+            why,
+        })?;
     Ok(format!("{unit} was given its credential {credential}"))
 }
 

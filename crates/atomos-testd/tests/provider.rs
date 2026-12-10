@@ -269,13 +269,13 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
         dyndns2::send(&agent, &server, ("office", password), domain, address)
     };
     assert_eq!(
-        kept("pass:word", DOMAIN, Ipv4Addr::new(203, 0, 113, 7)),
+        kept("pass:word", DOMAIN, Ipv4Addr::new(203, 0, 113, 7)).map_err(|error| error.to_string()),
         Ok(Outcome::Kept)
     );
     assert_eq!(record(&at), "203.0.113.7\n");
     // The same again is no change, which a provider counts.
     assert_eq!(
-        kept("pass:word", DOMAIN, Ipv4Addr::new(203, 0, 113, 7)),
+        kept("pass:word", DOMAIN, Ipv4Addr::new(203, 0, 113, 7)).map_err(|error| error.to_string()),
         Ok(Outcome::Unchanged)
     );
     // Another password, and another name, change nothing.
@@ -290,7 +290,8 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
     assert_eq!(record(&at), "203.0.113.7\n");
     // And where the machine asks for its address: the one it asked from.
     assert_eq!(
-        address::asked(&agent, &format!("https://127.0.0.1:{port}/")),
+        address::asked(&agent, &format!("https://127.0.0.1:{port}/"))
+            .map_err(|error| error.to_string()),
         Ok(Ipv4Addr::LOCALHOST)
     );
     let _ = std::fs::remove_dir_all(&at);

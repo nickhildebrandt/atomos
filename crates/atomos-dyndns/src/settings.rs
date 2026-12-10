@@ -101,12 +101,46 @@ impl Settings {
     }
 }
 
+/// What is wrong with the file: the line, or the setting that is missing.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// A line that is not a name and a value.
+    #[error("{FILE}, line {line}: a name and a value")]
+    Unpaired {
+        /// The line, counted from one.
+        line: usize,
+    },
+    /// A setting said twice.
+    #[error("{FILE}, line {line}: {name} again")]
+    Repeated {
+        /// The line, counted from one.
+        line: usize,
+        /// The setting.
+        name: String,
+    },
+    /// A setting that is missing.
+    #[error("{FILE} says nothing of {name}")]
+    Unsaid {
+        /// The setting.
+        name: &'static str,
+    },
+    /// A protocol there is none of.
+    #[error("{FILE}: {protocol:?} is no protocol")]
+    Protocol {
+        /// What it says.
+        protocol: String,
+    },
+    /// `every` that is not a number.
+    #[error("{FILE}: every is a number of seconds")]
+    Every,
+}
+
 /// The file's text, read.
 ///
 /// # Errors
 ///
-/// The line that is wrong, or the setting that is missing.
-pub fn read(text: &str) -> Result<Settings, String> {
+/// [`Error`]: the line that is wrong, or the setting that is missing.
+pub fn read(text: &str) -> Result<Settings, Error> {
     let mut values = std::collections::BTreeMap::new();
     for (number, line) in text.lines().enumerate() {
         if line.is_empty() || line.starts_with('#') {
@@ -114,16 +148,19 @@ pub fn read(text: &str) -> Result<Settings, String> {
         }
         let (name, value) = line
             .split_once(' ')
-            .ok_or_else(|| format!("{FILE}, line {}: a name and a value", number + 1))?;
+            .ok_or(Error::Unpaired { line: number + 1 })?;
         if values.insert(name, value).is_some() {
-            return Err(format!("{FILE}, line {}: {name} again", number + 1));
+            return Err(Error::Repeated {
+                line: number + 1,
+                name: name.to_owned(),
+            });
         }
     }
-    let take = |name: &str| {
+    let take = |name: &'static str| {
         values
             .get(name)
             .map(|value| (*value).to_owned())
-            .ok_or_else(|| format!("{FILE} says nothing of {name}"))
+            .ok_or(Error::Unsaid { name })
     };
     let keeping = match take("protocol")?.as_str() {
         "dyndns2" => Keeping::Dyndns2 {
@@ -134,12 +171,14 @@ pub fn read(text: &str) -> Result<Settings, String> {
             server: take("server")?,
             key_name: take("key_name")?,
         },
-        other => return Err(format!("{FILE}: {other:?} is no protocol")),
+        other => {
+            return Err(Error::Protocol {
+                protocol: other.to_owned(),
+            });
+        }
     };
     let source = if let Ok(url) = take("address_from") {
-        let every = take("every")?
-            .parse()
-            .map_err(|_| format!("{FILE}: every is a number of seconds"))?;
+        let every = take("every")?.parse().map_err(|_| Error::Every)?;
         Source::Asked {
             url,
             every: Duration::from_secs(every),
@@ -201,16 +240,27 @@ mod tests {
 
     #[test]
     fn a_file_that_says_too_little_or_too_much_is_refused_by_name() {
+        assert_eq!(
+            read("protocol nsupdate\n").map_err(|error| error.to_string()),
+            Err(format!("{}: \"nsupdate\" is no protocol", super::FILE))
+        );
         assert!(
             read("protocol dyndns2\n")
                 .expect_err("no server")
+                .to_string()
                 .contains("server")
         );
         assert!(
             read("protocol x\nprotocol y\n")
                 .expect_err("twice")
+                .to_string()
                 .contains("again")
         );
-        assert!(read("protocol\n").expect_err("no value").contains("line 1"));
+        assert!(
+            read("protocol\n")
+                .expect_err("no value")
+                .to_string()
+                .contains("line 1")
+        );
     }
 }

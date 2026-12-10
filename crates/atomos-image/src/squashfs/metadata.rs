@@ -18,7 +18,49 @@
 //! A record may straddle a block boundary. Nothing here pads to avoid it: the
 //! format does not, and a writer that did would be writing a different format.
 
-use crate::squashfs::{Compressor, Decompressor};
+use crate::squashfs::{Compressor, Decompressor, Uncompressed, Undecompressed};
+
+/// What is wrong with a metadata block that [`read_block`] was given.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The stream ends before the block's header.
+    #[error("metadata block at {at} has no header")]
+    Headless {
+        /// Where the block was to start.
+        at: usize,
+    },
+    /// The header declares an empty block.
+    #[error("metadata block at {at} declares a length of zero")]
+    Empty {
+        /// Where the block starts.
+        at: usize,
+    },
+    /// The header declares more than the stream holds.
+    #[error("metadata block at {at} declares {length} bytes it does not have")]
+    Short {
+        /// Where the block starts.
+        at: usize,
+        /// What its header declares.
+        length: usize,
+    },
+    /// The body does not decompress.
+    #[error("{why}")]
+    Undecompressed {
+        /// What the decompressor said.
+        why: Undecompressed,
+    },
+    /// The block is larger than the format allows.
+    #[error(
+        "metadata block at {at} decompresses to {length} bytes, past the {BLOCK_SIZE} the format \
+         allows"
+    )]
+    Overlong {
+        /// Where the block starts.
+        at: usize,
+        /// How long it is.
+        length: usize,
+    },
+}
 
 /// The largest a metadata block is before compression. Fixed by the format.
 pub const BLOCK_SIZE: usize = 8192;
@@ -74,12 +116,12 @@ impl Writer {
     ///
     /// # Errors
     ///
-    /// Whatever the compressor reports, when sealing a block that filled up.
+    /// [`Uncompressed`], when sealing a block that filled up.
     pub fn push(
         &mut self,
         record: &[u8],
         compressor: &dyn Compressor,
-    ) -> Result<Reference, String> {
+    ) -> Result<Reference, Uncompressed> {
         let at = self.position();
         self.pending.extend_from_slice(record);
         while self.pending.len() >= BLOCK_SIZE {
@@ -103,8 +145,8 @@ impl Writer {
     ///
     /// # Errors
     ///
-    /// Whatever the compressor reports.
-    pub fn finish(mut self, compressor: &dyn Compressor) -> Result<Vec<u8>, String> {
+    /// [`Uncompressed`].
+    pub fn finish(mut self, compressor: &dyn Compressor) -> Result<Vec<u8>, Uncompressed> {
         if !self.pending.is_empty() {
             let block = std::mem::take(&mut self.pending);
             self.seal(&block, compressor)?;
@@ -118,7 +160,7 @@ impl Writer {
     /// optimisation: the format says so, and a reader that trusted the
     /// compressed flag would otherwise be handed something libzstd cannot
     /// decode back to 8 KiB.
-    fn seal(&mut self, block: &[u8], compressor: &dyn Compressor) -> Result<(), String> {
+    fn seal(&mut self, block: &[u8], compressor: &dyn Compressor) -> Result<(), Uncompressed> {
         let compressed = compressor.compress(block)?;
         let (body, flag) = if compressed.len() < block.len() {
             (compressed.as_slice(), 0)
@@ -149,8 +191,8 @@ impl Writer {
 ///
 /// # Errors
 ///
-/// A message naming what was wrong with the stream. This function is reached
-/// by the fuzz target, so every malformed input has to arrive here as a string
+/// [`Error`], naming what was wrong with the stream. This function is reached
+/// by the fuzz target, so every malformed input has to arrive here as an error
 /// rather than as a panic.
 ///
 /// [decision 0005]: ../../../../docs/decisions/0005-own-squashfs-writer.md
@@ -158,30 +200,29 @@ pub fn read_block(
     stream: &[u8],
     at: usize,
     decompressor: &dyn Decompressor,
-) -> Result<(Vec<u8>, usize), String> {
-    let header = stream
-        .get(at..at + 2)
-        .ok_or_else(|| format!("metadata block at {at} has no header"))?;
+) -> Result<(Vec<u8>, usize), Error> {
+    let header = stream.get(at..at + 2).ok_or(Error::Headless { at })?;
     let header = u16::from_le_bytes([header[0], header[1]]);
     let length = usize::from(header & !UNCOMPRESSED);
     if length == 0 {
-        return Err(format!("metadata block at {at} declares a length of zero"));
+        return Err(Error::Empty { at });
     }
-    let body = stream.get(at + 2..at + 2 + length).ok_or_else(|| {
-        format!("metadata block at {at} declares {length} bytes it does not have")
-    })?;
+    let body = stream
+        .get(at + 2..at + 2 + length)
+        .ok_or(Error::Short { at, length })?;
 
     let contents = if header & UNCOMPRESSED == 0 {
-        decompressor.decompress(body, BLOCK_SIZE)?
+        decompressor
+            .decompress(body, BLOCK_SIZE)
+            .map_err(|why| Error::Undecompressed { why })?
     } else {
         body.to_vec()
     };
     if contents.len() > BLOCK_SIZE {
-        return Err(format!(
-            "metadata block at {at} decompresses to {} bytes, past the {BLOCK_SIZE} the format \
-             allows",
-            contents.len()
-        ));
+        return Err(Error::Overlong {
+            at,
+            length: contents.len(),
+        });
     }
     Ok((contents, at + 2 + length))
 }

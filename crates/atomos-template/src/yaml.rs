@@ -35,6 +35,120 @@ use std::fmt::Write as _;
 
 use granit_parser::{Event, Parser, ScalarStyle, StructureStyle};
 
+/// Why a value cannot be printed into a configuration at all.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum Unprintable {
+    /// Nested past [`DEEPEST`].
+    #[error("a value nested more than {DEEPEST} deep")]
+    Deep,
+    /// One value past [`MOST_VALUES`].
+    #[error("it prints more than {MOST_VALUES} values, which no configuration comes near")]
+    Many,
+    /// A value the engine cannot go through.
+    #[error("a value that cannot be walked: {why}")]
+    Unwalkable {
+        /// What the engine said.
+        why: atomos_jinja::Error,
+    },
+}
+
+/// Why a value cannot go where it landed, and what to write instead.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub(crate) enum Misplaced {
+    /// The value finishes an escape, or a backslash escapes it.
+    #[error(
+        "the text around this value is no YAML once the value is in it ({error}) -- an escape \
+         the value would finish, or a backslash right before it: write the escape whole, and a \
+         backslash as `\\\\`"
+    )]
+    Unescaped {
+        /// What the parser said.
+        error: granit_parser::ScanError,
+    },
+    /// In an anchor, a tag or an alias.
+    #[error(
+        "a value where YAML has no value for it -- in an anchor, a tag or an alias: print it \
+         where a value goes, or inside quotes"
+    )]
+    Valueless,
+    /// Against unquoted text.
+    #[error(
+        "a value against unquoted text, where it could be read as more than one value: put the \
+         text in quotes and the value inside them -- `name: \"gw-{{{{ site }}}}\"`"
+    )]
+    AgainstText,
+    /// Spaces at an edge, in single quotes over several lines.
+    #[error(
+        "a value that starts or ends with a space, inside single quotes over several lines, where \
+         YAML folds such spaces away: use double quotes"
+    )]
+    FoldedSpaces,
+    /// Line breaks in a folded block scalar.
+    #[error(
+        "a value with line breaks in a folded block scalar (`>`), which YAML folds into spaces: \
+         use a literal one (`|`)"
+    )]
+    FoldedBreaks,
+    /// None, inside a scalar.
+    #[error(
+        "a value that is none, inside {inside}: say what it should be there -- `{{{{ x if x is \
+         not none else '' }}}}`"
+    )]
+    Nothing {
+        /// What it is inside.
+        inside: &'static str,
+    },
+    /// A list or a table, inside a scalar.
+    #[error(
+        "a list or a table inside {inside}, where only text can go: print it where a value goes, \
+         or join it into text first -- `{{{{ names | join(', ') }}}}`"
+    )]
+    Collection {
+        /// What it is inside.
+        inside: &'static str,
+    },
+    /// A character single quotes cannot hold.
+    #[error(
+        "a value holding {}, inside single quotes, which cannot hold it as it is: use double \
+         quotes, which escape it",
+        named(*character)
+    )]
+    UnheldInSingle {
+        /// The character.
+        character: char,
+    },
+    /// A character a block scalar cannot hold.
+    #[error(
+        "a value holding {}, inside a block scalar, which cannot hold it as it is: print it where \
+         a value goes, or in double quotes, which escape it",
+        named(*character)
+    )]
+    UnheldInBlock {
+        /// The character.
+        character: char,
+    },
+    /// First on a block scalar's first line, where it would set the
+    /// indentation.
+    #[error(
+        "a value first on a block scalar's first line that is empty or starts with a space or a \
+         line break, from which YAML would read the block's indentation: give the block its \
+         indentation -- `|2` -- or put text in front of the value"
+    )]
+    Indenting,
+    /// The end of a mark without its start.
+    #[error("the end of a mark without its start")]
+    MarkEnd,
+    /// A mark no value stands for.
+    #[error("a mark no value stands for")]
+    MarkUnknown,
+    /// Read again, the text is not what it was with the marks.
+    #[error(
+        "a value that YAML would read as something else here: print it where a value goes, or in \
+         double quotes, which hold any text"
+    )]
+    Reread,
+}
+
 /// What a value is, as far as YAML needs to know.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Printed {
@@ -83,28 +197,33 @@ pub(crate) struct Tally {
 ///
 /// # Errors
 ///
-/// The reason, for a value nested past [`DEEPEST`], one past
+/// [`Unprintable`], for a value nested past [`DEEPEST`], one past
 /// [`MOST_VALUES`], or one the engine cannot walk.
-pub(crate) fn printed(value: &atomos_jinja::Value, tally: &mut Tally) -> Result<Printed, String> {
+pub(crate) fn printed(
+    value: &atomos_jinja::Value,
+    tally: &mut Tally,
+) -> Result<Printed, Unprintable> {
     of(value, tally, 0)
 }
 
-fn of(value: &atomos_jinja::Value, tally: &mut Tally, depth: usize) -> Result<Printed, String> {
+fn of(
+    value: &atomos_jinja::Value,
+    tally: &mut Tally,
+    depth: usize,
+) -> Result<Printed, Unprintable> {
     use atomos_jinja::ValueKind;
 
     if depth > DEEPEST {
-        return Err(format!("a value nested more than {DEEPEST} deep"));
+        return Err(Unprintable::Deep);
     }
     // Counted before it is walked, so that the walk stops at the bound
     // rather than after it.
     tally.values += 1;
     if tally.values > MOST_VALUES {
-        return Err(format!(
-            "it prints more than {MOST_VALUES} values, which no configuration comes near"
-        ));
+        return Err(Unprintable::Many);
     }
     tally.held += 1;
-    let walked = |error: atomos_jinja::Error| format!("a value that cannot be walked: {error}");
+    let walked = |why| Unprintable::Unwalkable { why };
     Ok(match value.kind() {
         ValueKind::Undefined | ValueKind::None => Printed::Nothing,
         ValueKind::Bool => Printed::Truth(value.is_true()),
@@ -149,7 +268,7 @@ pub(crate) struct Unplaceable {
     /// The column, counting from one, in characters.
     pub(crate) column: usize,
     /// What is wrong, and what to write instead.
-    pub(crate) why: String,
+    pub(crate) why: Misplaced,
 }
 
 /// A mark in the rendered text, where it is.
@@ -210,7 +329,7 @@ pub(crate) fn placed(rendered: &str, printed: &[Printed]) -> Result<String, Unpl
     if marks.is_empty() {
         return Ok(rendered.to_owned());
     }
-    let refuse = |mark: &Mark, why: String| Unplaceable {
+    let refuse = |mark: &Mark, why: Misplaced| Unplaceable {
         mark: mark.number,
         line: mark.line,
         column: mark.column,
@@ -231,11 +350,9 @@ pub(crate) fn placed(rendered: &str, printed: &[Printed]) -> Result<String, Unpl
         {
             return Err(refuse(
                 mark,
-                format!(
-                    "the text around this value is no YAML once the value is in it ({error}) -- \
-                     an escape the value would finish, or a backslash right before it: write \
-                     the escape whole, and a backslash as `\\\\`"
-                ),
+                Misplaced::Unescaped {
+                    error: error.clone(),
+                },
             ));
         }
     }
@@ -343,22 +460,21 @@ impl<'a> Parsed<'a> {
     /// # Errors
     ///
     /// Why it cannot be, there.
-    fn placement(&self, place: Place, mark: &Mark, value: &Printed) -> Result<Placement, String> {
+    fn placement(
+        &self,
+        place: Place,
+        mark: &Mark,
+        value: &Printed,
+    ) -> Result<Placement, Misplaced> {
         let scalar = match place {
             Place::Scalar(index) => &self.scalars[index],
             Place::Comment => return Ok(Placement::Comment),
-            Place::Neither => {
-                return Err(
-                    "a value where YAML has no value for it -- in an anchor, a tag or an \
-                            alias: print it where a value goes, or inside quotes"
-                        .to_owned(),
-                );
-            }
+            Place::Neither => return Err(Misplaced::Valueless),
         };
         Ok(match scalar.style {
             ScalarStyle::Plain => {
                 if scalar.span != (mark.at..mark.at + mark.length) {
-                    return Err(against_text());
+                    return Err(Misplaced::AgainstText);
                 }
                 Placement::Whole
             }
@@ -368,10 +484,7 @@ impl<'a> Parsed<'a> {
                 if scalar.lines.start() != scalar.lines.end()
                     && text != text.trim_matches([' ', '\t'])
                 {
-                    return Err("a value that starts or ends with a space, inside single \
-                                quotes over several lines, where YAML folds such spaces away: \
-                                use double quotes"
-                        .to_owned());
+                    return Err(Misplaced::FoldedSpaces);
                 }
                 Placement::Single
             }
@@ -379,9 +492,7 @@ impl<'a> Parsed<'a> {
                 if scalar.style == ScalarStyle::Folded
                     && text_of(value, "a block scalar").is_ok_and(|text| text.contains('\n'))
                 {
-                    return Err("a value with line breaks in a folded block scalar (`>`), \
-                                which YAML folds into spaces: use a literal one (`|`)"
-                        .to_owned());
+                    return Err(Misplaced::FoldedBreaks);
                 }
                 if mark.at == scalar.span.start {
                     decides_no_indentation(value)?;
@@ -439,7 +550,7 @@ fn marks_in(rendered: &str, printed: &[Printed]) -> Result<Vec<Mark>, Unplaceabl
                         mark: usize::MAX,
                         line,
                         column,
-                        why: "the end of a mark without its start".to_owned(),
+                        why: Misplaced::MarkEnd,
                     });
                 };
                 let number = rendered[start + OPEN.len_utf8()..offset]
@@ -450,7 +561,7 @@ fn marks_in(rendered: &str, printed: &[Printed]) -> Result<Vec<Mark>, Unplaceabl
                         mark: number,
                         line,
                         column,
-                        why: "a mark no value stands for".to_owned(),
+                        why: Misplaced::MarkUnknown,
                     });
                 }
                 marks.push(Mark {
@@ -528,7 +639,7 @@ fn held_to_what_was_meant(
     printed: &[Printed],
     out: &str,
 ) -> Result<(), Unplaceable> {
-    let culprit = |at: usize, why: &str| {
+    let culprit = |at: usize| {
         let mark = marks
             .iter()
             .rev()
@@ -538,10 +649,7 @@ fn held_to_what_was_meant(
             mark: mark.number,
             line: mark.line,
             column: mark.column,
-            why: format!(
-                "a value that YAML would {why} here: print it where a value goes, or in double \
-                 quotes, which hold any text"
-            ),
+            why: Misplaced::Reread,
         }
     };
     let (again, _) = as_far_as_it_reads(out);
@@ -590,7 +698,7 @@ fn held_to_what_was_meant(
             (event, _) => theirs.next() == Some(event),
         };
         if !held {
-            return Err(culprit(span.start.index(), "read as something else"));
+            return Err(culprit(span.start.index()));
         }
     }
     // Read no further than before, which would be a value making YAML of
@@ -598,7 +706,7 @@ fn held_to_what_was_meant(
     // same events, the parser stops where it stopped before, or ends where it
     // ended.
     if theirs.next().is_some() {
-        return Err(culprit(usize::MAX, "read as something else"));
+        return Err(culprit(usize::MAX));
     }
     Ok(())
 }
@@ -669,13 +777,6 @@ fn is<'e, 'a: 'e>(
     }
 }
 
-/// The refusal for a value against unquoted text.
-fn against_text() -> String {
-    "a value against unquoted text, where it could be read as more than one value: put \
-     the text in quotes and the value inside them -- `name: \"gw-{{ site }}\"`"
-        .to_owned()
-}
-
 /// A value where a value goes: one whole scalar or flow collection.
 fn whole(value: &Printed) -> String {
     match value {
@@ -720,25 +821,22 @@ fn whole(value: &Printed) -> String {
 ///
 /// For a list or a table, which is not text, and for none, which Jinja would
 /// print as the word `none` -- almost never what was meant.
-fn text_of<'a>(value: &'a Printed, inside: &str) -> Result<std::borrow::Cow<'a, str>, String> {
+fn text_of<'a>(
+    value: &'a Printed,
+    inside: &'static str,
+) -> Result<std::borrow::Cow<'a, str>, Misplaced> {
     match value {
         Printed::Text(text) | Printed::Number(text) => Ok(text.as_str().into()),
         Printed::Truth(truth) => Ok(truth.to_string().into()),
-        Printed::Nothing => Err(format!(
-            "a value that is none, inside {inside}: say what it should be there -- \
-             `{{{{ x if x is not none else '' }}}}`"
-        )),
-        Printed::List(_) | Printed::Table(_) => Err(format!(
-            "a list or a table inside {inside}, where only text can go: print it where a value \
-             goes, or join it into text first -- `{{{{ names | join(', ') }}}}`"
-        )),
+        Printed::Nothing => Err(Misplaced::Nothing { inside }),
+        Printed::List(_) | Printed::Table(_) => Err(Misplaced::Collection { inside }),
     }
 }
 
 /// A value inside double quotes -- its spaces and tabs at either end escaped
 /// too, so that a value at the edge of a line of quotes spanning lines keeps
 /// what YAML would otherwise fold away.
-fn in_double(value: &Printed) -> Result<String, String> {
+fn in_double(value: &Printed) -> Result<String, Misplaced> {
     let text = text_of(value, "double quotes")?;
     let inner = text.trim_matches([' ', '\t']);
     let edge = |part: &str| -> String {
@@ -761,14 +859,10 @@ fn in_double(value: &Printed) -> Result<String, String> {
 }
 
 /// A value inside single quotes, where the only escape is a quote twice.
-fn in_single(value: &Printed) -> Result<String, String> {
+fn in_single(value: &Printed) -> Result<String, Misplaced> {
     let text = text_of(value, "single quotes")?;
     if let Some(character) = text.chars().find(|character| !holdable(*character, false)) {
-        return Err(format!(
-            "a value holding {}, inside single quotes, which cannot hold it as it is: use \
-             double quotes, which escape it",
-            named(character)
-        ));
+        return Err(Misplaced::UnheldInSingle { character });
     }
     Ok(text.replace('\'', "''"))
 }
@@ -776,14 +870,10 @@ fn in_single(value: &Printed) -> Result<String, String> {
 /// A value inside a block scalar: its text, every further line at the
 /// block's indentation, so that no line of it can end the block or be read as
 /// indented more than the block's own lines.
-fn in_a_block(value: &Printed, indent: usize) -> Result<String, String> {
+fn in_a_block(value: &Printed, indent: usize) -> Result<String, Misplaced> {
     let text = text_of(value, "a block scalar")?;
     if let Some(character) = text.chars().find(|character| !holdable(*character, true)) {
-        return Err(format!(
-            "a value holding {}, inside a block scalar, which cannot hold it as it is: print it \
-             where a value goes, or in double quotes, which escape it",
-            named(character)
-        ));
+        return Err(Misplaced::UnheldInBlock { character });
     }
     let mut indentation = String::from("\n");
     indentation.extend(std::iter::repeat_n(' ', indent));
@@ -793,16 +883,11 @@ fn in_a_block(value: &Printed, indent: usize) -> Result<String, String> {
 /// For a value first on a block scalar's first line, with no indentation
 /// given: YAML reads the block's indentation from that line, so a value that
 /// starts with a space or a line break -- or is empty -- would set it.
-fn decides_no_indentation(value: &Printed) -> Result<(), String> {
+fn decides_no_indentation(value: &Printed) -> Result<(), Misplaced> {
     let text = text_of(value, "a block scalar")?;
     match text.chars().next() {
         Some(first) if !first.is_whitespace() => Ok(()),
-        _ => Err(
-            "a value first on a block scalar's first line that is empty or starts with a space \
-             or a line break, from which YAML would read the block's indentation: give the \
-             block its indentation -- `|2` -- or put text in front of the value"
-                .to_owned(),
-        ),
+        _ => Err(Misplaced::Indenting),
     }
 }
 
@@ -900,7 +985,7 @@ mod tests {
         for number in 0..values.len() {
             rendered = rendered.replacen('@', &mark(number), 1);
         }
-        placed(&rendered, values).map_err(|unplaceable| unplaceable.why)
+        placed(&rendered, values).map_err(|unplaceable| unplaceable.why.to_string())
     }
 
     /// Where a value that cannot be placed is said to be, in what was
@@ -1171,7 +1256,7 @@ mod tests {
         let refused = held_to_what_was_meant(&read, &marks, &[text("v")], "a: [b]\n")
             .expect_err("read further");
         assert!(
-            refused.why.contains("read as something else"),
+            refused.why.to_string().contains("read as something else"),
             "{refused:?}"
         );
         assert!(held_to_what_was_meant(&read, &marks, &[text("v")], "a: [b\n").is_ok());
@@ -1218,7 +1303,7 @@ mod tests {
         let refused = held_to_what_was_meant(&read, &marks, &[text("v")], "a: [b]\nc: d\n")
             .expect_err("another structure");
         assert!(
-            refused.why.contains("read as something else"),
+            refused.why.to_string().contains("read as something else"),
             "{refused:?}"
         );
         assert_eq!(refused.mark, 0);
@@ -1254,7 +1339,9 @@ mod tests {
         }
         let closed = atomos_jinja::Value::from_object(Closed);
         assert_eq!(closed.kind(), atomos_jinja::ValueKind::Map);
-        let why = super::of(&closed, &mut super::Tally::default(), 0).expect_err("refused");
+        let why = super::of(&closed, &mut super::Tally::default(), 0)
+            .expect_err("refused")
+            .to_string();
         assert!(why.starts_with("a value that cannot be walked: "), "{why}");
     }
 
@@ -1281,7 +1368,8 @@ mod tests {
         let why = parsed
             .placement(parsed.places[0], &marks[0], &Printed::Nothing)
             .err()
-            .expect("refused");
+            .expect("refused")
+            .to_string();
         assert!(why.contains("where YAML has no value for it"), "{why}");
     }
 
@@ -1307,9 +1395,15 @@ mod tests {
     #[test]
     fn a_mark_that_is_not_one_is_refused() {
         let refused = placed(&format!("a: {}\n", mark(3)), &[]).expect_err("no value 3");
-        assert!(refused.why.contains("no value stands for"), "{refused:?}");
+        assert!(
+            refused.why.to_string().contains("no value stands for"),
+            "{refused:?}"
+        );
         let refused = placed(&format!("a: {CLOSE}\n"), &[]).expect_err("an end alone");
-        assert!(refused.why.contains("without its start"), "{refused:?}");
+        assert!(
+            refused.why.to_string().contains("without its start"),
+            "{refused:?}"
+        );
         assert_eq!((refused.line, refused.column), (1, 4));
     }
 }
