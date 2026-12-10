@@ -300,10 +300,7 @@ pub fn apply_from(
 
 /// What the image made of one path of a layer being put back: refused, it is
 /// [`Error::Midway`], naming the path.
-fn midway<T>(
-    path: &str,
-    done: Result<T, atomos_modulekit::rootfs::PathError>,
-) -> Result<(), Error> {
+fn midway<T>(path: &str, done: Result<T, atomos_modulekit::rootfs::Error>) -> Result<(), Error> {
     match done {
         Ok(_) => Ok(()),
         Err(why) => Err(Error::Midway {

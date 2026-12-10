@@ -31,7 +31,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// One file copied into the image.
 #[derive(Debug, Deserialize)]
@@ -185,8 +185,8 @@ fn parse_symbolic(value: &str) -> Option<u32> {
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), Error> {
     for file in files {
         validate_source(path, &file.from)?;
         super::validate_absolute_path(path, &file.to, "files.to")?;
@@ -413,7 +413,7 @@ pub(crate) fn out_of_the_hardening(
     field: &str,
     found: String,
     place: &HardeningPlace,
-) -> ConfigError {
+) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location,
@@ -439,7 +439,7 @@ pub(crate) fn out_of_the_hardening(
 /// The source is read on the build machine. It may be relative — and usually
 /// is, because a configuration and the files it ships travel together — but it
 /// may not climb out of the directory the configuration lives in.
-fn validate_source(path: &str, from: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_source(path: &str, from: &Spanned<String>) -> Result<(), Error> {
     let value = &from.value;
     let ok = !value.is_empty() && !value.split('/').any(|part| part == "..");
     if ok {
@@ -465,7 +465,7 @@ fn validate_source(path: &str, from: &Spanned<String>) -> Result<(), ConfigError
 
 /// `recursive` and `dot_files` are one decision written in two fields, so
 /// neither may be there without the other.
-fn validate_recursion(path: &str, file: &FileCopy) -> Result<(), ConfigError> {
+fn validate_recursion(path: &str, file: &FileCopy) -> Result<(), Error> {
     match (file.is_recursive(), &file.dot_files) {
         (true, None) => Err(crate::error::Invalid {
             path: path.to_owned(),
@@ -494,7 +494,7 @@ fn validate_recursion(path: &str, file: &FileCopy) -> Result<(), ConfigError> {
     }
 }
 
-fn validate_mode(path: &str, mode: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_mode(path: &str, mode: &Spanned<String>) -> Result<(), Error> {
     let value = &mode.value;
     if parse_mode(value).is_some() {
         return Ok(());
@@ -537,7 +537,7 @@ fn validate_mode(path: &str, mode: &Spanned<String>) -> Result<(), ConfigError> 
 /// against: an id is whatever the image says it is, and the configuration
 /// cannot know. A *name* can be cross-checked, and is — in
 /// [`crate::coherence`].
-fn validate_account(path: &str, value: &Spanned<String>, field: &str) -> Result<(), ConfigError> {
+fn validate_account(path: &str, value: &Spanned<String>, field: &str) -> Result<(), Error> {
     let text = &value.value;
 
     if !text.is_empty() && text.chars().all(|c| c.is_ascii_digit()) {

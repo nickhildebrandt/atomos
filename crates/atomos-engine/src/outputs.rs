@@ -61,7 +61,7 @@ pub enum Error {
     },
 
     /// An installed machine's disk does not hold what it is to (Q-070).
-    #[error("the disk: {0}")]
+    #[error("the disk")]
     TooSmall(#[from] disk::TooSmall),
 
     /// A disk is to be of a pool the configuration does not declare.
@@ -198,34 +198,35 @@ fn one(
         (Artefact::Qcow2, Some(disk)) => {
             let mut out = manifest::Hashing::new(file);
             let packed =
-                atomos_image::qcow2::write(disk, &mut out).map_err(|e| failed(e.into()))?;
+                atomos_image::qcow2::write(disk, &mut out).map_err(|error| failed(error.into()))?;
             (packed.bytes, out.sha256())
         }
         (Artefact::Vmdk, Some(disk)) => {
             let mut out = manifest::Hashing::new(file);
             let bytes = atomos_image::vmdk::write(disk, &identity.name, identity.vmdk, &mut out)
-                .map_err(|e| failed(e.into()))?;
+                .map_err(|error| failed(error.into()))?;
             (bytes, out.sha256())
         }
         // Written with holes, so hashed from what the disk is rather than
         // from what was written: the file's hash, which `sha256sum` gives.
         (Artefact::Raw, Some(disk)) => {
-            let bytes = atomos_image::raw::write(disk, file).map_err(|e| failed(e.into()))?;
+            let bytes =
+                atomos_image::raw::write(disk, file).map_err(|error| failed(error.into()))?;
             (bytes, digest(disk, &[]))
         }
         (Artefact::Vhd, Some(disk)) => {
-            let bytes =
-                atomos_image::vhd::write(disk, identity.vhd, file).map_err(|e| failed(e.into()))?;
+            let bytes = atomos_image::vhd::write(disk, identity.vhd, file)
+                .map_err(|error| failed(error.into()))?;
             let footer = atomos_image::vhd::footer(bytes - atomos_image::vhd::FOOTER, identity.vhd);
             (bytes, digest(disk, &footer))
         }
         _ => {
             let mut out = manifest::Hashing::new(file);
-            out.write_all(uki).map_err(|e| failed(e.into()))?;
+            out.write_all(uki).map_err(|error| failed(error.into()))?;
             (uki.len() as u64, out.sha256())
         }
     };
-    file.flush().map_err(|e| failed(e.into()))?;
+    file.flush().map_err(|error| failed(error.into()))?;
     Ok(manifest::Output {
         format,
         bytes,
@@ -433,7 +434,10 @@ mod tests {
     //! How a virtual machine's disk is laid out: private, and the one part of a
     //! build whose determinism is not already proved by the bytes of an image.
 
-    use super::{Error, digest, installed_disk, layout};
+    use atomos_config::schema::Artefact;
+    use atomos_image::sparse::{Disk, Sink};
+
+    use super::{Error, Identity, digest, installed_disk, layout, one};
 
     fn config(source: &str) -> atomos_config::Config {
         atomos_config::parse("vm.yaml", source).expect("the fixture parses")
@@ -673,5 +677,64 @@ storage:
     fn a_stateless_virtual_machine_is_a_disk_with_only_its_esp() {
         let layout = layout(&config("name: runner\ntarget: vm\n"), b"a uki").expect("laid out");
         assert!(layout.data.is_empty());
+    }
+
+    /// A file that takes nothing: a disk full, or gone.
+    struct Refusing;
+
+    impl std::io::Write for Refusing {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("the disk is full"))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::Error::other("the disk is full"))
+        }
+    }
+
+    impl std::io::Seek for Refusing {
+        fn seek(&mut self, _: std::io::SeekFrom) -> std::io::Result<u64> {
+            Err(std::io::Error::other("the disk is full"))
+        }
+    }
+
+    impl Sink for Refusing {
+        fn set_len(&mut self, _: u64) -> std::io::Result<()> {
+            Err(std::io::Error::other("the disk is full"))
+        }
+    }
+
+    #[test]
+    fn a_format_its_file_refuses_names_the_format_and_says_the_cause_once() {
+        let disk = Disk {
+            sectors: 2048,
+            extents: &[],
+        };
+        let identity = Identity {
+            name: "gw.vmdk".to_owned(),
+            vhd: [0; 16],
+            vmdk: 0,
+        };
+        for (artefact, format) in [
+            (Artefact::Uki, "uki"),
+            (Artefact::Qcow2, "qcow2"),
+            (Artefact::Vmdk, "vmdk"),
+            (Artefact::Vhd, "vhd"),
+            (Artefact::Raw, "raw"),
+        ] {
+            let mut file: Box<dyn Sink + Send> = Box::new(Refusing);
+            let error = one(artefact, b"a uki", Some(&disk), &identity, &mut file)
+                .expect_err("the file takes nothing");
+            assert!(
+                matches!(&error, Error::Format { format: named, .. } if *named == artefact.as_str()),
+                "{error:?}"
+            );
+            let said = atomos_modulekit::said(&error);
+            assert!(
+                said.starts_with(&format!("writing the {format} image: ")),
+                "{said}"
+            );
+            assert_eq!(said.matches("the disk is full").count(), 1, "{said}");
+        }
     }
 }

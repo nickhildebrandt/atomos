@@ -33,7 +33,7 @@ pub mod schema;
 pub mod unbuilt;
 pub mod warnings;
 
-pub use error::{ConfigError, Location};
+pub use error::{Error, Location};
 pub use schema::Config;
 
 use std::borrow::Cow;
@@ -142,7 +142,7 @@ const EMPTY_MEANS_SOMETHING: &[&str] = &["exposed"];
 /// be there ([the rules](../../../docs/schema/rules.md#present-absent-empty)).
 /// Read off the text, as the schema's types cannot tell a list written
 /// empty from one not written.
-fn nothing_written(path: &str, source: &str) -> Result<(), ConfigError> {
+fn nothing_written(path: &str, source: &str) -> Result<(), Error> {
     let lines: Vec<&str> = source.lines().collect();
     // The keys above this line, by the column each starts at, so that a
     // refusal names the field as the configuration writes its path.
@@ -228,19 +228,19 @@ fn nothing_written(path: &str, source: &str) -> Result<(), ConfigError> {
 ///
 /// # Errors
 ///
-/// Returns a [`ConfigError`] when the YAML cannot be parsed into the schema, or
+/// Returns a [`Error`] when the YAML cannot be parsed into the schema, or
 /// when the resulting configuration is not valid. Either way the error names a
 /// line and column.
-pub fn parse(path: &str, source: &str) -> Result<Config, ConfigError> {
-    let mut config: Config = serde_saphyr::from_str(source).map_err(|e| {
-        let location = e.location().map(|l| Location {
+pub fn parse(path: &str, source: &str) -> Result<Config, Error> {
+    let mut config: Config = serde_saphyr::from_str(source).map_err(|error| {
+        let location = error.location().map(|l| Location {
             line: l.line(),
             column: l.column(),
         });
-        ConfigError::Parse {
+        Error::Parse {
             path: path.to_owned(),
             location,
-            message: parser_said(&e),
+            message: parser_said(&error),
         }
     })?;
     config.read_former_spellings(path)?;

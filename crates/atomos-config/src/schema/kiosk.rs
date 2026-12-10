@@ -29,7 +29,7 @@ use serde_saphyr::Spanned;
 
 use super::at;
 use super::units::Program;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// The unit the kiosk runs in, without `.service`: named once, for the module
 /// that writes it and the claims that ask the machine about it.
@@ -301,11 +301,11 @@ const URL_CHARACTERS: &str = "-._~:/?#[]@!$&'()*+,;=%";
 ///
 /// # Errors
 ///
-/// [`ConfigError::Invalid`] for an address that is not an absolute `http` or
+/// [`Error::Invalid`] for an address that is not an absolute `http` or
 /// `https` one written as RFC 3986 writes it, an origin to allow that has a
 /// path, or a command that is not an absolute path and its arguments, each
 /// one line.
-pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), ConfigError> {
+pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), Error> {
     if let Some(url) = &kiosk.url {
         address(path, url, "kiosk.url")?;
     }
@@ -358,7 +358,7 @@ pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), ConfigError> {
 }
 
 /// An absolute `http` or `https` address, as RFC 3986 writes it.
-fn address(path: &str, value: &Spanned<String>, field: &str) -> Result<(), ConfigError> {
+fn address(path: &str, value: &Spanned<String>, field: &str) -> Result<(), Error> {
     let url = &value.value;
     let invalid = |problem: &str, remedy: &str| {
         crate::error::Invalid {

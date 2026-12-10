@@ -67,22 +67,22 @@ enum Failure {
     #[error("the unit says to open the vault by {0:?}; the ways are `passphrase` and `hypervisor`")]
     Way(String),
     /// The image carries no vault, or one that cannot be read.
-    #[error("the vault at {VAULT} cannot be read: {0}")]
+    #[error("the vault at {VAULT} cannot be read")]
     Unreadable(#[source] std::io::Error),
     /// The hypervisor's credential gave no passphrase.
     #[error(transparent)]
     Credential(#[from] credential::Missing),
     /// The password agents could not be asked.
-    #[error("the passphrase could not be asked for: {0}")]
+    #[error("the passphrase could not be asked for")]
     Asking(#[source] std::io::Error),
     /// Asking was given up: nobody will type it.
     #[error("asking for the passphrase was given up, and nothing opens the vault without it")]
     Withdrawn,
     /// The vault refused.
-    #[error("the vault does not open: {0}")]
+    #[error("the vault does not open")]
     Vault(#[from] atomos_vault::Error),
     /// The table of NetworkManager's secrets cannot be read.
-    #[error("the table at {TABLE} cannot be read: {0}")]
+    #[error("the table at {TABLE} cannot be read")]
     Table(#[source] std::io::Error),
     /// Nor read as one.
     #[error(transparent)]
@@ -94,13 +94,13 @@ enum Failure {
     #[error(transparent)]
     Runtime(#[from] kept::Failure),
     /// A table of credentials cannot be read.
-    #[error("the tables at {TABLES} cannot be read: {0}")]
+    #[error("the tables at {TABLES} cannot be read")]
     Tables(#[source] std::io::Error),
     /// Nor read as one.
-    #[error("a table at {TABLES}: {0}")]
+    #[error("a table at {TABLES}")]
     Credentials(#[from] credentials::Malformed),
     /// A socket could not be made.
-    #[error("the socket at {0} cannot be made: {1}")]
+    #[error("the socket at {0} cannot be made")]
     Socket(&'static str, #[source] std::io::Error),
 }
 
@@ -124,7 +124,7 @@ fn main() -> ExitCode {
     let Err(failure) = held;
     // To the console as well as the journal, as the unit sets it up: this is
     // the reason the machine stops, and the journal has it as critical.
-    eprintln!("<2>atomos-keyring: {failure}");
+    eprintln!("<2>atomos-keyring: {}", atomos_keyring::said(&failure));
     ExitCode::FAILURE
 }
 

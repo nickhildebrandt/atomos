@@ -7,14 +7,14 @@ use std::collections::BTreeMap;
 use serde_saphyr::Spanned;
 
 use super::{Anchor, Contradiction, location};
-use crate::error::{ConfigError, Location};
+use crate::error::{Error, Location};
 use crate::schema::{
     Config, Internet, Network, Role, drivers::Driver, networks::mask, networks::parse_cidr,
     networks::parse_range, networks::pppoe_port, networks::pppoe_vlan,
 };
 
 /// Every network check, in the order a reader would ask the questions.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     named_once(path, config)?;
     sessions_run_over_devices_named_apart(path, config)?;
     vlan_ids_are_unique(path, config)?;
@@ -39,7 +39,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     Ok(())
 }
 
-fn named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn named_once(path: &str, config: &Config) -> Result<(), Error> {
     let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
     for network in &config.networks {
         let name = network.name.value.as_str();
@@ -66,7 +66,7 @@ fn named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
 /// network's, shortened, with `_port` or `_vlan` -- and a name is one device's
 /// (Q-112): one that is another network's, or another session's device, is
 /// refused rather than given to two.
-fn sessions_run_over_devices_named_apart(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn sessions_run_over_devices_named_apart(path: &str, config: &Config) -> Result<(), Error> {
     let mut taken: BTreeMap<String, (&Network, &str)> = config
         .networks
         .iter()
@@ -116,7 +116,7 @@ fn sessions_run_over_devices_named_apart(path: &str, config: &Config) -> Result<
 /// an address of `pppoe` with no block is a session that cannot log in, and a
 /// block on a network that is not `PPPoE` is two fields that nothing will ever
 /// read.
-fn pppoe_says_who_is_logging_in(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn pppoe_says_who_is_logging_in(path: &str, config: &Config) -> Result<(), Error> {
     for network in &config.networks {
         let dials = network.address.value == "pppoe";
         let (problem, primary, related, remedy) = match (&network.pppoe, dials) {
@@ -168,7 +168,7 @@ fn pppoe_says_who_is_logging_in(path: &str, config: &Config) -> Result<(), Confi
 }
 
 /// Two networks on one VLAN id are one broadcast domain wearing two names.
-fn vlan_ids_are_unique(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn vlan_ids_are_unique(path: &str, config: &Config) -> Result<(), Error> {
     let mut seen: BTreeMap<u16, (Location, &str)> = BTreeMap::new();
     for network in &config.networks {
         let Some(vlan) = &network.vlan else { continue };
@@ -191,7 +191,7 @@ fn vlan_ids_are_unique(path: &str, config: &Config) -> Result<(), ConfigError> {
     Ok(())
 }
 
-fn at_most_one_exposed(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn at_most_one_exposed(path: &str, config: &Config) -> Result<(), Error> {
     let public: Vec<(&Network, &Spanned<Internet>)> = config
         .networks
         .iter()
@@ -222,10 +222,7 @@ fn at_most_one_exposed(path: &str, config: &Config) -> Result<(), ConfigError> {
 /// A network we serve has the address we gave it, and is behind this
 /// machine. The internet is behind a network somebody else runs, whose
 /// router gives us our way out (Q-330): never one this machine provides.
-fn the_internet_is_behind_a_network_we_join(
-    path: &str,
-    config: &Config,
-) -> Result<(), ConfigError> {
+fn the_internet_is_behind_a_network_we_join(path: &str, config: &Config) -> Result<(), Error> {
     for network in &config.networks {
         let Some(internet) = network.reaches_internet() else {
             continue;
@@ -262,7 +259,7 @@ fn the_internet_is_behind_a_network_we_join(
     Ok(())
 }
 
-fn providers_have_a_fixed_address(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn providers_have_a_fixed_address(path: &str, config: &Config) -> Result<(), Error> {
     for network in &config.networks {
         if network.role.value != Role::Provider {
             continue;
@@ -301,7 +298,7 @@ fn providers_have_a_fixed_address(path: &str, config: &Config) -> Result<(), Con
 /// A provider hands addresses out, so its network has room for somebody
 /// besides itself. That the address is a host's at all is the schema's
 /// question, asked of every network.
-fn providers_have_room_for_clients(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn providers_have_room_for_clients(path: &str, config: &Config) -> Result<(), Error> {
     let providers = config
         .networks
         .iter()
@@ -337,7 +334,7 @@ fn providers_have_room_for_clients(path: &str, config: &Config) -> Result<(), Co
     Ok(())
 }
 
-fn networks_do_not_overlap(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn networks_do_not_overlap(path: &str, config: &Config) -> Result<(), Error> {
     let ranges: Vec<(&Network, u32, u32)> = config
         .networks
         .iter()
@@ -379,7 +376,7 @@ fn networks_do_not_overlap(path: &str, config: &Config) -> Result<(), ConfigErro
     Ok(())
 }
 
-fn subdomains_belong_to_networks_we_serve(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn subdomains_belong_to_networks_we_serve(path: &str, config: &Config) -> Result<(), Error> {
     for network in &config.networks {
         let Some(subdomain) = &network.subdomain else {
             continue;
@@ -412,7 +409,7 @@ fn subdomains_belong_to_networks_we_serve(path: &str, config: &Config) -> Result
     Ok(())
 }
 
-fn subdomains_are_unique(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn subdomains_are_unique(path: &str, config: &Config) -> Result<(), Error> {
     let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
     for network in &config.networks {
         let Some(subdomain) = &network.subdomain else {
@@ -437,7 +434,7 @@ fn subdomains_are_unique(path: &str, config: &Config) -> Result<(), ConfigError>
     Ok(())
 }
 
-fn a_subdomain_needs_a_domain(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_subdomain_needs_a_domain(path: &str, config: &Config) -> Result<(), Error> {
     if config.domain.is_some() {
         return Ok(());
     }
@@ -466,7 +463,7 @@ fn a_subdomain_needs_a_domain(path: &str, config: &Config) -> Result<(), ConfigE
     Ok(())
 }
 
-fn dhcp_belongs_to_networks_we_serve(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn dhcp_belongs_to_networks_we_serve(path: &str, config: &Config) -> Result<(), Error> {
     for network in &config.networks {
         let Some(dhcp) = &network.dhcp else { continue };
         if network.role.value == Role::Provider {
@@ -500,7 +497,7 @@ fn dhcp_belongs_to_networks_we_serve(path: &str, config: &Config) -> Result<(), 
 /// Whether a network's clients reach each other is said where this machine
 /// runs the network: on one it only joins, what its clients reach is the
 /// network's owner's to say, and nothing of it passes through here.
-fn clients_belong_to_networks_we_serve(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn clients_belong_to_networks_we_serve(path: &str, config: &Config) -> Result<(), Error> {
     for network in &config.networks {
         let Some(clients) = &network.clients else {
             continue;
@@ -536,7 +533,7 @@ fn clients_belong_to_networks_we_serve(path: &str, config: &Config) -> Result<()
 /// A range is handed out to hosts, so it holds host addresses only: inside the
 /// network, and neither its own address nor its broadcast address, which a
 /// provider's network -- never a /31 or a /32 -- always has.
-fn dhcp_ranges_sit_inside_their_network(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn dhcp_ranges_sit_inside_their_network(path: &str, config: &Config) -> Result<(), Error> {
     for (network, dhcp, (octets, prefix), (first, last)) in serving_networks(config) {
         let mask = mask(prefix);
         let base = u32::from_be_bytes(octets) & mask;
@@ -581,7 +578,7 @@ fn dhcp_ranges_sit_inside_their_network(path: &str, config: &Config) -> Result<(
     Ok(())
 }
 
-fn dhcp_ranges_do_not_include_us(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn dhcp_ranges_do_not_include_us(path: &str, config: &Config) -> Result<(), Error> {
     for (network, dhcp, (octets, _), (first, last)) in serving_networks(config) {
         let ours = u32::from_be_bytes(octets);
         if ours < first || ours > last {
@@ -614,7 +611,7 @@ fn dhcp_ranges_do_not_include_us(path: &str, config: &Config) -> Result<(), Conf
 
 /// Joining a wireless network is supported. Being the access point is not, and
 /// saying so is better than accepting the field and ignoring it.
-fn wlan_belongs_to_networks_we_join(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn wlan_belongs_to_networks_we_join(path: &str, config: &Config) -> Result<(), Error> {
     for network in &config.networks {
         let Some(wlan) = &network.wlan else { continue };
         if network.role.value == Role::Consumer {
@@ -650,7 +647,7 @@ fn wlan_belongs_to_networks_we_join(path: &str, config: &Config) -> Result<(), C
 /// module works out from another block (Q-096). Without `wifi` nothing
 /// installs what authenticates, the firmware, or the table of where a card may
 /// transmit, and no wireless country is derived.
-fn wlan_needs_a_wireless_card(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn wlan_needs_a_wireless_card(path: &str, config: &Config) -> Result<(), Error> {
     if config
         .drivers
         .iter()
@@ -728,7 +725,7 @@ fn two_of_a_kind(
     here: (Location, &str, String),
     there: (Location, &str, String),
     remedy: &str,
-) -> ConfigError {
+) -> Error {
     Contradiction {
         path: path.to_owned(),
         problem,

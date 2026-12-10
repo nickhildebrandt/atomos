@@ -50,7 +50,7 @@ const DEFAULT_TAG: &str = "latest";
 /// Why a reference cannot be used.
 #[derive(Debug, thiserror::Error)]
 #[error("{reference:?} is not a usable image reference: {why}")]
-pub struct ParseError {
+pub struct Error {
     /// The reference as it was written.
     pub reference: String,
     /// What is wrong with it.
@@ -62,11 +62,11 @@ impl Reference {
     ///
     /// # Errors
     ///
-    /// [`ParseError`], naming what is wrong rather than reporting that parsing
+    /// [`Error`], naming what is wrong rather than reporting that parsing
     /// failed.
-    pub fn parse(reference: &str) -> Result<Self, ParseError> {
+    pub fn parse(reference: &str) -> Result<Self, Error> {
         let refuse = |why| {
-            Err(ParseError {
+            Err(Error {
                 reference: reference.to_owned(),
                 why,
             })
@@ -123,7 +123,7 @@ impl Reference {
 }
 
 /// Split a tag off the end, leaving the name.
-fn split_tag(reference: &str) -> Result<(&str, Version), ParseError> {
+fn split_tag(reference: &str) -> Result<(&str, Version), Error> {
     // A colon is a tag separator only after the last slash: `localhost:5000/x`
     // has a port, not a tag.
     let after_slash = reference.rfind('/').map_or(0, |at| at + 1);
@@ -132,7 +132,7 @@ fn split_tag(reference: &str) -> Result<(&str, Version), ParseError> {
             let at = after_slash + at;
             let tag = &reference[at + 1..];
             if tag.is_empty() {
-                return Err(ParseError {
+                return Err(Error {
                     reference: reference.to_owned(),
                     why: "a colon with no tag after it",
                 });

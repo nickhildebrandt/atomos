@@ -7,14 +7,14 @@
 
 use super::Anchor;
 use crate::accounts;
-use crate::error::{ConfigError, Contradiction};
+use crate::error::{Contradiction, Error};
 use crate::openings::{Of, Opening};
 use crate::schema::firewall::Port;
 use crate::schema::services::Service;
 use crate::schema::{Config, at as location};
 
 /// Every check of the services against the file.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     let openings = crate::openings::openings(config);
     for (index, service) in config.services.iter().enumerate() {
         for wanted in &service.reachable_from {
@@ -40,7 +40,7 @@ fn reached_from_an_inward_network(
     config: &Config,
     service: &Service,
     wanted: &serde_saphyr::Spanned<String>,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let name = &service.name.value;
     let primary = Anchor {
         location: location(wanted),
@@ -108,7 +108,7 @@ fn a_port_is_one_thing_s(
     (index, service): (usize, &Service),
     (port, written): (Port, &serde_saphyr::Spanned<String>),
     openings: &[Opening],
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let name = &service.name.value;
     let earlier = config.services[..index].iter().find_map(|other| {
         other
@@ -216,11 +216,7 @@ fn whose(config: &Config, opening: &Opening) -> Option<Anchor> {
 /// The package a service's program comes from is said there, and not in
 /// `packages` too: one thing in one place (§11c), and the service's is the
 /// place that says what the package is for.
-fn its_package_is_said_once(
-    path: &str,
-    config: &Config,
-    service: &Service,
-) -> Result<(), ConfigError> {
+fn its_package_is_said_once(path: &str, config: &Config, service: &Service) -> Result<(), Error> {
     let Some(package) = &service.package else {
         return Ok(());
     };
@@ -258,11 +254,7 @@ fn its_package_is_said_once(
 /// service -- unless an account of that name exists, which it then runs as
 /// instead: a service named as an account would run with that account's
 /// files and rights, not confined to its own.
-fn its_name_is_no_account_s(
-    path: &str,
-    config: &Config,
-    service: &Service,
-) -> Result<(), ConfigError> {
+fn its_name_is_no_account_s(path: &str, config: &Config, service: &Service) -> Result<(), Error> {
     let name = &service.name.value;
     let declared = config.users.iter().find(|user| user.name.value == *name);
     if declared.is_none() && accounts::maker(accounts::Kind::User, name).is_none() {

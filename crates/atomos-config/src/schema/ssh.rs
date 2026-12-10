@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// The SSH service.
 #[derive(Debug, Deserialize)]
@@ -67,7 +67,7 @@ impl super::former::Spelled for Ssh {
         &mut self,
         path: &str,
         translated: &mut Vec<super::former::Translated>,
-    ) -> Result<(), ConfigError> {
+    ) -> Result<(), Error> {
         for granted in &mut self.users.value {
             super::former::read_as_successor(
                 path,
@@ -105,8 +105,8 @@ impl SshUser {
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, ssh: &Ssh) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, ssh: &Ssh) -> Result<(), Error> {
     if ssh.reachable_from.value.is_empty() {
         return Err(crate::error::Invalid {
             path: path.to_owned(),

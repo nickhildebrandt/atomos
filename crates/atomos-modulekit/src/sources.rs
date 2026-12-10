@@ -106,7 +106,7 @@ const NOT_TEXT: &str = "its name is not UTF-8: read as text it would change, and
 
 /// Why a source could not be read.
 #[derive(Debug, thiserror::Error)]
-pub enum SourceError {
+pub enum Error {
     /// A path that may not be read.
     #[error("{path:?} is not a usable source: {why}")]
     Unusable {
@@ -153,8 +153,8 @@ impl Sources {
     ///
     /// # Errors
     ///
-    /// [`SourceError`], naming the path as the configuration wrote it.
-    pub fn read(&self, path: &str) -> Result<Source, SourceError> {
+    /// [`Error`], naming the path as the configuration wrote it.
+    pub fn read(&self, path: &str) -> Result<Source, Error> {
         let resolved = self.resolve(path)?;
         source_at(path, &resolved)
     }
@@ -166,18 +166,18 @@ impl Sources {
     ///
     /// # Errors
     ///
-    /// [`SourceError`], naming the path as the configuration wrote it, for a
+    /// [`Error`], naming the path as the configuration wrote it, for a
     /// root that cannot be read or is not a directory.
-    pub fn tree_root(&self, path: &str) -> Result<Source, SourceError> {
+    pub fn tree_root(&self, path: &str) -> Result<Source, Error> {
         use std::os::unix::fs::PermissionsExt as _;
 
         let resolved = self.resolve(path)?;
-        let metadata = std::fs::metadata(&resolved).map_err(|source| SourceError::Io {
+        let metadata = std::fs::metadata(&resolved).map_err(|source| Error::Io {
             path: path.to_owned(),
             source,
         })?;
         if !metadata.is_dir() {
-            return Err(SourceError::Unusable {
+            return Err(Error::Unusable {
                 path: path.to_owned(),
                 why: "a tree is copied from a directory, and this is not one",
             });
@@ -196,8 +196,8 @@ impl Sources {
     ///
     /// # Errors
     ///
-    /// [`SourceError`], naming the path as the configuration wrote it.
-    pub fn walk(&self, path: &str, dot_files: bool) -> Result<Vec<(String, Source)>, SourceError> {
+    /// [`Error`], naming the path as the configuration wrote it.
+    pub fn walk(&self, path: &str, dot_files: bool) -> Result<Vec<(String, Source)>, Error> {
         let root = self.resolve(path)?;
         let mut out = Vec::new();
         let mut pending = vec![(String::new(), root)];
@@ -213,7 +213,7 @@ impl Sources {
             } else {
                 format!("{path}/{prefix}")
             };
-            let unreadable = |source| SourceError::Io {
+            let unreadable = |source| Error::Io {
                 path: here.clone(),
                 source,
             };
@@ -222,14 +222,13 @@ impl Sources {
             let mut children: Vec<(String, PathBuf)> = Vec::new();
             for entry in entries {
                 let entry = entry.map_err(unreadable)?;
-                let name =
-                    entry
-                        .file_name()
-                        .into_string()
-                        .map_err(|name| SourceError::Unusable {
-                            path: format!("{here}/{}", name.as_encoded_bytes().escape_ascii()),
-                            why: NOT_TEXT,
-                        })?;
+                let name = entry
+                    .file_name()
+                    .into_string()
+                    .map_err(|name| Error::Unusable {
+                        path: format!("{here}/{}", name.as_encoded_bytes().escape_ascii()),
+                        why: NOT_TEXT,
+                    })?;
                 if !dot_files && name.starts_with('.') {
                     continue;
                 }
@@ -270,15 +269,15 @@ impl Sources {
     /// real case — and a relative one may not climb out of the directory the
     /// configuration lives in, because a `..` makes the build depend on where
     /// the file happened to be checked out.
-    fn resolve(&self, path: &str) -> Result<PathBuf, SourceError> {
+    fn resolve(&self, path: &str) -> Result<PathBuf, Error> {
         if path.is_empty() {
-            return Err(SourceError::Unusable {
+            return Err(Error::Unusable {
                 path: path.to_owned(),
                 why: "an empty path names nothing",
             });
         }
         if path.split('/').any(|part| part == "..") {
-            return Err(SourceError::Unusable {
+            return Err(Error::Unusable {
                 path: path.to_owned(),
                 why: "a `..` component; a source climbing out of the configuration's directory \
                       makes the build depend on where it was checked out",
@@ -292,10 +291,10 @@ impl Sources {
 }
 
 /// What is at one resolved path, without following a link.
-fn source_at(path: &str, resolved: &Path) -> Result<Source, SourceError> {
+fn source_at(path: &str, resolved: &Path) -> Result<Source, Error> {
     use std::os::unix::fs::PermissionsExt as _;
 
-    let unreadable = |source| SourceError::Io {
+    let unreadable = |source| Error::Io {
         path: path.to_owned(),
         source,
     };
@@ -309,7 +308,7 @@ fn source_at(path: &str, resolved: &Path) -> Result<Source, SourceError> {
             target: target
                 .into_os_string()
                 .into_string()
-                .map_err(|_| SourceError::Unusable {
+                .map_err(|_| Error::Unusable {
                     path: path.to_owned(),
                     why: "it is a link whose target is not UTF-8: read as text it would point \
                           somewhere else",
@@ -323,7 +322,7 @@ fn source_at(path: &str, resolved: &Path) -> Result<Source, SourceError> {
         let contents = std::fs::read(resolved).map_err(unreadable)?;
         return Ok(Source::File { contents, mode });
     }
-    Err(SourceError::Unsupported {
+    Err(Error::Unsupported {
         path: path.to_owned(),
         // A device node, a socket or a named pipe. The same answer the layer
         // reader gives, and for the same reason: an image would otherwise be

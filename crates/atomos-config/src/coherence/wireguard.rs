@@ -4,7 +4,7 @@
 //! access joins, where its peers' addresses fall, and
 //! where it is reached from.
 
-use super::{Anchor, ConfigError, Contradiction, Location, location};
+use super::{Anchor, Contradiction, Error, Location, location};
 use crate::schema::networks::{mask, parse_cidr, parse_octets, parse_range};
 use crate::schema::wireguard::{Tunnel, WireGuard};
 use crate::schema::{Config, Network, Role};
@@ -13,8 +13,8 @@ use crate::schema::{Config, Network, Role};
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Contradiction`] found.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Contradiction`] found.
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     for access in &config.wireguard {
         let network = joined(path, config, access)?;
         a_tunnel_has_no_wire(path, access, network)?;
@@ -36,7 +36,7 @@ fn a_whole_tunnel_has_a_way_out(
     path: &str,
     config: &Config,
     access: &WireGuard,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let Some((peer, tunnel)) = access.peers.value.iter().find_map(|peer| {
         let tunnel = peer
             .tunnel
@@ -101,7 +101,7 @@ fn way_out(config: &Config, network: &str, address: &str) -> bool {
 /// pointing here, else the exposed network's fixed address -- and where the
 /// file can say neither, the build refuses rather than hand over a file that
 /// leads nowhere.
-fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<(), Error> {
     if config.reached_at().is_some() {
         return Ok(());
     }
@@ -138,7 +138,7 @@ fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<
 /// Each tunnel beside a wire is an interface of its own, named after its
 /// network as far as the kernel's fifteen characters go: two networks whose
 /// names are alike that far would be one interface.
-fn one_tunnel_an_interface(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn one_tunnel_an_interface(path: &str, config: &Config) -> Result<(), Error> {
     let beside: Vec<(&WireGuard, String)> = config
         .wireguard
         .iter()
@@ -178,11 +178,7 @@ fn one_tunnel_an_interface(path: &str, config: &Config) -> Result<(), ConfigErro
 
 /// The network an access joins: declared, and one this machine runs — the
 /// peers become its clients, and only here is anything handed out or decided.
-fn joined<'a>(
-    path: &str,
-    config: &'a Config,
-    access: &WireGuard,
-) -> Result<&'a Network, ConfigError> {
+fn joined<'a>(path: &str, config: &'a Config, access: &WireGuard) -> Result<&'a Network, Error> {
     let Some(network) = config
         .networks
         .iter()
@@ -238,11 +234,7 @@ fn joined<'a>(
 
 /// A network of the VPN's own — the one an access joins with no VLAN — is no
 /// wire's: nothing hands out its addresses, and no socket carries it.
-fn a_tunnel_has_no_wire(
-    path: &str,
-    access: &WireGuard,
-    network: &Network,
-) -> Result<(), ConfigError> {
+fn a_tunnel_has_no_wire(path: &str, access: &WireGuard, network: &Network) -> Result<(), Error> {
     if network.vlan.is_some() {
         return Ok(());
     }
@@ -288,7 +280,7 @@ fn peers_sit_on_their_network(
     path: &str,
     access: &WireGuard,
     network: &Network,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     // A network this machine runs has an address with a prefix: level one
     // refused the rest, and every peer's address parsed there too.
     let Some((octets, prefix)) = parse_cidr(&network.address.value) else {
@@ -388,7 +380,7 @@ fn peers_sit_on_their_network(
 
 /// An access is reached from outside, over a network the internet reaches
 /// into; a machine with none has nowhere to open its port.
-fn there_is_a_way_in(path: &str, config: &Config, access: &WireGuard) -> Result<(), ConfigError> {
+fn there_is_a_way_in(path: &str, config: &Config, access: &WireGuard) -> Result<(), Error> {
     if config
         .networks
         .iter()
@@ -420,7 +412,7 @@ fn there_is_a_way_in(path: &str, config: &Config, access: &WireGuard) -> Result<
 
 /// One port is one access: two on the same port would be one socket asked to
 /// be two servers.
-fn one_access_a_port(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn one_access_a_port(path: &str, config: &Config) -> Result<(), Error> {
     for (index, access) in config.wireguard.iter().enumerate() {
         let Some(earlier) = config.wireguard[..index]
             .iter()

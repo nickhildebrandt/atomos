@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::{Entry, Instances, Project, at, refused};
-use crate::error::{ConfigError, Location};
+use crate::error::{Error, Location};
 use crate::schema::units::{self, NETWORK_NAME};
 use crate::schema::{Config, Role};
 
@@ -105,7 +105,7 @@ impl Project {
     /// Its links on their own terms: each named as a network is and once
     /// among the networks and the links, between two single machines of the
     /// project, the same two once, on a port that is one.
-    pub(super) fn check_links(&self, path: &str) -> Result<(), ConfigError> {
+    pub(super) fn check_links(&self, path: &str) -> Result<(), Error> {
         let names: Vec<Spanned<String>> = self
             .networks
             .iter()
@@ -173,7 +173,7 @@ impl Project {
 
     /// The two machines a link joins: two, each a single machine of the
     /// project, not the same one.
-    fn ends(&self, path: &str, link: &Link) -> Result<[&Entry; 2], ConfigError> {
+    fn ends(&self, path: &str, link: &Link) -> Result<[&Entry; 2], Error> {
         let named = &link.between.value;
         let [first, second] = &named[..] else {
             return Err(refused(
@@ -279,14 +279,14 @@ pub(super) fn of(project: &Project, entry: &Entry) -> Vec<LinkEnd> {
 ///
 /// # Errors
 ///
-/// [`ConfigError::Invalid`] at the link's line in the project file where an
+/// [`Error::Invalid`] at the link's line in the project file where an
 /// end is on no exposed network, provides no network, answers on the link's
 /// port for an access already, or where neither end is reached anywhere.
 pub(super) fn linked(
     project: &Project,
     project_path: &str,
     machines: &mut [(&Entry, String, Config)],
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let mut told: Vec<(usize, LinkEnd)> = Vec::new();
     for link in &project.links {
         let index = |written: &Spanned<String>| {
@@ -369,7 +369,7 @@ fn half(
     machines: &[(&Entry, String, Config)],
     ((own, other), named): ((usize, usize), Location),
     port: u16,
-) -> Result<LinkEnd, ConfigError> {
+) -> Result<LinkEnd, Error> {
     let (entry, _, machine) = &machines[own];
     let (_, _, far) = &machines[other];
     let refuse = |problem: &str, expected: &str, remedy: &str| {

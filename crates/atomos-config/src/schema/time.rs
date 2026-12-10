@@ -26,7 +26,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// Where every machine keeps time from when `time.servers` is not written:
 /// PTB's in Braunschweig and in Berlin, and the two Netnod names for chrony
@@ -121,8 +121,8 @@ pub struct Time {
 ///
 /// # Errors
 ///
-/// The first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, block: &Spanned<Time>) -> Result<(), ConfigError> {
+/// The first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, block: &Spanned<Time>) -> Result<(), Error> {
     let time = &block.value;
     let refuse = |location, found: String, problem: &str, remedy: &str| {
         Err(crate::error::Invalid {

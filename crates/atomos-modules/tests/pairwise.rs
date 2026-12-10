@@ -49,14 +49,14 @@ impl std::fmt::Display for Outcome {
 fn tried(source: &str) -> Result<Outcome, String> {
     let config = match atomos_config::parse("variant.yaml", source) {
         Ok(config) => config,
-        Err(atomos_config::ConfigError::Invalid(invalid)) => {
+        Err(atomos_config::Error::Invalid(invalid)) => {
             return Ok(Outcome::Refused(
                 invalid.field.clone(),
                 invalid.problem.clone(),
             ));
         }
         // Two declarations that disagree, refused at the first.
-        Err(atomos_config::ConfigError::Contradiction(contradiction)) => {
+        Err(atomos_config::Error::Contradiction(contradiction)) => {
             return Ok(Outcome::Refused(
                 contradiction.primary.field.clone(),
                 contradiction.problem.clone(),

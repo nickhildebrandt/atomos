@@ -26,7 +26,7 @@ use serde_saphyr::Spanned;
 
 use super::at;
 use super::units::Size;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// The smallest partition a pool may be given: 128 MiB.
 ///
@@ -76,8 +76,8 @@ impl Vm {
 ///
 /// # Errors
 ///
-/// The first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, vm: &Vm) -> Result<(), ConfigError> {
+/// The first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, vm: &Vm) -> Result<(), Error> {
     let pools: Vec<Spanned<String>> = vm
         .pools
         .iter()

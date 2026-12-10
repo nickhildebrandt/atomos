@@ -80,7 +80,7 @@ fn documentation() -> &'static atomos_config::project::Project {
 pub(crate) fn documented(
     at: &str,
     text: &str,
-) -> Result<atomos_config::Config, atomos_config::ConfigError> {
+) -> Result<atomos_config::Config, atomos_config::Error> {
     use atomos_config::project;
     let Some(name) = text
         .lines()

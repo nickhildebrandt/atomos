@@ -27,7 +27,7 @@
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use crate::error::{ConfigError, Invalid, Location};
+use crate::error::{Error, Invalid, Location};
 use crate::schema::Config;
 
 /// Check every input the configuration names against the filesystem.
@@ -38,8 +38,8 @@ use crate::schema::Config;
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub fn check(config: &Config, config_path: &Path) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub fn check(config: &Config, config_path: &Path) -> Result<(), Error> {
     let base = config_path.parent().unwrap_or(Path::new("."));
     let display = config_path.display().to_string();
 
@@ -139,7 +139,7 @@ fn check_tree(
     location: Location,
     root: &Path,
     file: &crate::schema::FileCopy,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let dot_files = file.dot_files.as_ref().is_some_and(|answer| answer.value);
 
     let mut pending = vec![root.to_path_buf()];
@@ -220,12 +220,7 @@ fn check_tree(
 /// copies what it can see, and anything it cannot see becomes a missing file
 /// or an empty directory in the image rather than an error the operator could
 /// have acted on.
-fn unreadable(
-    display: &str,
-    location: Location,
-    path: &Path,
-    error: &std::io::Error,
-) -> ConfigError {
+fn unreadable(display: &str, location: Location, path: &Path, error: &std::io::Error) -> Error {
     Invalid {
         path: display.to_owned(),
         location,

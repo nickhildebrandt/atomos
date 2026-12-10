@@ -15,7 +15,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// Everything persistent.
 #[derive(Debug, Deserialize)]
@@ -92,7 +92,7 @@ impl super::former::Spelled for Storage {
         &mut self,
         path: &str,
         translated: &mut Vec<super::former::Translated>,
-    ) -> Result<(), ConfigError> {
+    ) -> Result<(), Error> {
         for subvolume in self.pools.iter_mut().flat_map(|pool| &mut pool.subvolumes) {
             super::former::read_as_successor(
                 path,
@@ -204,8 +204,8 @@ pub(crate) fn hides_the_system(mount: &str) -> Option<(&'static str, bool)> {
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, storage: &Storage) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, storage: &Storage) -> Result<(), Error> {
     for pool in &storage.pools {
         validate_pool_name(path, &pool.name)?;
         validate_disk_count(path, pool)?;
@@ -222,7 +222,7 @@ pub(super) fn validate(path: &str, storage: &Storage) -> Result<(), ConfigError>
 /// The name becomes a filesystem label, which has its own character set and a
 /// length limit of 255 -- kept much shorter here so it stays readable in
 /// `lsblk` output.
-fn validate_pool_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_pool_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     super::units::named(
         path,
         "storage.pools.name",
@@ -235,7 +235,7 @@ fn validate_pool_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigEr
 /// A name by the one grammar, and none of atomos's own: the journal,
 /// PostgreSQL and the vault's runtime half keep subvolumes named `atomos-` on
 /// the first pool.
-fn validate_subvolume_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_subvolume_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     super::units::named(
         path,
         "storage.pools.subvolumes.name",
@@ -262,7 +262,7 @@ fn validate_subvolume_name(path: &str, name: &Spanned<String>) -> Result<(), Con
 
 /// One disk is a pool. Zero is not, and a number large enough to be a typo is
 /// more likely a typo than a plan.
-fn validate_disk_count(path: &str, pool: &Pool) -> Result<(), ConfigError> {
+fn validate_disk_count(path: &str, pool: &Pool) -> Result<(), Error> {
     const MAX_DISKS: u32 = 64;
     if (1..=MAX_DISKS).contains(&pool.disks.value) {
         return Ok(());

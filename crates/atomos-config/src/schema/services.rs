@@ -26,7 +26,7 @@ use serde_saphyr::Spanned;
 use super::firewall::{Port, parse_port};
 use super::units::{NAME, Program, named};
 use super::{at, once, validate_absolute_path};
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// The first port nobody but root binds: a service that answers on one below
 /// it is granted the one capability that binds it, and nothing else.
@@ -155,8 +155,8 @@ impl Service {
 ///
 /// # Errors
 ///
-/// The first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), ConfigError> {
+/// The first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), Error> {
     for (index, service) in services.iter().enumerate() {
         named(
             path,
@@ -202,7 +202,7 @@ pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), ConfigErr
 
 /// Its ports, each a port; its networks, each once; and the two together or
 /// neither.
-fn ports(path: &str, service: &Service) -> Result<(), ConfigError> {
+fn ports(path: &str, service: &Service) -> Result<(), Error> {
     for port in &service.ports {
         if parse_port(&port.value).is_none() {
             return Err(invalid(
@@ -249,7 +249,7 @@ fn ports(path: &str, service: &Service) -> Result<(), ConfigError> {
 /// What it reads: each an absolute path, once, outside the trees every service
 /// reads already and those no service may read, and with no whitespace, which
 /// a unit's list of paths and systemd's answer about it would split at.
-fn reads(path: &str, service: &Service) -> Result<(), ConfigError> {
+fn reads(path: &str, service: &Service) -> Result<(), Error> {
     for read in &service.reads {
         validate_absolute_path(path, read, "services.reads")?;
         let text = read.value.as_str();
@@ -300,7 +300,7 @@ fn invalid(
     problem: &str,
     expected: &str,
     remedy: &str,
-) -> ConfigError {
+) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location: at(value),

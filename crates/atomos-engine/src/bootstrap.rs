@@ -50,7 +50,7 @@ pub enum Error {
     /// The folded layers are not a tree the image can hold: a name below a
     /// link, a hard link to nothing.
     #[error("the base image")]
-    Tree(#[from] atomos_modulekit::rootfs::PathError),
+    Tree(#[from] atomos_modulekit::rootfs::Error),
 }
 
 /// A root filesystem, and what it came from.

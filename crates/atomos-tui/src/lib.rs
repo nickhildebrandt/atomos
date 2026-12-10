@@ -43,7 +43,7 @@ pub enum Error {
     Unattended(String),
 
     /// The terminal or standard input could not be read or set.
-    #[error("{what}: {source}")]
+    #[error("{what}")]
     Terminal {
         /// What was being done.
         what: String,

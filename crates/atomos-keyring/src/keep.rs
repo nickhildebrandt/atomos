@@ -113,7 +113,7 @@ fn keep(stream: &mut UnixStream, keeper: &Keeper) -> Result<String, String> {
         ));
     }
     kept.keep(&entry, &SecretBox::new(Box::new(secret.to_vec())))
-        .map_err(|failure| failure.to_string())?;
+        .map_err(|failure| crate::said(&failure))?;
     Ok(format!("{entry} was kept for {unit}"))
 }
 

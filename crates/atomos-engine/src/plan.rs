@@ -21,7 +21,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::Config;
-use atomos_modulekit::sources::{Kind, Need, Source, SourceError, Sources};
+use atomos_modulekit::sources::{self, Kind, Need, Source, Sources};
 use atomos_modulekit::step::Declared;
 use atomos_modulekit::{Generated, Registry, Step};
 
@@ -132,7 +132,7 @@ pub enum Error {
         declared: Option<Declared>,
         /// What the tree said.
         #[source]
-        source: Box<SourceError>,
+        source: Box<sources::Error>,
     },
 
     /// A step reads something nobody gathered.
@@ -282,7 +282,7 @@ pub fn gather(
 /// different trees cannot produce one stream of bytes. A tree's own top
 /// directory too, under the empty name nothing below it can have: its copy is
 /// made with that directory's mode.
-fn fingerprint(sources: &Sources, need: &Need) -> Result<[u8; 32], SourceError> {
+fn fingerprint(sources: &Sources, need: &Need) -> Result<[u8; 32], sources::Error> {
     let mut bytes = Vec::new();
     match need.kind {
         Kind::File => fold(&mut bytes, "", &sources.read(&need.name)?),

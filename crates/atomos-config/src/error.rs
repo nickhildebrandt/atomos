@@ -26,7 +26,7 @@ impl fmt::Display for Location {
 
 /// Everything that can go wrong turning a file into a validated configuration.
 #[derive(Debug, thiserror::Error)]
-pub enum ConfigError {
+pub enum Error {
     /// The YAML did not fit the schema.
     #[error("{path}{}: {message}", Opt(*location))]
     Parse {
@@ -109,8 +109,8 @@ impl fmt::Display for Contradiction {
 impl Contradiction {
     /// Wrap into the boxed error variant the coherence checks return.
     #[must_use]
-    pub fn at(self) -> ConfigError {
-        ConfigError::Contradiction(Box::new(self))
+    pub fn at(self) -> Error {
+        Error::Contradiction(Box::new(self))
     }
 }
 
@@ -139,8 +139,8 @@ pub struct Invalid {
 impl Invalid {
     /// Wrap into the boxed error variant the validators return.
     #[must_use]
-    pub fn at(self) -> ConfigError {
-        ConfigError::Invalid(Box::new(self))
+    pub fn at(self) -> Error {
+        Error::Invalid(Box::new(self))
     }
 }
 
@@ -158,12 +158,12 @@ impl fmt::Display for Opt {
 
 #[cfg(test)]
 mod tests {
-    use super::{Anchor, ConfigError, Contradiction, Location};
+    use super::{Anchor, Contradiction, Error, Location};
     use std::fmt::{self, Write as _};
 
     #[test]
     fn a_parse_error_the_parser_could_not_place_is_said_without_a_place() {
-        let error = ConfigError::Parse {
+        let error = Error::Parse {
             path: "gw.yaml".to_owned(),
             location: None,
             message: "not YAML".to_owned(),

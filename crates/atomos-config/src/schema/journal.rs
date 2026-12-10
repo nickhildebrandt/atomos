@@ -28,7 +28,7 @@ use serde_saphyr::Spanned;
 
 use super::at;
 use super::units::{Duration, Size};
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// How many days an entry is kept when `keep` is not written.
 pub const KEEP: u32 = 90;
@@ -112,8 +112,8 @@ fn days_of(keep: &Duration) -> Option<u32> {
 ///
 /// # Errors
 ///
-/// The first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, journal: &Journal) -> Result<(), ConfigError> {
+/// The first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, journal: &Journal) -> Result<(), Error> {
     if let Some(keep) = &journal.keep
         && !days_of(&keep.value).is_some_and(|days| (1..=LONGEST).contains(&days))
     {

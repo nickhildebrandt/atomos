@@ -9,7 +9,7 @@
 //! is its entry's, which the project names once.
 
 use super::{Entry, Instances};
-use crate::error::{ConfigError, Location};
+use crate::error::{Error, Location};
 use crate::schema::{Config, Role, at};
 
 /// A machine of the project on a network this machine runs, as its resolver
@@ -96,9 +96,9 @@ impl Neighbour {
 ///
 /// # Errors
 ///
-/// [`ConfigError::Invalid`] for a machine whose way out is not one
+/// [`Error::Invalid`] for a machine whose way out is not one
 /// ([`ways_out`]).
-pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(), ConfigError> {
+pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(), Error> {
     let mut told: Vec<(usize, usize, Vec<Neighbour>)> = Vec::new();
     // Each machine told who names it, at the attachment it is named on.
     let mut named: Vec<(usize, usize, NamedBy)> = Vec::new();
@@ -176,9 +176,9 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
 ///
 /// # Errors
 ///
-/// [`ConfigError::Invalid`] for a machine with several ways out that names
+/// [`Error::Invalid`] for a machine with several ways out that names
 /// none, or one that names a way out where there is one to derive.
-fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), ConfigError> {
+fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), Error> {
     let mut derived: Vec<(usize, usize)> = Vec::new();
     for (index, (_, path, machine)) in machines.iter().enumerate() {
         // The networks it is on that its provider routes to a way out of its
@@ -283,7 +283,7 @@ fn said_twice(
     path: &str,
     written: &crate::schema::Network,
     known: &crate::schema::Network,
-) -> ConfigError {
+) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location: written.way_out.unwrap_or_else(|| at(&written.name)),

@@ -20,7 +20,7 @@ use serde_saphyr::Spanned;
 use super::at;
 use super::firewall::{Protocol, parse_port};
 use super::units::{Duration, Program, Size};
-use crate::error::{ConfigError, Location};
+use crate::error::{Error, Location};
 
 /// How long a command or a page is given where its test says nothing: ten
 /// seconds.
@@ -462,8 +462,8 @@ impl Test {
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, tests: &[Test]) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, tests: &[Test]) -> Result<(), Error> {
     let names: Vec<Spanned<String>> = tests.iter().map(|test| test.name.clone()).collect();
     super::once(path, &names, "tests.name", "test name")?;
     for test in tests {
@@ -492,8 +492,8 @@ pub(super) fn validate(path: &str, tests: &[Test]) -> Result<(), ConfigError> {
 ///
 /// # Errors
 ///
-/// The first [`ConfigError::Invalid`] found.
-pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), ConfigError> {
+/// The first [`Error::Invalid`] found.
+pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), Error> {
     one(
         path,
         &Test {
@@ -587,7 +587,7 @@ pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), ConfigError>
 }
 
 /// A kind that names what it asks, with no `on` beside it.
-fn named_itself(path: &str, test: &Test, named: &Spanned<String>) -> Result<(), ConfigError> {
+fn named_itself(path: &str, test: &Test, named: &Spanned<String>) -> Result<(), Error> {
     let Some(on) = &test.on else {
         return Ok(());
     };
@@ -603,7 +603,7 @@ fn named_itself(path: &str, test: &Test, named: &Spanned<String>) -> Result<(), 
 }
 
 /// One test, on its own terms.
-fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
+fn one(path: &str, test: &Test) -> Result<(), Error> {
     super::units::named(
         path,
         "tests.name",
@@ -684,7 +684,7 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
 
 /// A kind that names something by a word: a unit, a process, a setting, a
 /// module, an account, a group or a package -- each written as it is named.
-fn worded(path: &str, kind: Kind<'_>) -> Result<(), ConfigError> {
+fn worded(path: &str, kind: Kind<'_>) -> Result<(), Error> {
     match kind {
         Kind::Unit(unit) => word(
             path,
@@ -760,7 +760,7 @@ fn named(value: &str) -> bool {
 
 /// A site whose certificate a test asks for: a name, and a port after a
 /// colon where it is not 443.
-fn a_site(path: &str, site: &Spanned<String>) -> Result<(), ConfigError> {
+fn a_site(path: &str, site: &Spanned<String>) -> Result<(), Error> {
     let (name, port) = site.value.rsplit_once(':').unwrap_or((&site.value, "443"));
     if named(name) && port.parse::<u16>().is_ok_and(|port| port > 0) {
         return Ok(());
@@ -779,7 +779,7 @@ fn a_site(path: &str, site: &Spanned<String>) -> Result<(), ConfigError> {
 /// Where an address a client is handed is to be: `any`, or a run of
 /// addresses, the first not after the second -- read by the reader a
 /// network's `dhcp` is read by.
-fn a_range(path: &str, within: &Spanned<String>) -> Result<(), ConfigError> {
+fn a_range(path: &str, within: &Spanned<String>) -> Result<(), Error> {
     let value = within.value.as_str();
     if value == "any" || super::networks::parse_range(value).is_some() {
         return Ok(());
@@ -815,7 +815,7 @@ impl super::former::Spelled for Test {
         &mut self,
         path: &str,
         translated: &mut Vec<super::former::Translated>,
-    ) -> Result<(), ConfigError> {
+    ) -> Result<(), Error> {
         // A test's `dhcp` named a network by its range as well as a run
         // (Q-331): one field, one type -- the range is read as its run.
         let former = self.dhcp.as_ref().and_then(|within| {
@@ -859,7 +859,7 @@ impl super::former::Said for Ranged {
 /// A page a test asks for: `http://` or `https://`, a host, a port where it
 /// is not the scheme's, and a path -- nothing a shell or a line would read
 /// as more than that.
-fn a_page(path: &str, url: &Spanned<String>) -> Result<(), ConfigError> {
+fn a_page(path: &str, url: &Spanned<String>) -> Result<(), Error> {
     let value = &url.value;
     let rest = value
         .strip_prefix("http://")
@@ -891,7 +891,7 @@ fn a_page(path: &str, url: &Spanned<String>) -> Result<(), ConfigError> {
 
 /// A name a resolver is asked for: labels of letters, digits and hyphens,
 /// apart by dots, as DNS has them.
-fn a_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+fn a_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     if named(&name.value) {
         return Ok(());
     }
@@ -908,11 +908,7 @@ fn a_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
 
 /// The ports a test says answer: each a port -- and, where none of them is
 /// to, at least one.
-fn exposed(
-    path: &str,
-    test: &Test,
-    ports: &Spanned<Vec<Spanned<String>>>,
-) -> Result<(), ConfigError> {
+fn exposed(path: &str, test: &Test, ports: &Spanned<Vec<Spanned<String>>>) -> Result<(), Error> {
     for port in &ports.value {
         a_port(path, port)?;
     }
@@ -931,7 +927,7 @@ fn exposed(
 }
 
 /// A port a test says speaks TLS: one of TCP's.
-fn encrypted(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
+fn encrypted(path: &str, port: &Spanned<String>) -> Result<(), Error> {
     a_port(path, port)?;
     if port.value.starts_with("tcp/") {
         return Ok(());
@@ -949,7 +945,7 @@ fn encrypted(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
 
 /// A port a connection is timed to (Q-256): over TCP, where a connection is
 /// made at all.
-fn latent(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
+fn latent(path: &str, port: &Spanned<String>) -> Result<(), Error> {
     a_port_of(path, port, "tests.latency")?;
     if port.value.starts_with("tcp/") {
         return Ok(());
@@ -967,7 +963,7 @@ fn latent(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
 
 /// A query, of no character a line would break on but a line's own end and
 /// a tab, and the database it runs in, which it says.
-fn queried(path: &str, test: &Test, query: &Spanned<String>) -> Result<(), ConfigError> {
+fn queried(path: &str, test: &Test, query: &Spanned<String>) -> Result<(), Error> {
     let fine = !query.value.trim().is_empty()
         && !query
             .value
@@ -1000,7 +996,7 @@ fn queried(path: &str, test: &Test, query: &Spanned<String>) -> Result<(), Confi
 
 /// What an auditor is asked of: `ssh`, or a TLS server by its name, and a
 /// port after a colon where it is not 443, as `tls` writes it.
-fn audited(path: &str, target: &Spanned<String>) -> Result<(), ConfigError> {
+fn audited(path: &str, target: &Spanned<String>) -> Result<(), Error> {
     let (name, port) = target
         .value
         .rsplit_once(':')
@@ -1021,12 +1017,12 @@ fn audited(path: &str, target: &Spanned<String>) -> Result<(), ConfigError> {
 }
 
 /// A port as a test writes it: `tcp/22`, `udp/53`.
-fn a_port(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
+fn a_port(path: &str, port: &Spanned<String>) -> Result<(), Error> {
     a_port_of(path, port, "tests.port")
 }
 
 /// The same, as `field` writes it.
-fn a_port_of(path: &str, port: &Spanned<String>, field: &str) -> Result<(), ConfigError> {
+fn a_port_of(path: &str, port: &Spanned<String>, field: &str) -> Result<(), Error> {
     if parse_port(&port.value).is_some() {
         return Ok(());
     }
@@ -1043,12 +1039,7 @@ fn a_port_of(path: &str, port: &Spanned<String>, field: &str) -> Result<(), Conf
 
 /// The network a route or an echo goes to: another than the one it is sent
 /// from, which it would not cross the machine to reach.
-fn elsewhere(
-    path: &str,
-    test: &Test,
-    to: &Spanned<String>,
-    field: &str,
-) -> Result<(), ConfigError> {
+fn elsewhere(path: &str, test: &Test, to: &Spanned<String>, field: &str) -> Result<(), Error> {
     if test.from.as_ref().is_none_or(|from| from.value != to.value) {
         return Ok(());
     }
@@ -1064,7 +1055,7 @@ fn elsewhere(
 }
 
 /// What a kind takes beside it, and nothing another kind does.
-fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
+fn beside(path: &str, test: &Test) -> Result<(), Error> {
     let unwanted = [
         (
             "tests.contains",
@@ -1149,7 +1140,7 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
 /// `link` its `target`, a `disk` how much it has `free`, a `latency` how long
 /// it takes `within` -- and a `package` the `version` it begins with, where
 /// it says.
-fn held_to(path: &str, test: &Test) -> Result<(), ConfigError> {
+fn held_to(path: &str, test: &Test) -> Result<(), Error> {
     // And what holds them to it, beside them alone.
     let unwanted = [
         (
@@ -1226,7 +1217,7 @@ fn held_to(path: &str, test: &Test) -> Result<(), ConfigError> {
 /// What a kind asked from outside takes: the network it is asked from, an
 /// address a name resolves to that is one, and a name to be authenticated
 /// only where it is to resolve.
-fn from_outside(path: &str, test: &Test) -> Result<(), ConfigError> {
+fn from_outside(path: &str, test: &Test) -> Result<(), Error> {
     let outside = test.kind().and_then(Kind::from_outside).is_none();
     // Where it is asked from: a network, or a machine of the project's.
     let (asker, asked_from) = match (&test.from, &test.machine) {
@@ -1315,7 +1306,7 @@ fn from_outside(path: &str, test: &Test) -> Result<(), ConfigError> {
 }
 
 /// A field written beside a kind that does not take it.
-fn another_kind(path: &str, location: Location, field: &str, kind: &str) -> ConfigError {
+fn another_kind(path: &str, location: Location, field: &str, kind: &str) -> Error {
     invalid(
         path,
         location,
@@ -1329,7 +1320,7 @@ fn another_kind(path: &str, location: Location, field: &str, kind: &str) -> Conf
 
 /// A command: a program by its absolute path, and words no line breaks.
 /// A path a file kind names: absolute, and no `..` in it.
-fn absolute(path: &str, where_: &Spanned<String>, field: &str) -> Result<(), ConfigError> {
+fn absolute(path: &str, where_: &Spanned<String>, field: &str) -> Result<(), Error> {
     let value = &where_.value;
     if value.starts_with('/')
         && !value.split('/').any(|part| part == "..")
@@ -1355,7 +1346,7 @@ fn word(
     written: &Spanned<String>,
     (field, expected): (&str, &str),
     fits: impl Fn(&str) -> bool,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let value = &written.value;
     let characters = !value.is_empty()
         && value.len() <= 255
@@ -1400,7 +1391,7 @@ fn invalid(
     expected: &str,
     found: String,
     remedy: &str,
-) -> ConfigError {
+) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location,

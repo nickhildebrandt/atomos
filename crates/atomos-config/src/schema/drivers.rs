@@ -40,7 +40,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// A coarse category of hardware support.
 ///
@@ -116,8 +116,8 @@ pub fn chosen(drivers: &[Spanned<Driver>]) -> Vec<Driver> {
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, drivers: &[Spanned<Driver>]) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, drivers: &[Spanned<Driver>]) -> Result<(), Error> {
     let mut seen: Vec<Driver> = Vec::with_capacity(drivers.len());
     for driver in drivers {
         if !seen.contains(&driver.value) {

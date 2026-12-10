@@ -1479,7 +1479,7 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
 
 /// A refusal from the tree, as this module says it: with what it was doing,
 /// which names the unit.
-fn doing(what: String) -> impl FnOnce(atomos_modulekit::rootfs::PathError) -> Error {
+fn doing(what: String) -> impl FnOnce(atomos_modulekit::rootfs::Error) -> Error {
     move |source| Error::tree(ID, what, source)
 }
 

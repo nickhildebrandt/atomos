@@ -7,26 +7,26 @@
 //! reported naming every line involved.
 
 use atomos_config::error::Contradiction;
-use atomos_config::{ConfigError, parse};
+use atomos_config::{Error, parse};
 use indoc::indoc;
 
 fn expect_contradiction(source: &str) -> Contradiction {
     match parse("gw.yaml", source) {
-        Err(ConfigError::Contradiction(c)) => *c,
+        Err(Error::Contradiction(c)) => *c,
         Err(other) => panic!("expected a contradiction, got:\n{other}"),
         Ok(_) => panic!("expected this to be rejected as a whole:\n{source}"),
     }
 }
 
 fn accepts(source: &str) {
-    parse("gw.yaml", source).unwrap_or_else(|e| panic!("should be accepted:\n{e}"));
+    parse("gw.yaml", source).unwrap_or_else(|error| panic!("should be accepted:\n{error}"));
 }
 
 /// A whole file refused for one field it has, which only the rest of the
 /// file can show is wrong.
 fn expect_invalid(source: &str) -> atomos_config::error::Invalid {
     match parse("gw.yaml", source) {
-        Err(ConfigError::Invalid(invalid)) => *invalid,
+        Err(Error::Invalid(invalid)) => *invalid,
         Err(other) => panic!("expected a refused field, got:\n{other}"),
         Ok(_) => panic!("expected this to be refused:\n{source}"),
     }
@@ -325,8 +325,8 @@ fn an_ssh_block_reachable_from_nowhere_is_rejected() {
             - user: nick
               keys: [generate]
     "};
-    let err = parse("gw.yaml", source).expect_err("rejected");
-    assert!(matches!(err, ConfigError::Invalid(_)), "{err}");
+    let error = parse("gw.yaml", source).expect_err("rejected");
+    assert!(matches!(error, Error::Invalid(_)), "{error}");
 }
 
 #[test]
@@ -2417,7 +2417,7 @@ fn a_target_nobody_wrote_is_said_rather_than_pointed_at() {
 
 #[test]
 fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
-    use atomos_config::ConfigError;
+    use atomos_config::Error;
     use std::fmt::Write as _;
 
     // Sixteen more beside the one there is.
@@ -2468,7 +2468,7 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
         ),
     ] {
         let error = match atomos_config::parse("vm.yaml", &source) {
-            Err(error @ (ConfigError::Contradiction(_) | ConfigError::Invalid(_))) => error,
+            Err(error @ (Error::Contradiction(_) | Error::Invalid(_))) => error,
             other => panic!("expected a refusal for:\n{source}\ngot {other:?}"),
         };
         assert!(error.to_string().contains(says), "{error}\nfor:\n{source}");
@@ -2477,10 +2477,10 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
 
 #[test]
 fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() {
-    use atomos_config::ConfigError;
+    use atomos_config::Error;
     use atomos_config::schema::vm::MINIMUM_POOL;
 
-    let Err(ConfigError::Parse { message, .. }) =
+    let Err(Error::Parse { message, .. }) =
         atomos_config::parse("vm.yaml", &VM.replace("size: 8GiB", "size: 8GB"))
     else {
         panic!("8GB is no size");
@@ -2492,7 +2492,7 @@ fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() 
         ("1025TiB", "larger than a virtual machine's disk"),
     ] {
         let source = VM.replace("size: 8GiB", &format!("size: {size}"));
-        let Err(ConfigError::Invalid(invalid)) = atomos_config::parse("vm.yaml", &source) else {
+        let Err(Error::Invalid(invalid)) = atomos_config::parse("vm.yaml", &source) else {
             panic!("{size} should be refused");
         };
         assert_eq!(invalid.field, "vm.pools.size");
@@ -2534,9 +2534,9 @@ fn the_smallest_pool_is_one_btrfs_can_use() {
 
 #[test]
 fn a_size_on_a_virtual_machine_with_no_pools_says_there_are_none() {
-    use atomos_config::ConfigError;
+    use atomos_config::Error;
 
-    let Err(ConfigError::Invalid(invalid)) = atomos_config::parse(
+    let Err(Error::Invalid(invalid)) = atomos_config::parse(
         "vm.yaml",
         "name: runner\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\n",
     ) else {

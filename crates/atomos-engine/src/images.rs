@@ -20,7 +20,7 @@ use crate::store::{Cache, Unstored};
 pub enum Error {
     /// The reference cannot be read.
     #[error(transparent)]
-    Reference(#[from] atomos_oci::reference::ParseError),
+    Reference(#[from] atomos_oci::reference::Error),
     /// The registry could not be talked to.
     #[error(transparent)]
     Registry(#[from] atomos_oci::client::Error),

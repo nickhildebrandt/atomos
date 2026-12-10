@@ -53,7 +53,7 @@ use serde_saphyr::Spanned;
 use super::at;
 use super::networks::parse_octets;
 use super::units::{Counted, Per, Rate};
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// The whole firewall.
 #[derive(Debug, Default, Deserialize)]
@@ -483,8 +483,8 @@ pub fn parse_mac(value: &str) -> Option<[u8; 6]> {
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), Error> {
     for group in &firewall.groups {
         validate_group_name(path, &group.name)?;
         for client in &group.clients {
@@ -516,7 +516,7 @@ pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), ConfigErro
     Ok(())
 }
 
-fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Result<(), ConfigError> {
+fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Result<(), Error> {
     let wrong = |field: &str, location, problem: &str, found: String| {
         Err(crate::error::Invalid {
             path: path.to_owned(),
@@ -569,7 +569,7 @@ fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Resul
     Ok(())
 }
 
-fn validate_group_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_group_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     super::units::named(
         path,
         "firewall.groups.name",
@@ -579,7 +579,7 @@ fn validate_group_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigE
     )
 }
 
-fn validate_address(path: &str, ip: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_address(path: &str, ip: &Spanned<String>) -> Result<(), Error> {
     if parse_octets(&ip.value).is_some() {
         return Ok(());
     }
@@ -596,7 +596,7 @@ fn validate_address(path: &str, ip: &Spanned<String>) -> Result<(), ConfigError>
     .at())
 }
 
-fn validate_mac(path: &str, mac: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_mac(path: &str, mac: &Spanned<String>) -> Result<(), Error> {
     if parse_mac(&mac.value).is_some() {
         return Ok(());
     }
@@ -613,7 +613,7 @@ fn validate_mac(path: &str, mac: &Spanned<String>) -> Result<(), ConfigError> {
     .at())
 }
 
-fn validate_port(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_port(path: &str, port: &Spanned<String>) -> Result<(), Error> {
     if parse_port(&port.value).is_some() {
         return Ok(());
     }
@@ -634,7 +634,7 @@ fn validate_port(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> 
 /// One rate for both ways, or the ways apart -- never both, which would be
 /// two answers to how much one way may carry -- and each a rate the target
 /// can hold.
-fn validate_rated(path: &str, rated: Rated<'_>, at_field: &str) -> Result<(), ConfigError> {
+fn validate_rated(path: &str, rated: Rated<'_>, at_field: &str) -> Result<(), Error> {
     if let (Some(alike), Some(apart)) = (rated.alike, rated.upload.or(rated.download)) {
         return Err(crate::error::Contradiction {
             path: path.to_owned(),

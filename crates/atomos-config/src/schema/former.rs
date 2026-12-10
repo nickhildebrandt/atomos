@@ -14,7 +14,7 @@
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::{Anchor, ConfigError, Contradiction, Location};
+use crate::error::{Anchor, Contradiction, Error, Location};
 
 /// A former spelling a file was read with, translated (Q-331): said at every
 /// `validate` and build as the warning `former-spelling`, so that the file
@@ -62,7 +62,7 @@ pub(crate) trait Spelled {
         &mut self,
         path: &str,
         translated: &mut Vec<Translated>,
-    ) -> Result<(), ConfigError>;
+    ) -> Result<(), Error>;
 }
 
 /// Where a field's successor is held as the file is read: a field that may
@@ -121,7 +121,7 @@ fn key(field: &str) -> &str {
 ///
 /// # Errors
 ///
-/// [`ConfigError::Contradiction`] where the successor is written too, naming
+/// [`Error::Contradiction`] where the successor is written too, naming
 /// both lines.
 pub(crate) fn read_as_successor<T: Said, U: Said>(
     path: &str,
@@ -129,7 +129,7 @@ pub(crate) fn read_as_successor<T: Said, U: Said>(
     (field, successor): (&'static str, &mut impl Successor<U>),
     translate: impl FnOnce(&T) -> U,
     translated: &mut Vec<Translated>,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let Some(old) = former else {
         return Ok(());
     };
@@ -174,13 +174,13 @@ pub(crate) fn read_as_successor<T: Said, U: Said>(
 ///
 /// # Errors
 ///
-/// [`ConfigError::Invalid`] at `near`.
+/// [`Error::Invalid`] at `near`.
 pub(crate) fn required<U>(
     path: &str,
     field: &'static str,
     successor: &Spanned<U>,
     (near, expected): (Location, &str),
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     if successor.written().is_some() {
         return Ok(());
     }

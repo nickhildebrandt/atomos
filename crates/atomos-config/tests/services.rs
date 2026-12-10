@@ -10,7 +10,7 @@ use atomos_config::error::Contradiction;
 use atomos_config::expectations::{Breaker, Check, Expectation, Level, derive};
 use atomos_config::openings::{Of, openings};
 use atomos_config::schema::{Port, Protocol};
-use atomos_config::{Config, ConfigError, parse, project};
+use atomos_config::{Config, Error, parse, project};
 
 /// The test laptop at home, behind somebody else's router (Q-332), and the
 /// lab beside it: the release page reached from home alone.
@@ -35,7 +35,7 @@ fn accepted(source: &str) -> Config {
 
 fn invalid(source: &str) -> atomos_config::error::Invalid {
     match parse("laptop.yaml", source) {
-        Err(ConfigError::Invalid(invalid)) => *invalid,
+        Err(Error::Invalid(invalid)) => *invalid,
         Err(other) => panic!("expected a refused field, got:\n{other}"),
         Ok(_) => panic!("expected this to be refused:\n{source}"),
     }
@@ -43,7 +43,7 @@ fn invalid(source: &str) -> atomos_config::error::Invalid {
 
 fn contradiction(source: &str) -> Contradiction {
     match parse("laptop.yaml", source) {
-        Err(ConfigError::Contradiction(contradiction)) => *contradiction,
+        Err(Error::Contradiction(contradiction)) => *contradiction,
         Err(other) => panic!("expected a contradiction, got:\n{other}"),
         Ok(_) => panic!("expected this to be refused as a whole:\n{source}"),
     }

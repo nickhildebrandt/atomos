@@ -142,7 +142,7 @@ fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
     )
     .expect_err("refused");
     assert!(
-        refused.to_string().contains("another vault made it"),
+        atomos_keyring::said(&refused).contains("another vault made it"),
         "{refused}"
     );
     let _ = std::fs::remove_dir_all(at);

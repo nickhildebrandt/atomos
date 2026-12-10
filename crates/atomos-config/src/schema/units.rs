@@ -653,14 +653,14 @@ pub const ACCOUNT_NAME: usize = 32;
 ///
 /// # Errors
 ///
-/// [`crate::error::ConfigError::Invalid`] at the name.
+/// [`crate::error::Error::Invalid`] at the name.
 pub fn named(
     path: &str,
     field: &str,
     name: &serde_saphyr::Spanned<String>,
     longest: usize,
     becomes: &str,
-) -> Result<(), crate::error::ConfigError> {
+) -> Result<(), crate::error::Error> {
     if is_name(&name.value, longest) {
         return Ok(());
     }

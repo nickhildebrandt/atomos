@@ -23,7 +23,7 @@ use serde_saphyr::Spanned;
 
 use super::units::Duration;
 use super::{VaultRef, at};
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// How often `address_from` is asked where nobody says: every five minutes.
 pub const EVERY: u32 = 300;
@@ -167,8 +167,8 @@ impl Dyndns {
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
     credentials(path, dyndns)?;
     where_it_is_kept(path, dyndns)?;
     fields(path, dyndns)?;
@@ -176,7 +176,7 @@ pub(super) fn validate(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
 }
 
 /// What each protocol takes, and none of what the other one does.
-fn credentials(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
+fn credentials(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
     let protocol = dyndns.protocol.value;
     let (takes, other) = match protocol {
         Protocol::Dyndns2 => ("username and password", "key_name and key"),
@@ -232,7 +232,7 @@ fn credentials(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
 }
 
 /// The server, as its protocol reaches it.
-fn where_it_is_kept(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
+fn where_it_is_kept(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
     let protocol = dyndns.protocol.value;
     let server_fine = match protocol {
         Protocol::Dyndns2 => https(&dyndns.server.value, false),
@@ -265,7 +265,7 @@ fn where_it_is_kept(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
 }
 
 /// The account's name, the key's name and the secrets.
-fn fields(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
+fn fields(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
     if let Some(username) = &dyndns.username {
         let value = &username.value;
         let fine = !value.is_empty()
@@ -310,7 +310,7 @@ fn fields(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
 }
 
 /// Where the address is asked, and how often.
-fn asking(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
+fn asking(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
     if let Some(from) = &dyndns.address_from
         && !https(&from.value, true)
     {
@@ -363,7 +363,7 @@ fn invalid(
     expected: &str,
     found: String,
     remedy: &str,
-) -> ConfigError {
+) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location,

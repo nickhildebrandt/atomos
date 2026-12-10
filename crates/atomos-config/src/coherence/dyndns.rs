@@ -3,7 +3,7 @@
 //! `DynDNS` against the rest of the file (Q-135): the domain it keeps, and a way
 //! to the address it keeps it at.
 
-use super::{Anchor, ConfigError, Contradiction, location};
+use super::{Anchor, Contradiction, Error, location};
 use crate::schema::Config;
 use crate::schema::dyndns::Dyndns;
 
@@ -11,8 +11,8 @@ use crate::schema::dyndns::Dyndns;
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Contradiction`] found.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Contradiction`] found.
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     let Some(dyndns) = &config.dyndns else {
         return Ok(());
     };
@@ -22,7 +22,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
 
 /// The name kept is the instance's one domain (Q-135), which is no field of
 /// the block.
-fn a_domain_to_keep(path: &str, config: &Config, dyndns: &Dyndns) -> Result<(), ConfigError> {
+fn a_domain_to_keep(path: &str, config: &Config, dyndns: &Dyndns) -> Result<(), Error> {
     if config.domain.is_some() {
         return Ok(());
     }
@@ -42,7 +42,7 @@ fn a_domain_to_keep(path: &str, config: &Config, dyndns: &Dyndns) -> Result<(), 
 
 /// The address is the exposed network's own, or what `address_from` answers;
 /// a machine with neither has none to keep.
-fn a_way_to_the_address(path: &str, config: &Config, dyndns: &Dyndns) -> Result<(), ConfigError> {
+fn a_way_to_the_address(path: &str, config: &Config, dyndns: &Dyndns) -> Result<(), Error> {
     let public = config
         .networks
         .iter()

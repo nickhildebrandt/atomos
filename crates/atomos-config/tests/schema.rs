@@ -7,7 +7,7 @@
 //! good as the cases it rejects.
 
 use atomos_config::schema::Target;
-use atomos_config::{ConfigError, parse};
+use atomos_config::{Error, parse};
 use indoc::indoc;
 
 mod common;
@@ -29,7 +29,7 @@ fn with_preamble(body: &str) -> String {
 fn expect_invalid(body: &str) -> atomos_config::error::Invalid {
     let source = with_preamble(body);
     match parse("test.yaml", &source) {
-        Err(ConfigError::Invalid(invalid)) => *invalid,
+        Err(Error::Invalid(invalid)) => *invalid,
         Err(other) => panic!("expected a validation error, got: {other}"),
         Ok(_) => panic!("expected {body:?} to be rejected, but it parsed"),
     }
@@ -40,7 +40,7 @@ fn expect_invalid(body: &str) -> atomos_config::error::Invalid {
 fn expect_unreadable(body: &str) -> String {
     let source = with_preamble(body);
     match parse("test.yaml", &source) {
-        Err(ConfigError::Parse {
+        Err(Error::Parse {
             message,
             location: Some(_),
             ..
@@ -255,15 +255,15 @@ fn a_kiosk_allows_and_denies_addresses_and_runs_a_command_as_written() {
 
 #[test]
 fn a_missing_required_field_is_a_parse_error() {
-    let err = parse("test.yaml", "packages: [vim]\n").expect_err("name is required");
-    assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
+    let error = parse("test.yaml", "packages: [vim]\n").expect_err("name is required");
+    assert!(matches!(error, Error::Parse { .. }), "{error}");
 }
 
 #[test]
 fn an_unknown_top_level_field_is_rejected() {
     let source = with_preamble("colour: blue\n");
-    let err = parse("test.yaml", &source).expect_err("unknown fields are rejected");
-    assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
+    let error = parse("test.yaml", &source).expect_err("unknown fields are rejected");
+    assert!(matches!(error, Error::Parse { .. }), "{error}");
 }
 
 #[test]
@@ -273,11 +273,11 @@ fn an_unknown_field_inside_a_block_is_rejected() {
           hostname: gw01
           timezon: Europe/Berlin
     "});
-    let err = parse("test.yaml", &source).expect_err("a typo must not be ignored");
-    assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
+    let error = parse("test.yaml", &source).expect_err("a typo must not be ignored");
+    assert!(matches!(error, Error::Parse { .. }), "{error}");
     // The file, the line and the column, once; and none of the lines around
     // it, which is where a secret would be.
-    let said = err.to_string();
+    let said = error.to_string();
     assert!(said.starts_with("test.yaml:4:3: "), "{said}");
     assert!(said.contains("unknown field `timezon`"), "{said}");
     assert!(!said.contains(" | "), "no quoted lines: {said}");
@@ -285,12 +285,12 @@ fn an_unknown_field_inside_a_block_is_rejected() {
 
 #[test]
 fn a_wrong_type_is_a_parse_error() {
-    let err = parse(
+    let error = parse(
         "test.yaml",
         "name: x\nstorage:\n  pools:\n    - name: data\n      disks: two\n",
     )
     .expect_err("disks must be a number");
-    assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
+    assert!(matches!(error, Error::Parse { .. }), "{error}");
 }
 
 // --- the build name ----------------------------------------------------
@@ -311,7 +311,7 @@ fn build_names_that_cannot_work_are_rejected() {
         ("a.b", "dot"),
     ] {
         let source = format!("name: {name:?}\nsystem:\n  hostname: gw\n");
-        let Err(ConfigError::Invalid(invalid)) = parse("test.yaml", &source) else {
+        let Err(Error::Invalid(invalid)) = parse("test.yaml", &source) else {
             panic!("{name:?} should be rejected ({why})");
         };
         assert_eq!(invalid.field, "name", "for {name:?} ({why})");
@@ -329,7 +329,7 @@ fn a_build_name_at_the_length_limit_is_accepted_and_one_over_is_not() {
     )
     .expect("63 is allowed");
     let over = "a".repeat(64);
-    let Err(ConfigError::Invalid(invalid)) = parse(
+    let Err(Error::Invalid(invalid)) = parse(
         "t.yaml",
         &format!("name: {over}\nsystem:\n  hostname: gw\n"),
     ) else {
@@ -520,7 +520,7 @@ fn a_non_utf8_locale_is_rejected() {
 fn utf8_has_one_spelling() {
     for good in ["de_DE.UTF-8", "C.UTF-8"] {
         let source = with_preamble(&format!("system:\n  locale: {good}\n"));
-        parse("test.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
+        parse("test.yaml", &source).unwrap_or_else(|error| panic!("{good} should parse: {error}"));
     }
     // The same codeset to the C library, and said so: `C.utf8` is not the
     // C.UTF-8 built into it, and would install a package to compile it again.
@@ -581,7 +581,7 @@ fn a_validation_error_names_the_line_it_came_from() {
         system:
           hostname: -nope
     "};
-    let ConfigError::Invalid(invalid) = parse("gw.yaml", source).expect_err("rejected") else {
+    let Error::Invalid(invalid) = parse("gw.yaml", source).expect_err("rejected") else {
         panic!("expected a validation error");
     };
     assert_eq!(invalid.location.line, 3, "wrong line in: {invalid}");
@@ -599,8 +599,8 @@ fn a_validation_error_says_what_to_do() {
 
 #[test]
 fn a_parse_error_names_the_file() {
-    let err = parse("somewhere/gw.yaml", "").expect_err("rejected");
-    assert!(err.to_string().contains("somewhere/gw.yaml"), "{err}");
+    let error = parse("somewhere/gw.yaml", "").expect_err("rejected");
+    assert!(error.to_string().contains("somewhere/gw.yaml"), "{error}");
 }
 
 #[test]
@@ -640,7 +640,7 @@ fn real_package_names_are_accepted() {
         "7zip",
     ] {
         let source = with_preamble(&format!("packages:\n  - {good:?}\n"));
-        parse("test.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
+        parse("test.yaml", &source).unwrap_or_else(|error| panic!("{good} should parse: {error}"));
     }
 }
 
@@ -652,7 +652,7 @@ fn a_bad_package_name_names_the_line_it_is_on() {
           - vim
           - Nope
     "};
-    let ConfigError::Invalid(invalid) = parse("t.yaml", source).expect_err("rejected") else {
+    let Error::Invalid(invalid) = parse("t.yaml", source).expect_err("rejected") else {
         panic!("expected a validation error");
     };
     assert_eq!(
@@ -714,7 +714,7 @@ fn a_private_key_is_called_out_as_such() {
                   b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB
                   -----END OPENSSH PRIVATE KEY-----
     "});
-    let ConfigError::Invalid(invalid) = parse("t.yaml", &source).expect_err("rejected") else {
+    let Error::Invalid(invalid) = parse("t.yaml", &source).expect_err("rejected") else {
         panic!("expected a validation error");
     };
     assert!(
@@ -1026,8 +1026,8 @@ fn a_parse_error_states_the_position_once() {
     // The library states the position in its own message and so do we, with the
     // file name it does not have. Printing both reads badly enough to be a bug.
     let source = "name: gw\nsystem:\n  keybord: de\n";
-    let err = parse("gw.yaml", source).expect_err("rejected");
-    let rendered = err.to_string();
+    let error = parse("gw.yaml", source).expect_err("rejected");
+    let rendered = error.to_string();
     let first = rendered.lines().next().unwrap_or_default();
     assert!(first.starts_with("gw.yaml:3:3:"), "{first}");
     assert!(
@@ -1037,9 +1037,9 @@ fn a_parse_error_states_the_position_once() {
 
     // And the same for the variables block, which is read on its own first.
     let source = "name: gw\nvariables:\n  a:\n    value: [one, two\n";
-    let err = atomos_config::schema::variables::block_of("gw.yaml", source)
+    let error = atomos_config::schema::variables::block_of("gw.yaml", source)
         .expect_err("an unclosed list");
-    let rendered = err.to_string();
+    let rendered = error.to_string();
     let first = rendered.lines().next().unwrap_or_default();
     assert!(first.starts_with("gw.yaml:4:12:"), "{first}");
     assert!(
@@ -1115,7 +1115,7 @@ fn a_command_is_a_list_its_program_handed_each_word_as_written() {
         (r#"["/usr/bin/thing\nsecond"]"#, "absolute path"),
     ] {
         let error = parse("lobby.yaml", &kiosk(command)).expect_err("refused");
-        let ConfigError::Parse { message, .. } = &error else {
+        let Error::Parse { message, .. } = &error else {
             panic!("{command}: {error}");
         };
         assert!(message.contains(said), "{command}: {message}");
@@ -1295,7 +1295,7 @@ fn the_three_ways_of_having_an_address_are_accepted() {
         let source = with_preamble(&format!(
             "networks:\n  - name: lan\n    role: consumer\n    address: {good}\n{credentials}"
         ));
-        parse("test.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
+        parse("test.yaml", &source).unwrap_or_else(|error| panic!("{good} should parse: {error}"));
     }
 }
 
@@ -1416,7 +1416,7 @@ fn what_the_internet_is_to_a_network_is_one_of_three_and_absent_none() {
             internet == Internet::Exposed
         );
     }
-    let err = parse(
+    let error = parse(
         "test.yaml",
         &with_preamble(
             "networks:\n  - name: home\n    role: consumer\n    address: dhcp\n    internet: \
@@ -1424,7 +1424,7 @@ fn what_the_internet_is_to_a_network_is_one_of_three_and_absent_none() {
         ),
     )
     .expect_err("no such value");
-    assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
+    assert!(matches!(error, Error::Parse { .. }), "{error}");
 }
 
 #[test]
@@ -1482,7 +1482,7 @@ fn public_and_internet_on_one_network_name_both_lines_and_keep_internet() {
         "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n    \
          internet: exposed\n",
     );
-    let Err(ConfigError::Contradiction(both)) = parse("test.yaml", &source) else {
+    let Err(Error::Contradiction(both)) = parse("test.yaml", &source) else {
         panic!("both spellings refused");
     };
     assert_eq!(
@@ -1552,8 +1552,8 @@ fn a_network_s_own_range_is_one_beside_an_address_somebody_else_hands_out() {
 #[test]
 fn an_unknown_role_lists_the_roles_that_exist() {
     let source = with_preamble("networks:\n  - name: lan\n    role: gateway\n    address: dhcp\n");
-    let err = parse("test.yaml", &source).expect_err("rejected");
-    let rendered = err.to_string();
+    let error = parse("test.yaml", &source).expect_err("rejected");
+    let rendered = error.to_string();
     assert!(rendered.contains("consumer"), "{rendered}");
     assert!(rendered.contains("provider"), "{rendered}");
 }
@@ -1723,7 +1723,7 @@ fn an_owner_that_is_neither_a_name_nor_an_id_is_rejected() {
         let source = with_preamble(&format!(
             "files:\n  - from: ./m\n    to: /etc/motd\n    group: \"{shaped}\"\n"
         ));
-        if let Err(ConfigError::Invalid(invalid)) = parse("test.yaml", &source) {
+        if let Err(Error::Invalid(invalid)) = parse("test.yaml", &source) {
             assert_ne!(
                 invalid.field, "files.group",
                 "{shaped}: {}",
@@ -1809,8 +1809,8 @@ fn symbolic_modes_are_read_the_way_ls_writes_them() {
         let source = with_preamble(&format!(
             "files:\n  - from: ./m\n    to: /etc/motd\n    mode: {symbolic:?}\n"
         ));
-        let config =
-            parse("test.yaml", &source).unwrap_or_else(|e| panic!("{symbolic} should parse: {e}"));
+        let config = parse("test.yaml", &source)
+            .unwrap_or_else(|error| panic!("{symbolic} should parse: {error}"));
         assert_eq!(
             config.files[0].declared_mode(),
             Some(bits),
@@ -1846,7 +1846,7 @@ fn a_single_label_is_not_a_domain() {
 fn a_local_or_public_fqdn_is_accepted() {
     for good in ["gw.local", "office.example.com", "a.b.c.d.example"] {
         parse("t.yaml", &format!("name: gw\ndomain: {good}\n"))
-            .unwrap_or_else(|e| panic!("{good} should parse: {e}"));
+            .unwrap_or_else(|error| panic!("{good} should parse: {error}"));
     }
 }
 
@@ -1864,8 +1864,8 @@ fn vlan_ids_outside_the_standard_are_rejected() {
         // Written over the id the helper already carries: a network may say
         // it once, and saying it twice is a different error.
         let source = one_network("").replace("vlan: 20", &format!("vlan: {bad}"));
-        let err = parse("t.yaml", &source).expect_err("rejected");
-        assert!(err.to_string().contains("VLAN"), "for {bad}: {err}");
+        let error = parse("t.yaml", &source).expect_err("rejected");
+        assert!(error.to_string().contains("VLAN"), "for {bad}: {error}");
     }
 }
 
@@ -1875,9 +1875,12 @@ fn a_network_this_machine_runs_says_which_vlan_it_is() {
     // machines on it have to agree, and the switch between them is configured
     // with it (§11c).
     let source = one_network("").replace("    vlan: 20\n", "");
-    let err = parse("t.yaml", &source).expect_err("rejected");
-    assert!(err.to_string().contains("does not say which VLAN"), "{err}");
-    assert!(err.to_string().contains("1 to 4094"), "{err}");
+    let error = parse("t.yaml", &source).expect_err("rejected");
+    assert!(
+        error.to_string().contains("does not say which VLAN"),
+        "{error}"
+    );
+    assert!(error.to_string().contains("1 to 4094"), "{error}");
 }
 
 #[test]
@@ -1897,8 +1900,11 @@ fn a_network_this_machine_only_joins_may_leave_it_out() {
 fn a_subdomain_is_one_label() {
     for bad in ["lan.office", "-lan", "LAN", ""] {
         let source = one_network(&format!("    subdomain: {bad:?}\n"));
-        let err = parse("t.yaml", &source).expect_err("rejected");
-        assert!(err.to_string().contains("DNS label"), "for {bad:?}: {err}");
+        let error = parse("t.yaml", &source).expect_err("rejected");
+        assert!(
+            error.to_string().contains("DNS label"),
+            "for {bad:?}: {error}"
+        );
     }
 }
 
@@ -1911,8 +1917,8 @@ fn dhcp_ranges_that_are_not_ranges_are_rejected() {
         "192.168.010.1-192.168.10.9", // leading zero
     ] {
         let source = one_network(&format!("    dhcp:\n      range: {bad:?}\n"));
-        let err = parse("t.yaml", &source).expect_err("rejected");
-        assert!(err.to_string().contains("range"), "for {bad:?}: {err}");
+        let error = parse("t.yaml", &source).expect_err("rejected");
+        assert!(error.to_string().contains("range"), "for {bad:?}: {error}");
     }
 }
 
@@ -1922,8 +1928,8 @@ fn an_ssid_has_to_be_something_an_access_point_could_broadcast() {
         let source = with_preamble(&format!(
             "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: {bad:?}\n      passphrase: vault:wifi\n"
         ));
-        let err = parse("t.yaml", &source).expect_err("rejected");
-        assert!(err.to_string().contains("SSID"), "for {bad:?}: {err}");
+        let error = parse("t.yaml", &source).expect_err("rejected");
+        assert!(error.to_string().contains("SSID"), "for {bad:?}: {error}");
     }
 }
 
@@ -1944,7 +1950,7 @@ fn a_passphrase_written_out_is_said_before_any_other_mistake() {
               passphrase: hunter2
     "};
     let invalid = match parse("t.yaml", source) {
-        Err(ConfigError::Invalid(invalid)) => invalid,
+        Err(Error::Invalid(invalid)) => invalid,
         other => panic!("refused as invalid: {other:?}"),
     };
     assert_eq!(
@@ -1968,7 +1974,7 @@ fn a_passphrase_written_out_is_refused_and_never_repeated() {
               passphrase: hunter2
         drivers: [wifi]
     "});
-    let ConfigError::Invalid(invalid) = parse("t.yaml", &source).expect_err("rejected") else {
+    let Error::Invalid(invalid) = parse("t.yaml", &source).expect_err("rejected") else {
         panic!("expected a validation error, which quotes no source line");
     };
     assert_eq!(invalid.field, "networks.wlan.passphrase");
@@ -2011,7 +2017,7 @@ fn a_mistake_beside_a_passphrase_does_not_show_the_passphrase() {
         ));
         let error = parse("t.yaml", &source).expect_err("a mistake beside the secret");
         let rendered = error.to_string();
-        assert!(matches!(error, ConfigError::Parse { .. }), "{rendered}");
+        assert!(matches!(error, Error::Parse { .. }), "{rendered}");
         assert!(
             !rendered.contains("hunter2secret"),
             "the secret was shown: {rendered}"
@@ -2036,7 +2042,7 @@ fn a_vault_reference_names_what_the_vault_can_keep() {
         let source = with_preamble(&format!(
             "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: Net\n      passphrase: {bad:?}\n"
         ));
-        let ConfigError::Invalid(invalid) =
+        let Error::Invalid(invalid) =
             parse("t.yaml", &source).expect_err(&format!("{bad:?} should be rejected"))
         else {
             panic!("a validation error for {bad:?}");
@@ -2094,7 +2100,7 @@ fn group_names_must_be_identifiers() {
         "firewall:\n  groups:\n    - name: Printers\n      network: lan\n      clients: []\n",
     );
     let invalid = match parse("t.yaml", &source) {
-        Err(ConfigError::Invalid(invalid)) => *invalid,
+        Err(Error::Invalid(invalid)) => *invalid,
         other => panic!("expected a validation error, got {other:?}"),
     };
     assert_eq!(invalid.field, "firewall.groups.name");
@@ -2104,8 +2110,8 @@ fn group_names_must_be_identifiers() {
 fn a_client_address_must_be_an_address() {
     for bad in ["192.168.10", "192.168.10.1/32", "printer.local", ""] {
         let source = one_group(&format!("        - address: {bad:?}\n"));
-        let err = parse("t.yaml", &source).expect_err("rejected");
-        assert!(err.to_string().contains("IPv4"), "for {bad:?}: {err}");
+        let error = parse("t.yaml", &source).expect_err("rejected");
+        assert!(error.to_string().contains("IPv4"), "for {bad:?}: {error}");
     }
 }
 
@@ -2135,7 +2141,7 @@ fn a_group_s_connection_ceilings_are_ones_the_table_can_hold() {
         ),
     ] {
         let invalid = match parse("t.yaml", &with(bad)) {
-            Err(ConfigError::Invalid(invalid)) => *invalid,
+            Err(Error::Invalid(invalid)) => *invalid,
             other => panic!("expected {bad} to be refused, got {other:?}"),
         };
         assert_eq!(invalid.field, field, "for {bad}");
@@ -2164,10 +2170,10 @@ fn hardware_addresses_have_one_spelling() {
         let source = one_group(&format!(
             "        - address: 192.168.10.50\n          mac: {bad:?}\n"
         ));
-        let err = parse("t.yaml", &source).expect_err("rejected");
+        let error = parse("t.yaml", &source).expect_err("rejected");
         assert!(
-            err.to_string().contains("hardware address"),
-            "for {bad:?}: {err}"
+            error.to_string().contains("hardware address"),
+            "for {bad:?}: {error}"
         );
     }
 }
@@ -2187,8 +2193,8 @@ fn only_tcp_and_udp_ports_exist() {
         let source = with_preamble(&format!(
             "networks:\n  - name: lan\n    role: provider\n    vlan: 40\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n      ports: [{bad:?}]\n"
         ));
-        let err = parse("t.yaml", &source).expect_err("rejected");
-        assert!(err.to_string().contains("port"), "for {bad:?}: {err}");
+        let error = parse("t.yaml", &source).expect_err("rejected");
+        assert!(error.to_string().contains("port"), "for {bad:?}: {error}");
     }
 }
 
@@ -2208,8 +2214,8 @@ fn rates_have_a_count_and_a_unit_of_time() {
         "10bits/s",
     ] {
         let source = with_preamble(&rated_body(&format!("{bad:?}")));
-        let err = parse("t.yaml", &source).expect_err("rejected");
-        assert!(err.to_string().contains("rate"), "for {bad:?}: {err}");
+        let error = parse("t.yaml", &source).expect_err("rejected");
+        assert!(error.to_string().contains("rate"), "for {bad:?}: {error}");
     }
     // What the firewall cannot count, refused where the reason is readable
     // rather than rewritten into something else.
@@ -2264,7 +2270,7 @@ fn a_rate_both_ways_and_one_way_apart_is_two_answers() {
         "rate: 1MiB/s\n      upload: 100KiB/s",
         "rate: 1MiB/s\n      download: 100KiB/s",
     ] {
-        let Err(ConfigError::Contradiction(contradiction)) =
+        let Err(Error::Contradiction(contradiction)) =
             parse("t.yaml", &with_preamble(&limited_body(limits)))
         else {
             panic!("refused: {limits}");
@@ -2277,8 +2283,8 @@ fn a_rate_both_ways_and_one_way_apart_is_two_answers() {
         );
     }
     // The map of before is no shape a rate has.
-    let err = parse("t.yaml", &rated("{ ingress: 10MiB/s }")).expect_err("refused");
-    assert!(matches!(err, ConfigError::Parse { .. }), "{err}");
+    let error = parse("t.yaml", &rated("{ ingress: 10MiB/s }")).expect_err("refused");
+    assert!(matches!(error, Error::Parse { .. }), "{error}");
 }
 
 #[test]
@@ -2312,7 +2318,7 @@ fn the_three_units_of_time_are_accepted() {
         "4096B/s",
     ] {
         parse("t.yaml", &rated(&format!("{good:?}")))
-            .unwrap_or_else(|e| panic!("{good} should parse: {e}"));
+            .unwrap_or_else(|error| panic!("{good} should parse: {error}"));
     }
 }
 
@@ -2329,8 +2335,7 @@ fn a_recursive_copy_must_answer_the_dot_file_question() {
             to: /srv/site
             recursive: true
     "};
-    let ConfigError::Invalid(invalid) = parse("gw.yaml", source).expect_err("no answer given")
-    else {
+    let Error::Invalid(invalid) = parse("gw.yaml", source).expect_err("no answer given") else {
         panic!("expected a validation error");
     };
     assert_eq!(invalid.field, "files.dot_files");
@@ -2349,8 +2354,7 @@ fn answering_the_dot_file_question_without_recursing_is_refused() {
             to: /etc/motd
             dot_files: true
     "};
-    let ConfigError::Invalid(invalid) = parse("gw.yaml", source).expect_err("nothing to decide")
-    else {
+    let Error::Invalid(invalid) = parse("gw.yaml", source).expect_err("nothing to decide") else {
         panic!("expected a validation error");
     };
     assert_eq!(invalid.field, "files.dot_files");
@@ -2394,7 +2398,7 @@ fn with_dns(upstream: &str) -> String {
 fn no_resolvers_point_at_the_block_they_are_missing_from() {
     // An empty list has no line of its own; the block it is in does.
     let invalid = match parse("t.yaml", &with_dns("[]")) {
-        Err(ConfigError::Invalid(invalid)) => *invalid,
+        Err(Error::Invalid(invalid)) => *invalid,
         other => panic!("expected no resolver to be refused, got {other:?}"),
     };
     assert_eq!(invalid.field, "dns.upstream");
@@ -2412,7 +2416,7 @@ fn no_resolvers_point_at_the_block_they_are_missing_from() {
 #[test]
 fn one_resolver_is_not_resilience() {
     let invalid = match parse("t.yaml", &with_dns("[9.9.9.9]")) {
-        Err(ConfigError::Invalid(invalid)) => *invalid,
+        Err(Error::Invalid(invalid)) => *invalid,
         other => panic!("expected one resolver to be refused, got {other:?}"),
     };
     assert_eq!(invalid.field, "dns.upstream");
@@ -2428,7 +2432,7 @@ fn an_empty_list_is_refused_like_a_short_one() {
     // And says so without a line to point at, which is the case that would
     // otherwise panic looking for one.
     let invalid = match parse("t.yaml", &with_dns("[]")) {
-        Err(ConfigError::Invalid(invalid)) => *invalid,
+        Err(Error::Invalid(invalid)) => *invalid,
         other => panic!("expected an empty list to be refused, got {other:?}"),
     };
     assert_eq!(invalid.field, "dns.upstream");
@@ -2444,7 +2448,7 @@ fn a_resolver_is_an_address_a_query_can_be_sent_to() {
         ("[255.255.255.255, 9.9.9.9]", "multicast"),
     ] {
         let invalid = match parse("t.yaml", &with_dns(bad)) {
-            Err(ConfigError::Invalid(invalid)) => *invalid,
+            Err(Error::Invalid(invalid)) => *invalid,
             other => panic!("expected {bad} to be refused, got {other:?}"),
         };
         assert!(
@@ -2473,7 +2477,7 @@ fn a_pppoe_account_name_is_one_that_survives_a_line_of_a_file() {
              pppoe:\n      username: {good:?}\n      password: vault:isp\n\
              vault:\n  unlock: passphrase\n"
         ));
-        parse("t.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
+        parse("t.yaml", &source).unwrap_or_else(|error| panic!("{good} should parse: {error}"));
     }
 
     for bad in ["", "with space", "with\"quote", "back\\slash"] {
@@ -2481,10 +2485,10 @@ fn a_pppoe_account_name_is_one_that_survives_a_line_of_a_file() {
             "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
              pppoe:\n      username: {bad:?}\n      password: vault:isp\n"
         ));
-        let err = parse("t.yaml", &source).expect_err("rejected");
+        let error = parse("t.yaml", &source).expect_err("rejected");
         assert!(
-            err.to_string().contains("PPPoE account name"),
-            "for {bad:?}: {err}"
+            error.to_string().contains("PPPoE account name"),
+            "for {bad:?}: {error}"
         );
     }
 }
@@ -2495,8 +2499,8 @@ fn the_pppoe_password_is_a_vault_reference_and_not_a_password() {
         "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
          pppoe:\n      username: ISP-user\n      password: hunter2\n",
     );
-    let err = parse("t.yaml", &source).expect_err("rejected");
-    assert!(err.to_string().contains("vault:"), "{err}");
+    let error = parse("t.yaml", &source).expect_err("rejected");
+    assert!(error.to_string().contains("vault:"), "{error}");
 }
 
 #[test]
@@ -2929,13 +2933,11 @@ fn a_message_about_a_variable_points_into_it_even_when_it_has_nothing() {
         ("variables:\n  a:\n    command: []\n", 4),
     ] {
         let source = format!("name: gw\n{block}");
-        let ConfigError::Invalid(through_the_block) =
-            block_of("gw.yaml", &source).expect_err("refused")
+        let Error::Invalid(through_the_block) = block_of("gw.yaml", &source).expect_err("refused")
         else {
             panic!("a variable on its own terms");
         };
-        let ConfigError::Invalid(through_the_file) =
-            parse("gw.yaml", &source).expect_err("refused")
+        let Error::Invalid(through_the_file) = parse("gw.yaml", &source).expect_err("refused")
         else {
             panic!("a variable on its own terms");
         };
@@ -3356,7 +3358,7 @@ fn a_bond_is_named_once_and_bundles_sockets() {
         &with_preamble("bonds:\n  - name: trunk\n    mode: roundrobin\n    ports: []\n"),
     )
     .expect_err("an unknown mode");
-    assert!(matches!(error, ConfigError::Parse { .. }), "{error}");
+    assert!(matches!(error, Error::Parse { .. }), "{error}");
 }
 
 #[test]
@@ -3365,8 +3367,8 @@ fn a_vault_opens_one_of_three_ways_and_says_nothing_else() {
         "vault:\n  unlock: hope\n",
         "vault:\n  unlock: tpm\n  pcrs: [7]\n",
     ] {
-        let err = parse("t.yaml", &with_preamble(bad)).expect_err("refused");
-        assert!(matches!(err, ConfigError::Parse { .. }), "{bad}: {err}");
+        let error = parse("t.yaml", &with_preamble(bad)).expect_err("refused");
+        assert!(matches!(error, Error::Parse { .. }), "{bad}: {error}");
     }
 }
 
@@ -3436,7 +3438,7 @@ fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
     let generated =
         with_preamble(&wireguard(&peer_with("key", "generate"))) + "vault:\n  unlock: passphrase\n";
     match parse("test.yaml", &generated) {
-        Err(ConfigError::Contradiction(nowhere)) => {
+        Err(Error::Contradiction(nowhere)) => {
             assert!(
                 nowhere.problem.contains("nothing says where"),
                 "{nowhere:?}"
@@ -3449,7 +3451,7 @@ fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
         "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
     )));
     match parse("test.yaml", &written) {
-        Err(ConfigError::Contradiction(unsaid)) => {
+        Err(Error::Contradiction(unsaid)) => {
             assert!(unsaid.problem.contains("vault"), "{unsaid:?}");
         }
         other => panic!("expected the vault to be asked for: {other:?}"),
@@ -3474,7 +3476,7 @@ fn a_wireguard_access_has_peers_a_port_and_each_peer_once() {
         peer_with("address", "10.99.0.3")
     ));
     let doubled = match atomos_config::parse("test.yaml", &doubled) {
-        Err(atomos_config::ConfigError::Invalid(invalid)) => *invalid,
+        Err(atomos_config::Error::Invalid(invalid)) => *invalid,
         other => panic!("expected the network twice to be refused: {other:?}"),
     };
     assert_eq!(doubled.field, "wireguard.network");
@@ -3918,10 +3920,7 @@ fn a_page_is_asked_for_by_its_url_with_a_status_a_text_and_a_time() {
              contains: ok\n    timeout: 30s\n    network: lan\n    from: dmz\n",
         )),
     );
-    assert!(
-        matches!(whole, Err(ConfigError::Contradiction(_))),
-        "{whole:?}"
-    );
+    assert!(matches!(whole, Err(Error::Contradiction(_))), "{whole:?}");
     for (block, field, said) in [
         (
             "  - name: x\n    http: https://wiki.example.org/\n",
@@ -4288,7 +4287,7 @@ fn a_rate_that_is_no_text_says_what_a_rate_is() {
 /// The field a configuration is refused for, if it is refused at level one.
 fn refused_field(source: &str) -> Option<String> {
     match parse("test.yaml", source) {
-        Err(ConfigError::Invalid(invalid)) => Some(invalid.field),
+        Err(Error::Invalid(invalid)) => Some(invalid.field),
         _ => None,
     }
 }

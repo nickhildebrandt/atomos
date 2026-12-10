@@ -5,7 +5,7 @@
 //! address of the machine's own (Q-271), the keys from the vault, and only
 //! where there is a pool.
 
-use atomos_config::ConfigError;
+use atomos_config::Error;
 use atomos_config::project;
 use atomos_config::schema::backup::sftp_parts;
 
@@ -33,7 +33,7 @@ fn files(written: &str) -> String {
     )
 }
 
-fn assembled(project_source: &str, source: &str) -> Result<atomos_config::Config, ConfigError> {
+fn assembled(project_source: &str, source: &str) -> Result<atomos_config::Config, Error> {
     let project = project::read("atomos.project.yaml", project_source)?;
     let entry = project
         .machines
@@ -45,10 +45,10 @@ fn assembled(project_source: &str, source: &str) -> Result<atomos_config::Config
     project::assemble(&project, "atomos.project.yaml", entry, read, &file)
 }
 
-fn refused_field(result: Result<atomos_config::Config, ConfigError>) -> String {
+fn refused_field(result: Result<atomos_config::Config, Error>) -> String {
     match result {
-        Err(ConfigError::Invalid(invalid)) => invalid.field,
-        Err(ConfigError::Contradiction(contradiction)) => contradiction.primary.field,
+        Err(Error::Invalid(invalid)) => invalid.field,
+        Err(Error::Contradiction(contradiction)) => contradiction.primary.field,
         other => panic!("expected a refusal, got {other:?}"),
     }
 }
@@ -116,7 +116,7 @@ fn an_address_in_a_machine_s_backup_is_refused_and_told_to_name_the_project_s_ta
                    ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTY\n  key: \
                    vault:backup-ssh\n  repository: vault:backup-repository\n";
     let refused = |source: &str| match assembled(PROJECT, &files(source)) {
-        Err(ConfigError::Invalid(invalid)) => invalid,
+        Err(Error::Invalid(invalid)) => invalid,
         other => panic!("expected a refusal, got {other:?}"),
     };
     let invalid = refused(written);
@@ -187,7 +187,7 @@ fn a_project_s_target_is_held_to_an_address_a_host_key_and_one_name() {
     ] {
         let project_source = PROJECT.replace(from, to);
         match project::read("atomos.project.yaml", &project_source) {
-            Err(ConfigError::Invalid(invalid)) => assert_eq!(invalid.field, field),
+            Err(Error::Invalid(invalid)) => assert_eq!(invalid.field, field),
             other => panic!("{to}: {other:?}"),
         }
     }

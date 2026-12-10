@@ -7,7 +7,7 @@
 //! case for each row of the rulebook's former spellings a machine's own file
 //! may write; a project's are in `project.rs`.
 
-use atomos_config::{Config, ConfigError, parse};
+use atomos_config::{Config, Error, parse};
 
 /// One former spelling, every way a file may write it.
 struct Former<'a> {
@@ -44,7 +44,7 @@ fn holds(former: &Former<'_>, read: impl Fn(&Config)) {
     read(&new);
     assert_eq!(new.translated, []);
     assert_eq!(former_spellings(&new), Vec::<String>::new());
-    let Err(ConfigError::Contradiction(both)) = parse("test.yaml", former.both) else {
+    let Err(Error::Contradiction(both)) = parse("test.yaml", former.both) else {
         panic!("both spellings refused: {}", former.both);
     };
     assert_eq!(
@@ -114,7 +114,7 @@ fn a_subvolume_s_mount_is_read_as_its_path() {
 
 #[test]
 fn a_subvolume_with_neither_its_path_nor_its_former_spelling_is_refused() {
-    let Err(ConfigError::Invalid(invalid)) = parse("test.yaml", &pooled("")) else {
+    let Err(Error::Invalid(invalid)) = parse("test.yaml", &pooled("")) else {
         panic!("a subvolume mounted nowhere");
     };
     assert_eq!(
@@ -133,7 +133,7 @@ const BACKED_UP_PROJECT: &str = "name: office\nsites:\n  - name: here\n    timez
 
 /// A machine of [`BACKED_UP_PROJECT`] with a pool and a backup, `every`
 /// written as it says, read and assembled.
-fn backed_up(every: &str) -> Result<Config, ConfigError> {
+fn backed_up(every: &str) -> Result<Config, Error> {
     use atomos_config::project;
     let read = project::read(project::FILE, BACKED_UP_PROJECT)?;
     let entry = &read.machines[0];
@@ -184,7 +184,7 @@ fn a_backup_s_daily_and_weekly_are_read_as_a_day_and_a_week() {
     // written, and the parser says so.
     assert!(matches!(
         backed_up("  every: daily\n  every: 1d\n"),
-        Err(ConfigError::Parse { .. })
+        Err(Error::Parse { .. })
     ));
 }
 
@@ -212,7 +212,7 @@ fn a_backup_is_made_every_whole_number_of_days_up_to_thirty() {
         );
     }
     for refused in ["12h", "36h", "31d", "90d"] {
-        let Err(ConfigError::Invalid(invalid)) = backed_up(&format!("  every: {refused}\n")) else {
+        let Err(Error::Invalid(invalid)) = backed_up(&format!("  every: {refused}\n")) else {
             panic!("{refused} refused");
         };
         assert_eq!(
@@ -228,7 +228,7 @@ fn a_backup_is_made_every_whole_number_of_days_up_to_thirty() {
     // Neither a duration nor a former word is no interval at all.
     assert!(matches!(
         backed_up("  every: monthly\n"),
-        Err(ConfigError::Parse { .. })
+        Err(Error::Parse { .. })
     ));
 }
 
@@ -263,7 +263,7 @@ fn an_ssh_grant_s_name_is_read_as_its_user() {
             assert!(grant.name.is_none(), "read, and taken out");
         },
     );
-    let Err(ConfigError::Invalid(invalid)) = parse("test.yaml", &granted("")) else {
+    let Err(Error::Invalid(invalid)) = parse("test.yaml", &granted("")) else {
         panic!("a grant of nobody");
     };
     assert_eq!(
@@ -310,7 +310,7 @@ fn a_client_s_database_named_by_name_is_read_as_its_database() {
         },
     );
     // Neither: said at what the entry does write, or at its client.
-    let Err(ConfigError::Invalid(invalid)) = parse("test.yaml", &reached("")) else {
+    let Err(Error::Invalid(invalid)) = parse("test.yaml", &reached("")) else {
         panic!("a database of no name");
     };
     assert_eq!(
@@ -318,7 +318,7 @@ fn a_client_s_database_named_by_name_is_read_as_its_database() {
         ("postgres.clients.databases.database", 16)
     );
     let bare = reached("").replace("        - access: read\n", "        - {}\n");
-    let Err(ConfigError::Invalid(invalid)) = parse("test.yaml", &bare) else {
+    let Err(Error::Invalid(invalid)) = parse("test.yaml", &bare) else {
         panic!("a database of no name");
     };
     assert_eq!(
@@ -417,11 +417,10 @@ fn postgresql_s_bare_count_of_connections_is_read_as_its_concurrent() {
             "test.yaml",
             &connected("  connections: 40\n  connections: {concurrent: 40}\n")
         ),
-        Err(ConfigError::Parse { .. })
+        Err(Error::Parse { .. })
     ));
     // The count read is held to the bounds the map's is, and said as it.
-    let Err(ConfigError::Invalid(invalid)) =
-        parse("test.yaml", &connected("  connections: 10001\n"))
+    let Err(Error::Invalid(invalid)) = parse("test.yaml", &connected("  connections: 10001\n"))
     else {
         panic!("more connections than a machine runs processes for");
     };
@@ -493,13 +492,13 @@ fn a_test_s_dhcp_by_a_network_s_range_is_read_as_the_run_it_spans() {
         assert_eq!(new.translated, [], "{run}");
     }
     // `any` is no range, and stays what it is.
-    let any = parse("test.yaml", &leasing("    dhcp: any\n")).unwrap_or_else(|e| panic!("{e}"));
+    let any =
+        parse("test.yaml", &leasing("    dhcp: any\n")).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(leased_within(&any), "any");
     assert_eq!(any.translated, []);
     // What is no range at all is not translated, and is refused as the
     // field is: a run, or `any`.
-    let Err(ConfigError::Invalid(invalid)) =
-        parse("test.yaml", &leasing("    dhcp: 192.168.10.0/33\n"))
+    let Err(Error::Invalid(invalid)) = parse("test.yaml", &leasing("    dhcp: 192.168.10.0/33\n"))
     else {
         panic!("a prefix past 32 refused");
     };

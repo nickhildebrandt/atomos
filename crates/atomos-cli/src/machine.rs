@@ -16,7 +16,7 @@
 
 use anyhow::{Context as _, Result};
 use atomos_config::Config;
-use atomos_config::error::{Anchor, ConfigError, Contradiction, Location};
+use atomos_config::error::{Anchor, Contradiction, Error, Location};
 use atomos_config::machine::{Bonded, Machine, Profile};
 use atomos_config::schema::{Role, at};
 use atomos_settings::{Address, Bond, Declared, Mode, Peer, Settings, Tunnel, Wiring, Wlan};
@@ -30,14 +30,14 @@ use atomos_settings::{Address, Bond, Declared, Mode, Peer, Settings, Tunnel, Wir
 ///
 /// # Errors
 ///
-/// A [`ConfigError`] at the line of the configuration the binding is wrong
+/// A [`Error`] at the line of the configuration the binding is wrong
 /// at: a network bound in both places, a bond declared in both, or a binding
 /// the settings' rules refuse.
 pub(crate) fn settings_for(
     path: &str,
     config: &Config,
     file: Option<&Settings>,
-) -> Result<Option<Settings>, ConfigError> {
+) -> Result<Option<Settings>, Error> {
     let (bonds, networks) = own(config);
     let from_a_file = file.is_some();
     let Some(mut settings) = file.cloned().or_else(|| {
@@ -175,13 +175,7 @@ fn named(error: &atomos_settings::Error) -> Option<&str> {
 
 /// A binding refused at the line of the configuration that says it: the
 /// network, bond or socket by that name, or the first binding there is.
-fn refused(
-    path: &str,
-    config: &Config,
-    problem: &str,
-    name: Option<&str>,
-    remedy: &str,
-) -> ConfigError {
+fn refused(path: &str, config: &Config, problem: &str, name: Option<&str>, remedy: &str) -> Error {
     let said: Option<(Location, &str)> = name
         .and_then(|name| {
             config
@@ -234,12 +228,12 @@ fn refused(
 ///
 /// # Errors
 ///
-/// A [`ConfigError`] at the first network nothing binds, naming them all.
+/// A [`Error`] at the first network nothing binds, naming them all.
 pub(crate) fn every_network_is_bound(
     path: &str,
     config: &Config,
     settings: Option<&Settings>,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     if config.is_persistent() {
         return Ok(());
     }

@@ -13,7 +13,7 @@ use serde_saphyr::Spanned;
 
 use super::at;
 use super::units::{Limit, Memory, Share};
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// The subvolume the data is kept in, on the first pool.
 pub const SUBVOLUME: &str = "atomos-postgresql";
@@ -245,7 +245,7 @@ impl super::former::Spelled for Postgres {
         &mut self,
         path: &str,
         translated: &mut Vec<super::former::Translated>,
-    ) -> Result<(), ConfigError> {
+    ) -> Result<(), Error> {
         for client in &mut self.clients {
             for used in &mut client.databases {
                 super::former::read_as_successor(
@@ -364,8 +364,8 @@ impl Database {
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, block: &Spanned<Postgres>) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, block: &Spanned<Postgres>) -> Result<(), Error> {
     let postgres = &block.value;
     if postgres.databases.is_empty() {
         return Err(invalid(
@@ -415,7 +415,7 @@ pub(super) fn validate(path: &str, block: &Spanned<Postgres>) -> Result<(), Conf
 
 /// The settings written: memory PostgreSQL can work in, and connections that
 /// are some and not too many.
-fn validate_settings(path: &str, postgres: &Postgres) -> Result<(), ConfigError> {
+fn validate_settings(path: &str, postgres: &Postgres) -> Result<(), Error> {
     if let Some(memory) = &postgres.memory {
         // A buffer of a page or two is no database; a share is one per cent
         // at least, as a share is written.
@@ -457,7 +457,7 @@ fn validate_settings(path: &str, postgres: &Postgres) -> Result<(), ConfigError>
 
 /// The clients: each named once, as a role is -- and never the server's own
 /// -- from a network at least, and using a database at least, each once.
-fn validate_clients(path: &str, postgres: &Postgres) -> Result<(), ConfigError> {
+fn validate_clients(path: &str, postgres: &Postgres) -> Result<(), Error> {
     let names: Vec<Spanned<String>> = postgres
         .clients
         .iter()
@@ -539,7 +539,7 @@ fn invalid(
     expected: &str,
     found: String,
     remedy: &str,
-) -> ConfigError {
+) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location,

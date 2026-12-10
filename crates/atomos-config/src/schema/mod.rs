@@ -65,7 +65,7 @@ pub use serde_saphyr::Spanned;
 
 use serde::Deserialize;
 
-use crate::error::{ConfigError, Location};
+use crate::error::{Error, Location};
 
 /// A complete system description: one machine, as everything after the
 /// check reads it.
@@ -246,7 +246,7 @@ pub struct Config<N = Network> {
     /// the assembled machine's own fields are checked -- a field's own check
     /// says more of an empty list it requires.
     #[serde(skip)]
-    pub written_empty: Option<Box<crate::ConfigError>>,
+    pub written_empty: Option<Box<crate::Error>>,
 
     /// Every former spelling the file was read with, translated (Q-331): said
     /// as a warning, never in a file.
@@ -278,10 +278,10 @@ impl<N> Config<N> {
     ///
     /// # Errors
     ///
-    /// [`ConfigError::Contradiction`] where a former spelling is written
-    /// beside its successor; [`ConfigError::Invalid`] where an entry says
+    /// [`Error::Contradiction`] where a former spelling is written
+    /// beside its successor; [`Error::Invalid`] where an entry says
     /// neither of a required one.
-    pub(crate) fn read_former_spellings(&mut self, path: &str) -> Result<(), ConfigError>
+    pub(crate) fn read_former_spellings(&mut self, path: &str) -> Result<(), Error>
     where
         N: former::Spelled,
     {
@@ -482,10 +482,10 @@ impl Config {
     ///
     /// # Errors
     ///
-    /// Returns the first [`ConfigError::Invalid`] or
-    /// [`ConfigError::Contradiction`] found, naming every line involved and
+    /// Returns the first [`Error::Invalid`] or
+    /// [`Error::Contradiction`] found, naming every line involved and
     /// what to do about it.
-    pub fn validate(&self, path: &str) -> Result<(), ConfigError> {
+    pub fn validate(&self, path: &str) -> Result<(), Error> {
         // A secret written into the file is said before anything else is.
         networks::secrets(path, &self.networks)?;
         validate_name(path, &self.name)?;
@@ -577,10 +577,7 @@ pub fn os_release_quoted(value: &str) -> String {
 
 /// A description is a line of `os-release`, so it is one line: a newline in it
 /// would end the value and start a line nobody wrote.
-pub(crate) fn validate_description(
-    path: &str,
-    description: &Spanned<String>,
-) -> Result<(), ConfigError> {
+pub(crate) fn validate_description(path: &str, description: &Spanned<String>) -> Result<(), Error> {
     if !description.value.chars().any(char::is_control) {
         return Ok(());
     }
@@ -600,7 +597,7 @@ pub(crate) fn validate_description(
 
 /// The machine's name, by the one grammar: it reaches `os-release`, the
 /// cache's chain, and the host name where `system.hostname` says none.
-fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     units::named(
         path,
         "name",
@@ -617,7 +614,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
 /// either a local FQDN or a public one. A machine that answers to two
 /// different names depending on where you ask from is a machine nobody can
 /// write a certificate for.
-pub(crate) fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<(), ConfigError> {
+pub(crate) fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<(), Error> {
     let value = &domain.value;
     let label_ok = |l: &str| {
         !l.is_empty()
@@ -673,7 +670,7 @@ pub(crate) fn validate_absolute_path(
     path: &str,
     value: &Spanned<String>,
     field: &str,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let text = &value.value;
     let ok = text.starts_with('/')
         && !text.contains("//")
@@ -726,13 +723,13 @@ pub fn at<T>(spanned: &Spanned<T>) -> Location {
 ///
 /// # Errors
 ///
-/// [`ConfigError::Invalid`] at the second time it is said.
+/// [`Error::Invalid`] at the second time it is said.
 pub(crate) fn once<T: PartialEq + std::fmt::Debug>(
     path: &str,
     list: &[Spanned<T>],
     field: &str,
     what: &str,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     for (index, entry) in list.iter().enumerate() {
         if list[..index]
             .iter()

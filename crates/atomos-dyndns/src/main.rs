@@ -301,7 +301,7 @@ impl Keeper {
                     zone.clone()
                 } else {
                     let found = update::zone_of(server, domain, id()?)
-                        .map_err(|error| error.to_string())?;
+                        .map_err(|error| atomos_dyndns::said(&error))?;
                     eprintln!("<6>atomos-dyndns: {domain} is in the zone {found}");
                     zone.insert(found).clone()
                 };
@@ -311,7 +311,7 @@ impl Keeper {
                     Err(update::Error::Unbelieved(tsig::Unbelieved::Refused(why))) => {
                         Ok(Outcome::Stop(why))
                     }
-                    Err(error) => Err(error.to_string()),
+                    Err(error) => Err(atomos_dyndns::said(&error)),
                 }
             }
         }

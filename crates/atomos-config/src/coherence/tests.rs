@@ -6,11 +6,11 @@
 //! joins only as a device.
 
 use super::Anchor;
-use crate::error::{ConfigError, Contradiction};
+use crate::error::{Contradiction, Error};
 use crate::schema::{Config, Spanned, at as location};
 
 /// Every check about the tests.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     for test in &config.tests {
         let named = [
             ("tests.from", test.from.as_ref()),
@@ -34,7 +34,7 @@ fn on_a_wire(
     config: &Config,
     field: &str,
     network: &Spanned<String>,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let declared = config
         .networks
         .iter()

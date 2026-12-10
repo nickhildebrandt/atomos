@@ -41,3 +41,34 @@ pub mod peer;
 pub mod periods;
 pub mod secrets;
 pub mod watch;
+
+/// A failure and every cause under it, as one line: what the journal is told
+/// when the keyring stops, and what a unit handing a secret over is answered.
+/// An error says its cause once, and in `source()` when the cause is an error
+/// (CONTRIBUTING.md 6), so its own message alone leaves out why.
+#[must_use]
+pub fn said(error: &dyn std::error::Error) -> String {
+    let mut line = error.to_string();
+    let mut cause = error.source();
+    while let Some(next) = cause {
+        line.push_str(": ");
+        line.push_str(&next.to_string());
+        cause = next.source();
+    }
+    line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::said;
+
+    #[derive(Debug, thiserror::Error)]
+    #[error("the vault does not open")]
+    struct Refused(#[source] std::io::Error);
+
+    #[test]
+    fn a_failure_is_said_with_each_cause_under_it_once() {
+        let failure = Refused(std::io::Error::other("the disk is gone"));
+        assert_eq!(said(&failure), "the vault does not open: the disk is gone");
+    }
+}

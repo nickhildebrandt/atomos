@@ -1,0 +1,6 @@
+# Error types that implement std::error::Error by hand rather than derive
+# thiserror::Error (CONTRIBUTING.md 5d, rules 16 and 22) -- only ever fewer.
+# Each line: <path>, a tab, then why the derive cannot be used there and what
+# ends the exception. Held by the contract stage, which fails an impl written
+# by hand in any other file and an entry whose impl is gone.
+crates/atomos-jinja/src/error.rs	atomos-jinja depends on nothing at all (CONTRIBUTING.md 5, decision 0030), and thiserror would be its first dependency; rule 22 names this exception: the crate's zero dependencies outrank the derive

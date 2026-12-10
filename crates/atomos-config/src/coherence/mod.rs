@@ -20,7 +20,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::error::{Anchor, ConfigError, Contradiction, Location};
+use crate::error::{Anchor, Contradiction, Error, Location};
 mod accounts;
 mod acknowledge;
 mod dyndns;
@@ -43,8 +43,8 @@ use crate::schema::{
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Contradiction`] found.
-pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Contradiction`] found.
+pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     acknowledge::validate(path, config)?;
     network::validate(path, config)?;
     firewall::validate(path, config)?;
@@ -114,10 +114,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
 /// resolver that answers only for the names it already knows. A machine with
 /// no way out has nobody to ask, and needs no block (Q-268): it answers its
 /// own names, and refuses every other at once.
-fn a_machine_that_serves_dns_says_where_it_asks(
-    path: &str,
-    config: &Config,
-) -> Result<(), ConfigError> {
+fn a_machine_that_serves_dns_says_where_it_asks(path: &str, config: &Config) -> Result<(), Error> {
     let Some(serves) = config
         .networks
         .iter()
@@ -165,10 +162,7 @@ fn a_machine_that_serves_dns_says_where_it_asks(
 /// runs the network (a server behind somebody else's router).
 ///
 /// §11b: a field that does nothing is a field somebody will believe in.
-fn nothing_asks_upstream_when_nothing_serves_dns(
-    path: &str,
-    config: &Config,
-) -> Result<(), ConfigError> {
+fn nothing_asks_upstream_when_nothing_serves_dns(path: &str, config: &Config) -> Result<(), Error> {
     let Some(block) = &config.dns else {
         return Ok(());
     };
@@ -223,8 +217,8 @@ fn fixed(config: &Config, network: &crate::schema::Network) -> bool {
 ///
 /// # Errors
 ///
-/// [`ConfigError::Contradiction`] at the first fixed address.
-pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), ConfigError> {
+/// [`Error::Contradiction`] at the first fixed address.
+pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), Error> {
     let told = config.dns.is_some()
         || config.networks.iter().any(|network| {
             network.role.value == Role::Provider
@@ -266,7 +260,7 @@ pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), ConfigE
 /// out, or on a network of its own. One nothing reaches is a resolver every
 /// query waits for, until it gives up -- and a machine with no way out
 /// answers its own names without one.
-fn every_resolver_is_reached(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn every_resolver_is_reached(path: &str, config: &Config) -> Result<(), Error> {
     let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
         return Ok(());
     };
@@ -303,7 +297,7 @@ fn every_resolver_is_reached(path: &str, config: &Config) -> Result<(), ConfigEr
 ///
 /// The same address twice is a list of length two and a single point of
 /// failure, which is the one thing asking for two was about.
-fn resolvers_are_two_different_machines(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn resolvers_are_two_different_machines(path: &str, config: &Config) -> Result<(), Error> {
     let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
         return Ok(());
     };
@@ -346,7 +340,7 @@ fn resolvers_are_two_different_machines(path: &str, config: &Config) -> Result<(
 ///
 /// A /31 has no broadcast address: its other address is the one machine at
 /// the far end of the link (RFC 3021), often the very resolver to ask.
-fn a_resolver_is_not_this_machine(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_resolver_is_not_this_machine(path: &str, config: &Config) -> Result<(), Error> {
     let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
         return Ok(());
     };
@@ -399,7 +393,7 @@ fn a_resolver_is_not_this_machine(path: &str, config: &Config) -> Result<(), Con
 // --- ssh ---------------------------------------------------------------
 
 /// A service cannot answer on a network the file never describes.
-fn ssh_reaches_declared_networks(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn ssh_reaches_declared_networks(path: &str, config: &Config) -> Result<(), Error> {
     let Some(ssh) = &config.ssh else {
         return Ok(());
     };
@@ -449,7 +443,7 @@ fn ssh_reaches_declared_networks(path: &str, config: &Config) -> Result<(), Conf
 /// a name is exactly the side effect the file is meant to make impossible. A
 /// network the internet is behind and does not reach into is an inward one
 /// (Q-330), on which SSH is accepted from the network's own subnet alone.
-fn ssh_is_not_reachable_from_outside(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn ssh_is_not_reachable_from_outside(path: &str, config: &Config) -> Result<(), Error> {
     let Some(ssh) = &config.ssh else {
         return Ok(());
     };
@@ -494,7 +488,7 @@ fn ssh_is_not_reachable_from_outside(path: &str, config: &Config) -> Result<(), 
 /// behind a router that translates addresses, IPv4 is shielded and IPv6
 /// often is not, and a machine never relies on somebody else's firewall
 /// alone. A subnet nobody wrote cannot be accepted from.
-fn inward_services_know_their_subnet(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn inward_services_know_their_subnet(path: &str, config: &Config) -> Result<(), Error> {
     let openings = crate::openings::openings(config);
     for network in &config.networks {
         let Some(internet) = network
@@ -558,10 +552,7 @@ fn inward_services_know_their_subnet(path: &str, config: &Config) -> Result<(), 
 /// whichever one wins, the file says the other. Level one accepts dots in a
 /// hostname because a machine with no `domain` may legitimately carry its full
 /// name there; it is the pair that is wrong.
-fn the_hostname_does_not_argue_with_the_domain(
-    path: &str,
-    config: &Config,
-) -> Result<(), ConfigError> {
+fn the_hostname_does_not_argue_with_the_domain(path: &str, config: &Config) -> Result<(), Error> {
     let (Some(system), Some(domain)) = (&config.system, &config.domain) else {
         return Ok(());
     };
@@ -600,7 +591,7 @@ fn the_hostname_does_not_argue_with_the_domain(
 /// has contradict it outright: a shell and a set of keys are both ways in, and a
 /// service user has none. Refused rather than ignored, because a key nobody ever
 /// uses is a key nobody notices either.
-fn a_service_user_is_not_a_person(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_service_user_is_not_a_person(path: &str, config: &Config) -> Result<(), Error> {
     for user in config.users.iter().filter(|user| user.is_a_service()) {
         if let Some(shell) = &user.shell {
             return Err(Contradiction {
@@ -630,7 +621,7 @@ fn a_service_user_is_not_a_person(path: &str, config: &Config) -> Result<(), Con
 }
 
 /// A service user granted SSH access is a way in nobody should have.
-fn a_service_user_has_no_way_in(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_service_user_has_no_way_in(path: &str, config: &Config) -> Result<(), Error> {
     for user in config.users.iter().filter(|user| user.is_a_service()) {
         // Access granted to it in the `ssh` block.
         let granted = config
@@ -671,7 +662,7 @@ fn a_service_user_has_no_way_in(path: &str, config: &Config) -> Result<(), Confi
 }
 
 /// Refuse access granted to an account nobody creates.
-fn granted_accounts_exist(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn granted_accounts_exist(path: &str, config: &Config) -> Result<(), Error> {
     let Some(ssh) = &config.ssh else {
         return Ok(());
     };
@@ -725,7 +716,7 @@ fn mounted(config: &Config) -> Vec<Mounted<'_>> {
 
 /// Two pools under one name: the label is how the installer and the settings
 /// file refer to a pool, and two filesystems cannot share one.
-fn pools_are_named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn pools_are_named_once(path: &str, config: &Config) -> Result<(), Error> {
     let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
     for pool in config.storage.iter().flat_map(|s| &s.pools) {
         let name = pool.name.value.as_str();
@@ -759,7 +750,7 @@ fn pools_are_named_once(path: &str, config: &Config) -> Result<(), ConfigError> 
 /// and it cannot repair it: repair needs a second good copy. Integrity
 /// enforcement against a single disk is therefore a request the hardware
 /// cannot satisfy, and it is worth refusing rather than silently downgrading.
-fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(), Error> {
     for pool in config.storage.iter().flat_map(|s| &s.pools) {
         if !pool.enforce_integrity.value || pool.disks.value >= 2 {
             continue;
@@ -807,7 +798,7 @@ fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(
 }
 
 /// Two subvolumes of one pool under one name are one subvolume.
-fn subvolumes_are_named_once_per_pool(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn subvolumes_are_named_once_per_pool(path: &str, config: &Config) -> Result<(), Error> {
     for pool in config.storage.iter().flat_map(|s| &s.pools) {
         let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
         for subvolume in &pool.subvolumes {
@@ -843,7 +834,7 @@ fn subvolumes_are_named_once_per_pool(path: &str, config: &Config) -> Result<(),
 
 /// One path, two subvolumes: whichever mounts second hides the first, and
 /// which that is depends on ordering the file does not express.
-fn mount_points_are_not_shared(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn mount_points_are_not_shared(path: &str, config: &Config) -> Result<(), Error> {
     let all = mounted(config);
     let mut seen: BTreeMap<&str, &Mounted<'_>> = BTreeMap::new();
     for one in &all {
@@ -877,7 +868,7 @@ fn mount_points_are_not_shared(path: &str, config: &Config) -> Result<(), Config
 /// because the pool mounts or does not as a unit. Across pools it means the
 /// inner data disappears whenever the outer pool is missing or degraded, and
 /// nothing reports that -- the directory is simply empty.
-fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), Error> {
     let all = mounted(config);
     for one in &all {
         for other in &all {
@@ -917,7 +908,7 @@ fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), Co
 /// Data mounted over a path the image owns. The root filesystem is a read-only
 /// squashfs in RAM; mounting a subvolume at /usr hides the system that is
 /// running from it.
-fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<(), Error> {
     for one in mounted(config) {
         let mount = one.path.as_str();
         let Some((system, itself)) = hides_the_system(mount) else {
@@ -947,7 +938,7 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
 }
 
 /// A pool with no subvolumes is formatted, assigned a disk, and never mounted.
-fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Error> {
     for pool in config.storage.iter().flat_map(|s| &s.pools) {
         if !pool.subvolumes.is_empty() {
             continue;
@@ -972,7 +963,7 @@ fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Config
 
 /// A size for the journal on a machine that keeps it in memory: there it is
 /// 64 MiB at most, and that is not a field (Q-136).
-fn the_journal_is_sized_where_it_is_kept(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn the_journal_is_sized_where_it_is_kept(path: &str, config: &Config) -> Result<(), Error> {
     let Some(size) = config
         .journal
         .as_ref()
@@ -1003,7 +994,7 @@ fn the_journal_is_sized_where_it_is_kept(path: &str, config: &Config) -> Result<
 /// A backup of a machine with no pool: what a backup backs up is the pools'
 /// subvolumes (round 15, V6), and a machine without one keeps nothing from
 /// one boot to the next to back up.
-fn a_backup_has_a_pool_to_back_up(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_backup_has_a_pool_to_back_up(path: &str, config: &Config) -> Result<(), Error> {
     let Some(backup) = &config.backup else {
         return Ok(());
     };
@@ -1033,7 +1024,7 @@ fn a_backup_has_a_pool_to_back_up(path: &str, config: &Config) -> Result<(), Con
 
 /// Two copies to one destination: the second wins, and the file does not say
 /// which is second.
-fn files_do_not_overwrite_each_other(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn files_do_not_overwrite_each_other(path: &str, config: &Config) -> Result<(), Error> {
     let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
     for file in &config.files {
         let to = file.to.value.as_str();
@@ -1065,7 +1056,7 @@ fn files_do_not_overwrite_each_other(path: &str, config: &Config) -> Result<(), 
 /// A file written into the image under a path that a subvolume is mounted at.
 /// The copy succeeds, the mount covers it, and the file is there in the image
 /// and absent on the running system.
-fn files_are_not_hidden_by_a_mount(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn files_are_not_hidden_by_a_mount(path: &str, config: &Config) -> Result<(), Error> {
     for file in &config.files {
         let to = file.to.value.as_str();
         for one in mounted(config) {
@@ -1101,7 +1092,7 @@ fn files_are_not_hidden_by_a_mount(path: &str, config: &Config) -> Result<(), Co
 /// A copy to a path the build generates from another block. Both are valid,
 /// and which one ends up on disk depends on the order the builder happens to
 /// run them in.
-fn files_do_not_fight_a_generated_file(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn files_do_not_fight_a_generated_file(path: &str, config: &Config) -> Result<(), Error> {
     for file in &config.files {
         let to = file.to.value.as_str();
         let Some((owner_field, owner_line)) = generated_by(config, to) else {
@@ -1153,10 +1144,7 @@ fn files_do_not_fight_a_generated_file(path: &str, config: &Config) -> Result<()
 /// names the file. A copy over one would be a second answer in that file, and
 /// replacing it would leave the first block's claim checking a file the
 /// configuration chose to replace.
-fn a_copy_replaces_only_what_no_block_describes(
-    path: &str,
-    config: &Config,
-) -> Result<(), ConfigError> {
+fn a_copy_replaces_only_what_no_block_describes(path: &str, config: &Config) -> Result<(), Error> {
     let replacing: Vec<&crate::schema::FileCopy> = config
         .files
         .iter()
@@ -1250,7 +1238,7 @@ fn generated_by(config: &Config, path: &str) -> Option<(&'static str, Option<u64
 
 /// A copy into a filesystem that is replaced at boot. The build writes it, the
 /// kernel mounts over it, and nothing reports the difference.
-fn files_land_somewhere_that_persists(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn files_land_somewhere_that_persists(path: &str, config: &Config) -> Result<(), Error> {
     const EPHEMERAL: &[&str] = &["/proc", "/sys", "/dev", "/run", "/tmp"];
     for file in &config.files {
         let to = file.to.value.as_str();
@@ -1284,7 +1272,7 @@ fn files_land_somewhere_that_persists(path: &str, config: &Config) -> Result<(),
 
 /// The same artefact twice. Harmless to build and a sign the reader and the
 /// writer disagree about what the list means.
-fn artefacts_are_asked_for_once(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn artefacts_are_asked_for_once(path: &str, config: &Config) -> Result<(), Error> {
     let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
     for artefact in &config.outputs {
         let name = artefact.value.as_str();
@@ -1314,10 +1302,7 @@ fn artefacts_are_asked_for_once(path: &str, config: &Config) -> Result<(), Confi
 /// A system that boots over the network has no installer, and the installer is
 /// what assigns disks to pools and what a live medium exists to run. Asking
 /// for either alongside `network_boot` describes two different machines.
-fn a_network_booted_system_has_no_installer(
-    path: &str,
-    config: &Config,
-) -> Result<(), ConfigError> {
+fn a_network_booted_system_has_no_installer(path: &str, config: &Config) -> Result<(), Error> {
     let Some(target) = &config.target else {
         return Ok(());
     };
@@ -1378,7 +1363,7 @@ fn a_network_booted_system_has_no_installer(
 /// A virtual machine's disk is made by the build, so its pools are sized at the
 /// level of the image; every other target's pools are sized by real disks
 /// (Q-070). Everything that would contradict that is refused here.
-fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), Error> {
     the_vm_block_belongs_to_a_vm(path, config)?;
     the_outputs_fit_the_target(path, config)?;
     if config.target_or_default() == Target::Vm {
@@ -1398,7 +1383,7 @@ const VM_SUBVOLUMES: usize = 16;
 /// no encryption, which needs a key the machine is given rather than one the
 /// build would have to keep, and no more subvolumes than the filesystem it
 /// writes holds.
-fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Result<(), Error> {
     for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
         if let Some(encrypted) = pool.encrypted.as_ref().filter(|encrypted| encrypted.value) {
             return Err(Contradiction {
@@ -1491,7 +1476,7 @@ fn unless_written(config: &Config) -> String {
 }
 
 /// The `vm` block only means something for a virtual machine.
-fn the_vm_block_belongs_to_a_vm(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn the_vm_block_belongs_to_a_vm(path: &str, config: &Config) -> Result<(), Error> {
     let is_vm = config.target_or_default() == Target::Vm;
 
     // The block only means something for a virtual machine.
@@ -1531,7 +1516,7 @@ fn the_vm_block_belongs_to_a_vm(path: &str, config: &Config) -> Result<(), Confi
 /// and has no installer; a machine that is not virtual has no use for a
 /// hypervisor's disk. `uki` and `raw` fit every target: the system itself, and
 /// a disk any machine boots.
-fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), Error> {
     let is_vm = config.target_or_default() == Target::Vm;
     for artefact in &config.outputs {
         let wrong = if is_vm {
@@ -1600,7 +1585,7 @@ fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), ConfigE
 }
 
 /// One partition per pool, each with a size, and no size without a pool.
-fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(), Error> {
     let sizes = config.vm.as_ref().map(|vm| &vm.value.pools);
     let pools: Vec<&crate::schema::Pool> = config
         .storage

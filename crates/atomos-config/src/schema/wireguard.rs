@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// `WireGuard`'s own port, which a client expects where nobody says otherwise.
 pub const DEFAULT_PORT: u16 = 51_820;
@@ -118,8 +118,8 @@ impl Peer {
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, accesses: &[WireGuard]) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, accesses: &[WireGuard]) -> Result<(), Error> {
     let networks: Vec<Spanned<String>> = accesses
         .iter()
         .map(|access| access.network.clone())
@@ -174,7 +174,7 @@ pub(super) fn validate(path: &str, accesses: &[WireGuard]) -> Result<(), ConfigE
 }
 
 /// A peer's name, address and key, each as it can be used.
-fn validate_peer(path: &str, peer: &Peer) -> Result<(), ConfigError> {
+fn validate_peer(path: &str, peer: &Peer) -> Result<(), Error> {
     super::units::named(
         path,
         "wireguard.peers.name",
@@ -227,7 +227,7 @@ fn invalid(
     expected: &str,
     found: String,
     remedy: &str,
-) -> ConfigError {
+) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location,

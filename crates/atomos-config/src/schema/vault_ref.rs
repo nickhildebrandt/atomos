@@ -18,7 +18,7 @@ use serde::{Deserialize, Deserializer};
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// The longest entry name the vault keeps.
 const LONGEST: usize = super::units::NAME;
@@ -61,12 +61,12 @@ impl VaultRef {
 ///
 /// # Errors
 ///
-/// [`ConfigError::Invalid`] at the value, which it does not quote.
+/// [`Error::Invalid`] at the value, which it does not quote.
 pub(crate) fn validate(
     path: &str,
     field: &str,
     reference: &Spanned<VaultRef>,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let refuse = |problem: &str, found: String, remedy: &str| {
         Err(crate::error::Invalid {
             path: path.to_owned(),

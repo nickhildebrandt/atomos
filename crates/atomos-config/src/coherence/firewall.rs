@@ -22,7 +22,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Anchor, Contradiction, location};
-use crate::error::{ConfigError, Location};
+use crate::error::{Error, Location};
 use crate::schema::units::Rate;
 use crate::schema::{
     Config, Port, Rated, Role, Route, Spanned, Way, networks::mask, networks::parse_cidr,
@@ -30,7 +30,7 @@ use crate::schema::{
 };
 
 /// Every firewall check.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     groups_are_named_once(path, config)?;
     a_group_names_somebody(path, config)?;
     groups_sit_on_a_declared_network(path, config)?;
@@ -50,7 +50,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     Ok(())
 }
 
-fn groups_are_named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn groups_are_named_once(path: &str, config: &Config) -> Result<(), Error> {
     let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
     for group in &config.firewall.groups {
         let name = group.name.value.as_str();
@@ -82,7 +82,7 @@ fn groups_are_named_once(path: &str, config: &Config) -> Result<(), ConfigError>
 /// something — the shape of a file somebody edited halfway. It is refused
 /// rather than built, because the built version works: the route exists, the
 /// set exists, and nothing ever crosses.
-fn a_group_names_somebody(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_group_names_somebody(path: &str, config: &Config) -> Result<(), Error> {
     for group in &config.firewall.groups {
         if !group.clients.is_empty() {
             continue;
@@ -103,7 +103,7 @@ fn a_group_names_somebody(path: &str, config: &Config) -> Result<(), ConfigError
     Ok(())
 }
 
-fn groups_sit_on_a_declared_network(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn groups_sit_on_a_declared_network(path: &str, config: &Config) -> Result<(), Error> {
     for group in &config.firewall.groups {
         if config
             .networks
@@ -134,7 +134,7 @@ fn groups_sit_on_a_declared_network(path: &str, config: &Config) -> Result<(), C
 /// about it never matches; at the network's own or broadcast address, no
 /// host answers from it; at this machine's address, it is not another one --
 /// and a reservation would hand that address out.
-fn clients_sit_inside_their_network(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn clients_sit_inside_their_network(path: &str, config: &Config) -> Result<(), Error> {
     // Groups whose network exists and has a static address. The existence is
     // guaranteed by groups_sit_on_a_declared_network above; a network without
     // a static address has no range to be outside of, so there is nothing to
@@ -207,7 +207,7 @@ fn clients_sit_inside_their_network(path: &str, config: &Config) -> Result<(), C
 /// same reservation, written once; an address with two hardware addresses, or
 /// a machine with two addresses, is two answers to one question -- and
 /// dnsmasq refuses to start on it.
-fn a_reserved_address_is_one_machine_s(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_reserved_address_is_one_machine_s(path: &str, config: &Config) -> Result<(), Error> {
     let mut by_address: BTreeMap<(&str, &str), (&str, Location)> = BTreeMap::new();
     let mut by_hardware: BTreeMap<(&str, &str), (&str, Location)> = BTreeMap::new();
     for group in &config.firewall.groups {
@@ -271,10 +271,7 @@ fn a_reserved_address_is_one_machine_s(path: &str, config: &Config) -> Result<()
 /// reserved address to nobody else. One written with only its address does
 /// not: inside the pool, DHCP may give that address to another machine, and
 /// the rule written for the first one then applies to the second.
-fn a_client_nobody_reserved_is_outside_the_pool(
-    path: &str,
-    config: &Config,
-) -> Result<(), ConfigError> {
+fn a_client_nobody_reserved_is_outside_the_pool(path: &str, config: &Config) -> Result<(), Error> {
     // Every client without a hardware address, with the pool of its network
     // where there is one. That the network exists and that every address and
     // range parses was settled by the checks before this one.
@@ -326,7 +323,7 @@ fn a_client_nobody_reserved_is_outside_the_pool(
     ))
 }
 
-fn routes_name_declared_networks(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn routes_name_declared_networks(path: &str, config: &Config) -> Result<(), Error> {
     for route in &config.firewall.routes {
         for (end, field) in [
             (&route.from, "firewall.routes.from"),
@@ -350,7 +347,7 @@ fn routes_name_declared_networks(path: &str, config: &Config) -> Result<(), Conf
     Ok(())
 }
 
-fn routes_have_two_ends(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn routes_have_two_ends(path: &str, config: &Config) -> Result<(), Error> {
     for route in &config.firewall.routes {
         if route.from.value != route.to.value {
             continue;
@@ -381,7 +378,7 @@ fn routes_have_two_ends(path: &str, config: &Config) -> Result<(), ConfigError> 
 /// list may not make on the side, made for a whole network at once. Refused
 /// rather than honoured, as `ssh` and `services` naming such a network are
 /// (found by the audit of the configuration's principles, M3.27).
-fn no_route_comes_from_the_internet(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn no_route_comes_from_the_internet(path: &str, config: &Config) -> Result<(), Error> {
     for route in &config.firewall.routes {
         let Some(exposed) = config
             .networks
@@ -416,7 +413,7 @@ fn no_route_comes_from_the_internet(path: &str, config: &Config) -> Result<(), C
     Ok(())
 }
 
-fn routes_name_declared_groups(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn routes_name_declared_groups(path: &str, config: &Config) -> Result<(), Error> {
     for route in &config.firewall.routes {
         for named in &route.only {
             if config
@@ -470,7 +467,7 @@ fn held<'a>(rated: Rated<'a>, at: &str) -> Option<(&'a Spanned<Rate>, String)> {
 /// same kind of sentence as a group with nobody in it: written as though it
 /// did something (Q-089). The group itself is not refused -- a client with a
 /// `mac` gets its DHCP reservation from it -- only the rate.
-fn a_rate_has_a_route_to_limit(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_rate_has_a_route_to_limit(path: &str, config: &Config) -> Result<(), Error> {
     for group in &config.firewall.groups {
         let name = group.name.value.as_str();
         let narrowed = config
@@ -517,7 +514,7 @@ fn a_rate_has_a_route_to_limit(path: &str, config: &Config) -> Result<(), Config
 /// a route from their network carries -- one open to all of it, or narrowed
 /// to this group. Without one the ceilings hold nothing, the same kind of
 /// sentence as a rate no route applies (Q-089, Q-156).
-fn a_ceiling_has_connections_to_hold(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_ceiling_has_connections_to_hold(path: &str, config: &Config) -> Result<(), Error> {
     for group in &config.firewall.groups {
         let Some(connections) = &group.connections else {
             continue;
@@ -557,7 +554,7 @@ fn a_ceiling_has_connections_to_hold(path: &str, config: &Config) -> Result<(), 
 /// A group names clients on one network. Using it to narrow a route that
 /// starts somewhere else narrows nothing: none of those clients is ever the
 /// source.
-fn groups_are_used_from_their_own_network(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn groups_are_used_from_their_own_network(path: &str, config: &Config) -> Result<(), Error> {
     // routes_name_declared_groups ran first, so every name resolves.
     let used = config.firewall.routes.iter().flat_map(|route| {
         route.only.iter().filter_map(move |named| {
@@ -625,7 +622,7 @@ fn carries_all_of(wide: Option<&BTreeSet<Port>>, narrow: Option<&BTreeSet<Port>>
 /// and a sign that a reader and a writer disagree about what the list means:
 /// where one carries every port of the other it adds nothing, and otherwise
 /// one entry with the ports of both says the same.
-fn each_permission_is_stated_once(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn each_permission_is_stated_once(path: &str, config: &Config) -> Result<(), Error> {
     let mut seen: BTreeMap<(&str, &str, BTreeSet<&str>), &Route> = BTreeMap::new();
     for route in &config.firewall.routes {
         let mut carried: BTreeMap<Port, Location> = BTreeMap::new();
@@ -702,7 +699,7 @@ fn each_permission_is_stated_once(path: &str, config: &Config) -> Result<(), Con
 /// carries every port, so any narrowed entry beside it shares one; a narrowed
 /// entry with no ports is everything *else* for its groups, and shares none
 /// with an open entry that names its ports.
-fn no_port_is_open_and_narrowed(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn no_port_is_open_and_narrowed(path: &str, config: &Config) -> Result<(), Error> {
     let mut open: BTreeMap<(&str, &str), &Route> = BTreeMap::new();
     for route in &config.firewall.routes {
         if route.only.is_empty() {
@@ -756,10 +753,7 @@ fn no_port_is_open_and_narrowed(path: &str, config: &Config) -> Result<(), Confi
 
 /// A machine that runs no network of its own is not a router, and a route
 /// through it would silently do nothing — or, worse, quietly make it one.
-fn a_machine_that_serves_nothing_routes_nothing(
-    path: &str,
-    config: &Config,
-) -> Result<(), ConfigError> {
+fn a_machine_that_serves_nothing_routes_nothing(path: &str, config: &Config) -> Result<(), Error> {
     if config
         .networks
         .iter()
@@ -803,7 +797,7 @@ fn pair(
     here: (Location, &str, String),
     there: Option<(Location, &str, String)>,
     remedy: &str,
-) -> ConfigError {
+) -> Error {
     Contradiction {
         path: path.to_owned(),
         problem,

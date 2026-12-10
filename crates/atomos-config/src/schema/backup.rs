@@ -18,7 +18,7 @@ use serde_saphyr::Spanned;
 
 use super::units::Duration;
 use super::{VaultRef, at};
-use crate::error::{ConfigError, Location};
+use crate::error::{Error, Location};
 
 /// How often a machine backs up where its file says nothing: every day.
 pub const EVERY_DAYS: u64 = 1;
@@ -124,7 +124,7 @@ impl super::former::Spelled for Backup {
         &mut self,
         path: &str,
         translated: &mut Vec<super::former::Translated>,
-    ) -> Result<(), ConfigError> {
+    ) -> Result<(), Error> {
         let former = self
             .every
             .take_if(|every| !matches!(every.value, Every::Duration(_)));
@@ -181,7 +181,7 @@ const HOST_KEY_TYPES: &[&str] = &[
 
 /// A machine's backup, on its own terms: a target it can name, and what that
 /// takes. That the machine has a pool to back up is the coherence check's.
-pub(super) fn validate(path: &str, backup: &Backup) -> Result<(), ConfigError> {
+pub(super) fn validate(path: &str, backup: &Backup) -> Result<(), Error> {
     if let Some(every) = &backup.every {
         let duration = every.value.duration();
         if !duration
@@ -244,8 +244,8 @@ pub(super) fn validate(path: &str, backup: &Backup) -> Result<(), ConfigError> {
 ///
 /// # Errors
 ///
-/// [`ConfigError`] at the target that is not one.
-pub fn validate_targets(path: &str, targets: &[Destination]) -> Result<(), ConfigError> {
+/// [`Error`] at the target that is not one.
+pub fn validate_targets(path: &str, targets: &[Destination]) -> Result<(), Error> {
     for target in targets {
         super::units::named(
             path,
@@ -264,7 +264,7 @@ pub fn validate_targets(path: &str, targets: &[Destination]) -> Result<(), Confi
 /// `sftp://user@host/path`, a port after the host where it is not 22: a user
 /// of the account's characters, a host by name or IPv4 address, an absolute
 /// path with nothing a shell or a URL would read into.
-fn sftp(path: &str, to: &Spanned<String>, field: &str) -> Result<(), ConfigError> {
+fn sftp(path: &str, to: &Spanned<String>, field: &str) -> Result<(), Error> {
     if sftp_parts(&to.value).is_some() {
         return Ok(());
     }
@@ -309,7 +309,7 @@ pub fn sftp_parts(address: &str) -> Option<(&str, &str, u16, &str)> {
 }
 
 /// `<type> <base64>`, a server's key type, on one line.
-fn validate_host_key(path: &str, key: &Spanned<String>, field: &str) -> Result<(), ConfigError> {
+fn validate_host_key(path: &str, key: &Spanned<String>, field: &str) -> Result<(), Error> {
     let value = key.value.trim();
     let mut parts = value.split_whitespace();
     let (kind, body) = (
@@ -348,7 +348,7 @@ fn invalid(
     expected: &str,
     found: String,
     remedy: &str,
-) -> ConfigError {
+) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location,

@@ -27,7 +27,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// How many resolvers a machine that serves DNS needs.
 ///
@@ -108,8 +108,8 @@ fn private(octets: [u8; 4]) -> bool {
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, block: &Spanned<Dns>) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, block: &Spanned<Dns>) -> Result<(), Error> {
     let dns = &block.value;
     if dns.upstream.len() < RESILIENT {
         // An empty list has no line of its own, so the error points at the
@@ -140,7 +140,7 @@ pub(super) fn validate(path: &str, block: &Spanned<Dns>) -> Result<(), ConfigErr
 }
 
 /// An address, and one a query could actually go to.
-fn validate_one(path: &str, resolver: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_one(path: &str, resolver: &Spanned<String>) -> Result<(), Error> {
     let refuse = |problem: &str, remedy: &str| {
         Err(crate::error::Invalid {
             path: path.to_owned(),

@@ -31,7 +31,7 @@ pub(crate) enum Missing {
     )]
     NotPassed,
     /// It is there and cannot be read, or is not text.
-    #[error("the credential `{NAME}` cannot be read: {0}")]
+    #[error("the credential `{NAME}` cannot be read")]
     Unreadable(#[source] io::Error),
 }
 

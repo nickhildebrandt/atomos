@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-use crate::error::{ConfigError, Location};
+use crate::error::{Error, Location};
 use crate::schema::units::{self, NAME, NETWORK_NAME};
 use crate::schema::{
     Clients, Config, Dhcp, Internet, Network, Pppoe, Role, Wlan, acknowledge::Acknowledgement, at,
@@ -223,7 +223,7 @@ impl crate::schema::former::Spelled for Attachment {
         &mut self,
         path: &str,
         translated: &mut Vec<crate::schema::former::Translated>,
-    ) -> Result<(), ConfigError> {
+    ) -> Result<(), Error> {
         crate::schema::former::read_as_successor(
             path,
             ("networks.name", self.name.take()),
@@ -248,7 +248,7 @@ fn refused(
     (problem, expected): (&str, &str),
     found: String,
     remedy: &str,
-) -> ConfigError {
+) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location,
@@ -266,14 +266,14 @@ fn refused(
 ///
 /// # Errors
 ///
-/// [`ConfigError`] naming the file, the line and the column.
-pub fn read(path: &str, source: &str) -> Result<Project, ConfigError> {
+/// [`Error`] naming the file, the line and the column.
+pub fn read(path: &str, source: &str) -> Result<Project, Error> {
     let mut project: Project = serde_saphyr::from_str(source).map_err(|error| {
         let location = error.location().map(|at| Location {
             line: at.line(),
             column: at.column(),
         });
-        ConfigError::Parse {
+        Error::Parse {
             path: path.to_owned(),
             location,
             message: crate::parser_said(&error),
@@ -290,7 +290,7 @@ impl Project {
     /// (Q-331): a network's `public`, a test's `from` naming one of its
     /// machines, which `machine` says, and what a test's own fields were
     /// written as -- a `dhcp` by a network's range.
-    fn read_former_spellings(&mut self, path: &str) -> Result<(), ConfigError> {
+    fn read_former_spellings(&mut self, path: &str) -> Result<(), Error> {
         use crate::schema::former::Spelled as _;
         for network in &mut self.networks {
             crate::schema::networks::read_public(
@@ -319,7 +319,7 @@ impl Project {
     }
 
     /// Its fields on their own terms.
-    fn check(&self, path: &str) -> Result<(), ConfigError> {
+    fn check(&self, path: &str) -> Result<(), Error> {
         units::named(path, "name", &self.name, NAME, "names the project")?;
         if let Some(description) = &self.description {
             crate::schema::validate_description(path, description)?;
@@ -338,7 +338,7 @@ impl Project {
 
     /// A machine and a network of one name: a test's `from` named either,
     /// and a name is one thing's (Q-331).
-    fn names_apart(&self, path: &str) -> Result<(), ConfigError> {
+    fn names_apart(&self, path: &str) -> Result<(), Error> {
         let Some((machine, network)) = self.machines.iter().find_map(|entry| {
             Some((
                 entry,
@@ -374,7 +374,7 @@ impl Project {
     /// check says, of the lines here. A test asked by a machine, `machine`
     /// naming it, is that machine's to ask, of a single machine `on` names
     /// where its kind does not say.
-    fn check_tests(&self, path: &str) -> Result<(), ConfigError> {
+    fn check_tests(&self, path: &str) -> Result<(), Error> {
         let machines = || {
             self.machines
                 .iter()
@@ -458,7 +458,7 @@ impl Project {
             .find(|entry| entry.name.value == asking.value)
     }
 
-    fn check_sites(&self, path: &str) -> Result<(), ConfigError> {
+    fn check_sites(&self, path: &str) -> Result<(), Error> {
         if self.sites.is_empty() {
             return Err(refused(
                 path,
@@ -483,12 +483,12 @@ impl Project {
                 "names a place machines are at",
             )?;
             // The machine's checks, said of the field as this file writes it.
-            let site_s = |error: ConfigError| match error {
-                ConfigError::Invalid(mut invalid) => {
+            let site_s = |error: Error| match error {
+                Error::Invalid(mut invalid) => {
                     if let Some(rest) = invalid.field.strip_prefix("system.") {
                         invalid.field = format!("sites.{rest}");
                     }
-                    ConfigError::Invalid(invalid)
+                    Error::Invalid(invalid)
                 }
                 other => other,
             };
@@ -502,7 +502,7 @@ impl Project {
 
     /// A network's subdomain is below the project's domain, which this file
     /// says or does not: whether a machine provides the network yet or not.
-    fn below_the_domain(&self, path: &str, subdomain: &Spanned<String>) -> Result<(), ConfigError> {
+    fn below_the_domain(&self, path: &str, subdomain: &Spanned<String>) -> Result<(), Error> {
         if self.domain.is_some() {
             return Ok(());
         }
@@ -523,7 +523,7 @@ impl Project {
     /// ranges and subdomains each one network's. A VLAN id is one network's
     /// among those a site's machines are on, which their files say: checked
     /// once they are read ([`assemble_every`]).
-    fn check_networks(&self, path: &str) -> Result<(), ConfigError> {
+    fn check_networks(&self, path: &str) -> Result<(), Error> {
         let names: Vec<Spanned<String>> = self
             .networks
             .iter()
@@ -609,7 +609,7 @@ impl Project {
         network_plan::subdomains_apart(self, path)
     }
 
-    fn check_machines(&self, path: &str) -> Result<(), ConfigError> {
+    fn check_machines(&self, path: &str) -> Result<(), Error> {
         if self.machines.is_empty() {
             return Err(refused(
                 path,
@@ -668,7 +668,7 @@ impl Project {
     /// # Errors
     ///
     /// A site no site of the project's is, or none where there are several.
-    pub fn site_of(&self, path: &str, machine: &Entry) -> Result<&Site, ConfigError> {
+    pub fn site_of(&self, path: &str, machine: &Entry) -> Result<&Site, Error> {
         let known = || {
             self.sites
                 .iter()
@@ -728,9 +728,9 @@ impl Project {
 ///
 /// # Errors
 ///
-/// [`ConfigError`] naming the file, the line and the column -- for a name, a
+/// [`Error`] naming the file, the line and the column -- for a name, a
 /// domain, a tunnel or a clock written here, the project's to say.
-pub fn machine(path: &str, source: &str, entry: &Entry) -> Result<Config<Attachment>, ConfigError> {
+pub fn machine(path: &str, source: &str, entry: &Entry) -> Result<Config<Attachment>, Error> {
     if let Some(line) = source
         .lines()
         .position(|line| line.starts_with("name:") || line.starts_with("domain:"))
@@ -765,7 +765,7 @@ pub fn machine(path: &str, source: &str, entry: &Entry) -> Result<Config<Attachm
             line: at.line(),
             column: at.column(),
         });
-        ConfigError::Parse {
+        Error::Parse {
             path: path.to_owned(),
             location,
             message: crate::parser_said(&error),
@@ -822,14 +822,14 @@ pub fn machine(path: &str, source: &str, entry: &Entry) -> Result<Config<Attachm
 ///
 /// # Errors
 ///
-/// [`ConfigError`] at the line of whichever file says what is wrong.
+/// [`Error`] at the line of whichever file says what is wrong.
 pub fn assemble(
     project: &Project,
     project_path: &str,
     entry: &Entry,
     machine: Config<Attachment>,
     path: &str,
-) -> Result<Config, ConfigError> {
+) -> Result<Config, Error> {
     assemble_one(project, project_path, entry, machine, path, Vec::new())
 }
 
@@ -843,7 +843,7 @@ fn networks(
     attachments: Vec<Attachment>,
     many: bool,
     mut named: Vec<network_plan::FromAName>,
-) -> Result<(Vec<Network>, Vec<FromTheProject>), ConfigError> {
+) -> Result<(Vec<Network>, Vec<FromTheProject>), Error> {
     let mut networks = Vec::with_capacity(attachments.len());
     let mut derived = Vec::new();
     for (index, attachment) in attachments.into_iter().enumerate() {
@@ -878,7 +878,7 @@ fn assemble_one(
     machine: Config<Attachment>,
     path: &str,
     named: Vec<network_plan::FromAName>,
-) -> Result<Config, ConfigError> {
+) -> Result<Config, Error> {
     let site = project.site_of(project_path, entry)?;
     let many = entry.instances.value == Instances::Many;
     let (networks, derived) = networks(project, path, machine.networks, many, named)?;
@@ -1011,7 +1011,7 @@ fn written_there(project: &Project, entry: &Entry, config: &Config) -> Vec<FromT
 
 /// Each test of a machine named once, whoever wrote it -- the machine's file
 /// or the project's, of it or asked by it: its name is the machine's claim's.
-fn tests_named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn tests_named_once(path: &str, config: &Config) -> Result<(), Error> {
     let names: Vec<Spanned<String>> = config
         .tests
         .iter()
@@ -1109,7 +1109,7 @@ pub struct FromTheProject {
 /// - A port that is a card's hardware address: one device's card, which no
 ///   other device has -- a class's ports are slots, or found by the
 ///   installer (round 15, rule 4).
-fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
     let card = config
         .networks
         .iter()
@@ -1243,11 +1243,7 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
 /// lines is in: a value the project gave is the project file's line, and
 /// its field the one written there -- `sites.timezone`, not the machine's
 /// `system.timezone`.
-fn attributed(
-    error: ConfigError,
-    (project, machine): (&str, &str),
-    owned: &[FromTheProject],
-) -> ConfigError {
+fn attributed(error: Error, (project, machine): (&str, &str), owned: &[FromTheProject]) -> Error {
     let ours = |location: Location, field: &str| {
         owned
             .iter()
@@ -1257,15 +1253,15 @@ fn attributed(
         *field = format!("{}{}", owned.written, &field[owned.field.len()..]);
     };
     match error {
-        ConfigError::Invalid(mut invalid) => match ours(invalid.location, &invalid.field) {
+        Error::Invalid(mut invalid) => match ours(invalid.location, &invalid.field) {
             Some(owned) => {
                 project.clone_into(&mut invalid.path);
                 renamed(&mut invalid.field, owned);
-                ConfigError::Invalid(invalid)
+                Error::Invalid(invalid)
             }
-            None => ConfigError::Invalid(invalid),
+            None => Error::Invalid(invalid),
         },
-        ConfigError::Contradiction(mut contradiction) => {
+        Error::Contradiction(mut contradiction) => {
             let primary = ours(contradiction.primary.location, &contradiction.primary.field);
             if let Some(owned) = primary {
                 renamed(&mut contradiction.primary.field, owned);
@@ -1285,9 +1281,9 @@ fn attributed(
                     anchor.field = format!("{other}: {}", anchor.field);
                 }
             }
-            ConfigError::Contradiction(contradiction)
+            Error::Contradiction(contradiction)
         }
-        parse @ ConfigError::Parse { .. } => parse,
+        parse @ Error::Parse { .. } => parse,
     }
 }
 
@@ -1300,7 +1296,7 @@ fn network(
     attachment: Attachment,
     many: bool,
     from_its_name: Option<network_plan::FromAName>,
-) -> Result<Network, ConfigError> {
+) -> Result<Network, Error> {
     let Some(declared) = project.network(&attachment.network.value) else {
         let known: Vec<&str> = project
             .networks
@@ -1399,7 +1395,7 @@ fn a_way_out_where_one_can_be(
     declared: &ProjectNetwork,
     path: &str,
     attachment: &Attachment,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let Some(way_out) = attachment.way_out.as_ref().filter(|way_out| way_out.value) else {
         return Ok(());
     };
@@ -1438,7 +1434,7 @@ fn a_host_of(
     path: &str,
     written: &Spanned<String>,
     (octets, length): ([u8; 4], u8),
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let Ok(address) = written.value.parse::<std::net::Ipv4Addr>() else {
         return Ok(());
     };
@@ -1492,7 +1488,7 @@ fn address(
     path: &str,
     attachment: &Attachment,
     many: bool,
-) -> Result<Spanned<String>, ConfigError> {
+) -> Result<Spanned<String>, Error> {
     let prefix = declared
         .range
         .as_ref()
@@ -1579,7 +1575,7 @@ pub fn assemble_every<'p>(
     project: &'p Project,
     project_path: &str,
     read: Vec<(&'p Entry, String, Config<Attachment>)>,
-) -> Result<Vec<(&'p Entry, String, Config)>, ConfigError> {
+) -> Result<Vec<(&'p Entry, String, Config)>, Error> {
     let all: Vec<(&str, &Config<Attachment>)> = read
         .iter()
         .map(|(_, path, machine)| (path.as_str(), machine))
@@ -1613,8 +1609,8 @@ pub fn assemble_every<'p>(
 ///
 /// # Errors
 ///
-/// [`ConfigError::Contradiction`] naming both machines' lines.
-pub fn one_provider_each(machines: &[(&str, &Config<Attachment>)]) -> Result<(), ConfigError> {
+/// [`Error::Contradiction`] naming both machines' lines.
+pub fn one_provider_each(machines: &[(&str, &Config<Attachment>)]) -> Result<(), Error> {
     let mut providers: BTreeMap<&str, (&str, &Attachment)> = BTreeMap::new();
     for (path, machine) in machines {
         let name = machine.name.value.as_str();

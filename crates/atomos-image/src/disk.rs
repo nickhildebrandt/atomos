@@ -70,7 +70,15 @@ pub fn esp_size(uki: u64, configuration: u64) -> u64 {
 
 /// A disk too small to be a disk of a pool (Q-070): what it holds, and what
 /// it would have to -- each in bytes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "it holds {} MiB, and a disk of a pool holds its partition table, an ESP of {} MiB \
+     and at least {} MiB for the pool: {} MiB in all",
+    .holds / (1 << 20),
+    .esp.div_ceil(1 << 20),
+    .pool.div_ceil(1 << 20),
+    .needs.div_ceil(1 << 20)
+)]
 pub struct TooSmall {
     /// What it holds.
     pub holds: u64,
@@ -82,23 +90,6 @@ pub struct TooSmall {
     /// ESP and the pool's partition, each where it is placed.
     pub needs: u64,
 }
-
-impl std::fmt::Display for TooSmall {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mib = |bytes: u64| bytes.div_ceil(1 << 20);
-        write!(
-            formatter,
-            "it holds {} MiB, and a disk of a pool holds its partition table, an ESP of {} MiB \
-             and at least {} MiB for the pool: {} MiB in all",
-            self.holds / (1 << 20),
-            mib(self.esp),
-            mib(self.pool),
-            mib(self.needs)
-        )
-    }
-}
-
-impl std::error::Error for TooSmall {}
 
 /// Whether a disk of `bytes` holds what every disk of a pool does (Q-070,
 /// decision 0003): its partition table, an ESP for a UKI of `uki` bytes with

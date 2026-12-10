@@ -4,7 +4,7 @@
 //! machine built from it is asked.
 
 use atomos_config::expectations::{Check, Expectation, Level, derive};
-use atomos_config::{ConfigError, parse};
+use atomos_config::{Error, parse};
 
 /// A machine with one pool, the first, called `data`: a virtual machine's,
 /// which the build makes on its disk -- an installation's is the
@@ -194,7 +194,7 @@ fn a_size_is_written_for_journald_in_the_largest_unit_it_is_whole_in() {
 /// What the reader says of a value that is not of its kind at all.
 fn unreadable(body: &str) -> String {
     match parse("gw.yaml", body) {
-        Err(ConfigError::Parse { message, .. }) => message,
+        Err(Error::Parse { message, .. }) => message,
         Err(other) => panic!("refused for something else: {other}"),
         Ok(_) => panic!("accepted:\n{body}"),
     }
@@ -202,7 +202,7 @@ fn unreadable(body: &str) -> String {
 
 fn refused(body: &str) -> String {
     match parse("gw.yaml", body) {
-        Err(error @ (ConfigError::Invalid(_) | ConfigError::Contradiction(_))) => error.to_string(),
+        Err(error @ (Error::Invalid(_) | Error::Contradiction(_))) => error.to_string(),
         Err(other) => panic!("refused for something else: {other}"),
         Ok(_) => panic!("accepted:\n{body}"),
     }

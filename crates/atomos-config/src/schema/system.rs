@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// Hostname, timezone, keyboard layout and locale.
 ///
@@ -77,8 +77,8 @@ impl System {
     ///
     /// # Errors
     ///
-    /// Returns the first [`ConfigError::Invalid`] found.
-    pub fn validate(&self, path: &str) -> Result<(), ConfigError> {
+    /// Returns the first [`Error::Invalid`] found.
+    pub fn validate(&self, path: &str) -> Result<(), Error> {
         if let Some(hostname) = &self.hostname {
             validate_hostname(path, hostname)?;
         }
@@ -133,7 +133,7 @@ const HOST_NAME_MAX: usize = 64;
 /// a hyphen, at most 63 characters each -- and 64 in all, which is what the
 /// kernel holds as a name: a longer one is cut or ignored, and the machine
 /// answers to something else.
-fn validate_hostname(path: &str, hostname: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_hostname(path: &str, hostname: &Spanned<String>) -> Result<(), Error> {
     let value = &hostname.value;
     let label_ok = |l: &str| {
         !l.is_empty()
@@ -162,7 +162,7 @@ fn validate_hostname(path: &str, hostname: &Spanned<String>) -> Result<(), Confi
 /// A relative path under the zoneinfo database, e.g. `Europe/Berlin`. Whether it
 /// exists is decided at build time against the real database; here we only
 /// reject shapes that cannot be a zone name.
-pub(crate) fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Result<(), ConfigError> {
+pub(crate) fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Result<(), Error> {
     let value = &timezone.value;
     let ok = !value.is_empty()
         && !value.starts_with('/')
@@ -189,7 +189,7 @@ pub(crate) fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Resul
 /// Refused rather than lower-cased: `de` is also a language, and a field that
 /// silently read a language as a country would be the ambiguity this field
 /// exists to settle.
-pub(crate) fn validate_country(path: &str, country: &Spanned<String>) -> Result<(), ConfigError> {
+pub(crate) fn validate_country(path: &str, country: &Spanned<String>) -> Result<(), Error> {
     let value = &country.value;
     if value.len() == 2 && crate::country::is_known(value) {
         return Ok(());
@@ -214,7 +214,7 @@ pub(crate) fn validate_country(path: &str, country: &Spanned<String>) -> Result<
 /// there is no field for options, so a second layout would be unreachable on
 /// the console and reachable in a graphical session only through a desktop's
 /// own switch -- a field that accepted what it could not deliver.
-fn validate_keyboard(path: &str, keyboard: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_keyboard(path: &str, keyboard: &Spanned<String>) -> Result<(), Error> {
     let value = &keyboard.value;
     if value.contains(',') {
         return Err(crate::error::Invalid {
@@ -249,7 +249,7 @@ fn validate_keyboard(path: &str, keyboard: &Spanned<String>) -> Result<(), Confi
 
 /// `language_TERRITORY.CODESET`, and the codeset must be UTF-8: a system that
 /// is not UTF-8 in 2026 is a bug waiting to be filed.
-fn validate_locale(path: &str, locale: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_locale(path: &str, locale: &Spanned<String>) -> Result<(), Error> {
     // glibc's order: language_TERRITORY, then the codeset, then a modifier --
     // sr_RS.UTF-8@latin. The other order reads as a locale nobody has, and
     // glibc falls back to C without a word.
@@ -325,12 +325,7 @@ fn validate_locale(path: &str, locale: &Spanned<String>) -> Result<(), ConfigErr
     Ok(())
 }
 
-fn invalid_locale(
-    path: &str,
-    locale: &Spanned<String>,
-    problem: &str,
-    remedy: &str,
-) -> ConfigError {
+fn invalid_locale(path: &str, locale: &Spanned<String>, problem: &str, remedy: &str) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location: at(locale),

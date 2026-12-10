@@ -18,7 +18,7 @@ use serde_saphyr::Spanned;
 
 use super::at;
 use super::vault_ref::VaultRef;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// One logical network.
 #[derive(Debug, Deserialize)]
@@ -256,7 +256,7 @@ impl super::former::Spelled for Network {
         &mut self,
         path: &str,
         translated: &mut Vec<super::former::Translated>,
-    ) -> Result<(), ConfigError> {
+    ) -> Result<(), Error> {
         read_public(path, &mut self.public, &mut self.internet, translated)
     }
 }
@@ -267,13 +267,13 @@ impl super::former::Spelled for Network {
 ///
 /// # Errors
 ///
-/// [`ConfigError::Contradiction`] where both are written, naming both lines.
+/// [`Error::Contradiction`] where both are written, naming both lines.
 pub(crate) fn read_public(
     path: &str,
     public: &mut Option<Spanned<bool>>,
     internet: &mut Option<Spanned<Internet>>,
     translated: &mut Vec<super::former::Translated>,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     super::former::read_as_successor(
         path,
         ("networks.public", public.take()),
@@ -413,8 +413,8 @@ pub struct Wlan {
 ///
 /// # Errors
 ///
-/// The first [`ConfigError::Invalid`], naming the field and never the value.
-pub(super) fn secrets(path: &str, networks: &[Network]) -> Result<(), ConfigError> {
+/// The first [`Error::Invalid`], naming the field and never the value.
+pub(super) fn secrets(path: &str, networks: &[Network]) -> Result<(), Error> {
     for network in networks {
         if let Some(wlan) = &network.wlan {
             super::vault_ref::validate(path, "networks.wlan.passphrase", &wlan.passphrase)?;
@@ -430,13 +430,13 @@ pub(super) fn secrets(path: &str, networks: &[Network]) -> Result<(), ConfigErro
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
+/// Returns the first [`Error::Invalid`] found.
 pub(super) fn validate(
     path: &str,
     networks: &[Network],
     bonds: &[super::bonds::Bond],
     tunnels: &[&str],
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     for network in networks {
         validate_name(path, &network.name)?;
         validate_port(path, network, bonds)?;
@@ -470,7 +470,7 @@ pub(super) fn validate(
 /// interface's alias, which the kernel holds to fifteen. Not one ending in
 /// `-wg`, which is the name another network's `WireGuard` interface takes
 /// ([`beside_the_wire`]).
-fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     super::units::named(
         path,
         "networks.name",
@@ -500,11 +500,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
 /// neither, and a port written as a socket or the name of a declared bond.
 /// A WLAN's port is its radio, which carries the one network and no tag, so
 /// it says nothing about tagging and is no bond.
-fn validate_port(
-    path: &str,
-    network: &Network,
-    bonds: &[super::bonds::Bond],
-) -> Result<(), ConfigError> {
+fn validate_port(path: &str, network: &Network, bonds: &[super::bonds::Bond]) -> Result<(), Error> {
     let refused =
         |location, field: &str, problem: &str, expected: &str, found: String, remedy: &str| {
             crate::error::Invalid {
@@ -603,7 +599,7 @@ fn validate_port(
 /// `dhcp`, `pppoe`, or an address with a prefix length -- and one a host can
 /// hold, whatever the role: which addresses those are is a fact about the
 /// address alone.
-fn validate_address(path: &str, network: &Network) -> Result<(), ConfigError> {
+fn validate_address(path: &str, network: &Network) -> Result<(), Error> {
     if !network.written_address() {
         return Ok(());
     }
@@ -640,7 +636,7 @@ fn validate_address(path: &str, network: &Network) -> Result<(), ConfigError> {
 /// address of the network's that a host may hold, not this machine's own. A
 /// provider that hands the address out by DHCP or over its session hands its
 /// router with it.
-fn validate_gateway(path: &str, network: &Network) -> Result<(), ConfigError> {
+fn validate_gateway(path: &str, network: &Network) -> Result<(), Error> {
     // A consumer's: a network this machine runs is never its way out, which
     // coherence refuses with its own reason.
     let fixed = network.reaches_internet().is_some()
@@ -709,7 +705,7 @@ fn validate_gateway(path: &str, network: &Network) -> Result<(), ConfigError> {
 /// address somebody else's DHCP server hands it, and a network's range. A
 /// fixed address says its network with its prefix length, a `PPPoE` session
 /// has none, and a network this machine runs is the address it has there.
-fn validate_own_range(path: &str, network: &Network) -> Result<(), ConfigError> {
+fn validate_own_range(path: &str, network: &Network) -> Result<(), Error> {
     let Some(range) = &network.range else {
         return Ok(());
     };
@@ -779,7 +775,7 @@ fn not_a_host(octets: [u8; 4], prefix: u8) -> Option<&'static str> {
 ///
 /// A network this machine merely *joins* may leave it out. That id is somebody
 /// else's to decide, and sometimes there is nothing to write down.
-fn validate_vlan_is_declared(path: &str, network: &Network) -> Result<(), ConfigError> {
+fn validate_vlan_is_declared(path: &str, network: &Network) -> Result<(), Error> {
     if network.role.value != Role::Provider {
         return Ok(());
     }
@@ -808,7 +804,7 @@ fn validate_vlan_is_declared(path: &str, network: &Network) -> Result<(), Config
 /// sometimes like nothing at all — so what is checked is that it can be put on
 /// a line in a configuration file: something, not too much of it, and no
 /// whitespace or control characters to be lost at either end.
-fn validate_pppoe_username(path: &str, username: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_pppoe_username(path: &str, username: &Spanned<String>) -> Result<(), Error> {
     let value = &username.value;
     let ok = !value.is_empty()
         && value.len() <= 255
@@ -835,7 +831,7 @@ fn validate_pppoe_username(path: &str, username: &Spanned<String>) -> Result<(),
 }
 
 /// 802.1Q: 1 to 4094. Zero and 4095 are reserved.
-pub(crate) fn validate_vlan(path: &str, vlan: &Spanned<u16>) -> Result<(), ConfigError> {
+pub(crate) fn validate_vlan(path: &str, vlan: &Spanned<u16>) -> Result<(), Error> {
     if (1..=4094).contains(&vlan.value) {
         return Ok(());
     }
@@ -858,7 +854,7 @@ pub(crate) fn validate_label(
     path: &str,
     label: &Spanned<String>,
     field: &str,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let value = &label.value;
     let ok = !value.is_empty()
         && value.len() <= 63
@@ -885,7 +881,7 @@ pub(crate) fn validate_label(
 }
 
 /// `first-last`, both IPv4 addresses without a prefix length.
-pub(crate) fn validate_range(path: &str, range: &Spanned<String>) -> Result<(), ConfigError> {
+pub(crate) fn validate_range(path: &str, range: &Spanned<String>) -> Result<(), Error> {
     if parse_range(&range.value).is_some() {
         return Ok(());
     }
@@ -904,7 +900,7 @@ pub(crate) fn validate_range(path: &str, range: &Spanned<String>) -> Result<(), 
 
 /// 1 to 32 octets, and printable: an SSID with a control character in it is
 /// not something anybody typed on purpose.
-pub(crate) fn validate_ssid(path: &str, ssid: &Spanned<String>) -> Result<(), ConfigError> {
+pub(crate) fn validate_ssid(path: &str, ssid: &Spanned<String>) -> Result<(), Error> {
     let value = &ssid.value;
     let ok = !value.is_empty() && value.len() <= 32 && !value.chars().any(char::is_control);
     if ok {

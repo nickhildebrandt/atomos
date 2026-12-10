@@ -3,7 +3,7 @@
 //! A project read, and each of its machines assembled from its entry, its
 //! file and the project's blocks it is on (round 15, the project).
 
-use atomos_config::ConfigError;
+use atomos_config::Error;
 use atomos_config::project::{self, Instances};
 use atomos_config::schema::{Internet, Role};
 
@@ -50,7 +50,7 @@ fn read() -> project::Project {
     project::read("atomos.project.yaml", PROJECT).expect("the project reads")
 }
 
-fn machine(name: &str, source: &str) -> Result<atomos_config::Config, ConfigError> {
+fn machine(name: &str, source: &str) -> Result<atomos_config::Config, Error> {
     let project = read();
     let entry = project
         .machines
@@ -62,9 +62,9 @@ fn machine(name: &str, source: &str) -> Result<atomos_config::Config, ConfigErro
     project::assemble(&project, "atomos.project.yaml", entry, read, &file)
 }
 
-fn refused<T: std::fmt::Debug>(result: Result<T, ConfigError>) -> atomos_config::error::Invalid {
+fn refused<T: std::fmt::Debug>(result: Result<T, Error>) -> atomos_config::error::Invalid {
     match result {
-        Err(ConfigError::Invalid(invalid)) => *invalid,
+        Err(Error::Invalid(invalid)) => *invalid,
         other => panic!("expected a refusal of one field, got {other:?}"),
     }
 }
@@ -91,7 +91,7 @@ fn what_the_internet_is_to_a_network_is_the_project_s_and_public_its_old_spellin
         [("public: true", "internet: exposed")],
         "kept, for each machine of the project to say"
     );
-    let Err(ConfigError::Contradiction(both)) = project::read(
+    let Err(Error::Contradiction(both)) = project::read(
         "atomos.project.yaml",
         &PROJECT.replace(
             "    internet: exposed\n",
@@ -170,7 +170,7 @@ fn a_subdomain_without_a_domain_is_refused_with_the_project_alone() {
     // Said of the project file as it is read: no machine has to provide the
     // network for the subdomain to be below nothing.
     let source = PROJECT.replace("domain: office.example.com\n", "");
-    let Err(ConfigError::Invalid(invalid)) = project::read("atomos.project.yaml", &source) else {
+    let Err(Error::Invalid(invalid)) = project::read("atomos.project.yaml", &source) else {
         panic!("a subdomain below nothing");
     };
     assert_eq!(invalid.field, "networks.subdomain", "{invalid}");
@@ -208,7 +208,7 @@ fn what_the_project_gave_is_refused_as_the_project_file_writes_it() {
         "timezone: Europe/Berlin",
         "timezone: /usr/share/zoneinfo/UTC",
     );
-    let Err(ConfigError::Invalid(invalid)) = project::read("atomos.project.yaml", &source) else {
+    let Err(Error::Invalid(invalid)) = project::read("atomos.project.yaml", &source) else {
         panic!("a path for a zone");
     };
     assert_eq!(invalid.path, "atomos.project.yaml", "{invalid}");
@@ -219,7 +219,7 @@ fn what_the_project_gave_is_refused_as_the_project_file_writes_it() {
         "timezone: Europe/Berlin",
         "timezone: Europe/Berlin\n    country: XX",
     );
-    let Err(ConfigError::Invalid(invalid)) = project::read("atomos.project.yaml", &source) else {
+    let Err(Error::Invalid(invalid)) = project::read("atomos.project.yaml", &source) else {
         panic!("a country that is none");
     };
     assert_eq!(invalid.field, "sites.country", "{invalid}");
@@ -327,7 +327,7 @@ fn two_machines_providing_one_network_are_refused_naming_both() {
     };
     let gw = project::machine("gw.atomos.yaml", ROUTER, entry("gw")).expect("read");
     let files = project::machine("server.atomos.yaml", ROUTER, entry("files")).expect("read");
-    let Err(ConfigError::Contradiction(two)) =
+    let Err(Error::Contradiction(two)) =
         project::one_provider_each(&[("gw.atomos.yaml", &gw), ("server.atomos.yaml", &files)])
     else {
         panic!("two providers of lan");
@@ -341,7 +341,7 @@ fn a_project_is_held_to_its_own_rules() {
     let with = |from: &str, to: &str| {
         let source = PROJECT.replacen(from, to, 1);
         match project::read("atomos.project.yaml", &source) {
-            Err(ConfigError::Invalid(invalid)) => invalid.field,
+            Err(Error::Invalid(invalid)) => invalid.field,
             other => panic!("{to}: expected a refusal, got {other:?}"),
         }
     };
@@ -385,7 +385,7 @@ fn a_project_is_held_to_its_own_rules() {
         "machines.name"
     );
     // How many there are has no default.
-    let Err(ConfigError::Parse { message, .. }) = project::read(
+    let Err(Error::Parse { message, .. }) = project::read(
         "atomos.project.yaml",
         &PROJECT.replacen("  - name: gw\n    instances: one\n", "  - name: gw\n", 1),
     ) else {
@@ -409,7 +409,7 @@ fn a_refusal_of_the_assembled_machine_names_the_file_each_line_is_in() {
     let project = project::read("atomos.project.yaml", &source).expect("reads");
     let entry = &project.machines[0];
     let gw = project::machine("gw.atomos.yaml", ROUTER, entry).expect("read");
-    let Err(ConfigError::Contradiction(contradiction)) =
+    let Err(Error::Contradiction(contradiction)) =
         project::assemble(&project, "atomos.project.yaml", entry, gw, "gw.atomos.yaml")
     else {
         panic!("a run holding the router's address");
@@ -433,7 +433,7 @@ fn a_refusal_of_the_assembled_machine_names_the_file_each_line_is_in() {
         entry,
     )
     .expect("read");
-    let Err(ConfigError::Contradiction(contradiction)) =
+    let Err(Error::Contradiction(contradiction)) =
         project::assemble(&project, "atomos.project.yaml", entry, gw, "gw.atomos.yaml")
     else {
         panic!("a run holding the router's address");
@@ -463,8 +463,7 @@ fn a_network_s_own_fields_are_checked_where_the_project_declares_them() {
         ),
     ] {
         let source = PROJECT.replacen(from, to, 1);
-        let Err(ConfigError::Invalid(invalid)) = project::read("atomos.project.yaml", &source)
-        else {
+        let Err(Error::Invalid(invalid)) = project::read("atomos.project.yaml", &source) else {
             panic!("{to}: refused");
         };
         assert_eq!(invalid.field, field, "{to}");
@@ -635,7 +634,7 @@ fn project_file(field: &str, line: Option<u64>) -> (String, String, Option<u64>)
 
 /// A project of a router, a file server with a wiki, a desk and a class of
 /// kiosks, each machine's file by its name.
-fn office(files: &[(&str, &str)]) -> Result<Vec<atomos_config::Config>, ConfigError> {
+fn office(files: &[(&str, &str)]) -> Result<Vec<atomos_config::Config>, Error> {
     office_testing("", files)
 }
 
@@ -643,7 +642,7 @@ fn office(files: &[(&str, &str)]) -> Result<Vec<atomos_config::Config>, ConfigEr
 fn office_testing(
     tests: &str,
     files: &[(&str, &str)],
-) -> Result<Vec<atomos_config::Config>, ConfigError> {
+) -> Result<Vec<atomos_config::Config>, Error> {
     let source = "\
 name: office
 domain: office.example.com
@@ -999,7 +998,7 @@ vault:
 /// Every machine of the project `source`, each read from its text in
 /// `files` in the order the project lists them, and assembled together as
 /// `atomos validate` assembles them.
-fn assembled(source: &str, files: &[&str]) -> Result<Vec<atomos_config::Config>, ConfigError> {
+fn assembled(source: &str, files: &[&str]) -> Result<Vec<atomos_config::Config>, Error> {
     let project = project::read("atomos.project.yaml", source)?;
     let read = project
         .machines
@@ -1009,7 +1008,7 @@ fn assembled(source: &str, files: &[&str]) -> Result<Vec<atomos_config::Config>,
             let machine = project::machine(&entry.file(), text, entry)?;
             Ok((entry, entry.file(), machine))
         })
-        .collect::<Result<Vec<_>, ConfigError>>()?;
+        .collect::<Result<Vec<_>, Error>>()?;
     Ok(
         project::assemble_every(&project, "atomos.project.yaml", read)?
             .into_iter()
@@ -1097,7 +1096,7 @@ fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
     // A peer outside the network is refused where it is written: the
     // project file.
     let outside = source.replace("address: 10.99.0.2", "address: 10.98.0.2");
-    let Err(ConfigError::Contradiction(refused)) = assembled(&outside) else {
+    let Err(Error::Contradiction(refused)) = assembled(&outside) else {
         panic!("a peer outside its network");
     };
     // Said of the field as the project file writes it.
@@ -1117,7 +1116,7 @@ fn a_tunnel_no_machine_ends_is_refused() {
         "network: vpn\n    role: consumer\n    address: 10.99.0.1",
     );
     let files = "networks:\n  - network: vpn\n    role: consumer\n    address: 10.99.0.5\n";
-    let Err(ConfigError::Contradiction(refused)) = assembled(TUNNELLED, &[&unended, files]) else {
+    let Err(Error::Contradiction(refused)) = assembled(TUNNELLED, &[&unended, files]) else {
         panic!("a tunnel no machine ends");
     };
     assert_eq!(refused.path, "atomos.project.yaml", "{refused}");
@@ -1151,7 +1150,7 @@ fn a_tunnel_no_machine_ends_is_refused() {
     );
     // A peer nothing would check is refused with it, rather than read.
     let outside = TUNNELLED.replace("address: 10.99.0.2", "address: 10.98.0.2");
-    let Err(ConfigError::Contradiction(refused)) = assembled(&outside, &[&unended, files]) else {
+    let Err(Error::Contradiction(refused)) = assembled(&outside, &[&unended, files]) else {
         panic!("a tunnel no machine ends, with a peer outside its network");
     };
     assert_eq!(refused.primary.field, "networks.wireguard", "{refused}");
@@ -1165,7 +1164,7 @@ fn a_tunnel_its_network_s_provider_ends_is_accepted() {
     assert_eq!(machines[0].wireguard.len(), 1);
     // And its peers are still held to the network, at their own lines.
     let outside = TUNNELLED.replace("address: 10.99.0.2", "address: 10.98.0.2");
-    let Err(ConfigError::Contradiction(refused)) = assembled(&outside, &[TUNNEL_END, files]) else {
+    let Err(Error::Contradiction(refused)) = assembled(&outside, &[TUNNEL_END, files]) else {
         panic!("a peer outside its network");
     };
     assert_eq!(
@@ -1180,7 +1179,7 @@ fn a_tunnel_its_network_s_provider_ends_is_accepted() {
 
 /// A router that routes `lan` and `guests` to `uplink`, and a desk on what
 /// `desk` says (Q-272).
-fn routed(desk: &str) -> Result<Vec<atomos_config::Config>, ConfigError> {
+fn routed(desk: &str) -> Result<Vec<atomos_config::Config>, Error> {
     let source = "\
 name: office
 sites:
@@ -1235,7 +1234,7 @@ firewall:
             let machine = project::machine(&entry.file(), text, entry)?;
             Ok((entry, entry.file(), machine))
         })
-        .collect::<Result<Vec<_>, ConfigError>>()?;
+        .collect::<Result<Vec<_>, Error>>()?;
     project::assemble_every(&office, "atomos.project.yaml", read)
         .map(|machines| machines.into_iter().map(|(_, _, config)| config).collect())
 }
@@ -1287,7 +1286,7 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
     // On both: it says which, and where it says nothing, it is refused.
     let both = "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n  - network: \
                 guests\n    role: consumer\n    address: dhcp\n";
-    let Err(ConfigError::Invalid(several)) = routed(both) else {
+    let Err(Error::Invalid(several)) = routed(both) else {
         panic!("two ways out, none named");
     };
     assert_eq!(several.field, "networks.way_out");
@@ -1318,7 +1317,7 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
     );
 
     // Where the project knows it, it is not said.
-    let Err(ConfigError::Invalid(twice)) = routed(
+    let Err(Error::Invalid(twice)) = routed(
         "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n    way_out: true\n",
     ) else {
         panic!("a way out said twice");
@@ -1330,7 +1329,7 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
 fn a_way_out_is_never_said_beside_one_or_on_one_that_cannot_be_it() {
     // Nor beside the network the internet is behind that it is on: its
     // own way out.
-    let Err(ConfigError::Invalid(beside)) = routed(
+    let Err(Error::Invalid(beside)) = routed(
         "networks:\n  - network: uplink\n    role: consumer\n    address: dhcp\n  - network: lan\n    \
          role: consumer\n    address: dhcp\n    way_out: true\n  - network: guests\n    role: \
          consumer\n    address: dhcp\n",
@@ -1360,7 +1359,7 @@ fn a_way_out_is_never_said_beside_one_or_on_one_that_cannot_be_it() {
         ),
     ] {
         let refused = match routed(desk) {
-            Err(ConfigError::Invalid(invalid)) => *invalid,
+            Err(Error::Invalid(invalid)) => *invalid,
             other => panic!("{desk}: refused, not {other:?}"),
         };
         assert_eq!(refused.field, "networks.way_out", "{desk}");
@@ -1758,7 +1757,7 @@ fn two_sites(
     links: &str,
     berlin: &str,
     hamburg: &str,
-) -> Result<Vec<atomos_config::Config>, ConfigError> {
+) -> Result<Vec<atomos_config::Config>, Error> {
     two_sites_and("", links, berlin, hamburg)
 }
 
@@ -1768,7 +1767,7 @@ fn two_sites_and(
     links: &str,
     berlin: &str,
     hamburg: &str,
-) -> Result<Vec<atomos_config::Config>, ConfigError> {
+) -> Result<Vec<atomos_config::Config>, Error> {
     let source = format!(
         "\
 name: office
@@ -2324,16 +2323,16 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
 
 /// What a project was refused for, where it was a contradiction.
 fn contradicted<T: std::fmt::Debug>(
-    result: Result<T, ConfigError>,
+    result: Result<T, Error>,
 ) -> atomos_config::error::Contradiction {
     match result {
-        Err(ConfigError::Contradiction(contradiction)) => *contradiction,
+        Err(Error::Contradiction(contradiction)) => *contradiction,
         other => panic!("expected a contradiction, got {other:?}"),
     }
 }
 
 /// [`PROJECT`] with `network` declared after its others.
-fn with_a_network(network: &str) -> Result<project::Project, ConfigError> {
+fn with_a_network(network: &str) -> Result<project::Project, Error> {
     project::read(
         "atomos.project.yaml",
         &PROJECT.replacen("machines:\n", &format!("{network}machines:\n"), 1),
@@ -2622,7 +2621,7 @@ fn a_machine_at_a_tunnel_s_peer_s_address_is_refused_naming_both() {
 /// Two sites, each on a line of a provider that asks for VLAN 7 and with a
 /// network on VLAN 10 that its router runs; and `lab`, a machine at Berlin
 /// that runs `lab-ber` on `lab_vlan`.
-fn two_sites_on_vlans(lab_vlan: u16) -> Result<Vec<atomos_config::Config>, ConfigError> {
+fn two_sites_on_vlans(lab_vlan: u16) -> Result<Vec<atomos_config::Config>, Error> {
     let source = format!(
         "\
 name: office
@@ -2767,7 +2766,7 @@ fn a_machine_s_network_named_by_name_is_read_as_its_network() {
         .iter()
         .find(|entry| entry.name.value == "desk")
         .expect("an entry");
-    let Err(ConfigError::Contradiction(both)) = project::machine(
+    let Err(Error::Contradiction(both)) = project::machine(
         "desk.atomos.yaml",
         "networks:\n  - name: lan\n    network: lan\n    role: consumer\n    address: dhcp\n",
         entry,
@@ -2785,7 +2784,7 @@ fn a_machine_s_network_named_by_name_is_read_as_its_network() {
         (("networks.name", 2), ("networks.network", 3))
     );
     // Neither: said at what the entry does write.
-    let Err(ConfigError::Invalid(neither)) = project::machine(
+    let Err(Error::Invalid(neither)) = project::machine(
         "desk.atomos.yaml",
         "networks:\n  - role: consumer\n    address: dhcp\n",
         entry,
@@ -2879,7 +2878,7 @@ fn a_test_s_from_naming_a_machine_is_read_as_the_machine_that_asks_it() {
         "the router's own test, asked from the network"
     );
     // Both, refused naming both lines.
-    let Err(ConfigError::Contradiction(both)) =
+    let Err(Error::Contradiction(both)) =
         asked("    from: desk\n    machine: desk\n    on: gw\n    port: tcp/22\n")
     else {
         panic!("both spellings refused");
@@ -2907,7 +2906,7 @@ fn a_test_s_from_naming_a_machine_is_read_as_the_machine_that_asks_it() {
             "a field of a test the prober asks, in one a machine asks",
         ),
     ] {
-        let Err(ConfigError::Invalid(refused)) = asked(test) else {
+        let Err(Error::Invalid(refused)) = asked(test) else {
             panic!("{test}: refused");
         };
         assert_eq!(
@@ -2918,7 +2917,7 @@ fn a_test_s_from_naming_a_machine_is_read_as_the_machine_that_asks_it() {
     }
     // A machine's own test asks on it or from a network: `machine` is the
     // project's.
-    let Err(ConfigError::Invalid(own)) = office(&[
+    let Err(Error::Invalid(own)) = office(&[
         ("gw", ROUTER),
         ("files", SERVER),
         (
@@ -2977,7 +2976,7 @@ fn a_project_test_s_dhcp_by_a_network_s_range_is_read_as_the_run_it_spans() {
 
 #[test]
 fn a_machine_and_a_network_of_one_name_are_refused_naming_both() {
-    let Err(ConfigError::Contradiction(both)) = project::read(
+    let Err(Error::Contradiction(both)) = project::read(
         "atomos.project.yaml",
         &PROJECT.replace(
             "  - name: desk\n    instances: many\n",
@@ -3019,7 +3018,7 @@ dns:
 /// out .100 to .200 -- beside `lab`, which nobody in it provides, and the
 /// single machines `machines` after it, each with its file: entered from
 /// line 18 on, two lines each.
-fn on_a_provided_lan(machines: &[(&str, &str)]) -> Result<Vec<atomos_config::Config>, ConfigError> {
+fn on_a_provided_lan(machines: &[(&str, &str)]) -> Result<Vec<atomos_config::Config>, Error> {
     let source = "\
 name: office
 sites:

@@ -38,7 +38,7 @@ fn configurations(directory: &Path, found: &mut Vec<PathBuf>) {
 
 /// Every machine of the project whose file is `path`, assembled and held to
 /// the settings that weaken a machine, as `atomos validate` reads them.
-fn project(path: &Path, shown: &str) -> Result<(), atomos_config::ConfigError> {
+fn project(path: &Path, shown: &str) -> Result<(), atomos_config::Error> {
     use atomos_config::project;
     let read = project::read(shown, &std::fs::read_to_string(path).expect("readable"))?;
     let directory = path.parent().expect("a directory");

@@ -4,12 +4,12 @@
 //! its fields go together, and whom it runs as.
 
 use super::Anchor;
-use crate::error::{ConfigError, Contradiction, Location};
+use crate::error::{Contradiction, Error, Location};
 use crate::schema::kiosk::{Display, Kiosk, Rules};
 use crate::schema::{Config, Spanned, at as location};
 
 /// Every check about the kiosk.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     let Some(kiosk) = &config.kiosk else {
         return Ok(());
     };
@@ -25,7 +25,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
 
 /// The page a kiosk shows is one it may go to: a `deny` that covers it
 /// leaves a kiosk that shows nothing but the browser's refusal.
-fn its_own_page_is_allowed(path: &str, kiosk: &Kiosk) -> Result<(), ConfigError> {
+fn its_own_page_is_allowed(path: &str, kiosk: &Kiosk) -> Result<(), Error> {
     let (Some(url), Some(rules)) = (&kiosk.url, Rules::of(kiosk)) else {
         return Ok(());
     };
@@ -48,7 +48,7 @@ fn refused(
     problem: &str,
     (at, field, note): (Location, &str, &str),
     remedy: &str,
-) -> ConfigError {
+) -> Error {
     Contradiction {
         path: path.to_owned(),
         problem: problem.to_owned(),
@@ -64,7 +64,7 @@ fn refused(
 }
 
 /// A page or an application: one, never both, never neither.
-fn it_shows_one_thing(path: &str, kiosk: &Kiosk, block: Location) -> Result<(), ConfigError> {
+fn it_shows_one_thing(path: &str, kiosk: &Kiosk, block: Location) -> Result<(), Error> {
     match (&kiosk.url, &kiosk.command) {
         (Some(_), None) | (None, Some(_)) => Ok(()),
         (Some(_), Some(command)) => Err(refused(
@@ -85,10 +85,7 @@ fn it_shows_one_thing(path: &str, kiosk: &Kiosk, block: Location) -> Result<(), 
 
 /// Where a page may go, and what it is shown on, are about a page; a console
 /// shows text, which a browser is not.
-fn what_it_shows_goes_with_what_it_is_shown_on(
-    path: &str,
-    kiosk: &Kiosk,
-) -> Result<(), ConfigError> {
+fn what_it_shows_goes_with_what_it_is_shown_on(path: &str, kiosk: &Kiosk) -> Result<(), Error> {
     for (entries, field) in [(&kiosk.allow, "kiosk.allow"), (&kiosk.deny, "kiosk.deny")] {
         if kiosk.url.is_none()
             && let Some(listed) = entries.first()
@@ -123,7 +120,7 @@ fn it_runs_as_one_account<'k>(
     path: &str,
     kiosk: &'k Kiosk,
     block: Location,
-) -> Result<&'k Spanned<String>, ConfigError> {
+) -> Result<&'k Spanned<String>, Error> {
     match &kiosk.user {
         Some(user) => Ok(user),
         None => Err(refused(
@@ -146,7 +143,7 @@ fn it_runs_as_a_service_user(
     path: &str,
     config: &Config,
     named: &Spanned<String>,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let Some(account) = config
         .users
         .iter()

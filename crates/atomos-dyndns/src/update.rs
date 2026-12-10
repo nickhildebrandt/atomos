@@ -30,7 +30,7 @@ const UPDATE: u16 = 5 << 11;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The server could not be reached, or stopped answering.
-    #[error("{server}: {source}")]
+    #[error("{server}")]
     Unreachable {
         /// Where.
         server: String,

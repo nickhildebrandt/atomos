@@ -7,13 +7,13 @@
 
 use super::Anchor;
 use crate::accounts;
-use crate::error::{ConfigError, Contradiction};
+use crate::error::{Contradiction, Error};
 use crate::schema::postgres::UsedDatabase;
 use crate::schema::{Config, at as location};
 
 /// Every check about the clients' databases, and the databases the
 /// operator's tests ask.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     // A query names its database, which the test's own check makes sure of.
     let queries = config.tests.iter().filter_map(|test| {
         test.postgres.as_ref()?;
@@ -61,7 +61,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
 /// Each client over a network (Q-264): what it uses declared, its role its
 /// own, its networks inward ones with a range, and a CA to vouch for the
 /// server it connects to.
-fn clients(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn clients(path: &str, config: &Config) -> Result<(), Error> {
     let Some(postgres) = &config.postgres else {
         return Ok(());
     };
@@ -131,7 +131,7 @@ fn a_client_s_role_is_nobody_else_s(
     path: &str,
     config: &Config,
     client: &crate::schema::postgres::DatabaseClient,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let name = &client.name.value;
     let taken = config
         .users
@@ -176,7 +176,7 @@ fn from_an_inward_network_with_a_range(
     config: &Config,
     client: &str,
     wanted: &serde_saphyr::Spanned<String>,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let field = "postgres.clients.reachable_from";
     let Some(network) = config
         .networks
@@ -263,7 +263,7 @@ fn declared(
     using: &str,
     used: &UsedDatabase,
     field: &str,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let (problem, remedy) = match &config.postgres {
         Some(postgres)
             if postgres

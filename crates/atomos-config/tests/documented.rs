@@ -129,12 +129,10 @@ fn every_example_in_a_module_page_is_what_it_says_it_is() {
 }
 
 /// The field a configuration was refused at: the one the error names first.
-fn refused_at(error: &atomos_config::ConfigError) -> String {
+fn refused_at(error: &atomos_config::Error) -> String {
     match error {
-        atomos_config::ConfigError::Parse { .. } => "syntax".to_owned(),
-        atomos_config::ConfigError::Invalid(invalid) => invalid.field.clone(),
-        atomos_config::ConfigError::Contradiction(contradiction) => {
-            contradiction.primary.field.clone()
-        }
+        atomos_config::Error::Parse { .. } => "syntax".to_owned(),
+        atomos_config::Error::Invalid(invalid) => invalid.field.clone(),
+        atomos_config::Error::Contradiction(contradiction) => contradiction.primary.field.clone(),
     }
 }

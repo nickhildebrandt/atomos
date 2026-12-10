@@ -37,7 +37,7 @@ pub enum Place {
 #[derive(Debug, thiserror::Error)]
 pub enum Failure {
     /// Its file could not be read or written.
-    #[error("the runtime vault at {}: {source}", path.display())]
+    #[error("the runtime vault at {}", path.display())]
     File {
         /// The file.
         path: PathBuf,
@@ -46,7 +46,7 @@ pub enum Failure {
         source: std::io::Error,
     },
     /// It did not open, or could not be made.
-    #[error("the runtime vault at {}: {source}", path.display())]
+    #[error("the runtime vault at {}", path.display())]
     Vault {
         /// The file.
         path: PathBuf,

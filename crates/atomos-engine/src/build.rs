@@ -190,7 +190,7 @@ pub enum Error {
 
     /// The vault and the keyring could not be put into the image.
     #[error("putting the vault and the keyring into the image: {0}")]
-    Vault(Box<rootfs::PathError>),
+    Vault(Box<rootfs::Error>),
 
     /// The configuration keeps its domain by `DynDNS` and the build was handed
     /// no `atomos-dyndns` to keep it with, or the build was handed one for a
@@ -780,7 +780,7 @@ fn fit_the_vault(
     rootfs: &mut Rootfs,
     vaulted: deliver::Vaulted<'_>,
 ) -> Result<(), Error> {
-    let tree = |error: rootfs::PathError| Error::Vault(Box::new(error));
+    let tree = |error: rootfs::Error| Error::Vault(Box::new(error));
     let Some(way) = config.vault.as_ref().map(|vault| vault.value.unlock.value) else {
         return Err(Error::Vaulting(false));
     };
@@ -840,7 +840,7 @@ fn fit_the_vault(
 /// The runtime vault's place (Q-128): a directory root's alone, and in it
 /// the mount of its subvolume of the pool `label`, at boot, as every mount
 /// here is made -- waited for no longer than the pools' are.
-fn keep_on(rootfs: &mut Rootfs, label: &str) -> Result<(), rootfs::PathError> {
+fn keep_on(rootfs: &mut Rootfs, label: &str) -> Result<(), rootfs::Error> {
     use atomos_config::schema::mounts::escaped_path;
     use atomos_config::schema::vault::{RUNTIME_DIRECTORY, RUNTIME_MOUNT, RUNTIME_SUBVOLUME};
     rootfs.directory(RUNTIME_DIRECTORY, 0o700, rootfs::Owner::ROOT)?;

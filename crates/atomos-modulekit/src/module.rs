@@ -48,7 +48,7 @@ pub enum Error {
         doing: String,
         /// What the tree said.
         #[source]
-        source: Box<crate::sources::SourceError>,
+        source: Box<crate::sources::Error>,
     },
 
     /// A program the module ran in the sandbox refused (§15.5).
@@ -78,7 +78,7 @@ pub enum Error {
         /// component and what was in the way, and a `Result` is not the place
         /// to pay for that on the side that succeeds.
         #[source]
-        source: Box<crate::rootfs::PathError>,
+        source: Box<crate::rootfs::Error>,
     },
 }
 
@@ -87,7 +87,7 @@ impl Error {
     pub fn source(
         module: &'static str,
         doing: impl Into<String>,
-        source: crate::sources::SourceError,
+        source: crate::sources::Error,
     ) -> Self {
         Self::Source {
             module,
@@ -113,7 +113,7 @@ impl Error {
     pub fn tree(
         module: &'static str,
         doing: impl Into<String>,
-        source: crate::rootfs::PathError,
+        source: crate::rootfs::Error,
     ) -> Self {
         Self::Tree {
             module,

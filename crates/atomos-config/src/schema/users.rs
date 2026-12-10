@@ -25,7 +25,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// One account.
 #[derive(Debug, Deserialize)]
@@ -89,8 +89,8 @@ impl User {
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, users: &[User]) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, users: &[User]) -> Result<(), Error> {
     let mut seen: Vec<&str> = Vec::with_capacity(users.len());
     for user in users {
         validate_name(path, &user.name)?;
@@ -121,7 +121,7 @@ pub(super) fn validate(path: &str, users: &[User]) -> Result<(), ConfigError> {
 
 /// A name by the one grammar, at most 32 characters, which `useradd` takes;
 /// a group it joins keeps the system's own spelling (`_ssh` is Debian's).
-fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     if name.value == "root" {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
@@ -146,7 +146,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
     )
 }
 
-fn validate_group(path: &str, group: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_group(path: &str, group: &Spanned<String>) -> Result<(), Error> {
     if is_login_name(&group.value) {
         return Ok(());
     }
@@ -209,7 +209,7 @@ pub(super) fn validate_ssh_key(
     path: &str,
     key: &Spanned<String>,
     field: &str,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let value = key.value.trim();
 
     if value.contains("PRIVATE KEY") {
@@ -295,7 +295,7 @@ fn rsa_long_enough(
     key: &Spanned<String>,
     body: &str,
     field: &str,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let refused = |problem: String, remedy: &str| {
         Err(crate::error::Invalid {
             path: path.to_owned(),
@@ -374,7 +374,7 @@ pub(super) fn base64(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn validate_shell(path: &str, shell: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_shell(path: &str, shell: &Spanned<String>) -> Result<(), Error> {
     // `/etc/passwd` ends a field at a colon and an account at a newline: a
     // shell with either in it would be read as more fields, or as an account
     // of its own -- one with an empty password field and whatever id it says.

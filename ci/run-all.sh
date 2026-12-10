@@ -1382,6 +1382,183 @@ check_no_unwrap() {
     note "$inspected source(s) outside the test kit call neither unwrap nor expect outside tests"
 }
 
+check_error_causes() {
+    # §6 and §5d rule 22: an error says its cause once. A thiserror message
+    # that prints the field it also returns as source() -- by #[source], by
+    # #[from], or by the name `source` -- repeats that cause in every printed
+    # chain, once per layer above it. The message, its arguments and the
+    # fields are spread over lines a grep cannot join, so a few lines of
+    # Python read them: comments blanked, the inside of every literal masked
+    # where brackets are counted.
+    have_python "the causes error messages print" || return
+    local sources=() found
+    mapfile -t sources < <(rust_sources)
+    if ! found="$(python3 -I -c '
+import re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|\"(?:[^\"\\]|\\.)*\")"
+                   r"|(\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+literal = re.compile(r"\s*(r(#*)\".*?\"\2|\"(?:[^\"\\]|\\.)*\")", re.S)
+attribute = re.compile(r"\s*#\s*\[")
+declared = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?(struct\s+|enum\s+)?(\w+)(?:<[^>{(]*>)?\s*([({]?)")
+
+def read(text):
+    code, masked, last = [], [], 0
+    for m in token.finditer(text):
+        code.append(text[last:m.start()])
+        masked.append(text[last:m.start()])
+        blank = re.sub(r"[^\n]", " ", m.group(0))
+        code.append(blank if m.group(1) else m.group(0))
+        masked.append(blank if m.group(1) else re.sub(r"[^\n]", "_", m.group(0)))
+        last = m.end()
+    return "".join(code + [text[last:]]), "".join(masked + [text[last:]])
+
+def closing(masked, at):
+    depth = 0
+    for j in range(at, len(masked)):
+        depth += masked[j] in "([{"
+        depth -= masked[j] in ")]}"
+        if depth == 0:
+            return j
+    return len(masked)
+
+def fields(body):
+    parts, depth, start = [], 0, 0
+    for j, c in enumerate(body):
+        if c in "([{<":
+            depth += 1
+        elif c in ")]}" or (c == ">" and body[j - 1] != "-"):
+            depth -= 1
+        elif c == "," and depth == 0:
+            parts.append(body[start:j])
+            start = j + 1
+    return [part for part in parts + [body[start:]] if part.strip()]
+
+def returned(body, named):
+    found = set()
+    for index, field in enumerate(fields(body)):
+        marks = set(re.findall(r"#\s*\[\s*(\w+)", field))
+        name = re.search(r"(\w+)\s*:(?!:)", re.sub(r"#\s*\[[^\]]*\]", "", field)) if named else None
+        label = name.group(1) if name else str(index)
+        if marks & {"source", "from"} or label == "source":
+            found.add(label)
+    return found
+
+def printed(code, masked, start, end):
+    said = literal.match(code, start, end)
+    if not said:
+        return set()
+    text = said.group(1).replace("{{", "").replace("}}", "")
+    rest = masked[said.end():end]
+    named = set(re.findall(r"(?:^|,)\s*(\w+)\s*=(?![=>])", rest))
+    names = set(re.findall(r"\{(\w+)(?::[^}]*)?\}", text)) - named
+    return names | set(re.findall(r"(?<![\w)\].])\.(\w+)", rest))
+
+messages = 0
+for path in paths:
+    code, masked = read(open(path, encoding="utf-8").read())
+    for m in re.finditer(r"#\s*\[\s*error\s*\(", masked):
+        end = closing(masked, m.end() - 1)
+        if code[m.end():end].strip() == "transparent":
+            continue
+        j = closing(masked, masked.index("[", m.start())) + 1
+        while further := attribute.match(masked, j):
+            j = closing(masked, further.end() - 1) + 1
+        item = declared.match(masked, j)
+        if not item or (item.group(1) or "").startswith("enum"):
+            continue
+        messages += 1
+        if not item.group(3):
+            continue
+        opened = item.end() - 1
+        body = masked[opened + 1:closing(masked, opened)]
+        twice = sorted(returned(body, item.group(3) == "{") & printed(code, masked, m.end(), end))
+        if twice:
+            line = masked.count("\n", 0, m.start()) + 1
+            shown = ", ".join("{" + field + "}" for field in twice)
+            where = path.removeprefix(root + "/")
+            print(f"{where}:{line} {item.group(2)} prints {shown} in its message and returns it as source() as well")
+print(messages)
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the error messages could not be read (§6)"
+        return
+    fi
+    local count="${found##*$'\n'}" findings=0 line
+    while IFS= read -r line; do
+        [ "$line" = "$count" ] && continue
+        findings=$((findings + 1))
+        fail "$line (§6: an error says its cause once)"
+        action "take the field out of #[error(...)] and keep it as source() where the cause is an error a caller may inspect; print it and return no source where it is a text only read"
+    done <<<"$found"
+    if [ "$findings" -eq 0 ]; then
+        note "$count error message(s), none printing what it returns as source()"
+    fi
+}
+
+check_error_names() {
+    # §5d rule 16: a module's main error type is `Error`, and another beside
+    # it is named for its condition -- `Unresolved`, `Malformed` -- never with
+    # an `Error` suffix: `config::Error`, as std has `io::Error`, rather than
+    # `config::ConfigError`. Test code names its own as it likes.
+    local inspected=0
+    while IFS= read -r file; do
+        local relpath; relpath="$(rel "$file")"
+        inspected=$((inspected + 1))
+        while IFS=: read -r line text; do
+            [ -z "$line" ] && continue
+            fail "$relpath:$line names a type ...Error (§5d rule 16)"
+            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
+            action "name the module's main error Error, and one beside it for its condition -- Unresolved, Malformed -- never with an Error suffix"
+        done < <(production_code "$file" \
+            | grep -nE '(^|[^[:alnum:]_])(struct|enum|union|type)[[:space:]]+[[:alnum:]_]+Error([^[:alnum:]_]|$)' || true)
+    done < <(tracked_files 'crates/*/src/*.rs')
+    note "$inspected source(s) name no type ...Error but Error itself outside tests"
+}
+
+check_error_impls() {
+    # §5d rules 16 and 22: every error type derives thiserror::Error, which
+    # writes the impl the same way everywhere and says the cause once (§6).
+    # An impl written by hand is on ci/hand-written-errors.tsv with its
+    # reason, or fails; an entry whose impl is gone fails too, so that the
+    # list only shrinks.
+    local listed="$REPO_ROOT/ci/hand-written-errors.tsv"
+    local -A excepted=()
+    local entry reason inspected=0 written=0
+    if [ -f "$listed" ]; then
+        while IFS=$'\t' read -r entry reason; do
+            case "$entry" in ''|'#'*) continue ;; esac
+            if [ -z "$reason" ]; then
+                fail "ci/hand-written-errors.tsv lists $entry without its reason (§5d rule 22)"
+                action "say, after a tab, why the derive cannot be used there and what would end the exception"
+            fi
+            excepted["$entry"]=0
+        done <"$listed"
+    fi
+    while IFS= read -r file; do
+        local relpath; relpath="$(rel "$file")"
+        inspected=$((inspected + 1))
+        while IFS=: read -r line text; do
+            [ -z "$line" ] && continue
+            if [ -n "${excepted[$relpath]+listed}" ]; then
+                excepted["$relpath"]=1
+                written=$((written + 1))
+                continue
+            fi
+            fail "$relpath:$line implements Error by hand (§5d rule 22)"
+            note "  $(printf '%s' "$text" | sed 's/^[[:space:]]*//' | cut -c1-70)"
+            action "derive thiserror::Error: the message in #[error(...)], the cause a #[source] field"
+        done < <(production_code "$file" \
+            | grep -nE '(^|[^[:alnum:]_])impl([[:space:]]*<[^>]*>)?[[:space:]]+([[:alnum:]_]+::)*Error[[:space:]]+for[[:space:]]' || true)
+    done < <(tracked_files 'crates/*/src/*.rs')
+    for entry in "${!excepted[@]}"; do
+        [ "${excepted[$entry]}" -eq 1 ] && continue
+        fail "ci/hand-written-errors.tsv lists $entry, which implements no Error by hand (§5d rule 22)"
+        action "take the line out: the list only shrinks"
+    done
+    note "$inspected source(s) derive every error with thiserror, $written impl(s) by hand on ci/hand-written-errors.tsv"
+}
+
 check_one_way_of_speaking() {
     # §6b: every tool shows what it does through atomos-output and asks through
     # atomos-tui, and nothing prints around them. The daemons that run inside
@@ -1467,6 +1644,9 @@ stage_contract() {
     check_module_contract
     check_language
     check_no_unwrap
+    check_error_causes
+    check_error_names
+    check_error_impls
     check_one_way_of_speaking
     check_no_configuration_from_code
     check_no_external_commands

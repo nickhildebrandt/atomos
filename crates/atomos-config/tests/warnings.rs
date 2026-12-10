@@ -6,7 +6,7 @@
 //! one that cannot be acknowledged, one twice, or gives no reason.
 
 use atomos_config::warnings::{self, Warning};
-use atomos_config::{ConfigError, parse};
+use atomos_config::{Error, parse};
 
 /// A gateway whose clients are isolated on a wire, which raises
 /// `clients-isolated-on-a-wire`, with `acknowledge` as given.
@@ -21,7 +21,7 @@ fn isolated(acknowledge: &str) -> String {
 /// Why `source` is refused.
 fn refused(source: &str) -> String {
     match parse("gw.yaml", source) {
-        Err(ConfigError::Contradiction(contradiction)) => contradiction.to_string(),
+        Err(Error::Contradiction(contradiction)) => contradiction.to_string(),
         Err(other) => panic!("refused, but not as a contradiction:\n{other}"),
         Ok(_) => panic!("accepted:\n{source}"),
     }
@@ -187,7 +187,7 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
     ] {
         let source = format!("name: gw\n{body}");
         let config = parse("gw.yaml", &source).unwrap_or_else(|error| panic!("{id}: {error}"));
-        let Err(ConfigError::Invalid(refused)) = warnings::weakening("gw.yaml", &config) else {
+        let Err(Error::Invalid(refused)) = warnings::weakening("gw.yaml", &config) else {
             panic!("{id} builds unacknowledged");
         };
         assert_eq!(refused.field, field, "{id}");

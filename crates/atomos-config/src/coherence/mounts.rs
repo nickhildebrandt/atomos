@@ -6,11 +6,11 @@
 use std::collections::BTreeMap;
 
 use super::{Anchor, mounted};
-use crate::error::{ConfigError, Contradiction, Location};
+use crate::error::{Contradiction, Error, Location};
 use crate::schema::{Config, Mount, at as location, mounts::Found, storage::hides_the_system};
 
 /// Every check about a mount by identity.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     a_mount_hides_no_system_path(path, config)?;
     one_path_is_one_mount(path, config)?;
     a_mount_hides_no_copied_file(path, config)?;
@@ -32,7 +32,7 @@ fn what(mount: &Mount) -> String {
 
 /// Over a path the image owns: the root filesystem is a read-only squashfs in
 /// RAM, and a filesystem mounted at /usr hides the system that is running.
-fn a_mount_hides_no_system_path(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_mount_hides_no_system_path(path: &str, config: &Config) -> Result<(), Error> {
     for mount in &config.mounts {
         let at = mount.path.value.as_str();
         let Some((system, itself)) = hides_the_system(at) else {
@@ -63,7 +63,7 @@ fn a_mount_hides_no_system_path(path: &str, config: &Config) -> Result<(), Confi
 
 /// Two filesystems at one path -- two mounts, or a mount and a pool's
 /// subvolume: whichever mounts second hides the first.
-fn one_path_is_one_mount(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn one_path_is_one_mount(path: &str, config: &Config) -> Result<(), Error> {
     let pools = mounted(config);
     let mut seen: BTreeMap<&str, (Location, &'static str, String)> = pools
         .iter()
@@ -110,7 +110,7 @@ fn one_path_is_one_mount(path: &str, config: &Config) -> Result<(), ConfigError>
 
 /// A copy into a path a mount covers: the copy succeeds, and the running
 /// system never sees it.
-fn a_mount_hides_no_copied_file(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_mount_hides_no_copied_file(path: &str, config: &Config) -> Result<(), Error> {
     for file in &config.files {
         let to = file.to.value.as_str();
         for mount in &config.mounts {

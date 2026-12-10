@@ -8,7 +8,7 @@
 //! does. Each case here is one a person could get wrong by reasoning about it.
 
 use atomos_config::country::{self, WORLD};
-use atomos_config::{ConfigError, parse};
+use atomos_config::{Error, parse};
 
 fn of(system: &str) -> country::Country {
     let source = format!("name: gw\nsystem:\n{system}");
@@ -76,7 +76,7 @@ fn a_country_that_is_not_one_is_refused_including_a_language_code() {
         ("DEU", "three letters"),
     ] {
         let source = format!("name: gw\nsystem:\n  country: {value}\n");
-        let Err(ConfigError::Invalid(invalid)) = parse("gw.yaml", &source) else {
+        let Err(Error::Invalid(invalid)) = parse("gw.yaml", &source) else {
             panic!("{value} ({why}) should be refused");
         };
         assert_eq!(invalid.field, "system.country", "{value}");

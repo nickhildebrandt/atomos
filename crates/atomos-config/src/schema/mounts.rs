@@ -22,7 +22,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// One filesystem, and where it is mounted.
 #[derive(Debug, Deserialize)]
@@ -84,8 +84,8 @@ impl Mount {
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, mounts: &[Mount]) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, mounts: &[Mount]) -> Result<(), Error> {
     for mount in mounts {
         super::validate_absolute_path(path, &mount.path, "mounts.path")?;
         validate_mount_point(path, &mount.path, "mounts.path")?;
@@ -194,7 +194,7 @@ pub(crate) fn validate_mount_point(
     path: &str,
     value: &Spanned<String>,
     field: &str,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let text = &value.value;
     if text.chars().any(char::is_control)
         || text.contains('%')
@@ -283,7 +283,7 @@ fn invalid(
     problem: &str,
     expected: &str,
     remedy: &str,
-) -> ConfigError {
+) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location: at(value),

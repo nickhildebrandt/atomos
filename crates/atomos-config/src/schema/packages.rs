@@ -10,14 +10,14 @@
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// Check every declared package name.
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, packages: &[Spanned<String>]) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, packages: &[Spanned<String>]) -> Result<(), Error> {
     for package in packages {
         package_name(path, package, "packages")?;
     }
@@ -31,7 +31,7 @@ pub(super) fn package_name(
     path: &str,
     package: &Spanned<String>,
     field: &str,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let value = &package.value;
     let first_ok = value
         .chars()

@@ -10,7 +10,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use atomos_modulekit::Sources;
-use atomos_modulekit::sources::{Source, SourceError};
+use atomos_modulekit::sources::{Error, Source};
 
 /// A directory of its own per test, cleaned up afterwards.
 struct Workspace(PathBuf);
@@ -137,7 +137,7 @@ fn a_source_that_climbs_out_of_the_configurations_directory_is_refused() {
     let sources = workspace.sources();
 
     for path in ["../outside", "site/../../outside", ""] {
-        let Err(SourceError::Unusable { .. }) = sources.read(path) else {
+        let Err(Error::Unusable { .. }) = sources.read(path) else {
             panic!("{path:?} should be refused");
         };
     }

@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::{Content, Entry, Owner, PathError};
+use atomos_modulekit::rootfs::{Content, Entry, Error, Owner};
 
 /// The entry at a path, or a panic naming it.
 fn at<'a>(rootfs: &'a Rootfs, path: &str) -> &'a Entry {
@@ -596,8 +596,7 @@ fn a_path_that_tries_to_leave_the_image_is_refused() {
 fn a_refusal_names_the_path_the_module_wrote() {
     // Not a normalised form. The module can go and fix the one it wrote.
     let mut rootfs = Rootfs::new();
-    let Err(PathError::Unusable { path, .. }) = rootfs.write("/etc/../../outside", b"x", 0o644)
-    else {
+    let Err(Error::Unusable { path, .. }) = rootfs.write("/etc/../../outside", b"x", 0o644) else {
         panic!("should be refused");
     };
     assert_eq!(path, "/etc/../../outside");
@@ -622,7 +621,7 @@ fn a_path_through_a_symbolic_link_is_refused_and_the_link_is_named() {
     )
     .expect("a tree the image can hold");
 
-    let Err(PathError::ThroughLink { path, link, target }) =
+    let Err(Error::ThroughLink { path, link, target }) =
         rootfs.write("/lib/systemd/system/thing.service", b"x", 0o644)
     else {
         panic!("a path through a link should be refused");
@@ -643,7 +642,7 @@ fn writing_onto_a_symbolic_link_is_refused_too() {
         .write("/etc/passwd", b"root:x:0:0\n", 0o644)
         .expect_err("a link at the destination");
     assert!(error.to_string().contains("symbolic link"), "{error}");
-    let PathError::ThroughLink { link, target, .. } = error else {
+    let Error::ThroughLink { link, target, .. } = error else {
         panic!("{error:?}");
     };
     assert_eq!((link.as_str(), target.as_str()), ("passwd", "/etc/shadow"));
@@ -699,7 +698,7 @@ fn a_path_through_a_file_is_refused_and_says_what_is_in_the_way() {
         .write("/etc/hostname", b"gw\n", 0o644)
         .expect("write");
 
-    let Err(PathError::ThroughFile { part, what, .. }) =
+    let Err(Error::ThroughFile { part, what, .. }) =
         rootfs.write("/etc/hostname/thing", b"x", 0o644)
     else {
         panic!("a path through a file should be refused");
@@ -823,8 +822,7 @@ fn a_path_through_a_hard_link_is_refused_like_a_path_through_a_file() {
     )
     .expect("a tree the image can hold");
 
-    let Err(PathError::ThroughFile { part, what, .. }) =
-        rootfs.write("/usr/bin/sh/thing", b"x", 0o644)
+    let Err(Error::ThroughFile { part, what, .. }) = rootfs.write("/usr/bin/sh/thing", b"x", 0o644)
     else {
         panic!("a path through a hard link should be refused");
     };
@@ -976,11 +974,11 @@ fn a_tree_from_outside_is_held_to_what_a_module_is_held_to() {
 
     assert!(matches!(
         refused(vec![("../outside", Entry::file("x", 0o644))]),
-        PathError::Unusable { .. }
+        Error::Unusable { .. }
     ));
     assert!(matches!(
         refused(vec![("etc//passwd", Entry::file("x", 0o644))]),
-        PathError::Unusable { .. }
+        Error::Unusable { .. }
     ));
     let error = refused(vec![("/etc/passwd", Entry::file("x", 0o644))]);
     assert!(
@@ -994,11 +992,11 @@ fn a_tree_from_outside_is_held_to_what_a_module_is_held_to() {
         ("evil/through", Entry::file("x", 0o644)),
     ]);
     assert!(
-        matches!(&error, PathError::ThroughFile { part, .. } if part == "evil"),
+        matches!(&error, Error::ThroughFile { part, .. } if part == "evil"),
         "{error}"
     );
     let error = refused(vec![("usr/bin/sh", hard("/etc/passwd"))]);
-    assert!(matches!(error, PathError::Unlinked { .. }), "{error}");
+    assert!(matches!(error, Error::Unlinked { .. }), "{error}");
     let error = refused(vec![
         ("usr/bin", Entry::directory(0o755)),
         ("usr/bin/sh", hard("usr/bin")),
@@ -1021,7 +1019,7 @@ fn a_hard_link_a_module_makes_names_a_file_that_is_there() {
     let error = rootfs
         .put("/usr/bin/sh", link.clone())
         .expect_err("nothing to link to yet");
-    assert!(matches!(error, PathError::Unlinked { .. }), "{error}");
+    assert!(matches!(error, Error::Unlinked { .. }), "{error}");
 
     rootfs
         .write("/usr/bin/dash", b"a shell", 0o755)

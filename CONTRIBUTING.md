@@ -696,7 +696,9 @@ three words; `clippy::redundant_test_prefix` at `deny`.
 ### Writing
 
 22. **A library's error is a type of its own crate**, made with `thiserror`,
-    which says its cause once (§6). `String` and `&str` are never an error
+    which says its cause once (§6) — but in `atomos-jinja`, which depends on
+    nothing at all (decision 0030) and writes its one `impl Error` by hand,
+    listed in `ci/hand-written-errors.tsv`. `String` and `&str` are never an error
     type outside `atomos-cli` and test code. There is no `type Result` alias.
 23. **A lint is suppressed with `#[expect(lint, reason = "…")]`.** `#[allow]`
     only where the lint fires in some configurations and not in others, with

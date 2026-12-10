@@ -18,12 +18,12 @@
 
 use super::{Anchor, Contradiction, location};
 use crate::accounts::{self, Kind, Maker};
-use crate::error::ConfigError;
+use crate::error::Error;
 use crate::near;
 use crate::schema::Config;
 
 /// Every account check.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     a_person_is_not_an_account_debian_has(path, config)?;
     people_join_groups_the_image_has(path, config)?;
     accounts_join_no_circle_of_groups(path, config)?;
@@ -33,7 +33,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
 /// An account that joins another declared account's group is made after it,
 /// whose group that is -- so a circle of accounts each joining the next one's
 /// group is one none of which can be made first.
-fn accounts_join_no_circle_of_groups(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn accounts_join_no_circle_of_groups(path: &str, config: &Config) -> Result<(), Error> {
     let joins = |name: &str| -> Vec<&str> {
         config
             .users
@@ -116,7 +116,7 @@ fn meant(kind: Kind, name: &str) -> String {
 
 /// A person declared under a name base-passwd already gives an account or a
 /// group: the account module would find it taken, after the packages.
-fn a_person_is_not_an_account_debian_has(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_person_is_not_an_account_debian_has(path: &str, config: &Config) -> Result<(), Error> {
     for user in &config.users {
         let name = &user.name.value;
         let Some((kind, id)) = [Kind::User, Kind::Group].into_iter().find_map(|kind| {
@@ -150,7 +150,7 @@ fn a_person_is_not_an_account_debian_has(path: &str, config: &Config) -> Result<
 
 /// A person who joins a group nothing creates: a spelling mistake the build
 /// would find only after the packages are installed.
-fn people_join_groups_the_image_has(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn people_join_groups_the_image_has(path: &str, config: &Config) -> Result<(), Error> {
     for user in &config.users {
         let Some(group) = user
             .groups
@@ -185,7 +185,7 @@ fn people_join_groups_the_image_has(path: &str, config: &Config) -> Result<(), C
 /// A numeric id is passed through untouched: there is nothing in the
 /// configuration to check it against, and inventing a check would mean
 /// inventing an answer.
-fn files_belong_to_accounts_the_image_has(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn files_belong_to_accounts_the_image_has(path: &str, config: &Config) -> Result<(), Error> {
     for file in &config.files {
         for (declared, field, kind) in [
             (file.owner.as_ref(), "files.owner", Kind::User),

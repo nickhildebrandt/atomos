@@ -53,7 +53,7 @@ use serde_saphyr::Spanned;
 
 use super::at;
 use super::units::Limit;
-use crate::error::{ConfigError, Location};
+use crate::error::{Error, Location};
 
 /// A value written in the file: whatever YAML can hold.
 ///
@@ -307,12 +307,9 @@ impl Variable {
 ///
 /// # Errors
 ///
-/// [`ConfigError`] if the block is not valid YAML, if a variable is shaped
+/// [`Error`] if the block is not valid YAML, if a variable is shaped
 /// wrongly, or if one refers to another.
-pub fn block_of(
-    path: &str,
-    source: &str,
-) -> Result<BTreeMap<String, Spanned<Variable>>, ConfigError> {
+pub fn block_of(path: &str, source: &str) -> Result<BTreeMap<String, Spanned<Variable>>, Error> {
     let Some(block) = slice_of(source) else {
         return Ok(BTreeMap::new());
     };
@@ -351,15 +348,14 @@ pub fn block_of(
         "\n".repeat(usize::try_from(block.line).unwrap_or(1) - 1),
         block.text
     );
-    let read: JustTheBlock =
-        serde_saphyr::from_str(&padded).map_err(|error| ConfigError::Parse {
-            path: path.to_owned(),
-            location: error.location().map(|where_it_is| Location {
-                line: where_it_is.line(),
-                column: where_it_is.column(),
-            }),
-            message: format!("the variables block: {}", crate::parser_said(&error)),
-        })?;
+    let read: JustTheBlock = serde_saphyr::from_str(&padded).map_err(|error| Error::Parse {
+        path: path.to_owned(),
+        location: error.location().map(|where_it_is| Location {
+            line: where_it_is.line(),
+            column: where_it_is.column(),
+        }),
+        message: format!("the variables block: {}", crate::parser_said(&error)),
+    })?;
     validate(path, &read.variables)?;
     Ok(read.variables)
 }
@@ -404,11 +400,11 @@ fn slice_of(source: &str) -> Option<Block> {
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Invalid`] found.
+/// Returns the first [`Error::Invalid`] found.
 pub(super) fn validate(
     path: &str,
     variables: &BTreeMap<String, Spanned<Variable>>,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     for (name, variable) in variables {
         // A map key has no span of its own, so a message about the variable as
         // a whole points at its block -- even an empty one.
@@ -421,7 +417,7 @@ pub(super) fn validate(
 
 /// The name is written into a template tag, so it is what a template tag can
 /// hold: lowercase, digits and underscores.
-fn validate_name(path: &str, name: &str, place: Location) -> Result<(), ConfigError> {
+fn validate_name(path: &str, name: &str, place: Location) -> Result<(), Error> {
     let ok = !name.is_empty()
         && name.len() <= 64
         && name
@@ -450,7 +446,7 @@ fn validate_name(path: &str, name: &str, place: Location) -> Result<(), ConfigEr
 
 /// The fields that say how a source is read, each beside a source it can say
 /// it of.
-fn beside_their_source(path: &str, name: &str, variable: &Variable) -> Result<(), ConfigError> {
+fn beside_their_source(path: &str, name: &str, variable: &Variable) -> Result<(), Error> {
     if let Some(parse) = &variable.parse
         && variable.value.is_some()
     {
@@ -509,7 +505,7 @@ fn validate_source(
     name: &str,
     place: Location,
     variable: &Variable,
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let sources = usize::from(variable.value.is_some())
         + usize::from(variable.file.is_some())
         + usize::from(variable.command.is_some());

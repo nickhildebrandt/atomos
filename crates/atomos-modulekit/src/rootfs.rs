@@ -213,7 +213,7 @@ pub struct Looked {
 
 /// Why a path was refused.
 #[derive(Debug, thiserror::Error)]
-pub enum PathError {
+pub enum Error {
     /// A path that is not usable inside an image.
     #[error("rootfs: {path:?} is not a usable path: {why}")]
     Unusable {
@@ -290,12 +290,12 @@ impl Rootfs {
     ///
     /// # Errors
     ///
-    /// [`PathError`], naming the first entry that breaks one of those.
-    pub fn seeded(entries: BTreeMap<String, Entry>) -> Result<Self, PathError> {
+    /// [`Error`], naming the first entry that breaks one of those.
+    pub fn seeded(entries: BTreeMap<String, Entry>) -> Result<Self, Error> {
         for (key, entry) in &entries {
             let path = format!("/{key}");
             if key_of(&path)? != *key {
-                return Err(PathError::Unusable {
+                return Err(Error::Unusable {
                     path,
                     why: "a name that is not written the way the image writes names",
                 });
@@ -306,7 +306,7 @@ impl Rootfs {
                     .get(*ancestor)
                     .is_some_and(|above| !matches!(above.content, Content::Directory))
             }) {
-                return Err(PathError::ThroughFile {
+                return Err(Error::ThroughFile {
                     path,
                     part: blocked.to_owned(),
                     what: "not a directory",
@@ -474,9 +474,9 @@ impl Rootfs {
     ///
     /// # Errors
     ///
-    /// [`PathError`], naming the path as the module wrote it rather than a
+    /// [`Error`], naming the path as the module wrote it rather than a
     /// resolved form, because that is the one the module can go and fix.
-    pub fn write(&mut self, path: &str, contents: &[u8], mode: u32) -> Result<(), PathError> {
+    pub fn write(&mut self, path: &str, contents: &[u8], mode: u32) -> Result<(), Error> {
         self.put(path, Entry::file(contents, mode))
     }
 
@@ -490,14 +490,14 @@ impl Rootfs {
     /// As [`Self::write`]. A directory already at the path is refused rather
     /// than replaced: a module that turns a directory into a file has almost
     /// certainly misunderstood what is there.
-    pub fn put(&mut self, path: &str, entry: Entry) -> Result<(), PathError> {
+    pub fn put(&mut self, path: &str, entry: Entry) -> Result<(), Error> {
         let key = self.reachable(path)?;
         match self.entries.get(&key).map(|existing| &existing.content) {
             // A module that turns a directory into a file has almost certainly
             // misunderstood what is there. A directory asked for again is the
             // directory that is there.
             Some(Content::Directory) if !matches!(entry.content, Content::Directory) => {
-                return Err(PathError::Occupied {
+                return Err(Error::Occupied {
                     path: path.to_owned(),
                     what: "a directory",
                 });
@@ -505,7 +505,7 @@ impl Rootfs {
             // A link at the destination is the classic way to have a write
             // land somewhere else, and the base image is what shipped it.
             Some(Content::Symlink(target)) => {
-                return Err(PathError::ThroughLink {
+                return Err(Error::ThroughLink {
                     path: path.to_owned(),
                     link: last(&key).to_owned(),
                     target: target.clone(),
@@ -543,15 +543,11 @@ impl Rootfs {
     ///
     /// # Errors
     ///
-    /// [`PathError`] for a record that does not describe a tree -- a path no
+    /// [`Error`] for a record that does not describe a tree -- a path no
     /// image can hold, one below something that is not a directory, a hard
     /// link to something that is not a file -- found before anything is
     /// changed.
-    pub fn undergo(
-        &mut self,
-        gone: &[String],
-        kept: Vec<(String, Entry)>,
-    ) -> Result<(), PathError> {
+    pub fn undergo(&mut self, gone: &[String], kept: Vec<(String, Entry)>) -> Result<(), Error> {
         let kept: BTreeMap<String, Entry> = kept.into_iter().collect();
         // What ends up at each path this touches: nothing, or an entry.
         let mut after: BTreeMap<String, Option<Entry>> = BTreeMap::new();
@@ -595,7 +591,7 @@ impl Rootfs {
         {
             let path = format!("/{key}");
             if key_of(&path)? != *key {
-                return Err(PathError::Unusable {
+                return Err(Error::Unusable {
                     path,
                     why: "a name that is not written the way the image writes names",
                 });
@@ -604,7 +600,7 @@ impl Rootfs {
             if let Some(blocked) = ancestors.find(|ancestor| {
                 !at(ancestor).is_some_and(|above| matches!(above.content, Content::Directory))
             }) {
-                return Err(PathError::ThroughFile {
+                return Err(Error::ThroughFile {
                     path,
                     part: blocked.to_owned(),
                     what: "not a directory",
@@ -613,7 +609,7 @@ impl Rootfs {
             if let Content::HardLink(target) = &entry.content
                 && !at(target).is_some_and(|file| matches!(file.content, Content::File(_)))
             {
-                return Err(PathError::Unlinked {
+                return Err(Error::Unlinked {
                     path,
                     target: target.clone(),
                 });
@@ -687,8 +683,8 @@ impl Rootfs {
     ///
     /// # Errors
     ///
-    /// [`PathError::Unusable`] for a path that is not one.
-    pub fn restore(&mut self, path: &str, entry: Entry) -> Result<(), PathError> {
+    /// [`Error::Unusable`] for a path that is not one.
+    pub fn restore(&mut self, path: &str, entry: Entry) -> Result<(), Error> {
         let key = key_of(path)?;
         self.parents(&key);
         self.changed(&key);
@@ -704,10 +700,10 @@ impl Rootfs {
     /// # Errors
     ///
     /// As [`Self::write`].
-    pub fn directory(&mut self, path: &str, mode: u32, owner: Owner) -> Result<(), PathError> {
+    pub fn directory(&mut self, path: &str, mode: u32, owner: Owner) -> Result<(), Error> {
         let key = self.reachable(path)?;
         let occupied = |what| {
-            Err(PathError::Occupied {
+            Err(Error::Occupied {
                 path: path.to_owned(),
                 what,
             })
@@ -736,13 +732,13 @@ impl Rootfs {
     /// # Errors
     ///
     /// As [`Self::write`].
-    pub fn link(&mut self, path: &str, target: &str) -> Result<(), PathError> {
+    pub fn link(&mut self, path: &str, target: &str) -> Result<(), Error> {
         // The path above the link is checked; the last component is not, for
         // the same reason it is replaced -- on a second build it is this
         // link.
         let key = self.reachable(path)?;
         let occupied = |what| {
-            Err(PathError::Occupied {
+            Err(Error::Occupied {
                 path: path.to_owned(),
                 what,
             })
@@ -813,7 +809,7 @@ impl Rootfs {
     /// # Errors
     ///
     /// As [`Self::write`].
-    pub fn remove(&mut self, path: &str) -> Result<usize, PathError> {
+    pub fn remove(&mut self, path: &str) -> Result<usize, Error> {
         let key = self.reachable(path)?;
         let under = format!("{key}/");
         // The path itself, and then everything from `key/` on: not one scan
@@ -843,7 +839,7 @@ impl Rootfs {
     /// What is *at* the path is the caller's business: every caller here does
     /// something different with what it finds, and saying so at each call site
     /// is what keeps the messages specific.
-    fn reachable(&self, path: &str) -> Result<String, PathError> {
+    fn reachable(&self, path: &str) -> Result<String, Error> {
         let key = key_of(path)?;
         let mut prefix = String::new();
         for part in key.split('/').take(key.matches('/').count()) {
@@ -852,7 +848,7 @@ impl Rootfs {
             }
             prefix.push_str(part);
             let through = |what| {
-                Err(PathError::ThroughFile {
+                Err(Error::ThroughFile {
                     path: path.to_owned(),
                     part: part.to_owned(),
                     what,
@@ -861,7 +857,7 @@ impl Rootfs {
             match self.entries.get(&prefix).map(|entry| &entry.content) {
                 Some(Content::Directory) | None => {}
                 Some(Content::Symlink(target)) => {
-                    return Err(PathError::ThroughLink {
+                    return Err(Error::ThroughLink {
                         path: path.to_owned(),
                         link: part.to_owned(),
                         target: target.clone(),
@@ -900,10 +896,10 @@ impl Rootfs {
 ///
 /// # Errors
 ///
-/// [`PathError::Unusable`], saying why.
-pub fn key_of(path: &str) -> Result<String, PathError> {
+/// [`Error::Unusable`], saying why.
+pub fn key_of(path: &str) -> Result<String, Error> {
     let refuse = |why| {
-        Err(PathError::Unusable {
+        Err(Error::Unusable {
             path: path.to_owned(),
             why,
         })
@@ -929,10 +925,10 @@ pub fn key_of(path: &str) -> Result<String, PathError> {
 
 /// Whether a hard link's target is a file in the image, by the key it is
 /// stored under.
-fn linked(entries: &BTreeMap<String, Entry>, path: &str, target: &str) -> Result<(), PathError> {
+fn linked(entries: &BTreeMap<String, Entry>, path: &str, target: &str) -> Result<(), Error> {
     match entries.get(target).map(|entry| &entry.content) {
         Some(Content::File(_)) => Ok(()),
-        _ => Err(PathError::Unlinked {
+        _ => Err(Error::Unlinked {
             path: path.to_owned(),
             target: target.to_owned(),
         }),

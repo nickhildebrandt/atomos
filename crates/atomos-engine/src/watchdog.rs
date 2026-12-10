@@ -73,7 +73,8 @@ pub struct Bound {
 pub type Ends<'a> = dyn Fn(&Overran) + Sync + 'a;
 
 /// A stage that went past its limit, and what was running when it did.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{what} exceeded its limit of {limit}{}: {}", because(.limit.why()), ended(.running))]
 pub struct Overran {
     /// The stage, as [`Bound::what`] names it.
     pub what: String,
@@ -107,40 +108,28 @@ pub enum Running {
     Itself,
 }
 
-impl std::fmt::Display for Overran {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self {
-            what,
-            limit,
-            running,
-        } = self;
-        write!(formatter, "{what} exceeded its limit of {limit}")?;
-        if let Some(why) = limit.why() {
-            write!(formatter, " ({why})")?;
-        }
-        match running {
-            Running::Script {
-                package,
-                script,
-                path,
-            } => write!(
-                formatter,
-                ": package {package}, script {script} ({path}) was running, and was ended"
-            ),
-            Running::Program { command, process } => write!(
-                formatter,
-                ": `{command}` (process {process}) was running, and was ended"
-            ),
-            Running::Itself => write!(
-                formatter,
-                ": the build's own work was running, which cannot be interrupted, so the build \
-                 ends"
-            ),
-        }
-    }
+/// Why a long limit is that long, as a report says it after the limit -- or
+/// nothing, for a limit under an hour, which carries no reason.
+fn because(why: Option<&str>) -> String {
+    why.map_or_else(String::new, |why| format!(" ({why})"))
 }
 
-impl std::error::Error for Overran {}
+/// What was running when a stage went past its limit, and what became of it.
+fn ended(running: &Running) -> String {
+    match running {
+        Running::Script {
+            package,
+            script,
+            path,
+        } => format!("package {package}, script {script} ({path}) was running, and was ended"),
+        Running::Program { command, process } => {
+            format!("`{command}` (process {process}) was running, and was ended")
+        }
+        Running::Itself => "the build's own work was running, which cannot be interrupted, so \
+                            the build ends"
+            .to_owned(),
+    }
+}
 
 /// Do `work`, saying to `progress` as it goes, with every stage held to its
 /// bound -- and answer what it answered, and the first stage that went past

@@ -5412,7 +5412,7 @@ fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
                  address: 192.168.10.1/24\ntests:\n{block}"
             ),
         );
-        let Err(atomos_config::ConfigError::Invalid(refused)) = &parsed else {
+        let Err(atomos_config::Error::Invalid(refused)) = &parsed else {
             panic!("{block}: {parsed:?}");
         };
         assert_eq!(refused.field, field, "{block}");
@@ -5441,7 +5441,7 @@ fn a_ready_kind_is_held_to_what_it_takes() {
         ),
     ] {
         let parsed = atomos_config::parse("gw.yaml", &format!("name: gw\ntests:\n{block}"));
-        let Err(atomos_config::ConfigError::Invalid(refused)) = &parsed else {
+        let Err(atomos_config::Error::Invalid(refused)) = &parsed else {
             panic!("{block}: {parsed:?}");
         };
         assert_eq!(refused.field, field, "{block}");
@@ -5453,7 +5453,7 @@ fn a_ready_kind_is_held_to_what_it_takes() {
     ] {
         let parsed = atomos_config::parse("gw.yaml", &format!("name: gw\ntests:\n{block}"));
         assert!(
-            matches!(&parsed, Err(atomos_config::ConfigError::Parse { message, .. })
+            matches!(&parsed, Err(atomos_config::Error::Parse { message, .. })
                 if message.starts_with("expected a size")),
             "{block}: {parsed:?}"
         );

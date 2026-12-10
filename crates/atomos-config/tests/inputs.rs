@@ -9,7 +9,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use atomos_config::{ConfigError, inputs, parse};
+use atomos_config::{Error, inputs, parse};
 
 /// A directory of its own per test, so they can run in parallel.
 struct Workspace(PathBuf);
@@ -45,7 +45,7 @@ impl Drop for Workspace {
     }
 }
 
-fn check(config_path: &Path) -> Result<(), ConfigError> {
+fn check(config_path: &Path) -> Result<(), Error> {
     let source = fs::read_to_string(config_path).expect("read config");
     let display = config_path.display().to_string();
     let config = parse(&display, &source).expect("levels one and two must pass first");
@@ -54,7 +54,7 @@ fn check(config_path: &Path) -> Result<(), ConfigError> {
 
 fn expect_invalid(config_path: &Path) -> atomos_config::error::Invalid {
     match check(config_path) {
-        Err(ConfigError::Invalid(invalid)) => *invalid,
+        Err(Error::Invalid(invalid)) => *invalid,
         Err(other) => panic!("expected an input error, got: {other}"),
         Ok(()) => panic!("expected the inputs to be rejected"),
     }

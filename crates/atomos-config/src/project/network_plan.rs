@@ -28,7 +28,7 @@ use std::net::Ipv4Addr;
 use serde_saphyr::Spanned;
 
 use super::{Attachment, Entry, Instances, Project, ProjectNetwork};
-use crate::error::{Anchor, ConfigError, Contradiction, Location};
+use crate::error::{Anchor, Contradiction, Error, Location};
 use crate::schema::networks::{mask, parse_cidr, parse_octets, parse_range};
 use crate::schema::{Config, Role, at};
 
@@ -37,8 +37,8 @@ use crate::schema::{Config, Role, at};
 ///
 /// # Errors
 ///
-/// [`ConfigError::Contradiction`] naming both ranges' lines.
-pub(super) fn ranges_apart(project: &Project, path: &str) -> Result<(), ConfigError> {
+/// [`Error::Contradiction`] naming both ranges' lines.
+pub(super) fn ranges_apart(project: &Project, path: &str) -> Result<(), Error> {
     let ranges: Vec<(&ProjectNetwork, &Spanned<String>, u32, u32)> = project
         .networks
         .iter()
@@ -90,8 +90,8 @@ pub(super) fn ranges_apart(project: &Project, path: &str) -> Result<(), ConfigEr
 ///
 /// # Errors
 ///
-/// [`ConfigError::Contradiction`] naming both subdomains' lines.
-pub(super) fn subdomains_apart(project: &Project, path: &str) -> Result<(), ConfigError> {
+/// [`Error::Contradiction`] naming both subdomains' lines.
+pub(super) fn subdomains_apart(project: &Project, path: &str) -> Result<(), Error> {
     for (index, network) in project.networks.iter().enumerate() {
         let Some(subdomain) = &network.subdomain else {
             continue;
@@ -140,13 +140,13 @@ pub(super) fn subdomains_apart(project: &Project, path: &str) -> Result<(), Conf
 ///
 /// # Errors
 ///
-/// [`ConfigError::Contradiction`] at the network's `wireguard` line,
+/// [`Error::Contradiction`] at the network's `wireguard` line,
 /// naming its `name` line.
 pub(super) fn tunnels_ended(
     project: &Project,
     project_path: &str,
     machines: &[(&str, &Config<Attachment>)],
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     for network in &project.networks {
         let Some(tunnelled) = &network.wireguard else {
             continue;
@@ -282,13 +282,13 @@ impl Hosts {
 ///
 /// # Errors
 ///
-/// [`ConfigError::Invalid`] for a network with no free host left for a
+/// [`Error::Invalid`] for a network with no free host left for a
 /// name, said of its range.
 pub(super) fn addresses_from_names(
     project: &Project,
     project_path: &str,
     machines: &[(&Entry, String, Config<Attachment>)],
-) -> Result<Vec<Vec<FromAName>>, ConfigError> {
+) -> Result<Vec<Vec<FromAName>>, Error> {
     let mut derived: Vec<Vec<FromAName>> = machines.iter().map(|_| Vec::new()).collect();
     for network in &project.networks {
         let on = network.name.value.as_str();
@@ -571,12 +571,12 @@ fn held<'a>(project_path: &'a str, machines: &'a [(&Entry, String, Config)]) -> 
 ///
 /// # Errors
 ///
-/// [`ConfigError::Contradiction`] naming both lines, each in its file.
+/// [`Error::Contradiction`] naming both lines, each in its file.
 pub(super) fn addresses_held_once(
     project: &Project,
     project_path: &str,
     machines: &[(&Entry, String, Config)],
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     let held = held(project_path, machines);
     for (index, here) in held.iter().enumerate() {
         let address = Ipv4Addr::from(here.host);
@@ -659,12 +659,12 @@ pub(super) fn addresses_held_once(
 ///
 /// # Errors
 ///
-/// [`ConfigError::Contradiction`] naming both networks' `vlan` lines.
+/// [`Error::Contradiction`] naming both networks' `vlan` lines.
 pub(super) fn vlans_apart_on_each_site(
     project: &Project,
     project_path: &str,
     machines: &[(&Entry, String, Config)],
-) -> Result<(), ConfigError> {
+) -> Result<(), Error> {
     // Each site's ids: the network on it, a machine of the site on that
     // network, and the line the id is written at.
     let mut seen: BTreeMap<(&str, u16), (&str, &str, Location)> = BTreeMap::new();

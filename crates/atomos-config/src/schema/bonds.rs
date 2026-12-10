@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use crate::error::ConfigError;
+use crate::error::Error;
 
 /// Two or more sockets bundled into one port.
 #[derive(Debug, Deserialize)]
@@ -127,8 +127,8 @@ pub(crate) const A_SOCKET: &str = "a hardware address as six lowercase hex pairs
 ///
 /// # Errors
 ///
-/// The first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, bonds: &[Bond]) -> Result<(), ConfigError> {
+/// The first [`Error::Invalid`] found.
+pub(super) fn validate(path: &str, bonds: &[Bond]) -> Result<(), Error> {
     let mut seen: Vec<&str> = Vec::new();
     for bond in bonds {
         let name = &bond.name.value;
@@ -175,7 +175,7 @@ fn invalid(
     problem: &str,
     expected: &str,
     remedy: &str,
-) -> ConfigError {
+) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location: at(value),

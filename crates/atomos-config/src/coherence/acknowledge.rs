@@ -3,7 +3,7 @@
 //! `acknowledge` against the catalogue (Q-225): a warning there is, one a
 //! configuration may acknowledge, once, with a reason.
 
-use super::{Anchor, ConfigError, Contradiction, location};
+use super::{Anchor, Contradiction, Error, location};
 use crate::schema::Config;
 use crate::warnings;
 
@@ -14,8 +14,8 @@ const A_SENTENCE: usize = 3;
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Contradiction`] found.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+/// Returns the first [`Error::Contradiction`] found.
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     let mut seen: Vec<&str> = Vec::new();
     for acknowledgement in &config.acknowledge {
         let id = acknowledgement.warning.value.as_str();

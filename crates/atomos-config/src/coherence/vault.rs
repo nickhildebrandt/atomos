@@ -4,12 +4,12 @@
 //! secret is referenced, and a way the target can have.
 
 use super::Anchor;
-use crate::error::{ConfigError, Contradiction};
+use crate::error::{Contradiction, Error};
 use crate::schema::vault::Unlock;
 use crate::schema::{Config, Target, at as location};
 
 /// Every check about the `vault` block.
-pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     a_secret_says_how_the_vault_opens(path, config)?;
     a_vault_opens_for_something(path, config)?;
     the_way_it_opens_is_the_targets(path, config)?;
@@ -19,7 +19,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
 /// A referenced secret is in a vault, and a vault nobody says how to open is
 /// one the machine cannot open. No default: which way is a decision about who
 /// can open this machine's secrets.
-fn a_secret_says_how_the_vault_opens(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_secret_says_how_the_vault_opens(path: &str, config: &Config) -> Result<(), Error> {
     if config.vault.is_some() {
         return Ok(());
     }
@@ -47,10 +47,7 @@ fn a_secret_says_how_the_vault_opens(path: &str, config: &Config) -> Result<(), 
 /// A machine with SSH and a pool keeps its host key in the vault's runtime
 /// half (Q-128): made once, on its first boot, and the same on every boot
 /// after -- which needs a vault, and a way it opens.
-fn a_kept_host_key_says_how_the_vault_opens(
-    path: &str,
-    config: &Config,
-) -> Result<(), ConfigError> {
+fn a_kept_host_key_says_how_the_vault_opens(path: &str, config: &Config) -> Result<(), Error> {
     let Some(ssh) = config.ssh.as_ref().filter(|_| config.keeps_its_host_key()) else {
         return Ok(());
     };
@@ -78,7 +75,7 @@ fn a_kept_host_key_says_how_the_vault_opens(
 /// A `vault` block nothing reads -- no secret referenced, no host key kept --
 /// opens a vault for nothing: a field that does nothing, refused like every
 /// other.
-fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), Error> {
     let Some(vault) = &config.vault else {
         return Ok(());
     };
@@ -107,7 +104,7 @@ fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), Config
 
 /// `tpm` only where the installer seals it, `hypervisor` only where there is
 /// one (Q-123, Q-120).
-fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), ConfigError> {
+fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Error> {
     let Some(vault) = &config.vault else {
         return Ok(());
     };
