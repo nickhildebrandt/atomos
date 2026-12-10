@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The virtual machine target, its formats and its pools' sizes.
+
+use super::VM;
+use crate::common::refusals::expect_contradiction;
+
+#[test]
+fn a_virtual_machine_with_its_pools_sized_at_the_image_is_valid() {
+    let config = atomos_config::read("vm.yaml", VM).expect("a valid vm");
+    assert_eq!(
+        config.artefacts(),
+        [atomos_config::schema::Artefact::Qcow2],
+        "built as its disk when the file does not say"
+    );
+    // And the stateless one, with no storage at all.
+    atomos_config::read("vm.yaml", "name: runner\ntarget: vm\n")
+        .expect("a VM needs no data partition");
+}
+
+#[test]
+fn each_target_takes_every_format_that_fits_it_at_once() {
+    // A virtual machine as every disk a hypervisor takes, and the bare UKI
+    // beside them (Q-085).
+    let config = atomos_config::read(
+        "vm.yaml",
+        &format!("{VM}outputs: [qcow2, vmdk, vhd, raw, uki]\n"),
+    )
+    .expect("a vm built as every disk");
+    assert_eq!(config.artefacts().len(), 5);
+    // A real machine as its UKI and a boot stick, and one booted over the
+    // network as a stick as well.
+    for source in [
+        "name: gw\noutputs: [uki, raw]\n",
+        "name: gw\ntarget: network_boot\noutputs: [uki, raw]\n",
+    ] {
+        atomos_config::read("gw.yaml", source).unwrap_or_else(|error| panic!("{error}"));
+    }
+}
+
+#[test]
+fn a_target_nobody_wrote_is_said_rather_than_pointed_at() {
+    // A default has no line. Pointing at line 1 sent the reader to whatever
+    // was there -- a comment, the schema -- so the problem says it instead.
+    let c = expect_contradiction(&VM.replace("target: vm\n", ""));
+    assert!(c.related.is_empty(), "{c}");
+    assert!(
+        c.problem
+            .contains("`target` is not written, so it is installation"),
+        "{}",
+        c.problem
+    );
+    let c = expect_contradiction(&VM.replace("target: vm\n", "target: installation\n"));
+    assert_eq!(c.related.len(), 1, "a written target is pointed at: {c}");
+    assert!(!c.problem.contains("not written"), "{}", c.problem);
+
+    let c = expect_contradiction("name: gw\noutputs: [qcow2]\n");
+    assert!(c.related.is_empty(), "{c}");
+    assert!(c.problem.contains("not written"), "{}", c.problem);
+}
+
+#[test]
+fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
+    use std::fmt::Write as _;
+
+    use atomos_config::Error;
+
+    // Sixteen more beside the one there is.
+    let seventeen = (0..16).fold("      subvolumes:\n".to_owned(), |mut out, i| {
+        let _ = write!(
+            out,
+            "        - name: extra{i}\n          path: /srv/extra{i}\n"
+        );
+        out
+    });
+
+    for (source, says) in [
+        (
+            VM.replace("target: vm\n", ""),
+            "sizes for a virtual machine's disk",
+        ),
+        (
+            VM.replace(
+                "      size: 8GiB\n",
+                "      size: 8GiB\n    - pool: logs\n      size: 1GiB\n",
+            ),
+            "a pool that does not exist",
+        ),
+        (
+            VM.replace("vm:\n  pools:\n    - pool: data\n      size: 8GiB\n", ""),
+            "has no size",
+        ),
+        (VM.replace("disks: 1", "disks: 2"), "more than one disk"),
+        // What the build cannot make of the pool it makes (Q-118).
+        (
+            VM.replace("disks: 1", "disks: 1\n      encrypted: true"),
+            "an encrypted pool on a virtual machine",
+        ),
+        (
+            VM.replace("      subvolumes:\n", &seventeen),
+            "more subvolumes than a virtual machine's pool",
+        ),
+        (format!("{VM}outputs: [uki]\n"), "asked for no disk"),
+        (
+            format!("{VM}outputs: [qcow2, live_installer]\n"),
+            "asked for an installer",
+        ),
+        ("name: gw\noutputs: [qcow2]\n".to_owned(), "not virtual"),
+        ("name: gw\noutputs: [uki, vmdk]\n".to_owned(), "not virtual"),
+        (
+            "name: gw\ntarget: network_boot\noutputs: [vhd]\n".to_owned(),
+            "not virtual",
+        ),
+    ] {
+        let error = match atomos_config::read("vm.yaml", &source) {
+            Err(error @ (Error::Contradiction(_) | Error::Invalid(_))) => error,
+            other => panic!("expected a refusal for:\n{source}\ngot {other:?}"),
+        };
+        assert!(error.to_string().contains(says), "{error}\nfor:\n{source}");
+    }
+}
+
+#[test]
+fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() {
+    use atomos_config::Error;
+    use atomos_config::schema::vm::MINIMUM_POOL;
+
+    let Err(Error::Parse { message, .. }) =
+        atomos_config::read("vm.yaml", &VM.replace("size: 8GiB", "size: 8GB"))
+    else {
+        panic!("8GB is no size");
+    };
+    assert!(message.contains("a size"), "{message}");
+    for (size, problem) in [
+        ("64MiB", "smaller than a filesystem"),
+        // Past what a qcow2 disk can be and still be opened.
+        ("1025TiB", "larger than a virtual machine's disk"),
+    ] {
+        let source = VM.replace("size: 8GiB", &format!("size: {size}"));
+        let Err(Error::Invalid(invalid)) = atomos_config::read("vm.yaml", &source) else {
+            panic!("{size} should be refused");
+        };
+        assert_eq!(invalid.field, "vm.pools.size");
+        assert!(invalid.problem.contains(problem), "{}", invalid.problem);
+    }
+    const { assert!(MINIMUM_POOL >= 110 << 20) };
+}
+
+/// The floor under a pool's size is btrfs's own, asked of `mkfs.btrfs`.
+///
+/// It refuses a filesystem much under 110 MiB; [`MINIMUM_POOL`] is 128 MiB, and
+/// this is what says both halves still hold — a partition at the floor can be
+/// made into a filesystem, and one well under it cannot.
+#[test]
+#[ignore = "an oracle: needs mkfs.btrfs, and the mechanism stage runs it"]
+fn the_smallest_pool_is_one_btrfs_can_use() {
+    use atomos_config::schema::vm::MINIMUM_POOL;
+
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-btrfs-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path().join("pool");
+    let make = |bytes: u64| {
+        let file = std::fs::File::create(&at).expect("a file");
+        file.set_len(bytes).expect("room");
+        drop(file);
+        std::process::Command::new("/usr/sbin/mkfs.btrfs")
+            .args(["-q", "-f"])
+            .arg(&at)
+            .output()
+            .expect("mkfs.btrfs runs")
+            .status
+            .success()
+    };
+    assert!(make(MINIMUM_POOL), "btrfs refused a pool at the floor");
+    assert!(
+        !make(64 << 20),
+        "btrfs made a filesystem well under the floor"
+    );
+}
+
+#[test]
+fn a_size_on_a_virtual_machine_with_no_pools_says_there_are_none() {
+    use atomos_config::Error;
+
+    let Err(Error::Invalid(invalid)) = atomos_config::read(
+        "vm.yaml",
+        "name: runner\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\n",
+    ) else {
+        panic!("a size for a pool that is not there");
+    };
+    assert_eq!(invalid.field, "vm.pools.pool");
+    assert!(
+        invalid.expected.contains("there are none"),
+        "{}",
+        invalid.expected
+    );
+}

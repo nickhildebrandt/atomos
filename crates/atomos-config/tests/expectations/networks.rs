@@ -1,0 +1,611 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The networks a machine joins or runs: their addresses, ways out and
+//! wireless links, and what answers on each.
+
+use std::os::unix::fs::PermissionsExt as _;
+
+use atomos_config::expectations::{Breaker, Check, derive};
+use indoc::indoc;
+
+use super::{COHERENT, argv, check_of, config, decides};
+
+#[test]
+fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_and_no_more() {
+    // Round 14's security scan by default: every TCP port asked on each of
+    // the machine's networks from that network, and the ruleset's openings
+    // there the answer -- of UDP what a scanner can tell answering, which a
+    // WireGuard access's port never is.
+    let expectations = derive(&config(
+        &format!(
+            "{COHERENT}wireguard:\n  - network: vpn\n    peers:\n      - name: phone\n        \
+         key: xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\n        address: 10.99.0.2\n"
+        )
+        .replace(
+            "  - name: external\n    role: consumer\n    address: pppoe\n",
+            "  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n  - name: external\n    \
+         role: consumer\n    address: pppoe\n",
+        ),
+    ));
+    let ports = |network: &str| {
+        let Check::Exposed {
+            network: asked,
+            on,
+            ports,
+            answered,
+        } = check_of(&expectations, &format!("firewall:answers/{network}"))
+        else {
+            panic!("a scan of {network}");
+        };
+        assert_eq!(
+            (asked.as_str(), on.as_str(), answered),
+            (network, network, true)
+        );
+        ports
+            .iter()
+            .map(|port| format!("{}/{}", port.protocol.word(), port.number))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ports("private"),
+        ["tcp/22", "tcp/53", "udp/53", "udp/123"],
+        "SSH, the resolver both ways, the clock: no DHCP where nothing is handed out"
+    );
+    assert!(
+        ports("external").is_empty(),
+        "WireGuard's port answers no scanner"
+    );
+}
+
+#[test]
+fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
+    // A machine with no network has no NetworkManager to wait.
+    let minimal = derive(&config("name: minimal\n"));
+    assert!(
+        !minimal
+            .iter()
+            .any(|expectation| expectation.id == "firewall:before_the_network")
+    );
+    let gateway = derive(&config(COHERENT));
+    let Check::CommandSucceeds { argv } = check_of(&gateway, "firewall:before_the_network") else {
+        panic!("a script")
+    };
+    // The script, against a systemctl that answers as systemd would: the
+    // firewall's unit among what NetworkManager requires and among what it
+    // starts after, and a name that only begins like it is not it.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-systemctl-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let stand_in = temporary.path();
+    for (requires, after, holds) in [
+        (
+            "dbus.socket nftables.service",
+            "network-pre.target nftables.service",
+            true,
+        ),
+        ("dbus.socket", "network-pre.target nftables.service", false),
+        ("nftables.service", "network-pre.target", false),
+        ("nftables.service.d", "nftables.service", false),
+    ] {
+        let program = stand_in.join("systemctl");
+        std::fs::write(
+            &program,
+            format!(
+                "#!/bin/sh\ncase \"$2\" in --property=Requires) echo '{requires}' ;; \
+                 --property=After) echo '{after}' ;; esac\n"
+            ),
+        )
+        .expect("a stand-in");
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+            .expect("runnable");
+        let ran = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
+            .status()
+            .expect("sh runs");
+        assert_eq!(ran.success(), holds, "{requires} / {after}");
+    }
+}
+
+#[test]
+fn a_consumer_network_is_claimed_to_serve_nothing() {
+    let expectations = derive(&config(COHERENT));
+    let claim = expectations
+        .iter()
+        .find(|expectation| expectation.id == "networks:serves_nothing/external")
+        .expect("the consumer negative");
+    // The exact line, as a yes or no: a substring would find `external` in
+    // `interface=external2`, and a failing grep has no output to look in.
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a yes or no: {:?}", claim.check);
+    };
+    assert!(
+        argv.last()
+            .is_some_and(|script| script.contains("grep -qsx 'interface=external'")),
+        "{argv:?}"
+    );
+}
+
+#[test]
+fn a_dhcp_consumer_is_claimed_to_use_automatic_addressing() {
+    let source = indoc! {"
+        name: gw
+        networks:
+          - name: wan
+            role: consumer
+            address: dhcp
+    "};
+    let expectations = derive(&config(source));
+    let claim = expectations
+        .iter()
+        .find(|expectation| expectation.id == "networks:address/wan")
+        .expect("the address claim");
+    let Check::CommandOutputContains { needle, .. } = &claim.check else {
+        panic!("expected a command check");
+    };
+    // The method's whole line, as a static address's claim takes its own.
+    assert_eq!(needle, "auto\n");
+}
+
+#[test]
+fn a_wired_network_that_asks_for_its_address_is_claimed_to_ask_again_for_ever() {
+    // Measurement 0059: four tries, then five minutes of nothing. A written
+    // address has nothing to ask, and a WLAN is left as it is.
+    let expectations = derive(&config(indoc! {"
+        name: gw
+        drivers: [wifi]
+        networks:
+          - name: wan
+            role: consumer
+            address: dhcp
+          - name: lab
+            role: consumer
+            address: 10.0.0.2/24
+          - name: away
+            role: consumer
+            address: dhcp
+            wlan:
+              ssid: away
+              passphrase: vault:away
+        vault:
+          unlock: passphrase
+    "}));
+    let Check::CommandSucceeds { argv } = check_of(&expectations, "networks:asks_again/wan") else {
+        panic!("a command that holds or not");
+    };
+    assert!(
+        argv[2].contains("nmcli -g connection.autoconnect-retries connection show 'wan'"),
+        "{argv:?}"
+    );
+    assert!(argv[2].contains("'0\n.'"), "the whole answer: {argv:?}");
+    for none in ["networks:asks_again/lab", "networks:asks_again/away"] {
+        assert!(
+            expectations
+                .iter()
+                .all(|expectation| expectation.id != none),
+            "{none}"
+        );
+    }
+}
+
+#[test]
+fn a_fixed_address_is_claimed_whole_with_its_method() {
+    // `nmcli -g ipv4.method,ipv4.addresses` prints each on a line of its own;
+    // the address with its line break, so that /2 is not found in /24.
+    let claim = check_of(
+        &derive(&config(
+            "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: 10.0.0.1/2\n",
+        )),
+        "networks:address/wan",
+    );
+    let Check::CommandOutputContains { argv, needle } = &claim else {
+        panic!("expected a command check: {claim:?}");
+    };
+    assert!(
+        argv.contains(&"ipv4.method,ipv4.addresses".to_owned()),
+        "{argv:?}"
+    );
+    assert!("manual\n10.0.0.1/2\n".contains(needle.as_str()));
+    assert!(!"manual\n10.0.0.1/24\n".contains(needle.as_str()));
+    assert!(!"auto\n10.0.0.1/2\n".contains(needle.as_str()));
+}
+
+#[test]
+fn a_fixed_address_s_way_out_is_through_the_router_it_names() {
+    // Q-275: the default route through the provider's router, as the
+    // address's `gateway` names it.
+    let Check::CommandOutputContains { needle, .. } = check_of(
+        &derive(&config(
+            "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: \
+             198.51.100.20/24\n    gateway: 198.51.100.1\n    internet: exposed\ndns:\n  upstream: \
+             [9.9.9.9, 149.112.112.112]\n",
+        )),
+        "networks:way_out/wan",
+    ) else {
+        panic!("expected a command check");
+    };
+    assert_eq!(needle, " via 198.51.100.1 dev wan ");
+}
+
+#[test]
+fn the_way_out_is_asked_of_an_address_no_network_here_holds() {
+    // A route asked for an address on one of the machine's own networks is
+    // answered on that network, or by the machine itself -- never by the
+    // default route the claim is about.
+    let asked = |source: &str| {
+        let Check::CommandOutputContains { argv, .. } =
+            check_of(&derive(&config(source)), "networks:way_out/wan")
+        else {
+            panic!("expected a command check");
+        };
+        argv.last().expect("an address").clone()
+    };
+    let wan = "  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n";
+    assert_eq!(asked(&format!("name: gw\nnetworks:\n{wan}")), "192.0.2.1");
+    assert_eq!(
+        asked(&format!(
+            "name: gw\nnetworks:\n{wan}  - name: lab\n    role: provider\n    vlan: 9\n    \
+             address: 192.0.2.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+        )),
+        "198.51.100.1"
+    );
+}
+
+#[test]
+fn a_network_is_claimed_up_with_its_address_or_a_lease() {
+    // What the profile came to on the running machine: a carrier, and the
+    // declared address, with the space after it so that a shorter prefix
+    // cannot pass on a longer one -- or, for DHCP, an address of global scope,
+    // which only a lease gives. A PPPoE session is the PPPoE claims' to ask
+    // about.
+    let source = indoc! {"
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            vlan: 20
+            address: 192.168.10.1/24
+          - name: wan
+            role: consumer
+            address: dhcp
+            internet: exposed
+          - name: external
+            role: consumer
+            address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe-isp
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
+    "};
+    let expectations = derive(&config(source));
+    let up = |network: &str, address: &str| {
+        assert_eq!(
+            check_of(&expectations, &format!("networks:up/{network}")),
+            Check::CommandSucceeds {
+                argv: argv(&[
+                    "sh",
+                    "-c",
+                    &format!("ip -o link show dev '{network}' | grep -q LOWER_UP && {address}"),
+                ]),
+            }
+        );
+    };
+    up(
+        "private",
+        "ip -4 -o address show dev 'private' | grep -qF ' inet 192.168.10.1/24 '",
+    );
+    up(
+        "wan",
+        "ip -4 -o address show dev 'wan' scope global | grep -q ' inet '",
+    );
+    assert!(
+        !expectations
+            .iter()
+            .any(|expectation| expectation.id == "networks:up/external"),
+        "a PPPoE session is asked about by its own claims"
+    );
+}
+
+#[test]
+fn the_way_out_is_claimed_to_carry_the_default_route() {
+    let expectations = derive(&config(indoc! {"
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            vlan: 70
+            address: 192.168.10.1/24
+          - name: external
+            role: consumer
+            address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe-isp
+            internet: exposed
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
+    "}));
+    assert!(
+        expectations
+            .iter()
+            .any(|expectation| expectation.id == "networks:way_out/external"),
+        "the public network makes a claim"
+    );
+    assert!(
+        !expectations
+            .iter()
+            .any(|expectation| expectation.id == "networks:way_out/private"),
+        "a network not marked public makes none"
+    );
+}
+
+#[test]
+fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
+    let expectations = derive(&config(indoc! {"
+        name: laptop
+        drivers: [wifi]
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            wlan:
+              ssid: 'Cafe:Gu\\est'
+              passphrase: vault:office-wifi
+        vault:
+          unlock: passphrase
+    "}));
+    let ssid = check_of(&expectations, "networks:wlan/office");
+    // Whole, and as `nmcli -g` prints it, a colon and a backslash escaped:
+    // the network passes on itself, and not on one whose name holds it.
+    assert!(decides(&ssid, "nmcli", "Cafe\\:Gu\\\\est"));
+    assert!(!decides(&ssid, "nmcli", "Cafe\\:Gu\\\\est-5G"));
+    assert!(!decides(&ssid, "nmcli", "My Cafe\\:Gu\\\\est"));
+    assert!(!decides(&ssid, "nmcli", "Cafe:Gu\\est"));
+
+    // The one that matters: a reference in the configuration must not have
+    // become a literal on the way into the image.
+    let secret = expectations
+        .iter()
+        .find(|expectation| expectation.id == "networks:wlan_secret_not_in_image/office")
+        .expect("the passphrase claim");
+    // Every keyfile, not one by a name the installer may write differently.
+    let Check::CommandSucceeds { argv } = &secret.check else {
+        panic!("a yes or no: {:?}", secret.check);
+    };
+    assert!(
+        argv.last().is_some_and(
+            |script| script.contains("/etc/NetworkManager/system-connections")
+                && !script.contains(".nmconnection")
+        ),
+        "{argv:?}"
+    );
+    assert_eq!(secret.origin.field, "networks.wlan.passphrase");
+
+    // Broken by another name in the profile, and by a passphrase written down
+    // where the profiles are -- each mended again.
+    let Breaker::Commands { breaks, mends } = &expectations
+        .iter()
+        .find(|expectation| expectation.id == "networks:wlan/office")
+        .expect("the SSID claim")
+        .breaker
+    else {
+        panic!("a breaker of its own");
+    };
+    assert!(
+        breaks.ends_with("802-11-wireless.ssid 'atomos-broken'"),
+        "{breaks}"
+    );
+    assert!(mends.contains("nmcli connection load"), "{mends}");
+    let Breaker::Commands { breaks, mends } = &secret.breaker else {
+        panic!("a breaker of its own");
+    };
+    assert!(
+        breaks.contains("psk=") && breaks.contains("/etc/NetworkManager/system-connections/"),
+        "{breaks}"
+    );
+    assert!(mends.starts_with("rm "), "{mends}");
+}
+
+#[test]
+fn a_wlan_named_as_the_breaker_names_one_is_broken_by_another_name() {
+    let expectations = derive(&config(indoc! {"
+        name: laptop
+        drivers: [wifi]
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            wlan:
+              ssid: atomos-broken
+              passphrase: vault:office-wifi
+        vault:
+          unlock: passphrase
+    "}));
+    let Breaker::Commands { breaks, .. } = &expectations
+        .iter()
+        .find(|expectation| expectation.id == "networks:wlan/office")
+        .expect("the SSID claim")
+        .breaker
+    else {
+        panic!("a breaker of its own");
+    };
+    assert!(
+        breaks.ends_with("802-11-wireless.ssid 'atomos-broken-2'"),
+        "{breaks}"
+    );
+}
+
+#[test]
+fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
+    // The negative is the one the vault exists for: `1` is NetworkManager's
+    // flag for a secret an agent owns, and anything else means the image is
+    // carrying the password.
+    let claims = derive(&config(indoc! {"
+        name: gw
+        networks:
+          - name: wan
+            role: consumer
+            address: pppoe
+            vlan: 7
+            pppoe:
+              username: ISP-user-12345
+              password: vault:pppoe-isp
+        vault:
+          unlock: passphrase
+    "}));
+
+    let by_id = |id: &str| {
+        claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id} is not derived"))
+            .clone()
+    };
+
+    let user = by_id("networks:pppoe_user/wan");
+    assert_eq!(user.origin.field, "networks.pppoe.username");
+    // The whole account name: not one that holds it.
+    assert!(decides(&user.check, "nmcli", "ISP-user-12345"));
+    assert!(!decides(&user.check, "nmcli", "ISP-user-123456"));
+    // As `nmcli -g` prints a colon, which an account name may hold.
+    let coloned = derive(&config(indoc! {"
+        name: gw
+        networks:
+          - name: wan
+            role: consumer
+            address: pppoe
+            pppoe:
+              username: 'user:1@isp'
+              password: vault:pppoe-isp
+        vault:
+          unlock: passphrase
+    "}));
+    let coloned = check_of(&coloned, "networks:pppoe_user/wan");
+    assert!(decides(&coloned, "nmcli", "user\\:1@isp"));
+    assert!(!decides(&coloned, "nmcli", "user\\:1@isp.example"));
+
+    assert!(matches!(
+        &by_id("networks:pppoe_secret_not_in_image/wan").check,
+        Check::CommandOutputContains { needle, .. } if needle == "1"
+    ));
+
+    // Nothing chosen refuses nothing, which is what negotiating is: the
+    // profile's `[ppp]` -- which asks whether the line is there -- refusing
+    // nothing, and `nmcli -g` saying so after the profile's name. A profile
+    // that is not there says nothing at all, and an empty line after the
+    // answer is not the answer.
+    let negotiated = by_id("networks:pppoe_authentication/wan");
+    assert_eq!(negotiated.origin.line, None, "it came from a default");
+    assert!(decides(&negotiated.check, "nmcli", "wan\nno\nno\nno"));
+    assert!(!decides(&negotiated.check, "nmcli", "wan"));
+    assert!(!decides(&negotiated.check, "nmcli", ""));
+    assert!(!decides(&negotiated.check, "nmcli", "wan\nno\nyes\nyes"));
+    assert!(!decides(&negotiated.check, "nmcli", "wan\nno\nno\nno\n"));
+
+    // And the line asked whether it is there, given up when it is not, and
+    // dialled again for ever.
+    let kept = by_id("networks:pppoe_keepalive/wan");
+    assert!(decides(&kept.check, "nmcli", "10\n3\n0"));
+    assert!(!decides(&kept.check, "nmcli", "0\n0\n-1"));
+}
+
+#[test]
+fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() {
+    // Q-199: together by default, the ruleset's accept from the network back
+    // into it there; isolated, claimed absent -- the negative counterpart of
+    // the same claim, from the same line.
+    let source = "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+                  address: 192.168.10.1/24\n  - name: uplink\n    role: consumer\n    \
+                  address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+    let together = derive(&config(source));
+    let rule = "iifname \"lan\" oifname \"lan\" accept".to_owned();
+    assert_eq!(
+        check_of(&together, "networks:clients/lan"),
+        Check::CommandOutputContains {
+            argv: argv(&["nft", "list", "ruleset"]),
+            needle: rule.clone(),
+        }
+    );
+    // A network somebody else runs claims nothing of its clients.
+    assert!(
+        !together
+            .iter()
+            .any(|expectation| expectation.id == "networks:clients/uplink")
+    );
+
+    let isolated = derive(&config(&source.replace(
+        "address: 192.168.10.1/24\n",
+        "address: 192.168.10.1/24\n    clients: isolated\n",
+    )));
+    assert_eq!(
+        check_of(&isolated, "networks:clients/lan"),
+        Check::CommandOutputExcludes {
+            argv: argv(&["nft", "list", "ruleset"]),
+            needle: rule,
+        }
+    );
+}
+
+#[test]
+fn a_network_s_address_is_broken_by_another_one_whatever_it_is() {
+    // The address a breaker lays over a profile's (Q-230) is never the one
+    // the profile has: the one it takes otherwise is taken already here.
+    let breaks = |address: &str| {
+        let expectations = derive(&config(&format!(
+            "name: gw\nnetworks:\n  - name: lab\n    role: consumer\n    address: {address}\n"
+        )));
+        let claim = expectations
+            .iter()
+            .find(|expectation| expectation.id == "networks:address/lab")
+            .expect("the address claim");
+        match &claim.breaker {
+            atomos_config::expectations::Breaker::Commands { breaks, .. } => breaks.clone(),
+            other => panic!("a breaker of its module's: {other:?}"),
+        }
+    };
+    assert!(
+        breaks("10.1.2.3/24").contains("ipv4.addresses 198.51.100.254/32"),
+        "{}",
+        breaks("10.1.2.3/24")
+    );
+    assert!(
+        breaks("198.51.100.254/32").contains("ipv4.addresses 198.51.100.253/32"),
+        "{}",
+        breaks("198.51.100.254/32")
+    );
+}
+
+#[test]
+fn a_network_handed_no_addresses_is_broken_by_ten_at_the_top_of_it() {
+    // The claim that nothing answers DHCP on a network without a pool is
+    // broken by a pool after all: at most ten host addresses, the highest
+    // the network has, never its own address or its broadcast address.
+    let pool = |address: &str| -> String {
+        let source = format!(
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+             address: {address}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+        );
+        let claim = derive(&config(&source))
+            .into_iter()
+            .find(|expectation| expectation.id == "services:dhcp_closed/lan")
+            .expect("no pool, claimed");
+        let Breaker::Commands { breaks, .. } = claim.breaker else {
+            panic!("{:?}", claim.breaker);
+        };
+        let range = breaks
+            .split("dhcp-range=")
+            .nth(1)
+            .and_then(|rest| rest.split(",1h").next())
+            .unwrap_or_else(|| panic!("{breaks}"));
+        range.to_owned()
+    };
+    assert_eq!(pool("192.168.10.1/24"), "192.168.10.245,192.168.10.254");
+    assert_eq!(pool("192.168.20.1/28"), "192.168.20.5,192.168.20.14");
+    assert_eq!(pool("192.168.30.1/29"), "192.168.30.2,192.168.30.6");
+}

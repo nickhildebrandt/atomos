@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The files a configuration copies, with their metadata and trees.
+
+use std::collections::BTreeSet;
+
+use atomos_config::expectations::{Check, derive};
+use indoc::indoc;
+
+use super::config;
+
+#[test]
+fn declared_file_metadata_carries_its_own_line() {
+    // Each of mode, owner and group points at the line it was written on
+    // rather than at the copy as a whole, so a wrong group sends the reader
+    // to the group.
+    let source = indoc! {"
+        name: gw
+        users:
+          - name: nick
+            groups: [staff]
+        files:
+          - from: ./f
+            to: /etc/thing
+            mode: \"0600\"
+            owner: nick
+            group: staff
+    "};
+    let expectations = derive(&config(source));
+    for (id, field, line) in [
+        ("files:mode/etc/thing", "files.mode", 8),
+        ("files:owner/etc/thing", "files.owner", 9),
+        ("files:group/etc/thing", "files.group", 10),
+    ] {
+        let claim = expectations
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .unwrap_or_else(|| panic!("no claim {id}"));
+        assert_eq!(claim.origin.field, field);
+        assert_eq!(claim.origin.line, Some(line), "for {id}");
+    }
+}
+
+#[test]
+fn a_recursive_copy_claims_the_tree_rather_than_each_file() {
+    // Derivation is a pure function of the parsed model (§13). Naming the
+    // files would mean reading the tree, and the expectation set would then
+    // depend on the machine that derived it.
+    let source = indoc! {"
+        name: gw
+        files:
+          - from: ./site
+            to: /srv/site
+            recursive: true
+            dot_files: false
+    "};
+    let expectations = derive(&config(source));
+    let ids: BTreeSet<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
+
+    assert!(ids.contains("files:directory/srv/site"), "{ids:?}");
+    assert!(ids.contains("files:tree/srv/site"), "{ids:?}");
+    assert!(
+        !ids.contains("files:content/srv/site"),
+        "a tree is not one file's contents: {ids:?}"
+    );
+
+    let tree = expectations
+        .iter()
+        .find(|expectation| expectation.id == "files:tree/srv/site")
+        .expect("the tree claim");
+    assert_eq!(
+        tree.check,
+        Check::TreeMatchesSource {
+            path: "/srv/site".to_owned(),
+            source: "./site".to_owned(),
+            dot_files: false,
+        },
+        "the dot-file answer decides what was copied, so the claim has to carry it"
+    );
+
+    // And each claim points at the line that decided it: `recursive` is on
+    // line 6, `dot_files` on line 7.
+    let directory = expectations
+        .iter()
+        .find(|expectation| expectation.id == "files:directory/srv/site")
+        .expect("the directory claim");
+    assert_eq!(
+        (directory.origin.field.as_str(), directory.origin.line),
+        ("files.recursive", Some(5))
+    );
+    assert_eq!(tree.origin.line, Some(6));
+}

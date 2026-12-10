@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The resolvers a machine asks and the answers it passes on.
+
+use std::collections::BTreeSet;
+
+use atomos_config::expectations::{Check, derive};
+use atomos_config::read;
+use indoc::indoc;
+
+use super::{COHERENT, check_of, config};
+
+#[test]
+fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
+    // A machine that serves a network and has no way out reaches a resolver
+    // on its own network, and the world only through it: one on the
+    // internet it could not reach is refused (Q-268), and one it reaches
+    // through its way out is the world's.
+    let source = indoc! {"
+        name: gw
+        networks:
+          - name: lan
+            role: provider
+            vlan: 10
+            address: 192.168.10.1/24
+        dns:
+          upstream: [192.168.10.53, 192.168.10.54]
+    "};
+    let ids = |source: &str| -> Vec<String> {
+        derive(&config(source))
+            .into_iter()
+            .map(|claim| claim.id)
+            .filter(|id| id.starts_with("dns:"))
+            .collect()
+    };
+    let asked = ids(source);
+    for written in [
+        "dns:upstream/192.168.10.53",
+        "dns:reaches/192.168.10.53",
+        "dns:reaches/192.168.10.54",
+        "dns:asks_nowhere_else",
+        // What it answers for the world, it answers through them.
+        "dns:answers_for_the_world",
+    ] {
+        assert!(asked.iter().any(|id| id == written), "{written}: {asked:?}");
+    }
+    // One on the internet, with no way to it, is no resolver of its.
+    assert!(read("test.yaml", &source.replace("192.168.10.54", "9.9.9.9")).is_err());
+    // Through the network it marks public, the world is reached.
+    let public = ids(&source
+        .replace("192.168.10.53, 192.168.10.54", "9.9.9.9, 149.112.112.112")
+        .replace(
+            "networks:\n",
+            "networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n",
+        ));
+    for world in [
+        "dns:reaches/9.9.9.9",
+        "dns:answers_for_the_world",
+        "dns:validates",
+    ] {
+        assert!(public.iter().any(|id| id == world), "{world}: {public:?}");
+    }
+}
+
+#[test]
+fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_address() {
+    // The world the prober stands for answers rebinding.example with a
+    // private address; the machine's resolver must give nothing of it.
+    // An answer, and not a resolver that reached nothing, whose empty answer
+    // has no address in it either.
+    let gateway = derive(&config(COHERENT));
+    let Check::CommandSucceeds { argv: asked } = check_of(&gateway, "dns:refuses_rebinding") else {
+        panic!("a command that succeeds");
+    };
+    let script = &asked[2];
+    assert!(
+        script.contains("dig +time=3 +tries=1 rebinding.example"),
+        "{script}"
+    );
+    assert!(
+        script.contains("grep -qE 'status: (NOERROR|NXDOMAIN)'"),
+        "{script}"
+    );
+    assert!(
+        script.contains("! printf '%s\\n' \"$said\" | grep -qF '192.168.1.5'"),
+        "{script}"
+    );
+    // An office's own resolver answers with private addresses as a matter of
+    // course: no such claim where one is asked.
+    let office = derive(&config(
+        &COHERENT.replace("upstream: [9.9.9.9,", "upstream: [10.0.0.53,"),
+    ));
+    assert!(
+        !office
+            .iter()
+            .any(|claim| claim.id == "dns:refuses_rebinding"),
+        "{:?}",
+        office.iter().map(|claim| &claim.id).collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
+    // Q-151: every answer checked, and claimed so -- that one checked is
+    // marked so, and the world's forged one refused.
+    let checked = derive(&config(COHERENT));
+    let validates = checked
+        .iter()
+        .find(|claim| claim.id == "dns:validates")
+        .expect("claimed");
+    assert_eq!(validates.origin.field, "dns.upstream");
+    assert!(
+        checked
+            .iter()
+            .any(|claim| claim.id == "dns:refuses_forgeries")
+    );
+    // Said in so many words: the claims point there.
+    let said = derive(&config(&COHERENT.replace(
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: true\n",
+    )));
+    let validates = said
+        .iter()
+        .find(|claim| claim.id == "dns:validates")
+        .expect("claimed");
+    assert_eq!(
+        (
+            validates.origin.field.as_str(),
+            validates.origin.line.is_some()
+        ),
+        ("dns.dnssec", true)
+    );
+    // Off: nothing is claimed of the signatures; the warning says the rest.
+    let unchecked = derive(&config(&COHERENT.replace(
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n",
+    )));
+    assert!(
+        !unchecked
+            .iter()
+            .any(|claim| claim.id == "dns:validates" || claim.id == "dns:refuses_forgeries"),
+        "{:?}",
+        unchecked.iter().map(|claim| &claim.id).collect::<Vec<_>>()
+    );
+    assert!(
+        unchecked
+            .iter()
+            .any(|claim| claim.id == "dns:answers_for_the_world")
+    );
+}
+
+#[test]
+fn the_resolver_follows_the_matrix_in_both_directions() {
+    // dnsmasq is one process on several interfaces, and Linux answers for all
+    // its addresses on every interface -- so the ruleset drops a packet for
+    // this machine's address on one network arriving on another network's
+    // interface. A route forwards between two networks; it does not open the
+    // resolver on the private network's address to the guests, and the claim
+    // says closed whatever the routes are.
+    let expectations = derive(&config(indoc! {"
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            vlan: 100
+            address: 192.168.10.1/24
+          - name: guest
+            role: consumer
+            address: dhcp
+          - name: external
+            role: consumer
+            address: pppoe
+            pppoe:
+              username: ISP-user
+              password: vault:pppoe-isp
+            internet: exposed
+        firewall:
+          routes:
+            - from: guest
+              to: private
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: passphrase
+    "}));
+    let ids: Vec<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
+
+    assert!(
+        ids.contains(&"services:resolver/private"),
+        "it answers where it serves"
+    );
+    assert!(
+        ids.contains(&"services:resolver_closed/private/from/guest"),
+        "a route from guest does not open the resolver on private's address"
+    );
+    assert!(
+        !ids.iter()
+            .any(|id| id.starts_with("services:resolver_reachable")),
+        "{ids:?}"
+    );
+    assert!(
+        ids.contains(&"services:resolver_closed/private/from/external"),
+        "external may not, so it must not"
+    );
+}
+
+#[test]
+fn how_the_machine_itself_resolves_follows_from_its_roles() {
+    // Q-053: a machine that runs a network asks its own resolver; one that
+    // only joins asks whoever the network it joined told it of -- decided by
+    // the first network it runs, whichever is written first.
+    let ids = |source: &str| -> BTreeSet<String> {
+        derive(&config(source))
+            .into_iter()
+            .map(|claim| claim.id)
+            .filter(|id| id.starts_with("dns:"))
+            .collect()
+    };
+    let asks_itself = ["dns:the_machine_asks_itself", "dns:answers_on_the_loopback"];
+    let told = [
+        "dns:the_machine_is_told_where_to_ask",
+        "dns:everybody_may_read_where_to_ask",
+    ];
+    let both = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n  \
+                - name: lan\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
+                dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+    let serving = ids(both);
+    for id in asks_itself {
+        assert!(serving.contains(id), "{id}: {serving:?}");
+    }
+    for id in told {
+        assert!(!serving.contains(id), "{id}: {serving:?}");
+    }
+
+    let joining =
+        ids("name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n");
+    for id in told {
+        assert!(joining.contains(id), "{id}: {joining:?}");
+    }
+    for id in asks_itself {
+        assert!(!joining.contains(id), "{id}: {joining:?}");
+    }
+
+    // On no network, nothing to say of either.
+    let alone = ids("name: gw\n");
+    for id in asks_itself.iter().chain(&told) {
+        assert!(!alone.contains(*id), "{id}: {alone:?}");
+    }
+}

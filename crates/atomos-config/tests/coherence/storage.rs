@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Pools against their disks, their names and their mount points.
+
+use indoc::indoc;
+
+use super::{VM, accepts, pool};
+use crate::common::refusals::expect_contradiction;
+
+#[test]
+fn integrity_enforcement_against_one_disk_is_the_canonical_contradiction() {
+    // btrfs detects a checksum error on one disk and cannot repair it:
+    // repair needs a second good copy.
+    let c = expect_contradiction(&pool(indoc! {"
+            - name: data
+              disks: 1
+              subvolumes:
+                - name: srv
+                  path: /srv
+    "}));
+    assert_eq!(c.primary.field, "storage.pools.disks");
+    assert!(c.related.is_empty(), "nothing was written to point at: {c}");
+    assert!(
+        c.remedy.contains("on by default"),
+        "a default-derived failure must say the setting was not written: {}",
+        c.remedy
+    );
+}
+
+#[test]
+fn opting_out_of_integrity_explicitly_is_accepted() {
+    // §12: the safe setting is the default, the unsafe one is named.
+    accepts(&pool(indoc! {"
+            - name: data
+              disks: 1
+              enforce_integrity: false
+              subvolumes:
+                - name: srv
+                  path: /srv
+    "}));
+}
+
+#[test]
+fn integrity_declared_against_one_disk_names_both_lines() {
+    let c = expect_contradiction(&pool(indoc! {"
+            - name: data
+              disks: 1
+              enforce_integrity: true
+              subvolumes:
+                - name: srv
+                  path: /srv
+    "}));
+    assert_eq!(c.related.len(), 1, "the declaration has a line to point at");
+    assert_eq!(c.related[0].field, "storage.pools.enforce_integrity");
+    assert!(c.remedy.contains("two disks"), "{}", c.remedy);
+}
+
+#[test]
+fn integrity_on_a_virtual_machine_is_not_told_to_add_a_disk() {
+    // A virtual machine refuses a pool on two disks, so that remedy would lead
+    // straight into the next refusal.
+    for integrity in ["      enforce_integrity: true\n", ""] {
+        let c = expect_contradiction(&VM.replace("      enforce_integrity: false\n", integrity));
+        assert_eq!(c.primary.field, "storage.pools.disks");
+        assert!(!c.remedy.contains("two disks"), "{}", c.remedy);
+        assert!(
+            c.remedy.contains("enforce_integrity: false"),
+            "{}",
+            c.remedy
+        );
+    }
+}
+
+#[test]
+fn two_pools_under_one_name_are_rejected() {
+    let c = expect_contradiction(&pool(indoc! {"
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: a
+                  path: /srv/a
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: b
+                  path: /srv/b
+    "}));
+    assert_eq!(c.primary.field, "storage.pools.name");
+    assert_eq!(c.related.len(), 1);
+}
+
+#[test]
+fn one_pool_cannot_declare_a_subvolume_name_twice() {
+    let c = expect_contradiction(&pool(indoc! {"
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: srv
+                  path: /srv
+                - name: srv
+                  path: /home
+    "}));
+    assert_eq!(c.primary.field, "storage.pools.subvolumes.name");
+}
+
+#[test]
+fn two_subvolumes_cannot_share_a_mount_point() {
+    let c = expect_contradiction(&pool(indoc! {"
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: a
+                  path: /srv
+                - name: b
+                  path: /srv
+    "}));
+    assert!(c.problem.contains("both mounted at /srv"), "{}", c.problem);
+    assert!(c.remedy.contains("hides the first"), "{}", c.remedy);
+}
+
+#[test]
+fn nesting_within_one_pool_is_fine_and_across_pools_is_not() {
+    // One pool mounts or does not as a unit, so nesting inside it is safe.
+    accepts(&pool(indoc! {"
+            - name: data
+              disks: 2
+              subvolumes:
+                - name: srv
+                  path: /srv
+                - name: archive
+                  path: /srv/archive
+    "}));
+
+    // Across pools, the inner mount silently becomes an empty directory
+    // whenever the outer pool is missing.
+    let c = expect_contradiction(&pool(indoc! {"
+            - name: system
+              disks: 2
+              subvolumes:
+                - name: srv
+                  path: /srv
+            - name: backup
+              disks: 2
+              subvolumes:
+                - name: archive
+                  path: /srv/archive
+    "}));
+    assert!(c.problem.contains("different pools"), "{}", c.problem);
+    assert!(c.remedy.contains("empty directory"), "{}", c.remedy);
+}
+
+#[test]
+fn data_cannot_be_mounted_over_a_path_the_image_owns() {
+    // /var and /var/lib hold the image's own state beside room for data, and
+    // a mount at either hides dpkg's database: every package's record, and
+    // every claim about one.
+    for mount in [
+        "/usr",
+        "/usr/local",
+        "/etc",
+        "/boot",
+        "/",
+        "/var",
+        "/var/lib",
+        "/var/lib/dpkg",
+        "/var/lib/dpkg/info",
+    ] {
+        let c = expect_contradiction(&pool(&format!(
+            "- name: data\n  disks: 2\n  subvolumes:\n    - name: d\n      path: {mount}\n"
+        )));
+        assert!(
+            c.remedy.contains("hides the running system"),
+            "for {mount}: {}",
+            c.remedy
+        );
+    }
+}
+
+#[test]
+fn a_pool_that_is_never_mounted_is_rejected() {
+    let c = expect_contradiction(&pool("- name: data\n  disks: 2\n"));
+    assert!(c.problem.contains("never mounted"), "{}", c.problem);
+    assert!(c.remedy.contains("claim disks"), "{}", c.remedy);
+}
+
+#[test]
+fn a_realistic_two_pool_layout_is_accepted() {
+    accepts(&pool(indoc! {"
+            - name: system
+              disks: 2
+              subvolumes:
+                - name: postgres
+                  path: /var/lib/postgresql
+                - name: srv
+                  path: /srv
+            - name: backup
+              disks: 2
+              encrypted: true
+              subvolumes:
+                - name: archive
+                  path: /var/backups
+    "}));
+}

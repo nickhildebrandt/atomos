@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The daemons a machine runs: measured, confined, and broken by stopping
+//! them.
+
+use atomos_config::expectations::{Breaker, Check, derive};
+use indoc::indoc;
+
+use super::{COHERENT, config};
+
+#[test]
+fn every_daemon_is_measured_where_it_runs() {
+    // chrony and smartd on every machine, the keyring where the vault opens
+    // at boot, NetworkManager where there are networks, and dnsmasq where one
+    // is served: each held under its ceiling, and running -- smartd where it
+    // runs, real hardware, which its own claim knows.
+    let confined = |source: &str| -> Vec<String> {
+        derive(&config(source))
+            .into_iter()
+            .filter_map(|expectation| {
+                expectation
+                    .id
+                    .strip_prefix("hardening:confined/")
+                    .map(str::to_owned)
+            })
+            .collect()
+    };
+    assert_eq!(
+        confined("name: minimal\n"),
+        ["chrony.service", "smartmontools.service"]
+    );
+    assert_eq!(
+        confined(COHERENT),
+        [
+            "chrony.service",
+            "smartmontools.service",
+            "atomos-keyring.service",
+            "NetworkManager.service",
+            "dnsmasq.service"
+        ]
+    );
+    let joins = indoc! {"
+        name: client
+        networks:
+          - name: lan
+            role: consumer
+            address: dhcp
+    "};
+    assert_eq!(
+        confined(joins),
+        [
+            "chrony.service",
+            "smartmontools.service",
+            "NetworkManager.service"
+        ]
+    );
+    let gateway = derive(&config(COHERENT));
+    let measured = gateway
+        .iter()
+        .find(|expectation| expectation.id == "hardening:confined/chrony.service")
+        .expect("measured");
+    assert_eq!(
+        measured.check,
+        Check::CommandSucceeds {
+            argv: [
+                "systemd-analyze",
+                "security",
+                &format!(
+                    "--threshold={}",
+                    atomos_config::expectations::CLOCK_EXPOSURE
+                ),
+                "chrony.service",
+            ]
+            .map(str::to_owned)
+            .to_vec()
+        }
+    );
+    assert!(
+        gateway
+            .iter()
+            .any(|expectation| expectation.id == "hardening:running/dnsmasq.service"),
+        "and running"
+    );
+}
+
+/// The script of the claim that every running service is confined or named,
+/// run against a `systemctl` of the test's own that says `running` are
+/// running, with `/etc` units for `ours` and each of `dropped_in` with a
+/// drop-in of that name.
+fn every_daemon_against(
+    running: &[&str],
+    ours: &[&str],
+    dropped_in: &[(&str, &str)],
+) -> (bool, String) {
+    use std::fmt::Write as _;
+    let claim = derive(&config("name: minimal\n"))
+        .into_iter()
+        .find(|expectation| expectation.id == "hardening:every_daemon_confined_or_named")
+        .expect("claimed on every machine");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a script: {:?}", claim.check);
+    };
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-every-daemon-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let at = temporary.path();
+    let mut fake = String::from("#!/bin/sh\ncase \"$1 $2 $4\" in\n");
+    let mut listed = String::new();
+    for unit in running {
+        let _ = writeln!(listed, "{unit} loaded active running something");
+    }
+    let _ = writeln!(fake, "  list-units*) printf '{listed}' ;;");
+    for unit in ours {
+        let _ = writeln!(
+            fake,
+            "  'show --property=FragmentPath {unit}') echo /etc/systemd/system/{unit} ;;"
+        );
+    }
+    for (unit, drop_in) in dropped_in {
+        let _ = writeln!(
+            fake,
+            "  'show --property=DropInPaths {unit}') \
+             echo /etc/systemd/system/{unit}.d/{drop_in} ;;"
+        );
+    }
+    fake.push_str(
+        "  'show --property=FragmentPath '*) echo /usr/lib/systemd/system/$4 ;;\n  *) echo ;;\nesac\n",
+    );
+    let systemctl = at.join("systemctl");
+    std::fs::write(&systemctl, fake).expect("written");
+    std::fs::set_permissions(
+        &systemctl,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .expect("executable");
+    let out = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                at.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .output()
+        .expect("sh runs");
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+    )
+}
+
+#[test]
+fn every_running_service_is_confined_or_named_with_its_reason() {
+    // What a router runs: sshd and dbus as shipped, for the reasons written
+    // down; chrony under its drop-in; a service of the configuration's own.
+    let fine = [
+        "ssh.service",
+        "dbus.service",
+        "getty@tty1.service",
+        "systemd-journald.service",
+        "chrony.service",
+        "site.service",
+    ];
+    assert_eq!(
+        every_daemon_against(
+            &fine,
+            &["site.service"],
+            &[("chrony.service", "90-atomos-hardening.conf")]
+        ),
+        (true, String::new())
+    );
+    // A daemon a package started, and nobody confined or named -- and one with
+    // a drop-in that is not the hardening, which is not a confinement.
+    let (passed, said) = every_daemon_against(
+        &["ssh.service", "lighttpd.service", "rogue.service"],
+        &[],
+        &[("lighttpd.service", "10-timeout.conf")],
+    );
+    assert!(!passed, "{said}");
+    assert!(
+        said.contains("neither confined nor named: lighttpd.service rogue.service"),
+        "every one is named: {said}"
+    );
+    // Each name is a reason: none may be said in fewer words than a sentence.
+    for (pattern, why) in atomos_config::expectations::AS_SHIPPED {
+        assert!(pattern.ends_with(".service"), "{pattern}");
+        assert!(why.split(' ').count() > 5, "{pattern}: {why}");
+    }
+}
+
+#[test]
+fn a_running_service_is_broken_by_stopping_it_but_never_the_keyring() {
+    // Q-230: stopped and started again -- but never the keyring holding the
+    // vault open, which would want a passphrase nothing on the machine has.
+    let expectations = derive(&config(
+        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: provider\n    \
+         vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
+         internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
+         passphrase\n",
+    ));
+    let breaker = |unit: &str| {
+        expectations
+            .iter()
+            .find(|expectation| expectation.id == format!("hardening:running/{unit}"))
+            .unwrap_or_else(|| panic!("{unit} is claimed running"))
+            .breaker
+            .clone()
+    };
+    assert!(
+        matches!(breaker("atomos-keyring.service"), Breaker::Unbreakable(..)),
+        "{:?}",
+        breaker("atomos-keyring.service")
+    );
+    assert_eq!(
+        breaker("dnsmasq.service"),
+        Breaker::Commands {
+            breaks: "systemctl stop 'dnsmasq.service'".to_owned(),
+            mends: "systemctl start 'dnsmasq.service'".to_owned(),
+        }
+    );
+}

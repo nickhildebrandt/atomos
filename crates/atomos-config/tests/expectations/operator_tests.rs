@@ -1,0 +1,649 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The operator's tests (Q-186, Q-254): each kind a claim, from inside
+//! and from outside.
+
+use atomos_config::expectations::{Breaker, Check, Level, derive};
+
+use super::config;
+
+/// The claim the operator's test `name` derives, from `block` under `tests:`.
+fn test_claim(block: &str, name: &str) -> atomos_config::expectations::Expectation {
+    derive(&config(&format!("name: gw\ntests:\n{block}")))
+        .into_iter()
+        .find(|claim| claim.id == format!("tests:{name}"))
+        .unwrap_or_else(|| panic!("tests:{name} is claimed"))
+}
+
+/// Whether a command claim's words hold, run here.
+fn holds_here(check: &Check) -> bool {
+    let Check::CommandSucceeds { argv } = check else {
+        panic!("{check:?}")
+    };
+    std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .status()
+        .expect("it runs")
+        .success()
+}
+
+#[test]
+fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
+    // Q-186: each kind a check the daemon asks already, by its own id.
+    let backup = test_claim(
+        "  - name: backup\n    file: /srv/backup/last\n    contains: ok\n",
+        "backup",
+    );
+    assert_eq!(
+        backup.check,
+        Check::FileContains {
+            path: "/srv/backup/last".to_owned(),
+            needle: "ok".to_owned()
+        }
+    );
+    assert_eq!(backup.origin.field, "tests.file");
+    assert_eq!(backup.breaker, Breaker::OfItsKind);
+    let not_there = test_claim(
+        "  - name: gone\n    file: /usr/sbin/telnetd\n    not: true\n",
+        "gone",
+    );
+    assert_eq!(
+        not_there.check,
+        Check::CommandSucceeds {
+            argv: ["test", "!", "-e", "/usr/sbin/telnetd"]
+                .map(str::to_owned)
+                .to_vec()
+        }
+    );
+    // Turned round, it is broken by making it true for a moment.
+    assert_eq!(
+        not_there.breaker,
+        Breaker::Commands {
+            breaks: "touch '/usr/sbin/telnetd'".to_owned(),
+            mends: "rm '/usr/sbin/telnetd'".to_owned()
+        }
+    );
+    let quiet = test_claim(
+        "  - name: quiet\n    file: /etc/motd\n    contains: Debian\n    not: true\n",
+        "quiet",
+    );
+    let Breaker::Commands { breaks, .. } = &quiet.breaker else {
+        panic!("{quiet:?}");
+    };
+    assert!(
+        breaks.ends_with("printf '%s\\n' 'Debian' >> '/etc/motd'"),
+        "{breaks}"
+    );
+    let running = test_claim(
+        "  - name: running\n    unit: telnet.socket\n    not: true\n",
+        "running",
+    );
+    assert!(
+        matches!(&running.breaker, Breaker::Commands { breaks, .. } if breaks.starts_with("systemctl start")),
+        "{running:?}"
+    );
+    let wiki = test_claim("  - name: wiki\n    unit: wiki.service\n", "wiki");
+    assert_eq!(wiki.level, Level::Three);
+    let Breaker::Commands { breaks, mends } = &wiki.breaker else {
+        panic!("{wiki:?}");
+    };
+    assert_eq!(
+        (breaks.as_str(), mends.as_str()),
+        (
+            "systemctl stop 'wiki.service'",
+            "systemctl start 'wiki.service'"
+        )
+    );
+    let stopped = test_claim(
+        "  - name: wiki\n    unit: wiki.service\n    not: true\n",
+        "wiki",
+    );
+    assert!(
+        matches!(stopped.check, Check::CommandOutputExcludes { .. }),
+        "{stopped:?}"
+    );
+    let forwarding = test_claim(
+        "  - name: forwarding\n    sysctl: net.ipv4.ip_forward\n    value: \"1\"\n",
+        "forwarding",
+    );
+    assert_eq!(
+        forwarding.check,
+        Check::FileEquals {
+            path: "/proc/sys/net/ipv4/ip_forward".to_owned(),
+            content: "1".to_owned()
+        }
+    );
+}
+
+/// The claim the operator's test `name` derives on a machine with an uplink
+/// and two networks of its own, from `block` under `tests:`.
+fn outside_claim(block: &str, name: &str) -> atomos_config::expectations::Expectation {
+    test_claim(
+        &format!(
+            "{block}networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+             internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+             192.168.10.1/24\n  - name: dmz\n    role: provider\n    vlan: 20\n    address: \
+             172.16.20.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+        ),
+        name,
+    )
+}
+
+#[test]
+fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
+    // Q-186: a port, a route and an echo, asked from the network `from`
+    // names -- each a claim the prober asks already, broken as its kind is.
+    let ssh = outside_claim("  - name: ssh\n    port: tcp/22\n    from: lan\n", "ssh");
+    assert_eq!(
+        ssh.check,
+        Check::PortReachableFrom {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            port: atomos_config::schema::Port::tcp(22)
+        }
+    );
+    assert_eq!(
+        (ssh.origin.field.as_str(), ssh.level, &ssh.breaker),
+        ("tests.port", Level::Three, &Breaker::OfItsKind)
+    );
+    let elsewhere = outside_claim(
+        "  - name: ssh\n    port: tcp/22\n    network: lan\n    from: dmz\n    not: true\n",
+        "ssh",
+    );
+    assert_eq!(
+        elsewhere.check,
+        Check::PortNotReachableFrom {
+            network: "dmz".to_owned(),
+            on: "lan".to_owned(),
+            port: atomos_config::schema::Port::tcp(22)
+        }
+    );
+    let route = |block: &str| outside_claim(block, "r").check;
+    assert_eq!(
+        route("  - name: r\n    route: uplink\n    from: lan\n"),
+        Check::RoutesFrom {
+            from: "lan".to_owned(),
+            to: "uplink".to_owned(),
+            member: None
+        }
+    );
+    assert_eq!(
+        route("  - name: r\n    route: dmz\n    port: tcp/443\n    from: lan\n"),
+        Check::ForwardsPort {
+            from: "lan".to_owned(),
+            to: "dmz".to_owned(),
+            port: atomos_config::schema::Port::tcp(443),
+            member: None
+        }
+    );
+    assert_eq!(
+        route("  - name: r\n    route: lan\n    port: udp/53\n    from: dmz\n    not: true\n"),
+        Check::DoesNotRouteFrom {
+            from: "dmz".to_owned(),
+            to: "lan".to_owned(),
+            port: Some(atomos_config::schema::Port::udp(53))
+        }
+    );
+    assert_eq!(
+        route("  - name: r\n    route: lan\n    from: dmz\n    not: true\n"),
+        Check::DoesNotRouteFrom {
+            from: "dmz".to_owned(),
+            to: "lan".to_owned(),
+            port: None
+        }
+    );
+    for (not, answered) in [("", true), ("    not: true\n", false)] {
+        let echo = outside_claim(
+            &format!("  - name: e\n    ping: uplink\n    from: lan\n{not}"),
+            "e",
+        );
+        assert_eq!(
+            echo.check,
+            Check::Echoed {
+                from: "lan".to_owned(),
+                to: "uplink".to_owned(),
+                answered
+            }
+        );
+        assert_eq!(echo.origin.field, "tests.ping");
+    }
+}
+
+#[test]
+fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise() {
+    let found = outside_claim(
+        "  - name: n\n    resolves: wiki.example.org\n    dnssec: true\n    network: lan\n    \
+         from: dmz\n",
+        "n",
+    );
+    assert_eq!(
+        found.check,
+        Check::Resolves(atomos_config::expectations::NameFrom {
+            network: "dmz".to_owned(),
+            on: "lan".to_owned(),
+            name: "wiki.example.org".to_owned(),
+            address: None,
+            dnssec: true,
+            answered: true
+        })
+    );
+    assert_eq!(found.origin.field, "tests.resolves");
+    // Broken by the resolver told the name is nowhere -- or, turned round,
+    // that it is at the address the test says it is not at.
+    let Breaker::Commands { breaks, mends } = &found.breaker else {
+        panic!("{found:?}");
+    };
+    assert!(
+        breaks.starts_with("printf '%s\\n' 'address=/wiki.example.org/' > ")
+            && mends.starts_with("rm "),
+        "{breaks}"
+    );
+    let refused = outside_claim(
+        "  - name: n\n    resolves: intranet.example.org\n    address: 192.168.50.5\n    \
+         from: lan\n    not: true\n",
+        "n",
+    );
+    assert!(
+        matches!(&refused.check, Check::Resolves(asked)
+            if asked.address.as_deref() == Some("192.168.50.5") && !asked.answered),
+        "{refused:?}"
+    );
+    let Breaker::Commands { breaks, .. } = &refused.breaker else {
+        panic!("{refused:?}");
+    };
+    assert!(
+        breaks.contains("'address=/intranet.example.org/192.168.50.5'"),
+        "{breaks}"
+    );
+}
+
+#[test]
+fn an_operators_page_is_asked_as_a_browser_asks_it() {
+    let page = outside_claim(
+        "  - name: p\n    http: https://wiki.example.org/health\n    contains: ok\n    \
+         timeout: 30s\n    network: lan\n    from: dmz\n",
+        "p",
+    );
+    assert_eq!(
+        page.check,
+        Check::Page(atomos_config::expectations::PageFrom {
+            network: "dmz".to_owned(),
+            on: "lan".to_owned(),
+            url: "https://wiki.example.org/health".to_owned(),
+            status: 200,
+            contains: Some("ok".to_owned()),
+            seconds: 30,
+            answered: true
+        })
+    );
+    assert_eq!(
+        (page.origin.field.as_str(), &page.breaker),
+        ("tests.http", &Breaker::OfItsKind)
+    );
+    // Turned round, nothing here can make the machine answer it so.
+    let otherwise = outside_claim(
+        "  - name: p\n    http: http://wiki.example.org/admin\n    status: 200\n    \
+         from: lan\n    not: true\n",
+        "p",
+    );
+    assert!(
+        matches!(&otherwise.check, Check::Page(asked) if !asked.answered && asked.seconds == 10),
+        "{otherwise:?}"
+    );
+    assert!(matches!(otherwise.breaker, Breaker::Unbreakable(..)));
+}
+
+#[test]
+fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
+    let claim = |block: &str| outside_claim(block, "t");
+    let site =
+        claim("  - name: t\n    tls: wiki.example.org:8443\n    network: lan\n    from: dmz\n");
+    assert_eq!(
+        site.check,
+        Check::Certified(atomos_config::expectations::CertFrom {
+            network: "dmz".to_owned(),
+            on: "lan".to_owned(),
+            name: "wiki.example.org".to_owned(),
+            port: 8443,
+            answered: true
+        })
+    );
+    assert_eq!(
+        (site.origin.field.as_str(), &site.breaker),
+        ("tests.tls", &Breaker::OfItsKind)
+    );
+    assert!(matches!(
+        claim("  - name: t\n    tls: wiki.example.org\n    from: lan\n").check,
+        Check::Certified(atomos_config::expectations::CertFrom { port: 443, .. })
+    ));
+    let clock = claim("  - name: t\n    ntp: lan\n    from: dmz\n    not: true\n");
+    assert_eq!(
+        clock.check,
+        Check::Clocked {
+            network: "dmz".to_owned(),
+            on: "lan".to_owned(),
+            answered: false
+        }
+    );
+    // Turned round, nothing here makes a clock answer that is not to.
+    assert!(matches!(clock.breaker, Breaker::Unbreakable(..)));
+    let leased = claim("  - name: t\n    dhcp: 192.168.10.100-192.168.10.200\n    from: lan\n");
+    assert_eq!(
+        leased.check,
+        Check::Leased {
+            network: "lan".to_owned(),
+            within: "192.168.10.100-192.168.10.200".to_owned(),
+            answered: true
+        }
+    );
+    assert_eq!(
+        (leased.origin.field.as_str(), leased.level),
+        ("tests.dhcp", Level::Three)
+    );
+}
+
+#[test]
+fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
+    use atomos_config::schema::Port;
+    let claim = |block: &str| outside_claim(block, "t");
+    let exposed = claim("  - name: t\n    exposed: [tcp/443, udp/51820]\n    from: uplink\n");
+    assert_eq!(
+        exposed.check,
+        Check::Exposed {
+            network: "uplink".to_owned(),
+            on: "uplink".to_owned(),
+            ports: vec![Port::tcp(443), Port::udp(51820)],
+            answered: true
+        }
+    );
+    assert_eq!(
+        (exposed.origin.field.as_str(), &exposed.breaker),
+        ("tests.exposed", &Breaker::OfItsKind)
+    );
+    assert!(matches!(
+        claim("  - name: t\n    exposed: []\n    from: uplink\n").check,
+        Check::Exposed { ref ports, answered: true, .. } if ports.is_empty()
+    ));
+    let clear = claim("  - name: t\n    encrypted: tcp/8080\n    from: lan\n    not: true\n");
+    assert_eq!(
+        clear.check,
+        Check::Encrypted {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            port: Port::tcp(8080),
+            answered: false
+        }
+    );
+    assert!(matches!(clear.breaker, Breaker::Unbreakable(..)));
+    // An SSH server's audit broken as its own claim's is: a weak MAC
+    // offered first; a TLS server this file does not describe, not at all.
+    let ssh = claim("  - name: t\n    audit: ssh\n    network: lan\n    from: dmz\n");
+    assert_eq!(
+        ssh.check,
+        Check::Audited {
+            network: "dmz".to_owned(),
+            on: "lan".to_owned(),
+            target: "ssh".to_owned(),
+            answered: true
+        }
+    );
+    assert!(
+        matches!(&ssh.breaker, Breaker::Commands { breaks, .. } if breaks.contains("hmac-sha1")),
+        "{ssh:?}"
+    );
+    let elsewhere = claim("  - name: t\n    audit: shop.example.net\n    from: lan\n");
+    assert!(matches!(elsewhere.breaker, Breaker::Unbreakable(..)));
+}
+
+#[test]
+fn an_operators_command_runs_as_written_and_runs_out_of_time_failing_either_way() {
+    // No shell reads its words; turned round, it holds where the command
+    // fails -- and not where it ran out of time, which is no answer.
+    let ran = |block: &str| holds_here(&test_claim(block, "check").check);
+    assert!(ran("  - name: check\n    command: [/bin/true]\n"));
+    assert!(!ran("  - name: check\n    command: [/bin/false]\n"));
+    assert!(ran(
+        "  - name: check\n    command: [/bin/false]\n    not: true\n"
+    ));
+    assert!(!ran(
+        "  - name: check\n    command: [/bin/true]\n    not: true\n"
+    ));
+    assert!(!ran(
+        "  - name: check\n    command: [/bin/sleep, \"5\"]\n    timeout: 1s\n"
+    ));
+    assert!(
+        !ran("  - name: check\n    command: [/bin/sleep, \"5\"]\n    timeout: 1s\n    not: true\n"),
+        "out of time is no failure to turn round"
+    );
+    // A word a shell would read is handed over as it is.
+    assert!(ran(
+        "  - name: check\n    command: [/usr/bin/test, \"$HOME; false\", =, \"$HOME; false\"]\n"
+    ));
+    let check = test_claim("  - name: check\n    command: [/bin/true]\n", "check");
+    assert_eq!(check.origin.field, "tests.command");
+    assert!(matches!(check.breaker, Breaker::Unbreakable(..)));
+}
+
+#[test]
+fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
+    // Q-254: a group, a package of Debian's -- of a version beginning so --
+    // a link and where it points, a port something listens on; Q-256: memory
+    // available and space free, at least. Each turned round by `not`.
+    let ran = |block: &str| holds_here(&test_claim(block, "t").check);
+    let both = |block: &str, holds: bool| {
+        assert_eq!(ran(block), holds, "{block}");
+        assert_eq!(
+            ran(&format!("{block}    not: true\n")),
+            !holds,
+            "turned round: {block}"
+        );
+    };
+    both("  - name: t\n    group: root\n", true);
+    both("  - name: t\n    group: no-such-group\n", false);
+    both("  - name: t\n    package: coreutils\n", true);
+    both(
+        "  - name: t\n    package: coreutils\n    version: \"9\"\n",
+        true,
+    );
+    both(
+        "  - name: t\n    package: coreutils\n    version: \"1.\"\n",
+        false,
+    );
+    both("  - name: t\n    package: no-such-package\n", false);
+    both("  - name: t\n    link: /bin\n    target: usr/bin\n", true);
+    both("  - name: t\n    link: /bin\n    target: /usr/bin\n", false);
+    both(
+        "  - name: t\n    link: /etc/hostname\n    target: anything\n",
+        false,
+    );
+    both("  - name: t\n    memory: 1MiB\n", true);
+    both("  - name: t\n    memory: 1048576GiB\n", false);
+    both("  - name: t\n    disk: /\n    free: 1KiB\n", true);
+    both("  - name: t\n    disk: /\n    free: 1048576GiB\n", false);
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+    let port = listener.local_addr().expect("its address").port();
+    both(&format!("  - name: t\n    listening: tcp/{port}\n"), true);
+    drop(listener);
+    both(&format!("  - name: t\n    listening: tcp/{port}\n"), false);
+    let socket = std::net::UdpSocket::bind(("127.0.0.1", 0)).expect("a port");
+    let port = socket.local_addr().expect("its address").port();
+    both(&format!("  - name: t\n    listening: udp/{port}\n"), true);
+    // A link broken by moving it aside, and put back.
+    let link = test_claim(
+        "  - name: t\n    link: /etc/alternatives/x\n    target: y\n",
+        "t",
+    );
+    let Breaker::Commands { breaks, mends } = &link.breaker else {
+        panic!("{link:?}");
+    };
+    assert_eq!(
+        breaks,
+        "mv -T -- '/etc/alternatives/x' '/etc/alternatives/x.atomos-broken'"
+    );
+    assert_eq!(
+        mends,
+        "mv -T -- '/etc/alternatives/x.atomos-broken' '/etc/alternatives/x'"
+    );
+    assert_eq!(link.origin.field, "tests.link");
+}
+
+#[test]
+fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
+    // Q-256: the bound beside the kind, at most; turned round, more.
+    let source = |extra: &str| {
+        format!(
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+             address: 192.168.10.1/24\ntests:\n  - name: t\n    latency: tcp/22\n    \
+             within: 5ms\n    from: lan\n{extra}"
+        )
+    };
+    let claim = derive(&config(&source("")))
+        .into_iter()
+        .find(|claim| claim.id == "tests:t")
+        .expect("claimed");
+    assert_eq!(
+        claim.check,
+        Check::Latency {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            port: atomos_config::schema::Port::tcp(22),
+            within: 5,
+            answered: true,
+        }
+    );
+    assert_eq!(claim.breaker, Breaker::OfItsKind);
+    assert_eq!(claim.origin.field, "tests.latency");
+    let turned = derive(&config(&source("    not: true\n")))
+        .into_iter()
+        .find(|claim| claim.id == "tests:t")
+        .expect("claimed");
+    assert!(matches!(
+        turned.check,
+        Check::Latency {
+            answered: false,
+            ..
+        }
+    ));
+    assert!(matches!(turned.breaker, Breaker::Unbreakable(..)));
+    for (block, field) in [
+        (
+            "  - name: t\n    latency: tcp/22\n    from: lan\n",
+            "tests.within",
+        ),
+        (
+            "  - name: t\n    latency: udp/53\n    within: 5ms\n    from: lan\n",
+            "tests.latency",
+        ),
+        (
+            "  - name: t\n    latency: tcp/22\n    within: 5ms\n",
+            "tests.from",
+        ),
+        (
+            "  - name: t\n    port: tcp/22\n    within: 5ms\n    from: lan\n",
+            "tests.within",
+        ),
+    ] {
+        let parsed = atomos_config::read(
+            "gw.yaml",
+            &format!(
+                "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+                 address: 192.168.10.1/24\ntests:\n{block}"
+            ),
+        );
+        let Err(atomos_config::Error::Invalid(refused)) = &parsed else {
+            panic!("{block}: {parsed:?}");
+        };
+        assert_eq!(refused.field, field, "{block}");
+    }
+}
+
+#[test]
+fn a_ready_kind_is_held_to_what_it_takes() {
+    for (block, field) in [
+        ("  - name: t\n    link: /bin\n", "tests.target"),
+        ("  - name: t\n    disk: /srv\n", "tests.free"),
+        ("  - name: t\n    disk: srv\n    free: 1GiB\n", "tests.disk"),
+        ("  - name: t\n    listening: 22\n", "tests.listening"),
+        ("  - name: t\n    package: Not_A_Package\n", "tests.package"),
+        (
+            "  - name: t\n    group: sudo\n    version: \"1\"\n",
+            "tests.version",
+        ),
+        (
+            "  - name: t\n    user: root\n    target: x\n",
+            "tests.target",
+        ),
+        (
+            "  - name: t\n    unit: a.service\n    free: 1GiB\n",
+            "tests.free",
+        ),
+    ] {
+        let parsed = atomos_config::read("gw.yaml", &format!("name: gw\ntests:\n{block}"));
+        let Err(atomos_config::Error::Invalid(refused)) = &parsed else {
+            panic!("{block}: {parsed:?}");
+        };
+        assert_eq!(refused.field, field, "{block}");
+    }
+    // A bound of nothing is no size, as it is read.
+    for block in [
+        "  - name: t\n    memory: 0MiB\n",
+        "  - name: t\n    disk: /\n    free: 0GiB\n",
+    ] {
+        let parsed = atomos_config::read("gw.yaml", &format!("name: gw\ntests:\n{block}"));
+        assert!(
+            matches!(&parsed, Err(atomos_config::Error::Parse { message, .. })
+                if message.starts_with("expected a size")),
+            "{block}: {parsed:?}"
+        );
+    }
+}
+
+#[test]
+fn an_operators_process_is_found_by_the_name_the_kernel_keeps() {
+    let mut sleeping = std::process::Command::new("sleep")
+        .arg("30")
+        .spawn()
+        .expect("sleep runs");
+    let ran = |block: &str| holds_here(&test_claim(block, "p").check);
+    assert!(ran("  - name: p\n    process: sleep\n"));
+    assert!(!ran("  - name: p\n    process: sleep\n    not: true\n"));
+    assert!(!ran("  - name: p\n    process: no-such-thing\n"));
+    assert!(ran(
+        "  - name: p\n    process: no-such-thing\n    not: true\n"
+    ));
+    // A name that is only part of another's is none.
+    assert!(!ran("  - name: p\n    process: slee\n"));
+    let _ = sleeping.kill();
+    let _ = sleeping.wait();
+}
+
+#[test]
+fn an_operators_query_is_asked_as_the_server_s_superuser_in_its_database() {
+    let claim = |block: &str| {
+        test_claim(
+            &format!(
+                "{block}postgres:\n  databases:\n    - name: notes\nacknowledge:\n  - warning: \
+                 databases-in-memory\n    because: a test bench\n"
+            ),
+            "q",
+        )
+    };
+    let truth = claim("  - name: q\n    postgres: select true\n    database: notes\n");
+    let Check::CommandSucceeds { argv } = &truth.check else {
+        panic!("{truth:?}");
+    };
+    assert_eq!(argv[2], "test \"$(\"$@\")\" = t");
+    assert!(
+        argv.contains(&"--dbname=notes".to_owned()) && argv.ends_with(&["select true".to_owned()])
+    );
+    assert_eq!(&argv[4..6], ["timeout", "10"]);
+    assert!(matches!(truth.breaker, Breaker::Unbreakable(..)));
+    let held = claim(
+        "  - name: q\n    postgres: select current_database()\n    database: notes\n    \
+         contains: notes\n    not: true\n",
+    );
+    assert!(
+        matches!(&held.check, Check::CommandOutputExcludes { needle, .. } if needle == "notes"),
+        "{held:?}"
+    );
+}

@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A project read, and each of its machines assembled from its entry, its
+//! file and the project's blocks it is on (round 15, the project).
+
+// The crate's shared helpers (section 5d rule 30), one directory up from
+// this target's own.
+#[path = "../common/mod.rs"]
+mod common;
+
+mod addresses;
+mod classes;
+mod dns;
+mod links;
+mod machines;
+mod neighbours;
+mod networks;
+mod operator_tests;
+mod routes;
+mod wireguard;
+
+use atomos_config::Error;
+use atomos_config::project;
+
+/// A project of two sites' worth: a router that runs `lan`, a server on it,
+/// and a class of desks.
+const PROJECT: &str = "\
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: uplink
+    internet: exposed
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+machines:
+  - name: gw
+    instances: one
+  - name: files
+    file: server.atomos.yaml
+    instances: one
+  - name: desk
+    instances: many
+";
+
+const ROUTER: &str = "\
+networks:
+  - network: lan
+    role: provider
+  - network: uplink
+    role: consumer
+    address: dhcp
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+vault:
+  unlock: passphrase
+";
+
+fn read() -> project::Project {
+    project::read("atomos.project.yaml", PROJECT).expect("the project reads")
+}
+
+fn refused<T: std::fmt::Debug>(result: Result<T, Error>) -> atomos_config::error::Invalid {
+    match result {
+        Err(Error::Invalid(invalid)) => *invalid,
+        other => panic!("expected a refusal of one field, got {other:?}"),
+    }
+}
+
+/// A claim's origin, by its id among `claims`: the file it is said of, the
+/// field and the line.
+fn origin(
+    claims: &[atomos_config::expectations::Expectation],
+    id: &str,
+) -> (String, String, Option<u64>) {
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == id)
+        .unwrap_or_else(|| panic!("no claim {id}"));
+    (
+        claim.origin.file(),
+        claim.origin.field.clone(),
+        claim.origin.line,
+    )
+}
+
+/// An origin in the project file: `field`, at `line`.
+fn project_file(field: &str, line: Option<u64>) -> (String, String, Option<u64>) {
+    (format!("{}: ", project::FILE), field.to_owned(), line)
+}
+
+/// A project of a router, a file server with a wiki, a desk and a class of
+/// kiosks, each machine's file by its name.
+fn office(files: &[(&str, &str)]) -> Result<Vec<atomos_config::Config>, Error> {
+    office_testing("", files)
+}
+
+/// [`office`], its project file ending in `tests`.
+fn office_testing(
+    tests: &str,
+    files: &[(&str, &str)],
+) -> Result<Vec<atomos_config::Config>, Error> {
+    let source = "\
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: uplink
+    internet: exposed
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+machines:
+  - name: gw
+    instances: one
+  - name: files
+    instances: one
+  - name: desk
+    instances: one
+  - name: kiosk
+    instances: many
+"
+    .to_owned()
+        + tests;
+    let project = project::read("atomos.project.yaml", &source)?;
+    let read = project
+        .machines
+        .iter()
+        .map(|entry| {
+            let file = entry.file();
+            let (_, text) = files
+                .iter()
+                .find(|(name, _)| *name == entry.name.value)
+                .expect("a file for every machine");
+            let machine = project::machine(&file, text, entry).expect("the machine reads");
+            (entry, file, machine)
+        })
+        .collect();
+    project::assemble_every(&project, "atomos.project.yaml", read)
+        .map(|machines| machines.into_iter().map(|(_, _, config)| config).collect())
+}
+
+const SERVER: &str = "\
+networks:
+  - network: lan
+    role: consumer
+    address: 192.168.10.5
+";
+
+const DESK: &str = "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n";
+
+const KIOSK: &str = "networks:\n  - network: lan\n    role: consumer\n";
+
+/// A project whose `vpn` devices reach through a tunnel to `gw`, a router
+/// that provides it, with `files` a machine on it.
+const TUNNELLED: &str = "\
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: uplink
+    internet: exposed
+  - name: vpn
+    range: 10.99.0.0/24
+    wireguard:
+      port: 51821
+      peers:
+        - name: sensor-hall
+          address: 10.99.0.2
+          key: generate
+machines:
+  - name: gw
+    instances: one
+  - name: files
+    instances: one
+";
+
+/// The router of [`TUNNELLED`], the tunnel's end.
+const TUNNEL_END: &str = "\
+networks:
+  - network: vpn
+    role: provider
+  - network: uplink
+    role: consumer
+    address: dhcp
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+vault:
+  unlock: passphrase
+";
+
+/// Every machine of the project `source`, each read from its text in
+/// `files` in the order the project lists them, and assembled together as
+/// `atomos validate` assembles them.
+fn assembled(source: &str, files: &[&str]) -> Result<Vec<atomos_config::Config>, Error> {
+    let project = project::read("atomos.project.yaml", source)?;
+    let read = project
+        .machines
+        .iter()
+        .zip(files)
+        .map(|(entry, text)| {
+            let machine = project::machine(&entry.file(), text, entry)?;
+            Ok((entry, entry.file(), machine))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    Ok(
+        project::assemble_every(&project, "atomos.project.yaml", read)?
+            .into_iter()
+            .map(|(_, _, config)| config)
+            .collect(),
+    )
+}
+
+/// A router that routes `lan` and `guests` to `uplink`, and a desk on what
+/// `desk` says (Q-272).
+fn routed(desk: &str) -> Result<Vec<atomos_config::Config>, Error> {
+    let source = "\
+name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: uplink
+    internet: exposed
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: guests
+    range: 192.168.20.0/24
+    vlan: 20
+    dhcp: 192.168.20.100-192.168.20.200
+  - name: lab
+    range: 10.0.0.0/24
+    vlan: 30
+  - name: home
+    internet: outbound
+machines:
+  - name: gw
+    instances: one
+  - name: desk
+    instances: one
+";
+    let gw = "\
+networks:
+  - network: uplink
+    role: consumer
+    address: dhcp
+  - network: lan
+    role: provider
+  - network: guests
+    role: provider
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+firewall:
+  routes:
+    - from: lan
+      to: uplink
+    - from: guests
+      to: uplink
+";
+    let office = project::read("atomos.project.yaml", source).expect("the project");
+    let read = office
+        .machines
+        .iter()
+        .zip([gw, desk])
+        .map(|(entry, text)| {
+            let machine = project::machine(&entry.file(), text, entry)?;
+            Ok((entry, entry.file(), machine))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    project::assemble_every(&office, "atomos.project.yaml", read)
+        .map(|machines| machines.into_iter().map(|(_, _, config)| config).collect())
+}
+
+/// [`two_sites`], `on_lan_ber` written under the network `lan-ber`.
+fn two_sites_and(
+    on_lan_ber: &str,
+    links: &str,
+    berlin: &str,
+    hamburg: &str,
+) -> Result<Vec<atomos_config::Config>, Error> {
+    let source = format!(
+        "\
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+  - name: hamburg
+    timezone: Europe/Berlin
+networks:
+  - name: uplink-ber
+    internet: exposed
+  - name: uplink-ham
+    internet: exposed
+  - name: lan-ber
+    range: 192.168.10.0/24
+    vlan: 10
+{on_lan_ber}  - name: lan-ham
+    range: 192.168.20.0/24
+    vlan: 20
+machines:
+  - name: gw-berlin
+    site: berlin
+    instances: one
+  - name: gw-hamburg
+    site: hamburg
+    instances: one
+  - name: desk
+    site: berlin
+    instances: many
+{links}"
+    );
+    let project = project::read("atomos.project.yaml", &source)?;
+    let files = [
+        berlin,
+        hamburg,
+        "networks:\n  - network: lan-ber\n    role: consumer\n",
+    ];
+    let read = project
+        .machines
+        .iter()
+        .zip(files)
+        .map(|(entry, text)| {
+            let file = entry.file();
+            let machine = project::machine(&file, text, entry).expect("the machine reads");
+            (entry, file, machine)
+        })
+        .collect();
+    Ok(
+        project::assemble_every(&project, "atomos.project.yaml", read)?
+            .into_iter()
+            .map(|(_, _, config)| config)
+            .collect(),
+    )
+}
+
+/// A site's router: its network, and the internet by `uplink`, at `address`.
+fn router(lan: &str, uplink: &str, address: &str) -> String {
+    format!(
+        "networks:\n  - network: {lan}\n    role: provider\n  - network: {uplink}\n    role: \
+         consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+         unlock: passphrase\n"
+    )
+}
+
+const LINKED: &str = "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n";
+
+/// A machine's file that puts it on `lan` at `address`.
+fn on_lan(address: &str) -> String {
+    format!("networks:\n  - network: lan\n    role: consumer\n    address: {address}\n")
+}
