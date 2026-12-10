@@ -91,11 +91,11 @@ fn cases() -> Vec<Case> {
     ]
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let at = std::env::temp_dir().join(format!("atomos-btrfs-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a scratch directory");
-    at
+fn scratch(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("atomos-btrfs-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
 }
 
 fn run(program: &str, args: &[&str]) -> String {
@@ -411,8 +411,8 @@ fn compare(case: &Case, at: &Path) {
 #[ignore = "an oracle: needs mkfs.btrfs, btrfs and unshare, and the mechanism stage runs it"]
 fn mkfs_btrfs_makes_the_filesystem_the_writer_makes() {
     for (n, case) in cases().iter().enumerate() {
-        let at = scratch(&n.to_string());
-        compare(case, &at);
-        let _ = std::fs::remove_dir_all(&at);
+        let temporary = scratch(&n.to_string());
+        let at = temporary.path();
+        compare(case, at);
     }
 }

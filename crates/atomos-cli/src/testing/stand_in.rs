@@ -216,12 +216,11 @@ mod tests {
     const MAGIC: usize = 0x40;
     const LABEL: usize = 0x12b;
 
-    fn scratch(case: &str) -> std::path::PathBuf {
-        let at =
-            std::env::temp_dir().join(format!("atomos-stand-in-{case}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a scratch directory");
-        at
+    fn scratch(case: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("atomos-stand-in-{case}-"))
+            .tempdir()
+            .expect("a directory of the test's own")
     }
 
     #[test]
@@ -287,9 +286,10 @@ mod tests {
 
     #[test]
     fn a_disk_stood_in_is_a_btrfs_named_as_its_mounts_find_it() {
-        let at = scratch("made");
+        let scratch = scratch("made");
+        let at = scratch.path();
         let disks = made(
-            &at,
+            at,
             &[
                 stand_in(false, "atomos-work", Some("work"), "/srv/work"),
                 stand_in(false, "atomos-work", Some("home"), "/home"),
@@ -312,14 +312,14 @@ mod tests {
         assert_eq!(numbered[LABEL], 0, "no label");
         // A label that is another's UUID is another file system, on another
         // device, throughout.
-        let other = made(&at, &[stand_in(false, UUID, None, "/mnt/other")]).expect("other");
+        let other = made(at, &[stand_in(false, UUID, None, "/mnt/other")]).expect("other");
         let other = superblock(&other[0]);
         for field in [FSID..FSID + 16, DEVICE..DEVICE + 16] {
             assert_ne!(other[field.clone()], numbered[field], "{other:?}");
         }
         // The same disk at every run.
         let again = made(
-            &at,
+            at,
             &[
                 stand_in(false, "atomos-work", Some("work"), "/srv/work"),
                 stand_in(false, "atomos-work", Some("home"), "/home"),
@@ -327,15 +327,15 @@ mod tests {
         )
         .expect("again");
         assert_eq!(superblock(&again[0]), labelled);
-        std::fs::remove_dir_all(&at).expect("the scratch directory removed");
     }
 
     #[test]
     fn a_disk_that_cannot_be_made_says_why() {
-        let at = scratch("unmade");
+        let scratch = scratch("unmade");
+        let at = scratch.path();
         let long = "l".repeat(256);
         let refused =
-            made(&at, &[stand_in(false, &long, None, "/srv")]).expect_err("a label too long");
+            made(at, &[stand_in(false, &long, None, "/srv")]).expect_err("a label too long");
         assert!(
             refused
                 .to_string()
@@ -351,6 +351,5 @@ mod tests {
         );
         assert_eq!(uuid("6f1d2c3b4a594e688d7c0b1a2f3e4d5"), None, "31 digits");
         assert_eq!(uuid("6f1d2c3b-4a59-4e68-8d7c-0b1a2f3e4d5g"), None);
-        std::fs::remove_dir_all(&at).expect("the scratch directory removed");
     }
 }

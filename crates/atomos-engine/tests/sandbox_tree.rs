@@ -20,27 +20,24 @@ use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
 
 /// A directory of its own per test.
-struct Workspace(PathBuf);
+struct Workspace(tempfile::TempDir);
 
 impl Workspace {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "atomos-sandbox-tree-{name}-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        Self(dir)
+        Self(
+            tempfile::Builder::new()
+                .prefix(&format!("atomos-sandbox-tree-{name}-"))
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own"),
+        )
+    }
+
+    fn path(&self) -> &std::path::Path {
+        self.0.path()
     }
 
     fn root(&self) -> PathBuf {
-        self.0.join("root")
-    }
-}
-
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        self.path().join("root")
     }
 }
 
@@ -400,7 +397,7 @@ fn a_path_that_cannot_be_written_out_is_named() {
     assert!(error.to_string().starts_with("/etc"), "{error}");
 
     // And reading one back that cannot be read says which, the same way.
-    let unreadable = workspace.0.join("back");
+    let unreadable = workspace.path().join("back");
     fs::create_dir_all(unreadable.join("shut")).expect("a directory");
     {
         use std::os::unix::fs::PermissionsExt as _;
@@ -553,7 +550,7 @@ fn what_modules_changed_between_two_runs_brings_the_tree_on_disk_up_to_date() {
         .expect("a mode");
 
     let changed = tree.since(mark).expect("the same tree");
-    let staged = workspace.0.join("staged");
+    let staged = workspace.path().join("staged");
     let (manifest, record) = stage(&tree, &changed, &staged).expect("staged");
     let record = Staged::decode(&record.encode()).expect("written down and read again");
     sync(&base, &staged, &manifest, &record).expect("brought up to date");
@@ -580,7 +577,7 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
     // An upper layer, as overlayfs leaves one: what was written, copied up
     // with the directories above it; a whiteout for what was taken away; an
     // opaque directory for one taken away and made again; and its marks.
-    let upper = workspace.0.join("upper");
+    let upper = workspace.path().join("upper");
     left(&upper.join("etc/hostname"), "gw02\n");
     rustix::fs::lsetxattr(
         upper.join("etc/hostname"),
@@ -683,7 +680,10 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
 fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
     use std::os::unix::fs::PermissionsExt as _;
     let workspace = Workspace::new("opaque");
-    let (upper, lower) = (workspace.0.join("upper"), workspace.0.join("lower"));
+    let (upper, lower) = (
+        workspace.path().join("upper"),
+        workspace.path().join("lower"),
+    );
     let opaque = |path: &std::path::Path| {
         fs::create_dir_all(path).expect("a directory");
         rustix::fs::lsetxattr(
@@ -746,7 +746,10 @@ fn a_directory_marked_otherwise_than_opaque_hides_nothing() {
     // Overlayfs marks a directory that holds whiteouts with `x` (Linux 6.7):
     // laid over the one below, not replacing it.
     let workspace = Workspace::new("not-opaque");
-    let (upper, lower) = (workspace.0.join("upper"), workspace.0.join("lower"));
+    let (upper, lower) = (
+        workspace.path().join("upper"),
+        workspace.path().join("lower"),
+    );
     left(&lower.join("d/kept"), "below");
     fs::create_dir_all(upper.join("d")).expect("a directory");
     rustix::fs::lsetxattr(
@@ -765,8 +768,11 @@ fn a_link_below_an_opaque_directory_hides_nothing_it_points_at() {
     // The lower layer is read by a process that does not stand in the tree:
     // a link there to a directory outside is not followed, and hides nothing.
     let workspace = Workspace::new("opaque-link");
-    let (upper, lower) = (workspace.0.join("upper"), workspace.0.join("lower"));
-    let outside = workspace.0.join("outside");
+    let (upper, lower) = (
+        workspace.path().join("upper"),
+        workspace.path().join("lower"),
+    );
+    let outside = workspace.path().join("outside");
     left(&outside.join("precious"), "stays");
     fs::create_dir_all(&lower).expect("a directory");
     std::os::unix::fs::symlink(&outside, lower.join("run")).expect("a link out");

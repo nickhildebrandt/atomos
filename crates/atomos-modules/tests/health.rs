@@ -129,13 +129,11 @@ fn systemd_keeps_the_hardware_watchdog_a_minute() {
 /// What the sensors' script says over `tree`, laid out as the kernel's
 /// `hwmon`: its first minute, the script stopped before the next.
 fn said_over(tree: &[(&str, &str)]) -> String {
-    let root = std::env::temp_dir().join(format!(
-        "atomos-hwmon-{}-{}-{}",
-        std::process::id(),
-        tree.len(),
-        tree.first().map_or("", |(_, value)| value)
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-hwmon-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let root = temporary.path().join("hwmon");
     for (path, value) in tree {
         let file = root.join(path);
         std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
@@ -147,7 +145,6 @@ fn said_over(tree: &[(&str, &str)]) -> String {
         .args(["2", "sh", "-c", &script])
         .output()
         .expect("sh runs");
-    let _ = std::fs::remove_dir_all(&root);
     String::from_utf8(out.stdout).expect("text")
 }
 

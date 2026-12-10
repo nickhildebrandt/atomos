@@ -35,6 +35,9 @@ proptest = { workspace = true }
 # A port held bound and never listening, so that nothing else takes the one
 # a test asks to find closed.
 rustix = { workspace = true, features = ["fs", "net"] }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
 # The HTTP client atomos-dyndns asks with, given the world's authority to
 # trust (tests/provider.rs).
 ureq = { workspace = true }

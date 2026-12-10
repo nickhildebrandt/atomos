@@ -6,8 +6,8 @@
 //! once it holds the TLS -- with the world's certificate, which only a test
 //! image trusts -- and the zone's primary server, which takes an RFC 2136
 //! update signed with the key the test's copy of the vault holds (TSIG, RFC
-//! 8945), its MAC computed by OpenSSL's command, as this daemon links
-//! nothing.
+//! 8945), its MAC computed by OpenSSL, which this daemon links for its TLS
+//! checker.
 //!
 //! What the provider was told it keeps in one file, `record`: the addresses
 //! the domain is at, a line each -- what the claim that the record is kept
@@ -58,7 +58,7 @@ pub(crate) enum Update {
         authorization: String,
     },
     /// A DNS UPDATE to the zone `zone`, signed with the key `key`, whose
-    /// secret is `secret` -- hex, as OpenSSL's command takes it.
+    /// secret is `secret`, hex.
     Rfc2136 {
         /// The zone the domain is in.
         zone: String,
@@ -722,33 +722,13 @@ fn tsig_rr_other(
     rr(key, TSIG, ANY, 0, &data)
 }
 
-/// HMAC-SHA256 of `data` with the key `secret`, hex: OpenSSL's command's.
-/// None where it could not be run.
+/// HMAC-SHA256 of `data` with the key `secret`, hex: OpenSSL's. None where
+/// the secret is not hex, or OpenSSL refuses.
 fn mac(secret: &str, data: &[u8]) -> Option<Vec<u8>> {
-    static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let file = std::env::temp_dir().join(format!(
-        "atomos-tsig-{}-{}",
-        std::process::id(),
-        MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    std::fs::write(&file, data).ok()?;
-    let ran = crate::answer::output_within(
-        &[
-            "openssl",
-            "mac",
-            "-digest",
-            "SHA256",
-            "-macopt",
-            &format!("hexkey:{secret}"),
-            "-in",
-            &file.to_string_lossy(),
-            "HMAC",
-        ],
-        PATIENCE,
-    );
-    let _ = std::fs::remove_file(&file);
-    let ran = ran.ok().filter(|ran| ran.worked)?;
-    unhex(&ran.printed.trim().to_ascii_lowercase())
+    let key = openssl::pkey::PKey::hmac(&unhex(secret)?).ok()?;
+    openssl::sign::Signer::new(openssl::hash::MessageDigest::sha256(), &key)
+        .and_then(|mut signer| signer.sign_oneshot_to_vec(data))
+        .ok()
 }
 
 /// A time as TSIG writes it: 48 bits, seconds since 1970.
@@ -799,18 +779,18 @@ fn soa(zone: &str, primary: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
 
-    use super::{Served, TERMS, Terms, Update, answer, https, record, serve_request};
+    use super::{Served, TERMS, Terms, Update, answer, https, mac, record, serve_request};
     use atomos_config::expectations::wire::Keeper;
     use atomos_config::schema::dyndns::Protocol;
 
     /// A directory of this test's own.
-    fn workspace(name: &str) -> PathBuf {
-        let at = std::env::temp_dir().join(format!("atomos-terms-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a directory");
-        at
+    fn workspace(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("atomos-terms-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own")
     }
 
     /// The terms `atomos test` hands for `protocol`, written into `at`.
@@ -832,9 +812,20 @@ mod tests {
     }
 
     #[test]
+    fn a_signature_is_hmac_sha256_of_the_hex_secret() {
+        // RFC 4231, test case 2: the key "Jefe", written as hex as a TSIG
+        // secret is given.
+        assert_eq!(
+            mac("4a656665", b"what do ya want for nothing?"),
+            crate::dns::unhex("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
+        );
+        assert_eq!(mac("not hex", b""), None);
+    }
+    #[test]
     fn the_terms_are_read_as_atomos_test_writes_them() {
-        let at = workspace("read");
-        let signed = handed(&at, Protocol::Rfc2136, "ns1.example.net:5353", "AAECAw==");
+        let temporary = workspace("read");
+        let at = temporary.path();
+        let signed = handed(at, Protocol::Rfc2136, "ns1.example.net:5353", "AAECAw==");
         assert_eq!(signed.domain, "office.example.com");
         assert_eq!(
             signed.update,
@@ -869,7 +860,6 @@ mod tests {
         ] {
             assert!(Terms::read(refused).is_err(), "{refused:?}");
         }
-        let _ = std::fs::remove_dir_all(at);
     }
 
     /// `request`, as socat hands it, answered as the provider in `at`
@@ -889,9 +879,10 @@ mod tests {
 
     #[test]
     fn the_provider_serves_a_request_from_its_directory_as_its_arguments_say() {
-        let at = workspace("serve");
+        let temporary = workspace("serve");
+        let at = temporary.path();
         let _ = handed(
-            &at,
+            at,
             Protocol::Dyndns2,
             "https://dyndns.example.net/nic/update",
             "pass:word",
@@ -927,14 +918,14 @@ mod tests {
             serve_request(&[gone], &b""[..], Vec::new()).is_err(),
             "no terms there"
         );
-        let _ = std::fs::remove_dir_all(at);
     }
 
     #[test]
     fn a_dyndns2_update_is_taken_from_the_account_alone() {
-        let at = workspace("dyndns2");
+        let temporary = workspace("dyndns2");
+        let at = temporary.path();
         let _ = handed(
-            &at,
+            at,
             Protocol::Dyndns2,
             "https://dyndns.example.net/nic/update",
             "pass:word",
@@ -943,7 +934,7 @@ mod tests {
         let basic = "Basic b2ZmaWNlOnBhc3M6d29yZA==";
         let update = |query: &str, authorization: &str| {
             asked(
-                &at,
+                at,
                 false,
                 &format!(
                     "GET /nic/update?{query} HTTP/1.1\r\nHost: dyndns.example.net\r\n\
@@ -954,7 +945,7 @@ mod tests {
         let first = update("hostname=office.example.com&myip=203.0.113.10", basic);
         assert!(first.starts_with("HTTP/1.1 200 OK\r\n"), "{first}");
         assert!(first.ends_with("\r\n\r\ngood 203.0.113.10"), "{first}");
-        assert_eq!(record(&at), [Ipv4Addr::new(203, 0, 113, 10)]);
+        assert_eq!(record(at), [Ipv4Addr::new(203, 0, 113, 10)]);
         assert!(
             update("hostname=office.example.com&myip=203.0.113.10", basic)
                 .ends_with("nochg 203.0.113.10")
@@ -976,13 +967,12 @@ mod tests {
                 "{query} {said}"
             );
         }
-        assert_eq!(record(&at), [Ipv4Addr::new(203, 0, 113, 10)], "unchanged");
+        assert_eq!(record(at), [Ipv4Addr::new(203, 0, 113, 10)], "unchanged");
         // Anything else is nothing here, unless it says where a machine
         // asks from.
         let other = "GET /ip HTTP/1.1\r\nHost: checkip.example.net\r\n\r\n";
-        assert!(asked(&at, false, other).starts_with("HTTP/1.1 404"));
-        assert!(asked(&at, true, other).ends_with("\r\n\r\n203.0.113.10"));
-        let _ = std::fs::remove_dir_all(at);
+        assert!(asked(at, false, other).starts_with("HTTP/1.1 404"));
+        assert!(asked(at, true, other).ends_with("\r\n\r\n203.0.113.10"));
     }
 
     /// A question for `name`, of `kind`, unsigned.
@@ -996,30 +986,31 @@ mod tests {
 
     #[test]
     fn the_zone_is_answered_for_and_an_unsigned_update_is_refused() {
-        let at = workspace("rfc2136");
-        let terms = handed(&at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let temporary = workspace("rfc2136");
+        let at = temporary.path();
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
         let rcode = |reply: &[u8]| reply[3] & 0x0f;
         let counts =
             |reply: &[u8]| [6, 8, 10].map(|at| u16::from_be_bytes([reply[at], reply[at + 1]]));
         // The zone's SOA, where the zone is asked for; in the authority
         // section, where a name in it is -- as nsupdate finds the zone.
-        let zone = answer(&question("example.com", 6), &terms, &at, 0).expect("an answer");
+        let zone = answer(&question("example.com", 6), &terms, at, 0).expect("an answer");
         assert_eq!((rcode(&zone), counts(&zone)), (0, [1, 0, 0]));
-        let domain = answer(&question("office.example.com", 6), &terms, &at, 0).expect("one");
+        let domain = answer(&question("office.example.com", 6), &terms, at, 0).expect("one");
         assert_eq!((rcode(&domain), counts(&domain)), (0, [0, 1, 0]));
-        let missing = answer(&question("shop.example.com", 1), &terms, &at, 0).expect("one");
+        let missing = answer(&question("shop.example.com", 1), &terms, at, 0).expect("one");
         assert_eq!((rcode(&missing), counts(&missing)), (3, [0, 1, 0]));
-        let elsewhere = answer(&question("example.net", 6), &terms, &at, 0).expect("one");
+        let elsewhere = answer(&question("example.net", 6), &terms, at, 0).expect("one");
         assert_eq!((rcode(&elsewhere), counts(&elsewhere)), (5, [0, 0, 0]));
         // The domain's address, once there is one.
         std::fs::write(at.join(super::RECORD), "203.0.113.10\n").expect("written");
-        let address = answer(&question("office.example.com", 1), &terms, &at, 0).expect("one");
+        let address = answer(&question("office.example.com", 1), &terms, at, 0).expect("one");
         assert_eq!((rcode(&address), counts(&address)), (0, [1, 0, 0]));
         assert!(address.ends_with(&[0, 4, 203, 0, 113, 10]));
         // An update nobody signed is refused, and changes nothing.
         let mut unsigned = question("example.com", 6);
         unsigned[2] = 5 << 3;
-        let refused = answer(&unsigned, &terms, &at, 0).expect("an answer");
+        let refused = answer(&unsigned, &terms, at, 0).expect("an answer");
         assert_eq!(rcode(&refused), 5);
         assert_eq!(refused[2] >> 3 & 0x0f, 5, "an update's answer");
         // One signed with a key the provider does not know is told so, and
@@ -1029,15 +1020,14 @@ mod tests {
         let mut data = super::wire("hmac-sha256");
         data.extend_from_slice(&[0, 0, 0, 0, 0, 1, 1, 44, 0, 0, 0x12, 0x34, 0, 0, 0, 0]);
         stranger.extend_from_slice(&super::rr("someone-else", 250, 255, 0, &data));
-        let told = answer(&stranger, &terms, &at, 0).expect("an answer");
+        let told = answer(&stranger, &terms, at, 0).expect("an answer");
         assert_eq!(rcode(&told), 9, "NOTAUTH");
         assert!(told.ends_with(&[0x12, 0x34, 0, 17, 0, 0]), "BADKEY");
-        assert_eq!(record(&at), [Ipv4Addr::new(203, 0, 113, 10)], "unchanged");
+        assert_eq!(record(at), [Ipv4Addr::new(203, 0, 113, 10)], "unchanged");
         // dyndns2's provider is no zone server.
-        let other = workspace("rfc2136-dyndns2");
-        let dyndns2 = handed(&other, Protocol::Dyndns2, "https://d.example.net/u", "a");
-        assert!(answer(&question("example.com", 6), &dyndns2, &other, 0).is_none());
-        let _ = std::fs::remove_dir_all(at);
-        let _ = std::fs::remove_dir_all(other);
+        let temporary_other = workspace("rfc2136-dyndns2");
+        let other = temporary_other.path();
+        let dyndns2 = handed(other, Protocol::Dyndns2, "https://d.example.net/u", "a");
+        assert!(answer(&question("example.com", 6), &dyndns2, other, 0).is_none());
     }
 }

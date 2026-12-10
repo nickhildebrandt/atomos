@@ -695,8 +695,12 @@ mod tests {
             answer: Answer::Failed("<&\"'>\t\u{1}\u{ffff} caf\u{e9}".to_owned()),
         });
         let report = junit("gw.qcow2", &claims, std::time::Duration::from_secs(3));
-        let file = std::env::temp_dir().join(format!("atomos-junit-{}.xml", std::process::id()));
-        std::fs::write(&file, &report).expect("written");
+        let file = tempfile::Builder::new()
+            .prefix("atomos-junit-")
+            .suffix(".xml")
+            .tempfile()
+            .expect("a file of the test's own");
+        std::fs::write(file.path(), &report).expect("written");
         let out = std::process::Command::new("python3")
             .arg("-c")
             .arg(
@@ -710,10 +714,9 @@ mod tests {
                  \x20   print(case.get('classname'), case.get('name'), kind)\n\
                  print(repr(suite[-1].find('failure').get('message')))\n",
             )
-            .arg(&file)
+            .arg(file.path())
             .output()
             .expect("python3 runs");
-        let _ = std::fs::remove_file(&file);
         let said = String::from_utf8_lossy(&out.stdout).into_owned();
         assert!(
             out.status.success(),

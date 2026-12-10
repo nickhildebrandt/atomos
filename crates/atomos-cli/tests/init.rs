@@ -9,16 +9,16 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// A directory of this test's own, named as a project is.
-fn project(name: &str) -> PathBuf {
-    // A parent of each test's own, as the tests run at once and each takes
-    // its parent away when it is done.
-    let at = std::env::temp_dir()
-        .join(format!("atomos-init-{}-{name}", std::process::id()))
-        .join(name);
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a directory");
-    at
+/// A directory of this test's own, named as a project is, in a parent of
+/// the test's own: the parent, and the directory.
+fn project(name: &str) -> (tempfile::TempDir, PathBuf) {
+    let parent = tempfile::Builder::new()
+        .prefix(&format!("atomos-init-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = parent.path().join(name);
+    std::fs::create_dir(&at).expect("a directory");
+    (parent, at)
 }
 
 /// `atomos --yes <arguments>` in `at`, these lines on standard input.
@@ -47,7 +47,7 @@ const PHRASE: &str = "a passphrase for the new project";
 
 #[test]
 fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
-    let at = project("Office-GW");
+    let (_parent, at) = project("Office-GW");
     std::fs::write(at.join(".gitignore"), "target/").expect("one there already");
     let (ok, said) = run(&at, &["init"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
@@ -72,12 +72,11 @@ fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
         !ok && said.contains("holds a configuration already"),
         "{said}"
     );
-    let _ = std::fs::remove_dir_all(at.parent().expect("the test's own"));
 }
 
 #[test]
 fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
-    let at = project("lab");
+    let (_parent, at) = project("lab");
     let (ok, said) = run(&at, &["init"], &["lab", "lab"]);
     assert!(!ok && said.contains("too weak"), "{said}");
     assert!(
@@ -86,12 +85,11 @@ fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
     );
     let (ok, said) = run(&at, &["init"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
-    let _ = std::fs::remove_dir_all(at.parent().expect("the test's own"));
 }
 
 #[test]
 fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_refused() {
-    let at = project("kept");
+    let (_parent, at) = project("kept");
     // The keys directory made by hand, and a .gitignore that says it.
     std::fs::create_dir(at.join("atomos.project.keys")).expect("made");
     std::fs::set_permissions(
@@ -112,5 +110,4 @@ fn what_is_there_already_is_kept_and_said_and_a_directory_that_is_not_there_is_r
     // Named, and not there.
     let (ok, said) = run(&at, &["init", "missing"], &[PHRASE, PHRASE]);
     assert!(!ok && said.contains("reading missing"), "{said}");
-    let _ = std::fs::remove_dir_all(at.parent().expect("the test's own"));
 }

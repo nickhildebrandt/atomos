@@ -36,6 +36,9 @@ proptest = { workspace = true }
 # The layers the tests read, written by a tar implementation that is not the
 # reader under test.
 tar = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
 
 [features]
 # Talking to a real registry. Off by default so that an ordinary test run needs

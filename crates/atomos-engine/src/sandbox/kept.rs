@@ -463,24 +463,26 @@ mod fingerprints {
 
     use super::Fingerprint;
 
-    fn tree(name: &str) -> std::path::PathBuf {
-        let at =
-            std::env::temp_dir().join(format!("atomos-fingerprint-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
+    fn tree(name: &str) -> tempfile::TempDir {
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-fingerprint-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         std::fs::create_dir_all(at.join("usr/bin")).expect("a tree");
         std::fs::write(at.join("usr/bin/sh"), b"#!").expect("a file");
         std::fs::write(at.join("etc"), b"x").expect("a file");
-        at
+        temporary
     }
 
     fn after(name: &str, change: impl FnOnce(&Path)) -> Option<String> {
-        let at = tree(name);
-        let before = Fingerprint::of(&at).expect("read");
+        let temporary = tree(name);
+        let at = temporary.path();
+        let before = Fingerprint::of(at).expect("read");
         std::thread::sleep(Fingerprint::SETTLE);
-        change(&at);
-        let difference = before.first_difference(&Fingerprint::of(&at).expect("read"));
-        let _ = std::fs::remove_dir_all(&at);
-        difference
+        change(at);
+
+        before.first_difference(&Fingerprint::of(at).expect("read"))
     }
 
     #[test]
@@ -580,17 +582,19 @@ mod records {
 
 #[cfg(test)]
 mod paths {
-    use std::path::PathBuf;
 
     use super::{directory, only, remove, within};
 
-    fn tree(name: &str) -> PathBuf {
-        let at = std::env::temp_dir().join(format!("atomos-kept-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
+    fn tree(name: &str) -> tempfile::TempDir {
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-kept-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         std::fs::create_dir_all(at.join("tree/usr")).expect("a tree");
         std::fs::create_dir_all(at.join("outside")).expect("a directory outside it");
         std::fs::write(at.join("outside/file"), b"the build machine's").expect("a file");
-        at
+        temporary
     }
 
     /// A name longer than any a file system takes, which the kernel refuses
@@ -601,7 +605,8 @@ mod paths {
 
     #[test]
     fn nothing_is_done_through_a_link_or_a_file_on_the_way_into_the_tree() {
-        let at = tree("on-the-way");
+        let temporary = tree("on-the-way");
+        let at = temporary.path();
         let root = at.join("tree");
         std::os::unix::fs::symlink(at.join("outside"), root.join("run")).expect("a link");
         std::fs::write(root.join("etc"), b"a file").expect("a file");
@@ -625,12 +630,12 @@ mod paths {
             within(&root, "usr/bin").expect("on directories"),
             root.join("usr/bin")
         );
-        let _ = std::fs::remove_dir_all(&at);
     }
 
     #[test]
     fn a_name_the_kernel_refuses_is_an_error_and_not_something_absent() {
-        let at = tree("refused");
+        let temporary = tree("refused");
+        let at = temporary.path();
         let root = at.join("tree");
         let long = too_long();
         let refused = Some(std::io::ErrorKind::InvalidFilename);
@@ -643,12 +648,12 @@ mod paths {
         );
         let made = directory(&root.join(&long)).err();
         assert_eq!(made.map(|error| error.kind()), refused);
-        let _ = std::fs::remove_dir_all(&at);
     }
 
     #[test]
     fn a_directory_is_made_in_place_of_a_file_and_keeps_only_the_attributes_it_should() {
-        let at = tree("attributes");
+        let temporary = tree("attributes");
+        let at = temporary.path();
         let made = at.join("tree/usr/share");
         std::fs::write(&made, b"a file where a directory belongs").expect("a file");
         directory(&made).expect("made");
@@ -662,6 +667,5 @@ mod paths {
         let wanted = std::collections::BTreeMap::from([("user.wanted".to_owned(), b"x".to_vec())]);
         only(&made, &wanted).expect("attributes set");
         assert_eq!(super::names(&made).expect("listed"), ["user.wanted"]);
-        let _ = std::fs::remove_dir_all(&at);
     }
 }

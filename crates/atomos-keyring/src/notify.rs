@@ -41,15 +41,16 @@ mod tests {
 
     #[test]
     fn the_state_reaches_a_socket_by_its_path() {
-        let path =
-            std::env::temp_dir().join(format!("atomos-keyring-notify-{}", std::process::id()));
-        let _ = std::fs::remove_file(&path);
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-keyring-notify-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = temporary.path().join("notify");
         let listening = UnixDatagram::bind(&path).expect("a socket to tell");
         notify(path.to_str(), "READY=1\nSTATUS=open").expect("told");
         let mut said = [0u8; 64];
         let read = listening.recv(&mut said).expect("heard");
         assert_eq!(&said[..read], b"READY=1\nSTATUS=open");
-        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

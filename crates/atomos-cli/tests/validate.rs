@@ -91,14 +91,12 @@ fn expectations_can_be_listed() {
 fn validate_checks_the_inputs_too() {
     // The third level: `validate` answers "would this build run through here
     // and now", not "is this text well formed". There is no switch to skip it.
-    let dir = std::env::temp_dir().join(format!("atomos-cli-inputs-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create dir");
-    let config = one(
-        &dir,
-        "gw",
-        "files:\n  - from: ./absent\n    to: /etc/motd\n",
-    );
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-cli-inputs-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let dir = temporary.path();
+    let config = one(dir, "gw", "files:\n  - from: ./absent\n    to: /etc/motd\n");
 
     let out = atomos()
         .args(["validate", config.to_str().expect("utf-8 path")])
@@ -107,8 +105,6 @@ fn validate_checks_the_inputs_too() {
     assert!(!out.status.success(), "a missing source must fail");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("the source is not there"), "{stderr}");
-
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -116,17 +112,26 @@ fn a_source_the_build_cannot_read_is_found_before_anything_says_valid() {
     // A socket is there to look at and not there to copy. The look the third
     // level takes passes it; the build's own reading refuses it -- and that
     // refusal has to come before the line a script greps for, not after it.
-    let dir = std::env::temp_dir().join(format!("atomos-cli-socket-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create dir");
-    let _socket = std::os::unix::net::UnixListener::bind(dir.join("motd")).expect("a socket");
-    let config = one(&dir, "gw", "files:\n  - from: ./motd\n    to: /etc/motd\n");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-cli-socket-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let dir = temporary.path();
+    // Bound through the directory's open descriptor, as its path may be
+    // longer than a socket's address holds (108 bytes) where the checkout
+    // lies deep.
+    let open = std::fs::File::open(dir).expect("the directory opened");
+    let _socket = std::os::unix::net::UnixListener::bind(format!(
+        "/proc/self/fd/{}/motd",
+        std::os::fd::AsRawFd::as_raw_fd(&open)
+    ))
+    .expect("a socket");
+    let config = one(dir, "gw", "files:\n  - from: ./motd\n    to: /etc/motd\n");
 
     let out = atomos()
         .args(["validate", config.to_str().expect("utf-8 path")])
         .output()
         .expect("run");
-    let _ = std::fs::remove_dir_all(&dir);
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "a socket is no source: {stdout}");
@@ -141,11 +146,13 @@ fn a_source_the_build_cannot_read_is_found_before_anything_says_valid() {
 fn a_line_after_rendering_says_it_is_not_the_files_own() {
     // Not only the parser's: the third level reads the rendered text as well,
     // and its line numbers are that text's.
-    let dir = std::env::temp_dir().join(format!("atomos-cli-rendered-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create dir");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-cli-rendered-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let dir = temporary.path();
     let config = one(
-        &dir,
+        dir,
         "gw",
         "variables:\n  motd:\n    value: ./absent\n\
          files:\n  - from: \"{{ motd }}\"\n    to: /etc/motd\n",
@@ -155,7 +162,6 @@ fn a_line_after_rendering_says_it_is_not_the_files_own() {
         .args(["validate", config.to_str().expect("utf-8 path")])
         .output()
         .expect("run");
-    let _ = std::fs::remove_dir_all(&dir);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "{stderr}");
     assert!(stderr.contains("the source is not there"), "{stderr}");
@@ -278,17 +284,22 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     // `atomos validate gw.yaml`, as the pages show it: the configuration's
     // directory was the empty path, and a command asked to run there did not
     // run at all.
-    let at = std::env::temp_dir().join(format!("atomos-bare-name-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a directory");
+    // Under the system's temporary directory, not CARGO_TARGET_TMPDIR, which
+    // lies deep in the checkout: the summary's frame cuts a value at its
+    // width, and what `pwd` says has to be read whole.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-bare-name-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     one(
-        &at,
+        at,
         "gw",
         "variables:\n  here:\n    command: [/usr/bin/pwd]\n",
     );
     let out = atomos()
         .args(["validate", "gw.atomos.yaml"])
-        .current_dir(&at)
+        .current_dir(at)
         .output()
         .expect("it runs");
     let said = format!(
@@ -296,8 +307,7 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
-    let here = std::fs::canonicalize(&at).expect("the directory");
-    let _ = std::fs::remove_dir_all(&at);
+    let here = std::fs::canonicalize(at).expect("the directory");
     assert!(out.status.success(), "{said}");
     // And there, not somewhere that merely exists: what `pwd` said is the
     // configuration's directory.
@@ -318,11 +328,13 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
 fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     // One secret two fields refer to is one secret; and what is said about it
     // comes after the line saying which file this is, not before it.
-    let at = std::env::temp_dir().join(format!("atomos-secrets-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-secrets-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     one(
-        &at,
+        at,
         "gw",
         "networks:\n  - network: wan\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: ISP-user\n      \
@@ -332,11 +344,10 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     );
     let out = atomos()
         .args(["validate", "gw.atomos.yaml"])
-        .current_dir(&at)
+        .current_dir(at)
         .output()
         .expect("it runs");
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
-    let _ = std::fs::remove_dir_all(&at);
     assert!(out.status.success(), "{said}");
     let row = |name: &str| {
         said.lines()
@@ -363,11 +374,13 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
 fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
     // Q-120, Q-123: by name, and the memory, so that a very small virtual
     // machine is not built unawares.
-    let at = std::env::temp_dir().join(format!("atomos-qemu-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-qemu-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     one(
-        &at,
+        at,
         "runner",
         "target: vm
 networks:
@@ -385,11 +398,10 @@ networks:
     );
     let out = atomos()
         .args(["validate", "runner.atomos.yaml"])
-        .current_dir(&at)
+        .current_dir(at)
         .output()
         .expect("it runs");
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
-    let _ = std::fs::remove_dir_all(&at);
     assert!(out.status.success(), "{said}");
     assert!(said.contains("opened by the hypervisor"), "{said}");
     assert!(said.contains("128 MiB"), "{said}");
@@ -401,14 +413,16 @@ fn a_configuration_with_no_project_beside_it_is_refused_with_what_makes_one() {
     // directory that is no project's, is said with what makes one; a file
     // that is no machine of a project -- a configuration of a single file --
     // is refused, saying the same.
-    let at = std::env::temp_dir().join(format!("atomos-found-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-found-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     let validated = |arguments: &[&str]| {
         let out = atomos()
             .arg("validate")
             .args(arguments)
-            .current_dir(&at)
+            .current_dir(at)
             .output()
             .expect("run");
         let mut said = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -438,14 +452,16 @@ fn a_configuration_with_no_project_beside_it_is_refused_with_what_makes_one() {
         !ok && said.contains("holds no atomos.project.yaml"),
         "{said}"
     );
-    let _ = std::fs::remove_dir_all(&at);
 }
 
 /// A project of a router and a server, written into a directory of its own:
 /// one of each test's, which `test` names.
-fn project(test: &str) -> std::path::PathBuf {
-    let at = std::env::temp_dir().join(format!("atomos-project-{}-{test}", std::process::id()));
-    std::fs::create_dir_all(&at).expect("a directory");
+fn project(test: &str) -> tempfile::TempDir {
+    let temporary = tempfile::Builder::new()
+        .prefix(&format!("atomos-project-{test}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     for (file, text) in [
         (
             "atomos.project.yaml",
@@ -466,15 +482,16 @@ fn project(test: &str) -> std::path::PathBuf {
     ] {
         std::fs::write(at.join(file), text).expect("written");
     }
-    at
+    temporary
 }
 
 #[test]
 fn a_project_validates_machine_by_machine_or_one_by_its_name() {
-    let at = project("named");
+    let temporary = project("named");
+    let at = temporary.path();
     let every = atomos()
         .arg("validate")
-        .current_dir(&at)
+        .current_dir(at)
         .output()
         .expect("run");
     let said = String::from_utf8_lossy(&every.stdout);
@@ -490,7 +507,7 @@ fn a_project_validates_machine_by_machine_or_one_by_its_name() {
 
     let one = atomos()
         .args(["validate", "files"])
-        .current_dir(&at)
+        .current_dir(at)
         .output()
         .expect("run");
     let said = String::from_utf8_lossy(&one.stdout);
@@ -503,7 +520,7 @@ fn a_project_validates_machine_by_machine_or_one_by_its_name() {
 
     let unknown = atomos()
         .args(["validate", "printer"])
-        .current_dir(&at)
+        .current_dir(at)
         .output()
         .expect("run");
     let said = String::from_utf8_lossy(&unknown.stderr);
@@ -515,7 +532,7 @@ fn a_project_validates_machine_by_machine_or_one_by_its_name() {
 
     let named = atomos()
         .args(["build", "--output", "x"])
-        .current_dir(&at)
+        .current_dir(at)
         .output()
         .expect("run");
     let said = String::from_utf8_lossy(&named.stderr);
@@ -524,17 +541,17 @@ fn a_project_validates_machine_by_machine_or_one_by_its_name() {
         said.contains("--output names one machine's files"),
         "{said}"
     );
-    let _ = std::fs::remove_dir_all(&at);
 }
 
 #[test]
 fn a_machine_s_file_is_read_as_its_project_reads_it() {
     // Alone, a machine's file has neither a name nor the networks it is on:
     // named, it is the machine of the project beside it that it describes.
-    let at = project("file");
+    let temporary = project("file");
+    let at = temporary.path();
     let file = atomos()
         .args(["validate", "files.atomos.yaml", "--expectations"])
-        .current_dir(&at)
+        .current_dir(at)
         .output()
         .expect("run");
     let said = String::from_utf8_lossy(&file.stdout);
@@ -549,7 +566,7 @@ fn a_machine_s_file_is_read_as_its_project_reads_it() {
     std::fs::write(at.join("printer.atomos.yaml"), "packages: [cups]\n").expect("written");
     let stray = atomos()
         .args(["validate", "printer.atomos.yaml"])
-        .current_dir(&at)
+        .current_dir(at)
         .output()
         .expect("run");
     let said = String::from_utf8_lossy(&stray.stderr);
@@ -559,18 +576,19 @@ fn a_machine_s_file_is_read_as_its_project_reads_it() {
             && said.contains("gw.atomos.yaml, files.atomos.yaml"),
         "{said}"
     );
-    let _ = std::fs::remove_dir_all(&at);
 }
 
 #[test]
 fn a_zone_this_copy_of_tzdata_does_not_have_is_noticed_and_not_refused() {
     // Never an error: a zone newer than the copy is real, and the build
     // decides against the image's own zoneinfo. Said, with where it is set.
-    let at = std::env::temp_dir().join(format!("atomos-unknown-zone-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-unknown-zone-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     let file = one(
-        &at,
+        at,
         "gw",
         "variables:\n  here:\n    command: [/usr/bin/pwd]\n",
     );
@@ -591,7 +609,6 @@ fn a_zone_this_copy_of_tzdata_does_not_have_is_noticed_and_not_refused() {
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr)
     );
-    let _ = std::fs::remove_dir_all(&at);
     assert!(out.status.success(), "{said}");
     assert!(
         said.contains("Mars/Olympus_Mons is not a zone tzdata")

@@ -1364,10 +1364,12 @@ mod tests {
 
     /// A directory of its own, and in it a project's vault holding three
     /// machines' worth of secrets, with its passphrase.
-    fn a_project_s_vault() -> (std::path::PathBuf, std::path::PathBuf, SecretBox<str>) {
-        let at = std::env::temp_dir().join(format!("atomos-machine-vault-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a directory");
+    fn a_project_s_vault() -> (tempfile::TempDir, std::path::PathBuf, SecretBox<str>) {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-machine-vault-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         let project = at.join("atomos.project.vault");
         let theirs = SecretBox::new(Box::from("the project's passphrase"));
         let mut made = Vault::create(&theirs, Cost::DEFAULT).expect("a vault");
@@ -1375,13 +1377,13 @@ mod tests {
             made.put(name, &secret(value)).expect("put");
         }
         write(&project, &made).expect("written");
-        (at, project, theirs)
+        (temporary, project, theirs)
     }
 
     #[test]
     fn a_machine_s_vault_holds_what_it_refers_to_under_a_passphrase_of_its_own() {
         let (at, project, theirs) = a_project_s_vault();
-        let keys = at.join("atomos.project.keys/gw");
+        let keys = at.path().join("atomos.project.keys/gw");
 
         // Made: what it refers to and nothing else, under a passphrase of its
         // own, which the project's vault keeps.
@@ -1485,6 +1487,5 @@ mod tests {
                 .holds(&passphrase_of("gw")),
             "no new passphrase was kept for it"
         );
-        let _ = std::fs::remove_dir_all(&at);
     }
 }

@@ -382,9 +382,11 @@ fn systemd_analyze_scores_the_unit_under_its_ceiling() {
     use atomos_config::expectations::DYNDNS_EXPOSURE;
     for (name, source) in [("keyed", KEYED), ("behind", BEHIND)] {
         let image = build(source, &Recording::default());
-        let root =
-            std::env::temp_dir().join(format!("atomos-dyndns-unit-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-dyndns-unit-{name}-"))
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let root = temporary.path();
         let units = root.join("etc/systemd/system");
         std::fs::create_dir_all(&units).expect("made");
         std::fs::write(
@@ -404,7 +406,6 @@ fn systemd_analyze_scores_the_unit_under_its_ceiling() {
             .env("LANG", "C")
             .output()
             .expect("systemd-analyze runs");
-        let _ = std::fs::remove_dir_all(&root);
         let said = String::from_utf8_lossy(&out.stdout);
         let score = said
             .lines()

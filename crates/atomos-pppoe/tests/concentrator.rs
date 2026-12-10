@@ -112,11 +112,37 @@ fn terms(beyond: bool) -> Terms {
     }
 }
 
-fn at(name: &str) -> PathBuf {
-    let at = std::env::temp_dir().join(format!("atomos-pppoe-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a directory");
-    at
+/// A directory of the test's own, where the concentrator and the cards bind
+/// their sockets.
+///
+/// It lies under `CARGO_TARGET_TMPDIR`, whose path may be longer than a
+/// socket's address holds (108 bytes) where the checkout lies deep, so the
+/// sockets are bound through the directory's open descriptor,
+/// `/proc/self/fd/N`, short wherever it lies.
+struct Place {
+    open: std::fs::File,
+    _directory: tempfile::TempDir,
+}
+
+impl Place {
+    fn new(name: &str) -> Self {
+        let directory = tempfile::Builder::new()
+            .prefix(&format!("atomos-pppoe-{name}-"))
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory");
+        Self {
+            open: std::fs::File::open(directory.path()).expect("the directory opened"),
+            _directory: directory,
+        }
+    }
+
+    /// The directory, by its descriptor.
+    fn path(&self) -> PathBuf {
+        PathBuf::from(format!(
+            "/proc/self/fd/{}",
+            std::os::fd::AsRawFd::as_raw_fd(&self.open)
+        ))
+    }
 }
 
 /// Up: discovery, the account and the password, and IPCP as the provider
@@ -145,7 +171,8 @@ fn bring_up(machine: &Card) {
 
 #[test]
 fn a_session_carries_ip_to_the_world_beyond_and_back() {
-    let at = at("beyond");
+    let place = Place::new("beyond");
+    let at = place.path();
     let concentrator = Concentrator::start(&at, terms(true)).expect("started");
     let machine = Card::of(concentrator.netdev());
     let world = Card::of(concentrator.beyond_netdev().expect("a world beyond"));
@@ -207,12 +234,12 @@ fn a_session_carries_ip_to_the_world_beyond_and_back() {
         "its sockets go with it: {:?}",
         std::fs::read_dir(&at).map(Iterator::count)
     );
-    let _ = std::fs::remove_dir_all(&at);
 }
 
 #[test]
 fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
-    let at = at("alone");
+    let place = Place::new("alone");
+    let at = place.path();
     let concentrator = Concentrator::start(&at, terms(false)).expect("started");
     assert_eq!(concentrator.beyond_netdev(), None);
     // Said by its netdevs, and nothing of its account or password.
@@ -237,12 +264,12 @@ fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
     let mut frame = [0u8; 64];
     assert!(machine.socket.recv(&mut frame).is_err(), "nothing back");
     drop(concentrator);
-    let _ = std::fs::remove_dir_all(&at);
 }
 
 #[test]
 fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_back() {
-    let at = at("ugly");
+    let place = Place::new("ugly");
+    let at = place.path();
     let concentrator = Concentrator::start(&at, terms(false)).expect("started");
     let machine = Card::of(concentrator.netdev());
     bring_up(&machine);
@@ -294,7 +321,6 @@ fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_
         assert!(seen.contains(&step.to_owned()), "{step}: {seen:?}");
     }
     drop(concentrator);
-    let _ = std::fs::remove_dir_all(&at);
 }
 
 /// Whether any of the concentrator's own sockets is still in `at`.

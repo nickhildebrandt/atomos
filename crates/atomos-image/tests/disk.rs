@@ -242,9 +242,11 @@ fn a_disk_s_esp_is_the_size_its_uki_asks_for() {
 #[test]
 #[ignore = "an oracle: needs qemu-img, partx and mtools, and the mechanism stage runs it"]
 fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
-    let at = std::env::temp_dir().join(format!("atomos-disk-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-disk-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     let (qcow2, raw) = (at.join("vm.qcow2"), at.join("vm.raw"));
 
     let uki: Vec<u8> = (0..700_000u32).map(|n| (n % 251) as u8).collect();
@@ -341,8 +343,6 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
     let esp = format!("{}@@{}", path(&raw), placed.esp.0 * 512);
     let read = ran("mtype", &["-i", &esp, "::EFI/BOOT/BOOTX64.EFI"]);
     assert_eq!(read, uki, "the firmware would start something else");
-
-    let _ = std::fs::remove_dir_all(&at);
 }
 
 #[test]
@@ -456,9 +456,11 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     // Q-130: an installed machine's disk carries its machine ID and the copy
     // of its settings on its ESP, beside the UKI -- read by mtools, the ID by
     // the name atomos-init reads it by, in whichever case, as FAT names are.
-    let at = std::env::temp_dir().join(format!("atomos-beside-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-beside-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     let uki: Vec<u8> = (0..70_000u32).map(|n| (n % 251) as u8).collect();
     let (id, settings) = (b"0123456789abcdef0123456789abcdef\n", b"hostname: gw01\n");
     let beside = [
@@ -510,7 +512,6 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     assert_eq!(read("::EFI/BOOT/BOOTX64.EFI"), uki);
     assert_eq!(read("::EFI/atomos/machine.id"), id);
     assert_eq!(read("::EFI/ATOMOS/SETTINGS.YML"), settings);
-    let _ = std::fs::remove_dir_all(&at);
 }
 
 #[test]

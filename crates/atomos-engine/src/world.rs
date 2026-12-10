@@ -1345,14 +1345,17 @@ mod tests {
         // to take as the zone's signing key though it is flagged an entry
         // point.
         let world = signed(std::time::SystemTime::now(), &[]).expect("signed");
-        let file = std::env::temp_dir().join(format!("atomos-world-{}.zone", std::process::id()));
-        std::fs::write(&file, &world.master).expect("a writable temporary directory");
+        let file = tempfile::Builder::new()
+            .prefix("atomos-world-")
+            .suffix(".zone")
+            .tempfile()
+            .expect("a file of the test's own");
+        std::fs::write(file.path(), &world.master).expect("a writable temporary directory");
         let out = std::process::Command::new("dnssec-verify")
             .args(["-z", "-o", "."])
-            .arg(&file)
+            .arg(file.path())
             .output()
             .expect("dnssec-verify runs; the mechanism stage checks that it is installed");
-        let _ = std::fs::remove_file(&file);
         let said = format!(
             "{}{}",
             String::from_utf8_lossy(&out.stdout),

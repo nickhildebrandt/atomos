@@ -857,20 +857,24 @@ mod tests {
         let single = Place::File(PathBuf::from("gw.atomos.yaml"));
         assert_eq!(single.keys(), single.shared_keys());
         // The root where `--keys` holds one, else beside the project.
-        let given = std::env::temp_dir().join(format!("atomos-root-in-{}", std::process::id()));
-        std::fs::create_dir_all(&given).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-root-in-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let given = temporary.path().to_path_buf();
         assert_eq!(machine.root_in(None), machine.shared_keys());
         assert_eq!(machine.root_in(Some(&given)), machine.shared_keys());
         std::fs::write(given.join("ca-root.crt"), "a root").expect("written");
         assert_eq!(machine.root_in(Some(&given)), given);
-        let _ = std::fs::remove_dir_all(&given);
     }
 
     #[test]
     fn an_image_is_one_whatever_is_beside_it_and_a_configuration_never_alone() {
-        let at = std::env::temp_dir().join(format!("atomos-places-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-places-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         let image = at.join("image.qcow2");
         std::fs::write(&image, b"QFI\xfb\0\0\0\x03").expect("an image");
         let single = at.join("gw.atomos.yaml");
@@ -891,15 +895,18 @@ mod tests {
         .expect("a project");
         let beside = places(Some(&image)).expect("an image beside a project");
         assert!(matches!(beside.as_slice(), [Place::File(file)] if *file == image));
-        let _ = std::fs::remove_dir_all(&at);
     }
 
     #[test]
     fn a_file_in_another_encoding_is_refused_where_it_stops_being_text() {
-        let path = std::env::temp_dir().join(format!("atomos-latin1-{}.yaml", std::process::id()));
-        std::fs::write(&path, b"name: x\ndescription: caf\xe9\n").expect("written");
-        let said = hand_written(&path).map_err(|error| format!("{error:#}"));
-        let _ = std::fs::remove_file(&path);
+        let file = tempfile::Builder::new()
+            .prefix("atomos-latin1-")
+            .suffix(".yaml")
+            .tempfile()
+            .expect("a file of the test's own");
+        let path = file.path();
+        std::fs::write(path, b"name: x\ndescription: caf\xe9\n").expect("written");
+        let said = hand_written(path).map_err(|error| format!("{error:#}"));
         let said = said.expect_err("Latin-1 is not UTF-8");
         assert!(
             said.starts_with(&format!("{}:2:17: not UTF-8", path.display())),
@@ -908,12 +915,13 @@ mod tests {
     }
 
     /// Berlin's and Hamburg's gateways, linked (Q-274), as a project in a
-    /// directory of the test's own; the project's file.
-    fn linked_project(case: &str) -> PathBuf {
-        let at =
-            std::env::temp_dir().join(format!("atomos-cli-linked-{case}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a directory");
+    /// directory of the test's own; that directory, and the project's file.
+    fn linked_project(case: &str) -> (tempfile::TempDir, PathBuf) {
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-cli-linked-{case}-"))
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         std::fs::write(
             at.join("atomos.project.yaml"),
             "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
@@ -943,12 +951,13 @@ mod tests {
             )
             .expect("a machine");
         }
-        at.join("atomos.project.yaml")
+        let project = at.join("atomos.project.yaml");
+        (temporary, project)
     }
 
     #[test]
     fn a_link_s_other_end_is_known_by_the_public_half_written_beside_the_project() {
-        let project = linked_project("ends");
+        let (_directory, project) = linked_project("ends");
         let keys = project.with_file_name("keys");
         let shared = project.with_file_name("shared");
         std::fs::create_dir_all(&keys).expect("a keys directory");
@@ -985,6 +994,5 @@ mod tests {
             said.starts_with(&format!("reading {}", keys.join(file).display())),
             "{said}"
         );
-        let _ = std::fs::remove_dir_all(project.parent().expect("its directory"));
     }
 }

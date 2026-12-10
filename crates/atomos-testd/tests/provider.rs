@@ -14,7 +14,7 @@
 //! `nsupdate`, `dig` and `socat` are.
 
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
@@ -34,13 +34,15 @@ const SECRET: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 const OTHER: &str = "HxwdGxoZGBcWFRQTEhEQDw4NDAsKCQgHBgUEAwIBAAA=";
 
 /// A directory of this test's own, only this user reads.
-fn workspace(name: &str) -> PathBuf {
-    let at = std::env::temp_dir().join(format!("atomos-provider-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a writable temporary directory");
-    std::fs::set_permissions(&at, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+fn workspace(name: &str) -> tempfile::TempDir {
+    let temporary = tempfile::Builder::new()
+        .prefix(&format!("atomos-provider-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    std::fs::set_permissions(at, std::os::unix::fs::PermissionsExt::from_mode(0o700))
         .expect("its mode");
-    at
+    temporary
 }
 
 /// What runs for the test, stopped when it is dropped.
@@ -115,10 +117,11 @@ fn nsupdate(port: u16, secret: &str, commands: &str) -> std::process::Output {
 #[test]
 #[ignore = "an oracle: needs openssl, nsupdate and dig, and the mechanism stage runs it"]
 fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers() {
-    let at = workspace("rfc2136");
+    let temporary = workspace("rfc2136");
+    let at = temporary.path();
     let (port, _serving) = listening(|port| {
         terms(
-            &at,
+            at,
             &Keeper {
                 protocol: Protocol::Rfc2136,
                 server: format!("ns1.example.net:{port}"),
@@ -146,7 +149,7 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
         "nsupdate: {}",
         String::from_utf8_lossy(&said.stderr)
     );
-    assert_eq!(record(&at), "203.0.113.7\n");
+    assert_eq!(record(at), "203.0.113.7\n");
     // And asked by dig, the address it now holds.
     let asked = Command::new("dig")
         .args([
@@ -170,7 +173,7 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
         "{}",
         String::from_utf8_lossy(&forged.stderr)
     );
-    assert_eq!(record(&at), "203.0.113.7\n");
+    assert_eq!(record(at), "203.0.113.7\n");
 
     // The program's own client: the zone found, the update taken, the
     // answer believed -- and a name the key does not keep refused.
@@ -191,7 +194,7 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
         (0x0304, now),
     )
     .expect("kept");
-    assert_eq!(record(&at), "198.51.100.9\n");
+    assert_eq!(record(at), "198.51.100.9\n");
     assert!(matches!(
         update::send(
             &server,
@@ -214,14 +217,14 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
         ),
         Err(update::Error::Unbelieved(tsig::Unbelieved::Clocks { .. }))
     ));
-    assert_eq!(record(&at), "198.51.100.9\n");
-    let _ = std::fs::remove_dir_all(&at);
+    assert_eq!(record(at), "198.51.100.9\n");
 }
 
 #[test]
 #[ignore = "an oracle: needs socat, and the mechanism stage runs it"]
 fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
-    let at = workspace("dyndns2");
+    let temporary = workspace("dyndns2");
+    let at = temporary.path();
     // The world's certificate for the loopback's address, as the world
     // serves its provider with one for the provider's name.
     let world =
@@ -235,7 +238,7 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
     std::fs::write(at.join("key.pem"), &world.clock[key_at..]).expect("written");
     let (port, _serving) = listening(|port| {
         terms(
-            &at,
+            at,
             &Keeper {
                 protocol: Protocol::Dyndns2,
                 server: format!("https://127.0.0.1:{port}/nic/update"),
@@ -272,7 +275,7 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
         kept("pass:word", DOMAIN, Ipv4Addr::new(203, 0, 113, 7)).map_err(|error| error.to_string()),
         Ok(Outcome::Kept)
     );
-    assert_eq!(record(&at), "203.0.113.7\n");
+    assert_eq!(record(at), "203.0.113.7\n");
     // The same again is no change, which a provider counts.
     assert_eq!(
         kept("pass:word", DOMAIN, Ipv4Addr::new(203, 0, 113, 7)).map_err(|error| error.to_string()),
@@ -287,12 +290,11 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
         kept("pass:word", "shop.example.com", Ipv4Addr::new(192, 0, 2, 9)),
         Ok(Outcome::Stop(why)) if why.starts_with("nohost")
     ));
-    assert_eq!(record(&at), "203.0.113.7\n");
+    assert_eq!(record(at), "203.0.113.7\n");
     // And where the machine asks for its address: the one it asked from.
     assert_eq!(
         address::asked(&agent, &format!("https://127.0.0.1:{port}/"))
             .map_err(|error| error.to_string()),
         Ok(Ipv4Addr::LOCALHOST)
     );
-    let _ = std::fs::remove_dir_all(&at);
 }

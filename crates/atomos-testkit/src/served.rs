@@ -193,10 +193,14 @@ mod tests {
 
     #[test]
     fn each_file_is_served_whole_under_its_name_and_nothing_else_is() {
-        let directory = std::env::temp_dir().join(format!("served-{}", std::process::id()));
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-served-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
         std::fs::create_dir_all(directory.join("inner")).expect("a directory");
         std::fs::write(directory.join("inner/hidden"), b"no").expect("a file one level down");
-        let served = Served::start(&directory);
+        let served = Served::start(directory);
         assert!(
             served.url("image.efi").starts_with("http://10.0.2.2:"),
             "{}",
@@ -252,6 +256,5 @@ mod tests {
         assert_eq!(served.fetched("image.efi"), 1, "one GET, answered whole");
         assert_eq!(served.fetched("page.html"), 1);
         drop(served);
-        std::fs::remove_dir_all(&directory).expect("cleaned up");
     }
 }

@@ -9,7 +9,6 @@
 //! not.
 
 use std::fs;
-use std::path::PathBuf;
 
 use atomos_config::{Config, parse};
 use atomos_engine::plan;
@@ -45,40 +44,36 @@ impl Module for Reads {
 }
 
 /// A directory of its own per test, cleaned up afterwards.
-struct Workspace(PathBuf);
+struct Workspace(tempfile::TempDir);
 
 impl Workspace {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "atomos-gather-{name}-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create the workspace");
-        Self(dir)
+        Self(
+            tempfile::Builder::new()
+                .prefix(&format!("atomos-gather-{name}-"))
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own"),
+        )
+    }
+
+    fn path(&self) -> &std::path::Path {
+        self.0.path()
     }
 
     fn link(&self, path: &str, target: &str) -> &Self {
-        let at = self.0.join(path);
+        let at = self.path().join(path);
         let _ = fs::remove_file(&at);
         std::os::unix::fs::symlink(target, at).expect("make the link");
         self
     }
 
     fn file(&self, path: &str, contents: &str) -> &Self {
-        let target = self.0.join(path);
+        let target = self.path().join(path);
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).expect("create the directories");
         }
         fs::write(target, contents).expect("write the file");
         self
-    }
-}
-
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -98,7 +93,7 @@ fn digest_of(workspace: &Workspace, need: Need) -> [u8; 32] {
     let gathered = plan::gather(
         &config(),
         &registry(need),
-        &Sources::new(&workspace.0),
+        &Sources::new(workspace.path()),
         &Generated::unknown(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -152,7 +147,7 @@ fn the_mode_of_the_directory_a_tree_is_copied_from_is_part_of_it() {
     use std::os::unix::fs::PermissionsExt as _;
     let workspace = Workspace::new("top-mode");
     workspace.file("site/index.html", "page");
-    let site = workspace.0.join("site");
+    let site = workspace.path().join("site");
     fs::set_permissions(&site, fs::Permissions::from_mode(0o755)).expect("chmod");
     let before = digest_of(&workspace, Need::tree("site", false));
 
@@ -169,8 +164,11 @@ fn a_files_mode_is_part_of_its_digest_alone_and_in_a_tree() {
     workspace.file("hook", "#!/bin/sh\n");
     workspace.file("site/hook", "#!/bin/sh\n");
     let chmod = |path: &str, mode| {
-        fs::set_permissions(workspace.0.join(path), fs::Permissions::from_mode(mode))
-            .expect("chmod");
+        fs::set_permissions(
+            workspace.path().join(path),
+            fs::Permissions::from_mode(mode),
+        )
+        .expect("chmod");
     };
     chmod("hook", 0o644);
     chmod("site/hook", 0o644);
@@ -216,7 +214,7 @@ fn a_registry_that_reads_nothing_gathers_nothing() {
     let gathered = plan::gather(
         &config(),
         &Registry::new(),
-        &Sources::new(&workspace.0),
+        &Sources::new(workspace.path()),
         &Generated::unknown(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -242,7 +240,7 @@ fn a_name_is_read_once_however_many_steps_read_it() {
     let gathered = plan::gather(
         &config(),
         &registry,
-        &Sources::new(&workspace.0),
+        &Sources::new(workspace.path()),
         &Generated::unknown(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -257,7 +255,7 @@ fn a_file_that_is_not_there_is_named_rather_than_guessed_at() {
     let Err(error) = plan::gather(
         &config(),
         &registry(Need::file("./motd")),
-        &Sources::new(&workspace.0),
+        &Sources::new(workspace.path()),
         &Generated::unknown(),
     ) else {
         panic!("there is no such file");
@@ -327,7 +325,7 @@ fn one_directory_read_with_and_without_its_dot_files_is_two_inputs() {
         plan::gather(
             &config(),
             &registry,
-            &Sources::new(&workspace.0),
+            &Sources::new(workspace.path()),
             &Generated::unknown(),
         )
         .unwrap_or_else(|error| panic!("{error}"))

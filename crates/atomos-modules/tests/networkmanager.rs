@@ -318,7 +318,11 @@ fn a_step_that_is_not_ours_is_refused_rather_than_guessed_at() {
 #[test]
 #[ignore = "an oracle: needs NetworkManager, and the mechanism stage runs it"]
 fn networkmanager_reads_the_settings_this_build_writes_for_it() {
-    let directory = std::env::temp_dir().join(format!("atomos-nm-{}", std::process::id()));
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-nm-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
     let empty = directory.join("empty");
     std::fs::create_dir_all(&empty).expect("a directory for the files");
     let file = directory.join("90-atomos.conf");
@@ -335,7 +339,6 @@ fn networkmanager_reads_the_settings_this_build_writes_for_it() {
         ))
         .output()
         .expect("NetworkManager is installed; the mechanism stage checks for it");
-    let _ = std::fs::remove_dir_all(&directory);
     let (said, complained) = (
         String::from_utf8_lossy(&asked.stdout),
         String::from_utf8_lossy(&asked.stderr),

@@ -27,23 +27,20 @@ fn restored(cache: &Cache, key: &Key, image: &mut Rootfs) -> bool {
 }
 
 /// A cache directory of its own per test.
-struct Workspace(PathBuf);
+struct Workspace(tempfile::TempDir);
 
 impl Workspace {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "atomos-cache-{name}-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        Self(dir)
+        Self(
+            tempfile::Builder::new()
+                .prefix(&format!("atomos-cache-{name}-"))
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own"),
+        )
     }
-}
 
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+    fn path(&self) -> &std::path::Path {
+        self.0.path()
     }
 }
 
@@ -52,7 +49,9 @@ const BASE: &str = "sha256:00000000000000000000000000000000000000000000000000000
 
 /// A cache on a directory, for steps built on [`BASE`].
 fn on_base(workspace: &Workspace) -> Cache {
-    Cache::at(&workspace.0).expect("a usable cache").on(BASE)
+    Cache::at(workspace.path())
+        .expect("a usable cache")
+        .on(BASE)
 }
 
 /// A key that is a key, derived the way the planner derives one.
@@ -271,7 +270,7 @@ fn a_step_built_on_one_base_is_not_served_on_another() {
         .keep(&key(), &image, &changed, &changed)
         .expect("kept");
 
-    let moved = Cache::at(&workspace.0)
+    let moved = Cache::at(workspace.path())
         .expect("the same directory")
         .on(&BASE.replace("aa", "bb"));
     assert!(!restored(&moved, &key(), &mut Rootfs::new()));
@@ -281,7 +280,7 @@ fn a_step_built_on_one_base_is_not_served_on_another() {
 #[test]
 fn a_cache_not_told_its_base_keeps_nothing_and_says_so() {
     let workspace = Workspace::new("no-base");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let cache = Cache::at(workspace.path()).expect("a usable cache");
     let (image, changed) = stepped();
 
     let why = cache
@@ -294,7 +293,7 @@ fn a_cache_not_told_its_base_keeps_nothing_and_says_so() {
 
 /// The one entry in the step store.
 fn only_entry(workspace: &Workspace) -> PathBuf {
-    let steps = workspace.0.join("steps");
+    let steps = workspace.path().join("steps");
     let mut found: Vec<PathBuf> = files_under(&steps)
         .into_iter()
         .filter(|path| !path.starts_with(steps.join("staging")))
@@ -332,7 +331,7 @@ fn a_blob_that_was_kept_comes_back_without_asking_a_registry() {
     // A blob is addressed by the digest of its contents, so there is nothing
     // for a tag to move under and nothing to go stale.
     let workspace = Workspace::new("blob");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let cache = Cache::at(workspace.path()).expect("a usable cache");
     let bytes = b"a layer of a base image".to_vec();
     let digest = digest_of(&bytes);
 
@@ -346,10 +345,10 @@ fn a_blob_that_is_not_what_it_says_it_is_is_not_served() {
     // arbitrary code in the image, and re-hashing it costs a fraction of
     // fetching it again.
     let workspace = Workspace::new("damaged-blob");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let cache = Cache::at(workspace.path()).expect("a usable cache");
     let digest = digest_of(b"what was asked for");
 
-    let store = Store::open(workspace.0.join("blobs")).expect("the same directory");
+    let store = Store::open(workspace.path().join("blobs")).expect("the same directory");
     let key = digest.to_string().replace("sha256:", "");
     store.put(&key, b"something else").expect("stored");
 
@@ -411,7 +410,7 @@ const MANIFEST: &str = "sha256:0000000000000000000000000000000000000000000000000
 #[test]
 fn a_folded_base_image_comes_back_as_the_same_tree_and_no_step_s_work() {
     let workspace = Workspace::new("base-tree");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let cache = Cache::at(workspace.path()).expect("a usable cache");
     let tree = folded();
 
     cache.keep_base_tree(MANIFEST, &tree).expect("kept");
@@ -426,7 +425,7 @@ fn a_folded_base_image_comes_back_as_the_same_tree_and_no_step_s_work() {
 #[test]
 fn another_manifest_is_another_tree() {
     let workspace = Workspace::new("base-tree-other");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let cache = Cache::at(workspace.path()).expect("a usable cache");
     cache.keep_base_tree(MANIFEST, &folded()).expect("kept");
     assert!(
         cache.base_tree(&MANIFEST.replace("01", "02")).is_none(),
@@ -437,7 +436,7 @@ fn another_manifest_is_another_tree() {
 #[test]
 fn a_kept_tree_that_does_not_match_the_hash_noted_for_it_is_folded_again() {
     let workspace = Workspace::new("base-tree-damaged");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let cache = Cache::at(workspace.path()).expect("a usable cache");
     cache.keep_base_tree(MANIFEST, &folded()).expect("kept");
 
     // The one entry in the step store, with its last byte changed: what a
@@ -457,7 +456,9 @@ fn an_entry_under_a_name_that_is_not_its_own_is_a_miss() {
     // writer that took the wrong file would leave. Neither is served under
     // the other's name.
     let workspace = Workspace::new("swapped");
-    let cache = Cache::at(&workspace.0).expect("a usable cache").on(BASE);
+    let cache = Cache::at(workspace.path())
+        .expect("a usable cache")
+        .on(BASE);
     let (image, changed) = stepped();
     let (one, other) = (crate_key(b"one step"), crate_key(b"another step"));
     cache.keep(&one, &image, &changed, &changed).expect("kept");
@@ -465,7 +466,7 @@ fn an_entry_under_a_name_that_is_not_its_own_is_a_miss() {
         .keep(&other, &image, &changed, &changed)
         .expect("kept");
 
-    let steps = workspace.0.join("steps");
+    let steps = workspace.path().join("steps");
     let entries: Vec<PathBuf> = files_under(&steps)
         .into_iter()
         .filter(|path| !path.starts_with(steps.join("staging")))
@@ -507,7 +508,7 @@ fn a_kept_tree_that_could_not_have_been_folded_is_folded_again() {
         ),
     ] {
         let workspace = Workspace::new("base-tree-unfoldable");
-        let cache = Cache::at(&workspace.0).expect("a usable cache");
+        let cache = Cache::at(workspace.path()).expect("a usable cache");
         let mut tree = Rootfs::new();
         if let Some((above, file)) = beside {
             tree.restore(above, file).expect("restored");
@@ -523,7 +524,7 @@ fn a_kept_tree_that_could_not_have_been_folded_is_folded_again() {
 #[test]
 fn where_a_registry_hands_out_tokens_is_kept_per_repository() {
     let workspace = Workspace::new("token-source");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let cache = Cache::at(workspace.path()).expect("a usable cache");
     let address = "https://auth.example/token?scope=repository:library/debian:pull";
     assert_eq!(
         cache.token_source("registry.example", "library/debian"),
@@ -545,7 +546,7 @@ fn where_a_registry_hands_out_tokens_is_kept_per_repository() {
         "a token is for one repository"
     );
     assert_eq!(
-        Cache::fresh(&workspace.0)
+        Cache::fresh(workspace.path())
             .expect("a usable cache")
             .token_source("registry.example", "library/debian"),
         None,
@@ -591,7 +592,9 @@ fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
     // `--fresh` distrusts what is stored; it does not stop storing, so the
     // build after it is warm again.
     let workspace = Workspace::new("fresh");
-    let fresh = Cache::fresh(&workspace.0).expect("a usable cache").on(BASE);
+    let fresh = Cache::fresh(workspace.path())
+        .expect("a usable cache")
+        .on(BASE);
     let (image, changed) = stepped();
     fresh
         .keep(&key(), &image, &changed, &changed)
@@ -665,7 +668,7 @@ fn asked(counting: &Counting) -> usize {
 fn a_block_compressed_once_is_found_the_next_time_as_the_same_bytes() {
     use atomos_image::squashfs::Compressor as _;
     let workspace = Workspace::new("blocks");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let cache = Cache::at(workspace.path()).expect("a usable cache");
     let counting = Counting::default();
 
     let first = cache.remembering(&counting, "test 1".to_owned());
@@ -690,14 +693,14 @@ fn a_fresh_build_keeps_blocks_and_finds_none_and_no_cache_keeps_nothing() {
     let workspace = Workspace::new("blocks-fresh");
     let counting = Counting::default();
 
-    let fresh = Cache::fresh(&workspace.0).expect("a usable cache");
+    let fresh = Cache::fresh(workspace.path()).expect("a usable cache");
     let first = fresh.remembering(&counting, "test".to_owned());
     first.compress(b"a block").expect("compressed");
     first.compress(b"a block").expect("compressed again");
     assert_eq!(asked(&counting), 2, "a fresh build trusts nothing it finds");
     first.finish().expect("kept");
 
-    let warm = Cache::at(&workspace.0).expect("the same cache");
+    let warm = Cache::at(workspace.path()).expect("the same cache");
     warm.remembering(&counting, "test".to_owned())
         .compress(b"a block")
         .expect("found");
@@ -718,7 +721,7 @@ fn a_fresh_build_keeps_blocks_and_finds_none_and_no_cache_keeps_nothing() {
 fn a_damaged_block_is_compressed_again_rather_than_served() {
     use atomos_image::squashfs::Compressor as _;
     let workspace = Workspace::new("blocks-damaged");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
+    let cache = Cache::at(workspace.path()).expect("a usable cache");
     let counting = Counting::default();
     let first = cache.remembering(&counting, "test".to_owned());
     let made = first.compress(b"a block").expect("compressed");
@@ -740,8 +743,8 @@ fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
     use atomos_image::squashfs::Compressor as _;
     use std::os::unix::fs::PermissionsExt as _;
     let workspace = Workspace::new("blocks-unkept");
-    let cache = Cache::at(&workspace.0).expect("a usable cache");
-    let steps = workspace.0.join("steps");
+    let cache = Cache::at(workspace.path()).expect("a usable cache");
+    let steps = workspace.path().join("steps");
     fs::set_permissions(&steps, fs::Permissions::from_mode(0o500)).expect("read-only");
 
     let counting = Counting::default();

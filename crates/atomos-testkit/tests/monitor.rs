@@ -27,10 +27,10 @@ const QUIET: Duration = Duration::from_millis(200);
 /// A QMP of the test's own: each command it hears, in order, and its socket
 /// -- named through its directory's descriptor, which `_directory` holds open:
 /// a socket's address holds 107 bytes, and the directory's path is as long
-/// as TMPDIR makes it.
+/// as the checkout is deep. The directory goes with it.
 struct Fake {
-    at: PathBuf,
     _directory: std::fs::File,
+    _temporary: tempfile::TempDir,
     socket: PathBuf,
     heard: Receiver<String>,
 }
@@ -38,10 +38,11 @@ struct Fake {
 impl Fake {
     /// Answering on a socket of `name`'s, for as long as the test runs.
     fn start(name: &str) -> Self {
-        let at = std::env::temp_dir().join(format!("atomos-qmp-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a directory");
-        let directory = std::fs::File::open(&at).expect("the directory");
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-qmp-{name}-"))
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let directory = std::fs::File::open(temporary.path()).expect("the directory");
         let socket = PathBuf::from(format!(
             "/proc/self/fd/{}/qmp.sock",
             std::os::fd::AsRawFd::as_raw_fd(&directory)
@@ -55,8 +56,8 @@ impl Fake {
             }
         });
         Self {
-            at,
             _directory: directory,
+            _temporary: temporary,
             socket,
             heard,
         }
@@ -71,12 +72,6 @@ impl Fake {
             }
         }
         out
-    }
-}
-
-impl Drop for Fake {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.at);
     }
 }
 

@@ -10,7 +10,7 @@
 //! on a machine.
 
 use std::io::Write as _;
-use std::path::PathBuf;
+use std::path::Path;
 use std::process::Command;
 
 use atomos_image::fat::{self, Error, File};
@@ -21,27 +21,23 @@ const SECTORS: u32 = 768 * 1024 * 2;
 
 /// An image on disk, for the tools that read one, removed when it goes out of
 /// scope — including when an assertion fails, because a volume is 768 MiB and
-/// a test that leaves one behind per failure fills a machine's `/tmp`.
-struct Written(PathBuf);
+/// a test that leaves one behind per failure fills a disk.
+struct Written(tempfile::NamedTempFile);
 
 impl std::ops::Deref for Written {
-    type Target = PathBuf;
-    fn deref(&self) -> &PathBuf {
-        &self.0
-    }
-}
-
-impl Drop for Written {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        self.0.path()
     }
 }
 
 fn written(name: &str, image: &[u8]) -> Written {
-    let at = std::env::temp_dir().join(format!("atomos-fat-{name}-{}", std::process::id()));
-    let mut file = std::fs::File::create(&at).expect("a writable file");
+    let mut file = tempfile::Builder::new()
+        .prefix(&format!("atomos-fat-{name}-"))
+        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a writable file");
     file.write_all(image).expect("written");
-    Written(at)
+    Written(file)
 }
 
 fn mtools(arguments: &[&str]) -> String {

@@ -885,8 +885,12 @@ mod tests {
             unread.is_err_and(|why| why.to_string().starts_with("http://x/dists/trixie/main/"))
         );
         // Kept in the store by its hash: read from there, nothing fetched.
-        let root = std::env::temp_dir().join(format!("atomos-index-kept-{}", std::process::id()));
-        let cache = Cache::at(&root).expect("a cache");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-index-kept-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let cache = Cache::at(root).expect("a cache");
         let index = index_of(&named, 10);
         cache
             .keep_index_table(&index.sha256, b"a\t1\tall\t00\ta.deb\t100\t10\t\n")
@@ -899,7 +903,6 @@ mod tests {
             .into())
         };
         let read = read(&[index], &cache, &nowhere);
-        let _ = std::fs::remove_dir_all(&root);
         let (catalogue, unkept) = read.expect("from the store");
         assert!(catalogue.names("a"));
         assert_eq!(unkept.len(), 0, "kept already");

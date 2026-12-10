@@ -20,6 +20,9 @@ thiserror = { workspace = true }
 # harness, so it may depend on the crates it boots. A test that cannot reach
 # the thing it tests is a test somewhere else.
 atomos-image = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
 
 [features]
 # The level 3 and 4 acceptance tests need QEMU and nested virtualisation, so

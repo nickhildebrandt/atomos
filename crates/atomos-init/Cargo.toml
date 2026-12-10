@@ -24,6 +24,9 @@ atomos-image = { workspace = true }
 # The kernel command line is a parser boundary (§7): fuzzed through the
 # library by the fuzz crate, and asked for its properties on every run.
 proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

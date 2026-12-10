@@ -7,6 +7,14 @@ mod base;
 use atomos_config::expectations::{Breaker, Check, derive};
 use atomos_config::project::Trust;
 
+/// A directory of the test's own, gone when the test is.
+fn directory(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("atomos-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
+}
+
 /// What a script says and whether it worked, run as root of a user and mount
 /// namespace in which the authorities' directories are those under `at`:
 /// the bundle the program makes, the local authorities, its hooks -- none,
@@ -47,8 +55,8 @@ fn inside(at: &std::path::Path, script: &str) -> (bool, String) {
 #[test]
 #[ignore = "an oracle: needs update-ca-certificates, openssl and unshare, and the mechanism stage runs it"]
 fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_claim_asks() {
-    let at = std::env::temp_dir().join(format!("atomos-trust-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
+    let temporary = directory("trust");
+    let at = temporary.path();
     for directory in ["certs", "local", "hooks"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
     }
@@ -106,22 +114,21 @@ fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_clai
     let asked = argv.join(" ");
 
     // Before the bundle is made, the root is in none.
-    let (before, said) = inside(&at, &format!("{asked} 2>&1"));
+    let (before, said) = inside(at, &format!("{asked} 2>&1"));
     assert!(!before, "verified with no bundle: {said}");
     // Made, it holds; broken, it does not; mended, it holds again.
     let (holds, said) = inside(
-        &at,
+        at,
         &format!("/usr/sbin/update-ca-certificates >/dev/null && {asked}"),
     );
     assert!(holds, "{said}");
     let (broken, said) = inside(
-        &at,
+        at,
         &format!("{breaks} >/dev/null && {asked}; status=$?; {mends} >/dev/null; exit $status"),
     );
     assert!(!broken, "held while broken: {said}");
-    let (mended, said) = inside(&at, &asked);
+    let (mended, said) = inside(at, &asked);
     assert!(mended, "not mended: {said}");
-    let _ = std::fs::remove_dir_all(&at);
 }
 
 #[test]
@@ -129,11 +136,11 @@ fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_clai
 fn a_machine_asks_another_of_its_project_as_its_tests_say() {
     use std::fmt::Write as _;
 
-    let at = std::env::temp_dir().join(format!("atomos-asks-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
+    let temporary = directory("asks");
+    let at = temporary.path();
     std::fs::create_dir_all(at.join("certs")).expect("a directory");
     let site = "wiki.office.example.com";
-    issued(&at, site);
+    issued(at, site);
     std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
     std::fs::write(at.join("hosts"), "127.0.0.1 localhost\n").expect("written");
     std::fs::write(at.join("resolv.conf"), "nameserver 127.0.0.1\n").expect("written");
@@ -223,7 +230,6 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
         .output()
         .expect("unshare runs");
     let said = String::from_utf8_lossy(&out.stdout);
-    let _ = std::fs::remove_dir_all(&at);
     let wrong: Vec<&str> = said
         .lines()
         .filter(|line| {
@@ -261,13 +267,13 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
         ("stranger", 1, false),
         ("stranger-not", 1, true),
     ];
-    let at = std::env::temp_dir().join(format!("atomos-handshake-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
+    let temporary = directory("handshake");
+    let at = temporary.path();
     for directory in ["certs", "stranger"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
     }
     let site = "wiki.office.example.com";
-    issued(&at, site);
+    issued(at, site);
     issued(&at.join("stranger"), site);
     std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
     std::fs::write(
@@ -281,7 +287,7 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
         ("closed", closing_before_the_handshake(2, served.clone())),
         (
             "raced",
-            closing_after_the_handshake("raced", &at, RACED + 1, served.clone()),
+            closing_after_the_handshake("raced", at, RACED + 1, served.clone()),
         ),
         (
             "stranger",
@@ -299,8 +305,7 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
         })
         .collect();
     let claims = derive(&base::the_desk_testing(&format!("tests:\n{tests}")));
-    let (said, expected) = asked_with_the_test_s_bundle(&at, &claims, &ASKED);
-    let _ = std::fs::remove_dir_all(&at);
+    let (said, expected) = asked_with_the_test_s_bundle(at, &claims, &ASKED);
     assert_eq!(said, expected);
     // And each server was asked as often as the claims say: a claim that
     // failed failed of what its server did, not of a name or a bundle.
@@ -440,12 +445,12 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
     // bundle, which holds the instance's root alone, and trusted once
     // `SSL_CERT_DIR` names the directory a test image keeps that authority
     // in beside the machine's own, as the daemon's drop-in does.
-    let at = std::env::temp_dir().join(format!("atomos-paged-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
+    let temporary = directory("paged");
+    let at = temporary.path();
     for directory in ["certs", "world", "served"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
     }
-    issued(&at, "wiki.office.example.com");
+    issued(at, "wiki.office.example.com");
     std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
     let page = "status.example.net";
     let world = atomos_engine::world::signed(std::time::SystemTime::now(), &[page.to_owned()])
@@ -512,7 +517,6 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
         .output()
         .expect("unshare runs");
     let said = String::from_utf8_lossy(&out.stdout);
-    let _ = std::fs::remove_dir_all(&at);
     assert_eq!(
         said,
         "bundle=failed\nworld=held\n",

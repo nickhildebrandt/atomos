@@ -309,12 +309,12 @@ mod coverage {
     mod tests {
         use std::path::Path;
 
-        /// A directory of the test's own, made afresh.
-        fn fresh(name: &str) -> std::path::PathBuf {
-            let root = std::env::temp_dir().join(format!("atomos-{name}-{}", std::process::id()));
-            let _ = std::fs::remove_dir_all(&root);
-            std::fs::create_dir_all(&root).unwrap();
-            root
+        /// A directory of the test's own, gone when the test is.
+        fn fresh(name: &str) -> tempfile::TempDir {
+            tempfile::Builder::new()
+                .prefix(&format!("atomos-{name}-"))
+                .tempdir()
+                .expect("a directory of the test's own")
         }
 
         fn names(directory: &Path) -> Vec<String> {
@@ -328,7 +328,8 @@ mod coverage {
 
         #[test]
         fn only_regular_records_of_a_bounded_size_are_copied_out() {
-            let root = fresh("records-copied");
+            let temporary = fresh("records-copied");
+            let root = temporary.path();
             let (place, into) = (root.join("place"), root.join("into"));
             std::fs::create_dir(&place).unwrap();
             std::fs::create_dir(&into).unwrap();
@@ -349,12 +350,12 @@ mod coverage {
             assert!(copied[0].starts_with("atomos-sandbox-"), "{copied:?}");
             assert!(copied[0].ends_with(".profraw"), "{copied:?}");
             assert_eq!(std::fs::read(into.join(&copied[0])).unwrap(), b"counts");
-            std::fs::remove_dir_all(&root).unwrap();
         }
 
         #[test]
         fn records_with_nowhere_to_go_or_no_place_are_left() {
-            let root = fresh("records-left");
+            let temporary = fresh("records-left");
+            let root = temporary.path();
             let place = root.join("place");
             std::fs::create_dir(&place).unwrap();
             std::fs::write(place.join("ran.profraw"), b"counts").unwrap();
@@ -365,12 +366,12 @@ mod coverage {
             // Neither does a place that is not there.
             super::copied(&root.join("no-place"), &root);
             assert_eq!(names(&root), ["place"]);
-            std::fs::remove_dir_all(&root).unwrap();
         }
 
         #[test]
         fn the_place_is_refused_where_dev_is_missing_or_mounting_is_not_allowed() {
-            let root = fresh("records-mounted");
+            let temporary = fresh("records-mounted");
+            let root = temporary.path();
             assert!(matches!(
                 super::mounted_in(&root.join("missing")),
                 Err(crate::sandbox::Error::Io { path, .. }) if path.ends_with("missing/.coverage")
@@ -380,7 +381,6 @@ mod coverage {
                 super::mounted_in(&root),
                 Err(crate::sandbox::Error::Unavailable { why }) if why.contains("coverage records")
             ));
-            std::fs::remove_dir_all(&root).unwrap();
         }
     }
 }
@@ -2653,8 +2653,11 @@ mod tests {
 
     #[test]
     fn the_programs_are_put_under_the_sandboxed_profile_only_from_atomos_s_own() {
-        let dir = std::env::temp_dir().join(format!("atomos-confine-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-confine-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let dir = temporary.path();
         let (current, exec) = (dir.join("current"), dir.join("exec"));
         for (label, asked) in [
             ("unconfined\n", false),
@@ -2680,7 +2683,6 @@ mod tests {
             .expect_err("refused")
             .to_string();
         assert!(said.contains("apparmor_parser -r"), "{said}");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

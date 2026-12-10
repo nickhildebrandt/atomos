@@ -411,12 +411,17 @@ fn a_disk_of_the_largest_size_a_qcow2_opens_at_is_written_with_its_whole_table()
 
 // --- the oracle --------------------------------------------------------
 
-/// The image on disk, for the tool that reads one.
-fn image(name: &str, extents: &[Extent<'_>]) -> PathBuf {
-    let at = std::env::temp_dir().join(format!("atomos-qcow2-{name}-{}.qcow2", std::process::id()));
+/// The image on disk, for the tool that reads one, in a directory of the
+/// test's own: the directory, and the image.
+fn image(name: &str, extents: &[Extent<'_>]) -> (tempfile::TempDir, PathBuf) {
+    let directory = tempfile::Builder::new()
+        .prefix(&format!("atomos-qcow2-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = directory.path().join("disk.qcow2");
     let mut file = std::fs::File::create(&at).expect("a writable file");
     file.write_all(&written(extents)).expect("written");
-    at
+    (directory, at)
 }
 
 fn qemu_img(arguments: &[&str], at: &PathBuf) -> (bool, String) {
@@ -440,7 +445,7 @@ fn qemu_img(arguments: &[&str], at: &PathBuf) -> (bool, String) {
 fn qemu_img_finds_no_fault_in_what_this_writes() {
     let front = vec![0xAB; 512];
     let middle = vec![0xCD; 3 * 1024 * 1024];
-    let at = image(
+    let (_directory, at) = image(
         "check",
         &[
             Extent {
@@ -469,7 +474,6 @@ fn qemu_img_finds_no_fault_in_what_this_writes() {
         said.contains("compat: 1.1"),
         "version three, in its own words: {said}"
     );
-    let _ = std::fs::remove_file(&at);
 }
 
 #[test]
@@ -479,7 +483,7 @@ fn qemu_img_converts_it_back_to_what_was_put_on_the_disk() {
     // it describes holds what was written -- with the zeroes nobody stored.
     let front = vec![0xAB; 512];
     let later = vec![0xCD; 1024];
-    let at = image(
+    let (_directory, at) = image(
         "contents",
         &[
             Extent {
@@ -507,8 +511,6 @@ fn qemu_img_converts_it_back_to_what_was_put_on_the_disk() {
     );
 
     let read = std::fs::read(&raw).expect("the converted disk");
-    let _ = std::fs::remove_file(&at);
-    let _ = std::fs::remove_file(&raw);
 
     assert_eq!(
         u64::try_from(read.len()).expect("it fits"),

@@ -219,7 +219,11 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
         "name: gw\nusers:\n  - name: keeper\n    service: true\n",
     )
     .expect("accepted");
-    let at = std::env::temp_dir().join(format!("atomos-accounts-{}", std::process::id()));
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-accounts-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     let files = [
         (
             "passwd",
@@ -251,7 +255,8 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
         if !breaks.contains("/etc/passwd") {
             continue;
         }
-        let _ = std::fs::remove_dir_all(&at);
+        let _ = std::fs::remove_dir_all(at.join("etc"));
+        let _ = std::fs::remove_dir_all(at.join("run"));
         std::fs::create_dir_all(at.join("etc")).expect("made");
         std::fs::create_dir_all(at.join("run")).expect("made");
         for (name, text) in files {
@@ -289,7 +294,6 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
         }
         seen.insert(claim.id);
     }
-    let _ = std::fs::remove_dir_all(&at);
     assert_eq!(seen.len(), 4, "{seen:?}");
 }
 
@@ -304,13 +308,11 @@ fn mended_on(
     (autoconnects, answers, running): (bool, bool, bool),
 ) -> (Vec<String>, bool) {
     use std::os::unix::fs::PermissionsExt as _;
-    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let at = std::env::temp_dir().join(format!(
-        "atomos-mended-{}-{}",
-        std::process::id(),
-        CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&at).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-mended-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let at = temporary.path();
     let yes = |on: bool| if on { "yes" } else { "no" };
     for (program, body) in [
         (
@@ -346,7 +348,6 @@ fn mended_on(
         .filter(|line| !line.starts_with("-g GENERAL.STATE"))
         .map(str::to_owned)
         .collect();
-    let _ = std::fs::remove_dir_all(&at);
     (asked, held)
 }
 
@@ -401,8 +402,11 @@ fn a_profile_put_back_comes_up_by_itself_and_is_asked_for_only_late() {
 /// or, where it `lingers`, keeps one of its name.
 fn broken_on(breaks: &str, lingers: bool) -> (Vec<String>, bool, String) {
     use std::os::unix::fs::PermissionsExt as _;
-    let at = std::env::temp_dir().join(format!("atomos-broken-{}-{lingers}", std::process::id()));
-    std::fs::create_dir_all(&at).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-broken-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let at = temporary.path();
     for (program, body) in [
         (
             "nmcli",
@@ -431,7 +435,6 @@ fn broken_on(breaks: &str, lingers: bool) -> (Vec<String>, bool, String) {
         .lines()
         .map(str::to_owned)
         .collect();
-    let _ = std::fs::remove_dir_all(&at);
     (
         asked,
         ran.status.success(),

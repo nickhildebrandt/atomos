@@ -287,12 +287,17 @@ fn each_port_of_a_service_is_opened_from_its_network_alone_with_a_ceiling_per_cl
 
 /// `built`'s unit for `name`, in a directory of its own for systemd to
 /// read, its program `program` -- the build machine's own, where systemd
-/// asks that the program is there.
-fn unit_file(built: &base::Built, name: &str, program: Option<(&str, &str)>) -> std::path::PathBuf {
-    let directory =
-        std::env::temp_dir().join(format!("atomos-services-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&directory);
-    std::fs::create_dir_all(&directory).expect("made");
+/// asks that the program is there: the directory, and the unit's file.
+fn unit_file(
+    built: &base::Built,
+    name: &str,
+    program: Option<(&str, &str)>,
+) -> (tempfile::TempDir, std::path::PathBuf) {
+    let temporary = tempfile::Builder::new()
+        .prefix(&format!("atomos-services-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
     let mut unit = written(built, &format!("/etc/systemd/system/{name}.service"));
     if let Some((written, own)) = program {
         unit = unit.replace(
@@ -302,7 +307,7 @@ fn unit_file(built: &base::Built, name: &str, program: Option<(&str, &str)>) -> 
     }
     let file = directory.join(format!("{name}.service"));
     std::fs::write(&file, unit).expect("the unit");
-    file
+    (temporary, file)
 }
 
 #[test]
@@ -320,14 +325,13 @@ fn systemd_verifies_the_unit_a_service_is_written_as() {
         ),
         (UNPRIVILEGED, "echo", ("/usr/bin/socat", "/usr/bin/env")),
     ] {
-        let file = unit_file(&base::built(source), name, Some(program));
+        let (_directory, file) = unit_file(&base::built(source), name, Some(program));
         let out = std::process::Command::new("systemd-analyze")
             .args(["verify", "--man=no"])
             .arg(&file)
             .env("LANG", "C")
             .output()
             .expect("systemd-analyze runs");
-        let _ = std::fs::remove_dir_all(file.parent().expect("its directory"));
         let said = format!(
             "{}{}",
             String::from_utf8_lossy(&out.stdout),
@@ -352,11 +356,11 @@ fn systemd_analyze_scores_every_service_under_its_ceiling() {
         (UNPRIVILEGED, "echo", "usr/bin/socat"),
     ] {
         let built = base::built(source);
-        let root = std::env::temp_dir().join(format!(
-            "atomos-services-root-{name}-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&root);
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-services-root-{name}-"))
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let root = temporary.path();
         let at = root.join(program);
         std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
         std::fs::write(at, b"").expect("the program");
@@ -377,7 +381,6 @@ fn systemd_analyze_scores_every_service_under_its_ceiling() {
             .env("LANG", "C")
             .output()
             .expect("systemd-analyze runs");
-        let _ = std::fs::remove_dir_all(&root);
         let said = String::from_utf8_lossy(&out.stdout);
         let score = said
             .lines()

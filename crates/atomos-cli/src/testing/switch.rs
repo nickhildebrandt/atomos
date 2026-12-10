@@ -241,17 +241,19 @@ mod tests {
 
     #[test]
     fn a_switch_floods_what_it_does_not_know_and_sends_the_rest_where_it_learned() {
-        let at = std::env::temp_dir().join(format!("atomos-switch-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a directory");
-        let switch = Switch::start(&at, "lan", 3).expect("a switch");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-switch-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let switch = Switch::start(at, "lan", 3).expect("a switch");
         assert!(
             switch
                 .netdev(0)
                 .starts_with("dgram,local.type=unix,local.path=")
         );
         assert!(switch.netdev(2).contains("lan-2.switch.sock"));
-        let cards: Vec<Card> = (0..3).map(|port| Card::on(&at, "lan", port)).collect();
+        let cards: Vec<Card> = (0..3).map(|port| Card::on(at, "lan", port)).collect();
 
         // A broadcast from A, an ARP request's: to B and to C, not back.
         let asked = frame(BROADCAST, A, b"\x08\x06who-has");
@@ -293,6 +295,5 @@ mod tests {
             !at.join("lan-0.switch.sock").exists(),
             "its sockets go with it"
         );
-        let _ = std::fs::remove_dir_all(&at);
     }
 }

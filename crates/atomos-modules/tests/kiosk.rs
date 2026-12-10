@@ -428,9 +428,13 @@ fn answer(stream: &std::net::TcpStream) {
 /// Chromium hands back the page it loaded through its developer tools,
 /// which the kiosk's policy takes away -- without them it waits for ever.
 fn asked_of_chromium(policy: &str, port: u16, addresses: &[&str]) -> Vec<String> {
-    let file =
-        std::env::temp_dir().join(format!("atomos-kiosk-policy-{}.json", std::process::id()));
-    std::fs::write(&file, policy).expect("a writable temporary directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-kiosk-policy-")
+        .suffix(".json")
+        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a file of the test's own");
+    let file = temporary.path();
+    std::fs::write(file, policy).expect("a writable temporary directory");
     let script = format!(
         "set -u\n\
          mount -t tmpfs tmpfs /etc/chromium\n\
@@ -464,11 +468,10 @@ fn asked_of_chromium(policy: &str, port: u16, addresses: &[&str]) -> Vec<String>
             "-c",
             &script,
         ])
-        .arg(&file)
+        .arg(file)
         .args(addresses)
         .output()
         .expect("unshare and chromium are installed; the mechanism stage checks for them");
-    let _ = std::fs::remove_file(&file);
     String::from_utf8(out.stdout)
         .expect("text")
         .lines()

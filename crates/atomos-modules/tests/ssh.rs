@@ -825,8 +825,11 @@ fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
 fn sshd_reads_the_file_this_build_writes_for_it() {
     use std::process::Command;
 
-    let directory = std::env::temp_dir().join(format!("atomos-sshd-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a directory for the files");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-sshd-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
     let key = directory.join("host_key");
     let made = Command::new("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-f"])
@@ -917,7 +920,6 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
     ] {
         assert!(said.contains(line), "sshd would not do {line:?}:\n{said}");
     }
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 /// The most `systemd-analyze security` may score the unit that makes the key
@@ -933,11 +935,11 @@ const KEYGEN_EXPOSURE: u32 = 20;
 fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
     let image = build(&keeping(), &Packaging::default());
     let analysed = |drop_ins: bool| {
-        let root = std::env::temp_dir().join(format!(
-            "atomos-sshd-keygen-{}-{drop_ins}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&root);
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-sshd-keygen-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the call's own");
+        let root = temporary.path();
         let units = root.join("usr/lib/systemd/system");
         std::fs::create_dir_all(&units).expect("made");
         std::fs::copy(
@@ -966,7 +968,6 @@ fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
             .arg("sshd-keygen.service")
             .output()
             .expect("systemd-analyze runs");
-        let _ = std::fs::remove_dir_all(&root);
         let said = String::from_utf8_lossy(&out.stdout).into_owned();
         let score = said
             .lines()

@@ -568,7 +568,11 @@ mod tests {
         let [flags, protocol, algorithm, public] = key[..] else {
             panic!("a key is four fields: {key:?}");
         };
-        let anchors = std::env::temp_dir().join(format!("atomos-anchors-{}", std::process::id()));
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-anchors-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let anchors = temporary.path().join("anchors");
         std::fs::write(
             &anchors,
             format!(
@@ -645,7 +649,6 @@ mod tests {
         let printed = String::from_utf8_lossy(&out.stdout).into_owned()
             + &String::from_utf8_lossy(&out.stderr);
         assert!(!printed.contains("fully validated"), "{printed}");
-        let _ = std::fs::remove_file(&anchors);
     }
 
     /// dnsmasq as every machine runs it -- validating, trusting `anchor`, and

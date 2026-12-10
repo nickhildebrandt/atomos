@@ -161,9 +161,11 @@ fn a_journal_left_unsized_takes_journald_s_own_share() {
 #[ignore = "an oracle: needs systemd-journald and unshare, and the mechanism stage runs it"]
 fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
     let said = |files: &[(&str, String)]| -> String {
-        let directory =
-            std::env::temp_dir().join(format!("atomos-journald-{}", std::process::id()));
-        std::fs::create_dir_all(&directory).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-journald-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
         for (name, text) in files {
             std::fs::write(directory.join(name), text).expect("written");
         }
@@ -185,12 +187,11 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
                  sleep 2; kill $!; wait; }",
                 "sh",
             ])
-            .arg(&directory)
+            .arg(directory)
             .env("SYSTEMD_LOG_TARGET", "console")
             .env("LANG", "C")
             .output()
             .expect("unshare runs; the mechanism stage checks that it is installed");
-        let _ = std::fs::remove_dir_all(&directory);
         String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
     };
     let drop_ins = |source: &str| -> Vec<(&str, String)> {

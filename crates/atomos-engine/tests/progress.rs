@@ -76,8 +76,12 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
     }
     let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
-    let directory = std::env::temp_dir().join(format!("atomos-progress-{}", std::process::id()));
-    let cache = Cache::at(directory.clone())
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-progress-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
+    let cache = Cache::at(directory)
         .expect("a cache")
         .on("sha256:the-stand-in-base");
 
@@ -104,7 +108,6 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
             "round {round}"
         );
     }
-    let _ = std::fs::remove_dir_all(directory);
 }
 
 /// A module whose one step installs packages, which a build with no sandbox

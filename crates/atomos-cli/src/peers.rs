@@ -141,12 +141,14 @@ mod tests {
         let peer = &config.wireguard[0].peers.value[0];
         assert_eq!(peer.made.as_deref(), Some(pair.public()));
 
-        let directory =
-            std::env::temp_dir().join(format!("atomos-cli-peers-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-cli-peers-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
         let server = "BgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCU=";
         let servers = BTreeMap::from([("office".to_owned(), server.to_owned())]);
-        let written = write(&directory, (&config, &made), &devices, &servers).expect("written");
+        let written = write(directory, (&config, &made), &devices, &servers).expect("written");
         let file = directory.join("wireguard/branch-office/office.conf");
         assert_eq!(written, std::slice::from_ref(&file));
         let contents = std::fs::read_to_string(&file).expect("the file");
@@ -162,13 +164,12 @@ mod tests {
         );
         // A network whose server's half is not known: the build's defect.
         let said =
-            write(&directory, (&config, &made), &devices, &BTreeMap::new()).expect_err("no server");
+            write(directory, (&config, &made), &devices, &BTreeMap::new()).expect_err("no server");
         assert_eq!(
             said.to_string(),
             format!("the build made no file for {name}")
         );
-        servers_read_from_the_keys_or_beside_the_configuration(&directory, &devices, server);
-        let _ = std::fs::remove_dir_all(&directory);
+        servers_read_from_the_keys_or_beside_the_configuration(directory, &devices, server);
     }
 
     /// The server's public half, as `atomos vault wireguard` writes it: in

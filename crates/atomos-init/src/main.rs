@@ -467,8 +467,11 @@ mod tests {
     #[test]
     fn a_test_s_parts_are_laid_over_what_is_there() {
         use std::os::unix::fs::PermissionsExt as _;
-        let at = std::env::temp_dir().join(format!("atomos-init-lay-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-lay-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         let (layer, root) = (at.join("layer"), at.join("root"));
         let wants = "etc/systemd/system/multi-user.target.wants";
         std::fs::create_dir_all(layer.join("usr/lib/atomos")).expect("a directory");
@@ -499,7 +502,6 @@ mod tests {
         let link =
             std::fs::read_link(root.join(wants).join("atomos-testd.service")).expect("a link");
         let hostname = std::fs::read_to_string(root.join("etc/hostname")).expect("still there");
-        let _ = std::fs::remove_dir_all(&at);
         assert_eq!(laid, 2);
         assert_eq!(mode & 0o7777, 0o755);
         assert_eq!(

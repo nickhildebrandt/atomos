@@ -2511,7 +2511,11 @@ fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() 
 fn the_smallest_pool_is_one_btrfs_can_use() {
     use atomos_config::schema::vm::MINIMUM_POOL;
 
-    let at = std::env::temp_dir().join(format!("atomos-btrfs-{}", std::process::id()));
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-btrfs-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path().join("pool");
     let make = |bytes: u64| {
         let file = std::fs::File::create(&at).expect("a file");
         file.set_len(bytes).expect("room");
@@ -2529,7 +2533,6 @@ fn the_smallest_pool_is_one_btrfs_can_use() {
         !make(64 << 20),
         "btrfs made a filesystem well under the floor"
     );
-    let _ = std::fs::remove_file(&at);
 }
 
 #[test]

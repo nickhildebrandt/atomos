@@ -32,34 +32,25 @@ use std::process::Command;
 
 use atomos_image::squashfs::{Attribute, BLOCK_SIZE, Content, Node, Tree, Zstd, write};
 
-/// A directory of our own under the system's temporary one, named after the
-/// test so that two of them cannot collide.
-/// A directory of one test's own, gone when the test is, and named by the
-/// process as well, so that two runs at once do not empty each other's.
-struct Workspace(PathBuf);
+/// A directory of one test's own, named after the test, gone when the test
+/// is.
+struct Workspace(tempfile::TempDir);
 
 impl std::ops::Deref for Workspace {
     type Target = Path;
 
     fn deref(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        self.0.path()
     }
 }
 
 fn workspace(name: &str) -> Workspace {
-    let path = std::env::temp_dir().join(format!(
-        "atomos-squashfs-oracle-{name}-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&path);
-    std::fs::create_dir_all(&path).expect("a writable temporary directory");
-    Workspace(path)
+    Workspace(
+        tempfile::Builder::new()
+            .prefix(&format!("atomos-squashfs-oracle-{name}-"))
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own"),
+    )
 }
 
 fn image_of(tree: &Tree<'_>, at: &Path) -> PathBuf {

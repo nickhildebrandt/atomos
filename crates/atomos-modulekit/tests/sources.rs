@@ -7,29 +7,31 @@
 //! that nothing reaches outside the directory the configuration lives in.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::Path;
 
 use atomos_modulekit::Sources;
 use atomos_modulekit::sources::{Error, Source};
 
 /// A directory of its own per test, cleaned up afterwards.
-struct Workspace(PathBuf);
+struct Workspace(tempfile::TempDir);
 
 impl Workspace {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "atomos-sources-{name}-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create the workspace");
-        Self(dir)
+        Self(
+            tempfile::Builder::new()
+                .prefix(&format!("atomos-sources-{name}-"))
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("create the workspace"),
+        )
+    }
+
+    fn path(&self) -> &Path {
+        self.0.path()
     }
 
     fn file(&self, path: &str, contents: &str, mode: u32) -> &Self {
         use std::os::unix::fs::PermissionsExt as _;
-        let target = self.0.join(path);
+        let target = self.path().join(path);
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).expect("create the directories");
         }
@@ -39,18 +41,12 @@ impl Workspace {
     }
 
     fn link(&self, path: &str, target: &str) -> &Self {
-        std::os::unix::fs::symlink(target, self.0.join(path)).expect("make the link");
+        std::os::unix::fs::symlink(target, self.path().join(path)).expect("make the link");
         self
     }
 
     fn sources(&self) -> Sources {
-        Sources::new(&self.0)
-    }
-}
-
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        Sources::new(self.path())
     }
 }
 
@@ -150,7 +146,7 @@ fn an_absolute_source_is_read_where_it_says() {
     workspace.file("certificate.pem", "----- BEGIN", 0o600);
 
     let elsewhere = Sources::new("/nonexistent");
-    let path = workspace.0.join("certificate.pem");
+    let path = workspace.path().join("certificate.pem");
     let read = elsewhere
         .read(&path.to_string_lossy())
         .expect("an absolute path does not depend on the root");
@@ -175,7 +171,7 @@ fn a_file_that_is_not_there_says_which_path_the_configuration_wrote() {
 #[test]
 fn where_the_configuration_is_is_something_a_message_can_say() {
     let workspace = Workspace::new("root");
-    assert_eq!(workspace.sources().root(), workspace.0);
+    assert_eq!(workspace.sources().root(), workspace.path());
 }
 
 #[test]
@@ -186,7 +182,7 @@ fn something_the_build_cannot_look_at_is_an_error_rather_than_an_empty_copy() {
 
     let workspace = Workspace::new("unreadable");
     workspace.file("site/secret", "contents", 0o000);
-    let closed = workspace.0.join("shut/inside");
+    let closed = workspace.path().join("shut/inside");
     fs::create_dir_all(&closed).expect("create the directory");
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("close it");
 
@@ -219,7 +215,7 @@ fn a_name_that_is_not_text_is_refused_rather_than_changed() {
     let workspace = Workspace::new("not-text");
     workspace.file("site/index.html", "home", 0o644);
     let odd = workspace
-        .0
+        .path()
         .join("site")
         .join(std::ffi::OsStr::from_bytes(b"caf\xe9"));
     fs::write(&odd, "a menu").expect("a file");
@@ -233,7 +229,7 @@ fn a_name_that_is_not_text_is_refused_rather_than_changed() {
     // And a link whose target is not text.
     std::os::unix::fs::symlink(
         std::ffi::OsStr::from_bytes(b"caf\xe9"),
-        workspace.0.join("site/menu"),
+        workspace.path().join("site/menu"),
     )
     .expect("a link");
     let Err(error) = workspace.sources().walk("site", false) else {
@@ -249,14 +245,14 @@ fn a_trees_top_is_the_directory_it_leads_to_and_nothing_else() {
     // not a tree.
     let workspace = Workspace::new("tree-root");
     workspace.file("releases/42/index.html", "home", 0o644);
-    std::os::unix::fs::symlink("releases/42", workspace.0.join("site")).expect("a link");
+    std::os::unix::fs::symlink("releases/42", workspace.path().join("site")).expect("a link");
     let sources = workspace.sources();
 
     // Its permissions, as the copy's top directory takes them: not its type.
     {
         use std::os::unix::fs::PermissionsExt as _;
         fs::set_permissions(
-            workspace.0.join("releases/42"),
+            workspace.path().join("releases/42"),
             fs::Permissions::from_mode(0o750),
         )
         .expect("set the mode");
@@ -284,7 +280,7 @@ fn something_a_copy_cannot_carry_is_refused_by_name() {
     // longer than a socket's address holds (108 bytes): under cargo-mutants'
     // copy of the tree, TMPDIR is deep in it. Through /proc the address is
     // short wherever the workspace lies.
-    let directory = fs::File::open(&workspace.0).expect("open the workspace");
+    let directory = fs::File::open(workspace.path()).expect("open the workspace");
     let socket = format!(
         "/proc/self/fd/{}/listening",
         std::os::fd::AsRawFd::as_raw_fd(&directory)

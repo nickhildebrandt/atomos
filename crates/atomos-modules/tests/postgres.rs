@@ -38,9 +38,16 @@ fn ran(program: &str, arguments: &[&str]) -> (bool, String) {
 /// A directory of the test's own, with the build's configuration in it --
 /// its paths the directory's -- the access and ident files, and the
 /// declarations.
-fn prepared(built: &base::Built, test: &str) -> std::path::PathBuf {
-    let at = std::env::temp_dir().join(format!("atomos-postgresql-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
+///
+/// Under the system's temporary directory, not `CARGO_TARGET_TMPDIR`: the
+/// server binds its socket in it by its path, which deep in a checkout is
+/// longer than a socket's address holds (108 bytes).
+fn prepared(built: &base::Built, test: &str) -> tempfile::TempDir {
+    let temporary = tempfile::Builder::new()
+        .prefix(&format!("atomos-postgresql-{test}-"))
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     std::fs::create_dir_all(at.join("socket")).expect("a directory");
     let place = |name: &str| at.join(name).display().to_string();
     let configuration = written(built, "/etc/atomos/postgresql/postgresql.conf")
@@ -78,7 +85,7 @@ fn prepared(built: &base::Built, test: &str) -> std::path::PathBuf {
         "the memory is shared out: {}",
         String::from_utf8_lossy(&shared.stderr)
     );
-    at
+    temporary
 }
 
 /// The settings the configuration gives (Q-258), as the server holds them.
@@ -108,7 +115,8 @@ fn shared_pages(percent: u64) -> u64 {
 #[test]
 #[ignore = "an oracle: needs Debian's PostgreSQL 17, and the mechanism stage runs it"]
 fn postgresql_reads_what_the_build_writes_and_declares_each_database() {
-    let at = prepared(&base::built(DECLARED), "declared");
+    let temporary = prepared(&base::built(DECLARED), "declared");
+    let at = temporary.path();
     let place = |name: &str| at.join(name).display().to_string();
     let (made, said) = ran(
         "initdb",
@@ -189,7 +197,6 @@ fn postgresql_reads_what_the_build_writes_and_declares_each_database() {
         .args(["-INT", &server.id().to_string()])
         .status();
     let _ = server.wait();
-    let _ = std::fs::remove_dir_all(&at);
     for (worked, said) in &declared {
         assert!(worked, "the databases are declared: {said}");
     }
@@ -240,8 +247,11 @@ fn systemd_analyze_scores_the_server_under_its_ceiling() {
 /// The server's unit as `built` writes it, scored offline: under `ceiling`.
 fn scored(built: &base::Built, ceiling: u32) {
     let unit = "atomos-postgresql.service";
-    let root = std::env::temp_dir().join(format!("atomos-postgresql-unit-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-postgresql-unit-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = temporary.path();
     for program in [
         "usr/lib/postgresql/17/bin/postgres",
         "usr/lib/atomos/postgresql-cluster",
@@ -267,7 +277,6 @@ fn scored(built: &base::Built, ceiling: u32) {
         .env("LANG", "C")
         .output()
         .expect("systemd-analyze runs");
-    let _ = std::fs::remove_dir_all(&root);
     let said = String::from_utf8_lossy(&out.stdout);
     let score = said
         .lines()
@@ -313,7 +322,8 @@ fn each_client_works_in_its_database_as_it_is_given() {
     // copy of the access file, as `cert` would need a certificate for each.
     // The writer works as the owner, and makes a table; the reader reads it,
     // as itself, and may not write it.
-    let at = prepared(&base::built(USED), "used");
+    let temporary = prepared(&base::built(USED), "used");
+    let at = temporary.path();
     let place = |name: &str| at.join(name).display().to_string();
     std::fs::write(at.join("pg_hba.conf"), "local\tall\tall\ttrust\n").expect("written");
     on_the_socket_alone(&at.join("postgresql.conf"));
@@ -392,7 +402,6 @@ fn each_client_works_in_its_database_as_it_is_given() {
         .args(["-INT", &server.id().to_string()])
         .status();
     let _ = server.wait();
-    let _ = std::fs::remove_dir_all(&at);
     assert!(declared.0, "declared: {declared:?}");
     assert_eq!(
         writer.1, "team-notes_owner\n",

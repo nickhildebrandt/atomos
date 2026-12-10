@@ -47,6 +47,9 @@ atomos-testkit = { workspace = true }
 # The acceptance test reads the record a build writes, as anything reading it
 # would. Already in the build through atomos-engine.
 serde_json = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
 
 [features]
 # The acceptance test needs QEMU, nested virtualisation and a network for the

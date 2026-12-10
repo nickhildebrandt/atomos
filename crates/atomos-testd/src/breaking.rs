@@ -761,12 +761,11 @@ mod tests {
         mending: Duration::from_millis(100),
     };
 
-    fn scratch(name: &str) -> PathBuf {
-        let at =
-            std::env::temp_dir().join(format!("atomos-breaking-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a directory");
-        at
+    fn scratch(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("atomos-breaking-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own")
     }
 
     #[test]
@@ -774,7 +773,8 @@ mod tests {
         // A breaker that breaks nothing and leaves a mark: run, the claim
         // would hold while broken and the run fail. Told to leave it, the
         // run does not run it.
-        let at = scratch("unbroken");
+        let temporary = scratch("unbroken");
+        let at = temporary.path();
         let path = at.join("hostname");
         std::fs::write(&path, "gw\n").expect("written");
         let marked = at.join("broke");
@@ -817,7 +817,8 @@ mod tests {
 
     #[test]
     fn a_file_s_claim_fails_while_its_file_is_broken_and_holds_again_once_mended() {
-        let at = scratch("file");
+        let temporary = scratch("file");
+        let at = temporary.path();
         let path = at.join("hostname");
         std::fs::write(&path, "gw\n").expect("written");
         let path = path.display().to_string();
@@ -862,12 +863,12 @@ mod tests {
                 & 0o7777,
             0o644
         );
-        let _ = std::fs::remove_dir_all(&at);
     }
 
     #[test]
     fn an_access_control_list_is_taken_away_and_put_back() {
-        let at = scratch("acl");
+        let temporary = scratch("acl");
+        let at = temporary.path();
         let path = at.join("journal");
         std::fs::create_dir(&path).expect("a directory");
         // owner rwx, group r-x, group 4242 -- which no database names -- r-x,
@@ -898,12 +899,12 @@ mod tests {
         let length =
             rustix::fs::getxattr(path.as_str(), crate::answer::ACL, &mut back).expect("put back");
         assert_eq!(&back[..length], value.as_slice());
-        let _ = std::fs::remove_dir_all(&at);
     }
 
     #[test]
     fn a_key_or_a_log_where_none_may_be_is_planted_and_taken_away() {
-        let at = scratch("planted");
+        let temporary = scratch("planted");
+        let at = temporary.path();
         let root = at.display().to_string();
         assert_eq!(
             broken(&claim("no-private-keys", &[&root]), None, QUICK),
@@ -913,13 +914,13 @@ mod tests {
             broken(&claim("no-log-files", &[&root]), None, QUICK),
             Broken::Failed
         );
-        assert_eq!(std::fs::read_dir(&at).expect("the directory").count(), 0);
-        let _ = std::fs::remove_dir_all(&at);
+        assert_eq!(std::fs::read_dir(at).expect("the directory").count(), 0);
     }
 
     #[test]
     fn a_claim_its_breaker_does_not_break_is_said_to_have_held() {
-        let at = scratch("held");
+        let temporary = scratch("held");
+        let at = temporary.path();
         let path = at.join("file");
         std::fs::write(&path, "gw\n").expect("written");
         let path = path.display().to_string();
@@ -950,7 +951,6 @@ mod tests {
             broken(&claim("command-succeeds", &["true"]), None, QUICK),
             Broken::None(_)
         ));
-        let _ = std::fs::remove_dir_all(&at);
     }
 
     /// The specification, which says which kinds are broken as they are.
@@ -1220,7 +1220,8 @@ mod tests {
 
     #[test]
     fn one_claim_is_broken_and_mended_as_it_is_told_and_says_why_not_otherwise() {
-        let at = scratch("one-by-one");
+        let temporary = scratch("one-by-one");
+        let at = temporary.path();
         let path = at.join("file");
         std::fs::write(&path, "gw\n").expect("written");
         let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
@@ -1241,21 +1242,20 @@ mod tests {
         );
         assert_eq!(one_by_one.mended("a:b"), Ok(()));
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-        let _ = std::fs::remove_dir_all(&at);
     }
 
     #[test]
     fn a_kind_that_says_how_and_cannot_is_a_breaker_that_is_wrong() {
         // A file nothing may write, as the kernel's files are: the claim's
         // kind says how to break it, and that does not work.
-        let at = scratch("unwritable");
+        let temporary = scratch("unwritable");
+        let at = temporary.path();
         let missing = at.join("not/there").display().to_string();
         let came = broken(&claim("file-equals", &[&missing, "gw"]), None, QUICK);
         assert!(
             matches!(&came, Broken::Unmended(why) if why.starts_with("it could not be broken: ")),
             "{came:?}"
         );
-        let _ = std::fs::remove_dir_all(&at);
     }
 
     #[test]

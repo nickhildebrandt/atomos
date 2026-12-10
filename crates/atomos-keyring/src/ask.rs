@@ -113,21 +113,20 @@ mod tests {
     use std::time::Duration;
 
     /// A directory of a test's own, removed after it.
-    struct Scratch(PathBuf);
+    struct Scratch(tempfile::TempDir);
 
     impl Scratch {
         fn new(name: &str) -> Self {
-            let path =
-                std::env::temp_dir().join(format!("atomos-keyring-{name}-{}", std::process::id()));
-            let _ = fs::remove_dir_all(&path);
-            fs::create_dir_all(&path).expect("a directory of the test's own");
-            Self(path)
+            Self(
+                tempfile::Builder::new()
+                    .prefix(&format!("atomos-keyring-{name}-"))
+                    .tempdir()
+                    .expect("a directory of the test's own"),
+            )
         }
-    }
 
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
+        fn path(&self) -> &std::path::Path {
+            self.0.path()
         }
     }
 
@@ -163,9 +162,12 @@ mod tests {
         let questions = Scratch::new("given-questions");
         let private = Scratch::new("given-private");
         // As systemd's agents send it: the passphrase ended by a NUL.
-        let playing = agent(questions.0.clone(), vec![b"+correct horse\0".to_vec()]);
+        let playing = agent(
+            questions.path().to_path_buf(),
+            vec![b"+correct horse\0".to_vec()],
+        );
         let Answer::Given(passphrase) =
-            ask(&questions.0, &private.0, "Passphrase for the vault").expect("asked")
+            ask(questions.path(), private.path(), "Passphrase for the vault").expect("asked")
         else {
             panic!("withdrawn");
         };
@@ -178,8 +180,8 @@ mod tests {
         );
         assert!(question.contains("\nEcho=0\n"), "{question}");
         // Asked and answered, nothing is left behind.
-        assert_eq!(fs::read_dir(&questions.0).expect("listed").count(), 0);
-        assert_eq!(fs::read_dir(&private.0).expect("listed").count(), 0);
+        assert_eq!(fs::read_dir(questions.path()).expect("listed").count(), 0);
+        assert_eq!(fs::read_dir(private.path()).expect("listed").count(), 0);
     }
 
     #[test]
@@ -187,12 +189,13 @@ mod tests {
         let questions = Scratch::new("past-questions");
         let private = Scratch::new("past-private");
         let playing = agent(
-            questions.0.clone(),
+            questions.path().to_path_buf(),
             vec![b"?".to_vec(), b"+\xff\xfe".to_vec(), b"+".to_vec()],
         );
         // An empty passphrase is a passphrase: whether it opens the vault is
         // the vault's to say.
-        let Answer::Given(passphrase) = ask(&questions.0, &private.0, "x").expect("asked") else {
+        let Answer::Given(passphrase) = ask(questions.path(), private.path(), "x").expect("asked")
+        else {
             panic!("withdrawn");
         };
         assert_eq!(passphrase.expose_secret(), "");
@@ -203,8 +206,12 @@ mod tests {
     fn of_several_passphrases_the_first_is_the_one_typed() {
         let questions = Scratch::new("several-questions");
         let private = Scratch::new("several-private");
-        let playing = agent(questions.0.clone(), vec![b"+typed\0cached\0".to_vec()]);
-        let Answer::Given(passphrase) = ask(&questions.0, &private.0, "x").expect("asked") else {
+        let playing = agent(
+            questions.path().to_path_buf(),
+            vec![b"+typed\0cached\0".to_vec()],
+        );
+        let Answer::Given(passphrase) = ask(questions.path(), private.path(), "x").expect("asked")
+        else {
             panic!("withdrawn");
         };
         assert_eq!(passphrase.expose_secret(), "typed");
@@ -215,9 +222,9 @@ mod tests {
     fn a_withdrawn_question_has_no_passphrase() {
         let questions = Scratch::new("withdrawn-questions");
         let private = Scratch::new("withdrawn-private");
-        let playing = agent(questions.0.clone(), vec![b"-".to_vec()]);
+        let playing = agent(questions.path().to_path_buf(), vec![b"-".to_vec()]);
         assert!(matches!(
-            ask(&questions.0, &private.0, "x").expect("asked"),
+            ask(questions.path(), private.path(), "x").expect("asked"),
             Answer::Withdrawn
         ));
         playing.join().expect("the keyring");

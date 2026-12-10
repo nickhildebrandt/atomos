@@ -1459,7 +1459,11 @@ mod vault {
 
     /// The unit as `systemd-analyze security` scores it offline, in tenths.
     fn scored(unit: &str) -> u32 {
-        let root = std::env::temp_dir().join(format!("atomos-keyring-unit-{}", std::process::id()));
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-keyring-unit-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
         let units = root.join("etc/systemd/system");
         std::fs::create_dir_all(&units).expect("a tree");
         std::fs::write(units.join("atomos-keyring.service"), unit).expect("the unit");
@@ -1473,7 +1477,6 @@ mod vault {
             .env("LANG", "C")
             .output()
             .expect("systemd-analyze is installed; the mechanism stage checks for it");
-        let _ = std::fs::remove_dir_all(&root);
         let said = String::from_utf8_lossy(&out.stdout);
         let level = said
             .lines()

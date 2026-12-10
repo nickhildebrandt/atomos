@@ -62,6 +62,9 @@ proptest = { workspace = true }
 # implementation that is not the reader under test, compressed as a registry
 # serves them (by flate2, above).
 tar = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
 
 [features]
 # Building against a real registry, which is where the base image comes from.

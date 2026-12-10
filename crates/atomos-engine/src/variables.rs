@@ -744,7 +744,11 @@ mod tests {
 
     #[test]
     fn what_a_command_started_does_not_outlive_it() {
-        let noted = std::env::temp_dir().join(format!("atomos-helper-{}", std::process::id()));
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-helper-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let noted = temporary.path().join("pid");
         let said = ran_within(
             "release",
             &[
@@ -761,7 +765,6 @@ mod tests {
         .expect("the command itself finished");
         assert_eq!(said.trim(), "1.0");
         let helper = std::fs::read_to_string(&noted).expect("noted");
-        let _ = std::fs::remove_file(&noted);
         // Killed, and reaped by whoever adopted it -- give that a moment.
         let gone = (0..200).any(|_| {
             std::thread::sleep(Duration::from_millis(10));

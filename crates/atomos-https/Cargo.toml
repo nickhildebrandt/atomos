@@ -19,6 +19,9 @@ ureq = { workspace = true }
 [dev-dependencies]
 # The answer's head held to any answer (M0.17).
 proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

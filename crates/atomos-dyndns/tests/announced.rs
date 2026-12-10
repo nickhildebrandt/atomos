@@ -91,9 +91,11 @@ fn read(at: &Path, name: &str) -> String {
 #[test]
 #[ignore = "an oracle: needs unshare, ip, python3 and openssl, and the mechanism stage runs it"]
 fn namespace_changes_within_a_minute_are_kept_once_when_it_is_over() {
-    let at = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("atomos-dyndns-announced-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-dyndns-announced-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     for directory in ["upper/atomos", "work", "credentials"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
     }
@@ -151,13 +153,13 @@ fn namespace_changes_within_a_minute_are_kept_once_when_it_is_over() {
         ])
         .arg("sh")
         .arg(at.join("run.sh"))
-        .arg(&at)
+        .arg(at)
         .env("PROGRAM", env!("CARGO_BIN_EXE_atomos-dyndns"))
         .env("SSL_CERT_FILE", at.join("provider.crt"))
         .output()
         .expect("unshare runs");
-    let said = read(&at, "said");
-    let asked = read(&at, "asked");
+    let said = read(at, "said");
+    let asked = read(at, "asked");
     assert!(
         out.status.success(),
         "{}\nthe program said:\n{said}\nthe provider was asked:\n{asked}",
@@ -175,10 +177,10 @@ fn namespace_changes_within_a_minute_are_kept_once_when_it_is_over() {
         ],
         "{said}"
     );
-    assert_eq!(read(&at, "alive").trim(), "alive", "{said}");
+    assert_eq!(read(at, "alive").trim(), "alive", "{said}");
     // When the minute after the first update is over, and not much later:
     // the program wakes for it rather than for the check every ten minutes.
-    let seconds = |name: &str| -> f64 { read(&at, name).trim().parse().expect("a time") };
+    let seconds = |name: &str| -> f64 { read(at, name).trim().parse().expect("a time") };
     let took = Duration::from_secs_f64(seconds("kept") - seconds("first"));
     assert!(
         took >= Duration::from_secs(59) && took < Duration::from_secs(65),
@@ -186,7 +188,6 @@ fn namespace_changes_within_a_minute_are_kept_once_when_it_is_over() {
     );
     eprintln!(
         "kept {took:?} after the first update; {}",
-        read(&at, "resident").trim()
+        read(at, "resident").trim()
     );
-    let _ = std::fs::remove_dir_all(&at);
 }

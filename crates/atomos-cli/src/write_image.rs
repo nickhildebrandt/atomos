@@ -764,7 +764,13 @@ mod tests {
             as_onto_a_device(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/devices"));
         assert!(expected(&held), "every byte where it belongs");
         // And one that takes no such write: through the cache from the start.
-        let (cached, held) = as_onto_a_device(&std::env::temp_dir().join("atomos-devices"));
+        // The system's temporary directory, as /tmp is memory on many
+        // systems -- Debian's since 13.
+        let memory = tempfile::Builder::new()
+            .prefix("atomos-devices-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let (cached, held) = as_onto_a_device(memory.path());
         assert!(expected(&held), "every byte where it belongs");
         assert!(
             direct || !cached,
@@ -787,10 +793,11 @@ mod tests {
 
     #[test]
     fn an_image_copied_into_a_file_is_the_image_holes_and_all() {
-        let directory =
-            std::env::temp_dir().join(format!("atomos-write-image-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).expect("made");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-write-image-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
         let source = directory.join("gw.img");
         let mut image = vec![0u8; 16 << 20];
         image[..1024].copy_from_slice(&gpt());
@@ -802,7 +809,7 @@ mod tests {
         write_image(&source, &destination, false, &output).expect("written");
         let copied = std::fs::read(&destination).expect("there");
         let refused = write_image(&directory.join("missing"), &destination, false, &output);
-        let onto_a_directory = write_image(&source, &directory, false, &output);
+        let onto_a_directory = write_image(&source, directory, false, &output);
         // Never over itself, by its own name or by another: the image would be
         // emptied before a byte of it was copied.
         let link = directory.join("link.img");
@@ -831,7 +838,6 @@ mod tests {
         let short = directory.join("short.img");
         std::fs::write(&short, b"too short").expect("written");
         let too_short = said(write_image(&short, &destination, false, &output));
-        let _ = std::fs::remove_dir_all(&directory);
         assert!(copied == image, "the copy is the image");
         assert!(refused.is_err());
         assert!(format!("{:#}", onto_a_directory.expect_err("refused")).contains("neither a disk"));
@@ -860,10 +866,11 @@ mod tests {
         else {
             return;
         };
-        let directory =
-            std::env::temp_dir().join(format!("atomos-write-root-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).expect("made");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-write-root-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
         let source = directory.join("gw.img");
         let mut image = vec![0u8; 1 << 20];
         image[..1024].copy_from_slice(&gpt());
@@ -872,7 +879,6 @@ mod tests {
         // asked before any question: whether this is root.
         let said = write_image(&source, &disk, true, &Output::new(false))
             .map_err(|error| format!("{error:#}"));
-        let _ = std::fs::remove_dir_all(&directory);
         let said = said.expect_err("refused");
         assert!(
             said.contains("needs root") && said.contains("nothing has been written"),
@@ -887,10 +893,11 @@ mod tests {
     #[test]
     #[ignore = "needs root, to make a loop device and write onto it"]
     fn onto_a_loop_device_every_byte_is_written_holes_as_zeroes() {
-        let directory =
-            std::env::temp_dir().join(format!("atomos-write-loop-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).expect("made");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-write-loop-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
         let source = directory.join("gw.img");
         let mut image = vec![0u8; 8 << 20];
         image[..1024].copy_from_slice(&gpt());
@@ -911,7 +918,6 @@ mod tests {
             .args(["-d", &device])
             .status();
         let on_the_disk = std::fs::read(&backing).expect("there");
-        let _ = std::fs::remove_dir_all(&directory);
         written.expect("written onto the device");
         assert!(
             on_the_disk[..image.len()] == image[..],

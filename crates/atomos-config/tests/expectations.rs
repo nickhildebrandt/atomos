@@ -517,8 +517,11 @@ fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
     // The script, against a systemctl that answers as systemd would: the
     // firewall's unit among what NetworkManager requires and among what it
     // starts after, and a name that only begins like it is not it.
-    let stand_in = std::env::temp_dir().join(format!("atomos-systemctl-{}", std::process::id()));
-    std::fs::create_dir_all(&stand_in).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-systemctl-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let stand_in = temporary.path();
     for (requires, after, holds) in [
         (
             "dbus.socket nftables.service",
@@ -547,7 +550,6 @@ fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
             .expect("sh runs");
         assert_eq!(ran.success(), holds, "{requires} / {after}");
     }
-    let _ = std::fs::remove_dir_all(&stand_in);
 }
 
 /// chrony's list of what it may select from, as chronyd 4.6.1 printed it
@@ -566,13 +568,11 @@ N,192.0.2.125,N,-,-,-,-,-,N,-,-,-,-,0,1.0,0.000000000,0.000000000,Not synchronis
 /// it is `None`, cannot talk to the daemon.
 fn with_chronyc(argv: &[String], said: Option<&str>) -> bool {
     // A directory of each call's own: the tests that ask run side by side.
-    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-    let stand_in = std::env::temp_dir().join(format!(
-        "atomos-chronyc-{}-{}",
-        std::process::id(),
-        CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&stand_in).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-chronyc-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let stand_in = temporary.path();
     std::fs::write(stand_in.join("said"), said.unwrap_or_default()).expect("written");
     let program = stand_in.join("chronyc");
     std::fs::write(
@@ -589,7 +589,6 @@ fn with_chronyc(argv: &[String], said: Option<&str>) -> bool {
         .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
         .status()
         .expect("sh runs");
-    let _ = std::fs::remove_dir_all(&stand_in);
     ran.success()
 }
 
@@ -882,12 +881,11 @@ fn every_daemon_against(
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a script: {:?}", claim.check);
     };
-    let at = std::env::temp_dir().join(format!(
-        "atomos-every-daemon-{}-{}",
-        std::process::id(),
-        running.len()
-    ));
-    std::fs::create_dir_all(&at).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-every-daemon-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let at = temporary.path();
     let mut fake = String::from("#!/bin/sh\ncase \"$1 $2 $4\" in\n");
     let mut listed = String::new();
     for unit in running {
@@ -929,7 +927,6 @@ fn every_daemon_against(
         )
         .output()
         .expect("sh runs");
-    let _ = std::fs::remove_dir_all(&at);
     (
         out.status.success(),
         String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -1100,8 +1097,11 @@ fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
         .trim()
         .to_owned();
     let url = "https://example.com/it's";
-    let at = std::env::temp_dir().join(format!("atomos-kiosk-claim-{}", std::process::id()));
-    std::fs::create_dir_all(&at).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-kiosk-claim-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     // A link rather than a copy: a program written here can be held open by
     // another test's fork at the moment it is run, which the kernel refuses
     // with "text file busy"; a link writes nothing, and the process still
@@ -1134,7 +1134,6 @@ fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
     let somebody_else = asked("nobodyatall", url);
     let _ = browser.kill();
     let _ = browser.wait();
-    let _ = std::fs::remove_dir_all(&at);
     assert!(shown, "the page, shown by {account}'s chromium");
     assert!(!elsewhere, "another page is not this one");
     assert!(!somebody_else, "nor is another account's browser");
@@ -3795,17 +3794,14 @@ fn inside(check: &Check) -> &Check {
 /// run by `sh`, with `tool` on the `PATH` a stand-in that prints just that.
 /// The claim's behaviour, rather than its text.
 fn decides(check: &Check, tool: &str, answer: &str) -> bool {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static RUN: AtomicUsize = AtomicUsize::new(0);
     let Check::CommandSucceeds { argv } = check else {
         panic!("a yes or no: {check:?}");
     };
-    let directory = std::env::temp_dir().join(format!(
-        "atomos-claim-{}-{}",
-        std::process::id(),
-        RUN.fetch_add(1, Ordering::Relaxed)
-    ));
-    std::fs::create_dir_all(&directory).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-claim-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let directory = temporary.path();
     let stand_in = directory.join(tool);
     std::fs::write(&stand_in, "#!/bin/sh\nprintf '%s\\n' \"$ANSWER\"\n").expect("written");
     let mut permissions = std::fs::metadata(&stand_in).expect("there").permissions();
@@ -3817,7 +3813,6 @@ fn decides(check: &Check, tool: &str, answer: &str) -> bool {
         .env("ANSWER", answer)
         .status()
         .expect("sh runs");
-    let _ = std::fs::remove_dir_all(&directory);
     status.success()
 }
 
@@ -4004,8 +3999,11 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
         .expect("text")
         .trim()
         .to_owned();
-    let at = std::env::temp_dir().join(format!("atomos kiosk app {}", std::process::id()));
-    std::fs::create_dir_all(&at).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos kiosk app ")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     let script = at.join("run.sh");
     std::fs::write(&script, "sleep 30\n").expect("a script");
     let script = script.to_str().expect("text").to_owned();
@@ -4036,7 +4034,6 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
     let elsewhere = asked("/opt/nothing/run.sh");
     let _ = running.kill();
     let _ = running.wait();
-    let _ = std::fs::remove_dir_all(&at);
     assert!(
         found,
         "the script, behind its interpreter, with a space in its path"
@@ -4527,8 +4524,11 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
     let Check::CommandSucceeds { argv: script } = check_of(&claims, "wireguard:keyed/vpn") else {
         panic!("a script")
     };
-    let stand_in = std::env::temp_dir().join(format!("atomos-wg-{}", std::process::id()));
-    std::fs::create_dir_all(&stand_in).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-wg-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let stand_in = temporary.path();
     for (printed, holds) in [
         ("C+mfq2hz8HxBpf1a9YDn2LEYTRfUMSLJOBvzIEBXrHU=", true),
         ("(none)", false),
@@ -4545,7 +4545,6 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
             .expect("sh runs");
         assert_eq!(ran.success(), holds, "{printed:?}");
     }
-    let _ = std::fs::remove_dir_all(&stand_in);
     // And a network that is not one, nothing.
     assert!(
         !claims
@@ -5957,12 +5956,11 @@ fn a_sensor_past_a_critical_mark_breaks_the_claim_and_one_past_a_high_mark_does_
         panic!("a script");
     };
     let held = |tree: &[(&str, &str)]| {
-        let root = std::env::temp_dir().join(format!(
-            "atomos-claim-hwmon-{}-{}",
-            std::process::id(),
-            tree.iter().map(|(path, _)| path.len()).sum::<usize>()
-        ));
-        let _ = std::fs::remove_dir_all(&root);
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-claim-hwmon-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the call's own");
+        let root = temporary.path().join("hwmon");
         for (path, value) in tree {
             let file = root.join(path);
             std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
@@ -5973,7 +5971,6 @@ fn a_sensor_past_a_critical_mark_breaks_the_claim_and_one_past_a_high_mark_does_
             .args([&argv[1], &script])
             .status()
             .expect("sh runs");
-        let _ = std::fs::remove_dir_all(&root);
         status.success()
     };
     assert!(held(&[]), "no sensors, nothing past");

@@ -1767,13 +1767,15 @@ fn a_link_s_networks_cross_it_both_ways_and_its_other_end_asks_whether_it_carrie
 
 /// That nftables, asked to check `written`, takes it.
 fn nftables_accepts(what: &str, written: &str) {
-    // Named by the process, so that two runs at once do not check each
+    // A file of its own, so that two runs at once do not check each
     // other's ruleset; gone again once it has been checked.
-    let path = std::env::temp_dir().join(format!(
-        "atomos-nftables-oracle-{}.conf",
-        std::process::id()
-    ));
-    std::fs::write(&path, written).expect("a writable temporary directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-nftables-oracle-")
+        .suffix(".conf")
+        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a file of the test's own");
+    let path = temporary.path();
+    std::fs::write(path, written).expect("a writable temporary directory");
 
     let asked = std::process::Command::new("unshare")
         // By its full path: nft lives in /usr/sbin, which a user's PATH
@@ -1785,10 +1787,9 @@ fn nftables_accepts(what: &str, written: &str) {
             "--check",
             "--file",
         ])
-        .arg(&path)
+        .arg(path)
         .output()
         .expect("unshare and nft are installed; the mechanism stage checks for them");
-    let _ = std::fs::remove_file(&path);
 
     assert!(
         asked.status.success(),
@@ -1836,8 +1837,13 @@ fn an_hour_is_a_window_like_the_other_two() {
 /// What each command said, and the status it ended with, run where the
 /// ruleset is loaded.
 fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<(String, i32)> {
-    let path = std::env::temp_dir().join(format!("atomos-nft-{name}-{}.conf", std::process::id()));
-    std::fs::write(&path, written).expect("a writable temporary directory");
+    let temporary = tempfile::Builder::new()
+        .prefix(&format!("atomos-nft-{name}-"))
+        .suffix(".conf")
+        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a file of the test's own");
+    let path = temporary.path();
+    std::fs::write(path, written).expect("a writable temporary directory");
 
     // Each argument in single quotes, so that a set's braces reach nft as
     // one argument, the way the daemon in the image passes it.
@@ -1861,10 +1867,9 @@ fn answered(written: &str, name: &str, commands: &[&[String]]) -> Vec<(String, i
 
     let asked = std::process::Command::new("unshare")
         .args(["--map-root-user", "--net", "/bin/sh", "-c", &script, "sh"])
-        .arg(&path)
+        .arg(path)
         .output()
         .expect("unshare and nft are installed; the mechanism stage checks for them");
-    let _ = std::fs::remove_file(&path);
     assert!(
         asked.status.success(),
         "nftables refused the ruleset:\n{}",

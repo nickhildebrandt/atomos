@@ -2,3 +2,11 @@
 # for backticks around CamelCase words would otherwise want `OpenPGP` and the
 # names of the programs and protocols a document is about.
 doc-valid-idents = ["OpenPGP", "VMware", "VirtualBox", "NetworkManager", "PPPoE", "JUnit", "CycloneDX", ".."]
+
+# A test's directory is a tempfile::TempDir, removed when the test ends and
+# made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
+# rule 31, decision 0052). Code outside the tests that needs the system's
+# temporary directory says why in an `expect`.
+disallowed-methods = [
+    { path = "std::env::temp_dir", reason = "a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR (§5d rule 31)" },
+]

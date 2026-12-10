@@ -14,7 +14,6 @@
 //! Marked `#[ignore]`, and run by the `mechanism` stage where `wg`, `wg-quick`,
 //! `ip` and `unshare` are there.
 
-use std::path::PathBuf;
 use std::process::Command;
 
 use atomos_engine::material::{Given, Material, WireGuardPair};
@@ -30,11 +29,11 @@ const PEERED: &str = "name: gw\nnetworks:\n  - name: external\n    role: consume
                       unlock: passphrase\n";
 
 /// A directory of this test's own.
-fn workspace(name: &str) -> PathBuf {
-    let at = std::env::temp_dir().join(format!("atomos-peers-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a writable temporary directory");
-    at
+fn workspace(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("atomos-peers-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
 }
 
 #[test]
@@ -56,7 +55,8 @@ fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
 
     // As the build keeps it: named after the network, which is what
     // `wg-quick` names the tunnel on the device.
-    let at = workspace("handed");
+    let temporary = workspace("handed");
+    let at = temporary.path();
     let written = at.join("vpn.conf");
     std::fs::write(&written, &file).expect("written");
     std::fs::set_permissions(
@@ -111,5 +111,4 @@ fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
     assert_eq!(peer[3], "10.99.0.0/24", "the network alone");
     assert_eq!(peer[7], "25", "kept open");
     assert!(lines.next().is_none(), "and no other peer:\n{dump}");
-    let _ = std::fs::remove_dir_all(at);
 }

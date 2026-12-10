@@ -271,9 +271,10 @@ mod tests {
 
     #[test]
     fn what_a_server_agrees_to_and_shows_is_met_and_its_chain_verified_where_roots_are_given() {
-        let at = directory("met");
-        certificates(&at, "site.test");
-        let server = Server::start(&at, &[]);
+        let temporary = directory("met");
+        let at = temporary.path();
+        certificates(at, "site.test");
+        let server = Server::start(at, &[]);
         let port = server.port;
         let root = at.join("root.crt");
         let mut met = handshake(
@@ -319,9 +320,10 @@ mod tests {
     fn the_protocol_asked_for_is_named_in_the_handshake() {
         // As PostgreSQL's direct TLS asks (Q-264): the server agrees to the
         // protocol the client names.
-        let at = directory("named");
-        certificates(&at, "site.test");
-        let server = Server::start(&at, &["-alpn", "postgresql"]);
+        let temporary = directory("named");
+        let at = temporary.path();
+        certificates(at, "site.test");
+        let server = Server::start(at, &["-alpn", "postgresql"]);
         let met = handshake(
             connected(server.port),
             "site.test",
@@ -352,9 +354,10 @@ mod tests {
         // As a client of PostgreSQL's shows one (Q-264): a server that
         // requires one answers a client that shows it, and refuses one that
         // shows none at the first request.
-        let at = directory("identity");
-        certificates(&at, "site.test");
-        let server = Server::start(&at, &["-tls1_3", "-Verify", "1", "-CAfile", "root.crt"]);
+        let temporary = directory("identity");
+        let at = temporary.path();
+        certificates(at, "site.test");
+        let server = Server::start(at, &["-tls1_3", "-Verify", "1", "-CAfile", "root.crt"]);
         let (certificate, key) = (at.join("server.crt"), at.join("server.key"));
         let mut shown = handshake(
             connected(server.port),
@@ -387,9 +390,10 @@ mod tests {
 
     #[test]
     fn what_a_server_does_not_take_is_no_handshake() {
-        let at = directory("refused");
-        certificates(&at, "site.test");
-        let server = Server::start(&at, &["-tls1_3", "-ciphersuites", "TLS_AES_256_GCM_SHA384"]);
+        let temporary = directory("refused");
+        let at = temporary.path();
+        certificates(at, "site.test");
+        let server = Server::start(at, &["-tls1_3", "-ciphersuites", "TLS_AES_256_GCM_SHA384"]);
         let port = server.port;
         let offered = |offer: &Offer<'_>| handshake(connected(port), "site.test", offer);
         let older = offered(&Offer {

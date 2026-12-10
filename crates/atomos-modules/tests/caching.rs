@@ -10,7 +10,6 @@
 mod base;
 
 use std::fs;
-use std::path::PathBuf;
 
 use atomos_config::parse;
 use atomos_engine::plan::{self};
@@ -19,30 +18,27 @@ use atomos_engine::store::Cache;
 use atomos_modulekit::{Generated, Rootfs, Sources};
 
 /// A cache directory of its own per test.
-struct Workspace(PathBuf);
+struct Workspace(tempfile::TempDir);
 
 impl Workspace {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "atomos-caching-{name}-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        Self(dir)
+        Self(
+            tempfile::Builder::new()
+                .prefix(&format!("atomos-caching-{name}-"))
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own"),
+        )
+    }
+
+    fn path(&self) -> &std::path::Path {
+        self.0.path()
     }
 
     fn cache(&self) -> Cache {
         // Every build here stands on the same stand-in base image.
-        Cache::at(&self.0)
+        Cache::at(self.path())
             .expect("a usable cache")
             .on("sha256:the-stand-in-base")
-    }
-}
-
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -187,7 +183,7 @@ fn an_entry_that_cannot_be_read_costs_the_step_and_nothing_else() {
     let workspace = Workspace::new("damaged");
     build(GATEWAY, &workspace.cache());
 
-    let mut pending = vec![workspace.0.clone()];
+    let mut pending = vec![workspace.path().to_path_buf()];
     while let Some(directory) = pending.pop() {
         for child in fs::read_dir(&directory).expect("the cache").flatten() {
             let path = child.path();
@@ -223,7 +219,7 @@ fn a_cache_that_cannot_be_written_is_said_rather_than_swallowed() {
     // The directory the step store is in, rather than the one above it: what
     // has to fail is writing an entry, and the cache has already made its
     // directories by the time a build starts.
-    let steps = workspace.0.join("steps");
+    let steps = workspace.path().join("steps");
     fs::set_permissions(&steps, fs::Permissions::from_mode(0o500)).expect("close it");
 
     let (image, report) = build(GATEWAY, &cache);

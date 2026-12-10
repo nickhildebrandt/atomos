@@ -1011,6 +1011,12 @@ pub fn workspace(name: &str) -> Workspace {
     let under = if under.is_dir() {
         under.to_path_buf()
     } else {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "an acceptance test's workspace is large and kept where it fails, so it \
+                      lies under /var/tmp, and where there is none under the system's \
+                      temporary directory, never in Cargo's target directory (§10)"
+        )]
         std::env::temp_dir()
     };
     let path = under.join(named_for(CHECKOUT, name));
@@ -1113,27 +1119,33 @@ mod tests {
     #[test]
     fn a_workspace_an_earlier_run_left_closed_is_emptied_all_the_same() {
         use std::os::unix::fs::PermissionsExt as _;
-        let base = std::env::temp_dir().join(format!("atomos-emptied-{}", std::process::id()));
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-emptied-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let base = temporary.path();
         let closed = base.join("cache/sandbox/1/root/overlay/work");
         std::fs::create_dir_all(closed.join("inside")).unwrap();
         std::fs::write(closed.join("held"), b"a file the closed directory keeps").unwrap();
         std::fs::write(base.join("atomos.project.vault"), b"an earlier run's").unwrap();
         std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
         // A link out of the tree is removed, never followed.
-        let outside = std::env::temp_dir().join(format!("atomos-outside-{}", std::process::id()));
-        std::fs::create_dir_all(&outside).unwrap();
-        std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o500)).unwrap();
-        std::os::unix::fs::symlink(&outside, base.join("out")).unwrap();
+        let temporary_outside = tempfile::Builder::new()
+            .prefix("atomos-outside-")
+            .tempdir()
+            .expect("a directory outside");
+        let outside = temporary_outside.path();
+        std::fs::set_permissions(outside, std::fs::Permissions::from_mode(0o500)).unwrap();
+        std::os::unix::fs::symlink(outside, base.join("out")).unwrap();
 
-        super::emptied(&base);
+        super::emptied(base);
 
         assert!(!base.exists());
-        let kept = std::fs::metadata(&outside).unwrap().permissions().mode() & 0o777;
+        let kept = std::fs::metadata(outside).unwrap().permissions().mode() & 0o777;
         assert_eq!(kept, 0o500, "what a link led to is untouched");
-        std::fs::set_permissions(&outside, std::fs::Permissions::from_mode(0o700)).unwrap();
-        std::fs::remove_dir(&outside).unwrap();
+        std::fs::set_permissions(outside, std::fs::Permissions::from_mode(0o700)).unwrap();
         // And nothing there is nothing to empty.
-        super::emptied(&base);
+        super::emptied(base);
     }
 
     #[test]
@@ -1141,19 +1153,23 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
         // Under a directory nobody may write, the workspace itself cannot
         // be taken away: said, naming it, rather than tested on.
-        let parent = std::env::temp_dir().join(format!("atomos-unwritable-{}", std::process::id()));
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-unwritable-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let parent = temporary.path();
         let path = parent.join("workspace");
         std::fs::create_dir_all(&path).unwrap();
-        std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o500)).unwrap();
+        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o500)).unwrap();
         let said = std::panic::catch_unwind(|| super::emptied(&path));
-        std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o700)).unwrap();
-        std::fs::remove_dir_all(&parent).unwrap();
+        std::fs::set_permissions(parent, std::fs::Permissions::from_mode(0o700)).unwrap();
+        std::fs::remove_dir_all(parent).unwrap();
         let said = said.expect_err("refused");
         let said = said.downcast_ref::<String>().map_or_default(String::clone);
         assert!(said.contains("could not be emptied for the test"), "{said}");
         assert!(said.contains("workspace"), "{said}");
         // A path that is not there opens nothing.
-        super::opened(&parent);
+        super::opened(parent);
     }
 
     #[test]
@@ -1216,10 +1232,13 @@ mod tests {
 
     #[test]
     fn a_byte_that_is_not_text_does_not_take_the_rest_with_it() {
-        let path = std::env::temp_dir().join(format!("atomos-heard-{}", std::process::id()));
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-heard-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = temporary.path().join("heard");
         std::fs::write(&path, b"before \xff after\nPROBE done\n").expect("a writable directory");
         let said = heard(&path);
-        let _ = std::fs::remove_file(&path);
         assert!(said.contains("PROBE done"), "{said:?}");
         assert!(said.starts_with("before "), "{said:?}");
     }

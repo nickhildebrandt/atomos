@@ -286,18 +286,18 @@ fn refused(error: &openssl::error::ErrorStack) -> ureq::Error {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::process::{Child, Command, Stdio};
     use std::time::Duration;
 
     use super::OpenSsl;
 
-    /// A directory of the test's own, emptied first.
-    pub(crate) fn directory(name: &str) -> PathBuf {
-        let at = std::env::temp_dir().join(format!("atomos-https-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a directory");
-        at
+    /// A directory of the test's own, gone when the test is.
+    pub(crate) fn directory(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("atomos-https-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own")
     }
 
     /// `openssl` with `arguments`, in `at`, which has to succeed.
@@ -488,9 +488,10 @@ pub(crate) mod tests {
 
     #[test]
     fn a_server_whose_root_is_trusted_is_asked_and_any_other_refused() {
-        let at = directory("trusted");
-        certificates(&at, "registry.test");
-        let server = Server::start(&at, &[]);
+        let temporary = directory("trusted");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let server = Server::start(at, &[]);
         let port = server.port;
         assert_eq!(
             asked(Some(&at.join("root.crt")), "registry.test", port),
@@ -504,14 +505,14 @@ pub(crate) mod tests {
         let refused =
             asked(Some(&at.join("root.crt")), "elsewhere.test", port).expect_err("refused");
         assert!(refused.contains("certificate verify failed"), "{refused}");
-        let _ = std::fs::remove_dir_all(&at);
     }
 
     #[test]
     fn a_server_that_speaks_nothing_newer_than_tls_1_1_is_refused() {
-        let at = directory("old");
-        certificates(&at, "registry.test");
-        let server = Server::start(&at, &["-tls1_1", "-cipher", "DEFAULT@SECLEVEL=0"]);
+        let temporary = directory("old");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let server = Server::start(at, &["-tls1_1", "-cipher", "DEFAULT@SECLEVEL=0"]);
         let port = server.port;
         let refused =
             asked(Some(&at.join("root.crt")), "registry.test", port).expect_err("refused");
@@ -519,7 +520,6 @@ pub(crate) mod tests {
             refused.contains("TLS with registry.test") && refused.contains("protocol version"),
             "{refused}"
         );
-        let _ = std::fs::remove_dir_all(&at);
     }
 
     /// A resolver that says the same failure each time, and counts how
@@ -595,9 +595,10 @@ pub(crate) mod tests {
     fn the_machine_s_own_agent_trusts_the_machine_s_store_alone() {
         // A server whose root is a test's: refused by the agent every caller
         // makes, which knows no root the machine's store does not hold.
-        let at = directory("store");
-        certificates(&at, "127.0.0.1");
-        let server = Server::start(&at, &[]);
+        let temporary = directory("store");
+        let at = temporary.path();
+        certificates(at, "127.0.0.1");
+        let server = Server::start(at, &[]);
         let config = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(10)))
             .build();
@@ -607,6 +608,5 @@ pub(crate) mod tests {
             .expect_err("refused")
             .to_string();
         assert!(refused.contains("certificate verify failed"), "{refused}");
-        let _ = std::fs::remove_dir_all(&at);
     }
 }

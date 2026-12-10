@@ -60,15 +60,16 @@ mod tests {
     use super::*;
     use secrecy::ExposeSecret as _;
 
-    fn holding(name: &str, value: Option<&[u8]>) -> std::path::PathBuf {
-        let path =
-            std::env::temp_dir().join(format!("atomos-keyring-cred-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).expect("a directory of the test's own");
+    fn holding(name: &str, value: Option<&[u8]>) -> tempfile::TempDir {
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-keyring-cred-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = temporary.path();
         if let Some(value) = value {
             fs::write(path.join(NAME), value).expect("the credential");
         }
-        path
+        temporary
     }
 
     #[test]
@@ -80,18 +81,19 @@ mod tests {
             ("two", b"correct horse\n\n", "correct horse\n"),
             ("inner", b"correct\nhorse", "correct\nhorse"),
         ] {
-            let directory = holding(name, Some(written));
-            let read = passphrase(Some(&directory)).expect("read");
+            let temporary = holding(name, Some(written));
+            let directory = temporary.path();
+            let read = passphrase(Some(directory)).expect("read");
             assert_eq!(read.expose_secret(), expected, "{name}");
-            let _ = fs::remove_dir_all(&directory);
         }
     }
 
     #[test]
     fn a_missing_credential_says_how_to_pass_one() {
         assert!(matches!(passphrase(None), Err(Missing::NoDirectory)));
-        let directory = holding("missing", None);
-        let error = passphrase(Some(&directory)).expect_err("missing");
+        let temporary = holding("missing", None);
+        let directory = temporary.path();
+        let error = passphrase(Some(directory)).expect_err("missing");
         assert!(matches!(error, Missing::NotPassed));
         assert!(
             error
@@ -99,30 +101,29 @@ mod tests {
                 .contains("io.systemd.credential:atomos.vault="),
             "{error}"
         );
-        let _ = fs::remove_dir_all(&directory);
     }
 
     #[test]
     fn a_credential_that_is_not_text_is_unreadable() {
-        let directory = holding("binary", Some(b"\xff\xfe"));
+        let temporary = holding("binary", Some(b"\xff\xfe"));
+        let directory = temporary.path();
         assert!(matches!(
-            passphrase(Some(&directory)),
+            passphrase(Some(directory)),
             Err(Missing::Unreadable(_))
         ));
-        let _ = fs::remove_dir_all(&directory);
     }
 
     #[test]
     fn a_credential_there_but_not_readable_is_unreadable_and_not_missing() {
         // A directory where the file is: there, so not to be passed again,
         // and no passphrase to read.
-        let directory = holding("directory", None);
+        let temporary = holding("directory", None);
+        let directory = temporary.path();
         fs::create_dir(directory.join(NAME)).expect("a directory in its place");
-        let error = passphrase(Some(&directory)).expect_err("a directory");
+        let error = passphrase(Some(directory)).expect_err("a directory");
         assert!(
             matches!(&error, Missing::Unreadable(error) if error.kind() == io::ErrorKind::IsADirectory),
             "{error}"
         );
-        let _ = fs::remove_dir_all(&directory);
     }
 }

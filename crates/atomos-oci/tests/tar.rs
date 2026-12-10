@@ -114,13 +114,12 @@ fn theirs(archive: &Path) -> Vec<Listed> {
         .collect()
 }
 
-/// A place of this test's own, empty.
-fn place(name: &str) -> std::path::PathBuf {
-    let at = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(format!("atomos-oci-tar-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a directory");
-    at
+/// A place of this test's own, empty, gone when the test is.
+fn place(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("atomos-oci-tar-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory")
 }
 
 /// Archives Python writes, one per format, with what each format can hold:
@@ -160,11 +159,12 @@ for label, form in [("ustar", tarfile.USTAR_FORMAT), ("gnu", tarfile.GNU_FORMAT)
 #[test]
 #[ignore = "an oracle: needs python3, and the mechanism stage runs it"]
 fn tarfile_and_this_reader_agree_on_every_format_python_writes() {
-    let at = place("python");
+    let temporary = place("python");
+    let at = temporary.path();
     let out = Command::new("python3")
         .arg("-c")
         .arg(WRITE)
-        .arg(&at)
+        .arg(at)
         .output()
         .expect("python3 runs");
     assert!(
@@ -179,7 +179,6 @@ fn tarfile_and_this_reader_agree_on_every_format_python_writes() {
         assert!(mine.len() >= 7, "{format}: {mine:?}");
         assert_eq!(mine, python, "{format}");
     }
-    let _ = std::fs::remove_dir_all(&at);
 }
 
 #[test]
@@ -188,7 +187,8 @@ fn gnu_tar_s_archives_read_as_tarfile_reads_them() {
     // A tree with what a root filesystem has, archived by GNU tar in each of
     // its formats -- the long names and link left out of the two that cannot
     // hold them.
-    let at = place("gnu");
+    let temporary = place("gnu");
+    let at = temporary.path();
     let tree = at.join("tree");
     std::fs::create_dir_all(tree.join("etc/ssh")).expect("directories");
     std::fs::write(tree.join("etc/hostname"), "gate\n").expect("a file");
@@ -233,7 +233,6 @@ fn gnu_tar_s_archives_read_as_tarfile_reads_them() {
         assert!(mine.len() >= 7, "{format}: {mine:?}");
         assert_eq!(mine, python, "{format}");
     }
-    let _ = std::fs::remove_dir_all(&at);
 }
 
 /// A member the `tar` crate writes: a name, contents, an owner, a mode.

@@ -398,8 +398,11 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
 #[test]
 #[ignore = "an oracle: needs chronyd, and the mechanism stage runs it"]
 fn chronyd_reads_the_file_this_build_writes_for_it() {
-    let directory = std::env::temp_dir().join(format!("atomos-chrony-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a directory for the files");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-chrony-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
     let chronyd = directory.join("chronyd");
     std::fs::copy("/usr/sbin/chronyd", &chronyd)
         .expect("chronyd is installed; the mechanism stage checks for it");
@@ -441,7 +444,6 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
         );
         assert!(said.contains(expected), "for {what}, chronyd read:\n{said}");
     }
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 /// chrony itself, as the machine and as the world: the world's clock served
@@ -462,8 +464,12 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
 fn chrony_keeps_time_only_from_a_server_that_proves_who_it_is() {
     use atomos_config::expectations::{Check, derive};
 
-    let directory = std::env::temp_dir().join(format!("atomos-nts-{}", std::process::id()));
-    the_world_in(&directory);
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-nts-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
+    the_world_in(directory);
     // A machine whose way out is the network it joins, as a laptop's is.
     let roaming = LAPTOP.replace("address: dhcp\n", "address: dhcp\n    internet: exposed\n");
     std::fs::write(
@@ -498,12 +504,11 @@ fn chrony_keeps_time_only_from_a_server_that_proves_who_it_is() {
         ("untrusted", ["held", "held", "held", "failed"]),
         ("unproven", ["held", "held", "failed", "held"]),
     ] {
-        let said = asked_in_a_namespace(&directory, case, &claims);
+        let said = asked_in_a_namespace(directory, case, &claims);
         let machine = std::fs::read_to_string(directory.join(format!("machine-{case}.log")))
             .unwrap_or_default();
         assert_eq!(said, expected, "{case}: {ids:?}\n{machine}");
     }
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 /// The world's clock in `directory`: a copy of chronyd, the certificate the

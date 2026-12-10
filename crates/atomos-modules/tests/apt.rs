@@ -1178,17 +1178,20 @@ fn through_the_cache(
         atomos_engine::upstream::Fetch<'_>,
     ),
 ) -> Vec<(String, bool)> {
-    let packages = std::env::temp_dir().join(format!("atomos-packages-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&packages);
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-packages-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let packages = temporary.path();
     // Made here, by this process, so that its owner is the person building.
-    std::fs::create_dir_all(&packages).expect("a directory for the cache");
+    std::fs::create_dir_all(packages).expect("a directory for the cache");
     let cached = atomos_engine::sandbox::Sandbox::with_helper(
         work.join("cached"),
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )
     .expect("a sandbox of its own")
-    .with_packages(&packages);
+    .with_packages(packages);
     archive.given_to(&cached, fetch);
     let cached = atomos_engine::run::Supplied {
         sandbox: &cached,
@@ -1196,9 +1199,9 @@ fn through_the_cache(
     };
 
     let first = install_of(entries.clone(), &cached, PACKAGES);
-    let fetched = find_deb(&packages, "tcpdump");
+    let fetched = find_deb(packages, "tcpdump");
     let second = install_of(entries.clone(), &cached, PACKAGES);
-    let kept = find_deb(&packages, "tcpdump");
+    let kept = find_deb(packages, "tcpdump");
     // And once without it, which must make the same image (Q-103).
     let fresh = atomos_engine::sandbox::Sandbox::with_helper(
         work.join("fresh"),
@@ -1213,7 +1216,7 @@ fn through_the_cache(
     };
     let without = install_of(entries, &fresh, PACKAGES);
 
-    let claims = match (first, second) {
+    match (first, second) {
         (Ok(one), Ok(two)) => vec![
             (
                 "a package is kept in the shared cache".to_owned(),
@@ -1225,7 +1228,7 @@ fn through_the_cache(
             ),
             (
                 "the cache belongs to the person building, not to apt's account".to_owned(),
-                owned_by_the_builder(&packages, owner(&packages)),
+                owned_by_the_builder(packages, owner(packages)),
             ),
             (
                 "and nothing of it is in the image".to_owned(),
@@ -1261,9 +1264,7 @@ fn through_the_cache(
                 )
             })
             .collect(),
-    };
-    let _ = std::fs::remove_dir_all(&packages);
-    claims
+    }
 }
 
 /// Whether anything but a directory lies beneath `directory`.
@@ -1350,10 +1351,13 @@ fn privileged_lost(
 
 #[cfg(feature = "network")]
 fn run() -> ExitCode {
-    let work = std::env::temp_dir().join(format!("atomos-apt-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&work);
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-apt-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let work = temporary.path();
     let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
-        &work,
+        work,
         std::env::current_exe().expect("this binary"),
         SENTINEL,
     )
@@ -1394,7 +1398,6 @@ fn run() -> ExitCode {
     let image = match install_of(base_entries.clone(), &given, PACKAGES) {
         Ok(tree) => tree,
         Err(error) => {
-            let _ = std::fs::remove_dir_all(&work);
             println!("FAILED: {}", why(&error));
             return ExitCode::FAILURE;
         }
@@ -1408,7 +1411,6 @@ fn run() -> ExitCode {
     let again = match install_again(base_entries, &given) {
         Ok(tree) => tree,
         Err(error) => {
-            let _ = std::fs::remove_dir_all(&work);
             println!("FAILED: the same request a second time: {}", why(&error));
             return ExitCode::FAILURE;
         }
@@ -1440,11 +1442,10 @@ fn run() -> ExitCode {
         check(&claim, ok);
     }
 
-    for (claim, ok) in through_the_cache(for_cache, &work, (&archive, &supplies, &fetch)) {
+    for (claim, ok) in through_the_cache(for_cache, work, (&archive, &supplies, &fetch)) {
         check(&claim, ok);
     }
     // Last: every install above goes through it.
-    let _ = std::fs::remove_dir_all(&work);
 
     match differ(&image, &again) {
         None => check("the same request twice produces the same tree", true),

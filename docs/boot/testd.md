@@ -775,7 +775,7 @@ world's certificate names it as it names them.
 - **RFC 2136** is the daemon again, `serve-update`, the zone's primary server
   over TCP: the zone's SOA for whoever finds the zone, the domain's address
   for whoever asks it, and an update signed with the key, its MAC computed by
-  OpenSSL's command -- the daemon links nothing. An update of the domain's A
+  OpenSSL, which the daemon links for its TLS checker. An update of the domain's A
   records is taken; one of another name is REFUSED, one with prerequisites
   NOTIMP, one unsigned REFUSED, one signed with another key NOTAUTH with
   BADSIG or BADKEY, and one signed outside five minutes of its clock BADTIME.

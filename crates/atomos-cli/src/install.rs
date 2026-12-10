@@ -539,9 +539,11 @@ mod tests {
     fn an_image_of_its_own_is_made_anew_and_never_through_a_link_someone_left() {
         // Root writes it on its way onto a device: a link at its name to a
         // file of somebody's is taken away, and the file left as it was.
-        let at = std::env::temp_dir().join(format!("atomos-install-raw-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-install-raw-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         let theirs = at.join("theirs");
         std::fs::write(&theirs, b"not to be written over").expect("written");
         let image = at.join("install-S1.raw");
@@ -571,6 +573,5 @@ mod tests {
             std::os::unix::fs::PermissionsExt::mode(&written.permissions()) & 0o777,
             0o600
         );
-        let _ = std::fs::remove_dir_all(&at);
     }
 }

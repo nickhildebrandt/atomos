@@ -222,7 +222,11 @@ mod tests {
 
     #[test]
     fn the_world_serves_a_request_from_the_file_of_its_pages() {
-        let pages = std::env::temp_dir().join(format!("atomos-pages-{}", std::process::id()));
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-pages-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let pages = temporary.path().join("pages");
         std::fs::write(&pages, status().line()).expect("written");
         let named = pages.display().to_string();
         let mut out = Vec::new();

@@ -425,8 +425,11 @@ fn the_c_library_reads_the_zone_the_link_names() {
 fn the_console_compiles_the_keymap_the_file_names() {
     for (keyboard, letter) in [("de", "U+007a"), ("us", "U+0079")] {
         let rootfs = build(&format!("name: gw\nsystem:\n  keyboard: {keyboard}\n"));
-        let file =
-            std::env::temp_dir().join(format!("atomos-keyboard-{}-{keyboard}", std::process::id()));
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-keyboard-{keyboard}-"))
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let file = temporary.path().join("keyboard");
         std::fs::write(&file, text(&rootfs, "/etc/default/keyboard")).expect("written");
         let (worked, said) = asked(
             "sh",
@@ -444,8 +447,6 @@ fn the_console_compiles_the_keymap_the_file_names() {
             ],
             &[],
         );
-        let _ = std::fs::remove_file(&file);
-        let _ = std::fs::remove_file(format!("{}.map", file.display()));
         assert!(worked, "{keyboard}: {said}");
         assert!(
             said.starts_with(&format!("keycode 21 = +{letter}")),
@@ -474,9 +475,11 @@ fn the_c_library_compiles_and_reads_the_locale_the_files_name() {
             .lines()
             .find_map(|line| line.strip_prefix("LANG="))
             .expect("LANG set");
-        let directory =
-            std::env::temp_dir().join(format!("atomos-locale-{}-{source}", std::process::id()));
-        std::fs::create_dir_all(&directory).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-locale-{source}-"))
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
         let (compiled, said) = asked(
             "localedef",
             &[
@@ -494,7 +497,6 @@ fn the_c_library_compiles_and_reads_the_locale_the_files_name() {
             &["-k", "LC_MONETARY"],
             &[("LOCPATH", &directory.to_string_lossy()), ("LC_ALL", lang)],
         );
-        let _ = std::fs::remove_dir_all(&directory);
         assert!(read, "{lang}: {said}");
         assert!(
             said.contains(&format!("currency_symbol=\"{currency}\"")),

@@ -2,7 +2,6 @@
 
 //! What the keyring's tests on a bus share: the bus.
 
-use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -14,7 +13,7 @@ const PATIENCE: Duration = Duration::from_secs(10);
 /// A bus of the test's own, gone when the test is.
 pub(crate) struct Bus {
     daemon: Child,
-    directory: PathBuf,
+    _directory: tempfile::TempDir,
     /// Where it is, as a connection is told.
     pub(crate) address: String,
 }
@@ -22,11 +21,15 @@ pub(crate) struct Bus {
 impl Bus {
     /// A bus, on a socket in a directory named after the test.
     pub(crate) fn start(name: &str) -> Self {
-        let directory =
-            std::env::temp_dir().join(format!("atomos-keyring-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).expect("a directory for the bus");
-        let socket = directory.join("bus");
+        // Under the system's temporary directory, not CARGO_TARGET_TMPDIR:
+        // dbus-daemon binds the socket by its path, which deep in a checkout
+        // is longer than a socket's address holds (108 bytes), and another
+        // process cannot be handed this one's /proc/self/fd.
+        let directory = tempfile::Builder::new()
+            .prefix(&format!("atomos-keyring-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own");
+        let socket = directory.path().join("bus");
         let daemon = Command::new("dbus-daemon")
             .arg("--session")
             .arg("--nofork")
@@ -43,7 +46,7 @@ impl Bus {
         }
         Self {
             daemon,
-            directory,
+            _directory: directory,
             address: format!("unix:path={}", socket.display()),
         }
     }
@@ -60,6 +63,5 @@ impl Drop for Bus {
     fn drop(&mut self) {
         let _ = self.daemon.kill();
         let _ = self.daemon.wait();
-        let _ = std::fs::remove_dir_all(&self.directory);
     }
 }

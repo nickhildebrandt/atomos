@@ -737,7 +737,10 @@ rustfmt cannot on stable.
     `atomos-testkit`, unless the testkit depends on the crate.
 31. **A test's directory is a `tempfile::TempDir`**, made under
     `CARGO_TARGET_TMPDIR` in an integration test. No test writes its own drop
-    guard.
+    guard. A socket the test binds is bound through the directory's
+    descriptor, `/proc/self/fd/N`; where another program binds it by its
+    path, or a path the test reads back whole would be cut, the directory is
+    under the system's temporary one, and a comment says why ([decision 0052](docs/decisions/0052-tempfile.md)).
 32. **A test's inputs are in `tests/fixtures/<topic>/`; its goldens in
     `tests/golden/<id>/`**, blessed only by `ATOMOS_BLESS=1`. A fixture's
     generator sits beside it as `make-fixtures.*`.
@@ -753,8 +756,10 @@ rustfmt cannot on stable.
 35. **A timeout is a category**, one of the testkit's named durations, never
     a literal; a test without one gets the strictest (§7).
 
-**Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir` outside unit
-tests; `contract` fails a test function outside a `#[cfg(test)]` module in
+**Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
+everywhere -- a unit test makes its directory with `tempfile` too, and code
+outside the tests that needs the system's temporary directory says why in an
+`expect`; `contract` fails a test function outside a `#[cfg(test)]` module in
 `src/` -- clippy's `tests_outside_test_module` cannot be used, since it fires
 on every test of an integration test, which no such module holds -- a second
 or misnamed test module, a helper defined in

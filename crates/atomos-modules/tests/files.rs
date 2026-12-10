@@ -9,7 +9,6 @@
 mod base;
 
 use std::fs;
-use std::path::PathBuf;
 
 use atomos_config::parse;
 use atomos_engine::plan::{self};
@@ -20,23 +19,25 @@ use atomos_modulekit::rootfs::{Content, Owner};
 use atomos_modulekit::{Generated, Rootfs, Sources};
 
 /// A directory beside a configuration, with the files it ships.
-struct Shipped(PathBuf);
+struct Shipped(tempfile::TempDir);
 
 impl Shipped {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "atomos-files-{name}-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create the directory");
-        Self(dir)
+        Self(
+            tempfile::Builder::new()
+                .prefix(&format!("atomos-files-{name}-"))
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own"),
+        )
+    }
+
+    fn path(&self) -> &std::path::Path {
+        self.0.path()
     }
 
     fn file(&self, path: &str, contents: &[u8], mode: u32) -> &Self {
         use std::os::unix::fs::PermissionsExt as _;
-        let target = self.0.join(path);
+        let target = self.path().join(path);
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent).expect("create the directories");
         }
@@ -46,7 +47,7 @@ impl Shipped {
     }
 
     fn link(&self, path: &str, target: &str) -> &Self {
-        std::os::unix::fs::symlink(target, self.0.join(path)).expect("make the link");
+        std::os::unix::fs::symlink(target, self.path().join(path)).expect("make the link");
         self
     }
 
@@ -54,7 +55,7 @@ impl Shipped {
     fn try_build(&self, source: &str) -> Result<Rootfs, run::Error> {
         let config = parse("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
-        let sources = Sources::new(&self.0);
+        let sources = Sources::new(self.path());
         let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
             .unwrap_or_else(|e| panic!("{e}"));
         let plan = plan::derive(&config, &registry, &aux).expect("a plan");
@@ -75,7 +76,7 @@ impl Shipped {
     fn build(&self, source: &str) -> Rootfs {
         let config = parse("gw.yaml", source).expect("the fixture parses");
         let registry = atomos_modules::registry().expect("it registers");
-        let sources = Sources::new(&self.0);
+        let sources = Sources::new(self.path());
         let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
             .unwrap_or_else(|e| panic!("{e}"));
         let plan = plan::derive(&config, &registry, &aux).expect("a plan");
@@ -91,12 +92,6 @@ impl Shipped {
         )
         .unwrap_or_else(|e| panic!("{e}"));
         image
-    }
-}
-
-impl Drop for Shipped {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -199,7 +194,7 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
             &step,
             &mut Build {
                 image: &mut image,
-                sources: &Sources::new(&shipped.0),
+                sources: &Sources::new(shipped.path()),
                 sandbox: &base::Nothing,
                 written: &atomos_modulekit::Written::default(),
             },
@@ -282,7 +277,7 @@ files:
 
     let config = parse("gw.yaml", source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
-    let sources = Sources::new(&shipped.0);
+    let sources = Sources::new(shipped.path());
     let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
         .unwrap_or_else(|e| panic!("{e}"));
     let plan = plan::derive(&config, &registry, &aux).expect("a plan");
@@ -316,7 +311,7 @@ fn a_tree_named_through_a_link_is_copied_from_where_the_link_leads() {
     let shipped = Shipped::new("tree-through-a-link");
     shipped.file("releases/42/index.html", b"<h1>", 0o644);
     fs::set_permissions(
-        shipped.0.join("releases/42"),
+        shipped.path().join("releases/42"),
         fs::Permissions::from_mode(0o750),
     )
     .expect("a mode of its own");
@@ -431,7 +426,7 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
         &step,
         &mut Build {
             image: &mut image,
-            sources: &Sources::new(&shipped.0),
+            sources: &Sources::new(shipped.path()),
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
         },
@@ -466,7 +461,7 @@ fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
         &step,
         &mut Build {
             image: &mut image,
-            sources: &Sources::new(&shipped.0),
+            sources: &Sources::new(shipped.path()),
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
         },
@@ -489,12 +484,12 @@ fn a_source_that_moved_since_the_check_says_which_one() {
     let config =
         parse("gw.yaml", &copy("  - from: motd\n    to: /etc/motd\n")).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
-    let sources = Sources::new(&shipped.0);
+    let sources = Sources::new(shipped.path());
     let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
         .expect("it is there when gathered");
     let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
-    fs::remove_file(shipped.0.join("motd")).expect("take it away again");
+    fs::remove_file(shipped.path().join("motd")).expect("take it away again");
     let mut image = base::image();
     let Err(error) = run::run(
         &plan,
@@ -565,7 +560,7 @@ fn copied_over(written: &str, step: &atomos_modulekit::Step) -> Result<Rootfs, S
             step,
             &mut Build {
                 image: &mut image,
-                sources: &Sources::new(&shipped.0),
+                sources: &Sources::new(shipped.path()),
                 sandbox: &base::Nothing,
                 written: &record,
             },

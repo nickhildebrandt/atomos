@@ -119,8 +119,11 @@ fn run() -> ExitCode {
         println!("test result: ok. 0 passed; 0 failed; set ATOMOS_MEASURE=1 to measure");
         return ExitCode::SUCCESS;
     }
-    let work = std::env::temp_dir().join(format!("atomos-flood-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&work);
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-flood-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let work = temporary.path();
 
     // On the build machine: the floor.
     let host = work.join("host");
@@ -158,7 +161,6 @@ fn run() -> ExitCode {
     let started = std::time::Instant::now();
     let outcome = sandbox.run(&mut image, &commands, &environment);
     let took = started.elapsed();
-    let _ = std::fs::remove_dir_all(&work);
     match outcome {
         Ok(()) => {
             let said = image

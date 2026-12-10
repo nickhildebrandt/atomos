@@ -533,16 +533,19 @@ mod tests {
 
     #[test]
     fn an_id_under_its_earlier_name_is_moved_and_one_under_its_name_kept() {
-        let at = std::env::temp_dir().join(format!("atomos-init-moved-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-moved-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         std::fs::create_dir_all(at.join("EFI/atomos")).expect("a directory");
         // Nothing there: nothing moved.
-        moved_on(&at).expect("nothing to move");
+        moved_on(at).expect("nothing to move");
         assert!(!at.join(esp::ID_FILE).exists());
         // Under its earlier name: moved, the ID as it was.
         let id = "0123456789abcdef0123456789abcdef\n";
         std::fs::write(at.join(esp::EARLIER_ID_FILE), id).expect("written");
-        moved_on(&at).expect("moved");
+        moved_on(at).expect("moved");
         assert_eq!(
             std::fs::read_to_string(at.join(esp::ID_FILE)).expect("there"),
             id
@@ -554,11 +557,10 @@ mod tests {
             "ffffffffffffffffffffffffffffffff\n",
         )
         .expect("written");
-        moved_on(&at).expect("left");
+        moved_on(at).expect("left");
         assert_eq!(
             std::fs::read_to_string(at.join(esp::ID_FILE)).expect("there"),
             id
         );
-        let _ = std::fs::remove_dir_all(&at);
     }
 }

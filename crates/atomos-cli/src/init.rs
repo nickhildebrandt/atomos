@@ -245,11 +245,14 @@ mod tests {
 
     #[test]
     fn a_gitignore_that_cannot_be_read_or_keys_that_cannot_be_made_say_where() {
-        let root = std::env::temp_dir().join(format!("atomos-init-unmade-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-unmade-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
         std::fs::create_dir_all(root.join(".gitignore")).unwrap();
         // A directory where the file goes is no file to read, nor to add to.
-        let error = ignored(&root, &["keys/".to_owned()]).unwrap_err();
+        let error = ignored(root, &["keys/".to_owned()]).unwrap_err();
         assert_eq!(
             error.to_string(),
             format!("reading {}", root.join(".gitignore").display())
@@ -259,8 +262,7 @@ mod tests {
         let error = keys_directory(&keys).unwrap_err();
         assert_eq!(error.to_string(), format!("making {}", keys.display()));
         // Where they are already, nothing is made.
-        keys_directory(&root).unwrap();
-        std::fs::remove_dir_all(&root).unwrap();
+        keys_directory(root).unwrap();
     }
 
     #[test]

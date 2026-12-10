@@ -119,6 +119,7 @@ name = "atomos-cache"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -144,6 +145,7 @@ dependencies = [
  "rustix",
  "secrecy",
  "serde_json",
+ "tempfile",
  "zeroize",
 ]
 
@@ -156,6 +158,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde-saphyr",
+ "tempfile",
  "thiserror",
 ]
 
@@ -168,6 +171,7 @@ dependencies = [
  "openssl",
  "proptest",
  "rustix",
+ "tempfile",
  "thiserror",
  "ureq",
 ]
@@ -194,6 +198,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tar",
+ "tempfile",
  "thiserror",
  "tracing",
  "zeroize",
@@ -205,6 +210,7 @@ version = "0.1.0"
 dependencies = [
  "openssl",
  "proptest",
+ "tempfile",
  "thiserror",
  "ureq",
 ]
@@ -215,6 +221,7 @@ version = "0.1.0"
 dependencies = [
  "flate2",
  "proptest",
+ "tempfile",
  "thiserror",
  "zstd",
 ]
@@ -226,6 +233,7 @@ dependencies = [
  "atomos-image",
  "libc",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -256,6 +264,7 @@ dependencies = [
  "proptest",
  "rustix",
  "secrecy",
+ "tempfile",
  "thiserror",
  "zeroize",
 ]
@@ -265,6 +274,7 @@ name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
  "atomos-config",
+ "tempfile",
  "thiserror",
 ]
 
@@ -284,6 +294,7 @@ dependencies = [
  "serde-saphyr",
  "serde_json",
  "syn 3.0.6",
+ "tempfile",
  "tracing",
 ]
 
@@ -298,6 +309,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tar",
+ "tempfile",
  "thiserror",
  "tracing",
  "ureq",
@@ -319,6 +331,7 @@ dependencies = [
  "openssl",
  "proptest",
  "secrecy",
+ "tempfile",
 ]
 
 [[package]]
@@ -363,6 +376,7 @@ dependencies = [
  "openssl",
  "proptest",
  "rustix",
+ "tempfile",
  "ureq",
 ]
 
@@ -372,6 +386,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-image",
  "atomos-qemu",
+ "tempfile",
  "thiserror",
 ]
 
@@ -393,6 +408,7 @@ dependencies = [
  "openssl",
  "proptest",
  "secrecy",
+ "tempfile",
  "thiserror",
 ]
 
@@ -702,6 +718,12 @@ dependencies = [
  "regex-automata",
  "regex-syntax",
 ]
+
+[[package]]
+name = "fastrand"
+version = "2.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "filetime"
@@ -1568,6 +1590,19 @@ dependencies = [
  "filetime",
  "libc",
  "xattr",
+]
+
+[[package]]
+name = "tempfile"
+version = "3.27.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
+dependencies = [
+ "fastrand",
+ "getrandom 0.4.3",
+ "once_cell",
+ "rustix",
+ "windows-sys",
 ]
 
 [[package]]

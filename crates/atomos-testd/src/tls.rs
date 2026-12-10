@@ -550,19 +550,18 @@ fn strict(head: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
-    use std::path::{Path, PathBuf};
+    use std::path::Path;
     use std::process::{Child, Command, Stdio};
     use std::time::Duration;
 
     use super::{findings, named, strict};
 
-    /// A directory of the test's own, emptied first.
-    fn directory(name: &str) -> PathBuf {
-        let at =
-            std::env::temp_dir().join(format!("atomos-testd-tls-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a directory");
-        at
+    /// A directory of the test's own, gone when the test is.
+    fn directory(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("atomos-testd-tls-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own")
     }
 
     /// A certificate of its own for `names` in `at`, `server.crt` and
@@ -650,10 +649,11 @@ mod tests {
 
     #[test]
     fn a_server_of_tls_1_3_alone_with_a_certificate_for_its_name_holds() {
-        let at = directory("holds");
-        certificate(&at, &EC, "DNS:site.test", &["-days", "2"]);
+        let temporary = directory("holds");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
         // OpenSSL's own server takes ffdhe2048 unless told otherwise.
-        let server = Server::start(&at, &["-tls1_3", "-groups", "X25519:P-256"]);
+        let server = Server::start(at, &["-tls1_3", "-groups", "X25519:P-256"]);
         // Its certificate its own root.
         let root = at.join("server.crt");
         assert_eq!(
@@ -673,7 +673,7 @@ mod tests {
         );
         // As PostgreSQL is met, its protocol named in every handshake.
         let named = Server::start(
-            &at,
+            at,
             &["-tls1_3", "-groups", "X25519:P-256", "-alpn", "postgresql"],
         );
         assert_eq!(
@@ -698,9 +698,10 @@ mod tests {
 
     #[test]
     fn a_server_that_takes_what_is_weak_is_found_out_for_each_of_it() {
-        let at = directory("weak");
+        let temporary = directory("weak");
+        let at = temporary.path();
         certificate(
-            &at,
+            at,
             &["-newkey", "rsa:2048", "-sha1"],
             "DNS:site.test",
             &[
@@ -711,7 +712,7 @@ mod tests {
             ],
         );
         let server = Server::start(
-            &at,
+            at,
             &[
                 "-cipher",
                 "ALL:@SECLEVEL=0",
@@ -806,8 +807,9 @@ mod tests {
 
     #[test]
     fn a_certificate_names_its_names_and_one_label_under_a_wildcard() {
-        let at = directory("named");
-        certificate(&at, &EC, "DNS:*.Office.test", &["-days", "2"]);
+        let temporary = directory("named");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:*.Office.test", &["-days", "2"]);
         let shown = openssl::x509::X509::from_pem(
             &std::fs::read(at.join("server.crt")).expect("the certificate"),
         )

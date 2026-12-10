@@ -27,6 +27,9 @@ atomos-image = { workspace = true }
 # Property tests over what a server answers (§7: every parser boundary); the
 # afl target is fuzz/targets/read_dns_answer.rs.
 proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

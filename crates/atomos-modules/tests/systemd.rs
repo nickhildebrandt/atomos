@@ -989,8 +989,11 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
 fn systemd_reads(test: &str, services: &[Service]) -> (String, Vec<String>) {
     use std::process::Command;
 
-    let directory = std::env::temp_dir().join(format!("atomos-{test}-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a directory for the units");
+    let temporary = tempfile::Builder::new()
+        .prefix(&format!("atomos-{test}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
     let mut wanted = Vec::new();
     for service in services {
         std::fs::write(
@@ -1017,10 +1020,9 @@ fn systemd_reads(test: &str, services: &[Service]) -> (String, Vec<String>) {
             "--unit=atomos-test.target",
             "--no-pager",
         ])
-        .env("SYSTEMD_UNIT_PATH", &directory)
+        .env("SYSTEMD_UNIT_PATH", directory)
         .output()
         .expect("systemd runs in test mode");
-    let _ = std::fs::remove_dir_all(&directory);
     let printed = String::from_utf8_lossy(&out.stdout).into_owned();
     let complaints = String::from_utf8_lossy(&out.stderr)
         .lines()
@@ -1273,8 +1275,11 @@ fn systemd_reads_every_unit_shape_without_a_complaint() {
 
     // And `systemd-analyze verify`, which asks more of a unit than loading it:
     // that what it runs is there, and that what it depends on exists.
-    let directory = std::env::temp_dir().join(format!("atomos-verify-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a directory for the units");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-verify-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
     let files: Vec<std::path::PathBuf> = shapes
         .iter()
         .map(|shape| {
@@ -1288,7 +1293,6 @@ fn systemd_reads_every_unit_shape_without_a_complaint() {
         .args(&files)
         .output()
         .expect("systemd-analyze runs");
-    let _ = std::fs::remove_dir_all(&directory);
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -1448,7 +1452,11 @@ fn systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit() {
 
     // The packaged unit and the drop-in side by side, where systemd looks for
     // both, and a target to load them through.
-    let directory = std::env::temp_dir().join(format!("atomos-conditions-{}", std::process::id()));
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-conditions-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
     let drop_ins = directory.join("sshd-keygen.service.d");
     std::fs::create_dir_all(&drop_ins).expect("a directory for the units");
     std::fs::write(directory.join("sshd-keygen.service"), PACKAGED_KEYGEN).expect("the unit");
@@ -1466,10 +1474,9 @@ fn systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit() {
             "--unit=atomos-test.target",
             "--no-pager",
         ])
-        .env("SYSTEMD_UNIT_PATH", &directory)
+        .env("SYSTEMD_UNIT_PATH", directory)
         .output()
         .expect("systemd runs in test mode");
-    let _ = std::fs::remove_dir_all(&directory);
     let printed = String::from_utf8_lossy(&out.stdout);
 
     // Its conditions, as it lists them: `ConditionPathExists: !/x untested`.
@@ -1978,8 +1985,11 @@ fn a_directory_in_memory_that_cannot_be_said_is_refused() {
 fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
     use std::process::Command;
 
-    let directory = std::env::temp_dir().join(format!("atomos-in-memory-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a directory for the units");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-in-memory-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
     std::fs::write(
         directory.join("var-lib-atomos\\x2dkiosk.mount"),
         kept_in_memory(),
@@ -1997,10 +2007,9 @@ fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
             "--unit=atomos-test.target",
             "--no-pager",
         ])
-        .env("SYSTEMD_UNIT_PATH", &directory)
+        .env("SYSTEMD_UNIT_PATH", directory)
         .output()
         .expect("systemd runs in test mode");
-    let _ = std::fs::remove_dir_all(&directory);
     let complaints: Vec<String> = String::from_utf8_lossy(&out.stderr)
         .lines()
         .filter(|line| line.contains("atomos"))
@@ -2028,7 +2037,11 @@ fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
 fn systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory() {
     use std::process::Command;
 
-    let directory = std::env::temp_dir().join(format!("atomos-bounded-{}", std::process::id()));
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-bounded-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
     let drop_ins = directory.join("user.slice.d");
     std::fs::create_dir_all(&drop_ins).expect("a directory for the units");
     std::fs::write(
@@ -2054,10 +2067,9 @@ fn systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory() {
             "--unit=atomos-test.target",
             "--no-pager",
         ])
-        .env("SYSTEMD_UNIT_PATH", &directory)
+        .env("SYSTEMD_UNIT_PATH", directory)
         .output()
         .expect("systemd runs in test mode");
-    let _ = std::fs::remove_dir_all(&directory);
     let complaints: Vec<String> = String::from_utf8_lossy(&out.stderr)
         .lines()
         .filter(|line| line.contains("20-atomos-logins.conf"))
@@ -2100,7 +2112,11 @@ fn systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory() {
 fn systemd_reads_a_change_as_it_was_written() {
     use std::process::Command;
 
-    let directory = std::env::temp_dir().join(format!("atomos-changed-{}", std::process::id()));
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-changed-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
     let drop_ins = directory.join("sshd-keygen.service.d");
     std::fs::create_dir_all(&drop_ins).expect("a directory for the units");
     std::fs::write(directory.join("sshd-keygen.service"), PACKAGED_KEYGEN).expect("the unit");
@@ -2122,10 +2138,9 @@ fn systemd_reads_a_change_as_it_was_written() {
             "--unit=atomos-test.target",
             "--no-pager",
         ])
-        .env("SYSTEMD_UNIT_PATH", &directory)
+        .env("SYSTEMD_UNIT_PATH", directory)
         .output()
         .expect("systemd runs in test mode");
-    let _ = std::fs::remove_dir_all(&directory);
     let printed = String::from_utf8_lossy(&out.stdout);
     // A line it could not read -- the credential's among them, which it does
     // not print -- is a complaint naming the drop-in.
@@ -2315,8 +2330,11 @@ fn a_mount_that_cannot_be_written_says_which() {
 #[test]
 #[ignore = "an oracle: needs systemd's tools, and the mechanism stage runs it"]
 fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
-    let at = std::env::temp_dir().join(format!("atomos-mounts-{}", std::process::id()));
-    std::fs::create_dir_all(&at).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-mounts-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     for path in AWKWARD_PATHS {
         let escaped = std::process::Command::new("systemd-escape")
             .args(["--path", "--suffix=mount", "--", path])
@@ -2384,7 +2402,6 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
         "by UUID: {}",
         String::from_utf8_lossy(&verified.stderr)
     );
-    let _ = std::fs::remove_dir_all(&at);
 }
 
 // --- a timer -------------------------------------------------------------
@@ -2487,8 +2504,11 @@ fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
     // The timer, and the service it names beside it: `systemd-analyze
     // verify` reads the calendar and the time span, and asks that the unit
     // it starts is there and what that runs exists.
-    let directory = std::env::temp_dir().join(format!("atomos-timer-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a directory for the units");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-timer-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
     let mut rootfs = Rootfs::new();
     let mut service = Service::new("thing", "Do the thing").running(&["/usr/bin/true"]);
     service.kind = Kind::Oneshot;
@@ -2507,7 +2527,6 @@ fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
         .arg(directory.join("thing.service"))
         .output()
         .expect("systemd-analyze runs");
-    let _ = std::fs::remove_dir_all(&directory);
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),

@@ -94,13 +94,12 @@ fn a_machine_that_runs_no_resolver_hardens_none() {
 
 /// Debian's unit and the drop-in the build wrote, in a tree of their own, the
 /// way systemd finds them on the machine.
-fn tree(unit: &str, drop_in: Option<&str>) -> std::path::PathBuf {
-    let root = std::env::temp_dir().join(format!(
-        "atomos-hardened-{}-{unit}-{}",
-        std::process::id(),
-        drop_in.is_some()
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+fn tree(unit: &str, drop_in: Option<&str>) -> tempfile::TempDir {
+    let temporary = tempfile::Builder::new()
+        .prefix(&format!("atomos-hardened-{unit}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = temporary.path();
     let units = root.join("usr/lib/systemd/system");
     std::fs::create_dir_all(&units).expect("made");
     std::fs::copy(
@@ -115,7 +114,7 @@ fn tree(unit: &str, drop_in: Option<&str>) -> std::path::PathBuf {
         std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
         std::fs::write(&path, drop_in).expect("written");
     }
-    root
+    temporary
 }
 
 /// What `systemd-analyze security` says of a unit in this tree: whether it is
@@ -164,16 +163,14 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
         ("smartmontools.service", SMART_EXPOSURE),
     ] {
         let (bare, hardened) = (tree(unit, None), tree(unit, Some(&written(unit))));
-        let (bare_passes, bare_score, _) = analysed(&bare, unit, ceiling);
-        let (passes, score, said) = analysed(&hardened, unit, ceiling);
+        let (bare_passes, bare_score, _) = analysed(bare.path(), unit, ceiling);
+        let (passes, score, said) = analysed(hardened.path(), unit, ceiling);
         // An allow list, whatever the package's unit said first: a deny list
         // left in force lets through everything it does not name.
         assert!(
             !said.contains("System call deny list defined"),
             "{unit} runs on a deny list:\n{said}"
         );
-        let _ = std::fs::remove_dir_all(&bare);
-        let _ = std::fs::remove_dir_all(&hardened);
         assert!(
             !bare_passes,
             "Debian's {unit} alone is under {ceiling}, or the ceiling proves nothing: {bare_score}"

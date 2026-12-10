@@ -869,9 +869,11 @@ mod tests {
     #[test]
     fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
         use std::io::Read as _;
-        let at = std::env::temp_dir().join(format!("atomos-typing-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-typing-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         let socket = at.join("serial.sock");
         let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the serial line");
         let mut running = Running {
@@ -910,7 +912,6 @@ mod tests {
         line.read_exact(&mut typed).expect("what was typed");
         drop(running);
         drop(line);
-        let _ = std::fs::remove_dir_all(&at);
         assert_eq!(&typed, b"abc123\rabc123\r");
     }
 
@@ -930,9 +931,11 @@ mod tests {
     #[test]
     fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
         use std::io::{BufRead as _, Write as _};
-        let at = std::env::temp_dir().join(format!("atomos-told-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-told-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         let socket = at.join("asked.sock");
         let serial = at.join("serial.log");
         // Said before the line was: not its answer.
@@ -983,6 +986,5 @@ mod tests {
         );
         assert_eq!(daemon.join().expect("the daemon"), "break a:b\n");
         drop(running);
-        let _ = std::fs::remove_dir_all(&at);
     }
 }

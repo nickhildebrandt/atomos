@@ -152,12 +152,13 @@ mod tests {
     #[test]
     fn a_place_that_is_already_filled_is_said() {
         // Its file there already: another fill of it, which is not this one.
-        let at = std::env::temp_dir().join(format!("atomos-full-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-full-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         std::fs::write(at.join(super::FILE), b"").expect("written");
-        let refused = filled(&at).expect_err("there already");
+        let refused = filled(at).expect_err("there already");
         assert!(refused.contains(".atomos-full"), "{refused}");
-        let _ = std::fs::remove_dir_all(&at);
     }
 }

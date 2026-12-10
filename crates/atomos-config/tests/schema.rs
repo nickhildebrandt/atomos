@@ -381,7 +381,11 @@ fn a_description_escaped_for_os_release_reads_back_as_it_was_written() {
     // os-release is a file of shell assignments, and its readers -- a shell
     // that sources it among them -- take back what was written, the four
     // characters a shell would act on included.
-    let at = std::env::temp_dir().join(format!("atomos-os-release-{}", std::process::id()));
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-os-release-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path().join("os-release");
     for written in [
         "Ben's \"lab\" box, $5 a `month` \\o/",
         "$(printf injected) and ${HOME}",
@@ -400,7 +404,6 @@ fn a_description_escaped_for_os_release_reads_back_as_it_was_written() {
         assert!(read.status.success(), "{line}");
         assert_eq!(String::from_utf8_lossy(&read.stdout), written, "{line}");
     }
-    let _ = std::fs::remove_file(&at);
 }
 
 // --- hostname ----------------------------------------------------------

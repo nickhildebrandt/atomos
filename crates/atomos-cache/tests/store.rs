@@ -8,7 +8,7 @@
 //! promised — is silent and produces a wrong image rather than a failed build.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use atomos_cache::{Ceiling, Error, Store};
 
@@ -17,27 +17,24 @@ const KEY: &str = "cb16c6423edf29077462d490c231880887a7fcc5e0bfe62d7575d11d98af7
 const OTHER: &str = "820c16b5538a685054dce375d718b7e5fc58827f9050c78aaedeaa27914aa13d";
 
 /// A cache directory of its own per test.
-struct Workspace(PathBuf);
+struct Workspace(tempfile::TempDir);
 
 impl Workspace {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "atomos-store-{name}-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        Self(dir)
+        Self(
+            tempfile::Builder::new()
+                .prefix(&format!("atomos-store-{name}-"))
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own"),
+        )
+    }
+
+    fn path(&self) -> &Path {
+        self.0.path()
     }
 
     fn store(&self) -> Store {
-        Store::open(&self.0).expect("a usable cache")
-    }
-}
-
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        Store::open(self.path()).expect("a usable cache")
     }
 }
 
@@ -121,7 +118,7 @@ fn keys_are_spread_rather_than_piled_into_one_directory() {
     store.put(KEY, b"one").expect("written");
     store.put(OTHER, b"two").expect("written");
 
-    let files = entries(&workspace.0);
+    let files = entries(workspace.path());
     assert_eq!(files.len(), 2);
     for file in files {
         let parent = file.parent().expect("a directory above it");
@@ -142,7 +139,7 @@ fn nothing_is_left_behind_in_staging() {
     let store = workspace.store();
     store.put(KEY, b"a layer").expect("written");
 
-    let staging: Vec<_> = fs::read_dir(workspace.0.join("staging"))
+    let staging: Vec<_> = fs::read_dir(workspace.path().join("staging"))
         .expect("the directory is there")
         .flatten()
         .collect();
@@ -157,7 +154,7 @@ fn a_temporary_name_another_writer_holds_is_passed_over_not_written_into() {
     // not one of theirs is touched.
     let workspace = Workspace::new("taken");
     let store = workspace.store();
-    let staging = workspace.0.join("staging");
+    let staging = workspace.path().join("staging");
     let theirs: Vec<PathBuf> = (0..512)
         .map(|sequence| staging.join(format!("{}-{sequence}", std::process::id())))
         .collect();
@@ -182,13 +179,13 @@ fn a_write_that_fails_halfway_leaves_nothing_in_staging() {
     let workspace = Workspace::new("halfway");
     let store = workspace.store();
     let (head, rest) = KEY.split_at(2);
-    let taken = workspace.0.join(head).join(rest);
+    let taken = workspace.path().join(head).join(rest);
     fs::create_dir_all(taken.join("inside")).expect("a directory where the entry goes");
 
     let Err(Error::Unusable { .. }) = store.put(KEY, b"a layer") else {
         panic!("the place was taken");
     };
-    let staging: Vec<_> = fs::read_dir(workspace.0.join("staging"))
+    let staging: Vec<_> = fs::read_dir(workspace.path().join("staging"))
         .expect("the directory is there")
         .flatten()
         .collect();
@@ -202,7 +199,7 @@ fn what_a_crash_left_half_written_goes_when_the_store_is_tidied() {
     // fresh one may be a write another build is in the middle of.
     let workspace = Workspace::new("abandoned");
     let store = workspace.store();
-    let staging = workspace.0.join("staging");
+    let staging = workspace.path().join("staging");
     let abandoned = staging.join("4242-0");
     let in_progress = staging.join("4242-1");
     fs::write(&abandoned, b"half a layer").expect("written");
@@ -236,7 +233,7 @@ fn a_file_that_is_not_one_of_ours_is_a_miss_rather_than_a_payload() {
     let store = workspace.store();
     store.put(KEY, b"a layer").expect("written");
 
-    let file = entries(&workspace.0).pop().expect("the entry");
+    let file = entries(workspace.path()).pop().expect("the entry");
     fs::write(&file, b"something else entirely").expect("overwrite it");
     assert_eq!(store.get(KEY).expect("readable"), None);
 
@@ -268,7 +265,7 @@ fn an_entry_that_stops_early_is_a_miss() {
         .put(KEY, b"a long layer that was cut short")
         .expect("written");
 
-    let file = entries(&workspace.0).pop().expect("the entry");
+    let file = entries(workspace.path()).pop().expect("the entry");
     let whole = fs::read(&file).expect("read it back");
     fs::write(&file, &whole[..whole.len() - 5]).expect("cut it short");
 
@@ -303,10 +300,11 @@ fn a_cache_that_cannot_be_made_says_so_rather_than_pretending() {
     // A build that silently caches nothing looks exactly like one that is slow
     // for a reason nobody can see.
     let workspace = Workspace::new("blocked");
-    fs::create_dir_all(&workspace.0).expect("the directory");
-    fs::write(workspace.0.join("blocker"), b"x").expect("a file in the way");
+    fs::create_dir_all(workspace.path()).expect("the directory");
+    fs::write(workspace.path().join("blocker"), b"x").expect("a file in the way");
 
-    let Err(Error::Unusable { path, .. }) = Store::open(workspace.0.join("blocker/cache")) else {
+    let Err(Error::Unusable { path, .. }) = Store::open(workspace.path().join("blocker/cache"))
+    else {
         panic!("a cache underneath a file cannot be opened");
     };
     assert!(path.contains("blocker"), "{path}");
@@ -323,7 +321,7 @@ fn an_entry_that_claims_to_be_enormous_is_a_miss_rather_than_an_allocation() {
     let store = workspace.store();
     store.put(KEY, b"a layer").expect("written");
 
-    let file = entries(&workspace.0).pop().expect("the entry");
+    let file = entries(workspace.path()).pop().expect("the entry");
     for claimed in [11u64 << 30, u64::MAX] {
         let mut bytes = fs::read(&file).expect("read it back");
         bytes[8..16].copy_from_slice(&claimed.to_le_bytes());
@@ -342,7 +340,7 @@ fn an_entry_that_cannot_be_written_says_which_cache() {
 
     let workspace = Workspace::new("unwritable");
     let store = workspace.store();
-    let staging = workspace.0.join("staging");
+    let staging = workspace.path().join("staging");
     fs::set_permissions(&staging, fs::Permissions::from_mode(0o500)).expect("close it");
 
     let result = store.put(KEY, b"a layer");
@@ -357,7 +355,7 @@ fn an_entry_that_cannot_be_written_says_which_cache() {
 #[test]
 fn where_the_cache_is_is_something_a_message_can_say() {
     let workspace = Workspace::new("path");
-    assert_eq!(workspace.store().path(), workspace.0);
+    assert_eq!(workspace.store().path(), workspace.path());
 }
 
 // --- what it throws away ------------------------------------------------
@@ -367,7 +365,7 @@ fn a_store_that_is_full_throws_away_what_has_gone_longest_unused() {
     // §13: the store is bounded by size, and what goes first is what nobody
     // has wanted for the longest time.
     let workspace = Workspace::new("full");
-    let store = Store::with_ceiling(&workspace.0, 3_000).expect("a small cache");
+    let store = Store::with_ceiling(workspace.path(), 3_000).expect("a small cache");
 
     // Three entries of a thousand bytes each, in order, with enough of a gap
     // that their timestamps differ on any filesystem.
@@ -393,12 +391,12 @@ fn stores_under_one_ceiling_throw_away_what_has_gone_longest_unused_in_any() {
     // directory of packages under it: what goes first is the oldest of all,
     // in whichever it is -- and in the directory, only what counts.
     let workspace = Workspace::new("shared");
-    let packages = workspace.0.join("packages");
+    let packages = workspace.path().join("packages");
     fs::create_dir_all(packages.join("partial")).expect("a directory of packages");
     let ceiling = Ceiling::new(3_500).counting(&packages, ".deb");
     assert_eq!(ceiling.bytes(), 3_500);
-    let steps = Store::within(workspace.0.join("steps"), &ceiling).expect("a store");
-    let blobs = Store::within(workspace.0.join("blobs"), &ceiling).expect("another");
+    let steps = Store::within(workspace.path().join("steps"), &ceiling).expect("a store");
+    let blobs = Store::within(workspace.path().join("blobs"), &ceiling).expect("another");
     let pause = || std::thread::sleep(std::time::Duration::from_millis(20));
     // Oldest first: a package, an entry of each store. Beside the package,
     // what is not one: a file being written, a lock, a partial download.
@@ -433,7 +431,7 @@ fn stores_under_one_ceiling_throw_away_what_has_gone_longest_unused_in_any() {
     }
     // A place counted twice is counted once.
     let again = ceiling.clone().counting(&packages, ".deb");
-    let _ = Store::within(workspace.0.join("steps"), &again).expect("the same store");
+    let _ = Store::within(workspace.path().join("steps"), &again).expect("the same store");
     blobs.put(&"b".repeat(64), &[b'b'; 10]).expect("written");
     assert!(
         holds(&steps, KEY),
@@ -447,10 +445,10 @@ fn a_full_store_takes_nothing_that_is_not_one_of_its_entries() {
     // path, a link somebody left -- throws away only its own entries: by
     // their place, by their header, and never through a link.
     let workspace = Workspace::new("not-ours");
-    let elsewhere = workspace.0.join("elsewhere");
+    let elsewhere = workspace.path().join("elsewhere");
     fs::create_dir_all(elsewhere.join("ab")).expect("a folder of somebody's");
     fs::write(elsewhere.join("ab/cdef"), vec![b'x'; 4_000]).expect("theirs, named like one");
-    let root = workspace.0.join("store");
+    let root = workspace.path().join("store");
     fs::create_dir_all(root.join("notes")).expect("a folder in the store's");
     fs::write(root.join("notes/old.txt"), vec![b'x'; 4_000]).expect("somebody's notes");
     fs::write(root.join("README"), vec![b'x'; 4_000]).expect("a file at the top");
@@ -483,12 +481,12 @@ fn what_cannot_be_thrown_away_is_passed_over_for_the_next_oldest() {
     // store makes its room from what it can take instead.
     use std::os::unix::fs::PermissionsExt;
     let workspace = Workspace::new("kept-back");
-    let packages = workspace.0.join("packages");
+    let packages = workspace.path().join("packages");
     fs::create_dir_all(&packages).expect("a directory of packages");
     fs::write(packages.join("old_1.0_amd64.deb"), vec![b'p'; 1_000]).expect("a package");
     fs::set_permissions(&packages, fs::Permissions::from_mode(0o500)).expect("closed");
     let ceiling = Ceiling::new(2_500).counting(&packages, ".deb");
-    let store = Store::within(workspace.0.join("steps"), &ceiling).expect("a store");
+    let store = Store::within(workspace.path().join("steps"), &ceiling).expect("a store");
     std::thread::sleep(std::time::Duration::from_millis(20));
     store.put(KEY, &vec![b's'; 1_000]).expect("written");
     std::thread::sleep(std::time::Duration::from_millis(20));
@@ -506,7 +504,7 @@ fn a_store_neither_reads_nor_writes_nor_tidies_through_a_link() {
     // the store elsewhere, and takes nothing away there.
     use std::os::unix::fs::symlink;
     let workspace = Workspace::new("linked");
-    let elsewhere = workspace.0.join("elsewhere");
+    let elsewhere = workspace.path().join("elsewhere");
     fs::create_dir_all(&elsewhere).expect("somebody's folder");
     let old = elsewhere.join("old-letter");
     fs::write(&old, "keep me").expect("a file of theirs");
@@ -518,7 +516,7 @@ fn a_store_neither_reads_nor_writes_nor_tidies_through_a_link() {
         .expect("made old");
 
     // Its staging folder a link: no store.
-    let staged = workspace.0.join("staged");
+    let staged = workspace.path().join("staged");
     fs::create_dir_all(&staged).expect("a store's folder");
     symlink(&elsewhere, staged.join("staging")).expect("a link");
     let refused = Store::open(&staged).expect_err("no store through a link");
@@ -526,12 +524,12 @@ fn a_store_neither_reads_nor_writes_nor_tidies_through_a_link() {
 
     // A folder of entries a link: nothing written there, nothing read.
     let store = workspace.store();
-    symlink(&elsewhere, workspace.0.join(&KEY[..2])).expect("a link");
+    symlink(&elsewhere, workspace.path().join(&KEY[..2])).expect("a link");
     assert!(store.put(KEY, b"through the link").is_err(), "not written");
     assert_eq!(store.get(KEY).expect("asked"), None);
     // An entry a link: a miss.
-    fs::create_dir_all(workspace.0.join(&OTHER[..2])).expect("a folder of entries");
-    symlink(&old, workspace.0.join(&OTHER[..2]).join(&OTHER[2..])).expect("a link");
+    fs::create_dir_all(workspace.path().join(&OTHER[..2])).expect("a folder of entries");
+    symlink(&old, workspace.path().join(&OTHER[..2]).join(&OTHER[2..])).expect("a link");
     assert_eq!(store.get(OTHER).expect("asked"), None);
 
     // Its staging folder made a link once it is open: nothing written
@@ -539,10 +537,10 @@ fn a_store_neither_reads_nor_writes_nor_tidies_through_a_link() {
     // writes, takes nothing there, however old.
     let tidied = Workspace::new("tidied");
     let ceiling = atomos_cache::Ceiling::new(10);
-    let beside = Store::within(tidied.0.join("beside"), &ceiling).expect("a store");
-    let turned = Store::within(tidied.0.join("turned"), &ceiling).expect("another");
-    fs::remove_dir(tidied.0.join("turned/staging")).expect("emptied");
-    symlink(&elsewhere, tidied.0.join("turned/staging")).expect("a link");
+    let beside = Store::within(tidied.path().join("beside"), &ceiling).expect("a store");
+    let turned = Store::within(tidied.path().join("turned"), &ceiling).expect("another");
+    fs::remove_dir(tidied.path().join("turned/staging")).expect("emptied");
+    symlink(&elsewhere, tidied.path().join("turned/staging")).expect("a link");
     turned
         .put(&"e".repeat(64), b"through it")
         .expect_err("not written");
@@ -567,12 +565,12 @@ fn a_store_that_was_full_makes_room_rather_than_fitting_just_under() {
     // header, so the tenth is the one over 10,000, and the walk it starts
     // takes two -- one would leave 9,144, not under 9,000.
     let workspace = Workspace::new("room");
-    let store = Store::with_ceiling(&workspace.0, 10_000).expect("a small cache");
+    let store = Store::with_ceiling(workspace.path(), 10_000).expect("a small cache");
     let keys: Vec<String> = (1..=11u32).map(|i| format!("{i:064x}")).collect();
     // Of the first `written`, which are gone. Asked oldest first, as reading
     // an entry is using it, and through a handle that never walks.
     let gone = |written: usize| -> Vec<usize> {
-        let reader = Store::with_ceiling(&workspace.0, u64::MAX).expect("opened");
+        let reader = Store::with_ceiling(workspace.path(), u64::MAX).expect("opened");
         (0..written)
             .filter(|index| !holds(&reader, &keys[*index]))
             .collect()
@@ -594,7 +592,7 @@ fn a_store_that_was_full_makes_room_rather_than_fitting_just_under() {
 /// A file in the staging directory a day and more old: what a walk of the
 /// store takes away, and so a witness to whether there was one.
 fn left_long_ago(workspace: &Workspace) -> PathBuf {
-    let leftover = workspace.0.join("staging").join("4242-0");
+    let leftover = workspace.path().join("staging").join("4242-0");
     fs::write(&leftover, b"half a layer").expect("written");
     fs::File::options()
         .write(true)
@@ -613,7 +611,7 @@ fn a_write_the_store_has_room_for_does_not_walk_it() {
     // is 116 with its header, and three fill 348 to the byte -- full, not
     // over.
     let workspace = Workspace::new("counting");
-    let store = Store::with_ceiling(&workspace.0, 348).expect("a small cache");
+    let store = Store::with_ceiling(workspace.path(), 348).expect("a small cache");
     store.put("aa01", &[1u8; 100]).expect("written");
     let leftover = left_long_ago(&workspace);
     store.put("aa02", &[1u8; 100]).expect("written");
@@ -635,12 +633,12 @@ fn a_store_exactly_full_keeps_everything() {
     // nothing away. A handle's first write walks, whatever it holds.
     let workspace = Workspace::new("exactly-full");
     let keys = ["aa01", "aa02", "aa03"];
-    let store = Store::with_ceiling(&workspace.0, 348).expect("a small cache");
+    let store = Store::with_ceiling(workspace.path(), 348).expect("a small cache");
     for key in keys {
         store.put(key, &[1u8; 100]).expect("written");
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    let again = Store::with_ceiling(&workspace.0, 348).expect("opened again");
+    let again = Store::with_ceiling(workspace.path(), 348).expect("opened again");
     again.put(keys[2], &[2u8; 100]).expect("written again");
     for key in keys {
         assert!(holds(&again, key), "{key} was thrown away");
@@ -652,7 +650,7 @@ fn reading_an_entry_is_using_it() {
     // "Used" means read as well as written, or a cache would throw away the
     // thing every build wants and keep the one nothing has asked for since.
     let workspace = Workspace::new("touched");
-    let store = Store::with_ceiling(&workspace.0, 3_000).expect("a small cache");
+    let store = Store::with_ceiling(workspace.path(), 3_000).expect("a small cache");
     let keys = [
         KEY,
         OTHER,
@@ -687,7 +685,7 @@ fn an_entry_larger_than_the_whole_ceiling_does_not_stay() {
     // itself out -- unless it alone is larger than everything the store may
     // keep, and then the write succeeds and the entry is gone again.
     let workspace = Workspace::new("oversized");
-    let store = Store::with_ceiling(&workspace.0, 100).expect("a tiny cache");
+    let store = Store::with_ceiling(workspace.path(), 100).expect("a tiny cache");
 
     store.put(KEY, &vec![b'x'; 1_000]).expect("written");
     assert_eq!(
@@ -709,7 +707,7 @@ fn the_ceiling_holds_across_writes_the_store_only_counts() {
     // every write: each of these is 46 bytes with its header, so the first
     // fits, and each after it would not without one going.
     let workspace = Workspace::new("counted");
-    let store = Store::with_ceiling(&workspace.0, 64).expect("opened");
+    let store = Store::with_ceiling(workspace.path(), 64).expect("opened");
     for key in ["aa01", "aa02", "aa03"] {
         store.put(key, &[1u8; 30]).expect("written");
         // Apart in time, so that which is oldest is not a tie.

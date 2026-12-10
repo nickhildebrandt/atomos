@@ -10,7 +10,6 @@
 //! which is somebody else's implementation of reading one (§7).
 
 use std::io::Write as _;
-use std::path::PathBuf;
 use std::process::Command;
 
 use atomos_image::gpt::{self, Error, Guid, Kind, Partition, Table};
@@ -391,10 +390,12 @@ fn every_limit_is_held_to_and_reached() {
 // --- the oracle --------------------------------------------------------
 
 /// A whole disk on disk, for the tools that read one.
-fn image(name: &str, table: &Table) -> PathBuf {
+fn image(name: &str, table: &Table) -> tempfile::NamedTempFile {
     let written = gpt::write(table).expect("a table");
-    let at = std::env::temp_dir().join(format!("atomos-gpt-{name}-{}", std::process::id()));
-    let mut file = std::fs::File::create(&at).expect("a writable file");
+    let mut file = tempfile::Builder::new()
+        .prefix(&format!("atomos-gpt-{name}-"))
+        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a writable file");
     file.write_all(&written.front).expect("the front");
     // The middle is the partitions themselves, which this test does not fill:
     // what is being asked is whether the table is readable, and a sparse hole is
@@ -404,20 +405,20 @@ fn image(name: &str, table: &Table) -> PathBuf {
         - written.back.len();
     file.write_all(&vec![0u8; middle]).expect("the middle");
     file.write_all(&written.back).expect("the back");
-    at
+    file
 }
 
 #[test]
 #[ignore = "an oracle: needs partx, and the mechanism stage runs it"]
 fn partx_reads_back_the_partitions_that_were_written() {
-    let at = image("partx", &two());
+    let disk = image("partx", &two());
+    let at = disk.path();
     let found = Command::new("partx")
         .args(["--show", "--bytes", "--noheadings"])
-        .arg(&at)
+        .arg(at)
         .output()
         .expect("partx runs");
     let listed = String::from_utf8_lossy(&found.stdout).into_owned();
-    let _ = std::fs::remove_file(&at);
     assert!(
         found.status.success(),
         "partx refused the table: {}",

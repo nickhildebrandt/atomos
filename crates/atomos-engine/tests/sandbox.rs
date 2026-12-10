@@ -181,9 +181,9 @@ fn main() -> ExitCode {
     let mut failed = 0;
     let mut passed = 0;
     for (name, test) in TESTS {
-        let work = workspace(name);
-        let outcome = std::panic::catch_unwind(|| test(&work));
-        let _ = std::fs::remove_dir_all(&work);
+        let temporary = workspace(name);
+        let work = temporary.path();
+        let outcome = std::panic::catch_unwind(|| test(work));
         if outcome.is_ok() {
             println!("ok: {name}");
             passed += 1;
@@ -217,7 +217,7 @@ fn inside(arguments: &[String]) -> ExitCode {
     }
 }
 
-fn workspace(name: &str) -> PathBuf {
+fn workspace(name: &str) -> tempfile::TempDir {
     // One directory whatever the name says: "/sys" in one made two, and the
     // outer one stayed behind.
     let name: String = name
@@ -230,10 +230,10 @@ fn workspace(name: &str) -> PathBuf {
             }
         })
         .collect();
-    let dir = std::env::temp_dir().join(format!("atomos-sandbox-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a workspace");
-    dir
+    tempfile::Builder::new()
+        .prefix(&format!("atomos-sandbox-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
 }
 
 /// An image with a shell in it, a file somebody else owns, and nothing else.

@@ -966,11 +966,14 @@ mod tests {
 
     const DEB: &[u8] = b"a package";
 
-    fn directory(name: &str) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("atomos-fetch-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
+    fn directory(name: &str) -> tempfile::TempDir {
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-fetch-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = temporary.path();
         std::fs::create_dir_all(path.join("archives")).expect("a directory");
-        path
+        temporary
     }
 
     fn catalogue() -> Catalogue {
@@ -995,7 +998,8 @@ mod tests {
 
     #[test]
     fn a_file_a_verified_index_names_is_fetched_for_the_programs_once() {
-        let at = directory("once");
+        let temporary = directory("once");
+        let at = temporary.path();
         let catalogue = catalogue();
         let asked = Mutex::new(Vec::new());
         let fetch = |url: &str, most: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
@@ -1010,13 +1014,13 @@ mod tests {
             fetch: &fetch,
             epoch: None,
         };
-        let keeping = Keeping(at.clone());
+        let keeping = Keeping(at.to_path_buf());
         let watched = Supplied {
             sandbox: &keeping,
             supplies: Some(&supplies),
         };
         // Where the sandbox keeps them, which is where they are fetched to.
-        assert_eq!(watched.kept_packages(), Some(at.clone()));
+        assert_eq!(watched.kept_packages(), Some(at.to_path_buf()));
         watched.fetch(&[wanted()]).expect("fetched");
         assert_eq!(
             std::fs::read(at.join("archives/libc6_2.41-12+deb13u4_amd64.deb")).expect("there"),
@@ -1036,14 +1040,14 @@ mod tests {
         assert_eq!(asked.lock().expect("held by nobody").len(), 1);
         // What it holds, for whoever looks at it in a log: the catalogue.
         assert!(format!("{watched:?}").contains("catalogue"), "{watched:?}");
-        let _ = std::fs::remove_dir_all(at);
     }
 
     #[test]
     fn nothing_but_the_file_a_verified_index_names_is_handed_to_the_programs() {
-        let at = directory("refused");
+        let temporary = directory("refused");
+        let at = temporary.path();
         let catalogue = catalogue();
-        let keeping = Keeping(at.clone());
+        let keeping = Keeping(at.to_path_buf());
         let refused = |fetched: &'static [u8], wanted: Wanted| {
             let fetch = move |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> {
                 Ok(fetched.to_vec())
@@ -1108,7 +1112,6 @@ mod tests {
                 .to_string()
                 .contains("reach no network themselves")
         );
-        let _ = std::fs::remove_dir_all(at);
     }
 
     #[test]
@@ -1135,10 +1138,11 @@ mod tests {
         let said = refused(&Answering::default(), wanted());
         assert!(said.contains("keeps no packages to fetch into"), "{said}");
         // Where the packages would go is a file.
-        let at = directory("nowhere");
+        let temporary = directory("nowhere");
+        let at = temporary.path();
         std::fs::remove_dir(at.join("archives")).expect("emptied");
         std::fs::write(at.join("archives"), b"").expect("a file in its place");
-        let said = refused(&Keeping(at.clone()), wanted());
+        let said = refused(&Keeping(at.to_path_buf()), wanted());
         assert!(said.contains("archives: "), "{said}");
         std::fs::remove_file(at.join("archives")).expect("taken away");
         std::fs::create_dir(at.join("archives")).expect("a directory again");
@@ -1147,18 +1151,17 @@ mod tests {
             url: "http://archive/debian/%zz".to_owned(),
             ..wanted()
         };
-        let said = refused(&Keeping(at.clone()), broken);
+        let said = refused(&Keeping(at.to_path_buf()), broken);
         assert!(said.contains("is not an address"), "{said}");
         // A directory nothing may be written into: the file it would have
         // been is named.
         let archives = at.join("archives");
         std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o500))
             .expect("closed");
-        let said = refused(&Keeping(at.clone()), wanted());
+        let said = refused(&Keeping(at.to_path_buf()), wanted());
         std::fs::set_permissions(&archives, std::fs::Permissions::from_mode(0o700))
             .expect("open again");
         assert!(said.contains("libc6_2.41-12+deb13u4_amd64.deb: "), "{said}");
-        let _ = std::fs::remove_dir_all(at);
     }
 
     #[test]

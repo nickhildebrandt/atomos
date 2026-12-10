@@ -1202,7 +1202,11 @@ mod tests {
 
     #[test]
     fn a_path_without_an_access_control_list_holds_no_entry() {
-        let path = std::env::temp_dir().join(format!("atomos-testd-acl-{}", std::process::id()));
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-testd-acl-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = temporary.path().join("file");
         std::fs::write(&path, "x").expect("written");
         let path_said = path.display().to_string();
         let Answer::Failed(why) = about(&claim("file-acl", &[&path_said, "group:adm:r-x"])) else {
@@ -1231,10 +1235,9 @@ mod tests {
     }
 
     /// A directory of one test's own, or a file in one, gone when the test
-    /// is. Named by the process as well, so that two runs at once do not
-    /// write over each other's.
+    /// is.
     struct Scratch {
-        directory: std::path::PathBuf,
+        directory: tempfile::TempDir,
         path: String,
     }
 
@@ -1246,19 +1249,13 @@ mod tests {
         }
     }
 
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.directory);
-        }
-    }
-
     fn directory(name: &str) -> Scratch {
-        let directory =
-            std::env::temp_dir().join(format!("atomos-testd-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).expect("a writable temporary directory");
+        let directory = tempfile::Builder::new()
+            .prefix(&format!("atomos-testd-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own");
         Scratch {
-            path: directory.to_string_lossy().into_owned(),
+            path: directory.path().to_string_lossy().into_owned(),
             directory,
         }
     }
@@ -1266,7 +1263,7 @@ mod tests {
     /// A file called `name`, with these contents, in a directory of its own.
     fn file(name: &str, contents: &str) -> Scratch {
         let mut scratch = directory(name);
-        let path = scratch.directory.join(name);
+        let path = scratch.directory.path().join(name);
         std::fs::write(&path, contents).expect("a writable temporary directory");
         scratch.path = path.to_string_lossy().into_owned();
         scratch
@@ -1277,11 +1274,11 @@ mod tests {
         // What `test -e` could not do: the claim fails when the path is not
         // there, and when it is there as the wrong kind of thing.
         let path = file("path-is", "x");
-        let directory = std::env::temp_dir().to_string_lossy().into_owned();
+        let folder = directory("path-is-a-directory");
         assert_eq!(about(&claim("path-is", &[&path, "anything"])), Answer::Ok);
         assert_eq!(about(&claim("path-is", &[&path, "file"])), Answer::Ok);
         assert_eq!(
-            about(&claim("path-is", &[&directory, "directory"])),
+            about(&claim("path-is", &[&folder, "directory"])),
             Answer::Ok
         );
 
@@ -1472,7 +1469,7 @@ mod tests {
     #[test]
     fn a_link_that_points_where_it_should() {
         let target = file("link-target", "x");
-        let path = target.directory.join("link");
+        let path = target.directory.path().join("link");
         std::os::unix::fs::symlink(&*target, &path).expect("a symbolic link");
         let path = path.to_string_lossy().into_owned();
 
@@ -1544,7 +1541,7 @@ mod tests {
     #[test]
     fn a_private_key_under_the_directory_is_found_and_named() {
         let root = directory("keys");
-        let deeper = root.directory.join("deeper");
+        let deeper = root.directory.path().join("deeper");
         std::fs::create_dir_all(&deeper).expect("a writable temporary directory");
         let key = deeper.join("id_ed25519");
         std::fs::write(&key, "-----BEGIN OPENSSH PRIVATE KEY-----\nnot really\n")
@@ -1566,7 +1563,7 @@ mod tests {
         // that is a link to /dev/null, directories a package made and nothing
         // writes into.
         let root = directory("logs");
-        let log = |path: &str| root.directory.join(path);
+        let log = |path: &str| root.directory.path().join(path);
         for directory in ["journal/0123", "apt", "runit/ssh"] {
             std::fs::create_dir_all(log(directory)).expect("a writable temporary directory");
         }
@@ -1623,7 +1620,7 @@ mod tests {
         // ships no host key, `sshd` makes one the first time it starts, and by
         // the time anything asks, it is there (master prompt section 25).
         let scratch = directory("hostkey");
-        let root = scratch.directory.clone();
+        let root = scratch.directory.path().to_path_buf();
         let ssh = root.join("etc/ssh");
         std::fs::create_dir_all(&ssh).expect("a writable temporary directory");
         let host = ssh.join("ssh_host_ed25519_key");
@@ -1665,14 +1662,14 @@ mod tests {
         // kept inside it has an etc/ssh of its own, and a key there was put
         // there by something.
         let scratch = directory("nested-hostkey");
-        let nested = scratch.directory.join("var/lib/machines/c/etc/ssh");
+        let nested = scratch.directory.path().join("var/lib/machines/c/etc/ssh");
         std::fs::create_dir_all(&nested).expect("a writable temporary directory");
         std::fs::write(
             nested.join("ssh_host_ed25519_key"),
             "-----BEGIN OPENSSH PRIVATE KEY-----\nshipped\n",
         )
         .expect("a writable file");
-        let found = super::private_key_under(&scratch.directory)
+        let found = super::private_key_under(scratch.directory.path())
             .expect("readable")
             .expect("a key that is not this machine's");
         assert!(found.contains("var/lib/machines"), "{found}");
@@ -1684,11 +1681,11 @@ mod tests {
         // held the daemon until it was killed, with no summary.
         let scratch = directory("pipe");
         let made = std::process::Command::new("mkfifo")
-            .arg(scratch.directory.join("a-pipe"))
+            .arg(scratch.directory.path().join("a-pipe"))
             .status()
             .expect("mkfifo runs");
         assert!(made.success());
-        assert_eq!(super::private_key_under(&scratch.directory), Ok(None));
+        assert_eq!(super::private_key_under(scratch.directory.path()), Ok(None));
     }
 
     #[test]
@@ -1708,8 +1705,11 @@ mod tests {
         // The build's rule, asked again on the machine: a bundle with the key
         // last is a key; a library carrying the words as a constant, and a
         // script that looks for them, are not.
-        let root = std::env::temp_dir().join(format!("atomos-testd-bundle-{}", std::process::id()));
-        std::fs::create_dir_all(&root).expect("a writable temporary directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-testd-bundle-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
         let mut library = b"\x7fELF\x02\x01\x01\x00".to_vec();
         library.extend_from_slice(&[0; 1024]);
         library.extend_from_slice(b"\x00-----BEGIN PRIVATE KEY-----\x00");
@@ -1719,7 +1719,7 @@ mod tests {
             "#!/bin/sh\ngrep -q -- '-----BEGIN PRIVATE KEY-----' \"$1\"\n",
         )
         .expect("written");
-        assert_eq!(super::private_key_under(&root), Ok(None));
+        assert_eq!(super::private_key_under(root), Ok(None));
 
         let certificate = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
         std::fs::write(
@@ -1730,11 +1730,10 @@ mod tests {
             ),
         )
         .expect("written");
-        let found = super::private_key_under(&root)
+        let found = super::private_key_under(root)
             .expect("readable")
             .expect("the bundle's key is found");
         assert!(found.ends_with("site.pem"), "{found}");
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

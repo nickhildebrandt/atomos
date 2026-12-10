@@ -287,19 +287,21 @@ mod tests {
         .expect("a kept table")
     }
 
-    fn cache(name: &str) -> (std::path::PathBuf, Cache) {
-        let root =
-            std::env::temp_dir().join(format!("atomos-rescue-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let cache = Cache::at(&root).expect("a cache");
-        (root, cache)
+    fn cache(name: &str) -> (tempfile::TempDir, Cache) {
+        let temporary = tempfile::Builder::new()
+            .prefix(&format!("atomos-rescue-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let cache = Cache::at(root).expect("a cache");
+        (temporary, cache)
     }
 
     #[test]
     fn the_shell_is_fetched_once_held_to_its_checksum_and_then_taken_from_the_store() {
         let busybox = elf(1, 62);
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
-        let (root, cache) = cache("kept");
+        let (_root, cache) = cache("kept");
         let url = format!("{ARCHIVE}/{FILE}");
         let fetched = std::cell::RefCell::new(Vec::new());
         let fetch = |asked: &str| {
@@ -316,7 +318,6 @@ mod tests {
         let nothing = |url: &str| Err(unfetched(url, "nothing is fetched"));
         let (again, _) = shell(&catalogue(&deb), &cache, &nothing).expect("kept");
         assert_eq!(again, first);
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -371,9 +372,10 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
         let busybox = elf(1, 62);
         let deb = package(&[(&format!("./{PROGRAM}"), b'0', &busybox)]);
-        let (root, cache) = cache("unkept");
+        let (temporary, cache) = cache("unkept");
+        let root = temporary.path();
         let writable = |mode| {
-            for entry in walk(&root) {
+            for entry in walk(root) {
                 std::fs::set_permissions(&entry, std::fs::Permissions::from_mode(mode))
                     .expect("a mode");
             }
@@ -381,7 +383,6 @@ mod tests {
         writable(0o555);
         let shelled = shell(&catalogue(&deb), &cache, &|_: &str| Ok(deb.clone()));
         writable(0o755);
-        let _ = std::fs::remove_dir_all(&root);
         let (taken, unkept) = shelled.expect("a shell all the same");
         assert_eq!(taken.program, busybox);
         let unkept = unkept.expect("why it was not kept");

@@ -458,13 +458,11 @@ fn a_message_that_cannot_be_one_is_refused_for_what_it_is() {
 /// What `sqv` -- the verifier apt runs -- says of a message: whether it holds,
 /// and the text it authenticates.
 fn sqv(message: &[u8]) -> (bool, String) {
-    let work = std::env::temp_dir().join(format!(
-        "atomos-sqv-{}-{:?}",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let _ = std::fs::remove_dir_all(&work);
-    std::fs::create_dir_all(&work).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-sqv-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let work = temporary.path();
     let (signed, out) = (work.join("InRelease"), work.join("out"));
     std::fs::write(&signed, message).expect("written");
     let keyring =
@@ -480,7 +478,6 @@ fn sqv(message: &[u8]) -> (bool, String) {
         .expect("sqv runs")
         .status;
     let text = std::fs::read_to_string(&out).unwrap_or_default();
-    let _ = std::fs::remove_dir_all(&work);
     (status.success(), text)
 }
 
@@ -504,13 +501,11 @@ fn gpgv(message: &[u8]) -> bool {
 
 /// Whether `sqv` and `gpgv` say `signature` holds over `data`, detached.
 fn detached_verdicts(data: &[u8], signature: &[u8]) -> (bool, bool) {
-    let work = std::env::temp_dir().join(format!(
-        "atomos-detached-{}-{:?}",
-        std::process::id(),
-        std::thread::current().id()
-    ));
-    let _ = std::fs::remove_dir_all(&work);
-    std::fs::create_dir_all(&work).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-detached-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let work = temporary.path();
     let (file, signed) = (work.join("Release"), work.join("Release.gpg"));
     std::fs::write(&file, data).expect("written");
     std::fs::write(&signed, signature).expect("written");
@@ -527,9 +522,8 @@ fn detached_verdicts(data: &[u8], signature: &[u8]) -> (bool, bool) {
             .status
             .success()
     };
-    let verdicts = (holds("sqv"), holds("gpgv"));
-    let _ = std::fs::remove_dir_all(&work);
-    verdicts
+
+    (holds("sqv"), holds("gpgv"))
 }
 
 /// One way a forger, a broken mirror or a careless editor changes a file.

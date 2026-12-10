@@ -698,8 +698,11 @@ fn dnsmasq_reads_every_file_this_build_writes_for_it() {
     // And the private network joined by WireGuard peers beside the wire.
     let image = build(&format!("{source}{JOINED}"));
 
-    let directory = std::env::temp_dir().join(format!("atomos-dnsmasq-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a directory for the files");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-dnsmasq-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
     let mut written = 0;
     for path in image.entries().keys() {
         let Some(name) = path.strip_prefix("etc/dnsmasq.d/") else {
@@ -721,7 +724,6 @@ fn dnsmasq_reads_every_file_this_build_writes_for_it() {
         .arg(format!("--conf-file={}", main.display()))
         .output()
         .expect("dnsmasq is installed; the mechanism stage checks for it");
-    let _ = std::fs::remove_dir_all(&directory);
     assert!(
         asked.status.success(),
         "dnsmasq refused what this build wrote for it:\n{}",
@@ -765,9 +767,11 @@ fn dnsmasq_answers_the_project_s_other_machines_as_it_is_told() {
         .collect();
     assert_eq!(told.lines().count(), 2, "{told}");
 
-    let directory =
-        std::env::temp_dir().join(format!("atomos-dnsmasq-told-{}", std::process::id()));
-    std::fs::create_dir_all(&directory).expect("a directory for the files");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-dnsmasq-told-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
     std::fs::write(directory.join("told.conf"), &told).expect("written");
     std::fs::write(
         directory.join("leases"),
@@ -824,7 +828,6 @@ fn dnsmasq_answers_the_project_s_other_machines_as_it_is_told() {
     .collect();
     let _ = dnsmasq.kill();
     let _ = dnsmasq.wait();
-    let _ = std::fs::remove_dir_all(&directory);
     let lease = "desk.lan.office.example.com.\n192.168.10.130";
     assert_eq!(
         answers,
@@ -859,9 +862,11 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
         .filter(|line| line.starts_with("host-record=") || line.starts_with("cname="))
         .flat_map(|line| [line, "\n"])
         .collect();
-    let at = std::env::temp_dir().join(format!("atomos-named-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a directory");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-named-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
     std::fs::write(at.join("told.conf"), told).expect("written");
     std::fs::write(at.join("hosts"), "127.0.0.1 localhost\n").expect("written");
     // The machine's resolvers, which are some other network's: the claim
@@ -926,7 +931,6 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
         .output()
         .expect("unshare runs");
     let said = String::from_utf8_lossy(&out.stdout);
-    let _ = std::fs::remove_dir_all(&at);
     assert!(
         said.contains("before=held")
             && said.contains("broken=failed")

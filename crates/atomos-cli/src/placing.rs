@@ -245,16 +245,17 @@ mod tests {
 
     #[test]
     fn a_directory_where_a_file_goes_is_refused_before_anything_is_built() {
-        let directory =
-            std::env::temp_dir().join(format!("atomos-placing-dir-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-placing-dir-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
         std::fs::create_dir_all(directory.join("gw.img")).expect("made");
         let several = config("name: gw\noutputs: [uki, raw]\n");
         let said = Named::new(Some(&directory.join("gw")), &several)
             .can_go(&several)
             .map_err(|error| format!("{error:#}"));
         let other = Named::new(Some(&directory.join("other")), &several).can_go(&several);
-        let _ = std::fs::remove_dir_all(&directory);
         assert!(said.expect_err("refused").contains("is a directory"));
         assert!(other.is_ok());
     }
@@ -287,9 +288,11 @@ mod tests {
 
     #[test]
     fn nothing_is_in_place_until_everything_is_and_nothing_is_left_when_it_fails() {
-        let directory = std::env::temp_dir().join(format!("atomos-placing-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).expect("made");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-placing-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
         let image = directory.join("gw.efi");
         std::fs::write(&image, b"the last image that worked").expect("written");
 
@@ -308,7 +311,7 @@ mod tests {
             b"the last image that worked"
         );
         assert_eq!(
-            std::fs::read_dir(&directory).expect("listed").count(),
+            std::fs::read_dir(directory).expect("listed").count(),
             1,
             "nothing but the last image"
         );
@@ -321,7 +324,7 @@ mod tests {
             .expect("written");
         placing.place().expect("placed");
         assert_eq!(std::fs::read(&image).expect("there"), b"a new one");
-        assert_eq!(std::fs::read_dir(&directory).expect("listed").count(), 2);
+        assert_eq!(std::fs::read_dir(directory).expect("listed").count(), 2);
 
         // And one whose file cannot be put where it goes: a directory made
         // there meanwhile. What could not be placed is removed.
@@ -341,7 +344,6 @@ mod tests {
         placing.write(&image, b"newer").expect("written");
         placing.place().expect("placed");
         assert_eq!(std::fs::read(&elsewhere).expect("there"), b"somebody's");
-        let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]
@@ -349,9 +351,11 @@ mod tests {
         use atomos_engine::outputs::Outputs as _;
         use std::io::Write as _;
 
-        let directory = std::env::temp_dir().join(format!("atomos-opening-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).expect("made");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-opening-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
         let gateway = config("name: gw\n");
         let named = Named::new(Some(&directory.join("gw")), &gateway);
         let mut placing = Placing::default();
@@ -372,13 +376,15 @@ mod tests {
             std::fs::read(directory.join("gw.efi")).expect("there"),
             b"an image\0\0\0\0\0\0\0\0"
         );
-        let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]
     fn a_file_that_cannot_be_begun_says_why() {
-        let directory = std::env::temp_dir().join(format!("atomos-unbegun-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-unbegun-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
         std::fs::create_dir_all(directory.join("gw.efi.partial")).expect("made");
         let mut placing = Placing::default();
         // Where its partial file goes, a directory nobody should have made.
@@ -405,6 +411,5 @@ mod tests {
             )),
             "{said}"
         );
-        let _ = std::fs::remove_dir_all(&directory);
     }
 }

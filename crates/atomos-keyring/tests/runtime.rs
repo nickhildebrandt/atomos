@@ -33,12 +33,23 @@ fn a_vault() -> Vault {
     vault
 }
 
+/// Where a socket named `name` in `directory` is bound: through the
+/// directory's open descriptor, `/proc/self/fd/N`, as the directory's own path
+/// may be longer than a socket's address holds (108 bytes) where the checkout
+/// lies deep.
+fn socket_in(directory: &std::fs::File, name: &str) -> std::path::PathBuf {
+    std::path::PathBuf::from(format!(
+        "/proc/self/fd/{}/{name}",
+        std::os::fd::AsRawFd::as_raw_fd(directory)
+    ))
+}
+
 /// A directory of the test's own.
-fn directory(name: &str) -> std::path::PathBuf {
-    let path = std::env::temp_dir().join(format!("atomos-keyring-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&path);
-    std::fs::create_dir_all(&path).expect("a directory");
-    path
+fn directory(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("atomos-keyring-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
 }
 
 /// The table the tests ask by.
@@ -102,7 +113,8 @@ fn connected_as_systemd(socket: &Path, unit: &str, credential: &str) -> UnixStre
 
 #[test]
 fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
-    let at = directory("first-boot");
+    let temporary = directory("first-boot");
+    let at = temporary.path();
     let file = at.join(kept::FILE);
     let marks = at.join("marks");
     let vault = a_vault();
@@ -153,12 +165,12 @@ fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
         atomos_keyring::said(&refused).contains("another vault made it"),
         "{refused}"
     );
-    let _ = std::fs::remove_dir_all(at);
 }
 
 #[test]
 fn what_is_not_kept_is_not_held_and_says_where() {
-    let at = directory("not-kept");
+    let temporary = directory("not-kept");
+    let at = temporary.path();
     let file = at.join(kept::FILE);
     let vault = a_vault();
     let secret = SecretBox::new(Box::new(b"a secret".to_vec()));
@@ -190,7 +202,7 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     assert!(!shown.contains("a secret"), "{shown}");
 
     // Its file gone from under it: not written, so not held in memory either.
-    std::fs::remove_dir_all(&at).expect("gone");
+    std::fs::remove_dir_all(at).expect("gone");
     let refused = in_file.keep("token", &secret).expect_err("not written");
     assert!(
         matches!(&refused, kept::Failure::File { path, .. } if *path == file),
@@ -214,14 +226,15 @@ fn what_is_not_kept_is_not_held_and_says_where() {
         matches!(&refused, kept::Failure::File { path, .. } if *path == marks.join("token")),
         "{refused}"
     );
-    let _ = std::fs::remove_dir_all(at);
 }
 
 #[test]
 fn what_cannot_be_kept_is_refused_and_says_why() {
     use std::io::{Read as _, Write as _};
 
-    let at = directory("keep-refused");
+    let temporary = directory("keep-refused");
+    let at = temporary.path();
+    let open = std::fs::File::open(at).expect("the directory opened");
     let pool = at.join("pool");
     std::fs::create_dir_all(&pool).expect("a pool");
     let vault = Arc::new(a_vault());
@@ -235,7 +248,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
         .expect("a runtime vault"),
     ));
     let serving = |name: &str, unit_of: fn(u32) -> Option<String>| {
-        let socket = at.join(name);
+        let socket = socket_in(&open, name);
         let listener = UnixListener::bind(&socket).expect("bound");
         let keeper = Keeper {
             table: table(),
@@ -295,12 +308,12 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
             .expect("not poisoned")
             .holds("ssh_host_ed25519_key")
     );
-    let _ = std::fs::remove_dir_all(at);
 }
 
 #[test]
 fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
-    let at = directory("both-halves");
+    let temporary = directory("both-halves");
+    let at = temporary.path();
     let file = at.join(kept::FILE);
     let vault = a_vault();
     let mut runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
@@ -319,13 +332,13 @@ fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
         refused.to_string().starts_with("api_token is both in"),
         "{refused}"
     );
-    let _ = std::fs::remove_dir_all(at);
 }
 
 #[test]
 fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
-    let at = directory("give");
-    let socket = at.join("give");
+    let temporary = directory("give");
+    let open = std::fs::File::open(temporary.path()).expect("the directory opened");
+    let socket = socket_in(&open, "give");
     let vault = Arc::new(a_vault());
     let mut kept = Kept::open(
         Place::Memory,
@@ -423,13 +436,14 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
         asked_as_systemd(&socket, "ssh.service", "token"),
         b"the token"
     );
-    let _ = std::fs::remove_dir_all(at);
 }
 
 #[test]
 fn a_unit_the_table_names_hands_over_what_is_kept_once() {
-    let at = directory("keep");
-    let socket = at.join("keep");
+    let temporary = directory("keep");
+    let at = temporary.path();
+    let open = std::fs::File::open(at).expect("the directory opened");
+    let socket = socket_in(&open, "keep");
     let file = at.join(kept::FILE);
     let vault = Arc::new(a_vault());
     let kept = Arc::new(Mutex::new(
@@ -499,7 +513,6 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
             .as_slice(),
         b"the host key"
     );
-    let _ = std::fs::remove_dir_all(at);
 }
 
 #[test]
@@ -525,8 +538,9 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
         .expect("a table");
     let issued = issue::issued(&table, &vault, std::time::SystemTime::now()).expect("issued");
 
-    let at = directory("issued");
-    let socket = at.join("give");
+    let temporary = directory("issued");
+    let open = std::fs::File::open(temporary.path()).expect("the directory opened");
+    let socket = socket_in(&open, "give");
     let listener = UnixListener::bind(&socket).expect("bound");
     let vault = Arc::new(vault);
     let giver = Giver {
@@ -565,7 +579,6 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
     );
     let key = openssl::pkey::PKey::private_key_from_pem(key_pem.as_bytes()).expect("a key");
     assert!(servers.public_key().expect("its key").public_eq(&key));
-    let _ = std::fs::remove_dir_all(at);
 }
 
 #[test]
@@ -590,8 +603,9 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
         .expect("a table");
     let issued = issue::issued(&table, &vault, std::time::SystemTime::now()).expect("issued");
 
-    let at = directory("server");
-    let socket = at.join("give");
+    let temporary = directory("server");
+    let open = std::fs::File::open(temporary.path()).expect("the directory opened");
+    let socket = socket_in(&open, "give");
     let listener = UnixListener::bind(&socket).expect("bound");
     let vault = Arc::new(vault);
     let giver = Giver {
@@ -640,7 +654,6 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
     );
     let key = openssl::pkey::PKey::private_key_from_pem(key_pem.as_bytes()).expect("a key");
     assert!(server.public_key().expect("its key").public_eq(&key));
-    let _ = std::fs::remove_dir_all(at);
 }
 
 #[test]

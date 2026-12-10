@@ -24,11 +24,11 @@ use atomos_engine::material::{Given, Material, Want};
 use zeroize::Zeroizing;
 
 /// A directory of this test's own.
-fn workspace(name: &str) -> PathBuf {
-    let at = std::env::temp_dir().join(format!("atomos-keygen-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&at);
-    std::fs::create_dir_all(&at).expect("a writable temporary directory");
-    at
+fn workspace(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("atomos-keygen-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
 }
 
 fn wanted() -> Vec<Want> {
@@ -72,10 +72,11 @@ fn ssh_keygen(arguments: &[&str]) -> String {
 #[test]
 #[ignore = "needs ssh-keygen; the mechanism stage runs it where that is there"]
 fn openssh_reads_what_this_build_writes() {
-    let directory = workspace("ours");
+    let temporary = workspace("ours");
+    let directory = temporary.path();
     let material = Material::produced(&wanted(), &Given::new()).expect("a key");
     let (_, pair) = material.pairs().next().expect("one pair");
-    let path = at(&directory, pair.private());
+    let path = at(directory, pair.private());
 
     // The public half, derived by OpenSSH from our private half. If any of the
     // encoding were wrong this is where it would say so -- and if it were
@@ -87,8 +88,6 @@ fn openssh_reads_what_this_build_writes() {
     let named = ssh_keygen(&["-l", "-f", &path.to_string_lossy()]);
     assert!(named.contains("ED25519"), "{named}");
     assert!(named.starts_with("256 "), "a 256-bit key: {named}");
-
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -97,7 +96,8 @@ fn a_key_openssh_made_is_one_this_build_reuses() {
     // The operator's directory is a place a person puts things: a key made with
     // `ssh-keygen` by somebody who prefers their own is a key a build must use
     // again rather than replace.
-    let directory = workspace("theirs");
+    let temporary = workspace("theirs");
+    let directory = temporary.path();
     let path = directory.join("made-by-openssh");
     ssh_keygen(&[
         "-q",
@@ -126,8 +126,6 @@ fn a_key_openssh_made_is_one_this_build_reuses() {
         "and the public half is the one OpenSSH derived, comment and all"
     );
     assert!(material.fresh().is_empty(), "nothing was made");
-
-    let _ = std::fs::remove_dir_all(&directory);
 }
 
 #[test]
@@ -136,7 +134,8 @@ fn ssh_keygen_reads_the_world_s_host_key_and_finds_a_key_s_public_half_as_this_d
     // The host key the world's SFTP target answers with (V6), as OpenSSH
     // reads it: a private key ssh-keygen takes, whose public half is the one
     // a test image is told.
-    let at = workspace("world-target");
+    let temporary = workspace("world-target");
+    let at = temporary.path();
     let (private, public) = atomos_engine::world::target_host_key().expect("the host key");
     let file = at.join("target");
     std::fs::write(&file, &private).expect("written");
@@ -180,5 +179,4 @@ fn ssh_keygen_reads_the_world_s_host_key_and_finds_a_key_s_public_half_as_this_d
             "{kind}"
         );
     }
-    let _ = std::fs::remove_dir_all(&at);
 }

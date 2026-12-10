@@ -12,18 +12,24 @@ use std::path::{Path, PathBuf};
 use atomos_config::{Error, inputs, parse};
 
 /// A directory of its own per test, so they can run in parallel.
-struct Workspace(PathBuf);
+struct Workspace(tempfile::TempDir);
 
 impl Workspace {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("atomos-inputs-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create workspace");
-        Self(dir)
+        Self(
+            tempfile::Builder::new()
+                .prefix(&format!("atomos-inputs-{name}-"))
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own"),
+        )
+    }
+
+    fn path(&self) -> &Path {
+        self.0.path()
     }
 
     fn write(&self, name: &str, contents: &str) -> PathBuf {
-        let path = self.0.join(name);
+        let path = self.path().join(name);
         fs::write(&path, contents).expect("write fixture");
         path
     }
@@ -36,12 +42,6 @@ impl Workspace {
     fn accepts(&self, body: &str) {
         let path = self.config(body);
         check(&path).unwrap_or_else(|error| panic!("should be accepted:\n{error}"));
-    }
-}
-
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
@@ -95,7 +95,7 @@ fn the_resolved_path_reads_cleanly() {
 #[test]
 fn a_directory_is_not_a_file_unless_the_copy_says_so() {
     let ws = Workspace::new("dir");
-    fs::create_dir(ws.0.join("stuff")).expect("create dir");
+    fs::create_dir(ws.path().join("stuff")).expect("create dir");
     let config = ws.config("name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n");
     let invalid = expect_invalid(&config);
     assert_eq!(
@@ -112,9 +112,9 @@ fn a_directory_is_not_a_file_unless_the_copy_says_so() {
 #[test]
 fn a_recursive_copy_of_a_directory_is_accepted() {
     let ws = Workspace::new("tree");
-    fs::create_dir_all(ws.0.join("stuff/deeper")).expect("create dirs");
-    fs::write(ws.0.join("stuff/a"), "one").expect("write");
-    fs::write(ws.0.join("stuff/deeper/b"), "two").expect("write");
+    fs::create_dir_all(ws.path().join("stuff/deeper")).expect("create dirs");
+    fs::write(ws.path().join("stuff/a"), "one").expect("write");
+    fs::write(ws.path().join("stuff/deeper/b"), "two").expect("write");
     ws.accepts(
         "name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
          recursive: true\n    dot_files: false\n",
@@ -124,7 +124,7 @@ fn a_recursive_copy_of_a_directory_is_accepted() {
 #[test]
 fn a_recursive_copy_of_something_that_is_not_a_directory_is_refused() {
     let ws = Workspace::new("not-a-tree");
-    fs::write(ws.0.join("one"), "x").expect("write");
+    fs::write(ws.path().join("one"), "x").expect("write");
     let invalid = expect_invalid(&ws.config(
         "name: gw\nfiles:\n  - from: ./one\n    to: /etc/one\n    \
          recursive: true\n    dot_files: true\n",
@@ -141,8 +141,8 @@ fn a_privilege_bit_buried_in_a_tree_is_refused_too() {
     // tree nobody reading the file can see how many files the copy covers,
     // which makes it worse rather than the same.
     let ws = Workspace::new("tree-setuid");
-    fs::create_dir_all(ws.0.join("stuff/bin")).expect("create dirs");
-    let buried = ws.0.join("stuff/bin/helper");
+    fs::create_dir_all(ws.path().join("stuff/bin")).expect("create dirs");
+    let buried = ws.path().join("stuff/bin/helper");
     fs::write(&buried, "x").expect("write");
     fs::set_permissions(&buried, fs::Permissions::from_mode(0o4755)).expect("chmod");
 
@@ -170,10 +170,10 @@ fn a_tree_that_would_land_where_the_hardening_lives_is_refused() {
     // tree landing in sshd's directory is the same switch, out of sight -- and
     // a file of the same name somewhere harmless is not.
     let ws = Workspace::new("tree-hardening");
-    fs::create_dir_all(ws.0.join("etc/ssh/sshd_config.d")).expect("create dirs");
-    fs::create_dir_all(ws.0.join("srv/sshd_config.d")).expect("create dirs");
-    fs::write(ws.0.join("etc/ssh/sshd_config.d/00-mine.conf"), "x").expect("write");
-    fs::write(ws.0.join("srv/sshd_config.d/00-mine.conf"), "x").expect("write");
+    fs::create_dir_all(ws.path().join("etc/ssh/sshd_config.d")).expect("create dirs");
+    fs::create_dir_all(ws.path().join("srv/sshd_config.d")).expect("create dirs");
+    fs::write(ws.path().join("etc/ssh/sshd_config.d/00-mine.conf"), "x").expect("write");
+    fs::write(ws.path().join("srv/sshd_config.d/00-mine.conf"), "x").expect("write");
 
     let invalid = expect_invalid(&ws.config(
         "name: gw\nfiles:\n  - from: ./etc\n    to: /etc\n    \
@@ -201,8 +201,8 @@ fn a_dot_file_the_copy_excludes_is_not_looked_at() {
     // check covers too -- otherwise a tree is refused for a file that was
     // never going to be copied.
     let ws = Workspace::new("tree-dot");
-    fs::create_dir_all(ws.0.join("stuff")).expect("create dirs");
-    let hidden = ws.0.join("stuff/.helper");
+    fs::create_dir_all(ws.path().join("stuff")).expect("create dirs");
+    let hidden = ws.path().join("stuff/.helper");
     fs::write(&hidden, "x").expect("write");
     fs::set_permissions(&hidden, fs::Permissions::from_mode(0o4755)).expect("chmod");
 
@@ -290,7 +290,7 @@ fn a_directory_in_the_tree_that_cannot_be_read_is_refused() {
     // The build copies what it can see. A directory it cannot read would
     // become an empty one in the image, which is a worse answer than this.
     let ws = Workspace::new("tree-unreadable");
-    let closed = ws.0.join("stuff/closed");
+    let closed = ws.path().join("stuff/closed");
     fs::create_dir_all(&closed).expect("create dirs");
     fs::write(closed.join("inside"), "x").expect("write");
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("chmod");
@@ -317,7 +317,7 @@ fn a_directory_in_the_tree_that_can_be_listed_but_not_entered_is_refused() {
     // Read without search: its names can be listed, but nothing in it can be
     // looked at, and the file it names is the one the message names.
     let ws = Workspace::new("tree-unsearchable");
-    let listed = ws.0.join("stuff/listed");
+    let listed = ws.path().join("stuff/listed");
     fs::create_dir_all(&listed).expect("create dirs");
     fs::write(listed.join("inside"), "x").expect("write");
     fs::set_permissions(&listed, fs::Permissions::from_mode(0o444)).expect("chmod");

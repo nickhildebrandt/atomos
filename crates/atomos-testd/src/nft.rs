@@ -554,16 +554,19 @@ mod tests {
             \t\tiifname \"private\" oifname \"uplink\" ether saddr . ip saddr @group.admins.bound \
             tcp dport { 22 } accept\n\
             \t\tiifname \"private\" oifname \"uplink\" tcp dport { 80, 443 } accept\n\t}\n}\n";
-        let path =
-            std::env::temp_dir().join(format!("atomos-testd-nft-{}.conf", std::process::id()));
-        std::fs::write(&path, ruleset).expect("a writable temporary directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-testd-nft-")
+            .suffix(".conf")
+            .tempfile()
+            .expect("a file of the test's own");
+        let path = temporary.path();
+        std::fs::write(path, ruleset).expect("a writable temporary directory");
         let listed = std::process::Command::new("unshare")
             .args(["--map-root-user", "--net", "/bin/sh", "-c"])
             .arg("PATH=/usr/sbin:/usr/bin:/bin; nft --file \"$1\" && nft -j list ruleset")
             .args(["sh", &path.display().to_string()])
             .output()
             .expect("unshare and nft are installed; the mechanism stage checks for them");
-        let _ = std::fs::remove_file(&path);
         assert!(
             listed.status.success(),
             "{}",

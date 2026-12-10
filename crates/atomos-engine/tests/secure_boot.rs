@@ -82,29 +82,28 @@ fn what_is_not_a_key_or_a_certificate_is_refused_by_name() {
 // --- held to sbverify ------------------------------------------------------
 
 /// A directory of its own, gone again afterwards.
-struct Scratch(PathBuf);
+struct Scratch(tempfile::TempDir);
 
 impl Scratch {
     fn new(name: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("atomos-secure-boot-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).expect("a scratch directory");
-        Self(path)
+        Self(
+            tempfile::Builder::new()
+                .prefix(&format!("atomos-secure-boot-{name}-"))
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own"),
+        )
+    }
+
+    fn path(&self) -> &Path {
+        self.0.path()
     }
 
     fn at(&self, name: &str) -> PathBuf {
-        self.0.join(name)
+        self.path().join(name)
     }
 
     fn read(&self, name: &str) -> String {
         std::fs::read_to_string(self.at(name)).expect(name)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 

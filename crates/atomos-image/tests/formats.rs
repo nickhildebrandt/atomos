@@ -287,15 +287,20 @@ fn a_disk_that_cannot_be_described_is_refused_by_every_format() {
 
 // --- the oracle --------------------------------------------------------
 
-/// Each format on disk, for the tool that reads them.
-fn files(name: &str) -> (Vec<u8>, Vec<(&'static str, PathBuf)>) {
+/// Each format on disk, for the tool that reads them, in a directory of the
+/// test's own: the disk, the directory, and each file.
+fn files(name: &str) -> (Vec<u8>, tempfile::TempDir, Vec<(&'static str, PathBuf)>) {
     let (front, middle, back) = pieces();
     let extents = extents(&front, &middle, &back);
     let disk = Disk {
         sectors: SECTORS,
         extents: &extents,
     };
-    let base = std::env::temp_dir().join(format!("atomos-formats-{name}-{}", std::process::id()));
+    let temporary = tempfile::Builder::new()
+        .prefix(&format!("atomos-formats-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let base = temporary.path().join("disk");
     let raw_at = base.with_extension("img");
     raw::write(
         &disk,
@@ -319,6 +324,7 @@ fn files(name: &str) -> (Vec<u8>, Vec<(&'static str, PathBuf)>) {
     .expect("written");
     (
         whole(&extents),
+        temporary,
         vec![("raw", raw_at), ("vpc", vhd_at), ("vmdk", vmdk_at)],
     )
 }
@@ -341,7 +347,7 @@ fn qemu_img(arguments: &[&str]) -> (bool, String) {
 #[test]
 #[ignore = "an oracle: needs qemu-img, and the mechanism stage runs it"]
 fn qemu_img_reads_every_format_as_the_disk_that_was_written() {
-    let (expected, files) = files("read");
+    let (expected, _directory, files) = files("read");
     for (format, at) in &files {
         let path = at.to_str().expect("a path");
         let (ok, said) = qemu_img(&["info", "-f", format, path]);
@@ -364,21 +370,20 @@ fn qemu_img_reads_every_format_as_the_disk_that_was_written() {
         ]);
         assert!(ok, "{format}: {said}");
         let read = std::fs::read(&converted).expect("the converted disk");
-        let _ = std::fs::remove_file(&converted);
         assert!(read == expected, "{format} does not read back as the disk");
-    }
-    for (_, at) in files {
-        let _ = std::fs::remove_file(at);
     }
 
     // A terabyte of nothing between two ends, as a hypervisor reads it:
     // consistent, and with data where the ends are and nowhere else.
-    let large = std::env::temp_dir().join(format!("atomos-large-{}.vmdk", std::process::id()));
-    std::fs::write(&large, large_vmdk()).expect("written");
-    let path = large.to_str().expect("a path");
+    let large = tempfile::Builder::new()
+        .prefix("atomos-large-")
+        .suffix(".vmdk")
+        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a file of the test's own");
+    std::fs::write(large.path(), large_vmdk()).expect("written");
+    let path = large.path().to_str().expect("a path");
     let (checked, said) = qemu_img(&["check", "-f", "vmdk", path]);
     let (mapped, map) = qemu_img(&["map", "--output=json", "-f", "vmdk", path]);
-    let _ = std::fs::remove_file(&large);
     assert!(checked && said.contains("No errors"), "{said}");
     assert!(mapped, "{map}");
     let data: Vec<&str> = map

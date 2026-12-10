@@ -107,30 +107,34 @@ fn an_index_that_is_not_what_its_release_file_names_is_not_read() {
 
 #[test]
 fn an_index_read_once_is_read_from_the_store_after() {
-    let directory = std::env::temp_dir().join(format!("atomos-index-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&directory);
-    let cache = Cache::at(&directory).expect("a cache");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-index-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
+    let cache = Cache::at(directory).expect("a cache");
     let (_, unkept) = index::read(&[named()], &cache, &served).expect("fetched and kept");
     assert!(unkept.is_empty(), "{unkept:?}");
     let nothing = |url: &str| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
         panic!("fetched again: {url}")
     };
     let (again, _) = index::read(&[named()], &cache, &nothing).expect("from the store");
-    let _ = std::fs::remove_dir_all(&directory);
     assert!(again.names("zlib1g"));
 }
 
 #[test]
 fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
     use std::os::unix::fs::PermissionsExt as _;
-    let directory =
-        std::env::temp_dir().join(format!("atomos-index-unkept-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&directory);
-    let cache = Cache::at(&directory).expect("a cache");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-index-unkept-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let directory = temporary.path();
+    let cache = Cache::at(directory).expect("a cache");
     // Nothing may be written under it any more: a full disk, a directory
     // somebody else owns.
     let shut = |mode: u32| {
-        for entry in std::fs::read_dir(&directory).expect("the cache's directories") {
+        for entry in std::fs::read_dir(directory).expect("the cache's directories") {
             let path = entry.expect("an entry").path();
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
                 .expect("its mode");
@@ -139,7 +143,6 @@ fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
     shut(0o555);
     let read = index::read(&[named()], &cache, &served);
     shut(0o755);
-    let _ = std::fs::remove_dir_all(&directory);
     let (catalogue, unkept) = read.expect("read all the same");
     assert!(catalogue.names("zlib1g"));
     assert_eq!(unkept.len(), 1, "{unkept:?}");

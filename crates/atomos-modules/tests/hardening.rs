@@ -403,8 +403,13 @@ fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
     use std::process::Command;
 
     let blocklist = text(&build("name: gw\n"), BLOCKLIST);
-    let file = std::env::temp_dir().join(format!("atomos-blocklist-{}.conf", std::process::id()));
-    std::fs::write(&file, &blocklist).expect("a file for modprobe to read");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-blocklist-")
+        .suffix(".conf")
+        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a file of the test's own");
+    let file = temporary.path();
+    std::fs::write(file, &blocklist).expect("a file for modprobe to read");
     let config = format!("--config={}", file.display());
 
     let modprobe = |arguments: &[&str]| {
@@ -487,6 +492,4 @@ fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
     // And the image stays mountable.
     let squashfs = modprobe(&["--dry-run", "--verbose", "squashfs"]);
     assert!(!squashfs.contains("/bin/false"), "{squashfs}");
-
-    let _ = std::fs::remove_file(&file);
 }

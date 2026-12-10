@@ -664,13 +664,12 @@ mod tests {
         );
     }
 
-    /// A package cache of its own, emptied first.
-    fn cache(name: &str) -> std::path::PathBuf {
-        let archives =
-            std::env::temp_dir().join(format!("atomos-integrity-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&archives);
-        std::fs::create_dir_all(&archives).expect("a cache");
-        archives
+    /// A package cache of its own, gone when the test is.
+    fn cache(name: &str) -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix(&format!("atomos-integrity-{name}-"))
+            .tempdir()
+            .expect("a directory of the test's own")
     }
 
     /// What a verified index says of `old` 2:3.1-1: its `.deb` is `deb`.
@@ -688,18 +687,18 @@ mod tests {
 
     #[test]
     fn a_package_the_step_did_not_install_and_whose_deb_is_not_there_is_the_base_image_s() {
-        let archives = cache("base");
+        let temporary = cache("base");
+        let archives = temporary.path();
         let changed = ["usr/bin/old".to_owned()].into_iter().collect();
         let given = installed(&listed());
         // Given to the step at this version: nothing to hold it to.
         assert_eq!(
-            held_to_their_packages(&listed(), &archives, &changed, &given, None).ok(),
+            held_to_their_packages(&listed(), archives, &changed, &given, None).ok(),
             Some(Vec::new())
         );
         // In the cache, and not a file that can be read.
         std::fs::create_dir(archives.join("old_2%3a3.1-1_all.deb")).expect("a directory");
-        let refused = held_to_their_packages(&listed(), &archives, &changed, &given, None);
-        let _ = std::fs::remove_dir_all(&archives);
+        let refused = held_to_their_packages(&listed(), archives, &changed, &given, None);
         assert!(
             refused
                 .as_ref()
@@ -710,13 +709,14 @@ mod tests {
 
     #[test]
     fn a_package_the_step_installed_is_held_to_a_deb_a_verified_index_names() {
-        let archives = cache("verified");
+        let temporary = cache("verified");
+        let archives = temporary.path();
         let changed = ["usr/bin/old".to_owned()].into_iter().collect();
         let nothing = Installed::new();
         let genuine =
             crate::deb::tests::package(&[("./usr/bin/old", b'0', 0o755, ("root", "root"), b"x")]);
         let held = |catalogue: Option<&Catalogue>| {
-            held_to_their_packages(&listed(), &archives, &changed, &nothing, catalogue)
+            held_to_their_packages(&listed(), archives, &changed, &nothing, catalogue)
         };
         let refused = |catalogue: Option<&Catalogue>, why: &str| {
             let said = held(catalogue);
@@ -745,7 +745,6 @@ mod tests {
         // The file the index names: read, and the image held to it.
         std::fs::write(archives.join("old_2%3a3.1-1_all.deb"), &genuine).expect("written");
         let unlike = held(Some(&catalogue(&genuine)));
-        let _ = std::fs::remove_dir_all(&archives);
         assert_eq!(
             unlike
                 .map(|unlike| unlike

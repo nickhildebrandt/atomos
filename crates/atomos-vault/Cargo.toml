@@ -30,6 +30,9 @@ thiserror = { workspace = true }
 # gigabyte of memory, which no fuzzer can do millions of times an hour, and the
 # reader is the crate's own rather than an export to reach from outside.
 proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -3271,9 +3271,11 @@ mod tests {
 
     #[test]
     fn a_report_is_written_whole_or_not_at_all() {
-        let at = std::env::temp_dir().join(format!("atomos-whole-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a scratch directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-whole-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         let report = at.join("report.xml");
         whole(&report, "<testsuites/>").expect("written");
         assert_eq!(
@@ -3285,7 +3287,6 @@ mod tests {
             "nothing half-written left"
         );
         assert!(whole(&at.join("absent/report.xml"), "<testsuites/>").is_err());
-        std::fs::remove_dir_all(&at).expect("the scratch directory removed");
     }
 
     #[test]
@@ -3350,22 +3351,23 @@ mod tests {
     fn the_instance_s_root_is_read_from_the_keys_directory_where_it_is() {
         // Q-198: none where there is no directory or no root in it; a root
         // that cannot be read is said, not taken for none.
-        let at = std::env::temp_dir().join(format!("atomos-cli-root-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&at);
-        std::fs::create_dir_all(&at).expect("a writable temporary directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-cli-root-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         assert_eq!(instance_root(None).expect("nothing to read"), None);
-        assert_eq!(instance_root(Some(&at)).expect("nothing there"), None);
+        assert_eq!(instance_root(Some(at)).expect("nothing there"), None);
         let root = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
         std::fs::write(at.join("ca-root.crt"), root).expect("written");
         assert_eq!(
-            instance_root(Some(&at)).expect("read").as_deref(),
+            instance_root(Some(at)).expect("read").as_deref(),
             Some(root)
         );
         let elsewhere = at.join("elsewhere");
         std::fs::create_dir_all(elsewhere.join("ca-root.crt")).expect("a directory");
         let said = instance_root(Some(&elsewhere)).expect_err("not a file");
         assert!(format!("{said:#}").contains("ca-root.crt"), "{said:#}");
-        let _ = std::fs::remove_dir_all(&at);
     }
 
     #[test]
@@ -3496,8 +3498,11 @@ mod tests {
         )
         .expect("the world");
         let access = &config.wireguard[0];
-        let at = std::env::temp_dir().join(format!("atomos-borrowed-{}", std::process::id()));
-        std::fs::create_dir_all(&at).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-borrowed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         let written = |name: &str, private: &str, peer: usize| {
             let file = at.join(name);
             let text = atomos_engine::peers::file(
@@ -3579,7 +3584,6 @@ mod tests {
         ] {
             assert!(written.parse::<Borrowed>().is_err(), "{written}");
         }
-        let _ = std::fs::remove_dir_all(at);
     }
 
     #[test]
@@ -3587,8 +3591,11 @@ mod tests {
         // Q-159: each account's private half, which the prober logs in with,
         // escaped as a claim's field; not its public half, and nothing else
         // the directory holds.
-        let keys = std::env::temp_dir().join(format!("atomos-logins-{}", std::process::id()));
-        std::fs::create_dir_all(&keys).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-logins-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let keys = temporary.path().to_path_buf();
         for (name, text) in [
             (
                 "ssh-root",
@@ -3609,7 +3616,6 @@ mod tests {
             )
         );
         assert_eq!(logins(None).expect("nothing to read"), None);
-        let _ = std::fs::remove_dir_all(keys);
     }
 
     #[test]
@@ -3668,8 +3674,11 @@ mod tests {
 
     #[test]
     fn a_second_test_waits_for_the_prober_the_first_is_building_and_says_so() {
-        let at = std::env::temp_dir().join(format!("atomos-prober-lock-{}", std::process::id()));
-        std::fs::create_dir_all(&at).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-prober-lock-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         let lock = at.join("prober.lock");
         let first = taken(&lock, || panic!("nobody had it")).expect("taken");
         let (told, heard) = std::sync::mpsc::channel();
@@ -3695,6 +3704,5 @@ mod tests {
             second.join().expect("joined"),
             "the second waited without saying so"
         );
-        let _ = std::fs::remove_dir_all(at);
     }
 }

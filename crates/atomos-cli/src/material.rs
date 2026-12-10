@@ -400,24 +400,23 @@ mod tests {
     use super::{beside, given, keep, ready, secure_boot};
     use atomos_engine::material::{Material, Want};
 
-    /// A directory of its own per test, gone again afterwards.
-    struct Directory(std::path::PathBuf);
+    /// A directory of its own per test, not made yet: `keys` in a temporary
+    /// directory, which is gone again afterwards.
+    struct Directory {
+        path: std::path::PathBuf,
+        _temporary: tempfile::TempDir,
+    }
 
     impl Directory {
         fn new(name: &str) -> Self {
-            let path = std::env::temp_dir().join(format!(
-                "atomos-keys-{name}-{}-{:?}",
-                std::process::id(),
-                std::thread::current().id()
-            ));
-            let _ = std::fs::remove_dir_all(&path);
-            Self(path)
-        }
-    }
-
-    impl Drop for Directory {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
+            let temporary = tempfile::Builder::new()
+                .prefix(&format!("atomos-keys-{name}-"))
+                .tempdir()
+                .expect("a directory of the test's own");
+            Self {
+                path: temporary.path().join("keys"),
+                _temporary: temporary,
+            }
         }
     }
 
@@ -442,11 +441,11 @@ mod tests {
     fn a_directory_that_cannot_keep_a_key_stops_the_build_before_it_starts() {
         use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("unwritable");
-        std::fs::create_dir_all(&directory.0).expect("made");
-        std::fs::set_permissions(&directory.0, std::fs::Permissions::from_mode(0o500))
+        std::fs::create_dir_all(&directory.path).expect("made");
+        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
-        let refused = ready(&directory.0, &wanted());
-        std::fs::set_permissions(&directory.0, std::fs::Permissions::from_mode(0o700))
+        let refused = ready(&directory.path, &wanted());
+        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
             .expect("writable again, so it can be removed");
         let said = format!("{:#}", refused.expect_err("refused"));
         assert!(said.contains("cannot be written to"), "{said}");
@@ -455,14 +454,14 @@ mod tests {
     #[test]
     fn a_directory_is_made_ready_only_for_material_and_left_as_it_was() {
         let none = Directory::new("not-needed");
-        ready(&none.0, &[]).expect("nothing wanted");
-        assert!(!none.0.exists(), "no material, no directory");
+        ready(&none.path, &[]).expect("nothing wanted");
+        assert!(!none.path.exists(), "no material, no directory");
 
         let some = Directory::new("needed");
-        ready(&some.0, &wanted()).expect("ready");
-        assert_eq!(mode(&some.0), 0o700);
+        ready(&some.path, &wanted()).expect("ready");
+        assert_eq!(mode(&some.path), 0o700);
         assert_eq!(
-            std::fs::read_dir(&some.0).expect("readable").count(),
+            std::fs::read_dir(&some.path).expect("readable").count(),
             0,
             "and nothing left in it by the check"
         );
@@ -482,7 +481,7 @@ mod tests {
     fn a_first_build_finds_nothing_and_says_so_without_complaining() {
         let directory = Directory::new("first");
         assert!(
-            given(&directory.0, &wanted())
+            given(&directory.path, &wanted())
                 .expect("an absent directory is not an error")
                 .is_empty()
         );
@@ -492,10 +491,10 @@ mod tests {
     fn what_was_written_is_what_comes_back() {
         let directory = Directory::new("roundtrip");
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
-        let written = keep(&directory.0, &material).expect("it is written");
+        let written = keep(&directory.path, &material).expect("it is written");
         assert_eq!(written.len(), 2, "the private half and the public one");
 
-        let read_back = given(&directory.0, &wanted()).expect("it is read");
+        let read_back = given(&directory.path, &wanted()).expect("it is read");
         let (name, pair) = material.pairs().next().expect("one pair");
         assert_eq!(read_back[name].as_str(), pair.private());
     }
@@ -504,12 +503,12 @@ mod tests {
     fn a_private_key_is_readable_by_its_owner_and_nobody_else() {
         let directory = Directory::new("modes");
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
-        keep(&directory.0, &material).expect("it is written");
+        keep(&directory.path, &material).expect("it is written");
 
-        assert_eq!(mode(&directory.0), 0o700, "and so is the directory");
-        assert_eq!(mode(&directory.0.join("ssh-nick")), 0o600);
+        assert_eq!(mode(&directory.path), 0o700, "and so is the directory");
+        assert_eq!(mode(&directory.path.join("ssh-nick")), 0o600);
         assert_eq!(
-            mode(&directory.0.join("ssh-nick.pub")),
+            mode(&directory.path.join("ssh-nick.pub")),
             0o644,
             "the public half is public: it gets pasted into other machines"
         );
@@ -522,27 +521,27 @@ mod tests {
         // something anybody can log into.
         let directory = Directory::new("never-overwritten");
         let first = Material::produced(&wanted(), &super::Given::new()).expect("a key");
-        keep(&directory.0, &first).expect("it is written");
-        let on_disk = std::fs::read(directory.0.join("ssh-nick")).expect("it is there");
+        keep(&directory.path, &first).expect("it is written");
+        let on_disk = std::fs::read(directory.path.join("ssh-nick")).expect("it is there");
 
         // A second build that made a new key anyway -- which is what would
         // happen if somebody moved the directory and put it back, or if two
         // builds ran at once. The key on disk stays, and the build stops: its
         // image trusts the key it made, which nobody would have.
         let second = Material::produced(&wanted(), &super::Given::new()).expect("another key");
-        let said = format!("{:#}", keep(&directory.0, &second).expect_err("refused"));
+        let said = format!("{:#}", keep(&directory.path, &second).expect_err("refused"));
         assert!(said.contains("not put in place"), "{said}");
         assert_eq!(
-            std::fs::read(directory.0.join("ssh-nick")).expect("still there"),
+            std::fs::read(directory.path.join("ssh-nick")).expect("still there"),
             on_disk
         );
 
         // A build that read the key and used it again writes nothing, and
         // that is not an error.
-        let given = given(&directory.0, &wanted()).expect("it is read");
+        let given = given(&directory.path, &wanted()).expect("it is read");
         let again = Material::produced(&wanted(), &given).expect("the same key");
         assert_eq!(
-            keep(&directory.0, &again).expect("kept"),
+            keep(&directory.path, &again).expect("kept"),
             Vec::<std::path::PathBuf>::new()
         );
     }
@@ -553,10 +552,13 @@ mod tests {
         // writer then could not write; one that points somewhere would have
         // made the build trust whatever it points at.
         let directory = Directory::new("link");
-        std::fs::create_dir_all(&directory.0).expect("made");
-        std::os::unix::fs::symlink("/nonexistent/key", directory.0.join("ssh-nick"))
+        std::fs::create_dir_all(&directory.path).expect("made");
+        std::os::unix::fs::symlink("/nonexistent/key", directory.path.join("ssh-nick"))
             .expect("a link");
-        let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("refused"));
+        let said = format!(
+            "{:#}",
+            given(&directory.path, &wanted()).expect_err("refused")
+        );
         assert!(said.contains("is a link"), "{said}");
     }
 
@@ -565,19 +567,25 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("open");
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
-        keep(&directory.0, &material).expect("it is written");
+        keep(&directory.path, &material).expect("it is written");
 
-        let key = directory.0.join("ssh-nick");
+        let key = directory.path.join("ssh-nick");
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("opened");
-        let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("refused"));
+        let said = format!(
+            "{:#}",
+            given(&directory.path, &wanted()).expect_err("refused")
+        );
         assert!(said.contains("can be read by others"), "{said}");
         assert!(said.contains("chmod 600"), "and says how: {said}");
 
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("closed");
-        std::fs::set_permissions(&directory.0, std::fs::Permissions::from_mode(0o777))
+        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o777))
             .expect("opened");
-        let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("refused"));
-        std::fs::set_permissions(&directory.0, std::fs::Permissions::from_mode(0o700))
+        let said = format!(
+            "{:#}",
+            given(&directory.path, &wanted()).expect_err("refused")
+        );
+        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
             .expect("closed again");
         assert!(said.contains("can be written to by others"), "{said}");
     }
@@ -590,16 +598,19 @@ mod tests {
         use std::os::unix::fs::PermissionsExt as _;
         let directory = Directory::new("group");
         let material = Material::produced(&wanted(), &super::Given::new()).expect("a key");
-        keep(&directory.0, &material).expect("it is written");
+        keep(&directory.path, &material).expect("it is written");
         let mode = |bits| {
-            std::fs::set_permissions(&directory.0, std::fs::Permissions::from_mode(bits))
+            std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(bits))
                 .expect("chmod");
         };
 
         mode(0o770);
-        given(&directory.0, &wanted()).expect("its own group is the builder");
+        given(&directory.path, &wanted()).expect("its own group is the builder");
         mode(0o702);
-        let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("refused"));
+        let said = format!(
+            "{:#}",
+            given(&directory.path, &wanted()).expect_err("refused")
+        );
         assert!(said.contains("can be written to by others"), "{said}");
 
         // Another group of the builder's, if it has one: the kernel lets the
@@ -620,8 +631,11 @@ mod tests {
             });
         mode(0o770);
         if let Some(group) = another {
-            std::os::unix::fs::chown(&directory.0, None, Some(group)).expect("chgrp");
-            let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("refused"));
+            std::os::unix::fs::chown(&directory.path, None, Some(group)).expect("chgrp");
+            let said = format!(
+                "{:#}",
+                given(&directory.path, &wanted()).expect_err("refused")
+            );
             assert!(said.contains("can be written to by others"), "{said}");
         } else {
             println!("skipped: the builder is in no group but its own, to give the directory to");
@@ -632,10 +646,16 @@ mod tests {
     #[test]
     fn a_public_half_without_its_private_half_stops_the_build_before_it_starts() {
         let directory = Directory::new("orphan");
-        std::fs::create_dir_all(&directory.0).expect("made");
-        std::fs::write(directory.0.join("ssh-nick.pub"), "ssh-ed25519 AAAA old\n")
-            .expect("written");
-        let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("refused"));
+        std::fs::create_dir_all(&directory.path).expect("made");
+        std::fs::write(
+            directory.path.join("ssh-nick.pub"),
+            "ssh-ed25519 AAAA old\n",
+        )
+        .expect("written");
+        let said = format!(
+            "{:#}",
+            given(&directory.path, &wanted()).expect_err("refused")
+        );
         assert!(said.contains("private half is gone"), "{said}");
     }
 
@@ -646,16 +666,16 @@ mod tests {
         let directory = Directory::new("none");
         let nothing = Material::produced(&[], &super::Given::new()).expect("nothing to make");
         assert_eq!(
-            keep(&directory.0, &nothing).expect("nothing to write"),
+            keep(&directory.path, &nothing).expect("nothing to write"),
             Vec::<std::path::PathBuf>::new()
         );
-        assert!(!directory.0.exists());
+        assert!(!directory.path.exists());
     }
 
     fn private_dir(directory: &Directory) {
         use std::os::unix::fs::PermissionsExt as _;
-        std::fs::create_dir_all(&directory.0).expect("made");
-        std::fs::set_permissions(&directory.0, std::fs::Permissions::from_mode(0o700))
+        std::fs::create_dir_all(&directory.path).expect("made");
+        std::fs::set_permissions(&directory.path, std::fs::Permissions::from_mode(0o700))
             .expect("the builder's alone");
     }
 
@@ -666,13 +686,13 @@ mod tests {
         let directory = Directory::new("secure-boot");
         private_dir(&directory);
         let (key, certificate) = (
-            directory.0.join("secure-boot-db.key"),
-            directory.0.join("secure-boot-db.crt"),
+            directory.path.join("secure-boot-db.key"),
+            directory.path.join("secure-boot-db.crt"),
         );
-        assert_eq!(secure_boot(&directory.0).expect("neither"), None);
+        assert_eq!(secure_boot(&directory.path).expect("neither"), None);
         // A certificate without its key signs nothing.
         std::fs::write(&certificate, "the certificate").expect("written");
-        let said = format!("{:#}", secure_boot(&directory.0).expect_err("half"));
+        let said = format!("{:#}", secure_boot(&directory.path).expect_err("half"));
         assert!(
             said.starts_with(&format!(
                 "{} is there and {} is not",
@@ -683,14 +703,14 @@ mod tests {
         );
         std::fs::write(&key, "the key").expect("written");
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
-        let (held, said_with) = secure_boot(&directory.0).expect("both").expect("there");
+        let (held, said_with) = secure_boot(&directory.path).expect("both").expect("there");
         assert_eq!(
             (held.as_str(), said_with.as_str()),
             ("the key", "the certificate")
         );
         // Readable by others: not trusted.
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).expect("a mode");
-        let said = format!("{:#}", secure_boot(&directory.0).expect_err("readable"));
+        let said = format!("{:#}", secure_boot(&directory.path).expect_err("readable"));
         assert!(
             said.starts_with(&format!(
                 "{} can be read by others (mode 644)",
@@ -703,7 +723,7 @@ mod tests {
         std::fs::remove_file(&certificate).expect("removed");
         let said = format!(
             "{:#}",
-            secure_boot(&directory.0).expect_err("no certificate")
+            secure_boot(&directory.path).expect_err("no certificate")
         );
         assert!(
             said.starts_with(&format!(
@@ -720,9 +740,12 @@ mod tests {
 
         let directory = Directory::new("unopened");
         private_dir(&directory);
-        let key = directory.0.join("ssh-nick");
+        let key = directory.path.join("ssh-nick");
         std::fs::create_dir(&key).expect("a directory where the key goes");
-        let said = format!("{:#}", given(&directory.0, &wanted()).expect_err("no file"));
+        let said = format!(
+            "{:#}",
+            given(&directory.path, &wanted()).expect_err("no file")
+        );
         assert!(
             said.starts_with(&format!("{} is not a file", key.display())),
             "{said}"
@@ -732,7 +755,7 @@ mod tests {
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o000)).expect("a mode");
         let said = format!(
             "{:#}",
-            given(&directory.0, &wanted()).expect_err("unopened")
+            given(&directory.path, &wanted()).expect_err("unopened")
         );
         std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o600)).expect("a mode");
         assert!(

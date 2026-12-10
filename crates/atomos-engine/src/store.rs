@@ -884,8 +884,12 @@ mod tests {
     fn a_remembered_time_past_what_the_clock_holds_is_a_miss() {
         // Only a record written by hand can say it, which is why this is in
         // here: sealed, so it is whole, and still nothing the clock can hold.
-        let root = std::env::temp_dir().join(format!("atomos-far-{}", std::process::id()));
-        let cache = Cache::at(&root).expect("a cache");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-far-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let cache = Cache::at(root).expect("a cache");
         let under = remembered_under("the archive");
         let mut record = vec![0u8; super::NOTED];
         record.extend_from_slice(&u64::MAX.to_le_bytes());
@@ -898,7 +902,6 @@ mod tests {
             .put(&under, &sealed(&under, &record))
             .expect("kept");
         let remembered = cache.remembered("the archive");
-        let _ = std::fs::remove_dir_all(&root);
         assert_eq!(remembered, None);
     }
 
@@ -906,8 +909,12 @@ mod tests {
     fn a_remembered_answer_whose_indexes_do_not_read_is_a_miss() {
         // Sealed, so whole, and a time the clock holds: the indexes after it
         // are not lines of text, or are lines no index is read out of.
-        let root = std::env::temp_dir().join(format!("atomos-unread-{}", std::process::id()));
-        let cache = Cache::at(&root).expect("a cache");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-unread-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let cache = Cache::at(root).expect("a cache");
         let under = remembered_under("the archive");
         let remembered = |indexes: &[u8]| {
             let mut record = vec![0u8; super::NOTED];
@@ -925,7 +932,6 @@ mod tests {
         };
         let (untext, unread) = (remembered(b"\xff\xfe\n"), remembered(b"no index\n"));
         let read = remembered(b"");
-        let _ = std::fs::remove_dir_all(&root);
         assert_eq!(untext, None);
         assert_eq!(unread, None);
         assert!(read.is_some_and(|read| read.releases.is_empty() && read.indexes.is_empty()));
@@ -935,8 +941,12 @@ mod tests {
     fn a_remembered_answer_whose_release_files_do_not_read_is_a_miss() {
         // Sealed, so whole: release files that are no list of them, or are
         // longer than what is left.
-        let root = std::env::temp_dir().join(format!("atomos-releases-{}", std::process::id()));
-        let cache = Cache::at(&root).expect("a cache");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-releases-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let cache = Cache::at(root).expect("a cache");
         let under = remembered_under("the archive");
         let remembered = |length: u64, releases: &[u8]| {
             let mut record = vec![0u8; super::NOTED];
@@ -952,7 +962,6 @@ mod tests {
             cache.remembered("the archive")
         };
         let (unread, short) = (remembered(3, b"{x}"), remembered(9, b"[]"));
-        let _ = std::fs::remove_dir_all(&root);
         assert_eq!(unread, None);
         assert_eq!(short, None);
     }
@@ -960,12 +969,15 @@ mod tests {
     #[test]
     fn an_empty_entry_is_kept_and_served_as_one() {
         // No piece to hash, and still a hash: its name and its length.
-        let root = std::env::temp_dir().join(format!("atomos-empty-entry-{}", std::process::id()));
-        let cache = Cache::at(&root).expect("a cache");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-empty-entry-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
+        let cache = Cache::at(root).expect("a cache");
         let digest = "e".repeat(64);
         cache.keep_index_table(&digest, b"").expect("kept");
         let served = cache.index_table(&digest);
-        let _ = std::fs::remove_dir_all(&root);
         assert_eq!(served, Some(Vec::new()));
         assert_ne!(super::noted("one", b""), super::noted("other", b""));
     }
@@ -975,13 +987,17 @@ mod tests {
         // Q-213: Debian's packages beside the steps are the cache's too --
         // the oldest of them goes when a result is kept in a full cache, and
         // what is not a package stays.
-        let root = std::env::temp_dir().join(format!("atomos-ceiling-{}", std::process::id()));
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-ceiling-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
         let archives = root.join("packages").join("archives");
         std::fs::create_dir_all(&archives).expect("the packages' folder");
         std::fs::write(archives.join("old_1_amd64.deb"), vec![0u8; 4_000]).expect("a package");
         std::fs::write(archives.join("lock"), vec![0u8; 4_000]).expect("apt's lock");
         std::thread::sleep(std::time::Duration::from_millis(20));
-        let cache = Cache::within(&root, 4_000).expect("a small cache");
+        let cache = Cache::within(root, 4_000).expect("a small cache");
         cache
             .keep_rescue_shell(&"d".repeat(64), &[1u8; 500])
             .expect("kept");
@@ -992,7 +1008,6 @@ mod tests {
             "what was kept"
         );
         // And told to be fresh, under the same one.
-        assert!(Cache::fresh_within(&root, 4_000).is_ok());
-        let _ = std::fs::remove_dir_all(&root);
+        assert!(Cache::fresh_within(root, 4_000).is_ok());
     }
 }

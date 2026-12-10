@@ -19,29 +19,26 @@ use atomos_modulekit::upstream::{Archive, Release};
 use atomos_modulekit::{Build, Module, Registry, Rootfs, Sources, Step, Upstream};
 
 /// A cache directory of its own per test.
-struct Workspace(std::path::PathBuf);
+struct Workspace(tempfile::TempDir);
 
 impl Workspace {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!(
-            "atomos-upstream-{name}-{}-{:?}",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        Self(dir)
+        Self(
+            tempfile::Builder::new()
+                .prefix(&format!("atomos-upstream-{name}-"))
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own"),
+        )
+    }
+
+    fn path(&self) -> &std::path::Path {
+        self.0.path()
     }
 
     fn cache(&self) -> Cache {
-        Cache::at(&self.0)
+        Cache::at(self.path())
             .expect("a usable cache")
             .on("sha256:the-stand-in-base")
-    }
-}
-
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -220,7 +217,7 @@ fn after_a_package_step_that_ran_again_nothing_comes_from_the_cache() {
 /// Every entry in a workspace's step store.
 fn entries_of(workspace: &Workspace) -> Vec<std::path::PathBuf> {
     let mut found = Vec::new();
-    let mut pending = vec![workspace.0.join("steps")];
+    let mut pending = vec![workspace.path().join("steps")];
     while let Some(directory) = pending.pop() {
         for entry in std::fs::read_dir(&directory).expect("readable").flatten() {
             let path = entry.path();
@@ -781,7 +778,7 @@ fn an_answer_the_cache_cannot_keep_is_said() {
 
     let workspace = Workspace::new("unkept-answer");
     let cache = workspace.cache();
-    let steps = workspace.0.join("steps");
+    let steps = workspace.path().join("steps");
     std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o500))
         .expect("a directory the cache cannot write into");
     let registry = registry_of(archive());
@@ -821,7 +818,7 @@ fn indexes_apt_kept_hold_the_state_established_only_while_they_say_it() {
     );
     let established = heard.established.expect("an answer establishes a state");
 
-    let lists = workspace.0.join("lists");
+    let lists = workspace.path().join("lists");
     std::fs::create_dir_all(&lists).expect("a directory");
     assert!(!established.held_by(&lists), "nothing kept, nothing held");
     // Kept as apt keeps it: the address without its scheme, the slashes made
@@ -913,7 +910,7 @@ fn the_build_puts_what_it_verified_where_apt_reads_it() {
     let release = openpgp("trixie-updates.InRelease");
     let packed = b"an index, compressed".to_vec();
     let (established, index) = established(&workspace, &release, &packed);
-    let lists = workspace.0.join("lists");
+    let lists = workspace.path().join("lists");
     std::fs::create_dir_all(&lists).expect("a directory");
     let stem = lists.join("archive_dists_trixie_main_binary-amd64_Packages");
     for other in ["", ".lz4"] {
@@ -982,7 +979,7 @@ fn what_cannot_be_put_where_apt_reads_it_is_refused_naming_its_path() {
     let (established, index) =
         established(&workspace, &openpgp("trixie-updates.InRelease"), &packed);
     let fetch = |_: &str| -> Result<Vec<u8>, upstream::Unfetched> { Ok(packed.clone()) };
-    let lists = workspace.0.join("lists");
+    let lists = workspace.path().join("lists");
     let stem = lists.join("archive_dists_trixie_main_binary-amd64_Packages");
     let gz = format!("{}.gz", stem.display());
     std::fs::create_dir_all(format!("{gz}/inside")).expect("a directory");
@@ -991,7 +988,7 @@ fn what_cannot_be_put_where_apt_reads_it_is_refused_naming_its_path() {
         .expect_err("not taken away")
         .to_string();
     assert!(unremoved.starts_with(&gz), "{unremoved}");
-    let file = workspace.0.join("a-file");
+    let file = workspace.path().join("a-file");
     std::fs::write(&file, b"").expect("written");
     let unmade = established
         .keep(&file.join("lists"), &[], &fetch)
@@ -1001,7 +998,7 @@ fn what_cannot_be_put_where_apt_reads_it_is_refused_naming_its_path() {
         unmade.starts_with(&file.join("lists").display().to_string()),
         "{unmade}"
     );
-    let blocked = workspace.0.join("blocked");
+    let blocked = workspace.path().join("blocked");
     let taken = blocked.join("archive_dists_trixie_InRelease");
     std::fs::create_dir_all(taken.join("inside")).expect("a directory");
     let unwritten = established

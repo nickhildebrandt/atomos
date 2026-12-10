@@ -268,7 +268,11 @@ fn shadow_s_own_checkers_find_nothing_wrong_with_the_accounts() {
         "  - name: ada\n    groups: [sudo, audio]\n",
         1,
     ));
-    let root = std::env::temp_dir().join(format!("atomos-accounts-{}", std::process::id()));
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-accounts-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let root = temporary.path();
     std::fs::create_dir_all(root.join("etc")).expect("a directory");
     let file = |name: &str| {
         String::from_utf8(
@@ -297,7 +301,7 @@ fn shadow_s_own_checkers_find_nothing_wrong_with_the_accounts() {
                  /usr/sbin/grpck -r -R \"$1\" > /dev/null; echo \"grpck $?\"",
                 "sh",
             ])
-            .arg(&root)
+            .arg(root)
             .env("LANG", "C")
             .output()
             .expect("unshare runs; the mechanism stage checks that it is installed");
@@ -320,7 +324,6 @@ fn shadow_s_own_checkers_find_nothing_wrong_with_the_accounts() {
         .collect();
     std::fs::write(root.join("etc/passwd"), cut).expect("written");
     let broken = checked();
-    let _ = std::fs::remove_dir_all(&root);
     assert_eq!(said, ["pwck 0", "grpck 0"]);
     assert_eq!(broken[0], "pwck 2", "{broken:?}");
 }

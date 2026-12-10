@@ -708,7 +708,11 @@ mod tests {
         // rustix 1.1.6 stopped taking a buffer of no length for the question
         // how long an answer is, and every attribute read back came back
         // empty -- a capability on a binary included -- without an error.
-        let path = std::env::temp_dir().join(format!("atomos-attributes-{}", std::process::id()));
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-attributes-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = temporary.path().join("file");
         std::fs::write(&path, b"x").expect("a file");
         let set = rustix::fs::setxattr(
             &path,
@@ -717,7 +721,6 @@ mod tests {
             rustix::fs::XattrFlags::empty(),
         );
         let read = attributes(&path);
-        let _ = std::fs::remove_file(&path);
         if set.is_err() {
             // A filesystem without user attributes has nothing to read back.
             return;
@@ -768,9 +771,11 @@ mod inside {
 
     #[test]
     fn a_path_given_no_mode_keeps_its_own_and_one_given_an_attribute_it_cannot_take_says_so() {
-        let at = std::env::temp_dir().join(format!("atomos-belong-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&at);
-        fs::create_dir_all(&at).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-belong-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         fs::write(at.join("file"), b"x").expect("a file");
         fs::set_permissions(at.join("file"), fs::Permissions::from_mode(0o640)).expect("a mode");
         let given = |xattrs: BTreeMap<String, Vec<u8>>| Belongs {
@@ -779,15 +784,14 @@ mod inside {
             mode: None,
             xattrs,
         };
-        let kept = belong(&at, &given(BTreeMap::new()))
+        let kept = belong(at, &given(BTreeMap::new()))
             .and_then(|()| fs::metadata(at.join("file")))
             .map(|metadata| metadata.permissions().mode() & 0o7777);
         // A namespace no filesystem has: refused, and the path named.
         let refused = belong(
-            &at,
+            at,
             &given(BTreeMap::from([("nonsense.atomos".to_owned(), vec![1])])),
         );
-        let _ = fs::remove_dir_all(&at);
         assert_eq!(kept.expect("given"), 0o640);
         let said = refused.expect_err("no such namespace").to_string();
         assert!(said.starts_with("/file: "), "{said}");
@@ -795,8 +799,11 @@ mod inside {
 
     #[test]
     fn emptying_stops_at_the_first_thing_it_cannot_take_away() {
-        let at = std::env::temp_dir().join(format!("atomos-unemptied-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&at);
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-unemptied-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         // A file in a directory nobody may change, and then a directory in
         // one: each refused, and said.
         for inside in ["file", "directory"] {
@@ -807,7 +814,7 @@ mod inside {
                 fs::create_dir(at.join("shut/directory")).expect("a directory");
             }
             fs::set_permissions(at.join("shut"), fs::Permissions::from_mode(0o500)).expect("shut");
-            let emptied = empty(&at);
+            let emptied = empty(at);
             fs::set_permissions(at.join("shut"), fs::Permissions::from_mode(0o700))
                 .expect("open again");
             let _ = fs::remove_dir_all(at.join("shut"));
@@ -817,28 +824,30 @@ mod inside {
                 "{inside}"
             );
         }
-        let _ = fs::remove_dir_all(&at);
     }
 
     #[test]
     fn emptying_takes_everything_and_follows_no_link_out() {
-        let at = std::env::temp_dir().join(format!("atomos-empty-{}", std::process::id()));
-        let outside = std::env::temp_dir().join(format!("atomos-kept-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&at);
-        let _ = fs::remove_dir_all(&outside);
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-empty-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let temporary_outside = tempfile::Builder::new()
+            .prefix("atomos-kept-")
+            .tempdir()
+            .expect("a directory outside");
+        let outside = temporary_outside.path();
         fs::create_dir_all(at.join("usr/lib/deep/er")).expect("directories");
-        fs::create_dir_all(&outside).expect("a directory outside");
         fs::write(outside.join("precious"), b"stays").expect("a file outside");
         fs::write(at.join("usr/lib/deep/er/file"), b"x").expect("a file");
         fs::write(at.join("top"), b"x").expect("a file");
-        std::os::unix::fs::symlink(&outside, at.join("usr/elsewhere")).expect("a link out");
+        std::os::unix::fs::symlink(outside, at.join("usr/elsewhere")).expect("a link out");
         std::os::unix::fs::symlink("/nonexistent", at.join("dangling")).expect("a link");
 
-        empty(&at).expect("emptied");
-        let left: Vec<_> = fs::read_dir(&at).expect("still there").collect();
+        empty(at).expect("emptied");
+        let left: Vec<_> = fs::read_dir(at).expect("still there").collect();
         let kept = fs::read(outside.join("precious"));
-        let _ = fs::remove_dir_all(&at);
-        let _ = fs::remove_dir_all(&outside);
         assert!(left.is_empty(), "{left:?}");
         assert_eq!(kept.expect("what a link pointed at"), b"stays");
     }

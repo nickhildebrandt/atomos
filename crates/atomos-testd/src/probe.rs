@@ -4628,8 +4628,11 @@ mod tests {
         // The prober's own arguments: nmap finds the port a server answers
         // on and not the one nothing does; OpenSSL's client tells TLS from
         // the clear, and both from nothing at all.
-        let at = std::env::temp_dir().join(format!("atomos-spoken-{}", std::process::id()));
-        std::fs::create_dir_all(&at).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-spoken-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         let free = || {
             std::net::TcpListener::bind("127.0.0.1:0")
                 .and_then(|listener| listener.local_addr())
@@ -4641,11 +4644,11 @@ mod tests {
         // before nmap's look.
         let (_held, nothing) = crate::tests::nobody_listens();
         let nothing = nothing.port();
-        let (certificate, key) = self_signed(&at);
+        let (certificate, key) = self_signed(at);
         let mut servers = [
             std::process::Command::new("busybox")
                 .args(["httpd", "-f", "-p", &format!("127.0.0.1:{clear}"), "-h"])
-                .arg(&at)
+                .arg(at)
                 .spawn()
                 .expect("busybox's httpd runs"),
             std::process::Command::new("openssl")
@@ -4699,7 +4702,6 @@ mod tests {
             let _ = server.kill();
             let _ = server.wait();
         }
-        let _ = std::fs::remove_dir_all(&at);
         assert_eq!(
             open_ports(&String::from_utf8_lossy(&scanned.stdout)),
             [format!("tcp/{clear}")]
@@ -4902,8 +4904,11 @@ mod tests {
         // The prober's own arguments, against OpenSSL's server: trusted by
         // the root that issued it, for its name -- and refused by another
         // root, and for another name, each saying why.
-        let at = std::env::temp_dir().join(format!("atomos-certified-{}", std::process::id()));
-        std::fs::create_dir_all(&at).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-certified-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
         let made = |name: &str| {
             let (certificate, key) = (
                 at.join(format!("{name}.pem")),
@@ -4976,7 +4981,6 @@ mod tests {
         let for_another = asked("other.example", &certificate);
         let _ = server.kill();
         let _ = server.wait();
-        let _ = std::fs::remove_dir_all(&at);
         assert!(trusted.0, "{}", trusted.1);
         for (worked, said) in [by_another, for_another] {
             assert!(!worked && said.contains("verify error:"), "{said}");
@@ -5078,9 +5082,12 @@ mod tests {
         // file before it quits on its own is a race; asked this often, it
         // is lost at least once, and the certificate holds every time.
         const ASKED: usize = 20;
-        let at = std::env::temp_dir().join(format!("atomos-closing-{}", std::process::id()));
-        std::fs::create_dir_all(&at).expect("a directory");
-        let (certificate, key) = self_signed(&at);
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-closing-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let (certificate, key) = self_signed(at);
         let (port, server) = closing_after_the_handshake(&certificate, &key, ASKED);
         let (connect, roots) = (
             format!("127.0.0.1:{port}"),
@@ -5096,7 +5103,6 @@ mod tests {
             })
             .collect();
         server.join().expect("the closing server ends");
-        let _ = std::fs::remove_dir_all(&at);
         let failed: Vec<&Answer> = answers
             .iter()
             .filter(|answer| **answer != Answer::Ok)
@@ -5154,8 +5160,11 @@ mod tests {
         // The prober's own arguments, against a server: the host the URL
         // names asked at the address the test says, a page that is there
         // and one that is not, and a port nothing answers on.
-        let root = std::env::temp_dir().join(format!("atomos-page-{}", std::process::id()));
-        std::fs::create_dir_all(&root).expect("a directory");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-page-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let root = temporary.path();
         std::fs::write(root.join("index.html"), "a page of the operator's\n").expect("a page");
         let port = std::net::TcpListener::bind("127.0.0.1:0")
             .and_then(|listener| listener.local_addr())
@@ -5163,7 +5172,7 @@ mod tests {
             .port();
         let mut server = std::process::Command::new("busybox")
             .args(["httpd", "-f", "-p", &format!("127.0.0.1:{port}"), "-h"])
-            .arg(&root)
+            .arg(root)
             .spawn()
             .expect("busybox's httpd runs");
         let resolve = format!("wiki.example:{port}:127.0.0.1");
@@ -5187,7 +5196,6 @@ mod tests {
         let _ = server.kill();
         let _ = server.wait();
         let (nobody, _) = asked(&format!("http://wiki.example:{port}/"));
-        let _ = std::fs::remove_dir_all(&root);
         assert!(worked, "{there}");
         assert_eq!(page_said(&there), Some(("a page of the operator's\n", 200)));
         assert_eq!(page_said(&missing).map(|(_, status)| status), Some(404));
@@ -5389,9 +5397,11 @@ mod tests {
     #[test]
     fn a_certificate_and_its_key_are_written_apart_for_root_alone() {
         use std::os::unix::fs::PermissionsExt as _;
-        let directory = std::env::temp_dir()
-            .join(format!("atomos-testd-certified-{}", std::process::id()))
-            .join("pages");
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-testd-certified-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path().join("pages");
         let certified = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n\
                          -----BEGIN PRIVATE KEY-----\nBB==\n-----END PRIVATE KEY-----\n";
         let (certificate, key) =
@@ -5414,7 +5424,6 @@ mod tests {
             super::certified_apart(&directory, "-----BEGIN CERTIFICATE-----\n", "the clock"),
             Err("the clock was handed no certificate and key".to_owned())
         );
-        std::fs::remove_dir_all(directory.parent().expect("its parent")).expect("removed");
     }
 
     #[test]

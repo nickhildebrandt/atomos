@@ -13,25 +13,26 @@ use atomos_engine::store::Cache;
 use atomos_oci::Digest;
 
 /// A cache directory of its own per test.
-struct Workspace(std::path::PathBuf);
+struct Workspace(tempfile::TempDir);
 
 impl Workspace {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("atomos-images-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        Self(dir)
+        Self(
+            tempfile::Builder::new()
+                .prefix(&format!("atomos-images-{name}-"))
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own"),
+        )
+    }
+
+    fn path(&self) -> &std::path::Path {
+        self.0.path()
     }
 
     fn cache(&self) -> Cache {
-        Cache::at(&self.0)
+        Cache::at(self.path())
             .expect("a usable cache")
             .on("sha256:the-stand-in-base")
-    }
-}
-
-impl Drop for Workspace {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
