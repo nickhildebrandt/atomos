@@ -3,13 +3,14 @@
 //! `backup` (round 15, V6): where a machine's pools are backed up, how it is
 //! let in there, the repository's key, and how often.
 //!
-//! A target is named once, in the project's `backups`, and a machine's
-//! `backup` names it ([Q-297]); a machine's file without a project writes its
-//! SFTP address there itself, and its host key beside it. restic does the
-//! backing up (round 15): what reaches the target is a key from the vault,
-//! never a password, and the repository's own key -- which restic encrypts
-//! it with -- is a secret of the vault's as well.
+//! A target is declared once, in the project's `backups` -- its SFTP address
+//! and its host key -- and a machine's `backup` names it ([Q-297]): every
+//! machine is one of a project ([Q-271]), and `to` is a name and nothing
+//! else. restic does the backing up (round 15): what reaches the target is a
+//! key from the vault, never a password, and the repository's own key --
+//! which restic encrypts it with -- is a secret of the vault's as well.
 //!
+//! [Q-271]: ../../../../docs/QUESTIONS.md
 //! [Q-297]: ../../../../docs/QUESTIONS.md
 
 use serde::Deserialize;
@@ -98,12 +99,11 @@ pub fn calendar(days: u64) -> String {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Backup {
-    /// Where: a target the project's `backups` names, or -- in a machine's
-    /// file without a project -- an SFTP address, `sftp://user@host/path`.
+    /// Where: the name of a target in the project's `backups`.
     pub to: Spanned<String>,
-    /// The target's host key, where `to` is an address: `<type> <base64>`, as
-    /// its `/etc/ssh/ssh_host_*_key.pub` has it. A named target carries its
-    /// own.
+    /// Never a setting of the machine's: a host key is its target's, written
+    /// beside the target's address in the project's `backups`. Read so that a
+    /// file writing one here is refused, and told where it belongs.
     #[serde(default)]
     pub host_key: Option<Spanned<String>>,
     /// The key the machine is let in with: a vault reference.
@@ -153,19 +153,6 @@ impl Backup {
     pub fn calendar(&self) -> String {
         calendar(self.days())
     }
-
-    /// The SFTP address it backs up to, and the host key there: its own, or
-    /// its named target's.
-    #[must_use]
-    pub fn sftp(&self) -> Option<(&str, &str)> {
-        match &self.target {
-            Some(target) => Some((&target.to.value, &target.host_key.value)),
-            None => self
-                .host_key
-                .as_ref()
-                .map(|key| (self.to.value.as_str(), key.value.as_str())),
-        }
-    }
 }
 
 /// A target the project names: an SFTP server, written once for every
@@ -213,22 +200,19 @@ pub(super) fn validate(path: &str, backup: &Backup) -> Result<(), ConfigError> {
             ));
         }
     }
-    let address = backup.to.value.starts_with("sftp://");
-    if address {
-        sftp(path, &backup.to, "backup.to")?;
-        let Some(host_key) = &backup.host_key else {
-            return Err(invalid(
-                path,
-                at(&backup.to),
-                "backup.host_key",
-                "an SFTP address with no host key beside it",
-                "the target's host key: `<type> <base64>`, as its ssh_host_ed25519_key.pub has it",
-                "nothing".to_owned(),
-                "without it the first connection would trust whoever answers; read it off the \
-                 target, or name a target of the project's",
-            ));
-        };
-        return validate_host_key(path, host_key, "backup.host_key");
+    // Every machine is one of a project (Q-271): an address is the project
+    // target's, declared there once with the host key it is checked by.
+    if backup.to.value.contains("://") {
+        return Err(invalid(
+            path,
+            at(&backup.to),
+            "backup.to",
+            "an address where a target's name belongs",
+            "the name of a target in the project's `backups`: nas",
+            format!("{:?}", backup.to.value),
+            "declare the target once in the project file -- `backups: [{name: nas, to: <this \
+             address>, host_key: <its host key>}]` -- and name it here: `to: nas`",
+        ));
     }
     if let Some(host_key) = &backup.host_key {
         return Err(invalid(
@@ -247,11 +231,10 @@ pub(super) fn validate(path: &str, backup: &Backup) -> Result<(), ConfigError> {
             at(&backup.to),
             "backup.to",
             "a target nothing names",
-            "the name of a target in the project's `backups`, or an SFTP address: \
-             sftp://restic@nas.example.com/srv/restic",
+            "the name of a target in the project's `backups`",
             format!("{:?}", backup.to.value),
-            "name the target in the project file, `backups: [{name, to, host_key}]`, or \
-             write its address here with `host_key` beside it",
+            "declare the target in the project file, `backups: [{name, to, host_key}]`, \
+             under the name written here",
         ));
     }
     Ok(())

@@ -20,7 +20,7 @@
 //! its name among the hosts nobody else holds.
 //!
 //! A machine's own file is held to the same where it can see both halves,
-//! by its coherence checks, which a single-file machine has alone.
+//! by the coherence checks every assembled machine is put through.
 
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;

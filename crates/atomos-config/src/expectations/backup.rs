@@ -228,33 +228,29 @@ fn the_target(backup: &Backup) -> Vec<Expectation> {
             ],
         },
     }];
-    out.push(Expectation {
-        breaker: Breaker::OfItsKind,
-        id: "backup:target".to_owned(),
-        level: Level::Three,
-        origin: Origin::declared("backup.to", to_line),
-        check: Check::FileContains {
-            path: SETTINGS.to_owned(),
-            needle: format!(
-                "to={}\n",
-                backup
-                    .sftp()
-                    .map_or(backup.to.value.as_str(), |(address, _)| address)
-            ),
-        },
-    });
-    if let Some((_, host_key)) = backup.sftp() {
+    // The target the project declares under the name `to` says: a machine
+    // whose name nothing declares is refused before anything is derived.
+    if let Some(target) = &backup.target {
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: "backup:target".to_owned(),
+            level: Level::Three,
+            origin: Origin::declared("backup.to", to_line),
+            check: Check::FileContains {
+                path: SETTINGS.to_owned(),
+                needle: format!("to={}\n", target.to.value),
+            },
+        });
+        let mut origin = Origin::declared("backups.host_key", target.host_key.defined.line());
+        origin.in_project = true;
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
             id: "backup:host_key".to_owned(),
             level: Level::Three,
-            origin: Origin::written(
-                "backup.host_key",
-                backup.host_key.as_ref().map(|key| key.defined.line()),
-            ),
+            origin,
             check: Check::FileContains {
                 path: KNOWN_HOSTS.to_owned(),
-                needle: host_key.to_owned(),
+                needle: target.host_key.value.clone(),
             },
         });
     }
@@ -340,21 +336,21 @@ mod tests {
     }
 
     #[test]
-    fn a_target_not_yet_found_is_claimed_by_its_name_and_no_host_key() {
-        // Read as written, before the project finds the target it names.
+    fn a_target_not_yet_found_is_claimed_by_neither_its_address_nor_its_host_key() {
+        // Read as written, before the project finds the target it names: the
+        // name is no address, and there is no host key to pin. The check
+        // refuses such a machine; nothing is claimed of a target it lacks.
         let backup: Backup =
             serde_saphyr::from_str("to: nas\nkey: vault:backup-ssh\nrepository: vault:repo\n")
                 .expect("a backup");
         let claims = the_target(&backup);
-        assert!(claims.iter().any(|claim| claim.check
-            == Check::FileContains {
-                path: super::SETTINGS.to_owned(),
-                needle: "to=nas\n".to_owned(),
-            }));
+        let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+        assert_eq!(ids, ["backup:pools_private"]);
         assert!(
             claims.iter().all(|claim| !matches!(
                 &claim.check,
-                Check::FileContains { path, .. } if path == KNOWN_HOSTS
+                Check::FileContains { path, .. }
+                    if path == KNOWN_HOSTS || path == super::SETTINGS
             )),
             "{claims:?}"
         );

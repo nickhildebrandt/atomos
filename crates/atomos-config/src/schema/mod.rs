@@ -243,8 +243,8 @@ pub struct Config<N = Network> {
 
     /// A field a machine's file of a project writes with nothing in it:
     /// found as the file is read ([`crate::project::machine`]) and said once
-    /// the assembled machine's own fields are checked, as a single file's is
-    /// -- a field's own check says more of an empty list it requires.
+    /// the assembled machine's own fields are checked -- a field's own check
+    /// says more of an empty list it requires.
     #[serde(skip)]
     pub written_empty: Option<Box<crate::ConfigError>>,
 

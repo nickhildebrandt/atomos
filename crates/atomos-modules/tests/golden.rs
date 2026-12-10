@@ -84,13 +84,16 @@ fn dyndns() {
 
 #[test]
 fn backup() {
-    let keeper = "name: keeper\nvault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: \
-                  data\n      disks: 1\n      enforce_integrity: false\n      subvolumes:\n        \
-                  - name: srv\n          path: /srv\nbackup:\n  to: \
-                  sftp://restic@nas.example.com/srv/restic\n  host_key: ssh-ed25519 \
-                  AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n  key: vault:backup-ssh\n  \
+    // The project's SFTP target, which the machine names.
+    let project = "name: office\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: \
+                   keeper\n    instances: one\nbackups:\n  - name: nas\n    to: \
+                   sftp://restic@nas.example.com/srv/restic\n    host_key: ssh-ed25519 \
+                   AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n";
+    let keeper = "vault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: data\n      \
+                  disks: 1\n      enforce_integrity: false\n      subvolumes:\n        - name: \
+                  srv\n          path: /srv\nbackup:\n  to: nas\n  key: vault:backup-ssh\n  \
                   repository: vault:backup-repository\n";
-    built(keeper).golden("backup", "backup/sftp");
+    built_assembled(base::of_a_project(project, keeper)).golden("backup", "backup/sftp");
 }
 
 #[test]

@@ -911,43 +911,35 @@ fn link_ends(config: &Path, name: &str) -> Result<Option<[String; 2]>> {
 /// what a device is given to trust.
 pub(crate) const CA_ROOT_FILE: &str = "ca-root.crt";
 
-/// Make the internal CA's root (Q-134, as Q-201 changed it): its certificate
-/// and key into the vault as one entry, from which the keyring issues the
-/// intermediates at every boot, and its certificate beside the
-/// configuration's other keys -- or, with `renew`, a new one in place of the
-/// one the vault holds.
+/// Make the internal CA's root (Q-134, as Q-201 changed it) for the project
+/// whose file is `project`: its certificate and key into the vault as one
+/// entry, from which the keyring issues the intermediates at every boot, and
+/// its certificate beside the project's other keys -- or, with `renew`, a new
+/// one in place of the one the vault holds.
 ///
 /// # Errors
 ///
-/// If the configuration has no domain, if there is a root already and
-/// `renew` was not asked -- every device that trusts it would refuse a new
-/// one -- or if the vault or the file cannot be written.
-pub(crate) fn ca(config: &Path, renew: bool, asking: &Asking, output: &Output) -> Result<()> {
+/// If the project has no domain, if there is a root already and `renew` was
+/// not asked -- every device that trusts it would refuse a new one -- or if
+/// the vault or the file cannot be written.
+pub(crate) fn ca(project: &Path, renew: bool, asking: &Asking, output: &Output) -> Result<()> {
     use atomos_vault::authority::{ENTRY, INTERMEDIATE_DAYS, ROOT_DAYS, Root};
 
-    let path = &existing(config)?;
-    let display = config.display().to_string();
-    let source = crate::reading::hand_written(config)?;
-    let (_, rendered) = crate::reading::resolved(config, &display, &source)?;
-    // A project's CA is the whole instance's: one domain, one root every
-    // machine's devices trust.
-    let (name, domain) = if config.file_name() == Some(atomos_config::project::FILE.as_ref()) {
-        let project = atomos_config::project::read(&display, &rendered)?;
-        (
-            project.name.value,
-            project.domain.map(|domain| domain.value),
-        )
-    } else {
-        let parsed = atomos_config::parse(&display, &rendered)?;
-        (parsed.name.value, parsed.domain.map(|domain| domain.value))
-    };
+    let path = &existing(project)?;
+    let display = project.display().to_string();
+    let source = crate::reading::hand_written(project)?;
+    let (_, rendered) = crate::reading::resolved(project, &display, &source)?;
+    // The CA is the whole instance's: one domain, one root every machine's
+    // devices trust.
+    let read = atomos_config::project::read(&display, &rendered)?;
+    let (name, domain) = (read.name.value, read.domain.map(|domain| domain.value));
     let Some(domain) = domain else {
         anyhow::bail!(
             "{display} has no domain, and the internal CA vouches for names under the \
              instance's domain and no others: write `domain:` first"
         );
     };
-    let keys = crate::material::beside(config);
+    let keys = crate::material::beside(project);
     let there = names(path)?.into_iter().any(|entry| entry == ENTRY);
     match (there, renew) {
         (true, false) => anyhow::bail!(

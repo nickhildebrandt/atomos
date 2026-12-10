@@ -179,9 +179,8 @@ fn a_subdomain_without_a_domain_is_refused_with_the_project_alone() {
 
 #[test]
 fn a_field_s_own_check_speaks_before_the_one_for_a_field_written_empty() {
-    // As in a single file: an account let in with an empty list of keys is
-    // told what it lacks, not that the list could be left out -- which the
-    // field requires.
+    // An account let in with an empty list of keys is told what it lacks,
+    // not that the list could be left out -- which the field requires.
     let source = format!(
         "{ROUTER}users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    \
          - user: nick\n      keys: []\n"

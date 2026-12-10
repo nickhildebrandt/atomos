@@ -125,22 +125,34 @@ fn a_subvolume_with_neither_its_path_nor_its_former_spelling_is_refused() {
     assert_eq!(invalid.problem, "an entry without its `path`");
 }
 
-/// A machine with a pool and a backup, `every` written as it says.
-fn backed_up(every: &str) -> String {
-    format!(
-        "name: t\nvault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: data\n      \
-         disks: 1\n      enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
-         path: /srv\nbackup:\n  to: sftp://restic@192.0.2.10/srv/restic\n  host_key: \
-         ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n  key: vault:backup-ssh\n  \
-         repository: vault:backup-repository\n{every}"
-    )
+/// The project of one machine, `t`, and the target its backup names.
+const BACKED_UP_PROJECT: &str = "name: office\nsites:\n  - name: here\n    timezone: UTC\n\
+                                 machines:\n  - name: t\n    instances: one\nbackups:\n  - name: \
+                                 nas\n    to: sftp://restic@192.0.2.10/srv/restic\n    host_key: \
+                                 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n";
+
+/// A machine of [`BACKED_UP_PROJECT`] with a pool and a backup, `every`
+/// written as it says, read and assembled.
+fn backed_up(every: &str) -> Result<Config, ConfigError> {
+    use atomos_config::project;
+    let read = project::read(project::FILE, BACKED_UP_PROJECT)?;
+    let entry = &read.machines[0];
+    let file = entry.file();
+    let source = format!(
+        "vault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
+         enforce_integrity: false\n      subvolumes:\n        - name: srv\n          path: \
+         /srv\nbackup:\n  to: nas\n  key: vault:backup-ssh\n  repository: \
+         vault:backup-repository\n{every}"
+    );
+    let machine = project::machine(&file, &source, entry)?;
+    project::assemble(&read, project::FILE, entry, machine, &file)
 }
 
 #[test]
 fn a_backup_s_daily_and_weekly_are_read_as_a_day_and_a_week() {
     for (word, days, calendar) in [("daily", 1, "daily"), ("weekly", 7, "weekly")] {
-        let old = parse("test.yaml", &backed_up(&format!("  every: {word}\n")))
-            .unwrap_or_else(|error| panic!("{error}"));
+        let old =
+            backed_up(&format!("  every: {word}\n")).unwrap_or_else(|error| panic!("{error}"));
         let backup = old.backup.as_ref().expect("a backup");
         assert_eq!(
             (backup.days(), backup.calendar().as_str()),
@@ -148,18 +160,18 @@ fn a_backup_s_daily_and_weekly_are_read_as_a_day_and_a_week() {
         );
         assert_eq!(
             backup.every.as_ref().map(|every| every.defined.line()),
-            Some(17),
+            Some(15),
             "at the line it is written on"
         );
         assert_eq!(
             former_spellings(&old),
             [format!(
-                "backup.every, line 17: `every: {word}` is a former spelling, read as `every: \
+                "backup.every, line 15: `every: {word}` is a former spelling, read as `every: \
                  {days}d`; write that instead"
             )]
         );
-        let new = parse("test.yaml", &backed_up(&format!("  every: {days}d\n")))
-            .unwrap_or_else(|error| panic!("{error}"));
+        let new =
+            backed_up(&format!("  every: {days}d\n")).unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(
             new.backup
                 .as_ref()
@@ -171,7 +183,7 @@ fn a_backup_s_daily_and_weekly_are_read_as_a_day_and_a_week() {
     // A key YAML holds once: the former word and the duration cannot both be
     // written, and the parser says so.
     assert!(matches!(
-        parse("test.yaml", &backed_up("  every: daily\n  every: 1d\n")),
+        backed_up("  every: daily\n  every: 1d\n"),
         Err(ConfigError::Parse { .. })
     ));
 }
@@ -191,8 +203,7 @@ fn a_backup_is_made_every_whole_number_of_days_up_to_thirty() {
         } else {
             format!("  every: {every}\n")
         };
-        let config =
-            parse("test.yaml", &backed_up(&written)).unwrap_or_else(|error| panic!("{error}"));
+        let config = backed_up(&written).unwrap_or_else(|error| panic!("{error}"));
         let backup = config.backup.as_ref().expect("a backup");
         assert_eq!(
             (backup.days(), backup.calendar().as_str()),
@@ -201,14 +212,12 @@ fn a_backup_is_made_every_whole_number_of_days_up_to_thirty() {
         );
     }
     for refused in ["12h", "36h", "31d", "90d"] {
-        let Err(ConfigError::Invalid(invalid)) =
-            parse("test.yaml", &backed_up(&format!("  every: {refused}\n")))
-        else {
+        let Err(ConfigError::Invalid(invalid)) = backed_up(&format!("  every: {refused}\n")) else {
             panic!("{refused} refused");
         };
         assert_eq!(
             (invalid.field.as_str(), invalid.location.line),
-            ("backup.every", 17),
+            ("backup.every", 15),
             "{refused}"
         );
         assert_eq!(
@@ -218,7 +227,7 @@ fn a_backup_is_made_every_whole_number_of_days_up_to_thirty() {
     }
     // Neither a duration nor a former word is no interval at all.
     assert!(matches!(
-        parse("test.yaml", &backed_up("  every: monthly\n")),
+        backed_up("  every: monthly\n"),
         Err(ConfigError::Parse { .. })
     ));
 }

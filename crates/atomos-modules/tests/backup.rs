@@ -12,20 +12,25 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::{Rootfs, Sources};
 
+/// The project `keeper` is a machine of, and the target it declares once.
+const PROJECT: &str = "name: office\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - \
+                       name: keeper\n    instances: one\nbackups:\n  - name: nas\n    to: \
+                       sftp://restic@192.0.2.10:2222/srv/restic\n    host_key: ssh-ed25519 \
+                       AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n";
+
 /// A machine with a pool, its vault opened at boot by `unlock`, backing up to
-/// an address of its own.
+/// the project's target.
 fn source(unlock: &str) -> String {
     format!(
-        "name: keeper\nvault:\n  unlock: {unlock}\nstorage:\n  pools:\n    - name: data\n      \
-         disks: 1\n      enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
-         path: /srv\nbackup:\n  to: sftp://restic@192.0.2.10:2222/srv/restic\n  host_key: \
-         ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n  key: vault:backup-ssh\n  \
-         repository: vault:backup-repository\n  every: 7d\n"
+        "vault:\n  unlock: {unlock}\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
+         enforce_integrity: false\n      subvolumes:\n        - name: srv\n          path: \
+         /srv\nbackup:\n  to: nas\n  key: vault:backup-ssh\n  repository: \
+         vault:backup-repository\n  every: 7d\n"
     )
 }
 
 fn built(source: &str) -> Rootfs {
-    let config = atomos_config::parse("keeper.yaml", source).expect("the fixture parses");
+    let config = base::of_a_project(PROJECT, source);
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let mut image = base::image();

@@ -73,7 +73,7 @@ accident — which is how ports get left open.
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out). Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
-| `backup` | map | Where the machine's pools are backed up (V6, [the backup](../planning/backup.md)): `to`, a target the project's `backups` names -- or, in a machine's file without a project, an SFTP address `sftp://user@host/path` with `host_key` beside it -- `key` and `repository` as `vault:` references, and `every`, a duration in whole days from `1d`, the default, to `30d`. Only on a machine with a pool; run where the vault opens at boot, said not built where a TPM opens it (`unbuilt-backup`) ([`backup`](../modules/backup.md)) |
+| `backup` | map | Where the machine's pools are backed up (V6, [the backup](../planning/backup.md)): `to`, the name of a target the project's `backups` declares with its SFTP address and its host key -- a name and nothing else: an address, or a `host_key`, written here is refused, as every machine is one of a project (Q-271) -- `key` and `repository` as `vault:` references, and `every`, a duration in whole days from `1d`, the default, to `30d`. Only on a machine with a pool; run where the vault opens at boot, said not built where a TPM opens it (`unbuilt-backup`) ([`backup`](../modules/backup.md)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket -- and by `clients` over a network, each a `name`, `reachable_from` and `databases` -- each a `database` it uses -- by a certificate alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
@@ -1023,7 +1023,7 @@ Two networks on one VLAN id at one site are refused: one id is one broadcast
 domain on the site's switches, and two names for it would mean a firewall
 between them that does not exist. Two sites' wires are apart, and each may use
 an id the other does -- two sites each on a line of a provider that asks for
-VLAN 7, or whose switches both carry their LAN on VLAN 10. In a project the
+VLAN 7, or whose switches both carry their LAN on VLAN 10. The
 check is over the networks the machines of each site are on; a machine whose
 entry names no site is at the project's one.
 
@@ -1497,7 +1497,7 @@ tests:
 | `disk` | The filesystem the path is on has `free` space at least, `1GiB` |
 | `postgres` | The query, run as the machine's PostgreSQL's superuser in `database` -- a database the block declares, or `postgres` -- within `timeout`, answers true, `t`, the whole of its answer; with `contains`, its answer holds that text. Turned round, it answers false, or does not hold the text; a query that fails answers neither |
 
-In a project, the project file's `tests:` holds tests between machines too:
+The project file's `tests:` holds tests between machines too:
 each says which machine it is a test of with `on`, and is that machine's,
 said of the project file's lines -- or, with `machine` naming the machine
 that asks it, is that machine's claim: a `port` over TCP of the machine `on` names, a

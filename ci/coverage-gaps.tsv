@@ -19,10 +19,10 @@ crates/atomos-cli/src/testing/report.rs	8
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/traffic.rs	19
 crates/atomos-cli/src/validate.rs	9
-crates/atomos-cli/src/vault.rs	96
+crates/atomos-cli/src/vault.rs	94
 crates/atomos-cli/src/write_image.rs	136
 crates/atomos-config/src/coherence/postgres.rs	7
-crates/atomos-config/src/expectations/wire.rs	32
+crates/atomos-config/src/expectations/wire.rs	26
 crates/atomos-config/src/project.rs	28
 crates/atomos-config/src/project/links.rs	5
 crates/atomos-config/src/schema/units.rs	35

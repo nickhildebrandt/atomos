@@ -67,7 +67,8 @@ fn documentation() -> &'static atomos_config::project::Project {
 /// A block a page shows, read as what it is: a machine of the
 /// documentation's project where its first line names the machine's file --
 /// `# gw01.atomos.yaml` -- assembled as `atomos validate` assembles it, else
-/// a configuration of a single file.
+/// a file read on its own: the prober's, or a fixture the acceptance tests
+/// make the project of one machine of (`atomos_testkit::project`).
 ///
 /// # Errors
 ///

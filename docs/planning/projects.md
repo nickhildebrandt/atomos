@@ -104,7 +104,7 @@ tests:
 | `networks` | Each network, once ([below](#networks)) |
 | `machines` | Each machine: `name`, `file`, `site`, `instances` |
 | `links` | WireGuard between two sites' machines, declared once ([below](#links-between-sites)) |
-| `backups` | Where the machines back up, each target once: `name`, `to` (`sftp://user@host/path`), `host_key` -- a machine's `backup.to` names one ([the backup](backup.md), Q-297) |
+| `backups` | Where the machines back up, each target once: `name`, `to` (`sftp://user@host/path`), `host_key` -- a machine's `backup.to` names one, and is that name and nothing else: an address or a host key in a machine's `backup` is refused ([the backup](backup.md), Q-297, Q-271) |
 | `tests` | Tests between machines ([below](#testing-a-project)) |
 | `variables` | As a machine's: looked up before the file is read, for this file alone |
 | `acknowledge` | What the project knows it is warned of |

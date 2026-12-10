@@ -52,8 +52,9 @@ backup:
 `to` may instead name a machine of the project that serves the REST target,
 reached with a client certificate from the instance's CA, and needs no entry
 beyond its name. `every` once for all pools, or per pool beside the pool. The
-check step refuses a target nothing names, a key not from the vault, and a
-host key that is not one.
+check step refuses a target nothing names, an address or a host key in a
+machine's `backup` -- the target's, declared in the project (Q-271) -- a key
+not from the vault, and a host key that is not one.
 
 **Cost:** none on the machine.
 

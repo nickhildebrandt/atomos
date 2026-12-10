@@ -191,7 +191,8 @@ enum Command {
 
         /// Where the cryptographic material this build produces is kept, and
         /// read from again so that an update keeps the machine's identity.
-        /// Defaults to `<configuration>.keys` beside the configuration.
+        /// Defaults to the machine's own directory in the project's keys,
+        /// `atomos.project.keys/<machine>/`.
         #[arg(long)]
         keys: Option<PathBuf>,
 
@@ -432,8 +433,8 @@ enum Secrets {
     },
     /// Make the internal CA's root: its certificate and key into the vault,
     /// where the keyring issues the intermediates from it at every boot, and
-    /// its certificate beside the configuration's other keys, for the devices
-    /// that are to trust it.
+    /// its certificate beside the project's other keys, for the devices that
+    /// are to trust it.
     Ca {
         /// The project whose CA this is -- by its file, its directory or one
         /// of its machines' -- the one in the working directory where none is
@@ -1044,9 +1045,10 @@ struct TestArguments {
     #[arg(long)]
     dyndns: Option<PathBuf>,
 
-    /// The keys directory: for a configuration, where its cryptographic
-    /// material is kept, as for `atomos build`, `<configuration>.keys` beside
-    /// it by default; for an image, the one it was built with. Its
+    /// The keys directory: for a machine of a project, where its
+    /// cryptographic material is kept, as for `atomos build`,
+    /// `atomos.project.keys/<machine>/` by default; for an image, the one it
+    /// was built with. Its
     /// `ca-root.crt` is what the sites of the internal CA's are asked by.
     #[arg(long)]
     keys: Option<PathBuf>,

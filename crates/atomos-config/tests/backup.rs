@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A machine's backup, as its file and its project write it (round 15, V6):
-//! a target named once in the project, or an SFTP address in a machine's
-//! file of its own, the keys from the vault, and only where there is a pool.
+//! a target declared once in the project and named by the machine, never an
+//! address of the machine's own (Q-271), the keys from the vault, and only
+//! where there is a pool.
 
 use atomos_config::ConfigError;
 use atomos_config::project;
@@ -61,12 +62,19 @@ fn a_machine_backs_up_to_the_target_its_project_names() {
     let backup = config.backup.as_ref().expect("a backup");
     assert_eq!(backup.days(), 1, "every day unless written");
     assert_eq!(backup.calendar(), "daily");
+    // The project's target, by the name the machine wrote.
+    let target = backup.target.as_ref().expect("the target found");
     assert_eq!(
-        backup.sftp(),
-        Some((
+        (
+            target.name.value.as_str(),
+            target.to.value.as_str(),
+            target.host_key.value.as_str()
+        ),
+        (
+            "nas",
             "sftp://restic@nas.example.com/srv/restic",
             "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll"
-        ))
+        )
     );
     // Both keys are the vault's, and asked for as any reference is.
     let referenced: Vec<&str> = config
@@ -99,42 +107,68 @@ fn a_target_nothing_names_is_refused_and_so_is_a_host_key_beside_a_name() {
 }
 
 #[test]
-fn a_machine_s_own_file_writes_the_address_and_its_host_key() {
+fn an_address_in_a_machine_s_backup_is_refused_and_told_to_name_the_project_s_target() {
+    // As a machine's file wrote it before every machine was one of a project
+    // (Q-271): the address, and its host key beside it. Refused at the
+    // address, whose line comes first, with what to write instead -- the
+    // target in the project, the name here.
     let written = "backup:\n  to: sftp://restic@192.0.2.10:2222/srv/restic/files\n  host_key: \
                    ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTY\n  key: \
-                   vault:backup-ssh\n  repository: vault:backup-repository\n  every: 7d\n";
-    let config = atomos_config::parse(
-        "files.atomos.yaml",
-        &format!("name: files\n{}", files(written)),
-    )
-    .expect("parses");
-    let backup = config.backup.as_ref().expect("a backup");
-    assert_eq!(backup.days(), 7);
-    assert_eq!(backup.calendar(), "weekly");
-    assert!(backup.sftp().is_some());
-    // Without a host key, whoever answers would be trusted.
-    let bare = "backup:\n  to: sftp://restic@nas.example.com/srv/restic\n  key: vault:backup-ssh\n  \
-                repository: vault:backup-repository\n";
+                   vault:backup-ssh\n  repository: vault:backup-repository\n";
+    let refused = |source: &str| match assembled(PROJECT, &files(source)) {
+        Err(ConfigError::Invalid(invalid)) => invalid,
+        other => panic!("expected a refusal, got {other:?}"),
+    };
+    let invalid = refused(written);
     assert_eq!(
-        refused_field(atomos_config::parse(
-            "files.atomos.yaml",
-            &format!("name: files\n{}", files(bare))
-        )),
-        "backup.host_key"
+        (
+            invalid.field.as_str(),
+            invalid.location.line,
+            invalid.location.column
+        ),
+        ("backup.to", 12, 7),
+        "at the address"
     );
+    assert_eq!(invalid.problem, "an address where a target's name belongs");
+    assert_eq!(
+        invalid.expected,
+        "the name of a target in the project's `backups`: nas"
+    );
+    assert_eq!(
+        invalid.found,
+        "\"sftp://restic@192.0.2.10:2222/srv/restic/files\""
+    );
+    assert!(
+        invalid
+            .remedy
+            .contains("declare the target once in the project file"),
+        "{}",
+        invalid.remedy
+    );
+    assert!(invalid.remedy.contains("`to: nas`"), "{}", invalid.remedy);
+    // Without the host key, and with an address of another scheme alike:
+    // an address is never a name.
+    for to in [
+        "sftp://restic@nas.example.com/srv/restic",
+        "rest:https://backup.example.com/files",
+    ] {
+        let bare = format!(
+            "backup:\n  to: {to}\n  key: vault:backup-ssh\n  repository: vault:backup-repository\n"
+        );
+        let invalid = refused(&bare);
+        assert_eq!(
+            (invalid.field.as_str(), invalid.location.line),
+            ("backup.to", 12),
+            "{to}"
+        );
+        assert_eq!(invalid.problem, "an address where a target's name belongs");
+    }
 }
 
 #[test]
 fn a_backup_of_a_machine_with_no_pool_is_a_contradiction() {
-    let source = format!("name: files\nvault:\n  unlock: passphrase\n{NAMED}").replace(
-        "to: nas",
-        "to: sftp://restic@nas.example.com/srv/restic\n  host_key: \
-                              ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnly",
-    );
-    assert_eq!(
-        refused_field(atomos_config::parse("files.atomos.yaml", &source)),
-        "backup.to"
-    );
+    let source = format!("vault:\n  unlock: passphrase\n{NAMED}");
+    assert_eq!(refused_field(assembled(PROJECT, &source)), "backup.to");
 }
 
 #[test]
@@ -197,6 +231,30 @@ fn every_claim_of_the_backup_is_derived_and_not_built_where_the_vault_does_not_o
         let claim = opened.iter().find(|claim| claim.id == id).expect("claimed");
         assert!(!matches!(claim.check, Check::Unbuilt { .. }), "{id}");
     }
+    // The host key is the target's, said of its line in the project file.
+    let pinned = opened
+        .iter()
+        .find(|claim| claim.id == "backup:host_key")
+        .expect("claimed");
+    assert_eq!(
+        (
+            pinned.origin.field.as_str(),
+            pinned.origin.line,
+            pinned.origin.file()
+        ),
+        (
+            "backups.host_key",
+            Some(11),
+            "atomos.project.yaml: ".to_owned()
+        )
+    );
+    assert_eq!(
+        pinned.check,
+        Check::FileContains {
+            path: "/etc/atomos/backup/known_hosts".to_owned(),
+            needle: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll".to_owned(),
+        }
+    );
     // Where a TPM opens it, nothing gives the unit its keys: not built.
     let config = assembled(
         PROJECT,

@@ -28,14 +28,18 @@ the claims ask, touching nothing the machine runs on.
 
 ## Parameters
 
-[`backup`](../schema/README.md) on the machine, naming a target of the
-project's `backups` or, in a machine's file without a project, an SFTP address
-and its host key ([Q-297](../QUESTIONS.md#settled)):
+[`backup`](../schema/README.md) on the machine, naming a target the
+project's `backups` declares once -- its `name`, its SFTP address `to` and its
+`host_key` ([Q-297](../QUESTIONS.md#settled)). `to` is that name and nothing
+else: every machine is one of a project ([Q-271](../QUESTIONS.md#settled)),
+and an address written there is refused, told to declare the target in the
+project and name it. A `host_key` in the machine's `backup` is refused too:
+it is the target's ([Pitfalls](#pitfalls)).
 
 | Field | What it decides here |
 | --- | --- |
-| `to` | Where: `/etc/atomos/backup/settings` names the account, the host, the port and the directory, and the machine's repository is the directory's `<machine>` |
-| `host_key` | `/etc/atomos/backup/known_hosts`, the only host key the SSH client accepts there |
+| `to` | Where: the target's address, which `/etc/atomos/backup/settings` names as the account, the host, the port and the directory; the machine's repository is the directory's `<machine>` |
+| `backups[].host_key`, the target's | `/etc/atomos/backup/known_hosts`, the only host key the SSH client accepts there |
 | `key`, `repository` | The vault's entries the keyring gives each pool's unit, as the credentials `key` and `repository` |
 | `every` | Each pool's timer, spread over an hour: `1d`, the default, `OnCalendar=daily`; `7d`, `weekly`; any other whole number of days up to `30d`, `*-*-1/<days>` -- the first of each month and every so many days after, so that two backups are never further apart than written. A duration that is not whole days, or longer than 30, is refused |
 
@@ -97,7 +101,8 @@ its confinement, broken by a drop-in that makes it fail;
 every file verified, broken the same way; `backup:key/<pool>`
 and `backup:repository/<pool>`, each credential given by the keyring, as it
 says in this boot's journal. Once: `backup:target` and `backup:host_key`, what
-the settings and `known_hosts` say, and `backup:pools_private`, the top levels'
+the settings and `known_hosts` say -- the host key's said of its line in the
+project file, where the target declares it -- and `backup:pools_private`, the top levels'
 directory root's alone, broken by opening it to everybody. Where PostgreSQL
 runs, `backup:checkpointed`, systemd's word that this boot's checkpoint
 finished, and `backup:postgres_whole`, its write-ahead log in its data
@@ -132,6 +137,23 @@ not answer leaves a power cut's snapshot, which is better than none.
 
 **The first run makes the repository**: a target that already has one under
 the machine's name, made with another key, refuses the run.
+
+**An address in the machine's `backup.to` is refused**, at its line, with
+its host key beside it or not -- as a machine's file wrote it before every
+machine was one of a project (Q-271). It is not translated: the target it
+would become is a declaration of the project's, under a name the machine's
+file does not have, and a file only refers to what the project declares.
+Declare the target once in the project's `backups` -- `name`, `to`,
+`host_key` -- and name it here:
+
+```yaml refused backup.to
+# archive.atomos.yaml
+backup:
+  to: sftp://restic@nas.example.com/srv/restic
+  host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll
+  key: vault:backup-ssh
+  repository: vault:backup-repository
+```
 
 ## Example
 

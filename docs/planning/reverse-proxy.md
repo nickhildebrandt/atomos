@@ -19,7 +19,7 @@ machine, and the keyring issues the intermediates from it at every boot.
 
 ## The order it is built in
 
-1. **The internal CA, as Q-201 says.** *Built.* `atomos vault ca <configuration>`
+1. **The internal CA, as Q-201 says.** *Built.* `atomos vault ca <project>`
    makes the root alone — ECDSA over P-384 with SHA-384 (Q-202), ten years,
    for names under the instance's domain and no others (name constraints),
    one level of intermediates below it — and puts its certificate and key into

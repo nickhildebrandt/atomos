@@ -546,8 +546,9 @@ pub fn world(config: &Config) -> String {
         .as_ref()
         .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
     if let Some(backup) = config.backup.as_ref().filter(|_| opens)
-        && let Some((to, _)) = backup.sftp()
+        && let Some(target) = &backup.target
     {
+        let to = target.to.value.as_str();
         line(&mut out, &["backup", to, backup.key.value.entry()]);
     }
     for test in &config.tests {
@@ -1420,6 +1421,50 @@ mod tests {
         );
         assert!(super::world_read("page\twiki\t443\t/\tok\t").is_err());
         assert!(super::world_read("page\twiki\tport\t/\t200\t").is_err());
+    }
+
+    #[test]
+    fn the_project_s_backup_target_is_a_backup_line_of_the_world_where_the_vault_opens() {
+        // The target the machine names, by the address the project declares
+        // for it, and the vault entry of the key it is let in by -- never the
+        // name, and nothing where the vault does not open at boot.
+        use crate::project;
+        let read = project::read(
+            project::FILE,
+            "name: office\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: \
+             keeper\n    instances: one\nbackups:\n  - name: nas\n    to: \
+             sftp://restic@192.0.2.10:2222/srv/restic\n    host_key: ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n",
+        )
+        .expect("the project reads");
+        let entry = &read.machines[0];
+        let file = entry.file();
+        let assembled = |unlock: &str| {
+            let source = format!(
+                "vault:\n  unlock: {unlock}\nstorage:\n  pools:\n    - name: data\n      disks: \
+                 1\n      enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
+                 path: /srv\nbackup:\n  to: nas\n  key: vault:backup-ssh\n  repository: \
+                 vault:backup-repository\n"
+            );
+            let machine = project::machine(&file, &source, entry).expect("the machine reads");
+            project::assemble(&read, project::FILE, entry, machine, &file).expect("assembles")
+        };
+        let world = super::world(&assembled("passphrase"));
+        assert!(
+            world.contains("backup\tsftp://restic@192.0.2.10:2222/srv/restic\tbackup-ssh\n"),
+            "{world}"
+        );
+        assert_eq!(
+            super::world_read(&world).map(|read| read.backup),
+            Ok(Some(super::BackedUp {
+                to: "sftp://restic@192.0.2.10:2222/srv/restic".to_owned(),
+                key: "backup-ssh".to_owned(),
+            }))
+        );
+        assert!(
+            !super::world(&assembled("tpm")).contains("backup\t"),
+            "nothing gives the unit its keys"
+        );
     }
 
     #[test]

@@ -185,6 +185,21 @@ pub(crate) fn assembled(example: &str) -> (atomos_config::Config, Sources) {
     (config, Sources::new(directory))
 }
 
+/// The first machine a project file lists, assembled from `project` and its
+/// own file, `machine`: a case whose configuration reaches into the project
+/// -- a backup's target, say -- written as the two files it is.
+pub(crate) fn of_a_project(project: &str, machine: &str) -> atomos_config::Config {
+    use atomos_config::project;
+    let read = project::read(project::FILE, project)
+        .unwrap_or_else(|error| panic!("the project reads: {error}"));
+    let entry = read.machines.first().expect("a machine of the project");
+    let file = entry.file();
+    let machine = project::machine(&file, machine, entry)
+        .unwrap_or_else(|error| panic!("the machine reads: {error}"));
+    project::assemble(&read, project::FILE, entry, machine, &file)
+        .unwrap_or_else(|error| panic!("the machine assembles: {error}"))
+}
+
 /// One of the examples, built in process: what the modules write, without
 /// what packages bring.
 pub(crate) fn example(example: &str) -> (atomos_config::Config, Rootfs) {

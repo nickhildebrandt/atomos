@@ -199,7 +199,8 @@ impl Module for Backup {
         let Some(backup) = config.backup.as_ref().filter(|_| runs(config)) else {
             return Ok(Vec::new());
         };
-        let Some((address, host_key)) = backup.sftp() else {
+        // The project's target `to` names, which the check step found.
+        let Some(target) = &backup.target else {
             return Ok(Vec::new());
         };
         let pools: Vec<&str> = config
@@ -218,8 +219,8 @@ impl Module for Backup {
         )
         .declared("backup.to", at(&backup.to))
         .with("machine", config.name.value.clone())
-        .with("to", address.to_owned())
-        .with("host_key", host_key.to_owned())
+        .with("to", target.to.value.clone())
+        .with("host_key", target.host_key.value.clone())
         .with("key", backup.key.value.entry().to_owned())
         .with("repository", backup.repository.value.entry().to_owned())
         .with("every", backup.calendar())

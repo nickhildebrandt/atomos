@@ -956,8 +956,8 @@ fn assemble_one(
         .validate(path)
         .and_then(|()| tests_named_once(path, &config))
         .map_err(|error| attributed(error, (project_path, path), &owned))?;
-    // After the fields' own checks, as a single file's: what is left is a
-    // field nobody needed to write.
+    // After the fields' own checks, which say more of an empty list they
+    // require: what is left is a field nobody needed to write.
     if let Some(empty) = machine.written_empty {
         return Err(*empty);
     }
@@ -970,8 +970,8 @@ fn assemble_one(
 }
 
 /// A machine's backup, with the target its `to` names in the project, if one
-/// does: an address is the machine's own, and a name nothing declares is
-/// refused by the backup's own check.
+/// does: a name nothing declares, or an address written where the name
+/// belongs, is refused by the backup's own check.
 fn backed_up(
     project: &Project,
     mut backup: crate::schema::backup::Backup,

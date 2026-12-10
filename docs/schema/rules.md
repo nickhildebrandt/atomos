@@ -164,7 +164,10 @@ with one.
 ## One spelling per field
 
 - **A field has one type.** Never a text or a list, a number or a map: two
-  shapes are two syntaxes to learn and two paths to test.
+  shapes are two syntaxes to learn and two paths to test. Nor one text read
+  two ways: a machine's `backup.to` is the name of a target the project
+  declares, never an address in its place (Q-271) -- an address written there
+  is refused, told to declare the target in the project and name it.
 - **Where a thing comes from one of several sources, each source is a field of
   its own, and exactly one is written**: a variable's `value`, `file` or
   `command`; a mount's `uuid` or `label`; a test's kind. Two are refused, and so is none, naming both.
