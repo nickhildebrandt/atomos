@@ -2747,6 +2747,72 @@ print(checked)
     note "$count item(s) visible beyond their module, $missing without a ///"
 }
 
+check_attributes() {
+    # §5d rule 26 and finding S24: `#[non_exhaustive]` is not used inside the
+    # workspace -- every crate that matches on an enum is the workspace's own,
+    # and an exhaustive match is how a new variant is found everywhere it
+    # matters. `#[macro_use]` is not used either: a macro is imported by its
+    # path, as any item is, so that a reader finds where it comes from. And
+    # an `unreachable!` says in its message why the code cannot get there.
+    # Comments and what literals hold are masked first, so that a word in a
+    # doc or a golden is not read as the attribute.
+    have_python "the attributes" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs' 'fuzz/targets/*.rs')
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+attribute = re.compile(r"#!?\[\s*(non_exhaustive|macro_use)\b")
+silent = re.compile(r"\bunreachable!\s*[(\[{]\s*[)\]}]")
+
+def masked(text):
+    out, last = [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        blank = re.sub(r"[^\n]", " ", m.group(0))
+        if not m.group(1):
+            # A literal keeps its ends: an unreachable! with a message is
+            # not one without.
+            blank = m.group(0)[0] + blank[1:-1] + m.group(0)[-1]
+        out.append(blank)
+        last = m.end()
+    return "".join(out + [text[last:]])
+
+for path in paths:
+    where = os.path.relpath(path, root)
+    code = masked(open(path, encoding="utf-8").read())
+    for m in attribute.finditer(code):
+        print(f"{m.group(1).upper()}\t{where}\t{code.count(chr(10), 0, m.start()) + 1}")
+    for m in silent.finditer(code):
+        print(f"SILENT\t{where}\t{code.count(chr(10), 0, m.start()) + 1}")
+print(len(paths))
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the attributes could not be read (§5d rule 26)"
+        return
+    fi
+    local count="${found##*$'\n'}" kind path line refused=0
+    while IFS=$'\t' read -r kind path line; do
+        case "$kind" in
+            NON_EXHAUSTIVE)
+                refused=$((refused + 1))
+                fail "$path:$line marks a type #[non_exhaustive] (§5d rule 26)"
+                action "take it out: every match on it is the workspace's own, and an exhaustive one finds a new variant" ;;
+            MACRO_USE)
+                refused=$((refused + 1))
+                fail "$path:$line imports macros with #[macro_use] (§5d rule 26)"
+                action "re-export each macro after its definition with pub(crate) use, and import it by its path where it is used" ;;
+            SILENT)
+                refused=$((refused + 1))
+                fail "$path:$line has an unreachable! that does not say why (§5d rule 26)"
+                action "say, in its message, why the code cannot get there" ;;
+        esac
+    done <<<"$found"
+    note "$count source(s), $refused #[non_exhaustive], #[macro_use] or silent unreachable!"
+}
+
 check_one_way_of_speaking() {
     # §6b: every tool shows what it does through atomos-output and asks through
     # atomos-tui, and nothing prints around them. The daemons that run inside
@@ -2848,6 +2914,7 @@ stage_contract() {
     check_parser_names
     check_module_docs
     check_item_docs
+    check_attributes
     check_one_way_of_speaking
     check_no_configuration_from_code
     check_no_external_commands

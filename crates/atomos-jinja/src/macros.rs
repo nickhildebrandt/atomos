@@ -9,20 +9,25 @@
 //! match does, and compiles to less code on its hot paths than `?`'s
 //! `From::from` and `Try` calls.
 
+/// The `Ok` value of `$expr`, or a return of its error, unconverted.
 macro_rules! ok {
     ($expr:expr) => {
         match $expr {
-            Ok(val) => val,
+            Ok(value) => value,
             Err(error) => return Err(error),
         }
     };
 }
 
+/// The `Some` value of `$expr`, or a return of `None`.
 macro_rules! some {
     ($expr:expr) => {
         match $expr {
-            Some(val) => val,
+            Some(value) => value,
             None => return None,
         }
     };
 }
+
+pub(crate) use ok;
+pub(crate) use some;

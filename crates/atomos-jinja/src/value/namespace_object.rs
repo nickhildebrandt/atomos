@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
+use crate::macros::some;
 use crate::value::lock;
 use crate::value::{Object, ObjectRepr, Value};
 

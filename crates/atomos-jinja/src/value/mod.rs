@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 use crate::error::{Error, ErrorKind};
 use crate::functions;
+use crate::macros::{ok, some};
 use crate::numeric;
 use crate::vm::State;
 use crate::vm::fuel::{self, Metered, Payer};
@@ -49,7 +50,6 @@ pub(crate) type ValueMap = std::collections::BTreeMap<Value, Value>;
 
 /// What a value is, as a template sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-#[non_exhaustive]
 pub enum ValueKind {
     /// A name nobody set.
     Undefined,

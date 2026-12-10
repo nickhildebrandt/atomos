@@ -457,10 +457,13 @@ impl<'source> CodeGenerator<'source> {
 
     /// Compiles an expression.
     pub(crate) fn compile_expr(&mut self, expr: &ast::Expr<'source>) {
-        // try to do constant folding
-        if let Some(v) = expr.as_const() {
+        // An expression of constants alone is folded to its value; a
+        // constant is that value already, and is loaded below.
+        if !matches!(expr, ast::Expr::Const(_))
+            && let Some(v) = expr.as_const()
+        {
             self.set_line_from_span(expr.span());
-            self.add(Instruction::LoadConst(v.clone()));
+            self.add(Instruction::LoadConst(v));
             return;
         }
 
@@ -469,7 +472,10 @@ impl<'source> CodeGenerator<'source> {
                 self.set_line_from_span(v.span());
                 self.add(Instruction::Lookup(v.id));
             }
-            ast::Expr::Const(_) => unreachable!("a constant folds to itself above"),
+            ast::Expr::Const(c) => {
+                self.set_line_from_span(c.span());
+                self.add(Instruction::LoadConst(c.value.clone()));
+            }
             ast::Expr::Slice(s) => {
                 self.push_span(s.span());
                 self.compile_expr(&s.expr);

@@ -20,6 +20,7 @@ use crate::compiler::ast::{self, Spanned};
 use crate::compiler::lexer::Lexer;
 use crate::compiler::tokens::{Span, Token};
 use crate::error::{Error, ErrorKind};
+use crate::macros::ok;
 use crate::value::Value;
 
 const MAX_RECURSION: usize = 150;

@@ -18,6 +18,7 @@ use std::str::Chars;
 
 use crate::compiler::tokens::{Span, Token};
 use crate::error::{Error, ErrorKind};
+use crate::macros::{ok, some};
 
 // Jinja2's delimiters, the only ones this engine reads.
 const VARIABLE_END: &str = "}}";

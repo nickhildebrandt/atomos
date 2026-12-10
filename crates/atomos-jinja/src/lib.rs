@@ -46,9 +46,6 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-#[macro_use]
-mod macros;
-
 mod bounds;
 mod case;
 mod compiler;
@@ -61,6 +58,7 @@ mod filters;
 mod functions;
 mod html;
 mod json;
+mod macros;
 mod numeric;
 mod output;
 mod predicates;

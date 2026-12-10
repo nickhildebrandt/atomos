@@ -12,6 +12,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::compiler::tokens::Span;
+use crate::macros::ok;
 
 /// Why a template could not be compiled or rendered: its [`ErrorKind`], the
 /// engine's words for it, and the template's name, line and span where they
@@ -58,7 +59,6 @@ impl fmt::Debug for Error {
 /// What kind of error it is: what a caller can tell apart without reading
 /// the words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[non_exhaustive]
 pub enum ErrorKind {
     /// An operation the values cannot take: adding text to a number,
     /// dividing by nought, slicing a truth.

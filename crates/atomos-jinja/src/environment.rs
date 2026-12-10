@@ -16,6 +16,7 @@ use std::sync::Arc;
 use crate::defaults;
 use crate::error::Error;
 use crate::escaping::write_escaped;
+use crate::macros::ok;
 use crate::output::Output;
 use crate::template::{CompiledTemplate, Template};
 use crate::undefined::assert_defined;

@@ -15,6 +15,7 @@ use std::hash::Hash;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use crate::error::{Error, ErrorKind};
+use crate::macros::{ok, some};
 use crate::value::{Value, ValueRepr};
 use crate::vm::State;
 use crate::vm::fuel::{self, Metered, Payer};
@@ -267,7 +268,6 @@ impl<T: Object + Send + Sync + 'static> ObjectExt for T {}
 ///
 /// In fact, you should never inspect an enumerator.  You can create it or
 /// forward it; [`Value::try_iter`] goes through an object.
-#[non_exhaustive]
 pub enum Enumerator {
     /// Marks non enumerable objects.
     ///
@@ -333,7 +333,6 @@ pub enum Enumerator {
 /// The representation influences how values are serialized, stringified or
 /// what kind they report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[non_exhaustive]
 pub enum ObjectRepr {
     /// An object that has no reasonable representation.
     ///

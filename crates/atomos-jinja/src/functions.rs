@@ -16,6 +16,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::error::{Error, ErrorKind};
+use crate::macros::ok;
 use crate::value::{ArgType, Enumerator, FunctionArgs, FunctionResult, Object, ObjectRepr, Value};
 use crate::vm::State;
 use crate::vm::fuel;
@@ -457,6 +458,7 @@ impl Object for Joiner {
 mod builtins {
     use super::{Cycler, Error, Joiner, Range, Value};
     use crate::error::ErrorKind;
+    use crate::macros::ok;
     use crate::value::{ValueKind, ValueMap};
 
     /// Returns a range.

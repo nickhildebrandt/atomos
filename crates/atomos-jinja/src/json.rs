@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 
 use crate::bounds::{MAX_TEXT, too_long};
 use crate::error::{Error, ErrorKind};
+use crate::macros::ok;
 use crate::value::{ObjectRepr, Value, ValueKind, ValueRepr};
 
 /// `value` as JSON, laid out over lines and indented by `indent` at each

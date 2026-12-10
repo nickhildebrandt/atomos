@@ -747,7 +747,10 @@ the compiler alone knows, and review holds it.
     but attributes and comments between them. Within a group rustfmt's
     sorting stands.
 26. **`#[non_exhaustive]` is not used** inside the workspace: an exhaustive
-    match is how a new variant is found everywhere it matters.
+    match is how a new variant is found everywhere it matters. Nor is
+    `#[macro_use]`: a macro is re-exported after its definition with
+    `pub(crate) use` and imported by its path, as any item is. An
+    `unreachable!` says in its message why the code cannot get there.
 27. **A program inside an image writes a journal line through one function**,
     `say(Priority, …)`, with the priority named, and nowhere else.
 28. **A helper two modules need is written once**, in the lowest crate both may
@@ -760,8 +763,9 @@ the compiler alone knows, and review holds it.
 `clippy::allow_attributes_without_reason` at `deny`; `contract` fails a
 `Result<…, String>` or `Result<…, &'static str>` in non-test library code
 against `ci/string-errors.tsv`, which only shrinks, an error variant whose
-message prints its source, `#[non_exhaustive]`, and `eprintln!("<` outside
-the journal function. In `format`, `check_derive_order` fails a derive list
+message prints its source, `#[non_exhaustive]`, `#[macro_use]` and an
+`unreachable!` without its message (`check_attributes`), and `eprintln!("<`
+outside the journal function. In `format`, `check_derive_order` fails a derive list
 out of rule 24's order and `check_import_groups` an import out of rule 25's
 groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
 --fix` mend what they find: rustfmt leaves a derive list as written, and its

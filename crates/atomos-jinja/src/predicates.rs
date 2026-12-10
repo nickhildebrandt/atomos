@@ -66,6 +66,7 @@ pub(crate) fn is_callable(v: &Value) -> bool {
 
 mod builtins {
     use super::{Error, State, Value};
+    use crate::macros::ok;
     use crate::value::ValueKind;
     use crate::value::{ops, python_order};
 

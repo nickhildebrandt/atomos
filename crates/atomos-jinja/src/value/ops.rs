@@ -11,6 +11,7 @@
 
 use crate::bounds::{MAX_ITEMS, MAX_TEXT, collect_bounded, too_long, too_many};
 use crate::error::{Error, ErrorKind};
+use crate::macros::{ok, some};
 use crate::numeric;
 use crate::value::merge_object::MergeSeq;
 use crate::value::{DynObject, ObjectRepr, Value, ValueKind, ValueRepr};

@@ -14,6 +14,7 @@ use std::fmt;
 
 use crate::environment::Environment;
 use crate::error::{Error, ErrorKind};
+use crate::macros::ok;
 use crate::value::Value;
 use crate::vm::loop_object::LoopState;
 

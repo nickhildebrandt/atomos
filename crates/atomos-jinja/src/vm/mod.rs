@@ -18,6 +18,7 @@ use crate::compiler::instructions::{
 use crate::environment::Environment;
 use crate::error::{Error, ErrorKind};
 use crate::escaping::AutoEscape;
+use crate::macros::{ok, some};
 use crate::output::Output;
 use crate::undefined::{assert_defined, is_true, undefined_lookup};
 use crate::value::namespace_object::Namespace;

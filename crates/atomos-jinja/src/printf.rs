@@ -15,6 +15,7 @@ use std::fmt::{self, Write};
 
 use crate::bounds::{MAX_TEXT, too_long};
 use crate::error::{Error, ErrorKind};
+use crate::macros::ok;
 use crate::numeric;
 use crate::value::{Value, ValueKind, ValueRepr};
 

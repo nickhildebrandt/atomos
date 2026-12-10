@@ -17,6 +17,7 @@
 use crate::Output;
 use crate::error::Error;
 use crate::escaping::{AutoEscape, write_escaped};
+use crate::macros::ok;
 use crate::value::Value;
 use crate::vm::State;
 
@@ -63,6 +64,7 @@ mod builtins {
         MAX_ITEMS, MAX_TEXT, collect_bounded, push_bounded, text_of, too_long, too_many,
     };
     use crate::error::ErrorKind;
+    use crate::macros::ok;
     use crate::numeric;
     use crate::printf::{self, Conversion};
     use crate::splitting::splitn_whitespace;

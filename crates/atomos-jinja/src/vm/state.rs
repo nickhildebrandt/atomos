@@ -15,6 +15,7 @@ use crate::compiler::instructions::Instructions;
 use crate::environment::Environment;
 use crate::error::{Error, ErrorKind};
 use crate::escaping::AutoEscape;
+use crate::macros::ok;
 use crate::output::Output;
 use crate::value::{ArgType, Value};
 use crate::vm::context::Context;

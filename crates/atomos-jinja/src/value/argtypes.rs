@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use super::{Enumerator, Object};
 use crate::error::{Error, ErrorKind};
+use crate::macros::ok;
 use crate::numeric;
 use crate::value::{Packed, SmallStr, StringType, Value, ValueKind, ValueMap, ValueRepr};
 use crate::vm::State;

@@ -58,7 +58,7 @@ crates/atomos-image/src/elf.rs	1
 crates/atomos-image/src/sparse.rs	1
 crates/atomos-image/src/vmdk.rs	1
 crates/atomos-jinja/src/compiler/ast.rs	2
-crates/atomos-jinja/src/compiler/codegen.rs	11
+crates/atomos-jinja/src/compiler/codegen.rs	10
 crates/atomos-jinja/src/compiler/instructions.rs	1
 crates/atomos-jinja/src/compiler/lexer.rs	3
 crates/atomos-jinja/src/compiler/parser.rs	2

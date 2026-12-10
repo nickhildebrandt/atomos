@@ -247,7 +247,7 @@ fn of(
         }
         // Text, and whatever else prints as text: a function, a loop, a
         // namespace.
-        _ => {
+        ValueKind::String | ValueKind::Plain | ValueKind::Invalid => {
             let text = value
                 .as_str()
                 .map_or_else(|| value.to_string(), str::to_owned);
