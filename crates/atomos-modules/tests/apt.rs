@@ -437,6 +437,24 @@ if ($busy == 0) {
     POSIX::_exit(0);
 }
 1 while waitpid(-1, 0) > 0;
+# The same busy starter, whose child asks at once: before its starter is
+# through, and bearing the same name as the parent, so that nothing but the
+# start settling tells whose it is.
+my $eager = fork() // die "fork: $!";
+if ($eager == 0) {
+    POSIX::setuid(53) or die "setuid: $!";
+    my $started = syscall(56, 0x8000 | 17, 0, 0, 0, 0);
+    if ($started == 0) {
+        open(my $said, ">", "/eager.said") or POSIX::_exit(1);
+        print $said POSIX::getuid(), "\n";
+        close $said;
+        POSIX::_exit(0);
+    }
+    my $until = time + 2;
+    1 while time < $until;
+    POSIX::_exit(0);
+}
+1 while waitpid(-1, 0) > 0;
 mkdir "/shared" or die "mkdir: $!";
 chown 0, 45, "/shared" or die "chown: $!";
 chmod 02775, "/shared" or die "chmod: $!";
@@ -882,6 +900,11 @@ const ANSWERS: &[(&str, &str, &str)] = &[
         "/busy.said",
         "a child started beside a starter busy in its own code is who the starter was",
         "51",
+    ),
+    (
+        "/eager.said",
+        "a child started beside a busy starter, asking at once, is who the starter was",
+        "53",
     ),
     (
         "/nested.said",

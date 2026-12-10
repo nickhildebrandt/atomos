@@ -876,6 +876,10 @@ struct Answering {
     /// Threads starting a process, whose children are written down once
     /// they are there.
     forking: Vec<Forking>,
+    /// Questions of a child started beside its starter before the start is
+    /// settled: held, the child waiting, until who it is is written down
+    /// ([`Self::awaits_its_start`]).
+    held: Vec<(ScmpFd, ScmpNotifReq)>,
     /// Paths of the table being moved or removed, followed once done.
     moving: Vec<Moving>,
     /// Programs being run, with who their runner was before: undone if the
@@ -1326,6 +1330,7 @@ impl Answering {
             who: HashMap::new(),
             pending: Vec::new(),
             forking: Vec::new(),
+            held: Vec::new(),
             moving: Vec::new(),
             execs: HashMap::new(),
         }
@@ -1368,12 +1373,14 @@ impl Answering {
             }
             // What is being made is written down as soon as it is there,
             // whether or not anybody asks about it.
-            let wait =
-                (!self.pending.is_empty() || !self.moving.is_empty() || !self.forking.is_empty())
-                    .then_some(rustix::event::Timespec {
-                        tv_sec: 0,
-                        tv_nsec: 1_000_000,
-                    });
+            let wait = (!self.pending.is_empty()
+                || !self.moving.is_empty()
+                || !self.forking.is_empty()
+                || !self.held.is_empty())
+            .then_some(rustix::event::Timespec {
+                tv_sec: 0,
+                tv_nsec: 1_000_000,
+            });
             match poll(&mut fds, wait.as_ref()) {
                 Ok(_) => {}
                 Err(Errno::INTR) => continue,
@@ -1392,6 +1399,7 @@ impl Answering {
             let events: Vec<PollFlags> = fds.iter().map(PollFd::revents).collect();
             drop(fds);
             self.settle(None);
+            self.answer_held();
             let (wake, asking) = events.split_at(usize::from(told));
             if wake
                 .first()
@@ -1422,7 +1430,7 @@ impl Answering {
                         }
                     };
                     failing = Failing::default();
-                    self.answer_guarded(fd, &request);
+                    self.answer_or_hold(fd, request);
                 } else if revents.intersects(PollFlags::HUP | PollFlags::ERR) {
                     gone.push(index);
                 }
@@ -1430,6 +1438,57 @@ impl Answering {
             for index in gone.into_iter().rev() {
                 listeners.swap_remove(index);
             }
+        }
+    }
+
+    /// Whether a thread is of a child started beside its starter -- a new
+    /// child of a parent one of whose children is starting one beside itself
+    /// -- before that start is settled. Asked now, it would be answered as
+    /// whoever its parent is rather than its starter: a child asking at once
+    /// may ask before its starter's `clone` is through, and where the two
+    /// bear one name nothing tells them apart until then. So it waits: its
+    /// question is answered once the start is settled, at most
+    /// [`FORK_FOLLOWED`] on. A child of the parent's own waits as long, and
+    /// is answered as before.
+    fn awaits_its_start(&self, tid: u32) -> bool {
+        if self.forking.is_empty() {
+            return false;
+        }
+        let process = tgid_of(tid).unwrap_or(tid);
+        if self
+            .who
+            .get(&process)
+            .is_some_and(|(when, _)| *when == started_of(process))
+        {
+            return false;
+        }
+        let Some(parent) = status_field(process, "PPid:") else {
+            return false;
+        };
+        self.forking.iter().any(|item| {
+            !item.found
+                && item.process != process
+                && item
+                    .beside
+                    .as_ref()
+                    .is_some_and(|(of, known)| *of == parent && !known.contains(&process))
+        })
+    }
+
+    /// The questions held for a start to settle, answered once it has.
+    fn answer_held(&mut self) {
+        for (fd, request) in std::mem::take(&mut self.held) {
+            self.answer_or_hold(fd, request);
+        }
+    }
+
+    /// A question answered now, or held while its asker waits for its start
+    /// to settle ([`Self::awaits_its_start`]).
+    fn answer_or_hold(&mut self, fd: ScmpFd, request: ScmpNotifReq) {
+        if self.awaits_its_start(request.pid) {
+            self.held.push((fd, request));
+        } else {
+            self.answer_guarded(fd, &request);
         }
     }
 
@@ -3993,6 +4052,68 @@ mod tests {
     };
     use libseccomp::{ScmpAction, ScmpFilterContext};
     use rustix::io::Errno;
+
+    #[test]
+    fn a_child_started_beside_its_starter_waits_until_whose_it_is_is_known() {
+        use super::{Answering, Forking, Home, started_of};
+        // A child of this process stands for the new one: this process is
+        // the parent one of whose children -- another, the starter -- is
+        // starting one beside itself.
+        let mut child = std::process::Command::new("sleep")
+            .arg("30")
+            .spawn()
+            .expect("a child");
+        let pid = child.id();
+        let parent = std::process::id();
+        let mut answering =
+            Answering::new(ByPath::new(), Home::here().expect("this process's root"));
+        let start = |known: Vec<u32>, found: bool| Forking {
+            by: u32::MAX,
+            process: u32::MAX,
+            ended: false,
+            what: Credentials::default(),
+            command: "perl".to_owned(),
+            before: Vec::new(),
+            found,
+            call: 0,
+            since: std::time::Instant::now(),
+            beside: Some((parent, known)),
+        };
+        assert!(!answering.awaits_its_start(pid), "nobody is starting one");
+        answering.forking.push(start(Vec::new(), false));
+        assert!(
+            answering.awaits_its_start(pid),
+            "new beside a start not settled"
+        );
+        answering.forking.clear();
+        // Known before the start, or found already, or the starter itself,
+        // or another parent's: none waits.
+        answering.forking.push(start(vec![pid], false));
+        assert!(!answering.awaits_its_start(pid), "there before the start");
+        answering.forking[0] = start(Vec::new(), true);
+        assert!(
+            !answering.awaits_its_start(pid),
+            "the start found its child"
+        );
+        answering.forking[0] = Forking {
+            process: pid,
+            ..start(Vec::new(), false)
+        };
+        assert!(!answering.awaits_its_start(pid), "the starter itself");
+        answering.forking[0] = Forking {
+            beside: Some((u32::MAX, Vec::new())),
+            ..start(Vec::new(), false)
+        };
+        assert!(!answering.awaits_its_start(pid), "another parent's");
+        // Written down already: it is who it is.
+        answering.forking[0] = start(Vec::new(), false);
+        answering
+            .who
+            .insert(pid, (started_of(pid), Credentials::default()));
+        assert!(!answering.awaits_its_start(pid), "written down");
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 
     #[test]
     fn a_thread_s_descriptor_is_taken_through_its_own_pidfd() {
