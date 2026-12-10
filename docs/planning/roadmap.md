@@ -116,6 +116,7 @@ Blocked items are interleaved while a block waits.
 | M3.28 | A service the internet reaches (Q-336): `reachable_from` names the internet like any network, no acknowledgement; warned, with the reason, only for services that have no business there (DHCP, DNS, NTP, databases, administration); a limit per sender by default where it fits; services, never ports, throughout; the build report and `atomos doc` list every public service of the project | 3 | 0 | Q-336 |
 | M3.29 | Six former spellings aligned, each translated (Q-337): `mirrored`, `mode` as quoted octal and `owner` as a name, `wlan`, `holds`, `dyndns2`/`rfc2136`, pools encrypted by default once the vault opens by itself | 2 | 0 | Q-337 |
 | M3.30 | Warnings and acknowledgements weighed by the risk analysis (Q-338): every deviation's severity from the machine's role, services, reachability and data, each warning saying why here; built on M5.16's per-machine analysis | 3 | 0 | Q-338 |
+| M3.31 | The codebase held to one written structure (Q-339): an audit of the workspace, crates, modules, files, names and ways of writing and testing against established enterprise Rust practice; the rules written into CONTRIBUTING where none rules, each deviation mended; a guard in CI wherever a rule can be checked | 4 | 0 | Q-339 |
 
 ## M4 -- Security
 
