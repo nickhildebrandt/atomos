@@ -9,6 +9,9 @@ use atomos_config::Error;
 use atomos_config::project;
 use atomos_config::schema::backup::sftp_parts;
 
+mod common;
+use common::projects::machine;
+
 const PROJECT: &str = "\
 name: office
 sites:
@@ -33,18 +36,6 @@ fn files(written: &str) -> String {
     )
 }
 
-fn assembled(project_source: &str, source: &str) -> Result<atomos_config::Config, Error> {
-    let project = project::read("atomos.project.yaml", project_source)?;
-    let entry = project
-        .machines
-        .iter()
-        .find(|entry| entry.name.value == "files")
-        .expect("an entry");
-    let file = entry.file();
-    let read = project::machine(&file, source, entry)?;
-    project::assemble(&project, "atomos.project.yaml", entry, read, &file)
-}
-
 fn refused_field(result: Result<atomos_config::Config, Error>) -> String {
     match result {
         Err(Error::Invalid(invalid)) => invalid.field,
@@ -58,7 +49,7 @@ const NAMED: &str =
 
 #[test]
 fn a_machine_backs_up_to_the_target_its_project_names() {
-    let config = assembled(PROJECT, &files(NAMED)).expect("assembles");
+    let config = machine(PROJECT, "files", &files(NAMED)).expect("assembles");
     let backup = config.backup.as_ref().expect("a backup");
     assert_eq!(backup.days(), 1, "every day unless written");
     assert_eq!(backup.calendar(), "daily");
@@ -96,12 +87,12 @@ fn a_machine_backs_up_to_the_target_its_project_names() {
 fn a_target_nothing_names_is_refused_and_so_is_a_host_key_beside_a_name() {
     let elsewhere = NAMED.replace("to: nas", "to: offsite");
     assert_eq!(
-        refused_field(assembled(PROJECT, &files(&elsewhere))),
+        refused_field(machine(PROJECT, "files", &files(&elsewhere))),
         "backup.to"
     );
     let beside = format!("{NAMED}  host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnly\n");
     assert_eq!(
-        refused_field(assembled(PROJECT, &files(&beside))),
+        refused_field(machine(PROJECT, "files", &files(&beside))),
         "backup.host_key"
     );
 }
@@ -115,7 +106,7 @@ fn an_address_in_a_machine_s_backup_is_refused_and_told_to_name_the_project_s_ta
     let written = "backup:\n  to: sftp://restic@192.0.2.10:2222/srv/restic/files\n  host_key: \
                    ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTY\n  key: \
                    vault:backup-ssh\n  repository: vault:backup-repository\n";
-    let refused = |source: &str| match assembled(PROJECT, &files(source)) {
+    let refused = |source: &str| match machine(PROJECT, "files", &files(source)) {
         Err(Error::Invalid(invalid)) => invalid,
         other => panic!("expected a refusal, got {other:?}"),
     };
@@ -168,7 +159,10 @@ fn an_address_in_a_machine_s_backup_is_refused_and_told_to_name_the_project_s_ta
 #[test]
 fn a_backup_of_a_machine_with_no_pool_is_a_contradiction() {
     let source = format!("vault:\n  unlock: passphrase\n{NAMED}");
-    assert_eq!(refused_field(assembled(PROJECT, &source)), "backup.to");
+    assert_eq!(
+        refused_field(machine(PROJECT, "files", &source)),
+        "backup.to"
+    );
 }
 
 #[test]
@@ -226,7 +220,7 @@ fn an_sftp_address_is_its_user_its_host_its_port_and_its_directory() {
 fn every_claim_of_the_backup_is_derived_and_not_built_where_the_vault_does_not_open() {
     use atomos_config::expectations::{Check, derive};
     // Where the vault opens at boot, each claim is asked as it is.
-    let opened = derive(&assembled(PROJECT, &files(NAMED)).expect("assembles"));
+    let opened = derive(&machine(PROJECT, "files", &files(NAMED)).expect("assembles"));
     for id in ["backup:scheduled/data", "backup:ran/data", "backup:target"] {
         let claim = opened.iter().find(|claim| claim.id == id).expect("claimed");
         assert!(!matches!(claim.check, Check::Unbuilt { .. }), "{id}");
@@ -270,8 +264,9 @@ fn every_claim_of_the_backup_is_derived_and_not_built_where_the_vault_does_not_o
         }
     );
     // Where a TPM opens it, nothing gives the unit its keys: not built.
-    let config = assembled(
+    let config = machine(
         PROJECT,
+        "files",
         &files(NAMED).replace("unlock: passphrase", "unlock: tpm"),
     )
     .expect("assembles");
@@ -324,8 +319,9 @@ fn the_timer_is_asked_for_the_calendar_its_interval_is_as_systemd_shows_it() {
         ("  every: 7d\n", "OnCalendar=Mon *-*-* 00:00:00"),
         ("  every: 3d\n", "OnCalendar=*-*-01/3 00:00:00"),
     ] {
-        let claims =
-            derive(&assembled(PROJECT, &files(&format!("{NAMED}{written}"))).expect("assembles"));
+        let claims = derive(
+            &machine(PROJECT, "files", &files(&format!("{NAMED}{written}"))).expect("assembles"),
+        );
         let scheduled = claims
             .iter()
             .find(|claim| claim.id == "backup:scheduled/data")

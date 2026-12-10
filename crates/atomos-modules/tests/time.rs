@@ -7,67 +7,16 @@
 //! dozen symptoms with no obvious cause. So every machine keeps time, and a
 //! machine that tells a network "the clock is here" has one.
 
-mod base;
-
-use std::collections::BTreeMap;
-use std::sync::Mutex;
+mod common;
 
 use atomos_config::parse;
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_engine::run;
-use atomos_engine::store::Cache;
+use atomos_modulekit::Sources;
 use atomos_modulekit::rootfs::Content;
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Rootfs, Sources};
 
-/// A sandbox that installs nothing and remembers what it was asked for.
-#[derive(Default)]
-struct Recording {
-    asked: Mutex<Vec<String>>,
-}
-
-impl Sandbox for Recording {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        let mut asked = self.asked.lock().expect("nothing else holds it");
-        for command in commands {
-            asked.extend(command.iter().cloned());
-        }
-        Ok(())
-    }
-}
-
-fn build(source: &str, sandbox: &Recording) -> Rootfs {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        sandbox,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
-fn text(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(
-        image
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
-            .to_vec(),
-    )
-    .expect("a text file")
-}
+use common::build;
+use common::files::text;
+use common::sandboxes::Recording;
 
 const GATEWAY: &str = "\
 name: gw
@@ -106,7 +55,7 @@ fn every_machine_keeps_time_without_being_asked() {
     let sandbox = Recording::default();
     build(LAPTOP, &sandbox);
 
-    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    let asked = sandbox.words();
     assert!(asked.contains(&"chrony".to_owned()), "{asked:?}");
     // And the authorities NTS checks a server's certificate against, which
     // chrony does not depend on.
@@ -284,15 +233,15 @@ fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
     // Q-243: by its name on the network, which its certificate is for, and
     // preferred; the servers every machine has behind it.
     let asked = |config: atomos_config::Config| {
-        let built = base::built_assembled(config);
+        let built = common::built_assembled(config);
         String::from_utf8(built.image.read(CONFIGURATION).expect("the file").to_vec())
             .expect("text")
     };
     // The router of this project has no way out, and so no clock of its own
     // to serve: nobody asks it first.
-    assert!(!asked(base::the_router_s_neighbour()).contains(" prefer"));
+    assert!(!asked(common::the_router_s_neighbour()).contains(" prefer"));
     // One that keeps a clock, as the project tells its neighbours of it.
-    let mut told = base::the_router_s_neighbour();
+    let mut told = common::the_router_s_neighbour();
     told.networks[0]
         .named_by
         .as_mut()
@@ -320,7 +269,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::{Build, Module as _, Step};
 
     let sandbox = Recording::default();
-    let mut image = base::image();
+    let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
@@ -359,7 +308,7 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
     use atomos_modulekit::sandbox::Refusing;
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),

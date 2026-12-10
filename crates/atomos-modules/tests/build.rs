@@ -7,7 +7,7 @@
 //! Level 2 — the file is there and says the right thing — with level 3 waiting
 //! on a machine to run the live `hostname` against.
 
-mod base;
+mod common;
 
 use atomos_config::{Config, parse};
 use atomos_engine::plan::{self, Auxiliary};
@@ -21,11 +21,11 @@ use atomos_modulekit::Rootfs;
 /// Nothing is written to disk: the tree a module writes into is data, so a
 /// test reads what the build produced out of the same structure the packer
 /// would be handed.
-struct Workspace(Rootfs);
+struct Tree(Rootfs);
 
-impl Workspace {
+impl Tree {
     fn new() -> Self {
-        Self(base::image())
+        Self(common::image())
     }
 
     fn rootfs(&mut self) -> &mut Rootfs {
@@ -54,15 +54,15 @@ fn config(source: &str) -> Config {
     parse("gw.yaml", source).expect("the fixture must parse")
 }
 
-fn build(workspace: &mut Workspace, source: &str) -> atomos_engine::Report {
+fn build(workspace: &mut Tree, source: &str) -> atomos_engine::Report {
     let registry = atomos_modules::registry().expect("the standard library registers");
     let plan = plan::derive(&config(source), &registry, &Auxiliary::new()).expect("a plan");
     run::run(
         &plan,
         &registry,
         workspace.rootfs(),
-        &base::nothing_to_read(),
-        &base::Nothing,
+        &common::nothing_to_read(),
+        &common::sandboxes::Nothing,
         &Cache::none(),
     )
     .expect("the build runs")
@@ -70,7 +70,7 @@ fn build(workspace: &mut Workspace, source: &str) -> atomos_engine::Report {
 
 #[test]
 fn a_configuration_becomes_a_tree() {
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     let report = build(&mut workspace, "name: gw\nsystem:\n  hostname: gw01\n");
 
     assert!(
@@ -87,7 +87,7 @@ fn a_configuration_becomes_a_tree() {
 fn the_hostname_defaults_to_the_build_name() {
     // And has to default to the same thing the derived expectation claims, or
     // the image is checked against something it was never asked to be.
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     build(&mut workspace, "name: gateway\n");
     assert!(workspace.read("etc/hostname").ends_with("gateway\n"));
 }
@@ -96,7 +96,7 @@ fn the_hostname_defaults_to_the_build_name() {
 fn a_system_file_says_where_it_came_from() {
     // Somebody finding this file on a running machine has to be able to tell
     // that editing it is pointless, and what to edit instead.
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     build(&mut workspace, "name: gw\n");
 
     let written = workspace.read("etc/hosts");
@@ -114,7 +114,7 @@ fn a_file_that_is_a_value_is_the_value_and_nothing_else() {
     // in it; `hostname`, a shell script and anything else that simply reads
     // the file do not -- and a machine whose name began with a hash mark was
     // found by a daemon asking the machine what it is called.
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     build(&mut workspace, "name: gw\n");
     assert_eq!(workspace.read("etc/hostname"), "gw\n");
 }
@@ -122,7 +122,7 @@ fn a_file_that_is_a_value_is_the_value_and_nothing_else() {
 #[test]
 fn a_system_file_has_the_one_mode_a_system_file_has() {
     // Not a default. Group-writable would mean somebody else can change it.
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     build(&mut workspace, "name: gw\n");
     assert_eq!(workspace.mode("etc/hostname"), 0o644);
     assert_eq!(workspace.mode("etc/hosts"), 0o644, "however it was written");
@@ -132,7 +132,7 @@ fn a_system_file_has_the_one_mode_a_system_file_has() {
 fn building_twice_gives_the_same_tree() {
     // Nothing accumulates: a second run over the same tree writes the same
     // bytes rather than appending to what is there.
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     build(&mut workspace, "name: gw\n");
     let once = workspace.read("etc/hostname");
     build(&mut workspace, "name: gw\n");
@@ -177,7 +177,7 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
     // before every step that writes files -- the configuration's word is the
     // last -- and the cheap steps an operator edits most end up at the end,
     // where editing one runs nothing expensive again.
-    let (config, sources) = base::assembled("office/gateway.atomos.yaml");
+    let (config, sources) = common::assembled("office/gateway.atomos.yaml");
     let registry = atomos_modules::registry().expect("registers");
     let auxiliary = plan::gather(
         &config,
@@ -268,7 +268,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     // would leave that undiscovered (§6a).
     use atomos_modulekit::{Module as _, Step};
 
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     let module = atomos_modules::systemfile::SystemFileModule;
     let Err(error) = module.run(
         &Step::new(
@@ -278,8 +278,8 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         ),
         &mut Build {
             image: workspace.rootfs(),
-            sources: &base::nothing_to_read(),
-            sandbox: &base::Nothing,
+            sources: &common::nothing_to_read(),
+            sandbox: &common::sandboxes::Nothing,
             written: &atomos_modulekit::Written::default(),
         },
     ) else {
@@ -329,7 +329,7 @@ fn a_link_the_tree_refuses_says_which_link() {
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::{Module as _, Step};
 
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     let module = atomos_modules::hostname::Hostname;
     let Err(error) = module.run(
         &Step::new(
@@ -339,8 +339,8 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         ),
         &mut Build {
             image: workspace.rootfs(),
-            sources: &base::nothing_to_read(),
-            sandbox: &base::Nothing,
+            sources: &common::nothing_to_read(),
+            sandbox: &common::sandboxes::Nothing,
             written: &atomos_modulekit::Written::default(),
         },
     ) else {
@@ -362,8 +362,8 @@ fn run_alone(
         step,
         &mut Build {
             image,
-            sources: &base::nothing_to_read(),
-            sandbox: &base::Nothing,
+            sources: &common::nothing_to_read(),
+            sandbox: &common::sandboxes::Nothing,
             written: &atomos_modulekit::Written::default(),
         },
     )
@@ -384,7 +384,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         ("journal", Box::new(atomos_modules::journal::Journal)),
         ("wireguard", Box::new(atomos_modules::wireguard::WireGuard)),
     ];
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     for (id, module) in &modules {
         let step = Step::new(id, "do the thing", atomos_modulekit::Limit::minutes(1));
         let Err(error) = run_alone(module.as_ref(), &step, workspace.rootfs()) else {
@@ -454,7 +454,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
 fn postgresql_s_settings_spoilt_are_refused_by_their_name() {
     use atomos_modulekit::Step;
 
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     // PostgreSQL's settings as the planner writes them, each spoilt in turn:
     // refused by the setting's name, before anything is installed.
     let database = || {
@@ -529,8 +529,8 @@ fn a_module_that_fails_says_which_step_of_how_many() {
         &plan,
         &registry,
         &mut blocked,
-        &base::nothing_to_read(),
-        &base::Nothing,
+        &common::nothing_to_read(),
+        &common::sandboxes::Nothing,
         &Cache::none(),
     ) else {
         panic!("writing through a symbolic link cannot work");
@@ -557,7 +557,7 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
     // rather than treating as impossible.
     use atomos_modulekit::Registry;
 
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     let plan = plan::derive(
         &config("name: gw\n"),
         &atomos_modules::registry().expect("registers"),
@@ -569,8 +569,8 @@ fn a_plan_and_a_registry_that_do_not_match_say_so() {
         &plan,
         &Registry::new(),
         workspace.rootfs(),
-        &base::nothing_to_read(),
-        &base::Nothing,
+        &common::nothing_to_read(),
+        &common::sandboxes::Nothing,
         &Cache::none(),
     ) else {
         panic!("an empty registry cannot run a plan");
@@ -679,7 +679,7 @@ ssh:
         - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
 ";
 
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     let report = build(&mut workspace, source);
     assert!(
         report.ran.contains(&"Create user account: ada".to_owned()),
@@ -713,7 +713,7 @@ ssh:
 
 #[test]
 fn a_declared_shell_is_the_shell_the_account_gets() {
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     build(
         &mut workspace,
         "name: gw\nusers:\n  - name: ada\n    shell: /usr/sbin/nologin\n",
@@ -729,7 +729,7 @@ fn a_declared_shell_is_the_shell_the_account_gets() {
 
 #[test]
 fn two_users_are_two_accounts_with_two_ids() {
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     build(
         &mut workspace,
         "name: gw\nusers:\n  - name: ada\n  - name: grace\n",
@@ -749,7 +749,7 @@ fn two_users_are_two_accounts_with_two_ids() {
 fn a_user_step_without_what_it_needs_is_refused() {
     use atomos_modulekit::{Module as _, Step};
 
-    let mut workspace = Workspace::new();
+    let mut workspace = Tree::new();
     // An account's step without its name, its shell or its id, and a keys
     // step -- one that says no kind -- without its keys.
     for (missing, kind) in [
@@ -775,8 +775,8 @@ fn a_user_step_without_what_it_needs_is_refused() {
             &step,
             &mut Build {
                 image: workspace.rootfs(),
-                sources: &base::nothing_to_read(),
-                sandbox: &base::Nothing,
+                sources: &common::nothing_to_read(),
+                sandbox: &common::sandboxes::Nothing,
                 written: &atomos_modulekit::Written::default(),
             },
         ) else {

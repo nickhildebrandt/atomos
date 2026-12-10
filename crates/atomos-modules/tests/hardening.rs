@@ -6,42 +6,16 @@
 //! and the thing that makes it true are two halves of one statement, and a
 //! test that only asked one of them would let them drift apart.
 
-mod base;
+mod common;
 
 use atomos_config::{expectations, parse};
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_engine::run;
-use atomos_engine::store::Cache;
 use atomos_modulekit::Build;
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::Rootfs;
 
-fn build(source: &str) -> Rootfs {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        &base::Nothing,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
-fn text(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(
-        image
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
-            .to_vec(),
-    )
-    .expect("a text file")
-}
+use common::build;
+use common::files::text;
+use common::sandboxes::Nothing;
 
 const CONSUMER: &str = "name: laptop\nnetworks:\n  - name: office\n    \
                         role: consumer\n    address: dhcp\n";
@@ -55,7 +29,10 @@ fn every_image_is_hardened_without_being_asked() {
     // There is no block for this and there will not be one: §12 says hardening
     // is the default and not switchable, so a configuration with nothing in it
     // still gets all of it.
-    let settings = text(&build("name: gw\n"), "/etc/sysctl.d/90-atomos.conf");
+    let settings = text(
+        &build("name: gw\n", &Nothing),
+        "/etc/sysctl.d/90-atomos.conf",
+    );
 
     for wanted in [
         "net.ipv4.tcp_syncookies = 1",
@@ -84,7 +61,10 @@ fn every_image_is_hardened_without_being_asked() {
 
 #[test]
 fn ipv6_is_off_rather_than_partially_supported() {
-    let settings = text(&build("name: gw\n"), "/etc/sysctl.d/90-atomos.conf");
+    let settings = text(
+        &build("name: gw\n", &Nothing),
+        "/etc/sysctl.d/90-atomos.conf",
+    );
     assert!(
         settings.contains("net.ipv6.conf.all.disable_ipv6 = 1"),
         "{settings}"
@@ -97,7 +77,7 @@ fn ipv6_is_off_rather_than_partially_supported() {
 
 /// Whether a sysctl file sets `key` to `value`, read as systemd-sysctl reads
 /// it: a `*` in a key stands for any one part of the name.
-fn written(settings: &str, key: &str, value: &str) -> bool {
+fn sets(settings: &str, key: &str, value: &str) -> bool {
     settings.lines().any(|line| {
         line.split_once(" = ").is_some_and(|(pattern, set)| {
             set == value
@@ -119,7 +99,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
 
     for source in [CONSUMER, PROVIDER] {
         let config = parse("gw.yaml", source).expect("the fixture parses");
-        let image = build(source);
+        let image = build(source, &Nothing);
         let settings = text(&image, "/etc/sysctl.d/90-atomos.conf");
 
         for claim in expectations::derive(&config) {
@@ -177,7 +157,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             };
             let key = argv.last().expect("the setting it asks about");
             assert!(
-                written(&settings, key, needle),
+                sets(&settings, key, needle),
                 "hardening:{rest} claims {key} is {needle}, and the image does not say so:\n\
                  {settings}"
             );
@@ -193,10 +173,12 @@ fn a_machine_that_runs_a_network_forwards_and_one_that_joins_does_not() {
     // field: a consumer-only machine that forwards is a router nobody asked
     // for, and nothing on its own network would notice.
     assert!(
-        text(&build(PROVIDER), "/etc/sysctl.d/90-atomos.conf").contains("net.ipv4.ip_forward = 1")
+        text(&build(PROVIDER, &Nothing), "/etc/sysctl.d/90-atomos.conf")
+            .contains("net.ipv4.ip_forward = 1")
     );
     assert!(
-        text(&build(CONSUMER), "/etc/sysctl.d/90-atomos.conf").contains("net.ipv4.ip_forward = 0"),
+        text(&build(CONSUMER, &Nothing), "/etc/sysctl.d/90-atomos.conf")
+            .contains("net.ipv4.ip_forward = 0"),
         "and it says so rather than leaving the line out"
     );
 }
@@ -225,7 +207,7 @@ fn module_loading_is_not_locked_any_more() {
     // Given up on purpose (§12, Q-064): a locked kernel is one in which a
     // device plugged in after boot silently does nothing. Neither the setting
     // nor the unit that used to apply it may come back by accident.
-    let image = build("name: gw\n");
+    let image = build("name: gw\n", &Nothing);
     let settings = text(&image, "/etc/sysctl.d/90-atomos.conf");
     assert!(!settings.contains("modules_disabled"), "{settings}");
     assert!(!image.exists("/etc/systemd/system/atomos-seal-kernel.service"));
@@ -239,7 +221,7 @@ fn every_blocked_module_is_refused_by_name_and_by_alias() {
     // `blacklist` alone stops only loading by alias -- udev seeing a device --
     // and a name asked for directly still loads. `install ... /bin/false`
     // replaces loading with a program that fails, so both are written.
-    let blocklist = text(&build("name: gw\n"), BLOCKLIST);
+    let blocklist = text(&build("name: gw\n", &Nothing), BLOCKLIST);
     for (_, modules) in atomos_modules::hardening::BLOCKED {
         for module in *modules {
             assert!(
@@ -329,7 +311,7 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
     }
 
     // And each category says why it is there, in the file a person will read.
-    let blocklist = text(&build("name: gw\n"), BLOCKLIST);
+    let blocklist = text(&build("name: gw\n", &Nothing), BLOCKLIST);
     assert!(blocklist.contains("# FireWire"), "{blocklist}");
     assert!(blocklist.contains("squashfs is not here"), "{blocklist}");
 }
@@ -338,7 +320,7 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::{Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     let Err(error) = atomos_modules::hardening::Hardening.run(
         &Step::new(
             "hardening",
@@ -347,8 +329,8 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         ),
         &mut Build {
             image: &mut image,
-            sources: &base::nothing_to_read(),
-            sandbox: &base::Nothing,
+            sources: &common::nothing_to_read(),
+            sandbox: &common::sandboxes::Nothing,
             written: &atomos_modulekit::Written::default(),
         },
     ) else {
@@ -373,8 +355,8 @@ fn a_tree_that_refuses_the_write_says_which_file() {
         .with("forwards", "false"),
         &mut Build {
             image: &mut blocked,
-            sources: &base::nothing_to_read(),
-            sandbox: &base::Nothing,
+            sources: &common::nothing_to_read(),
+            sandbox: &common::sandboxes::Nothing,
             written: &atomos_modulekit::Written::default(),
         },
     ) else {
@@ -402,7 +384,7 @@ fn a_tree_that_refuses_the_write_says_which_file() {
 fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
     use std::process::Command;
 
-    let blocklist = text(&build("name: gw\n"), BLOCKLIST);
+    let blocklist = text(&build("name: gw\n", &Nothing), BLOCKLIST);
     let temporary = tempfile::Builder::new()
         .prefix("atomos-blocklist-")
         .suffix(".conf")

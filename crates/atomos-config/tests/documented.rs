@@ -20,10 +20,6 @@
 
 use std::path::{Path, PathBuf};
 
-#[expect(
-    dead_code,
-    reason = "the configurations every other target reads: this one reads only the pages"
-)]
 mod common;
 
 /// The first line of a block that shows a project's file.

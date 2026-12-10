@@ -3,8 +3,11 @@
 //! The journal block (Q-136): what it accepts, what it refuses, and what a
 //! machine built from it is asked.
 
-use atomos_config::expectations::{Check, Expectation, Level, derive};
+use atomos_config::expectations::{Check, Expectation, Level};
 use atomos_config::{Error, parse};
+
+mod common;
+use common::claims::{claim, claims};
 
 /// A machine with one pool, the first, called `data`: a virtual machine's,
 /// which the build makes on its disk -- an installation's is the
@@ -12,22 +15,6 @@ use atomos_config::{Error, parse};
 const WITH_A_POOL: &str = "name: gw\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\nstorage:\n  pools:\n    \
                            - name: data\n      disks: 1\n      enforce_integrity: false\n      \
                            subvolumes:\n        - name: srv\n          path: /srv\n";
-
-fn claims(source: &str) -> Vec<Expectation> {
-    derive(&parse("gw.yaml", source).unwrap_or_else(|error| panic!("{error}")))
-}
-
-fn claim<'a>(claims: &'a [Expectation], id: &str) -> &'a Expectation {
-    claims
-        .iter()
-        .find(|claim| claim.id == id)
-        .unwrap_or_else(|| {
-            panic!(
-                "no {id} among {:?}",
-                claims.iter().map(|c| &c.id).collect::<Vec<_>>()
-            )
-        })
-}
 
 /// What a claim on journald's configuration asks of the value in effect --
 /// the last assigned, as systemd reads every file -- for `key`: the test it
@@ -200,7 +187,7 @@ fn unreadable(body: &str) -> String {
     }
 }
 
-fn refused(body: &str) -> String {
+fn why_refused(body: &str) -> String {
     match parse("gw.yaml", body) {
         Err(error @ (Error::Invalid(_) | Error::Contradiction(_))) => error.to_string(),
         Err(other) => panic!("refused for something else: {other}"),
@@ -215,7 +202,7 @@ fn a_keep_that_is_not_days_is_refused_saying_how_to_write_it() {
         assert!(said.contains("a duration"), "{keep}: {said}");
     }
     for keep in ["3651d", "36h", "1h", "90min"] {
-        let said = refused(&format!("name: gw\njournal:\n  keep: \"{keep}\"\n"));
+        let said = why_refused(&format!("name: gw\njournal:\n  keep: \"{keep}\"\n"));
         assert!(said.contains("journal.keep"), "{keep}: {said}");
         assert!(said.contains("a week is 7d"), "{keep}: {said}");
     }
@@ -232,7 +219,7 @@ fn a_size_below_what_memory_holds_or_without_a_unit_is_refused() {
         assert!(said.contains("a size"), "{size}: {said}");
     }
     for size in ["32MiB", "63MiB"] {
-        let said = refused(&format!("{WITH_A_POOL}journal:\n  size: \"{size}\"\n"));
+        let said = why_refused(&format!("{WITH_A_POOL}journal:\n  size: \"{size}\"\n"));
         assert!(said.contains("journal.size"), "{size}: {said}");
     }
     parse(
@@ -244,7 +231,7 @@ fn a_size_below_what_memory_holds_or_without_a_unit_is_refused() {
 
 #[test]
 fn a_size_on_a_machine_without_a_pool_is_refused_and_a_keep_is_not() {
-    let said = refused("name: gw\njournal:\n  size: 2GiB\n");
+    let said = why_refused("name: gw\njournal:\n  size: 2GiB\n");
     assert!(said.contains("no pool"), "{said}");
     assert!(said.contains("64 MiB"), "{said}");
     // How long is a question for memory too: a machine up for a year keeps
@@ -255,7 +242,7 @@ fn a_size_on_a_machine_without_a_pool_is_refused_and_a_keep_is_not() {
 #[test]
 fn nobody_mounts_anything_over_the_journal() {
     let over = WITH_A_POOL.replace("path: /srv", "path: /var/log/journal");
-    let said = refused(&over);
+    let said = why_refused(&over);
     assert!(said.contains("/var/log/journal"), "{said}");
 }
 

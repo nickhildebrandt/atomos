@@ -32,7 +32,8 @@ fn wanted(source: &str) -> Vec<Want> {
     Material::wanted(&parse("gw.yaml", source).expect("the fixture parses"))
 }
 
-fn made(source: &str) -> Material {
+/// The material a configuration wants, made from nothing given.
+fn produced(source: &str) -> Material {
     Material::produced(&wanted(source), &Given::new()).expect("a machine that can make a key")
 }
 
@@ -62,7 +63,7 @@ fn only_an_account_that_asks_for_a_generated_key_gets_one() {
 fn the_public_half_says_who_it_belongs_to() {
     // A directory of keys with no comments in them is a directory nobody can
     // sort out a year later.
-    let material = made(GENERATED);
+    let material = produced(GENERATED);
     let (_, pair) = material.pairs().next().expect("one pair");
     assert!(
         pair.public().ends_with(" nick@gw"),
@@ -75,7 +76,7 @@ fn the_public_half_says_who_it_belongs_to() {
 
 #[test]
 fn a_made_pair_is_an_ed25519_key_in_the_format_openssh_reads() {
-    let material = made(GENERATED);
+    let material = produced(GENERATED);
     let (name, pair) = material.pairs().next().expect("one pair");
     assert_eq!(name, "ssh-nick");
     assert!(
@@ -106,7 +107,7 @@ fn the_two_halves_belong_to_each_other() {
     // private one, by the same route a later build reads it, and the two agree.
     // A pair whose halves did not match would be a key the operator holds and
     // cannot log in with.
-    let material = made(GENERATED);
+    let material = produced(GENERATED);
     let (name, pair) = material.pairs().next().expect("one pair");
 
     let mut given = Given::new();
@@ -123,8 +124,8 @@ fn the_two_halves_belong_to_each_other() {
 fn two_builds_of_one_configuration_make_two_different_keys() {
     // The second named exception to §13: a key two builds agree on was derived
     // from something both builds had, and that is not a secret.
-    let one = made(GENERATED);
-    let other = made(GENERATED);
+    let one = produced(GENERATED);
+    let other = produced(GENERATED);
     let public = |material: &Material| {
         material
             .pairs()
@@ -142,7 +143,7 @@ fn a_key_that_was_handed_in_comes_back_exactly_as_it_was() {
     // An update is a second image of the same machine. A build that made a new
     // key here would rotate the identity of every client that trusted it, with
     // nothing in the configuration to explain why.
-    let first = made(GENERATED);
+    let first = produced(GENERATED);
     let (name, pair) = first.pairs().next().expect("one pair");
     let private = pair.private().to_owned();
 
@@ -178,7 +179,7 @@ fn a_second_account_gets_a_key_without_the_first_one_losing_its() {
         "    - user: nick\n      keys: [generate]\n    - user: ada\n      keys: [generate]\n",
     );
 
-    let first = made(GENERATED);
+    let first = produced(GENERATED);
     let (_, pair) = first.pairs().next().expect("one pair");
     let mut given = Given::new();
     given.insert(
@@ -224,7 +225,7 @@ fn something_in_the_directory_that_is_not_a_key_stops_the_build() {
 fn a_key_that_was_truncated_is_not_taken_for_a_key() {
     // How a half-written file presents itself, which is what a build
     // interrupted at the wrong moment leaves behind.
-    let whole = made(GENERATED);
+    let whole = produced(GENERATED);
     let (_, pair) = whole.pairs().next().expect("one pair");
     let half = &pair.private()[..pair.private().len() / 2];
 
@@ -240,7 +241,7 @@ fn a_key_that_was_truncated_is_not_taken_for_a_key() {
 
 #[test]
 fn a_module_sees_the_public_half_and_there_is_nowhere_for_the_other_one() {
-    let material = made(GENERATED);
+    let material = produced(GENERATED);
     let generated = material.generated();
     let (_, pair) = material.pairs().next().expect("one pair");
 
@@ -304,7 +305,7 @@ fn a_device_whose_key_is_generate_gets_a_wireguard_pair_and_one_written_none() {
     assert_eq!(wants.len(), 1, "{wants:?}");
     assert_eq!(wants[0].name, "wireguard-vpn-sensor-hall");
     assert_eq!(wants[0].kind, atomos_engine::material::Kind::WireGuard);
-    let material = made(PEERED);
+    let material = produced(PEERED);
     let (name, pair) = material.pairs().next().expect("one pair");
     assert_eq!(name, "wireguard-vpn-sensor-hall");
     // Each half as `wg` writes it: 32 bytes of base64, the private one on a
@@ -317,7 +318,7 @@ fn a_device_whose_key_is_generate_gets_a_wireguard_pair_and_one_written_none() {
 
 #[test]
 fn a_device_s_key_handed_in_comes_back_and_its_public_half_is_derived_again() {
-    let first = made(PEERED);
+    let first = produced(PEERED);
     let (_, pair) = first.pairs().next().expect("one pair");
     let mut given: Given = BTreeMap::new();
     given.insert(

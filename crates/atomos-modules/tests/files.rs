@@ -6,7 +6,7 @@
 //! bytes are the bytes, the mode is what was asked for or what the source had,
 //! the owner is somebody the image knows about, and a tree arrived whole.
 
-mod base;
+mod common;
 
 use std::fs;
 
@@ -60,13 +60,13 @@ impl Shipped {
             .unwrap_or_else(|e| panic!("{e}"));
         let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
-        let mut image = base::image();
+        let mut image = common::image();
         run::run(
             &plan,
             &registry,
             &mut image,
             &sources,
-            &base::Nothing,
+            &common::sandboxes::Nothing,
             &Cache::none(),
         )
         .map(|_| image)
@@ -81,13 +81,13 @@ impl Shipped {
             .unwrap_or_else(|e| panic!("{e}"));
         let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
-        let mut image = base::image();
+        let mut image = common::image();
         run::run(
             &plan,
             &registry,
             &mut image,
             &sources,
-            &base::Nothing,
+            &common::sandboxes::Nothing,
             &Cache::none(),
         )
         .unwrap_or_else(|e| panic!("{e}"));
@@ -188,14 +188,14 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
     .with("recursive", "false")
     .reading(Need::file("thing"));
 
-    let mut image = base::image();
+    let mut image = common::image();
     atomos_modules::files::Files
         .run(
             &step,
             &mut Build {
                 image: &mut image,
                 sources: &Sources::new(shipped.path()),
-                sandbox: &base::Nothing,
+                sandbox: &common::sandboxes::Nothing,
                 written: &atomos_modulekit::Written::default(),
             },
         )
@@ -421,13 +421,13 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     .with("recursive", "false")
     .reading(Need::file("thing"));
 
-    let mut image = base::image();
+    let mut image = common::image();
     let Err(error) = atomos_modules::files::Files.run(
         &step,
         &mut Build {
             image: &mut image,
             sources: &Sources::new(shipped.path()),
-            sandbox: &base::Nothing,
+            sandbox: &common::sandboxes::Nothing,
             written: &atomos_modulekit::Written::default(),
         },
     ) else {
@@ -456,13 +456,13 @@ fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
     .with("recursive", "false")
     .reading(Need::file("thing"));
 
-    let mut image = base::image();
+    let mut image = common::image();
     let Err(error) = atomos_modules::files::Files.run(
         &step,
         &mut Build {
             image: &mut image,
             sources: &Sources::new(shipped.path()),
-            sandbox: &base::Nothing,
+            sandbox: &common::sandboxes::Nothing,
             written: &atomos_modulekit::Written::default(),
         },
     ) else {
@@ -490,13 +490,13 @@ fn a_source_that_moved_since_the_check_says_which_one() {
     let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
     fs::remove_file(shipped.path().join("motd")).expect("take it away again");
-    let mut image = base::image();
+    let mut image = common::image();
     let Err(error) = run::run(
         &plan,
         &registry,
         &mut image,
         &sources,
-        &base::Nothing,
+        &common::sandboxes::Nothing,
         &Cache::none(),
     ) else {
         panic!("a source that is gone cannot be copied");
@@ -554,14 +554,14 @@ fn copied_over(written: &str, step: &atomos_modulekit::Step) -> Result<Rootfs, S
     shipped.file("thing", b"ours\n", 0o644);
     let mut record = atomos_modulekit::Written::default();
     record.wrote("apt", &[written.trim_start_matches('/').to_owned()].into());
-    let mut image = base::image();
+    let mut image = common::image();
     atomos_modules::files::Files
         .run(
             step,
             &mut Build {
                 image: &mut image,
                 sources: &Sources::new(shipped.path()),
-                sandbox: &base::Nothing,
+                sandbox: &common::sandboxes::Nothing,
                 written: &record,
             },
         )

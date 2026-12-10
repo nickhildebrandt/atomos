@@ -1,27 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A small stand-in for the base image.
+//! What the module tests share.
 //!
-//! Modules read what is already there — the accounts a distribution ships, the
-//! zones it compiled, the mode it gave `/etc/shadow` — so a test against an
-//! empty tree tests a situation that never happens. This is the smallest tree
-//! that is still recognisably a Debian root filesystem: the parts modules
-//! actually look at, with the values the real one has.
+//! First a small stand-in for the base image. Modules read what is already
+//! there -- the accounts a distribution ships, the zones it compiled, the mode
+//! it gave `/etc/shadow` -- so a test against an empty tree tests a situation
+//! that never happens. This is the smallest tree that is still recognisably a
+//! Debian root filesystem: the parts modules actually look at, with the values
+//! the real one has.
 //!
 //! The real thing is pulled and packed by the network test in `atomos-engine`.
 //! What this is for is the hundred tests that should not need a registry.
+//!
+//! Then the ways a test builds a configuration on it, the sandboxes it builds
+//! with ([`sandboxes`]), and reading the files back ([`files`]).
 
 #![expect(
     dead_code,
-    reason = "every test binary compiles all of this fixture and none uses all of it"
+    reason = "every test binary compiles all of this and none uses all of it"
 )]
+
+pub(crate) mod files;
+pub(crate) mod sandboxes;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::sandbox::Sandbox;
 use atomos_modulekit::{Rootfs, Sources};
+
+use sandboxes::{Nothing, Recording};
 
 /// The accounts a Debian image ships, shortened to the interesting ones: the
 /// first id, an id in the middle of the system range, and the last.
@@ -138,25 +147,6 @@ pub(crate) const RELEASE_PAGE: &str = "name: laptop\nnetworks:\n  - name: home\n
      /etc/releases/nginx.conf, -g, \"daemon off;\"]\n    ports: [tcp/80]\n    reachable_from: \
      [home]\n    reads: [/srv/work/releases]\n";
 
-/// A sandbox that runs nothing and hands the image straight back.
-///
-/// Every image installs at least one package — the firewall is always on and
-/// `nftables` is not in the base image — so every build needs a sandbox, and a
-/// test that is not about installing needs one that does nothing. What a
-/// module asks a sandbox for is checked where that is the point.
-pub(crate) struct Nothing;
-
-impl Sandbox for Nothing {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        _: &[Vec<String>],
-        _: &std::collections::BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        Ok(())
-    }
-}
-
 /// A machine of one of the example projects -- `office/gateway.atomos.yaml`
 /// -- assembled as `atomos validate` assembles it, and what it copies, read
 /// from its project's directory.
@@ -229,26 +219,41 @@ pub(crate) fn example(example: &str) -> (atomos_config::Config, Rootfs) {
     (config, image)
 }
 
-/// A sandbox that installs nothing and keeps every command it was asked to
-/// run, in order: what a module asked apt for is a question of what it asked.
-#[derive(Default)]
-pub(crate) struct Recording {
-    asked: std::sync::Mutex<Vec<Vec<String>>>,
+/// `source`, one machine's configuration, built against the stand-in image
+/// with `sandbox`: the tree the modules wrote.
+pub(crate) fn build(source: &str, sandbox: &dyn Sandbox) -> Rootfs {
+    let config = atomos_config::parse("gw.yaml", source).expect("the fixture parses");
+    build_config(&config, sandbox)
 }
 
-impl Sandbox for Recording {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &std::collections::BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        self.asked
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .extend(commands.iter().cloned());
-        Ok(())
-    }
+/// A configuration already read -- a machine of a project, say -- built as
+/// [`build`] builds one.
+pub(crate) fn build_config(config: &atomos_config::Config, sandbox: &dyn Sandbox) -> Rootfs {
+    let mut image = image();
+    build_into(&mut image, config, sandbox);
+    image
+}
+
+/// `config` built into `image`, which a test has made ready first: what
+/// [`build`] does on the stand-in image as it is.
+pub(crate) fn build_into(
+    image: &mut Rootfs,
+    config: &atomos_config::Config,
+    sandbox: &dyn Sandbox,
+) {
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan =
+        atomos_engine::plan::derive(config, &registry, &atomos_engine::plan::Auxiliary::new())
+            .expect("a plan");
+    atomos_engine::run::run(
+        &plan,
+        &registry,
+        image,
+        &nothing_to_read(),
+        sandbox,
+        &atomos_engine::store::Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
 }
 
 /// A configuration built in process against the stand-in image: its plan, the
@@ -434,10 +439,7 @@ fn built_config(config: atomos_config::Config, sources: &Sources) -> Built {
         &atomos_engine::progress::Silent,
     )
     .unwrap_or_else(|error| panic!("the case builds: {}", atomos_modulekit::said(&error)));
-    let asked = sandbox
-        .asked
-        .into_inner()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let asked = sandbox.commands();
     Built {
         config,
         plan,
@@ -448,6 +450,11 @@ fn built_config(config: atomos_config::Config, sources: &Sources) -> Built {
 }
 
 impl Built {
+    /// The file the build wrote at `path`, as text.
+    pub(crate) fn text(&self, path: &str) -> String {
+        files::text(&self.image, path)
+    }
+
     /// Whether apt was asked to install `package`.
     pub(crate) fn installs(&self, package: &str) -> bool {
         self.asked.iter().flatten().any(|word| word == package)

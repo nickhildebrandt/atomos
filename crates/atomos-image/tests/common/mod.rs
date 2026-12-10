@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the image crate's tests share: the squashfs reader written from the
+//! format description, identifiers and bytes a test lays out, and the
+//! reference tool that reads a disk image.
+
+#![expect(
+    dead_code,
+    reason = "every test binary compiles all of this and none uses all of it"
+)]
+
+pub(crate) mod squashfs_reader;
+
+use std::process::Command;
+
+use atomos_image::gpt::Guid;
+use atomos_image::squashfs::{Content, Node};
+
+/// An identifier a caller would have derived, ending in `last`. Written out
+/// so that the bytes of a table are a function of the test and nothing else.
+pub(crate) fn guid(last: u8) -> Guid {
+    let mut bytes = [0x11; 16];
+    bytes[15] = last;
+    Guid::from_bytes(bytes)
+}
+
+/// The little-endian `u32` at `at`.
+pub(crate) fn u32_at(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
+}
+
+/// The little-endian `u64` at `at`.
+pub(crate) fn u64_at(bytes: &[u8], at: usize) -> u64 {
+    u64::from_le_bytes(bytes[at..at + 8].try_into().expect("eight bytes"))
+}
+
+/// A file of `mode`, owned by root, holding `data`.
+pub(crate) fn file(mode: u16, data: &[u8]) -> Node<'_> {
+    Node {
+        mode,
+        uid: 0,
+        gid: 0,
+        mtime: 0,
+        xattrs: Vec::new(),
+        content: Content::File(data),
+    }
+}
+
+/// Bytes that vary, rather than one byte repeated, so that block handling is
+/// exercised on its own terms. Their pattern repeats, and zstd squeezes them
+/// all the same: where a block's size has to be known, a test takes bytes
+/// that do not compress.
+pub(crate) fn noise(len: usize) -> Vec<u8> {
+    (0..len)
+        .map(|index| {
+            let scrambled = (index as u64).wrapping_mul(2_654_435_761) >> 11;
+            u8::try_from(scrambled & 0xFF).expect("one byte")
+        })
+        .collect()
+}
+
+/// `qemu-img <arguments>`: whether it succeeded, and what it said on standard
+/// output and error.
+pub(crate) fn qemu_img(arguments: &[&str]) -> (bool, String) {
+    let found = Command::new("qemu-img")
+        .args(arguments)
+        .output()
+        .expect("qemu-img runs");
+    (
+        found.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&found.stdout),
+            String::from_utf8_lossy(&found.stderr)
+        ),
+    )
+}

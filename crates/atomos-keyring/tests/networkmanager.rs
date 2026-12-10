@@ -101,7 +101,7 @@ impl NetworkManager {
 }
 /// A vault holding a PPPoE password, a WLAN's passphrase, and an entry that
 /// is not text.
-fn vault() -> Arc<Vault> {
+fn vault_of_secrets() -> Arc<Vault> {
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let mut vault = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
     for (name, secret) in [
@@ -118,7 +118,7 @@ fn vault() -> Arc<Vault> {
 
 /// The table beside the profiles of a machine with those three -- and one
 /// whose entry the vault does not hold.
-fn table() -> Table {
+fn secrets_table() -> Table {
     secrets::read(&format!(
         "{EXTERNAL}\texternal\tpppoe\tpassword\tisp\n\
          {OFFICE}\toffice\t802-11-wireless-security\tpsk\toffice-wlan\n\
@@ -173,9 +173,10 @@ impl Watching {
 fn agent(bus: &Bus, known: mpsc::Sender<()>) {
     let address = bus.address.clone();
     std::thread::spawn(move || {
-        let _ = networkmanager::answer(Some(&address), vault(), table(), &|| {
-            let _ = known.send(());
-        });
+        let _ =
+            networkmanager::answer(Some(&address), vault_of_secrets(), secrets_table(), &|| {
+                let _ = known.send(());
+            });
     });
 }
 

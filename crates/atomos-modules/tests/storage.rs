@@ -7,66 +7,14 @@
 //! question -- the claims ask it, and until the installer makes pools the
 //! acceptance test excuses them by name.
 
-mod base;
+mod common;
 
-use std::collections::BTreeMap;
-use std::sync::Mutex;
-
-use atomos_config::parse;
-use atomos_engine::plan::{self, Auxiliary};
-use atomos_engine::run;
-use atomos_engine::store::Cache;
+use atomos_modulekit::Sources;
 use atomos_modulekit::rootfs::Content;
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Rootfs, Sources};
 
-/// A sandbox that installs nothing and remembers what it was asked for.
-#[derive(Default)]
-struct Recording {
-    asked: Mutex<Vec<String>>,
-}
-
-impl Sandbox for Recording {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        let mut asked = self.asked.lock().expect("nothing else holds it");
-        for command in commands {
-            asked.extend(command.iter().cloned());
-        }
-        Ok(())
-    }
-}
-
-fn build(source: &str, sandbox: &Recording) -> Rootfs {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        sandbox,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
-fn text(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(
-        image
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
-            .to_vec(),
-    )
-    .expect("a text file")
-}
+use common::build;
+use common::files::text;
+use common::sandboxes::Recording;
 
 /// Three subvolumes, each with a mount of its own.
 const INSTALLED: &str = "\
@@ -128,7 +76,7 @@ fn every_subvolume_is_mounted_by_a_unit_of_its_own_from_the_pool_s_label() {
         patience.contains("JobRunningTimeoutSec=10s\n"),
         "{patience}"
     );
-    let asked = sandbox.asked.lock().expect("ours");
+    let asked = sandbox.words();
     assert!(asked.iter().any(|word| word == "btrfs-progs"), "{asked:?}");
 }
 
@@ -223,7 +171,7 @@ fn a_virtual_machine_s_pool_is_mounted_as_an_installation_s_is() {
     let unit = text(&image, "/etc/systemd/system/srv-work.mount");
     assert!(unit.contains("What=/dev/disk/by-label/data\n"), "{unit}");
     assert!(unit.contains("subvol=/work"), "{unit}");
-    let asked = sandbox.asked.lock().expect("ours");
+    let asked = sandbox.words();
     assert!(asked.iter().any(|word| word == "btrfs-progs"), "{asked:?}");
 }
 
@@ -250,7 +198,7 @@ fn a_step_with_nothing_to_mount_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::{Build, Module as _, Step};
 
     let sandbox = Recording::default();
-    let mut image = base::image();
+    let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
@@ -313,12 +261,7 @@ fn a_filesystem_named_by_uuid_or_label_is_mounted_on_any_target_with_nothing_ins
     );
     assert!(patience.contains("JobRunningTimeoutSec=10s"), "{patience}");
     assert!(
-        !sandbox
-            .asked
-            .lock()
-            .expect("nothing else holds it")
-            .iter()
-            .any(|word| word == "btrfs-progs"),
+        !sandbox.words().iter().any(|word| word == "btrfs-progs"),
         "nothing is installed for a filesystem the kernel mounts"
     );
 }

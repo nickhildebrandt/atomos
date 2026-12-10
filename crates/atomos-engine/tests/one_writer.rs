@@ -14,7 +14,7 @@ use atomos_modulekit::{Build, Module, Place, Registry, Rootfs, Sources, Step};
 
 /// What a test module does with its one path.
 #[derive(Clone, Copy)]
-enum Does {
+enum Touch {
     Write,
     /// Write, from a step whose configuration says it takes the file over.
     TakeOver,
@@ -27,7 +27,7 @@ struct Touches {
     id: &'static str,
     after: &'static [&'static str],
     path: &'static str,
-    does: Does,
+    does: Touch,
 }
 
 impl Module for Touches {
@@ -58,7 +58,7 @@ impl Module for Touches {
         .reads_nothing()
         .writes(Place::path(self.path))
         .declared(self.id, atomos_config::Location { line: 3, column: 5 });
-        Ok(vec![if matches!(self.does, Does::TakeOver) {
+        Ok(vec![if matches!(self.does, Touch::TakeOver) {
             step.taking_over(self.path)
         } else {
             step
@@ -66,9 +66,11 @@ impl Module for Touches {
     }
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
         let done = match self.does {
-            Does::Write | Does::TakeOver => build.image.write(self.path, self.id.as_bytes(), 0o644),
-            Does::Remove => build.image.remove(self.path).map(|_| ()),
-            Does::MakeDirectory => {
+            Touch::Write | Touch::TakeOver => {
+                build.image.write(self.path, self.id.as_bytes(), 0o644)
+            }
+            Touch::Remove => build.image.remove(self.path).map(|_| ()),
+            Touch::MakeDirectory => {
                 build
                     .image
                     .directory(self.path, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
@@ -78,14 +80,16 @@ impl Module for Touches {
     }
 }
 
-fn registry(second: Does) -> Registry {
+/// Two modules on one path: the first writes it, and the second does what
+/// it is told to after it.
+fn two_on_one_path(second: Touch) -> Registry {
     let mut registry = Registry::new();
     for module in [
         Touches {
             id: "first",
             after: &[],
             path: "/etc/one",
-            does: Does::Write,
+            does: Touch::Write,
         },
         Touches {
             id: "second",
@@ -114,7 +118,7 @@ fn run_on(registry: &Registry, cache: &Cache) -> Result<run::Report, run::Error>
 
 #[test]
 fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
-    let cold = run_on(&registry(Does::Write), &Cache::none()).expect_err("refused cold");
+    let cold = run_on(&two_on_one_path(Touch::Write), &Cache::none()).expect_err("refused cold");
     assert!(matches!(cold, run::Error::Overwrites { .. }), "{cold}");
     // And it says where the configuration asked for the step it refused (§6).
     assert!(
@@ -132,7 +136,7 @@ fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
     let cache = Cache::at(workspace)
         .expect("a usable cache")
         .on("sha256:the-stand-in-base");
-    let registry = registry(Does::Write);
+    let registry = two_on_one_path(Touch::Write);
     let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
     let mut first = Rootfs::new();
@@ -196,7 +200,7 @@ fn a_file_its_writer_says_may_be_replaced_is_written_over_without_a_refusal() {
             id: "second",
             after: &["yields"],
             path: "/etc/one",
-            does: Does::Write,
+            does: Touch::Write,
         }))
         .expect("registers");
     run_on(&registry, &Cache::none()).unwrap_or_else(|error| panic!("{error}"));
@@ -204,7 +208,7 @@ fn a_file_its_writer_says_may_be_replaced_is_written_over_without_a_refusal() {
 
 #[test]
 fn taking_away_what_another_module_wrote_is_refused_like_writing_over_it() {
-    let error = run_on(&registry(Does::Remove), &Cache::none()).expect_err("refused");
+    let error = run_on(&two_on_one_path(Touch::Remove), &Cache::none()).expect_err("refused");
     let said = error.to_string();
     assert!(matches!(error, run::Error::Removes { .. }), "{said}");
     assert!(
@@ -261,8 +265,8 @@ fn a_step_whose_configuration_says_it_takes_a_file_over_may() {
     // Q-099: the one exception to one writer, and the configuration's to make
     // -- a copy that says `replaces_atomos` -- carried as the step's own
     // declaration of the path.
-    let report =
-        run_on(&registry(Does::TakeOver), &Cache::none()).unwrap_or_else(|error| panic!("{error}"));
+    let report = run_on(&two_on_one_path(Touch::TakeOver), &Cache::none())
+        .unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(report.ran.len(), 2, "{report:?}");
 }
 
@@ -284,13 +288,13 @@ fn two_modules_putting_things_into_one_directory_are_both_accepted() {
             id: "first",
             after: &[],
             path: "/etc/shared/one",
-            does: Does::Write,
+            does: Touch::Write,
         },
         Touches {
             id: "second",
             after: &["first"],
             path: "/etc/shared/two",
-            does: Does::Write,
+            does: Touch::Write,
         },
     ] {
         registry.add(Box::new(module)).expect("registers");
@@ -389,7 +393,7 @@ fn after_the_installing_one(path: &'static str) -> Registry {
             id: "second",
             after: &["installs"],
             path,
-            does: Does::Write,
+            does: Touch::Write,
         }))
         .expect("registers");
     registry
@@ -471,13 +475,13 @@ fn two_modules_making_one_directory_are_both_accepted() {
             id: "first",
             after: &[],
             path: "/srv/data",
-            does: Does::MakeDirectory,
+            does: Touch::MakeDirectory,
         },
         Touches {
             id: "second",
             after: &["first"],
             path: "/srv/data",
-            does: Does::MakeDirectory,
+            does: Touch::MakeDirectory,
         },
     ] {
         registry.add(Box::new(module)).expect("registers");
@@ -534,7 +538,7 @@ fn a_file_another_module_wrote_is_not_turned_into_a_directory_either() {
             id: "first",
             after: &[],
             path: "/etc/one",
-            does: Does::Write,
+            does: Touch::Write,
         }))
         .expect("registers");
     registry
@@ -553,13 +557,13 @@ fn a_step_that_fails_says_which_of_the_steps_it_is() {
             id: "first",
             after: &[],
             path: "/etc/one",
-            does: Does::Write,
+            does: Touch::Write,
         },
         Touches {
             id: "second",
             after: &["first"],
             path: "/etc/one/below",
-            does: Does::Write,
+            does: Touch::Write,
         },
     ] {
         registry.add(Box::new(module)).expect("registers");

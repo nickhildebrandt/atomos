@@ -6,30 +6,14 @@
 //! these are the errors that do not announce themselves, and each one must be
 //! reported naming every line involved.
 
-use atomos_config::error::Contradiction;
 use atomos_config::{Error, parse};
 use indoc::indoc;
 
-fn expect_contradiction(source: &str) -> Contradiction {
-    match parse("gw.yaml", source) {
-        Err(Error::Contradiction(c)) => *c,
-        Err(other) => panic!("expected a contradiction, got:\n{other}"),
-        Ok(_) => panic!("expected this to be rejected as a whole:\n{source}"),
-    }
-}
+mod common;
+use common::refusals::{expect_contradiction, expect_invalid};
 
 fn accepts(source: &str) {
     parse("gw.yaml", source).unwrap_or_else(|error| panic!("should be accepted:\n{error}"));
-}
-
-/// A whole file refused for one field it has, which only the rest of the
-/// file can show is wrong.
-fn expect_invalid(source: &str) -> atomos_config::error::Invalid {
-    match parse("gw.yaml", source) {
-        Err(Error::Invalid(invalid)) => *invalid,
-        Err(other) => panic!("expected a refused field, got:\n{other}"),
-        Ok(_) => panic!("expected this to be refused:\n{source}"),
-    }
 }
 
 // --- networks ----------------------------------------------------------
@@ -1665,7 +1649,7 @@ fn a_client_is_another_host_on_its_network() {
 }
 
 /// A served network with a pool, and a group of one client on it.
-fn pooled(client: &str) -> String {
+fn pool_client(client: &str) -> String {
     format!(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
          vlan: 170\n    address: 192.168.10.1/24\n    dhcp:\n      \
@@ -1680,7 +1664,7 @@ fn a_client_in_the_pool_that_nothing_reserves_is_refused() {
     // DHCP may hand its address to another machine, and the rule written for
     // this one then applies to that one.
     for address in ["192.168.10.100", "192.168.10.150", "192.168.10.200"] {
-        let c = expect_contradiction(&pooled(&format!("        - address: {address}\n")));
+        let c = expect_contradiction(&pool_client(&format!("        - address: {address}\n")));
         assert_eq!(
             c.primary.field, "firewall.groups.clients.address",
             "{address}"
@@ -1694,9 +1678,9 @@ fn a_client_in_the_pool_that_nothing_reserves_is_refused() {
 fn a_client_outside_the_pool_or_reserved_in_it_is_accepted() {
     // The edges just outside, and an address inside that a reservation keeps
     // for the machine it was written for.
-    accepts(&pooled("        - address: 192.168.10.99\n"));
-    accepts(&pooled("        - address: 192.168.10.201\n"));
-    accepts(&pooled(
+    accepts(&pool_client("        - address: 192.168.10.99\n"));
+    accepts(&pool_client("        - address: 192.168.10.201\n"));
+    accepts(&pool_client(
         "        - address: 192.168.10.150\n          mac: \"aa:bb:cc:dd:ee:ff\"\n",
     ));
 }
@@ -3086,7 +3070,7 @@ const WIREGUARD: &str = indoc! {"
             key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
 "};
 
-fn wireguard(old: &str, new: &str) -> String {
+fn wireguard_replacing(old: &str, new: &str) -> String {
     assert_eq!(WIREGUARD.matches(old).count(), 1, "{old}");
     WIREGUARD.replace(old, new)
 }
@@ -3116,7 +3100,7 @@ fn a_generated_peer_needs_a_file_that_says_where_it_reaches_the_machine() {
     // Its peers' keys written, both are built without either: the network
     // with a wire the branch office joins, and the sensor's network of its
     // own -- its server key in the vault, which says how it opens.
-    let written = wireguard(
+    let written = wireguard_replacing(
         "key: generate",
         "key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
     )
@@ -3135,7 +3119,7 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
     // Q-197: a device that sends everything through the tunnel is routed to
     // the public network -- by a route for its network, or for a group that
     // lists it -- or it would reach nothing.
-    let whole = wireguard(
+    let whole = wireguard_replacing(
         "key: generate",
         "key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
     )
@@ -3196,7 +3180,7 @@ fn the_tunnel_beside_a_wire_is_the_one_its_access_makes() {
     // network and no other.
     let config = parse(
         "gw.yaml",
-        &wireguard(
+        &wireguard_replacing(
             "  - network: vpn\n    port: 51821\n    peers:\n      - name: sensor-hall\n        \
              address: 10.99.0.2\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
             "",
@@ -3281,7 +3265,10 @@ fn two_tunnels_beside_wires_are_two_interfaces() {
 
 #[test]
 fn an_access_joins_a_declared_network_this_machine_runs() {
-    let nowhere = expect_contradiction(&wireguard("  - network: office\n", "  - network: hall\n"));
+    let nowhere = expect_contradiction(&wireguard_replacing(
+        "  - network: office\n",
+        "  - network: hall\n",
+    ));
     assert!(
         nowhere.problem.contains("no network is called"),
         "{nowhere:?}"
@@ -3290,14 +3277,17 @@ fn an_access_joins_a_declared_network_this_machine_runs() {
         nowhere.remedy.contains("office"),
         "names the networks there are"
     );
-    let theirs = expect_contradiction(&wireguard("  - network: office\n", "  - network: uplink\n"));
+    let theirs = expect_contradiction(&wireguard_replacing(
+        "  - network: office\n",
+        "  - network: uplink\n",
+    ));
     assert!(theirs.problem.contains("does not run"), "{theirs:?}");
     assert_eq!(theirs.related[0].field, "networks.role");
 }
 
 #[test]
 fn a_network_of_the_vpn_s_own_has_no_pool_and_no_socket() {
-    let pooled = expect_contradiction(&wireguard(
+    let pooled = expect_contradiction(&wireguard_replacing(
         "    address: 10.99.0.1/24\n",
         "    address: 10.99.0.1/24\n    dhcp:\n      range: 10.99.0.100-10.99.0.200\n",
     ));
@@ -3307,7 +3297,7 @@ fn a_network_of_the_vpn_s_own_has_no_pool_and_no_socket() {
             .contains("a pool on a network no wire carries"),
         "{pooled:?}"
     );
-    let wired = expect_contradiction(&wireguard(
+    let wired = expect_contradiction(&wireguard_replacing(
         "    address: 10.99.0.1/24\n",
         "    address: 10.99.0.1/24\n    port: pci-0000:00:12.0\n    tagged: false\n",
     ));
@@ -3323,14 +3313,14 @@ fn a_peer_sits_on_its_network_at_an_address_of_its_own() {
         ("192.168.10.255", "broadcast address"),
         ("192.168.10.150", "in the pool"),
     ] {
-        let refused = expect_contradiction(&wireguard(
+        let refused = expect_contradiction(&wireguard_replacing(
             "address: 192.168.10.201\n",
             &format!("address: {address}\n"),
         ));
         assert!(refused.problem.contains(said), "{address}: {refused:?}");
         assert_eq!(refused.primary.field, "wireguard.peers.address");
     }
-    let twice = expect_contradiction(&wireguard(
+    let twice = expect_contradiction(&wireguard_replacing(
         "        key: generate\n",
         "        key: generate\n      - name: camera-gate\n        \
          address: 192.168.10.201\n        key: generate\n",
@@ -3340,14 +3330,17 @@ fn a_peer_sits_on_its_network_at_an_address_of_its_own() {
 
 #[test]
 fn an_access_is_reached_over_the_exposed_network_on_a_port_of_its_own() {
-    let shut_in = expect_contradiction(&wireguard("    internet: exposed\n", ""));
+    let shut_in = expect_contradiction(&wireguard_replacing("    internet: exposed\n", ""));
     assert!(
         shut_in
             .problem
             .contains("the internet reaches into no network"),
         "{shut_in:?}"
     );
-    let shared = expect_contradiction(&wireguard("    port: 51821\n", "    port: 51820\n"));
+    let shared = expect_contradiction(&wireguard_replacing(
+        "    port: 51821\n",
+        "    port: 51820\n",
+    ));
     assert!(
         shared.problem.contains("both answer on port 51820"),
         "{shared:?}"

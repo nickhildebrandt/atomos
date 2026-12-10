@@ -19,6 +19,8 @@ use std::collections::BTreeMap;
 use atomos_image::squashfs::metadata::{BLOCK_SIZE, read_block};
 use atomos_image::squashfs::{Decompressor, Zstd};
 
+use super::{u32_at, u64_at};
+
 /// The bit a block's recorded size carries when it was stored uncompressed.
 const STORED: u32 = 0x0100_0000;
 
@@ -51,14 +53,6 @@ pub(crate) struct Superblock {
 
 fn u16_at(bytes: &[u8], at: usize) -> u16 {
     u16::from_le_bytes(bytes[at..at + 2].try_into().unwrap())
-}
-
-fn u32_at(bytes: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
-}
-
-fn u64_at(bytes: &[u8], at: usize) -> u64 {
-    u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap())
 }
 
 fn usize_of(value: u64) -> usize {

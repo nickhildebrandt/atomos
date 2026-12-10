@@ -52,7 +52,7 @@ fn check(config_path: &Path) -> Result<(), Error> {
     inputs::check(&config, config_path)
 }
 
-fn expect_invalid(config_path: &Path) -> atomos_config::error::Invalid {
+fn expect_invalid_inputs(config_path: &Path) -> atomos_config::error::Invalid {
     match check(config_path) {
         Err(Error::Invalid(invalid)) => *invalid,
         Err(other) => panic!("expected an input error, got: {other}"),
@@ -72,7 +72,7 @@ fn a_source_that_is_there_passes() {
 fn a_missing_source_fails_at_the_line_it_was_written_on() {
     let ws = Workspace::new("missing");
     let config = ws.config("name: gw\nfiles:\n  - from: ./mtod\n    to: /etc/motd\n");
-    let invalid = expect_invalid(&config);
+    let invalid = expect_invalid_inputs(&config);
     assert_eq!(invalid.field, "files.from");
     assert_eq!(invalid.location.line, 3);
     assert!(
@@ -88,7 +88,7 @@ fn the_resolved_path_reads_cleanly() {
     // into an error message and the second reads like a bug in the tool.
     let ws = Workspace::new("clean");
     let config = ws.config("name: gw\nfiles:\n  - from: ./nope\n    to: /etc/motd\n");
-    let invalid = expect_invalid(&config);
+    let invalid = expect_invalid_inputs(&config);
     assert!(!invalid.found.contains("/./"), "{}", invalid.found);
 }
 
@@ -97,7 +97,7 @@ fn a_directory_is_not_a_file_unless_the_copy_says_so() {
     let ws = Workspace::new("dir");
     fs::create_dir(ws.path().join("stuff")).expect("create dir");
     let config = ws.config("name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n");
-    let invalid = expect_invalid(&config);
+    let invalid = expect_invalid_inputs(&config);
     assert_eq!(
         invalid.problem,
         "the source is a directory and the copy is not recursive"
@@ -125,7 +125,7 @@ fn a_recursive_copy_of_a_directory_is_accepted() {
 fn a_recursive_copy_of_something_that_is_not_a_directory_is_refused() {
     let ws = Workspace::new("not-a-tree");
     fs::write(ws.path().join("one"), "x").expect("write");
-    let invalid = expect_invalid(&ws.config(
+    let invalid = expect_invalid_inputs(&ws.config(
         "name: gw\nfiles:\n  - from: ./one\n    to: /etc/one\n    \
          recursive: true\n    dot_files: true\n",
     ));
@@ -146,7 +146,7 @@ fn a_privilege_bit_buried_in_a_tree_is_refused_too() {
     fs::write(&buried, "x").expect("write");
     fs::set_permissions(&buried, fs::Permissions::from_mode(0o4755)).expect("chmod");
 
-    let invalid = expect_invalid(&ws.config(
+    let invalid = expect_invalid_inputs(&ws.config(
         "name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
          recursive: true\n    dot_files: false\n",
     ));
@@ -175,7 +175,7 @@ fn a_tree_that_would_land_where_the_hardening_lives_is_refused() {
     fs::write(ws.path().join("etc/ssh/sshd_config.d/00-mine.conf"), "x").expect("write");
     fs::write(ws.path().join("srv/sshd_config.d/00-mine.conf"), "x").expect("write");
 
-    let invalid = expect_invalid(&ws.config(
+    let invalid = expect_invalid_inputs(&ws.config(
         "name: gw\nfiles:\n  - from: ./etc\n    to: /etc\n    \
          recursive: true\n    dot_files: false\n",
     ));
@@ -209,7 +209,7 @@ fn a_dot_file_the_copy_excludes_is_not_looked_at() {
     let body = "name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
                 recursive: true\n    dot_files: ";
     ws.accepts(&format!("{body}false\n"));
-    let invalid = expect_invalid(&ws.config(&format!("{body}true\n")));
+    let invalid = expect_invalid_inputs(&ws.config(&format!("{body}true\n")));
     assert!(invalid.found.contains(".helper"), "{}", invalid.found);
 }
 
@@ -221,7 +221,7 @@ fn an_inherited_setuid_bit_is_refused() {
     let tool = ws.write("tool", "#!/bin/sh\n");
     fs::set_permissions(&tool, fs::Permissions::from_mode(0o4755)).expect("chmod");
     let config = ws.config("name: gw\nfiles:\n  - from: ./tool\n    to: /usr/bin/tool\n");
-    let invalid = expect_invalid(&config);
+    let invalid = expect_invalid_inputs(&config);
     assert!(invalid.problem.contains("setuid"), "{}", invalid.problem);
     assert!(invalid.found.contains("4755"), "{}", invalid.found);
 }
@@ -232,7 +232,7 @@ fn an_inherited_setgid_bit_is_refused_too() {
     let tool = ws.write("tool", "x");
     fs::set_permissions(&tool, fs::Permissions::from_mode(0o2755)).expect("chmod");
     let config = ws.config("name: gw\nfiles:\n  - from: ./tool\n    to: /usr/bin/tool\n");
-    let invalid = expect_invalid(&config);
+    let invalid = expect_invalid_inputs(&config);
     assert!(invalid.problem.contains("setgid"), "{}", invalid.problem);
 }
 
@@ -277,7 +277,7 @@ fn an_absolute_source_that_is_missing_is_reported_as_written() {
     let ws = Workspace::new("absolute-missing");
     let config =
         ws.config("name: gw\nfiles:\n  - from: /nonexistent/atomos/shared.conf\n    to: /etc/x\n");
-    let invalid = expect_invalid(&config);
+    let invalid = expect_invalid_inputs(&config);
     assert!(
         invalid.found.starts_with("/nonexistent/atomos/shared.conf"),
         "the path is not joined to the config directory: {}",
@@ -295,7 +295,7 @@ fn a_directory_in_the_tree_that_cannot_be_read_is_refused() {
     fs::write(closed.join("inside"), "x").expect("write");
     fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("chmod");
 
-    let invalid = expect_invalid(&ws.config(
+    let invalid = expect_invalid_inputs(&ws.config(
         "name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
          recursive: true\n    dot_files: false\n",
     ));
@@ -322,7 +322,7 @@ fn a_directory_in_the_tree_that_can_be_listed_but_not_entered_is_refused() {
     fs::write(listed.join("inside"), "x").expect("write");
     fs::set_permissions(&listed, fs::Permissions::from_mode(0o444)).expect("chmod");
 
-    let invalid = expect_invalid(&ws.config(
+    let invalid = expect_invalid_inputs(&ws.config(
         "name: gw\nfiles:\n  - from: ./stuff\n    to: /etc/stuff\n    \
          recursive: true\n    dot_files: false\n",
     ));

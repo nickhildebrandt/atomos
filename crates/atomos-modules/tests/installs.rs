@@ -11,7 +11,7 @@
 //! of each `apt-get install`, in order, are the names each step that declares
 //! any said it would install.
 
-mod base;
+mod common;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -21,9 +21,9 @@ use atomos_modulekit::{Generated, Rootfs, Sources};
 
 /// A sandbox that runs nothing and writes down what each install asked for.
 #[derive(Default)]
-struct Recording(Mutex<Vec<Vec<String>>>);
+struct Installs(Mutex<Vec<Vec<String>>>);
 
-impl Sandbox for Recording {
+impl Sandbox for Installs {
     fn run(
         &self,
         _: &mut Rootfs,
@@ -56,11 +56,11 @@ fn declared_and_asked(
     let auxiliary = atomos_engine::plan::gather(config, &registry, sources, &Generated::default())
         .expect("what the steps read");
     let plan = atomos_engine::plan::derive(config, &registry, &auxiliary).expect("a plan");
-    let sandbox = Recording::default();
+    let sandbox = Installs::default();
     atomos_engine::run::run(
         &plan,
         &registry,
-        &mut base::image(),
+        &mut common::image(),
         sources,
         &sandbox,
         &atomos_engine::store::Cache::none(),
@@ -93,7 +93,7 @@ fn every_example_installs_exactly_what_its_steps_declare() {
         "ci/runner.atomos.yaml",
         "lobby/kiosk.atomos.yaml",
     ] {
-        let (config, sources) = base::assembled(example);
+        let (config, sources) = common::assembled(example);
         let [declared, asked] = declared_and_asked(example, &config, &sources);
         assert!(!asked.is_empty(), "{example} installs something");
         assert_eq!(declared, asked, "{example}");

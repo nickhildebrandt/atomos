@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What more than one test target reads: every configuration there is.
+//! What more than one test target reads: every configuration there is, and
+//! the helpers two test files of this crate need, a topic a file of its own
+//! (§5d rule 30).
+
+#![expect(
+    dead_code,
+    reason = "every test binary compiles all of this and none uses all of it"
+)]
+
+pub(crate) mod caveats;
+pub(crate) mod claims;
+pub(crate) mod projects;
+pub(crate) mod refusals;
 
 use std::path::{Path, PathBuf};
 

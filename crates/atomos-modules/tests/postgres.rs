@@ -6,7 +6,7 @@
 //! `psql` in a directory of the test's own, as the account that runs the
 //! test -- whatever PostgreSQL the machine runs for itself is not touched.
 
-mod base;
+mod common;
 
 use std::path::Path;
 
@@ -15,11 +15,6 @@ const DECLARED: &str = "name: gw\npostgres:\n  databases:\n    - name: wiki\n   
 
 /// Where Debian keeps the programs of the major this module runs.
 const PROGRAMS: &str = "/usr/lib/postgresql/17/bin";
-
-/// A file of the build's, as text.
-fn written(built: &base::Built, path: &str) -> String {
-    String::from_utf8(built.image.read(path).expect("written").to_vec()).expect("text")
-}
 
 /// A program of PostgreSQL's, run to its end: whether it worked, and what
 /// it said.
@@ -42,7 +37,7 @@ fn ran(program: &str, arguments: &[&str]) -> (bool, String) {
 /// Under the system's temporary directory, not `CARGO_TARGET_TMPDIR`: the
 /// server binds its socket in it by its path, which deep in a checkout is
 /// longer than a socket's address holds (108 bytes).
-fn prepared(built: &base::Built, test: &str) -> tempfile::TempDir {
+fn prepared(built: &common::Built, test: &str) -> tempfile::TempDir {
     let temporary = tempfile::Builder::new()
         .prefix(&format!("atomos-postgresql-{test}-"))
         .tempdir()
@@ -50,7 +45,8 @@ fn prepared(built: &base::Built, test: &str) -> tempfile::TempDir {
     let at = temporary.path();
     std::fs::create_dir_all(at.join("socket")).expect("a directory");
     let place = |name: &str| at.join(name).display().to_string();
-    let configuration = written(built, "/etc/atomos/postgresql/postgresql.conf")
+    let configuration = built
+        .text("/etc/atomos/postgresql/postgresql.conf")
         .replace("/var/lib/postgresql/17/main", &place("data"))
         .replace("/etc/atomos/postgresql", &at.display().to_string())
         .replace("/run/postgresql", &place("socket"));
@@ -58,22 +54,23 @@ fn prepared(built: &base::Built, test: &str) -> tempfile::TempDir {
         ("postgresql.conf", configuration),
         (
             "pg_hba.conf",
-            written(built, "/etc/atomos/postgresql/pg_hba.conf"),
+            built.text("/etc/atomos/postgresql/pg_hba.conf"),
         ),
         (
             "pg_ident.conf",
-            written(built, "/etc/atomos/postgresql/pg_ident.conf"),
+            built.text("/etc/atomos/postgresql/pg_ident.conf"),
         ),
         (
             "databases.sql",
-            written(built, "/usr/lib/atomos/postgresql-databases.sql"),
+            built.text("/usr/lib/atomos/postgresql-databases.sql"),
         ),
     ] {
         std::fs::write(at.join(name), contents).expect("written");
     }
     // Its share of the memory, worked out by the build's own script as the
     // server's start does it, where the configuration reads it.
-    let sharing = written(built, "/usr/lib/atomos/postgresql-memory")
+    let sharing = built
+        .text("/usr/lib/atomos/postgresql-memory")
         .replace("/run/postgresql", &place("socket"));
     std::fs::write(at.join("sharing"), sharing).expect("written");
     let shared = std::process::Command::new("sh")
@@ -115,7 +112,7 @@ fn shared_pages(percent: u64) -> u64 {
 #[test]
 #[ignore = "an oracle: needs Debian's PostgreSQL 17, and the mechanism stage runs it"]
 fn postgresql_reads_what_the_build_writes_and_declares_each_database() {
-    let temporary = prepared(&base::built(DECLARED), "declared");
+    let temporary = prepared(&common::built(DECLARED), "declared");
     let at = temporary.path();
     let place = |name: &str| at.join(name).display().to_string();
     let (made, said) = ran(
@@ -240,12 +237,12 @@ fn systemd_analyze_scores_the_server_under_its_ceiling() {
         (DECLARED, DATABASE_EXPOSURE),
         (SERVED, SERVED_DATABASE_EXPOSURE),
     ] {
-        scored(&base::built(source), ceiling);
+        scored(&common::built(source), ceiling);
     }
 }
 
 /// The server's unit as `built` writes it, scored offline: under `ceiling`.
-fn scored(built: &base::Built, ceiling: u32) {
+fn scored(built: &common::Built, ceiling: u32) {
     let unit = "atomos-postgresql.service";
     let temporary = tempfile::Builder::new()
         .prefix("atomos-postgresql-unit-")
@@ -265,7 +262,7 @@ fn scored(built: &base::Built, ceiling: u32) {
     std::fs::create_dir_all(&units).expect("made");
     std::fs::write(
         units.join(unit),
-        written(built, &format!("/etc/systemd/system/{unit}")),
+        built.text(&format!("/etc/systemd/system/{unit}")),
     )
     .expect("the unit");
     let out = std::process::Command::new("systemd-analyze")
@@ -322,7 +319,7 @@ fn each_client_works_in_its_database_as_it_is_given() {
     // copy of the access file, as `cert` would need a certificate for each.
     // The writer works as the owner, and makes a table; the reader reads it,
     // as itself, and may not write it.
-    let temporary = prepared(&base::built(USED), "used");
+    let temporary = prepared(&common::built(USED), "used");
     let at = temporary.path();
     let place = |name: &str| at.join(name).display().to_string();
     std::fs::write(at.join("pg_hba.conf"), "local\tall\tall\ttrust\n").expect("written");

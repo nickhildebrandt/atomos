@@ -165,7 +165,7 @@ fn cases(name: &str, lines: &str) -> Vec<Case> {
 
 /// How every case is rendered: as atomos renders, with the work bounded
 /// lower, so that a case that runs away says so quickly.
-fn render(template: &str) -> Result<String, String> {
+fn render_case(template: &str) -> Result<String, String> {
     let mut environment = Environment::new();
     environment.set_fuel(1_000_000);
     let template = environment
@@ -188,7 +188,7 @@ fn check(name: &str) {
     let cases = cases(name, lines);
     let mut failures = Vec::new();
     for case in &cases {
-        let answer = catch_unwind(AssertUnwindSafe(|| render(&case.template)))
+        let answer = catch_unwind(AssertUnwindSafe(|| render_case(&case.template)))
             .unwrap_or_else(|_| Err("panicked".to_owned()));
         if answer != case.answer {
             failures.push(format!(
@@ -384,7 +384,7 @@ fn alike_for_all(items: &[String], template: impl Fn(&str) -> String, what: &str
         .collect();
     let answers = jinja2(templates.iter().map(String::as_str));
     for (template, theirs) in templates.iter().zip(&answers) {
-        let ours = render(template);
+        let ours = render_case(template);
         if ours != *theirs {
             let (ours, theirs) = (
                 ours.unwrap_or_else(|error| error),
@@ -507,7 +507,7 @@ fn every_character_changes_case_as_jinja2_changes_it_where_python_knows_its_case
             serde_json::from_str(answer.as_deref().unwrap_or_else(|error| panic!("{error}")))
                 .unwrap_or_else(|error| panic!("{error}"))
         };
-        let (ours, theirs) = (read(&render(template)), read(theirs));
+        let (ours, theirs) = (read(&render_case(template)), read(theirs));
         for ((ours, theirs), c) in ours.iter().zip(&theirs).zip(chunk) {
             if ours != theirs {
                 assert_eq!(

@@ -20,7 +20,7 @@ const ADDRESS: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
 
 /// A server that answers one request with `status` and `body`, and hands
 /// back the request's head.
-fn serve(status: &'static str, body: &'static str) -> (String, JoinHandle<String>) {
+fn serve_http(status: &'static str, body: &'static str) -> (String, JoinHandle<String>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
     let port = listener.local_addr().expect("its address").port();
     let handle = std::thread::spawn(move || {
@@ -55,7 +55,7 @@ fn agent() -> ureq::Agent {
 
 #[test]
 fn the_update_carries_the_domain_the_address_and_the_account() {
-    let (base, served) = serve("200 OK", "good 203.0.113.7\n");
+    let (base, served) = serve_http("200 OK", "good 203.0.113.7\n");
     let outcome = dyndns2::send(
         &agent(),
         &format!("{base}/nic/update"),
@@ -114,7 +114,7 @@ fn each_answer_of_the_provider_is_read_as_it_means() {
             Outcome::Later(LATER, "HTTP 429: the provider asks to be asked less often"),
         ),
     ] {
-        let (base, served) = serve(status, body);
+        let (base, served) = serve_http(status, body);
         let outcome = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
         served.join().expect("served");
         assert_eq!(
@@ -127,7 +127,7 @@ fn each_answer_of_the_provider_is_read_as_it_means() {
 
 #[test]
 fn a_provider_that_fails_is_asked_again_rather_than_obeyed() {
-    let (base, served) = serve("503 Service Unavailable", "busy");
+    let (base, served) = serve_http("503 Service Unavailable", "busy");
     let outcome = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
     served.join().expect("served");
     let why = outcome
@@ -138,7 +138,7 @@ fn a_provider_that_fails_is_asked_again_rather_than_obeyed() {
 
 #[test]
 fn the_address_is_the_body_alone_and_nothing_else() {
-    let (base, served) = serve("200 OK", "203.0.113.7\n");
+    let (base, served) = serve_http("200 OK", "203.0.113.7\n");
     assert_eq!(
         address::asked(&agent(), &base).map_err(|error| error.to_string()),
         Ok(ADDRESS)
@@ -147,7 +147,7 @@ fn the_address_is_the_body_alone_and_nothing_else() {
     assert!(head.contains(atomos_dyndns::USER_AGENT), "{head}");
 
     for body in ["<html>203.0.113.7</html>", "2001:db8::1", ""] {
-        let (base, served) = serve("200 OK", body);
+        let (base, served) = serve_http("200 OK", body);
         let why = address::asked(&agent(), &base)
             .expect_err("no address")
             .to_string();
@@ -161,7 +161,7 @@ fn an_answer_longer_than_any_is_refused_and_where_it_came_from_said() {
     // Read to a bound, as an answer is a line: one past it is no answer of
     // a provider's, nor an address.
     let long: &'static str = "x".repeat(8192).leak();
-    let (base, served) = serve("200 OK", long);
+    let (base, served) = serve_http("200 OK", long);
     let why = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS)
         .expect_err("too long")
         .to_string();
@@ -170,7 +170,7 @@ fn an_answer_longer_than_any_is_refused_and_where_it_came_from_said() {
         why.starts_with(&format!("reading what {base} answered: ")),
         "{why}"
     );
-    let (base, served) = serve("200 OK", long);
+    let (base, served) = serve_http("200 OK", long);
     let why = address::asked(&agent(), &base)
         .expect_err("too long")
         .to_string();

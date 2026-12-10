@@ -7,11 +7,14 @@
 //! input producing the same plan — across runs, across the order modules were
 //! registered in, and across everything that is not an input.
 
-use atomos_config::{Config, parse};
+mod common;
+
+use atomos_config::Config;
 use atomos_engine::keys::{Key, digest};
 use atomos_engine::plan::{self, Auxiliary, Error};
 use atomos_modulekit::module::Error as ModuleError;
 use atomos_modulekit::{Build, Generated, Module, Need, Registry, Step};
+use common::modules::Reads;
 
 /// A module that turns each declared user into a step, so a plan has
 /// something to be derived from without any real module existing.
@@ -88,43 +91,7 @@ impl Module for Always {
     }
 }
 
-/// A module whose one step reads two files, so that the auxiliary half of a
-/// key has something to be derived from.
-struct Reads {
-    order: [&'static str; 2],
-}
-
-impl Module for Reads {
-    fn id(&self) -> &'static str {
-        "reads"
-    }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
-    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, ModuleError> {
-        Ok(vec![
-            Step::new(
-                "reads",
-                "place what the configuration shipped",
-                atomos_modulekit::Limit::minutes(1),
-            )
-            .reading(Need::file(self.order[0]))
-            .reading(Need::file(self.order[1])),
-        ])
-    }
-    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
-        Ok(())
-    }
-}
-
 const TWO_USERS: &str = "name: gw\nusers:\n  - name: nick\n  - name: ada\n";
-
-fn config(source: &str) -> Config {
-    parse("gw.yaml", source).expect("the fixture must parse")
-}
 
 fn with_users(epoch: u64) -> Registry {
     let mut registry = Registry::new();
@@ -138,7 +105,8 @@ fn nothing() -> Auxiliary {
 
 #[test]
 fn a_configuration_becomes_one_step_per_thing_it_asks_for() {
-    let plan = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    let plan =
+        plan::derive(&common::config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
     assert_eq!(plan.len(), 2);
     assert!(!plan.is_empty());
     let summaries: Vec<&str> = plan
@@ -156,8 +124,9 @@ fn what_the_build_generated_is_what_its_steps_are_planned_from() {
     // it, and their keys: another key is another build.
     let generated =
         |key: &str| Auxiliary::generating(Generated::of([("host".to_owned(), key.to_owned())]));
-    let planned =
-        |aux: &Auxiliary| plan::derive(&config(TWO_USERS), &with_users(1), aux).expect("a plan");
+    let planned = |aux: &Auxiliary| {
+        plan::derive(&common::config(TWO_USERS), &with_users(1), aux).expect("a plan")
+    };
     let one = planned(&generated("ssh-ed25519 AAAAone"));
     assert_eq!(
         one.steps[0].step.inputs.get("host").map(String::as_str),
@@ -172,7 +141,8 @@ fn what_the_build_generated_is_what_its_steps_are_planned_from() {
 
 #[test]
 fn a_configuration_that_asks_for_nothing_plans_nothing() {
-    let plan = plan::derive(&config("name: gw\n"), &with_users(1), &nothing()).expect("a plan");
+    let plan =
+        plan::derive(&common::config("name: gw\n"), &with_users(1), &nothing()).expect("a plan");
     assert!(plan.is_empty());
     assert_eq!(
         plan.result(),
@@ -184,8 +154,10 @@ fn a_configuration_that_asks_for_nothing_plans_nothing() {
 #[test]
 fn the_same_configuration_gives_the_same_plan() {
     // The acceptance criterion for this phase, stated as a test.
-    let first = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
-    let second = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    let first =
+        plan::derive(&common::config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    let second =
+        plan::derive(&common::config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
     assert_eq!(first, second);
 }
 
@@ -198,7 +170,7 @@ fn the_order_modules_were_registered_in_does_not_reach_the_plan() {
                 .add(Box::new(Always { id, after: &[] }))
                 .expect("registers");
         }
-        plan::derive(&config("name: gw\n"), &registry, &nothing()).expect("a plan")
+        plan::derive(&common::config("name: gw\n"), &registry, &nothing()).expect("a plan")
     };
     assert_eq!(
         build(["apt", "files", "systemd"]),
@@ -222,7 +194,7 @@ fn a_declared_order_decides_which_steps_come_first() {
         }))
         .expect("registers");
 
-    let plan = plan::derive(&config("name: gw\n"), &registry, &nothing()).expect("a plan");
+    let plan = plan::derive(&common::config("name: gw\n"), &registry, &nothing()).expect("a plan");
     let order: Vec<&str> = plan.steps.iter().map(|planned| planned.module).collect();
     assert_eq!(order, ["apt", "files"]);
 }
@@ -231,7 +203,8 @@ fn a_declared_order_decides_which_steps_come_first() {
 
 #[test]
 fn every_step_gets_a_key_of_its_own() {
-    let plan = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    let plan =
+        plan::derive(&common::config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
     assert_ne!(plan.steps[0].key, plan.steps[1].key);
     assert_ne!(plan.steps[0].key, Key::root());
 }
@@ -241,9 +214,9 @@ fn a_key_depends_on_everything_before_it() {
     // A layer built on a different base is a different layer, whatever the
     // step itself did. So changing the first step has to change the second's
     // key, or the cache would serve a layer built on something else.
-    let one = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    let one = plan::derive(&common::config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
     let other = plan::derive(
-        &config("name: gw\nusers:\n  - name: nick\n    shell: /bin/sh\n  - name: ada\n"),
+        &common::config("name: gw\nusers:\n  - name: nick\n    shell: /bin/sh\n  - name: ada\n"),
         &with_users(1),
         &nothing(),
     )
@@ -258,13 +231,16 @@ fn a_key_depends_on_everything_before_it() {
 
 #[test]
 fn raising_a_modules_epoch_changes_its_keys_and_nothing_else_does() {
-    let before = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
-    let after = plan::derive(&config(TWO_USERS), &with_users(2), &nothing()).expect("a plan");
+    let before =
+        plan::derive(&common::config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    let after =
+        plan::derive(&common::config(TWO_USERS), &with_users(2), &nothing()).expect("a plan");
     assert_ne!(before.steps[0].key, after.steps[0].key);
 
     // And the same epoch twice is the same key, so raising it is a decision
     // rather than something that happens on its own.
-    let again = plan::derive(&config(TWO_USERS), &with_users(2), &nothing()).expect("a plan");
+    let again =
+        plan::derive(&common::config(TWO_USERS), &with_users(2), &nothing()).expect("a plan");
     assert_eq!(after, again);
 }
 
@@ -281,14 +257,15 @@ fn a_file_a_step_reads_reaches_its_key() {
 
         let mut registry = Registry::new();
         registry
-            .add(Box::new(Reads {
-                order: ["./motd", "./issue"],
-            }))
+            .add(Box::new(Reads(vec![
+                Need::file("./motd"),
+                Need::file("./issue"),
+            ])))
             .expect("one module");
         registry
             .add(Box::new(Users { epoch: 1 }))
             .expect("and another");
-        plan::derive(&config(TWO_USERS), &registry, &aux).expect("a plan")
+        plan::derive(&common::config(TWO_USERS), &registry, &aux).expect("a plan")
     };
 
     let one = plan_with(b"hello");
@@ -310,8 +287,10 @@ fn the_order_a_module_names_what_it_reads_in_does_not_reach_the_key() {
         aux.insert(Need::file("./issue"), digest(b"static"));
 
         let mut registry = Registry::new();
-        registry.add(Box::new(Reads { order })).expect("one module");
-        plan::derive(&config(TWO_USERS), &registry, &aux).expect("a plan")
+        registry
+            .add(Box::new(Reads(order.into_iter().map(Need::file).collect())))
+            .expect("one module");
+        plan::derive(&common::config(TWO_USERS), &registry, &aux).expect("a plan")
     };
     // The keys, rather than the whole plan: the step still remembers the order
     // its module wrote, and what must not differ is what the cache looks the
@@ -328,12 +307,13 @@ fn a_step_that_reads_something_nobody_gathered_is_refused() {
     // exist to prevent, so the plan says so instead.
     let mut registry = Registry::new();
     registry
-        .add(Box::new(Reads {
-            order: ["./motd", "./issue"],
-        }))
+        .add(Box::new(Reads(vec![
+            Need::file("./motd"),
+            Need::file("./issue"),
+        ])))
         .expect("one module");
 
-    let Err(error) = plan::derive(&config(TWO_USERS), &registry, &Auxiliary::new()) else {
+    let Err(error) = plan::derive(&common::config(TWO_USERS), &registry, &Auxiliary::new()) else {
         panic!("a step whose sources were never gathered cannot be keyed");
     };
     let rendered = error.to_string();
@@ -399,7 +379,7 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
 
     let mut registry = Registry::new();
     registry.add(Box::new(Twice)).expect("registers");
-    let Err(error) = plan::derive(&config("name: gw\n"), &registry, &nothing()) else {
+    let Err(error) = plan::derive(&common::config("name: gw\n"), &registry, &nothing()) else {
         panic!("the same work twice should be refused");
     };
     assert!(
@@ -441,7 +421,7 @@ fn a_module_that_cannot_serve_the_configuration_says_so_by_name() {
 
     let mut registry = Registry::new();
     registry.add(Box::new(Refuses)).expect("registers");
-    let Err(error) = plan::derive(&config("name: gw\n"), &registry, &nothing()) else {
+    let Err(error) = plan::derive(&common::config("name: gw\n"), &registry, &nothing()) else {
         panic!("a module that refuses should stop the plan");
     };
     assert!(
@@ -458,7 +438,7 @@ fn an_order_that_cannot_exist_stops_the_plan_rather_than_producing_one() {
             .add(Box::new(Always { id, after }))
             .expect("registers");
     }
-    let Err(error) = plan::derive(&config("name: gw\n"), &registry, &nothing()) else {
+    let Err(error) = plan::derive(&common::config("name: gw\n"), &registry, &nothing()) else {
         panic!("a cycle has no plan");
     };
     assert!(
@@ -471,7 +451,8 @@ fn an_order_that_cannot_exist_stops_the_plan_rather_than_producing_one() {
 
 #[test]
 fn the_steps_one_module_contributed_can_be_asked_for() {
-    let plan = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
+    let plan =
+        plan::derive(&common::config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
     assert_eq!(plan::steps_of(&plan, "users").len(), 2);
     assert_eq!(
         plan::steps_of(&plan, "apt"),
@@ -562,7 +543,7 @@ fn a_step_runs_after_what_it_reads_whatever_the_names_say() {
     ] {
         registry.add(Box::new(module)).expect("registers");
     }
-    let plan = plan::derive(&config("name: gw\n"), &registry, &nothing())
+    let plan = plan::derive(&common::config("name: gw\n"), &registry, &nothing())
         .unwrap_or_else(|error| panic!("{error}"));
     let order: Vec<&str> = plan.steps.iter().map(|planned| planned.module).collect();
     assert_eq!(order, ["z-writer", "a-reader"]);
@@ -589,7 +570,7 @@ fn declarations_that_contradict_each_other_stop_the_plan_and_say_why() {
     ] {
         registry.add(Box::new(module)).expect("registers");
     }
-    let Err(error) = plan::derive(&config("name: gw\n"), &registry, &nothing()) else {
+    let Err(error) = plan::derive(&common::config("name: gw\n"), &registry, &nothing()) else {
         panic!("two declarations that cannot both hold");
     };
     let said = error.to_string();

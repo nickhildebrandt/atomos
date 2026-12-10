@@ -4,7 +4,7 @@
 //!
 //! [Decision 0005] keeps `mksquashfs` as the oracle long after it stops being
 //! a build dependency: it is the reference implementation of the format, and
-//! agreeing with the reader in `squashfs_reader/` only proves that two things
+//! agreeing with the reader in `common/squashfs_reader.rs` only proves that two things
 //! written from the same description read it the same way. This proves that
 //! the image is a squashfs rather than a private format that resembles one.
 //!
@@ -23,6 +23,8 @@
 //!
 //! [Decision 0005]: ../../../docs/decisions/0005-own-squashfs-writer.md
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::Cursor;
@@ -31,6 +33,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use atomos_image::squashfs::{Attribute, BLOCK_SIZE, Content, Node, Tree, Zstd, write};
+use common::{file, noise};
 
 /// A directory of one test's own, named after the test, gone when the test
 /// is.
@@ -73,26 +76,6 @@ fn unsquashfs(arguments: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8_lossy(&output.stdout).into_owned()
-}
-
-fn file(mode: u16, data: &[u8]) -> Node<'_> {
-    Node {
-        mode,
-        uid: 0,
-        gid: 0,
-        mtime: 0,
-        xattrs: Vec::new(),
-        content: Content::File(data),
-    }
-}
-
-fn noise(len: usize) -> Vec<u8> {
-    (0..len)
-        .map(|index| {
-            let scrambled = (index as u64).wrapping_mul(2_654_435_761) >> 11;
-            u8::try_from(scrambled & 0xFF).unwrap()
-        })
-        .collect()
 }
 
 /// A tree with one of everything the writer can produce.
@@ -437,7 +420,7 @@ fn fixture() -> Vec<Item> {
 }
 
 /// The fixture as our writer is handed it.
-fn ours(items: &[Item]) -> Tree<'_> {
+fn our_tree(items: &[Item]) -> Tree<'_> {
     let mut tree = Tree::new();
     for item in items {
         let content = match &item.made {
@@ -542,7 +525,7 @@ fn the_reference_writer_makes_the_same_filesystem_of_the_same_tree() {
     // ids, the same contents and the same attribute.
     let at = workspace("differential");
     let items = fixture();
-    let ours_at = image_of(&ours(&items), &at);
+    let ours_at = image_of(&our_tree(&items), &at);
     let theirs_at = theirs(&items, &at);
 
     let listing = |image: &Path| unsquashfs(&["-lln", "-UTC", image.to_str().unwrap()]);

@@ -9,22 +9,17 @@
 //! `#[ignore]` — which the `mechanism` stage runs — hand the bytes to `partx`,
 //! which is somebody else's implementation of reading one (§7).
 
+mod common;
+
 use std::io::Write as _;
 use std::process::Command;
 
-use atomos_image::gpt::{self, Error, Guid, Kind, Partition, Table};
+use atomos_image::gpt::{self, Error, Kind, Partition, Table};
+use common::{guid, u32_at, u64_at};
 
 /// A disk of sixty-four mebibytes, which is more than a table needs and less
 /// than a test should write.
 const SECTORS: u64 = 64 * 1024 * 2;
-
-/// Identifiers a caller would have derived. Written out so the bytes of a table
-/// are a function of this file and nothing else.
-fn guid(last: u8) -> Guid {
-    let mut bytes = [0x11; 16];
-    bytes[15] = last;
-    Guid::from_bytes(bytes)
-}
 
 /// An ESP and a data partition, the way the VM target lays a disk out.
 fn two() -> Table {
@@ -64,14 +59,6 @@ fn crc32(bytes: &[u8]) -> u32 {
         }
     }
     !crc
-}
-
-fn u64_at(bytes: &[u8], at: usize) -> u64 {
-    u64::from_le_bytes(bytes[at..at + 8].try_into().expect("eight bytes"))
-}
-
-fn u32_at(bytes: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
 }
 
 #[test]
@@ -390,7 +377,7 @@ fn every_limit_is_held_to_and_reached() {
 // --- the oracle --------------------------------------------------------
 
 /// A whole disk on disk, for the tools that read one.
-fn image(name: &str, table: &Table) -> tempfile::NamedTempFile {
+fn table_on_disk(name: &str, table: &Table) -> tempfile::NamedTempFile {
     let written = gpt::write(table).expect("a table");
     let mut file = tempfile::Builder::new()
         .prefix(&format!("atomos-gpt-{name}-"))
@@ -411,7 +398,7 @@ fn image(name: &str, table: &Table) -> tempfile::NamedTempFile {
 #[test]
 #[ignore = "an oracle: needs partx, and the mechanism stage runs it"]
 fn partx_reads_back_the_partitions_that_were_written() {
-    let disk = image("partx", &two());
+    let disk = table_on_disk("partx", &two());
     let at = disk.path();
     let found = Command::new("partx")
         .args(["--show", "--bytes", "--noheadings"])

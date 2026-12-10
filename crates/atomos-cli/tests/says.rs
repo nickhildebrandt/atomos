@@ -5,6 +5,10 @@
 //! scripts a shell gets. Run through the built binary, because what is tested
 //! is what a person sees.
 
+#[expect(
+    dead_code,
+    reason = "the project directory alone: this target runs nothing through `run`"
+)]
 mod common;
 
 use std::io::Read as _;
@@ -16,7 +20,7 @@ use common::Workspace;
 
 const EXAMPLE: &str = "../../examples/office/gateway.atomos.yaml";
 
-fn atomos(arguments: &[&str]) -> Output {
+fn ran(arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_atomos"))
         .args(arguments)
         .output()
@@ -31,13 +35,11 @@ fn stderr(out: &Output) -> String {
 /// the help of each command with commands of its own list.
 fn every_command() -> Vec<Vec<String>> {
     let listed = |words: &[String]| -> Vec<String> {
-        let out = atomos(
-            &words
-                .iter()
-                .map(String::as_str)
-                .chain(["--help"])
-                .collect::<Vec<_>>(),
-        );
+        let out = ran(&words
+            .iter()
+            .map(String::as_str)
+            .chain(["--help"])
+            .collect::<Vec<_>>());
         let help = String::from_utf8_lossy(&out.stdout).into_owned();
         help.lines()
             .skip_while(|line| !line.starts_with("Commands:"))
@@ -72,7 +74,7 @@ fn every_command_takes_one_switch_for_detail_and_one_for_nobody_there() {
     for words in &every {
         let mut arguments: Vec<&str> = words.iter().map(String::as_str).collect();
         arguments.push("--help");
-        let help = String::from_utf8_lossy(&atomos(&arguments).stdout).into_owned();
+        let help = String::from_utf8_lossy(&ran(&arguments).stdout).into_owned();
         assert!(help.contains("-v, --verbose"), "{words:?}:\n{help}");
         assert!(help.contains("-y, --yes"), "{words:?}:\n{help}");
     }
@@ -84,7 +86,7 @@ fn detail_is_a_switch_and_not_a_count() {
         &["-vv", "validate", EXAMPLE][..],
         &["-v", "-v", "validate", EXAMPLE],
     ] {
-        let out = atomos(counted);
+        let out = ran(counted);
         assert!(!out.status.success(), "{counted:?} is refused");
         assert!(
             stderr(&out).contains("cannot be used multiple times"),
@@ -92,7 +94,7 @@ fn detail_is_a_switch_and_not_a_count() {
             stderr(&out)
         );
     }
-    let quiet = atomos(&["-q", "validate", EXAMPLE]);
+    let quiet = ran(&["-q", "validate", EXAMPLE]);
     assert!(
         !quiet.status.success(),
         "and there is no level below the default"
@@ -102,7 +104,7 @@ fn detail_is_a_switch_and_not_a_count() {
 #[test]
 fn every_shell_it_writes_for_gets_a_script_with_every_command_for_people() {
     for shell in ["bash", "zsh", "fish", "elvish", "powershell"] {
-        let out = atomos(&["completions", shell]);
+        let out = ran(&["completions", shell]);
         assert!(out.status.success(), "{shell}: {}", stderr(&out));
         let script = String::from_utf8_lossy(&out.stdout);
         for command in [
@@ -122,7 +124,7 @@ fn every_shell_it_writes_for_gets_a_script_with_every_command_for_people() {
             "{shell} offers the command that is not for people"
         );
     }
-    let out = atomos(&["completions", "tcsh"]);
+    let out = ran(&["completions", "tcsh"]);
     assert!(
         !out.status.success(),
         "a shell it has no script for is refused"
@@ -133,7 +135,7 @@ fn every_shell_it_writes_for_gets_a_script_with_every_command_for_people() {
 fn without_verbose_the_route_is_said_and_nothing_logged() {
     // Standard error is not a terminal here, so nothing is drawn: every step
     // that ended is a line, and the summary is on standard output.
-    let out = atomos(&["validate", EXAMPLE]);
+    let out = ran(&["validate", EXAMPLE]);
     assert!(out.status.success(), "{}", stderr(&out));
     let said = stderr(&out);
     let lines: Vec<&str> = said.lines().collect();
@@ -160,7 +162,7 @@ fn without_verbose_the_route_is_said_and_nothing_logged() {
 
 #[test]
 fn with_verbose_everything_is_logged_between_the_steps() {
-    let out = atomos(&["--verbose", "validate", EXAMPLE]);
+    let out = ran(&["--verbose", "validate", EXAMPLE]);
     assert!(out.status.success(), "{}", stderr(&out));
     let said = stderr(&out);
     let planned = said
@@ -177,8 +179,8 @@ fn with_verbose_everything_is_logged_between_the_steps() {
     );
     // What a command answers is the same either way.
     assert_eq!(
-        atomos(&["-v", "validate", EXAMPLE]).stdout,
-        atomos(&["validate", EXAMPLE]).stdout
+        ran(&["-v", "validate", EXAMPLE]).stdout,
+        ran(&["validate", EXAMPLE]).stdout
     );
 }
 

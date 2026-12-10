@@ -5,12 +5,12 @@
 //! two keys by the keyring, its top level mounted for its snapshots -- and
 //! nothing of it where the vault does not open at boot.
 
-mod base;
+mod common;
 
-use atomos_engine::plan::{self, Auxiliary};
-use atomos_engine::run;
-use atomos_engine::store::Cache;
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::Rootfs;
+
+use common::files::text;
+use common::sandboxes::Nothing;
 
 /// The project `keeper` is a machine of, and the target it declares once.
 const PROJECT: &str = "name: office\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - \
@@ -29,36 +29,14 @@ fn source(unlock: &str) -> String {
     )
 }
 
-fn built(source: &str) -> Rootfs {
-    let config = base::of_a_project(PROJECT, source);
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        &base::Nothing,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
-fn text(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(
-        image
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
-            .to_vec(),
-    )
-    .expect("a text file")
+/// `source`, the one machine of [`PROJECT`], built against the stand-in image.
+fn build_machine(source: &str) -> Rootfs {
+    common::build_config(&common::of_a_project(PROJECT, source), &Nothing)
 }
 
 #[test]
 fn a_pool_is_backed_up_by_a_unit_given_its_keys_on_its_top_level() {
-    let image = built(&source("passphrase"));
+    let image = build_machine(&source("passphrase"));
     let settings = text(&image, "/etc/atomos/backup/settings");
     for line in [
         "to=sftp://restic@192.0.2.10:2222/srv/restic\n",
@@ -149,14 +127,14 @@ fn a_backup_every_few_days_starts_on_the_first_of_the_month_and_so_many_days_aft
     // A day and a week are systemd's own words; any other number of days
     // counts from each month's first, so that two backups are never further
     // apart than written.
-    let image = built(&source("passphrase").replace("every: 7d", "every: 3d"));
+    let image = build_machine(&source("passphrase").replace("every: 7d", "every: 3d"));
     let timer = text(&image, "/etc/systemd/system/atomos-backup-data.timer");
     assert!(timer.contains("OnCalendar=*-*-1/3\n"), "{timer}");
     assert!(
         timer.contains("Description=Back the pool data up on the days *-*-1/3\n"),
         "{timer}"
     );
-    let daily = built(&source("passphrase").replace("  every: 7d\n", ""));
+    let daily = build_machine(&source("passphrase").replace("  every: 7d\n", ""));
     let timer = text(&daily, "/etc/systemd/system/atomos-backup-data.timer");
     assert!(timer.contains("OnCalendar=daily\n"), "{timer}");
     assert!(
@@ -167,7 +145,7 @@ fn a_backup_every_few_days_starts_on_the_first_of_the_month_and_so_many_days_aft
 
 #[test]
 fn where_the_vault_does_not_open_at_boot_nothing_of_it_is_written() {
-    let image = built(&source("tpm"));
+    let image = build_machine(&source("tpm"));
     for path in [
         "/etc/atomos/backup/settings",
         "/etc/atomos/credentials.d/backup",
@@ -181,7 +159,7 @@ fn where_the_vault_does_not_open_at_boot_nothing_of_it_is_written() {
 
 #[test]
 fn postgresql_writes_out_what_it_holds_before_its_pool_is_snapshotted() {
-    let image = built(&format!(
+    let image = build_machine(&format!(
         "{}postgres:\n  databases:\n    - name: notes\n",
         source("passphrase")
     ));

@@ -6,7 +6,7 @@
 //! to carry: a package that installed cleanly and left a shared host key
 //! behind looks exactly like one that did not.
 
-mod base;
+mod common;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -19,6 +19,9 @@ use atomos_modulekit::rootfs::{Content, Entry, Owner};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
 use atomos_modulekit::{Generated, Rootfs, Sources};
 
+use common::build;
+use common::files::text;
+
 /// A sandbox that leaves behind what `openssh-server` leaves behind.
 ///
 /// The two things that matter are what the maintainer script produced — a set
@@ -26,11 +29,11 @@ use atomos_modulekit::{Generated, Rootfs, Sources};
 /// subsystem. A test against a sandbox that installed nothing would prove
 /// nothing about either.
 #[derive(Default)]
-struct Packaging {
+struct OpensshPackaging {
     asked: Mutex<Vec<String>>,
 }
 
-impl Sandbox for Packaging {
+impl Sandbox for OpensshPackaging {
     fn run(
         &self,
         image: &mut Rootfs,
@@ -77,34 +80,6 @@ impl Sandbox for Packaging {
     }
 }
 
-fn build(source: &str, sandbox: &Packaging) -> Rootfs {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        sandbox,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
-fn text(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(
-        image
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
-            .to_vec(),
-    )
-    .expect("a text file")
-}
-
 /// A machine with two accounts and one way in.
 ///
 /// `archivist` is the point of the second one: an account that exists, is not in
@@ -130,7 +105,7 @@ const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
 fn a_machine_that_did_not_ask_for_ssh_does_not_get_it() {
     // Not the package, not the configuration, not the step. An account with
     // keys on it is not a request: access is declared or it does not exist.
-    let sandbox = Packaging::default();
+    let sandbox = OpensshPackaging::default();
     let image = build(WITHOUT, &sandbox);
 
     assert!(!image.exists(CONFIGURATION));
@@ -151,7 +126,7 @@ fn a_machine_that_did_not_ask_for_ssh_does_not_get_it() {
 
 #[test]
 fn a_machine_that_did_ask_installs_it_and_starts_it() {
-    let sandbox = Packaging::default();
+    let sandbox = OpensshPackaging::default();
     let image = build(GRANTED, &sandbox);
 
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
@@ -169,7 +144,7 @@ fn a_machine_that_did_ask_installs_it_and_starts_it() {
 
 #[test]
 fn keys_are_the_only_way_in() {
-    let sandbox = Packaging::default();
+    let sandbox = OpensshPackaging::default();
     let written = text(&build(GRANTED, &sandbox), CONFIGURATION);
 
     for line in [
@@ -190,7 +165,7 @@ fn keys_are_the_only_way_in() {
 fn nothing_is_carried_through_the_connection_but_the_session() {
     // A forwarded port is a way into a network for something that was only
     // allowed a shell.
-    let sandbox = Packaging::default();
+    let sandbox = OpensshPackaging::default();
     let written = text(&build(GRANTED, &sandbox), CONFIGURATION);
 
     for line in [
@@ -219,7 +194,7 @@ fn nothing_is_carried_through_the_connection_but_the_session() {
 fn the_algorithms_are_written_out_rather_than_left_to_the_distribution() {
     // "Whatever this build of OpenSSH defaults to" is not something anybody
     // can check, and it is not the same on two distributions.
-    let sandbox = Packaging::default();
+    let sandbox = OpensshPackaging::default();
     let written = text(&build(GRANTED, &sandbox), CONFIGURATION);
 
     // Key exchange a quantum computer cannot read back, and AES-GCM alone
@@ -264,7 +239,7 @@ fn the_algorithms_are_written_out_rather_than_left_to_the_distribution() {
 fn only_the_accounts_the_block_names_may_log_in() {
     // `archivist` is an account with a key on it, which is exactly the situation
     // this is about: a key is not a permission.
-    let sandbox = Packaging::default();
+    let sandbox = OpensshPackaging::default();
     let written = text(&build(GRANTED, &sandbox), CONFIGURATION);
 
     assert!(written.contains("AllowUsers nick"), "{written}");
@@ -281,7 +256,7 @@ fn the_host_keys_the_package_made_do_not_ship() {
     // They were made in the build sandbox, so every machine built from this
     // configuration would carry the same ones -- which is the one thing a host
     // key may never be.
-    let sandbox = Packaging::default();
+    let sandbox = OpensshPackaging::default();
     let image = build(GRANTED, &sandbox);
 
     let left: Vec<&String> = image
@@ -297,7 +272,7 @@ fn this_machine_makes_its_own_host_keys_on_its_first_boot() {
     // The package's own unit does it, so nothing here needs root or a unit of
     // its own. It is `WantedBy=ssh.service`, which is where it is enabled: the
     // keys exist before anything answers with them.
-    let sandbox = Packaging::default();
+    let sandbox = OpensshPackaging::default();
     let image = build(GRANTED, &sandbox);
 
     assert_eq!(
@@ -316,7 +291,7 @@ fn the_unit_that_makes_the_keys_asks_about_the_keys() {
     // whatever systemd thinks about how often this machine has started. An
     // image without this drop-in boots with sshd saying "no hostkeys
     // available -- exiting", five times, and that is how it was found.
-    let sandbox = Packaging::default();
+    let sandbox = OpensshPackaging::default();
     let written = text(
         &build(GRANTED, &sandbox),
         "/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf",
@@ -344,7 +319,7 @@ fn the_program_behind_sftp_is_still_there_because_a_package_shipped_it() {
     // `Subsystem` may be defined once, and a second definition makes sshd refuse
     // to start. §12a settled it the other way (Q-057) -- nothing a package ships
     // is removed -- so SFTP stays on and the option to turn it off is gone.
-    let sandbox = Packaging::default();
+    let sandbox = OpensshPackaging::default();
     let image = build(GRANTED, &sandbox);
 
     assert!(
@@ -363,7 +338,7 @@ fn the_program_behind_sftp_is_still_there_because_a_package_shipped_it() {
 fn the_port_is_open_where_the_block_said_and_nowhere_else() {
     // The firewall writes this, not this module -- a ruleset has one writer.
     // It is asserted here because it is the `ssh` block's statement.
-    let sandbox = Packaging::default();
+    let sandbox = OpensshPackaging::default();
     let rules = text(&build(GRANTED, &sandbox), "/etc/nftables.conf");
 
     assert!(
@@ -375,7 +350,7 @@ fn the_port_is_open_where_the_block_said_and_nowhere_else() {
         "with the reason beside it:\n{rules}"
     );
 
-    let sandbox = Packaging::default();
+    let sandbox = OpensshPackaging::default();
     let closed = text(&build(WITHOUT, &sandbox), "/etc/nftables.conf");
     assert!(!closed.contains("dport 22"), "{closed}");
 }
@@ -401,13 +376,13 @@ fn a_generated_public_key_is_the_one_the_account_gets() {
     let plan = plan::derive(&config, &registry, &Auxiliary::generating(material))
         .expect("a plan with a generated key in it");
 
-    let mut image = base::image();
+    let mut image = common::image();
     run::run(
         &plan,
         &registry,
         &mut image,
         &Sources::new("/nonexistent"),
-        &Packaging::default(),
+        &OpensshPackaging::default(),
         &Cache::none(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -441,13 +416,13 @@ fn root_logs_in_by_the_key_the_build_made_it_and_only_where_the_block_names_it()
     ]);
     let plan = plan::derive(&config, &registry, &Auxiliary::generating(material))
         .expect("a plan with root's key in it");
-    let mut image = base::image();
+    let mut image = common::image();
     run::run(
         &plan,
         &registry,
         &mut image,
         &Sources::new("/nonexistent"),
-        &Packaging::default(),
+        &OpensshPackaging::default(),
         &Cache::none(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -463,7 +438,7 @@ fn root_logs_in_by_the_key_the_build_made_it_and_only_where_the_block_names_it()
     let keys = image.entry("/root/.ssh/authorized_keys").expect("there");
     assert_eq!((keys.mode, keys.owner), (0o600, Owner::ROOT));
     // Without root in the block, not at all, and no key on root's account.
-    let image = build(GRANTED, &Packaging::default());
+    let image = build(GRANTED, &OpensshPackaging::default());
     assert!(text(&image, CONFIGURATION).contains("PermitRootLogin no\n"));
     assert!(!image.exists("/root/.ssh/authorized_keys"));
 }
@@ -494,13 +469,13 @@ fn root_logs_in_by_a_key_of_the_operator_s_own_or_by_both() {
         ]);
         let plan =
             plan::derive(&config, &registry, &Auxiliary::generating(material)).expect("a plan");
-        let mut image = base::image();
+        let mut image = common::image();
         run::run(
             &plan,
             &registry,
             &mut image,
             &Sources::new("/nonexistent"),
-            &Packaging::default(),
+            &OpensshPackaging::default(),
             &Cache::none(),
         )
         .unwrap_or_else(|error| panic!("{error}"));
@@ -582,8 +557,8 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
     // and writes nothing that would let anybody in.
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let sandbox = Packaging::default();
-    let mut image = base::image();
+    let sandbox = OpensshPackaging::default();
+    let mut image = common::image();
     atomos_modules::ssh::Ssh
         .run(
             &Step::new(
@@ -593,7 +568,7 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
             ),
             &mut Build {
                 image: &mut image,
-                sources: &base::nothing_to_read(),
+                sources: &common::nothing_to_read(),
                 sandbox: &sandbox,
                 written: &atomos_modulekit::Written::default(),
             },
@@ -642,7 +617,7 @@ fn a_machine_makes_one_host_key_and_it_is_ed25519() {
     // makes the one -- and sshd is told it is the one, whether the machine
     // keeps it or not.
     for source in [GRANTED.to_owned(), keeping()] {
-        let image = build(&source, &Packaging::default());
+        let image = build(&source, &OpensshPackaging::default());
         let made = text(&image, MAKES);
         assert!(
             made.contains(
@@ -667,7 +642,7 @@ fn the_unit_that_makes_the_key_runs_under_the_baseline() {
     // that, and no capability, under the baseline every unit of atomos's
     // carries -- whether the machine keeps the key or not.
     for source in [GRANTED.to_owned(), keeping()] {
-        let image = build(&source, &Packaging::default());
+        let image = build(&source, &OpensshPackaging::default());
         let confined = text(&image, CONFINED);
         for line in [
             "\nProtectSystem=strict\n",
@@ -687,7 +662,7 @@ fn a_machine_that_keeps_nothing_answers_with_the_key_this_boot_made() {
     // No pool: nothing outlives a boot, the host key included (Q-114). The
     // key Debian's unit makes is the one sshd answers with, and nothing hands
     // it anywhere.
-    let image = build(GRANTED, &Packaging::default());
+    let image = build(GRANTED, &OpensshPackaging::default());
     assert_eq!(host_keys(&image), ["HostKey /etc/ssh/ssh_host_ed25519_key"]);
     for absent in [GIVEN_BY, TABLE] {
         assert!(!image.exists(absent), "{absent}");
@@ -714,7 +689,7 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
     // The first boot makes it and hands it to the keyring, which keeps it on the
     // pool and takes it from /etc/ssh; every boot after finds it held and
     // makes none.
-    let image = build(&keeping(), &Packaging::default());
+    let image = build(&keeping(), &OpensshPackaging::default());
 
     let asked = text(
         &image,
@@ -768,7 +743,7 @@ fn sshd_is_given_the_kept_key_by_systemd_from_the_agent() {
     // Never back into /etc/ssh: systemd asks the keyring for it when sshd
     // starts, into sshd's own credential directory, and sshd is told to read
     // it there. Debian's unit stays as it is -- a drop-in beside it.
-    let image = build(&keeping(), &Packaging::default());
+    let image = build(&keeping(), &OpensshPackaging::default());
     assert_eq!(
         host_keys(&image),
         ["HostKey /run/credentials/ssh.service/ssh_host_ed25519_key"]
@@ -847,7 +822,7 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
             "/run/credentials/ssh.service/ssh_host_ed25519_key",
         ),
     ] {
-        let image = build(&source, &Packaging::default());
+        let image = build(&source, &OpensshPackaging::default());
         let file = directory.join("10-atomos.conf");
         std::fs::write(&file, text(&image, CONFIGURATION)).expect("written");
 
@@ -902,7 +877,7 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
     }
     // Root, where the block lets it in (Q-178): by key alone, as sshd reads
     // the file for root.
-    let image = build(&rooted(), &Packaging::default());
+    let image = build(&rooted(), &OpensshPackaging::default());
     let file = directory.join("10-atomos.conf");
     std::fs::write(&file, text(&image, CONFIGURATION)).expect("written");
     let effective = Command::new("/usr/sbin/sshd")
@@ -933,7 +908,7 @@ const KEYGEN_EXPOSURE: u32 = 20;
 #[test]
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
-    let image = build(&keeping(), &Packaging::default());
+    let image = build(&keeping(), &OpensshPackaging::default());
     let analysed = |drop_ins: bool| {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-sshd-keygen-")

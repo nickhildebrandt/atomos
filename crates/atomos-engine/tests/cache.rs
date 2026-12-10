@@ -6,6 +6,8 @@
 //! result back, a miss means do the work, and *everything* that is not a
 //! readable layer under this exact key is a miss.
 
+mod common;
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -15,6 +17,7 @@ use atomos_engine::layer;
 use atomos_engine::store::Cache;
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::{Content, Entry};
+use tempfile::TempDir;
 
 /// Whether a step's result was put back. Every result in these tests either
 /// goes back whole or is a miss; one that stopped part of the way is a failure
@@ -26,29 +29,11 @@ fn restored(cache: &Cache, key: &Key, image: &mut Rootfs) -> bool {
         .is_some()
 }
 
-/// A cache directory of its own per test.
-struct Workspace(tempfile::TempDir);
-
-impl Workspace {
-    fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-cache-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own"),
-        )
-    }
-
-    fn path(&self) -> &std::path::Path {
-        self.0.path()
-    }
-}
-
 /// The base image a test's steps are built on.
 const BASE: &str = "sha256:00000000000000000000000000000000000000000000000000000000000000aa";
 
 /// A cache on a directory, for steps built on [`BASE`].
-fn on_base(workspace: &Workspace) -> Cache {
+fn on_base(workspace: &TempDir) -> Cache {
     Cache::at(workspace.path())
         .expect("a usable cache")
         .on(BASE)
@@ -85,7 +70,7 @@ fn stepped() -> (Rootfs, std::collections::BTreeSet<String>) {
 
 #[test]
 fn a_step_whose_result_was_kept_does_not_have_to_run() {
-    let workspace = Workspace::new("hit");
+    let workspace = common::directory("hit");
     let cache = on_base(&workspace);
     let (image, changed) = stepped();
 
@@ -115,7 +100,7 @@ fn a_build_with_no_cache_asks_nothing_and_keeps_nothing() {
 
 #[test]
 fn a_key_nobody_stored_is_a_miss() {
-    let workspace = Workspace::new("miss");
+    let workspace = common::directory("miss");
     let cache = on_base(&workspace);
     assert!(!restored(&cache, &key(), &mut Rootfs::new()));
 }
@@ -124,7 +109,7 @@ fn a_key_nobody_stored_is_a_miss() {
 fn an_entry_that_is_not_what_was_kept_is_a_miss_rather_than_a_failure() {
     // Q-080: every entry carries the hash noted when it was kept. A byte that
     // changed on the disk since is a step that runs, never a layer served.
-    let workspace = Workspace::new("damaged");
+    let workspace = common::directory("damaged");
     let cache = on_base(&workspace);
     let (image, changed) = stepped();
     cache
@@ -145,7 +130,7 @@ fn a_large_entry_is_checked_in_every_part_of_it() {
     // A package step's layer is hundreds of megabytes and is checked in pieces
     // on every core. Whole, it is served; a byte changed in any piece, not
     // only the last, is a miss.
-    let workspace = Workspace::new("damaged-large");
+    let workspace = common::directory("damaged-large");
     let cache = on_base(&workspace);
     let mut image = Rootfs::new();
     let large: Vec<u8> = (0..5u32 << 20)
@@ -174,7 +159,7 @@ fn a_large_entry_is_checked_in_every_part_of_it() {
 #[test]
 fn what_one_build_kept_another_build_finds() {
     // Two caches on one directory, because that is what two builds are.
-    let workspace = Workspace::new("shared");
+    let workspace = common::directory("shared");
     let (image, changed) = stepped();
 
     on_base(&workspace)
@@ -188,7 +173,7 @@ fn what_one_build_kept_another_build_finds() {
 
 #[test]
 fn two_steps_are_two_entries_and_neither_answers_for_the_other() {
-    let workspace = Workspace::new("distinct");
+    let workspace = common::directory("distinct");
     let cache = on_base(&workspace);
     let (image, changed) = stepped();
 
@@ -205,7 +190,7 @@ fn a_directory_that_became_a_link_comes_back_as_one() {
     // and the contents would be left with no way to reach them -- which is
     // what a package that turns a directory into a link would hit on every
     // warm build.
-    let workspace = Workspace::new("dir-to-link");
+    let workspace = common::directory("dir-to-link");
     let cache = on_base(&workspace);
     let base = || {
         let mut image = Rootfs::new();
@@ -241,7 +226,7 @@ fn a_layer_that_cannot_go_back_whole_stops_the_build_rather_than_missing() {
     // directory. Part of the image may have changed by then, and running the
     // step over a tree that is half one state and half another is not what
     // the step would do anyway.
-    let workspace = Workspace::new("midway");
+    let workspace = common::directory("midway");
     let cache = on_base(&workspace);
     let mut image = Rootfs::new();
     image.write("/opt/thing", b"x", 0o644).expect("written");
@@ -264,7 +249,7 @@ fn a_layer_that_cannot_go_back_whole_stops_the_build_rather_than_missing() {
 fn a_step_built_on_one_base_is_not_served_on_another() {
     // Q-078: when Debian rebuilds the base image, every step runs again
     // rather than laying what it did on the old image over the new one.
-    let workspace = Workspace::new("other-base");
+    let workspace = common::directory("other-base");
     let (image, changed) = stepped();
     on_base(&workspace)
         .keep(&key(), &image, &changed, &changed)
@@ -279,7 +264,7 @@ fn a_step_built_on_one_base_is_not_served_on_another() {
 
 #[test]
 fn a_cache_not_told_its_base_keeps_nothing_and_says_so() {
-    let workspace = Workspace::new("no-base");
+    let workspace = common::directory("no-base");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     let (image, changed) = stepped();
 
@@ -292,7 +277,7 @@ fn a_cache_not_told_its_base_keeps_nothing_and_says_so() {
 }
 
 /// The one entry in the step store.
-fn only_entry(workspace: &Workspace) -> PathBuf {
+fn only_entry(workspace: &TempDir) -> PathBuf {
     let steps = workspace.path().join("steps");
     let mut found: Vec<PathBuf> = files_under(&steps)
         .into_iter()
@@ -330,7 +315,7 @@ fn digest_of(bytes: &[u8]) -> atomos_oci::Digest {
 fn a_blob_that_was_kept_comes_back_without_asking_a_registry() {
     // A blob is addressed by the digest of its contents, so there is nothing
     // for a tag to move under and nothing to go stale.
-    let workspace = Workspace::new("blob");
+    let workspace = common::directory("blob");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     let bytes = b"a layer of a base image".to_vec();
     let digest = digest_of(&bytes);
@@ -344,7 +329,7 @@ fn a_blob_that_is_not_what_it_says_it_is_is_not_served() {
     // The whole reason a digest is the key: an entry that was damaged is
     // arbitrary code in the image, and re-hashing it costs a fraction of
     // fetching it again.
-    let workspace = Workspace::new("damaged-blob");
+    let workspace = common::directory("damaged-blob");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     let digest = digest_of(b"what was asked for");
 
@@ -372,7 +357,7 @@ fn steps_and_blobs_do_not_share_a_key_space() {
     // Both are sixty-four hexadecimal characters and mean entirely different
     // things; one answering for the other would put a compressed tar where an
     // image's changes should be.
-    let workspace = Workspace::new("spaces");
+    let workspace = common::directory("spaces");
     let cache = on_base(&workspace);
 
     let (image, changed) = stepped();
@@ -409,7 +394,7 @@ const MANIFEST: &str = "sha256:0000000000000000000000000000000000000000000000000
 
 #[test]
 fn a_folded_base_image_comes_back_as_the_same_tree_and_no_step_s_work() {
-    let workspace = Workspace::new("base-tree");
+    let workspace = common::directory("base-tree");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     let tree = folded();
 
@@ -424,7 +409,7 @@ fn a_folded_base_image_comes_back_as_the_same_tree_and_no_step_s_work() {
 
 #[test]
 fn another_manifest_is_another_tree() {
-    let workspace = Workspace::new("base-tree-other");
+    let workspace = common::directory("base-tree-other");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     cache.keep_base_tree(MANIFEST, &folded()).expect("kept");
     assert!(
@@ -435,7 +420,7 @@ fn another_manifest_is_another_tree() {
 
 #[test]
 fn a_kept_tree_that_does_not_match_the_hash_noted_for_it_is_folded_again() {
-    let workspace = Workspace::new("base-tree-damaged");
+    let workspace = common::directory("base-tree-damaged");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     cache.keep_base_tree(MANIFEST, &folded()).expect("kept");
 
@@ -455,7 +440,7 @@ fn an_entry_under_a_name_that_is_not_its_own_is_a_miss() {
     // Two results, each whole and each sealed, swapped on the disk: what a
     // writer that took the wrong file would leave. Neither is served under
     // the other's name.
-    let workspace = Workspace::new("swapped");
+    let workspace = common::directory("swapped");
     let cache = Cache::at(workspace.path())
         .expect("a usable cache")
         .on(BASE);
@@ -507,7 +492,7 @@ fn a_kept_tree_that_could_not_have_been_folded_is_folded_again() {
             )),
         ),
     ] {
-        let workspace = Workspace::new("base-tree-unfoldable");
+        let workspace = common::directory("base-tree-unfoldable");
         let cache = Cache::at(workspace.path()).expect("a usable cache");
         let mut tree = Rootfs::new();
         if let Some((above, file)) = beside {
@@ -523,7 +508,7 @@ fn a_kept_tree_that_could_not_have_been_folded_is_folded_again() {
 
 #[test]
 fn where_a_registry_hands_out_tokens_is_kept_per_repository() {
-    let workspace = Workspace::new("token-source");
+    let workspace = common::directory("token-source");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     let address = "https://auth.example/token?scope=repository:library/debian:pull";
     assert_eq!(
@@ -591,7 +576,7 @@ fn files_under(root: &std::path::Path) -> Vec<PathBuf> {
 fn a_fresh_build_keeps_what_it_makes_and_hands_out_nothing() {
     // `--fresh` distrusts what is stored; it does not stop storing, so the
     // build after it is warm again.
-    let workspace = Workspace::new("fresh");
+    let workspace = common::directory("fresh");
     let fresh = Cache::fresh(workspace.path())
         .expect("a usable cache")
         .on(BASE);
@@ -667,7 +652,7 @@ fn asked(counting: &Counting) -> usize {
 #[test]
 fn a_block_compressed_once_is_found_the_next_time_as_the_same_bytes() {
     use atomos_image::squashfs::Compressor as _;
-    let workspace = Workspace::new("blocks");
+    let workspace = common::directory("blocks");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     let counting = Counting::default();
 
@@ -690,7 +675,7 @@ fn a_block_compressed_once_is_found_the_next_time_as_the_same_bytes() {
 #[test]
 fn a_fresh_build_keeps_blocks_and_finds_none_and_no_cache_keeps_nothing() {
     use atomos_image::squashfs::Compressor as _;
-    let workspace = Workspace::new("blocks-fresh");
+    let workspace = common::directory("blocks-fresh");
     let counting = Counting::default();
 
     let fresh = Cache::fresh(workspace.path()).expect("a usable cache");
@@ -720,7 +705,7 @@ fn a_fresh_build_keeps_blocks_and_finds_none_and_no_cache_keeps_nothing() {
 #[test]
 fn a_damaged_block_is_compressed_again_rather_than_served() {
     use atomos_image::squashfs::Compressor as _;
-    let workspace = Workspace::new("blocks-damaged");
+    let workspace = common::directory("blocks-damaged");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     let counting = Counting::default();
     let first = cache.remembering(&counting, "test".to_owned());
@@ -742,7 +727,7 @@ fn a_damaged_block_is_compressed_again_rather_than_served() {
 fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
     use atomos_image::squashfs::Compressor as _;
     use std::os::unix::fs::PermissionsExt as _;
-    let workspace = Workspace::new("blocks-unkept");
+    let workspace = common::directory("blocks-unkept");
     let cache = Cache::at(workspace.path()).expect("a usable cache");
     let steps = workspace.path().join("steps");
     fs::set_permissions(&steps, fs::Permissions::from_mode(0o500)).expect("read-only");
@@ -764,10 +749,11 @@ fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
 
 // --- a result that cannot go back, in a build ---------------------------
 
-/// A module whose step writes one file.
-struct Writes;
+/// A module whose step writes one file, and says nothing of what it
+/// reads or writes.
+struct Undeclared;
 
-impl atomos_modulekit::Module for Writes {
+impl atomos_modulekit::Module for Undeclared {
     fn id(&self) -> &'static str {
         "writes"
     }
@@ -804,10 +790,10 @@ impl atomos_modulekit::Module for Writes {
 fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
     use atomos_engine::{plan, run};
 
-    let workspace = Workspace::new("midway-build");
+    let workspace = common::directory("midway-build");
     let cache = on_base(&workspace);
     let mut registry = atomos_modulekit::Registry::new();
-    registry.add(Box::new(Writes)).expect("registers");
+    registry.add(Box::new(Undeclared)).expect("registers");
     let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
 
@@ -849,7 +835,7 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
 fn an_entry_that_is_sealed_and_not_a_layer_is_a_miss() {
     // Its hash matches, so nothing changed on the disk -- and what was kept is
     // not something this version reads, which is a step that runs.
-    let workspace = Workspace::new("foreign");
+    let workspace = common::directory("foreign");
     let cache = on_base(&workspace);
     let (image, changed) = stepped();
     cache

@@ -9,6 +9,9 @@
 
 use atomos_config::{Config, Error, parse};
 
+mod common;
+use common::caveats::former_spellings;
+
 /// One former spelling, every way a file may write it.
 struct Former<'a> {
     /// The file in the former spelling.
@@ -23,15 +26,6 @@ struct Former<'a> {
     fields: (&'a str, &'a str),
     /// What the warning says of the former file.
     said: &'a str,
-}
-
-/// What the file says, as the warnings say it.
-fn former_spellings(config: &Config) -> Vec<String> {
-    atomos_config::caveats::derive(config)
-        .iter()
-        .filter(|warning| warning.id() == "former-spelling")
-        .map(|warning| warning.text.clone())
-        .collect()
 }
 
 /// `former` read, said, refused beside its successor and silent without it;

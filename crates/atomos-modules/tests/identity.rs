@@ -2,7 +2,7 @@
 
 //! What an image says it is, to somebody who has only the image.
 
-mod base;
+mod common;
 
 use atomos_config::{expectations, parse};
 use atomos_engine::plan::{self, Auxiliary};
@@ -10,6 +10,8 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::Entry;
 use atomos_modulekit::{Rootfs, Sources};
+
+use common::files::text;
 
 /// What the base image says before anything of ours is in it.
 const DEBIAN: &str = "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n\
@@ -21,12 +23,10 @@ const DEBIAN: &str = "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\n\
 
 const OS_RELEASE: &str = "/usr/lib/os-release";
 
-fn build(source: &str) -> Rootfs {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-
-    let mut image = base::image();
+/// `source` built on the stand-in image with Debian's os-release in it, as
+/// the base image has it: a file, and a link to it.
+fn build_on_debian(source: &str) -> Rootfs {
+    let mut image = common::image();
     image
         .write(OS_RELEASE, DEBIAN.as_bytes(), 0o644)
         .expect("the base image has one");
@@ -44,32 +44,21 @@ fn build(source: &str) -> Rootfs {
         )
         .expect("and a link to it");
 
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        &base::Nothing,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
+    let config = parse("gw.yaml", source).expect("the fixture parses");
+    common::build_into(&mut image, &config, &common::sandboxes::Nothing);
     image
-}
-
-fn text(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(image.read(path).expect("a file").to_vec()).expect("a text file")
 }
 
 #[test]
 fn an_image_says_which_build_it_is() {
-    let written = text(&build("name: gw\n"), OS_RELEASE);
+    let written = text(&build_on_debian("name: gw\n"), OS_RELEASE);
     assert!(written.contains("IMAGE_ID=gw\n"), "{written}");
 }
 
 #[test]
 fn a_description_becomes_the_name_a_person_sees() {
     let written = text(
-        &build("name: gw\ndescription: The one in the cupboard\n"),
+        &build_on_debian("name: gw\ndescription: The one in the cupboard\n"),
         OS_RELEASE,
     );
     assert!(
@@ -87,7 +76,7 @@ fn a_description_a_shell_would_read_differently_is_written_as_it_was_meant() {
     // os-release is read by shells as well as by systemd: an unescaped quote
     // would end the value early, and a `$` would be expanded.
     let written = text(
-        &build("name: gw\ndescription: 'Ben''s \"lab\", $5 a `month` \\o/'\n"),
+        &build_on_debian("name: gw\ndescription: 'Ben''s \"lab\", $5 a `month` \\o/'\n"),
         OS_RELEASE,
     );
     assert!(
@@ -99,7 +88,7 @@ fn a_description_a_shell_would_read_differently_is_written_as_it_was_meant() {
 #[test]
 fn what_the_distribution_said_about_itself_is_kept() {
     // Still true, and still the answer to "whose packages am I holding".
-    let written = text(&build("name: gw\n"), OS_RELEASE);
+    let written = text(&build_on_debian("name: gw\n"), OS_RELEASE);
     for line in [
         "ID=debian",
         "VERSION_ID=\"13\"",
@@ -121,7 +110,7 @@ fn every_claim_about_identity_is_a_line_something_writes() {
     // module writes it.
     let source = "name: gw\ndescription: The \"one\" in the cupboard\n";
     let config = parse("gw.yaml", source).expect("it parses");
-    let written = text(&build(source), OS_RELEASE);
+    let written = text(&build_on_debian(source), OS_RELEASE);
 
     let mut seen = 0;
     for claim in expectations::derive(&config) {
@@ -143,7 +132,7 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
     // Nothing to keep is not a failure: what matters is what comes out.
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     atomos_modules::identity::Identity
         .run(
             &Step::new(
@@ -155,8 +144,8 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
             .with("target", "installation"),
             &mut Build {
                 image: &mut image,
-                sources: &base::nothing_to_read(),
-                sandbox: &base::Nothing,
+                sources: &common::nothing_to_read(),
+                sandbox: &common::sandboxes::Nothing,
                 written: &atomos_modulekit::Written::default(),
             },
         )
@@ -170,7 +159,7 @@ fn the_image_carries_no_machine_identity_of_its_own() {
     // machine built from one configuration would answer to the same name on a
     // DHCP lease and in a journal. Empty is systemd's own way of saying "make
     // one on the first boot".
-    let mut image = base::image();
+    let mut image = common::image();
     image
         .write(
             "/etc/machine-id",
@@ -187,7 +176,7 @@ fn the_image_carries_no_machine_identity_of_its_own() {
         &registry,
         &mut image,
         &Sources::new("/nonexistent"),
-        &base::Nothing,
+        &common::sandboxes::Nothing,
         &Cache::none(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -229,11 +218,11 @@ fn a_package_that_made_one_in_the_sandbox_does_not_get_to_keep_it() {
         }
     }
 
-    let mut image = base::image();
+    let mut image = common::image();
     atomos_modules::apt::install(
         &mut Build {
             image: &mut image,
-            sources: &base::nothing_to_read(),
+            sources: &common::nothing_to_read(),
             sandbox: &Generating,
             written: &atomos_modulekit::Written::default(),
         },
@@ -274,7 +263,7 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
         }
     }
 
-    let mut image = base::image();
+    let mut image = common::image();
     atomos_modules::identity::forget_the_machine(&mut image).expect("forgotten");
     let mut written = atomos_modulekit::Written::default();
     written.wrote(
@@ -284,7 +273,7 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
     atomos_modules::apt::install(
         &mut Build {
             image: &mut image,
-            sources: &base::nothing_to_read(),
+            sources: &common::nothing_to_read(),
             sandbox: &Generating,
             written: &written,
         },
@@ -300,7 +289,7 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     let Err(error) = atomos_modules::identity::Identity.run(
         &Step::new(
             "identity",
@@ -309,8 +298,8 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         ),
         &mut Build {
             image: &mut image,
-            sources: &base::nothing_to_read(),
-            sandbox: &base::Nothing,
+            sources: &common::nothing_to_read(),
+            sandbox: &common::sandboxes::Nothing,
             written: &atomos_modulekit::Written::default(),
         },
     ) else {
@@ -332,7 +321,7 @@ fn the_image_says_how_it_reaches_its_machine() {
         ("name: gw\ntarget: network_boot\n", "network_boot\n"),
         ("name: gw\ntarget: vm\n", "vm\n"),
     ] {
-        let image = build(source);
+        let image = build_on_debian(source);
         assert_eq!(
             String::from_utf8(
                 image

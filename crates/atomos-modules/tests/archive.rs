@@ -8,7 +8,7 @@
 //! base image ships -- the one the sources file names, never one that arrived
 //! with what it checks.
 
-mod base;
+mod common;
 
 use atomos_modulekit::Module as _;
 use atomos_modulekit::rootfs::Entry;
@@ -16,7 +16,7 @@ use atomos_modules::apt::Apt;
 
 #[test]
 fn the_archive_is_the_images_release_its_updates_and_its_security_suite() {
-    let mut image = base::image();
+    let mut image = common::image();
     image
         .put(
             "/usr/share/keyrings/debian-archive-keyring.pgp",
@@ -59,7 +59,7 @@ fn the_archive_is_the_images_release_its_updates_and_its_security_suite() {
 #[test]
 fn an_image_that_cannot_say_what_to_trust_or_which_release_it_is_asks_nothing() {
     // No keyring: nothing to check the answer against, so nothing is asked.
-    let upstream = Apt.upstream(&base::image()).expect("described");
+    let upstream = Apt.upstream(&common::image()).expect("described");
     let why = upstream.asking.expect_err("no keyring");
     assert!(why.contains("debian-archive-keyring.pgp"), "{why}");
 

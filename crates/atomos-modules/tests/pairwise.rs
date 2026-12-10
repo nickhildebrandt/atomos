@@ -7,7 +7,7 @@
 //! came to is a golden file, so that a change in what a combination does is
 //! a diff somebody reads.
 
-mod base;
+mod common;
 
 use std::fmt::Write as _;
 use std::path::Path;
@@ -67,7 +67,7 @@ fn tried(source: &str) -> Result<Outcome, String> {
         Err(other) => return Err(format!("a level the schema does not read: {other}")),
     };
     let registry = atomos_modules::registry().map_err(|error| error.to_string())?;
-    let sources = base::nothing_to_read();
+    let sources = common::nothing_to_read();
     let auxiliary = atomos_engine::plan::gather(
         &config,
         &registry,
@@ -77,8 +77,8 @@ fn tried(source: &str) -> Result<Outcome, String> {
     .map_err(|error| format!("what the steps read: {error}"))?;
     let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary)
         .map_err(|error| format!("the plan: {error}"))?;
-    let mut image = base::image();
-    let sandbox = base::Recording::default();
+    let mut image = common::image();
+    let sandbox = common::sandboxes::Recording::default();
     atomos_engine::run::watched(
         &plan,
         &registry,
@@ -168,7 +168,7 @@ fn every_variant_builds() {
         rows.len(),
         wrong.join("\n\n")
     );
-    base::golden_text("the pairwise variants", "pairwise/outcomes", &golden);
+    common::golden_text("the pairwise variants", "pairwise/outcomes", &golden);
 }
 
 /// What a configuration claims, by what each claim asks and how it is
@@ -284,5 +284,5 @@ fn every_two_levels_apart_are_refused_with_what_they_say() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
-    base::golden_text("the levels apart", "pairwise/apart", &golden);
+    common::golden_text("the levels apart", "pairwise/apart", &golden);
 }

@@ -9,7 +9,7 @@
 //! a fixture of it here, and nothing that reaches the network -- and every
 //! address of the archive as it is now is a failed test.
 
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+mod common;
 
 use atomos_engine::manifest::{Archive, Package};
 use atomos_engine::recorded::{self, Origin, Recorded, Refusal};
@@ -25,6 +25,11 @@ const SECURITY: &str = "http://deb.debian.org/debian-security/dists/trixie-secur
 /// A module that installs from Debian's archive, as the apt module does: its
 /// own release and the security suite, one index of each.
 struct Debian;
+
+/// A registry of the one module that asks Debian.
+fn with_debian() -> Registry {
+    common::registry(vec![Box::new(Debian)])
+}
 
 impl Module for Debian {
     fn id(&self) -> &'static str {
@@ -58,36 +63,11 @@ impl Module for Debian {
         Some(Upstream {
             source: "Debian's archive".to_owned(),
             asking: Ok(atomos_modulekit::upstream::Archive {
-                keyring: fixture("debian-archive-keyring.pgp"),
+                keyring: common::fixture("openpgp", "debian-archive-keyring.pgp"),
                 releases: vec![release(TRIXIE), release(SECURITY)],
             }),
         })
     }
-}
-
-/// One of the verifier's fixtures.
-fn fixture(name: &str) -> Vec<u8> {
-    std::fs::read(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/openpgp")
-            .join(name),
-    )
-    .expect("a fixture")
-}
-
-fn registry() -> Registry {
-    let mut registry = Registry::new();
-    registry.add(Box::new(Debian)).expect("registers");
-    registry
-}
-
-fn moment(seconds: u64) -> SystemTime {
-    UNIX_EPOCH + Duration::from_secs(seconds)
-}
-
-/// A moment the fixtures were current at: 2026-10-08.
-fn then() -> SystemTime {
-    moment(1_791_450_000)
 }
 
 /// What the archive as it is now said: trixie's release file served as
@@ -95,18 +75,18 @@ fn then() -> SystemTime {
 fn answered(trixie: &'static str) -> Asked {
     let fetch = move |url: &str| -> Result<Vec<u8>, upstream::Unfetched> {
         match url {
-            TRIXIE => Ok(fixture(trixie)),
-            SECURITY => Ok(fixture("trixie-security.InRelease")),
+            TRIXIE => Ok(common::fixture("openpgp", trixie)),
+            SECURITY => Ok(common::fixture("openpgp", "trixie-security.InRelease")),
             other => Err(not_found(other)),
         }
     };
     upstream::ask(
-        &registry(),
+        &with_debian(),
         &Rootfs::new(),
         &Cache::none(),
         true,
         &fetch,
-        then(),
+        common::then(),
     )
     .asked
 }
@@ -154,7 +134,7 @@ fn snapshot(trixie: &'static str) -> impl Fn(&str) -> Result<Vec<u8>, upstream::
         if url == format!("{}/dists/trixie/InRelease", debian("20260912T093000Z"))
             || url == format!("{}/dists/trixie/InRelease", debian("20261007T090000Z"))
         {
-            return Ok(fixture(trixie));
+            return Ok(common::fixture("openpgp", trixie));
         }
         if url
             == format!(
@@ -162,7 +142,7 @@ fn snapshot(trixie: &'static str) -> impl Fn(&str) -> Result<Vec<u8>, upstream::
                 import("debian-security", "20261007T090000Z")
             )
         {
-            return Ok(fixture("trixie-security.InRelease"));
+            return Ok(common::fixture("openpgp", "trixie-security.InRelease"));
         }
         if url == format!("{}/pool/main/v/vim/vim.deb", debian("20260912T093000Z")) {
             return Ok(b"vim".to_vec());
@@ -177,10 +157,10 @@ fn snapshot(trixie: &'static str) -> impl Fn(&str) -> Result<Vec<u8>, upstream::
 fn heard(recorded: &Recorded, trixie: &'static str) -> Result<(upstream::Heard, Origin), Refusal> {
     recorded::heard(
         Some(recorded),
-        (&registry(), &Rootfs::new(), &Cache::none()),
+        (&with_debian(), &Rootfs::new(), &Cache::none()),
         true,
         &snapshot(trixie),
-        moment(1_900_000_000),
+        common::moment(1_900_000_000),
     )
 }
 
@@ -281,7 +261,7 @@ fn recorded_releases() -> Vec<ReleaseFile> {
 
 fn recall(state: &[u8; 32], releases: &[ReleaseFile]) -> String {
     upstream::recall(
-        &registry(),
+        &with_debian(),
         &Rootfs::new(),
         (state, releases),
         &snapshot("trixie.InRelease"),
@@ -335,7 +315,7 @@ fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
     assert!(refused.starts_with(&format!("{TRIXIE}: ")), "{refused}");
     let offline = recorded::heard(
         Some(&recorded),
-        (&registry(), &Rootfs::new(), &Cache::none()),
+        (&with_debian(), &Rootfs::new(), &Cache::none()),
         true,
         &|url: &str| {
             Err(atomos_oci::archive::Error::Unfetched {
@@ -344,7 +324,7 @@ fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
             }
             .into())
         },
-        then(),
+        common::then(),
     )
     .expect_err("not asked");
     assert!(offline.0.ends_with(": offline"), "{offline}");
@@ -353,10 +333,10 @@ fn a_snapshot_that_does_not_verify_or_cannot_be_asked_is_refused() {
 #[test]
 fn a_record_and_a_build_that_disagree_on_installing_anything_are_refused() {
     let nothing = record_of(&Asked::Nothing, Vec::new());
-    let around = (&registry(), &Rootfs::new(), &Cache::none());
+    let around = (&with_debian(), &Rootfs::new(), &Cache::none());
     let unasked = |url: &str| -> Result<Vec<u8>, upstream::Unfetched> { panic!("{url} asked") };
     let refused = |recorded: &Recorded, installs: bool| {
-        recorded::heard(Some(recorded), around, installs, &unasked, then())
+        recorded::heard(Some(recorded), around, installs, &unasked, common::then())
             .expect_err("refused")
             .0
     };
@@ -373,10 +353,11 @@ fn a_record_and_a_build_that_disagree_on_installing_anything_are_refused() {
     // Neither installs: nothing is asked of anybody, and there is no moment.
     assert_eq!(Asked::Nothing.epoch(), None);
     let (heard, origin) =
-        recorded::heard(Some(&nothing), around, false, &unasked, then()).expect("nothing");
+        recorded::heard(Some(&nothing), around, false, &unasked, common::then()).expect("nothing");
     assert_eq!((heard.asked, origin), (Asked::Nothing, Origin::Archive));
     // A build from no record asks the archive as it is now.
-    let (heard, origin) = recorded::heard(None, around, false, &unasked, then()).expect("asked");
+    let (heard, origin) =
+        recorded::heard(None, around, false, &unasked, common::then()).expect("asked");
     assert_eq!((heard.asked, origin), (Asked::Nothing, Origin::Archive));
 }
 
@@ -417,7 +398,7 @@ fn a_release_file_no_import_answers_with_is_refused_naming_each() {
     let served = snapshot("trixie.InRelease");
     let refused = recorded::heard(
         Some(&recorded),
-        (&registry(), &Rootfs::new(), &Cache::none()),
+        (&with_debian(), &Rootfs::new(), &Cache::none()),
         true,
         &|url: &str| {
             if url.ends_with("/InRelease") {
@@ -426,7 +407,7 @@ fn a_release_file_no_import_answers_with_is_refused_naming_each() {
                 served(url)
             }
         },
-        moment(1_900_000_000),
+        common::moment(1_900_000_000),
     )
     .expect_err("not had")
     .0;
@@ -454,7 +435,7 @@ fn a_prepared_build_is_the_record_s_only_with_the_same_plan() {
     let prepared = || {
         atomos_engine::build::prepare(
             &config,
-            &registry(),
+            &with_debian(),
             &sources,
             atomos_engine::material::Material::default(),
         )

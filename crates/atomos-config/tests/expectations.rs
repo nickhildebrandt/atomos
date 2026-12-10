@@ -2384,7 +2384,7 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
 }
 
 /// A gateway whose `private` to `external` has the entries `routes` lists.
-fn routed(routes: &str) -> String {
+fn routing(routes: &str) -> String {
     format!(
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
          vlan: 80\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
@@ -2403,7 +2403,7 @@ fn a_narrowing_is_claimed_port_by_port_of_what_nftables_holds() {
     // rule -- and a narrowed entry with no ports claims every port nothing
     // else on the pair answers for.
     let narrowings = |routes: &str| -> Vec<(String, Check)> {
-        derive(&config(&routed(routes)))
+        derive(&config(&routing(routes)))
             .into_iter()
             .filter(|e| e.id.starts_with("firewall:narrowed/"))
             .map(|e| (e.id, e.check))
@@ -2471,7 +2471,7 @@ fn a_narrowing_is_claimed_port_by_port_of_what_nftables_holds() {
 fn a_narrowing_exempts_only_what_is_open_on_its_own_pair() {
     // Open entries on other pairs -- from the same network to another, to
     // the same network from another -- are theirs, and exempt nothing here.
-    let lab = routed(
+    let lab = routing(
         "    - from: private\n      to: lab\n      ports: [tcp/8080]\n    - from: lab\n      \
          to: external\n      ports: [tcp/25]\n    - from: private\n      to: external\n      \
          only: [printers]\n",
@@ -2518,7 +2518,7 @@ fn a_group_is_claimed_by_the_set_its_clients_are_matched_by() {
     };
     assert_eq!(set(NARROWED), "set group.printers.bound {");
     assert_eq!(
-        set(&routed(
+        set(&routing(
             "    - from: private\n      to: external\n      only: [printers]\n"
         )),
         "set group.printers {"
@@ -2550,7 +2550,7 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
     // Two entries narrowed to two groups, on different ports and with
     // different ceilings: each rate is its entry's, the narrowing and a port
     // both name are the pair's, and no two claims share a name.
-    let expectations = derive(&config(&routed(
+    let expectations = derive(&config(&routing(
         "    - from: private\n      to: external\n      only: [printers]\n      \
          ports: [tcp/443]\n      rate: 10/s\n    - from: private\n      to: external\n      \
          only: [admins, printers]\n      ports: [tcp/22, tcp/443]\n      rate: 20/s\n",
@@ -2573,7 +2573,7 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
 
     // An entry open to the whole network is the pair's only one, and its rate
     // is named by the pair alone.
-    let expectations = derive(&config(&routed(
+    let expectations = derive(&config(&routing(
         "    - from: private\n      to: external\n      rate: 10/s\n",
     )));
     assert!(
@@ -2794,7 +2794,7 @@ fn a_client_may_carry_its_own_limit() {
 fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
     // Q-124: a way left out is not held, so it is not claimed either; each
     // way that is, from the line it was written on.
-    let expectations = derive(&config(&routed(
+    let expectations = derive(&config(&routing(
         "    - from: private\n      to: external\n      download: 10MiB/s\n",
     )));
     let ingress = expectations
@@ -2819,7 +2819,7 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
     assert_eq!(needle, "rate over 10 mbytes/second");
 
     // And the way out from its own line, where both are given apart.
-    let expectations = derive(&config(&routed(
+    let expectations = derive(&config(&routing(
         "    - from: private\n      to: external\n      download: 10MiB/s\n      \
          upload: 1MiB/s\n",
     )));

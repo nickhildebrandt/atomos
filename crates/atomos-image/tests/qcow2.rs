@@ -8,12 +8,15 @@
 //! *almost* works is a virtual machine that boots on the machine it was tested on
 //! and not in somebody's pipeline.
 
+mod common;
+
 use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::Command;
 
 use atomos_image::qcow2::{self, Error};
 use atomos_image::sparse::{self, Disk, Extent};
+use common::qemu_img;
 
 /// A disk of sixty-four mebibytes, in sectors.
 const SECTORS: u64 = 64 * 1024 * 2;
@@ -21,16 +24,16 @@ const SECTORS: u64 = 64 * 1024 * 2;
 /// A cluster, which is what the format allocates in.
 const CLUSTER: u64 = 65_536;
 
-fn u32_at(bytes: &[u8], at: usize) -> u32 {
+fn be_u32_at(bytes: &[u8], at: usize) -> u32 {
     u32::from_be_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
 }
 
-fn u64_at(bytes: &[u8], at: usize) -> u64 {
+fn be_u64_at(bytes: &[u8], at: usize) -> u64 {
     u64::from_be_bytes(bytes[at..at + 8].try_into().expect("eight bytes"))
 }
 
 /// A disk with something at the front and something in the middle.
-fn written(extents: &[Extent<'_>]) -> Vec<u8> {
+fn encoded(extents: &[Extent<'_>]) -> Vec<u8> {
     let mut out = Vec::new();
     qcow2::write(
         &Disk {
@@ -46,43 +49,47 @@ fn written(extents: &[Extent<'_>]) -> Vec<u8> {
 #[test]
 fn the_header_says_what_the_disk_is_and_where_the_tables_are() {
     let table = vec![0xAB; 512];
-    let image = written(&[Extent {
+    let image = encoded(&[Extent {
         at: 0,
         bytes: &table,
     }]);
 
     assert_eq!(&image[0..4], b"QFI\xfb");
-    assert_eq!(u32_at(&image, 4), 3, "version three");
-    assert_eq!(u32_at(&image, 20), 16, "64 KiB clusters");
+    assert_eq!(be_u32_at(&image, 4), 3, "version three");
+    assert_eq!(be_u32_at(&image, 20), 16, "64 KiB clusters");
     assert_eq!(
-        u64_at(&image, 24),
+        be_u64_at(&image, 24),
         SECTORS * 512,
         "the size a guest sees, which is the whole disk and not what is in it"
     );
-    assert_eq!(u32_at(&image, 32), 0, "not encrypted");
-    assert_eq!(u64_at(&image, 8), 0, "and no backing file");
-    assert_eq!(u32_at(&image, 96), 4, "sixteen-bit refcounts");
+    assert_eq!(be_u32_at(&image, 32), 0, "not encrypted");
+    assert_eq!(be_u64_at(&image, 8), 0, "and no backing file");
+    assert_eq!(be_u32_at(&image, 96), 4, "sixteen-bit refcounts");
     assert_eq!(
-        u32_at(&image, 100),
+        be_u32_at(&image, 100),
         112,
         "the header length qemu-img writes"
     );
-    assert_eq!(u32_at(&image, 60), 0, "no snapshots");
+    assert_eq!(be_u32_at(&image, 60), 0, "no snapshots");
     // No feature bit of any kind: an incompatible bit set is a file every reader
     // refuses, and nothing here uses an extension.
     for at in [72, 80, 88] {
-        assert_eq!(u64_at(&image, at), 0, "the feature bits at {at}");
+        assert_eq!(be_u64_at(&image, at), 0, "the feature bits at {at}");
     }
 
     // The layout is qemu-img's own: header, refcount table, refcount blocks, L1.
     assert_eq!(
-        u64_at(&image, 48),
+        be_u64_at(&image, 48),
         CLUSTER,
         "the refcount table at cluster 1"
     );
-    assert_eq!(u32_at(&image, 56), 1, "one cluster of it");
-    assert_eq!(u64_at(&image, 40), 3 * CLUSTER, "the L1 table at cluster 3");
-    assert_eq!(u32_at(&image, 36), 1, "one L1 entry for a 64 MiB disk");
+    assert_eq!(be_u32_at(&image, 56), 1, "one cluster of it");
+    assert_eq!(
+        be_u64_at(&image, 40),
+        3 * CLUSTER,
+        "the L1 table at cluster 3"
+    );
+    assert_eq!(be_u32_at(&image, 36), 1, "one L1 entry for a 64 MiB disk");
 }
 
 #[test]
@@ -91,14 +98,14 @@ fn every_cluster_the_file_has_is_referenced_exactly_once() {
     // `qemu-img check` reports an error on for every cluster, and no hypervisor
     // complains until something writes to it.
     let table = vec![0xAB; 512];
-    let image = written(&[Extent {
+    let image = encoded(&[Extent {
         at: 0,
         bytes: &table,
     }]);
     let clusters = u64::try_from(image.len()).expect("it fits") / CLUSTER;
 
     let refcount_table = usize::try_from(CLUSTER).expect("it fits");
-    let block_at = usize::try_from(u64_at(&image, refcount_table)).expect("it fits");
+    let block_at = usize::try_from(be_u64_at(&image, refcount_table)).expect("it fits");
     for index in 0..clusters {
         let at = block_at + usize::try_from(index * 2).expect("it fits");
         let count = u16::from_be_bytes(image[at..at + 2].try_into().expect("two bytes"));
@@ -114,7 +121,7 @@ fn every_cluster_the_file_has_is_referenced_exactly_once() {
 fn the_tables_point_at_the_data_and_say_it_is_theirs_alone() {
     let front = vec![0xAB; 512];
     let middle = vec![0xCD; 1024];
-    let image = written(&[
+    let image = encoded(&[
         Extent {
             at: 0,
             bytes: &front,
@@ -126,20 +133,20 @@ fn the_tables_point_at_the_data_and_say_it_is_theirs_alone() {
         },
     ]);
 
-    let l1 = usize::try_from(u64_at(&image, 40)).expect("it fits");
-    let entry = u64_at(&image, l1);
+    let l1 = usize::try_from(be_u64_at(&image, 40)).expect("it fits");
+    let entry = be_u64_at(&image, l1);
     assert_ne!(entry & (1 << 63), 0, "the copied flag, on the L1 entry");
     let l2 = usize::try_from(entry & !(1 << 63)).expect("it fits");
 
     // Cluster 0 of the disk and cluster 8 of the disk, and nothing between them:
     // a cluster of zeroes is not allocated at all.
-    let first = u64_at(&image, l2);
-    let ninth = u64_at(&image, l2 + 8 * 8);
+    let first = be_u64_at(&image, l2);
+    let ninth = be_u64_at(&image, l2 + 8 * 8);
     assert_ne!(first & (1 << 63), 0, "the copied flag, on the L2 entry");
     assert_ne!(ninth & (1 << 63), 0);
     for index in 1..8 {
         assert_eq!(
-            u64_at(&image, l2 + index * 8),
+            be_u64_at(&image, l2 + index * 8),
             0,
             "cluster {index} of the disk holds nothing, so it is not in the file"
         );
@@ -183,11 +190,11 @@ fn the_same_disk_twice_is_the_same_bytes() {
     // §13, and the reason there is no timestamp and no identifier in this file.
     let table = vec![0xAB; 512];
     assert_eq!(
-        written(&[Extent {
+        encoded(&[Extent {
             at: 0,
             bytes: &table
         }]),
-        written(&[Extent {
+        encoded(&[Extent {
             at: 0,
             bytes: &table
         }])
@@ -324,12 +331,20 @@ fn a_disk_larger_than_one_l1_entry_covers_gets_the_tables_it_needs() {
     )
     .expect("a disk");
 
-    assert_eq!(u32_at(&out, 36), 8, "eight L1 entries for four gibibytes");
-    let l1 = usize::try_from(u64_at(&out, 40)).expect("it fits");
-    assert_ne!(u64_at(&out, l1), 0, "the first has a table under it");
-    assert_ne!(u64_at(&out, l1 + 7 * 8), 0, "and so does the last");
+    assert_eq!(
+        be_u32_at(&out, 36),
+        8,
+        "eight L1 entries for four gibibytes"
+    );
+    let l1 = usize::try_from(be_u64_at(&out, 40)).expect("it fits");
+    assert_ne!(be_u64_at(&out, l1), 0, "the first has a table under it");
+    assert_ne!(be_u64_at(&out, l1 + 7 * 8), 0, "and so does the last");
     for index in 1..7 {
-        assert_eq!(u64_at(&out, l1 + index * 8), 0, "and nothing between them");
+        assert_eq!(
+            be_u64_at(&out, l1 + index * 8),
+            0,
+            "and nothing between them"
+        );
     }
     // Each table where it points, and what the last one points at what was
     // put there.
@@ -340,12 +355,12 @@ fn a_disk_larger_than_one_l1_entry_covers_gets_the_tables_it_needs() {
 /// `length` bytes of the disk from `at`, read through the tables as a
 /// hypervisor reads them: zeroes where no cluster is allocated.
 fn read(image: &[u8], at: u64, length: usize) -> Vec<u8> {
-    let l1 = usize::try_from(u64_at(image, 40)).expect("it fits");
+    let l1 = usize::try_from(be_u64_at(image, 40)).expect("it fits");
     let mask = (1u64 << 56) - 1 - (CLUSTER - 1);
     (0..length as u64)
         .map(|offset| {
             let at = at + offset;
-            let entry = u64_at(
+            let entry = be_u64_at(
                 image,
                 l1 + usize::try_from(at / (CLUSTER * CLUSTER / 8) * 8).expect("small"),
             );
@@ -354,7 +369,7 @@ fn read(image: &[u8], at: u64, length: usize) -> Vec<u8> {
             }
             let l2 = usize::try_from(entry & mask).expect("it fits");
             let index = (at / CLUSTER) % (CLUSTER / 8);
-            let data = u64_at(image, l2 + usize::try_from(index * 8).expect("small")) & mask;
+            let data = be_u64_at(image, l2 + usize::try_from(index * 8).expect("small")) & mask;
             if data == 0 {
                 return 0;
             }
@@ -370,10 +385,10 @@ fn a_disk_written_from_one_long_extent_reads_back_cluster_for_cluster() {
     // one of the disk the tables say it is.
     let long: Vec<u8> = (0..3 * CLUSTER + 100).map(|at| (at % 251) as u8).collect();
     for at in [0, CLUSTER] {
-        let image = written(&[Extent { at, bytes: &long }]);
+        let image = encoded(&[Extent { at, bytes: &long }]);
         assert_eq!(read(&image, at, long.len()), long, "from {at}");
     }
-    let image = written(&[Extent {
+    let image = encoded(&[Extent {
         at: CLUSTER,
         bytes: &long,
     }]);
@@ -395,13 +410,13 @@ fn a_disk_of_the_largest_size_a_qcow2_opens_at_is_written_with_its_whole_table()
             &mut out,
         )
         .unwrap_or_else(|error| panic!("{sectors}: {error}"));
-        let entries = u64::from(u32_at(&out, 36));
+        let entries = u64::from(be_u32_at(&out, 36));
         assert_eq!(
             entries,
             (sectors * 512).div_ceil(CLUSTER * CLUSTER / 8),
             "{sectors}"
         );
-        let l1 = u64_at(&out, 40);
+        let l1 = be_u64_at(&out, 40);
         assert!(
             l1 + entries * 8 <= out.len() as u64,
             "{sectors}: the table runs past the file"
@@ -413,31 +428,15 @@ fn a_disk_of_the_largest_size_a_qcow2_opens_at_is_written_with_its_whole_table()
 
 /// The image on disk, for the tool that reads one, in a directory of the
 /// test's own: the directory, and the image.
-fn image(name: &str, extents: &[Extent<'_>]) -> (tempfile::TempDir, PathBuf) {
+fn qcow2_on_disk(name: &str, extents: &[Extent<'_>]) -> (tempfile::TempDir, PathBuf) {
     let directory = tempfile::Builder::new()
         .prefix(&format!("atomos-qcow2-{name}-"))
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let at = directory.path().join("disk.qcow2");
     let mut file = std::fs::File::create(&at).expect("a writable file");
-    file.write_all(&written(extents)).expect("written");
+    file.write_all(&encoded(extents)).expect("written");
     (directory, at)
-}
-
-fn qemu_img(arguments: &[&str], at: &PathBuf) -> (bool, String) {
-    let found = Command::new("qemu-img")
-        .args(arguments)
-        .arg(at)
-        .output()
-        .expect("qemu-img runs");
-    (
-        found.status.success(),
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&found.stdout),
-            String::from_utf8_lossy(&found.stderr)
-        ),
-    )
 }
 
 #[test]
@@ -445,7 +444,7 @@ fn qemu_img(arguments: &[&str], at: &PathBuf) -> (bool, String) {
 fn qemu_img_finds_no_fault_in_what_this_writes() {
     let front = vec![0xAB; 512];
     let middle = vec![0xCD; 3 * 1024 * 1024];
-    let (_directory, at) = image(
+    let (_directory, at) = qcow2_on_disk(
         "check",
         &[
             Extent {
@@ -459,14 +458,14 @@ fn qemu_img_finds_no_fault_in_what_this_writes() {
         ],
     );
 
-    let (ok, said) = qemu_img(&["check"], &at);
+    let (ok, said) = qemu_img(&["check", at.to_str().expect("a path in UTF-8")]);
     assert!(ok, "qemu-img check refused the image:\n{said}");
     assert!(
         said.contains("No errors were found"),
         "and said so in words:\n{said}"
     );
 
-    let (ok, said) = qemu_img(&["info"], &at);
+    let (ok, said) = qemu_img(&["info", at.to_str().expect("a path in UTF-8")]);
     assert!(ok, "{said}");
     assert!(said.contains("virtual size: 64 MiB"), "{said}");
     assert!(said.contains("cluster_size: 65536"), "{said}");
@@ -483,7 +482,7 @@ fn qemu_img_converts_it_back_to_what_was_put_on_the_disk() {
     // it describes holds what was written -- with the zeroes nobody stored.
     let front = vec![0xAB; 512];
     let later = vec![0xCD; 1024];
-    let (_directory, at) = image(
+    let (_directory, at) = qcow2_on_disk(
         "contents",
         &[
             Extent {
@@ -560,9 +559,9 @@ fn two_things_in_one_cluster_are_one_cluster() {
 
     assert_eq!(packed.clusters, 1, "one cluster, holding both");
 
-    let l1 = usize::try_from(u64_at(&out, 40)).expect("it fits");
-    let l2 = usize::try_from(u64_at(&out, l1) & !(1 << 63)).expect("it fits");
-    let at = usize::try_from(u64_at(&out, l2) & !(1 << 63)).expect("it fits");
+    let l1 = usize::try_from(be_u64_at(&out, 40)).expect("it fits");
+    let l2 = usize::try_from(be_u64_at(&out, l1) & !(1 << 63)).expect("it fits");
+    let at = usize::try_from(be_u64_at(&out, l2) & !(1 << 63)).expect("it fits");
     assert_eq!(&out[at..at + 512], &front[..]);
     assert_eq!(&out[at + 1024..at + 1536], &after[..]);
     assert!(

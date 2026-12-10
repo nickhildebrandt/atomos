@@ -13,7 +13,7 @@ use atomos_engine::secure_boot::{Error, Signer};
 
 /// A small PE32+ image, as a linker lays one out: headers, then two sections
 /// of code and data, each its own bytes.
-fn image() -> Vec<u8> {
+fn pe32_plus() -> Vec<u8> {
     const PE: u32 = 0x80;
     const OPTIONAL: u32 = PE + 24;
     const OPTIONAL_SIZE: u16 = 240;
@@ -108,7 +108,7 @@ impl Scratch {
 }
 
 /// A db key and its certificate, as OpenSSL makes them: RSA, 2048 bits.
-fn made(scratch: &Scratch, name: &str) -> (String, String) {
+fn certified_key(scratch: &Scratch, name: &str) -> (String, String) {
     let (key, certificate) = (format!("{name}.key"), format!("{name}.crt"));
     let made = Command::new("openssl")
         .args([
@@ -154,14 +154,14 @@ fn sbverify(scratch: &Scratch, image: &[u8], certificate: &Path) -> (bool, Strin
 #[ignore = "an oracle: needs openssl and sbverify, and the mechanism stage runs it"]
 fn sbverify_believes_what_the_db_key_signs_and_nothing_else() {
     let scratch = Scratch::new("believed");
-    let (key, certificate) = made(&scratch, "db");
+    let (key, certificate) = certified_key(&scratch, "db");
     let db = Signer::new(&key, &certificate).expect("a key and its certificate");
-    let signed = db.sign(image()).expect("signed");
+    let signed = db.sign(pe32_plus()).expect("signed");
     let (believed, said) = sbverify(&scratch, &signed, &scratch.at("db.crt"));
     assert!(believed, "{said}");
 
     // Signed by somebody else's key: not believed.
-    let _ = made(&scratch, "other");
+    let _ = certified_key(&scratch, "other");
     let (believed, said) = sbverify(&scratch, &signed, &scratch.at("other.crt"));
     assert!(!believed, "{said}");
 
@@ -172,7 +172,7 @@ fn sbverify_believes_what_the_db_key_signs_and_nothing_else() {
     assert!(!believed, "{said}");
 
     // And the same image signed twice is the same bytes (§13).
-    assert_eq!(db.sign(image()).expect("signed"), signed);
+    assert_eq!(db.sign(pe32_plus()).expect("signed"), signed);
 }
 
 #[test]
@@ -181,8 +181,8 @@ fn sbverify_believes_an_image_whose_length_is_not_a_multiple_of_eight() {
     // The format pads what it hashes to eight bytes before the table; an
     // image that ends on an odd byte is where padding goes wrong.
     let scratch = Scratch::new("odd");
-    let (key, certificate) = made(&scratch, "db");
-    let mut odd = image();
+    let (key, certificate) = certified_key(&scratch, "db");
+    let mut odd = pe32_plus();
     odd.extend_from_slice(b"three");
     let signed = Signer::new(&key, &certificate)
         .expect("a key and its certificate")
@@ -196,8 +196,8 @@ fn sbverify_believes_an_image_whose_length_is_not_a_multiple_of_eight() {
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_made_keys_that_are_not_each_other_s_are_refused_before_anything_is_signed() {
     let scratch = Scratch::new("mismatched");
-    let (key, _) = made(&scratch, "db");
-    let (_, other) = made(&scratch, "other");
+    let (key, _) = certified_key(&scratch, "db");
+    let (_, other) = certified_key(&scratch, "other");
     assert!(matches!(Signer::new(&key, &other), Err(Error::Mismatched)));
 }
 
@@ -205,9 +205,9 @@ fn openssl_made_keys_that_are_not_each_other_s_are_refused_before_anything_is_si
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_made_db_key_signs_an_image_once() {
     let scratch = Scratch::new("twice");
-    let (key, certificate) = made(&scratch, "db");
+    let (key, certificate) = certified_key(&scratch, "db");
     let db = Signer::new(&key, &certificate).expect("a key and its certificate");
-    let signed = db.sign(image()).expect("signed");
+    let signed = db.sign(pe32_plus()).expect("signed");
     assert!(matches!(
         db.sign(signed),
         Err(Error::Image(atomos_image::authenticode::Error::Signed))

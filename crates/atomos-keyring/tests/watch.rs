@@ -36,7 +36,7 @@ fn after(from: SystemTime, days: u64) -> SystemTime {
 }
 
 /// A vault holding a root made at `made`, and the root.
-fn vault(made: SystemTime) -> (Arc<Vault>, Root) {
+fn vault_with_root(made: SystemTime) -> (Arc<Vault>, Root) {
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let mut vault = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
     let root = Root::made("gw", "office.example.com", made).expect("a root");
@@ -51,7 +51,7 @@ fn vault(made: SystemTime) -> (Arc<Vault>, Root) {
 
 /// A unit that signs given the root's certificate and the intermediate; a
 /// browser the root's certificate alone; a unit something else.
-fn table() -> Table {
+fn watched_table() -> Table {
     let mut table = Table::default();
     table
         .read(
@@ -113,12 +113,12 @@ fn given(issued: &RwLock<Issued>) -> (openssl::x509::X509, Vec<u8>) {
 fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
     let bus = Bus::start("watch-renewed");
     let made = SystemTime::now();
-    let (vault, root) = vault(made);
+    let (vault, root) = vault_with_root(made);
     let issued = Arc::new(RwLock::new(
-        issue::issued(&table(), &vault, made).expect("issued"),
+        issue::issued(&watched_table(), &vault, made).expect("issued"),
     ));
     let mut watch = Watch::new(
-        table(),
+        watched_table(),
         Arc::clone(&vault),
         Arc::clone(&issued),
         Some(bus.address.clone()),
@@ -199,13 +199,13 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
 #[test]
 fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
     let made = SystemTime::now();
-    let (vault, root) = vault(made);
+    let (vault, root) = vault_with_root(made);
     let ends = root.ends().expect("its end");
     let ten_years = u64::try_from(atomos_vault::authority::ROOT_DAYS).expect("positive");
     // Issued seventy days before the root ends: the intermediate ends with
     // it, and is never issued again, as another would too.
     let issued = Arc::new(RwLock::new(
-        issue::issued(&table(), &vault, after(made, ten_years - 70)).expect("issued"),
+        issue::issued(&watched_table(), &vault, after(made, ten_years - 70)).expect("issued"),
     ));
     assert_eq!(
         issued
@@ -216,7 +216,7 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
             .intermediate,
         ends
     );
-    let mut watch = Watch::new(table(), vault, issued, None);
+    let mut watch = Watch::new(watched_table(), vault, issued, None);
     assert_eq!(
         watch.look(after(made, ten_years - 61)),
         Vec::<String>::new()
@@ -249,7 +249,7 @@ fn the_watch_says_the_root_ends_when_the_claim_begins_to_fail() {
 #[test]
 fn a_machine_given_nothing_of_the_ca_s_is_not_watched() {
     let made = SystemTime::now();
-    let (vault, _) = vault(made);
+    let (vault, _) = vault_with_root(made);
     let mut table = Table::default();
     table
         .read("other", "give\tother.service\ttoken\ttoken\n")
@@ -265,10 +265,11 @@ fn a_machine_given_nothing_of_the_ca_s_is_not_watched() {
 fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
     let bus = Bus::start("watch-short");
     let made = SystemTime::now();
-    let (vault, _) = vault(made);
+    let (vault, _) = vault_with_root(made);
     let lasting = |vault: &Vault| {
         Arc::new(RwLock::new(
-            issue::issued_lasting(&table(), vault, made, Periods::SHORT.lasts).expect("issued"),
+            issue::issued_lasting(&watched_table(), vault, made, Periods::SHORT.lasts)
+                .expect("issued"),
         ))
     };
     let minutes = |minutes: u64| made + Duration::from_secs(minutes * 60);
@@ -280,7 +281,7 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
     let issued = lasting(&vault);
     let first = issued.read().expect("read").ends().expect("ends");
     let mut watch = Watch::new(
-        table(),
+        watched_table(),
         Arc::clone(&vault),
         Arc::clone(&issued),
         Some(bus.address.clone()),
@@ -288,7 +289,7 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
     .keeping(Periods::SHORT);
     assert_eq!(watch.look(minutes(10)), Vec::<String>::new());
     let mut shipped = Watch::new(
-        table(),
+        watched_table(),
         Arc::clone(&vault),
         lasting(&vault),
         Some(bus.address.clone()),
@@ -306,15 +307,15 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
 #[test]
 fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
     let made = SystemTime::now();
-    let (vault, _) = vault(made);
+    let (vault, _) = vault_with_root(made);
     let issued = Arc::new(RwLock::new(
-        issue::issued(&table(), &vault, made).expect("issued"),
+        issue::issued(&watched_table(), &vault, made).expect("issued"),
     ));
     let (first, first_key) = given(&issued);
     // The vault the watch issues from holds no root.
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let rootless = Arc::new(Vault::create(&passphrase, Cost::FLOOR).expect("a vault"));
-    let mut watch = Watch::new(table(), rootless, Arc::clone(&issued), None);
+    let mut watch = Watch::new(watched_table(), rootless, Arc::clone(&issued), None);
     let said = watch.look(after(made, 336));
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(

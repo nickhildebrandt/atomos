@@ -2332,7 +2332,7 @@ fn vaulted_built(at: &Path, configuration: &Path) -> (Vec<u8>, String) {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = revealed(at, "passphrase_vaulted");
+    let own = vault_secret(at, "passphrase_vaulted");
     assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
     (disk, own)
 }
@@ -2581,7 +2581,7 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = revealed(&at, "passphrase_keeper");
+    let own = vault_secret(&at, "passphrase_keeper");
     let file = at.join("keeper.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 
@@ -2877,7 +2877,7 @@ fn kept_in_its_project(at: &Path, changed: impl FnOnce(String) -> String) -> Pat
 
 /// What the project's vault in `project` holds as `entry`, revealed: a
 /// machine's own passphrase, which its hypervisor is handed.
-fn revealed(project: &Path, entry: &str) -> String {
+fn vault_secret(project: &Path, entry: &str) -> String {
     use std::io::Write as _;
     let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
         .args(["--yes", "vault", "show"])
@@ -2969,7 +2969,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = revealed(&at, "passphrase_kept");
+    let own = vault_secret(&at, "passphrase_kept");
     assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
     let file = at.join("kept.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
@@ -3666,7 +3666,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             slot: Some(*slot),
         })
         .collect();
-    let own = revealed(&gateway_at, "passphrase_gateway");
+    let own = vault_secret(&gateway_at, "passphrase_gateway");
     let gateway = Machine::boot_disk_credited(
         &firmware,
         tested(&output(&gateway_at, "qcow2"), &started_from(&gateway_at)),
@@ -4525,7 +4525,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = revealed(&at, "passphrase_dialing");
+    let own = vault_secret(&at, "passphrase_dialing");
     let file = at.join("dialing.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 

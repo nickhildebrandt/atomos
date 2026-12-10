@@ -8,7 +8,7 @@
 //! with the module, because they all look at the tree before the next `apt`
 //! run (§12).
 
-mod base;
+mod common;
 
 use std::collections::BTreeMap;
 
@@ -66,7 +66,7 @@ fn installed_after(
     theirs: Entry,
     step: Step,
 ) -> Result<(), String> {
-    let mut image = base::image();
+    let mut image = common::image();
     image
         .write(&format!("/{path}"), ours.as_bytes(), 0o644)
         .expect("a file of ours");
@@ -78,7 +78,7 @@ fn installed_after(
     apt::install(
         &mut Build {
             image: &mut image,
-            sources: &base::nothing_to_read(),
+            sources: &common::nothing_to_read(),
             sandbox: &sandbox,
             written,
         },
@@ -260,7 +260,7 @@ fn a_file_this_very_step_wrote_is_guarded_too() {
     // The case that started it: a module writes its file and then installs the
     // package that applies it. Nothing has recorded that file yet, because the
     // step has not finished.
-    let mut image = base::image();
+    let mut image = common::image();
     image
         .write("/etc/default/keyboard", b"XKBLAYOUT=\"de\"\n", 0o644)
         .expect("our file");
@@ -272,7 +272,7 @@ fn a_file_this_very_step_wrote_is_guarded_too() {
     let taken = apt::install(
         &mut Build {
             image: &mut image,
-            sources: &base::nothing_to_read(),
+            sources: &common::nothing_to_read(),
             sandbox: &sandbox,
             written: &Written::default(),
         },
@@ -297,7 +297,7 @@ fn a_host_key_a_package_s_script_makes_in_the_sandbox_is_taken_out() {
     // openssh-server's script makes host keys as it is installed -- in the
     // sandbox, the same in every image built: taken out after every install,
     // whatever installed it, both halves.
-    let mut image = base::image();
+    let mut image = common::image();
     image
         .write("/etc/ssh/sshd_config", b"", 0o644)
         .expect("the package's directory");
@@ -308,7 +308,7 @@ fn a_host_key_a_package_s_script_makes_in_the_sandbox_is_taken_out() {
     apt::install(
         &mut Build {
             image: &mut image,
-            sources: &base::nothing_to_read(),
+            sources: &common::nothing_to_read(),
             sandbox: &sandbox,
             written: &Written::default(),
         },
@@ -342,7 +342,7 @@ fn refused_in(image: &mut Rootfs, sandbox: &dyn Sandbox) -> String {
     apt::install(
         &mut Build {
             image,
-            sources: &base::nothing_to_read(),
+            sources: &common::nothing_to_read(),
             sandbox,
             written: &Written::default(),
         },
@@ -358,7 +358,7 @@ fn refused_in(image: &mut Rootfs, sandbox: &dyn Sandbox) -> String {
 fn what_the_module_takes_out_before_apt_runs_says_where_the_tree_refused() {
     // A base image whose `/etc/dpkg` is a file: the inherited settings below
     // it cannot be taken out, and nothing runs.
-    let mut image = base::image();
+    let mut image = common::image();
     image.write("/etc/dpkg", b"a file", 0o644).expect("a file");
     let said = refused_in(&mut image, &Leaving(|_| {}));
     assert!(
@@ -366,7 +366,7 @@ fn what_the_module_takes_out_before_apt_runs_says_where_the_tree_refused() {
         "{said}"
     );
     // And one whose `/var/log` is: no log is made a log of nothing.
-    let mut image = base::image();
+    let mut image = common::image();
     image.write("/var/log", b"a file", 0o644).expect("a file");
     let said = refused_in(&mut image, &Leaving(|_| {}));
     assert!(
@@ -380,7 +380,7 @@ fn what_the_module_takes_out_after_apt_ran_says_where_the_tree_refused() {
     // The programs left `/var/log` a file: the journal's directory below it
     // cannot be taken out.
     let said = refused_in(
-        &mut base::image(),
+        &mut common::image(),
         &Leaving(|image| {
             image
                 .undergo(&[], vec![("var/log".to_owned(), Entry::file("x", 0o644))])
@@ -404,7 +404,7 @@ fn what_cannot_be_reached_in_a_tree_put_back_unchecked_stops_the_install() {
     // is above each path -- with a link above what apt left: neither a host
     // key nor a fetched package below it is taken out through the link.
     let said = refused_in(
-        &mut base::image(),
+        &mut common::image(),
         &Leaving(|image| {
             image
                 .restore("/etc/ssh/ssh_host_ed25519_key", Entry::file("k", 0o600))
@@ -417,7 +417,7 @@ fn what_cannot_be_reached_in_a_tree_put_back_unchecked_stops_the_install() {
         "{said}"
     );
     let said = refused_in(
-        &mut base::image(),
+        &mut common::image(),
         &Leaving(|image| {
             image
                 .restore("/var/cache/apt/archives/a.deb", Entry::file("deb", 0o644))
@@ -428,7 +428,7 @@ fn what_cannot_be_reached_in_a_tree_put_back_unchecked_stops_the_install() {
     assert!(said.contains("emptying /var/cache/apt/archives"), "{said}");
     // Nor a log file no package ships, below a link a log directory became.
     let said = refused_in(
-        &mut base::image(),
+        &mut common::image(),
         &Leaving(|image| {
             image
                 .restore("/var/log/nginx/access.log", Entry::file("", 0o640))

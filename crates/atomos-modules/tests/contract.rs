@@ -441,7 +441,7 @@ fn sources() -> String {
     let mut found = String::new();
     for directory in [
         "tests",
-        "tests/base",
+        "tests/common",
         "../atomos-settings/tests",
         "../atomos-cli/tests",
     ] {

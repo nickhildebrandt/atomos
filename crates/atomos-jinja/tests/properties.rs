@@ -78,7 +78,7 @@ proptest! {
 
     #[test]
     fn a_float_prints_as_the_shortest_text_that_reads_back(x in any::<f64>().prop_filter("finite", |x| x.is_finite())) {
-        let text = render("{{ x }}", &[("x", Value::from(x))]).unwrap_or_default();
+        let text = render_pairs("{{ x }}", &[("x", Value::from(x))]).unwrap_or_default();
         let read: f64 = text.parse().unwrap_or_else(|error| panic!("{text}: {error}"));
         prop_assert_eq!(read.to_bits(), x.to_bits(), "{} printed {}", x, text);
         // As few significant digits as Rust's shortest form, which is the
@@ -94,8 +94,8 @@ proptest! {
 
     #[test]
     fn integers_print_as_rust_writes_them(n in any::<i128>(), m in any::<u64>()) {
-        prop_assert_eq!(render("{{ n }}", &[("n", Value::from(n))]).ok(), Some(n.to_string()));
-        prop_assert_eq!(render("{{ '%d|%x|%o'|format(m, m, m) }}", &[("m", Value::from(m))]).ok(),
+        prop_assert_eq!(render_pairs("{{ n }}", &[("n", Value::from(n))]).ok(), Some(n.to_string()));
+        prop_assert_eq!(render_pairs("{{ '%d|%x|%o'|format(m, m, m) }}", &[("m", Value::from(m))]).ok(),
             Some(format!("{m}|{m:x}|{m:o}")));
     }
 
@@ -188,7 +188,7 @@ fn template_soup() -> impl Strategy<Value = String> {
     prop::collection::vec(piece, 0..24).prop_map(|pieces| pieces.concat())
 }
 
-fn render(template: &str, pairs: &[(&str, Value)]) -> Result<String, atomos_jinja::Error> {
+fn render_pairs(template: &str, pairs: &[(&str, Value)]) -> Result<String, atomos_jinja::Error> {
     let environment = Environment::new();
     let template = environment.template_from_named_str("property", template)?;
     let context: Value = pairs

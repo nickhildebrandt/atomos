@@ -7,7 +7,7 @@
 //! that is fast and slightly wrong is worse than no cache, because what it is
 //! wrong about is invisible until the machine is running.
 
-mod base;
+mod common;
 
 use std::fs;
 
@@ -18,9 +18,9 @@ use atomos_engine::store::Cache;
 use atomos_modulekit::{Generated, Rootfs, Sources};
 
 /// A cache directory of its own per test.
-struct Workspace(tempfile::TempDir);
+struct CacheDir(tempfile::TempDir);
 
-impl Workspace {
+impl CacheDir {
     fn new(name: &str) -> Self {
         Self(
             tempfile::Builder::new()
@@ -43,7 +43,7 @@ impl Workspace {
 }
 
 /// One build, against one cache.
-fn build(source: &str, cache: &Cache) -> (Rootfs, run::Report) {
+fn build_cached(source: &str, cache: &Cache) -> (Rootfs, run::Report) {
     let config = parse("gw.yaml", source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new("/nonexistent");
@@ -51,13 +51,13 @@ fn build(source: &str, cache: &Cache) -> (Rootfs, run::Report) {
         .expect("nothing to gather");
     let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
-    let mut image = base::image();
+    let mut image = common::image();
     let report = run::run(
         &plan,
         &registry,
         &mut image,
         &sources,
-        &base::Nothing,
+        &common::sandboxes::Nothing,
         cache,
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -69,10 +69,10 @@ const GATEWAY: &str = "name: gw\nsystem:\n  hostname: gw01\n  timezone: Europe/B
 
 #[test]
 fn a_build_from_the_cache_is_the_build_that_was_not_done() {
-    let workspace = Workspace::new("same");
+    let workspace = CacheDir::new("same");
 
-    let (first, ran) = build(GATEWAY, &workspace.cache());
-    let (second, reused) = build(GATEWAY, &workspace.cache());
+    let (first, ran) = build_cached(GATEWAY, &workspace.cache());
+    let (second, reused) = build_cached(GATEWAY, &workspace.cache());
 
     assert!(reused.ran.is_empty(), "{reused:?}");
     assert_eq!(reused.reused, ran.ran, "everything came back, in order");
@@ -85,7 +85,7 @@ fn a_build_from_the_cache_is_the_build_that_was_not_done() {
 
 #[test]
 fn nothing_is_reused_when_nothing_was_stored() {
-    let (_, report) = build(GATEWAY, &Cache::none());
+    let (_, report) = build_cached(GATEWAY, &Cache::none());
     assert_eq!(report.reused, Vec::<String>::new());
     assert_ne!(report.ran, Vec::<String>::new());
     assert!(report.unstored.is_empty(), "there was nowhere to store it");
@@ -96,12 +96,12 @@ fn a_change_costs_the_step_it_changed_and_everything_after_it() {
     // Keys chain, so a step's key covers everything the build did before it.
     // That is what makes a hit safe in the middle of a run, and it is why a
     // change early in a configuration is not free.
-    let workspace = Workspace::new("changed");
-    build(GATEWAY, &workspace.cache());
+    let workspace = CacheDir::new("changed");
+    build_cached(GATEWAY, &workspace.cache());
 
     let changed = "name: gw\nsystem:\n  hostname: other\n  timezone: Europe/Berlin\n\
                    \nusers:\n  - name: ada\n";
-    let (_, report) = build(changed, &workspace.cache());
+    let (_, report) = build_cached(changed, &workspace.cache());
 
     // The order is the plan's, and the plan is asked rather than assumed: what
     // matters is where the changed step sits, not which step happens to be first.
@@ -145,11 +145,11 @@ fn a_second_configuration_reuses_what_the_first_one_did() {
     // Two configurations that begin the same way share the beginning: the
     // steps are the same work under the same keys, so the second build starts
     // where the first one got to. A machine renamed is the common case.
-    let workspace = Workspace::new("shared");
-    build(GATEWAY, &workspace.cache());
+    let workspace = CacheDir::new("shared");
+    build_cached(GATEWAY, &workspace.cache());
 
     let renamed = GATEWAY.replace("gw01", "gw02");
-    let (_, report) = build(&renamed, &workspace.cache());
+    let (_, report) = build_cached(&renamed, &workspace.cache());
 
     // Every step that runs a program came from the cache: the name is a step
     // that writes files, and every one of those runs after every program
@@ -180,8 +180,8 @@ fn a_second_configuration_reuses_what_the_first_one_did() {
 fn an_entry_that_cannot_be_read_costs_the_step_and_nothing_else() {
     // A crash, a half-deleted cache, a file somebody edited. Every one of them
     // is a miss, because doing the work is always correct.
-    let workspace = Workspace::new("damaged");
-    build(GATEWAY, &workspace.cache());
+    let workspace = CacheDir::new("damaged");
+    build_cached(GATEWAY, &workspace.cache());
 
     let mut pending = vec![workspace.path().to_path_buf()];
     while let Some(directory) = pending.pop() {
@@ -195,11 +195,11 @@ fn an_entry_that_cannot_be_read_costs_the_step_and_nothing_else() {
         }
     }
 
-    let (image, report) = build(GATEWAY, &workspace.cache());
+    let (image, report) = build_cached(GATEWAY, &workspace.cache());
     assert!(report.reused.is_empty(), "{report:?}");
     assert_eq!(
         image.read("/etc/hostname").map(<[u8]>::to_vec),
-        build(GATEWAY, &Cache::none())
+        build_cached(GATEWAY, &Cache::none())
             .0
             .read("/etc/hostname")
             .map(<[u8]>::to_vec),
@@ -214,7 +214,7 @@ fn a_cache_that_cannot_be_written_is_said_rather_than_swallowed() {
     // nobody can see (§6a).
     use std::os::unix::fs::PermissionsExt as _;
 
-    let workspace = Workspace::new("readonly");
+    let workspace = CacheDir::new("readonly");
     let cache = workspace.cache();
     // The directory the step store is in, rather than the one above it: what
     // has to fail is writing an entry, and the cache has already made its
@@ -222,7 +222,7 @@ fn a_cache_that_cannot_be_written_is_said_rather_than_swallowed() {
     let steps = workspace.path().join("steps");
     fs::set_permissions(&steps, fs::Permissions::from_mode(0o500)).expect("close it");
 
-    let (image, report) = build(GATEWAY, &cache);
+    let (image, report) = build_cached(GATEWAY, &cache);
     fs::set_permissions(&steps, fs::Permissions::from_mode(0o755)).expect("open it again");
 
     assert!(!report.ran.is_empty(), "the build still happened");

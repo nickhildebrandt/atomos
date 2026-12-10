@@ -12,31 +12,19 @@
 //! as Rust's manifests are signed (Q-212). `oracle` holds the verdicts to
 //! `gpgv`'s and `sqv`'s themselves.
 
+mod common;
+
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use atomos_engine::openpgp::{Error, Keyring, verify, verify_detached};
 
-fn fixture(name: &str) -> Vec<u8> {
-    std::fs::read(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/openpgp")
-            .join(name),
-    )
-    .expect("a fixture")
-}
-
 fn debian() -> Keyring {
     let mut keyring = Keyring::default();
     keyring
-        .read(&fixture("debian-archive-keyring.pgp"))
+        .read(&common::fixture("openpgp", "debian-archive-keyring.pgp"))
         .expect("Debian's keyring reads");
     keyring
-}
-
-/// A moment the fixtures were current at: a day after the newest of them.
-fn then() -> SystemTime {
-    moment(1_791_450_000)
 }
 
 const SUITES: [(&str, usize); 3] = [
@@ -49,7 +37,7 @@ const SUITES: [(&str, usize); 3] = [
 fn each_suite_verifies_with_the_signers_gpgv_names() {
     let keyring = debian();
     for (suite, signers) in SUITES {
-        let verified = verify(&keyring, &fixture(suite), then())
+        let verified = verify(&keyring, &common::fixture("openpgp", suite), common::then())
             .unwrap_or_else(|error| panic!("{suite}: {error}"));
         assert_eq!(
             verified.signers.len(),
@@ -64,7 +52,12 @@ fn each_suite_verifies_with_the_signers_gpgv_names() {
         );
     }
     // The archive's trixie subkey and the trixie release key, by name.
-    let main = verify(&keyring, &fixture("trixie.InRelease"), then()).expect("main");
+    let main = verify(
+        &keyring,
+        &common::fixture("openpgp", "trixie.InRelease"),
+        common::then(),
+    )
+    .expect("main");
     for signer in [
         "B8E5F13176D2A7A75220028078DBA3BC47EF2265",
         "41587F7DB8C774BCCF131416762F67A0B2C39DE4",
@@ -79,14 +72,14 @@ fn each_suite_verifies_with_the_signers_gpgv_names() {
 
 /// A moment the detached fixture was current at: a day after it was signed.
 fn when_detached() -> SystemTime {
-    moment(1_793_404_800)
+    common::moment(1_793_404_800)
 }
 
 #[test]
 fn a_detached_signature_verifies_with_the_signers_gpgv_names_and_nothing_else() {
     let keyring = debian();
-    let release = fixture("trixie-updates.Release");
-    let signature = fixture("trixie-updates.Release.gpg");
+    let release = common::fixture("openpgp", "trixie-updates.Release");
+    let signature = common::fixture("openpgp", "trixie-updates.Release.gpg");
     let mut signers =
         verify_detached(&keyring, &release, &signature, when_detached()).expect("signed");
     signers.sort();
@@ -114,11 +107,11 @@ fn a_detached_signature_verifies_with_the_signers_gpgv_names_and_nothing_else() 
     ));
     // A clear-signed message's signature is over its text, not over a file:
     // refused here, as a file's is in a clear-signed message.
-    let clear = fixture("trixie-updates.InRelease");
+    let clear = common::fixture("openpgp", "trixie-updates.InRelease");
     let text = String::from_utf8(clear).expect("text");
     let its_signature = &text[text.find("-----BEGIN PGP SIGNATURE-----").expect("signed")..];
     assert!(matches!(
-        verify_detached(&keyring, &release, its_signature.as_bytes(), then()),
+        verify_detached(&keyring, &release, its_signature.as_bytes(), common::then()),
         Err(Error::Malformed(_))
     ));
     let mut swapped =
@@ -140,7 +133,7 @@ fn a_detached_signature_verifies_with_the_signers_gpgv_names_and_nothing_else() 
 #[test]
 fn a_changed_byte_in_what_was_signed_is_a_forgery() {
     let keyring = debian();
-    let original = fixture("trixie-security.InRelease");
+    let original = common::fixture("openpgp", "trixie-security.InRelease");
     let text = String::from_utf8(original).expect("text");
     for (from, to) in [
         ("Suite: stable-security", "Suite: stable-securitz"),
@@ -154,7 +147,7 @@ fn a_changed_byte_in_what_was_signed_is_a_forgery() {
         let changed = text.replacen(from, to, 1);
         assert!(
             matches!(
-                verify(&keyring, changed.as_bytes(), then()),
+                verify(&keyring, changed.as_bytes(), common::then()),
                 Err(Error::Forged(_))
             ),
             "{from} -> {to}"
@@ -167,12 +160,14 @@ fn what_the_signature_does_not_cover_does_not_matter_and_is_not_returned() {
     // Spaces and tabs at the ends of lines, and CRLF for LF: the canonical
     // form takes both away, as gpgv does.
     let keyring = debian();
-    let text = String::from_utf8(fixture("trixie-updates.InRelease")).expect("text");
-    let original = verify(&keyring, text.as_bytes(), then()).expect("as published");
+    let text =
+        String::from_utf8(common::fixture("openpgp", "trixie-updates.InRelease")).expect("text");
+    let original = verify(&keyring, text.as_bytes(), common::then()).expect("as published");
     let padded = text.replace("\nOrigin: Debian\n", "\nOrigin: Debian \t\n");
     let crlf = text.replace('\n', "\r\n");
     for variant in [padded, crlf] {
-        let verified = verify(&keyring, variant.as_bytes(), then()).expect("the same message");
+        let verified =
+            verify(&keyring, variant.as_bytes(), common::then()).expect("the same message");
         assert_eq!(verified.text, original.text);
     }
 }
@@ -180,7 +175,8 @@ fn what_the_signature_does_not_cover_does_not_matter_and_is_not_returned() {
 #[test]
 fn nothing_unsigned_may_come_with_it() {
     let keyring = debian();
-    let text = String::from_utf8(fixture("trixie-updates.InRelease")).expect("text");
+    let text =
+        String::from_utf8(common::fixture("openpgp", "trixie-updates.InRelease")).expect("text");
     for variant in [
         format!("Origin: Evil\n{text}"),
         format!("{text}Origin: Evil\n"),
@@ -190,7 +186,7 @@ fn nothing_unsigned_may_come_with_it() {
         )
         .replacen("Origin: Evil\n", "-Origin: Evil\n", 1),
     ] {
-        assert!(verify(&keyring, variant.as_bytes(), then()).is_err());
+        assert!(verify(&keyring, variant.as_bytes(), common::then()).is_err());
     }
 }
 
@@ -198,7 +194,11 @@ fn nothing_unsigned_may_come_with_it() {
 fn without_a_key_the_image_trusts_nothing_holds() {
     let empty = Keyring::default();
     assert!(matches!(
-        verify(&empty, &fixture("trixie.InRelease"), then()),
+        verify(
+            &empty,
+            &common::fixture("openpgp", "trixie.InRelease"),
+            common::then()
+        ),
         Err(Error::Unsigned(_))
     ));
 }
@@ -208,11 +208,11 @@ fn a_key_that_has_expired_counts_for_nothing() {
     // The bookworm archive subkey that signed the main suite expires in 2031;
     // after that only trixie's keys count -- and after those, nothing.
     let keyring = debian();
-    let message = fixture("trixie.InRelease");
-    let in_2032 = moment(1_956_528_000);
+    let message = common::fixture("openpgp", "trixie.InRelease");
+    let in_2032 = common::moment(1_956_528_000);
     let verified = verify(&keyring, &message, in_2032).expect("trixie's keys still hold");
     assert_eq!(verified.signers.len(), 2, "{:?}", verified.signers);
-    let in_2036 = moment(2_082_758_400);
+    let in_2036 = common::moment(2_082_758_400);
     assert!(matches!(
         verify(&keyring, &message, in_2036),
         Err(Error::Unsigned(_))
@@ -222,9 +222,13 @@ fn a_key_that_has_expired_counts_for_nothing() {
 #[test]
 fn a_signature_made_after_now_is_not_one_yet() {
     let keyring = debian();
-    let before = moment(1_700_000_000);
+    let before = common::moment(1_700_000_000);
     assert!(matches!(
-        verify(&keyring, &fixture("trixie-security.InRelease"), before),
+        verify(
+            &keyring,
+            &common::fixture("openpgp", "trixie-security.InRelease"),
+            before
+        ),
         Err(Error::Unsigned(_))
     ));
 }
@@ -234,7 +238,9 @@ fn a_signature_made_after_now_is_not_one_yet() {
 /// The test key's own keyring, as one of its key files has it.
 fn crafted(file: &str) -> Keyring {
     let mut keyring = Keyring::default();
-    keyring.read(&fixture(file)).expect("the key file reads");
+    keyring
+        .read(&common::fixture("openpgp", file))
+        .expect("the key file reads");
     keyring
 }
 
@@ -249,13 +255,22 @@ const DAY: u64 = 24 * HOUR;
 #[test]
 fn a_signing_subkey_and_a_signing_primary_are_both_good() {
     let signer = crafted("test-signer.pgp");
-    let by_subkey = verify(&signer, &fixture("test-signed.txt"), made(HOUR / 4)).expect("good");
+    let by_subkey = verify(
+        &signer,
+        &common::fixture("openpgp", "test-signed.txt"),
+        made(HOUR / 4),
+    )
+    .expect("good");
     assert_eq!(
         by_subkey.text,
         "Origin: atomos\nLabel: a test\n-- a line with dashes\nend\n"
     );
-    let by_primary =
-        verify(&signer, &fixture("test-by-primary.txt"), made(HOUR / 4)).expect("good");
+    let by_primary = verify(
+        &signer,
+        &common::fixture("openpgp", "test-by-primary.txt"),
+        made(HOUR / 4),
+    )
+    .expect("good");
     assert_ne!(by_subkey.signers, by_primary.signers, "two keys");
 }
 
@@ -265,13 +280,18 @@ fn a_primary_whose_newest_self_signature_does_not_sign_signs_nothing() {
     assert!(matches!(
         verify(
             &certifies,
-            &fixture("test-by-primary.txt"),
+            &common::fixture("openpgp", "test-by-primary.txt"),
             made(3 * HOUR / 4)
         ),
         Err(Error::Unsigned(_))
     ));
     // The subkey still does.
-    verify(&certifies, &fixture("test-signed.txt"), made(3 * HOUR / 4)).expect("the subkey");
+    verify(
+        &certifies,
+        &common::fixture("openpgp", "test-signed.txt"),
+        made(3 * HOUR / 4),
+    )
+    .expect("the subkey");
 }
 
 #[test]
@@ -283,18 +303,27 @@ fn a_primary_anchored_by_its_fingerprint_signs_whatever_its_own_signatures_say()
     let primary = certifies.fingerprints().remove(0);
     assert!(!certifies.anchor(&"0".repeat(40)), "no such key");
     assert!(
-        verify(&certifies, &fixture("test-by-primary.txt"), made(HOUR / 4)).is_err(),
+        verify(
+            &certifies,
+            &common::fixture("openpgp", "test-by-primary.txt"),
+            made(HOUR / 4)
+        )
+        .is_err(),
         "not yet"
     );
     assert!(
         certifies.anchor(&primary.to_ascii_lowercase()),
         "held, in either case"
     );
-    let verified = verify(&certifies, &fixture("test-by-primary.txt"), made(HOUR / 4))
-        .expect("signed by the anchored primary");
+    let verified = verify(
+        &certifies,
+        &common::fixture("openpgp", "test-by-primary.txt"),
+        made(HOUR / 4),
+    )
+    .expect("signed by the anchored primary");
     assert_eq!(verified.signers, [primary]);
     // What it signs is still held to its signature.
-    let mut changed = fixture("test-by-primary.txt");
+    let mut changed = common::fixture("openpgp", "test-by-primary.txt");
     let at = changed.iter().position(|&b| b == b'O').expect("a letter");
     changed[at] = b'X';
     assert!(matches!(
@@ -307,7 +336,7 @@ fn a_primary_anchored_by_its_fingerprint_signs_whatever_its_own_signatures_say()
 fn a_signature_over_sha1_counts_for_nothing() {
     let Err(Error::Unsigned(why)) = verify(
         &crafted("test-signer.pgp"),
-        &fixture("test-sha1.txt"),
+        &common::fixture("openpgp", "test-sha1.txt"),
         made(HOUR / 4),
     ) else {
         panic!("SHA-1 can be collided");
@@ -318,15 +347,33 @@ fn a_signature_over_sha1_counts_for_nothing() {
 #[test]
 fn a_signature_ends_when_it_says_and_a_subkey_when_its_binding_does() {
     let signer = crafted("test-signer.pgp");
-    verify(&signer, &fixture("test-expires.txt"), made(HOUR)).expect("within its day");
+    verify(
+        &signer,
+        &common::fixture("openpgp", "test-expires.txt"),
+        made(HOUR),
+    )
+    .expect("within its day");
     assert!(matches!(
-        verify(&signer, &fixture("test-expires.txt"), made(DAY + HOUR)),
+        verify(
+            &signer,
+            &common::fixture("openpgp", "test-expires.txt"),
+            made(DAY + HOUR)
+        ),
         Err(Error::Unsigned(_))
     ));
     // The subkey itself lasts two days.
-    verify(&signer, &fixture("test-signed.txt"), made(DAY + HOUR)).expect("within its two days");
+    verify(
+        &signer,
+        &common::fixture("openpgp", "test-signed.txt"),
+        made(DAY + HOUR),
+    )
+    .expect("within its two days");
     assert!(matches!(
-        verify(&signer, &fixture("test-signed.txt"), made(3 * DAY)),
+        verify(
+            &signer,
+            &common::fixture("openpgp", "test-signed.txt"),
+            made(3 * DAY)
+        ),
         Err(Error::Unsigned(_))
     ));
 }
@@ -336,7 +383,7 @@ fn a_revoked_subkey_signs_nothing() {
     assert!(matches!(
         verify(
             &crafted("test-revoked.pgp"),
-            &fixture("test-signed.txt"),
+            &common::fixture("openpgp", "test-signed.txt"),
             made(2 * HOUR)
         ),
         Err(Error::Unsigned(_))
@@ -350,7 +397,7 @@ fn a_subkey_that_has_not_signed_its_binding_back_signs_nothing() {
     assert!(matches!(
         verify(
             &crafted("test-no-backsig.pgp"),
-            &fixture("test-signed.txt"),
+            &common::fixture("openpgp", "test-signed.txt"),
             made(HOUR / 4)
         ),
         Err(Error::Unsigned(_))
@@ -362,7 +409,7 @@ fn before_a_key_was_made_it_signs_nothing() {
     assert!(matches!(
         verify(
             &crafted("test-signer.pgp"),
-            &fixture("test-signed.txt"),
+            &common::fixture("openpgp", "test-signed.txt"),
             made(0) - Duration::from_secs(2 * HOUR)
         ),
         Err(Error::Unsigned(_))
@@ -372,9 +419,15 @@ fn before_a_key_was_made_it_signs_nothing() {
 #[test]
 fn signatures_over_sha384_and_sha512_hold_as_one_over_sha256_does() {
     let signer = crafted("test-signer.pgp");
-    let by_sha256 = verify(&signer, &fixture("test-signed.txt"), made(HOUR / 4)).expect("good");
+    let by_sha256 = verify(
+        &signer,
+        &common::fixture("openpgp", "test-signed.txt"),
+        made(HOUR / 4),
+    )
+    .expect("good");
     for file in ["test-sha384.txt", "test-sha512.txt"] {
-        let verified = verify(&signer, &fixture(file), made(HOUR / 4)).expect(file);
+        let verified =
+            verify(&signer, &common::fixture("openpgp", file), made(HOUR / 4)).expect(file);
         assert_eq!(
             verified, by_sha256,
             "{file}: the same text, by the same key"
@@ -386,7 +439,7 @@ fn signatures_over_sha384_and_sha512_hold_as_one_over_sha256_does() {
 fn a_message_of_no_lines_is_the_empty_text() {
     let verified = verify(
         &crafted("test-signer.pgp"),
-        &fixture("test-empty.txt"),
+        &common::fixture("openpgp", "test-empty.txt"),
         made(HOUR / 4),
     )
     .expect("signed");
@@ -395,7 +448,7 @@ fn a_message_of_no_lines_is_the_empty_text() {
 
 #[test]
 fn a_revoked_primary_signs_nothing_and_its_subkey_nothing_either() {
-    let signed = fixture("test-signed.txt");
+    let signed = common::fixture("openpgp", "test-signed.txt");
     verify(&crafted("test-signer.pgp"), &signed, made(HOUR / 4)).expect("before it was revoked");
     let Err(Error::Unsigned(why)) = verify(
         &crafted("test-primary-revoked.pgp"),
@@ -413,7 +466,7 @@ fn a_revoked_primary_signs_nothing_and_its_subkey_nothing_either() {
 #[test]
 fn a_message_that_cannot_be_one_is_refused_for_what_it_is() {
     let signer = crafted("test-signer.pgp");
-    let text = String::from_utf8(fixture("test-signed.txt")).expect("text");
+    let text = String::from_utf8(common::fixture("openpgp", "test-signed.txt")).expect("text");
     let refused = |message: &[u8], then: SystemTime| match verify(&signer, message, then) {
         Err(Error::Malformed(why)) => why,
         other => panic!("{other:?}"),
@@ -599,7 +652,7 @@ proptest::proptest! {
         suite in 0..SUITES.len(),
         edits in proptest::collection::vec(edit(), 1..3),
     ) {
-        let original = fixture(SUITES[suite].0);
+        let original = common::fixture("openpgp", SUITES[suite].0);
         let message = edits.iter().fold(original, |file, edit| edit.apply(&file));
         let ours = verify(&debian(), &message, SystemTime::now());
         let (theirs, authenticated) = sqv(&message);
@@ -645,8 +698,8 @@ proptest::proptest! {
         edits in proptest::collection::vec(edit(), 1..3),
     ) {
         let (mut data, mut signature) = (
-            fixture("trixie-updates.Release"),
-            fixture("trixie-updates.Release.gpg"),
+            common::fixture("openpgp", "trixie-updates.Release"),
+            common::fixture("openpgp", "trixie-updates.Release.gpg"),
         );
         let edited = if on_the_signature { &mut signature } else { &mut data };
         *edited = edits.iter().fold(edited.clone(), |file, edit| edit.apply(&file));
@@ -672,9 +725,4 @@ proptest::proptest! {
             );
         }
     }
-}
-
-/// A moment, as the seconds since 1970 that OpenPGP and Debian count in.
-fn moment(seconds: u64) -> SystemTime {
-    SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
 }

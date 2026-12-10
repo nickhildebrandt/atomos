@@ -7,57 +7,11 @@
 //! the pool and lets nothing else keep a log is the booted machine's to say:
 //! the claims ask it, in every acceptance test.
 
-mod base;
+mod common;
 
-use std::collections::BTreeMap;
-
-use atomos_config::parse;
-use atomos_engine::plan::{self, Auxiliary};
-use atomos_engine::run;
-use atomos_engine::store::Cache;
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Rootfs, Sources};
-
-/// A sandbox that installs nothing.
-struct Nothing;
-
-impl Sandbox for Nothing {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        _: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        Ok(())
-    }
-}
-
-fn build(source: &str) -> Rootfs {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        &Nothing,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
-fn text(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(
-        image
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
-            .to_vec(),
-    )
-    .expect("a text file")
-}
+use common::build;
+use common::files::text;
+use common::sandboxes::Nothing;
 
 /// The lines of a file that are settings, comments and blank lines left out.
 fn settings(text: &str) -> Vec<&str> {
@@ -90,7 +44,7 @@ storage:
 
 #[test]
 fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
-    let image = build("name: gw\n");
+    let image = build("name: gw\n", &Nothing);
     assert_eq!(
         settings(&text(&image, CONFIGURATION)),
         [
@@ -112,9 +66,10 @@ fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
 
 #[test]
 fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_subvolume_nothing_runs_from() {
-    let image = build(&format!(
-        "{WITH_A_POOL}journal:\n  keep: 30d\n  size: 2GiB\n"
-    ));
+    let image = build(
+        &format!("{WITH_A_POOL}journal:\n  keep: 30d\n  size: 2GiB\n"),
+        &Nothing,
+    );
     assert_eq!(
         settings(&text(&image, CONFIGURATION)),
         [
@@ -141,7 +96,7 @@ fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_subvolume_nothing_runs_from(
 
 #[test]
 fn a_journal_left_unsized_takes_journald_s_own_share() {
-    let configuration = text(&build(WITH_A_POOL), CONFIGURATION);
+    let configuration = text(&build(WITH_A_POOL, &Nothing), CONFIGURATION);
     assert!(!configuration.contains("SystemMaxUse"), "{configuration}");
     assert!(
         configuration.contains("Storage=persistent\n"),
@@ -195,7 +150,7 @@ fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
         String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
     };
     let drop_ins = |source: &str| -> Vec<(&str, String)> {
-        let image = build(source);
+        let image = build(source, &Nothing);
         vec![
             ("atomos.conf", text(&image, CONFIGURATION)),
             ("syslog.conf", text(&image, NOT_TO_SYSLOG)),

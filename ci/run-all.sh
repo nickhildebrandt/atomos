@@ -1735,6 +1735,120 @@ print(inspected)
     note "$count library source(s) outside atomos-cli and tests: $returning function(s) return a string error, $listing of them on ci/string-errors.tsv"
 }
 
+check_test_helpers() {
+    # §5d rule 30: a helper two test files of one crate need is written once,
+    # in that crate's tests/common/. A name a crate's tests/ defines at the top
+    # level of two files -- a fn, a struct or an enum -- fails, whether the two
+    # are one helper copied or two meanings under one name: the first moves
+    # into tests/common/, the second is named for what each is. Not counted:
+    # a #[test] function, main in a harness = false target, and tests/common/
+    # itself, which is where the shared one lives. An exception is on
+    # ci/test-helpers.tsv with its reason; an entry no longer defined twice
+    # fails too, so that the list only shrinks. Comments and literals are
+    # masked first, so that a fn in a string or a comment is not one.
+    have_python "the test helpers" || return
+    local listed="$REPO_ROOT/ci/test-helpers.tsv"
+    local -A excepted=()
+    local entry name reason
+    if [ -f "$listed" ]; then
+        while IFS=$'\t' read -r entry name reason; do
+            case "$entry" in ''|'#'*) continue ;; esac
+            if [ -z "$name" ] || [ -z "$reason" ]; then
+                fail "ci/test-helpers.tsv lists $entry without its name or its reason (§5d rule 30)"
+                action "write <crate>, a tab, the name, a tab, why the two files cannot share one helper"
+            fi
+            excepted["$entry"$'\t'"$name"]=0
+        done <"$listed"
+    fi
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*/tests/*.rs')
+    if ! found="$(python3 -I -c '
+import collections, os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+item = re.compile(r"^(?:pub(?:\([^)]*\))?[ \t]+)?(?:const[ \t]+)?(?:async[ \t]+)?(?:unsafe[ \t]+)?"
+                  r"(?:extern[ \t]+)?(fn|struct|enum)[ \t]+(\w+)", re.M)
+testing = re.compile(r"#\s*\[\s*(?:\w+\s*::\s*)*test\s*[\](]")
+
+def masked(text):
+    out, last = [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        out.append(re.sub(r"[^\n]", " ", m.group(0)))
+        last = m.end()
+    return "".join(out + [text[last:]])
+
+def unharnessed(crate):
+    """The files of the crate whose test target runs without the harness."""
+    manifest = open(os.path.join(root, "crates", crate, "Cargo.toml"), encoding="utf-8").read()
+    files = set()
+    for target in re.split(r"(?m)^\[\[test\]\]", manifest)[1:]:
+        target = re.split(r"(?m)^\[", target)[0]
+        if not re.search(r"(?m)^harness\s*=\s*false", target):
+            continue
+        path = re.search(r"(?m)^path\s*=\s*\"([^\"]+)\"", target)
+        name = re.search(r"(?m)^name\s*=\s*\"([^\"]+)\"", target)
+        if path:
+            files.add(os.path.normpath(path.group(1)))
+        elif name:
+            files.add(os.path.join("tests", name.group(1) + ".rs"))
+    return files
+
+defined = collections.defaultdict(set)
+inspected = 0
+for path in paths:
+    relative = os.path.relpath(path, root)
+    crate, inside = relative.split(os.sep)[1], os.path.join(*relative.split(os.sep)[2:])
+    if inside.startswith(os.path.join("tests", "common") + os.sep):
+        continue
+    inspected += 1
+    code = masked(open(path, encoding="utf-8").read())
+    lines = code.split("\n")
+    for m in item.finditer(code):
+        name = m.group(2)
+        at = code.count("\n", 0, m.start())
+        above = at - 1
+        attributes = []
+        while above >= 0 and lines[above][:1] in ("#", " ", "\t", ")", "]") and lines[above].strip() != "}":
+            attributes.append(lines[above])
+            above -= 1
+        if m.group(1) == "fn" and testing.search("\n".join(attributes)):
+            continue
+        if name == "main" and inside in unharnessed(crate):
+            continue
+        defined[(crate, name)].add(inside.removeprefix("tests" + os.sep))
+for (crate, name), files in sorted(defined.items()):
+    if len(files) > 1:
+        print(f"{crate}\t{name}\t" + "\t".join(sorted(files)))
+print(inspected)
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the tests' helpers could not be read (§5d rule 30)"
+        return
+    fi
+    local count="${found##*$'\n'}" crate files twice=0 listing=0
+    while IFS=$'\t' read -r crate name files; do
+        [ "$crate" = "$count" ] && continue
+        [ -z "$name" ] && continue
+        twice=$((twice + 1))
+        if [ -n "${excepted["$crate"$'\t'"$name"]+listed}" ]; then
+            excepted["$crate"$'\t'"$name"]=1
+            listing=$((listing + 1))
+            continue
+        fi
+        local said; said="$(printf '%s' "$files" | sed -e 's/\t/, /g' -e 's/\(.*\), /\1 and /')"
+        fail "crates/$crate/tests: $name is defined in $said (§5d rule 30)"
+        action "one helper copied: move it into tests/common/ and use it from there; two meanings under one name: name each for what it is"
+    done <<<"$found"
+    for entry in "${!excepted[@]}"; do
+        [ "${excepted[$entry]}" -eq 1 ] && continue
+        fail "ci/test-helpers.tsv lists ${entry#*$'\t'} in ${entry%%$'\t'*}, which its tests no longer define twice (§5d rule 30)"
+        action "take the line out: the list only shrinks"
+    done
+    note "$count test source(s) outside tests/common/: $twice name(s) defined in two files of a crate, $listing of them on ci/test-helpers.tsv"
+}
+
 check_one_way_of_speaking() {
     # §6b: every tool shows what it does through atomos-output and asks through
     # atomos-tui, and nothing prints around them. The daemons that run inside
@@ -1824,6 +1938,7 @@ stage_contract() {
     check_error_names
     check_error_impls
     check_string_errors
+    check_test_helpers
     check_one_way_of_speaking
     check_no_configuration_from_code
     check_no_external_commands

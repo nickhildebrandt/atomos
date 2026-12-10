@@ -14,6 +14,8 @@
 //! Marked `#[ignore]`, and run by the `mechanism` stage where `wg`, `wg-quick`,
 //! `ip` and `unshare` are there.
 
+mod common;
+
 use std::process::Command;
 
 use atomos_engine::material::{Given, Material, WireGuardPair};
@@ -27,14 +29,6 @@ const PEERED: &str = "name: gw\nnetworks:\n  - name: external\n    role: consume
                       wireguard:\n  - network: vpn\n    port: 51821\n    peers:\n      - name: \
                       sensor-hall\n        address: 10.99.0.2\n        key: generate\nvault:\n  \
                       unlock: passphrase\n";
-
-/// A directory of this test's own.
-fn workspace(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-peers-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
 
 #[test]
 #[ignore = "an oracle: needs wg, wg-quick, ip and unshare, and the mechanism stage runs it"]
@@ -55,7 +49,7 @@ fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
 
     // As the build keeps it: named after the network, which is what
     // `wg-quick` names the tunnel on the device.
-    let temporary = workspace("handed");
+    let temporary = common::directory("handed");
     let at = temporary.path();
     let written = at.join("vpn.conf");
     std::fs::write(&written, &file).expect("written");

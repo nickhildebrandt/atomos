@@ -11,7 +11,7 @@
 //! What only a real one can answer — that apt is content with the tree it is
 //! given — is the network test next door.
 
-mod base;
+mod common;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -24,16 +24,19 @@ use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
 use atomos_modulekit::{Rootfs, Sources};
 
-/// A sandbox that runs nothing and remembers everything.
+use common::build;
+
+/// A sandbox that runs nothing and remembers everything, and produces the
+/// tree a real one leaves: what it is told to install, and apt's leftovers.
 #[derive(Default)]
-struct Recording {
+struct Producing {
     asked: Mutex<Vec<Vec<String>>>,
     environment: Mutex<BTreeMap<String, String>>,
     /// What it hands back, on top of the image it was given.
     installs: Vec<(String, String)>,
 }
 
-impl Sandbox for Recording {
+impl Sandbox for Producing {
     fn run(
         &self,
         image: &mut Rootfs,
@@ -81,7 +84,7 @@ impl Sandbox for Recording {
 
 /// The command that installed something, which is not the only one a build
 /// asks for: the firewall installs `nftables` whatever the configuration says.
-fn the_install_of(sandbox: &Recording, package: &str) -> Vec<String> {
+fn the_install_of(sandbox: &Producing, package: &str) -> Vec<String> {
     sandbox
         .asked
         .lock()
@@ -92,32 +95,13 @@ fn the_install_of(sandbox: &Recording, package: &str) -> Vec<String> {
         .clone()
 }
 
-/// Build a configuration against a sandbox that records.
-fn build(source: &str, sandbox: &Recording) -> Rootfs {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        sandbox,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
 const TWO: &str = "name: gw\npackages:\n  - vim\n  - tcpdump\n";
 
 // --- what it asks for --------------------------------------------------
 
 #[test]
 fn the_packages_are_installed_and_nothing_refreshes_the_index() {
-    let sandbox = Recording::default();
+    let sandbox = Producing::default();
     build(TWO, &sandbox);
 
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
@@ -138,7 +122,7 @@ fn the_packages_are_installed_and_nothing_refreshes_the_index() {
 fn what_no_caller_can_ask_for_is_on_every_command_line() {
     // §5a: the standards live in the module, so there is no argument for them
     // and no way to leave one out.
-    let sandbox = Recording::default();
+    let sandbox = Producing::default();
     build(TWO, &sandbox);
 
     let install = the_install_of(&sandbox, "vim");
@@ -153,7 +137,7 @@ fn what_no_caller_can_ask_for_is_on_every_command_line() {
 
 #[test]
 fn the_packages_are_sorted_so_that_two_ways_of_writing_a_set_are_one_step() {
-    let sandbox = Recording::default();
+    let sandbox = Producing::default();
     build(TWO, &sandbox);
     let install = the_install_of(&sandbox, "vim");
     let names: Vec<&String> = install.iter().rev().take(2).collect();
@@ -182,7 +166,7 @@ fn the_packages_are_sorted_so_that_two_ways_of_writing_a_set_are_one_step() {
 fn nothing_may_ask_a_question() {
     // A build that stops on one hangs in somebody's pipeline at three in the
     // morning.
-    let sandbox = Recording::default();
+    let sandbox = Producing::default();
     build(TWO, &sandbox);
 
     let environment = sandbox
@@ -205,7 +189,7 @@ fn nothing_may_ask_a_question() {
 fn the_image_says_where_its_packages_came_from() {
     // "No network beyond the configured mirror" is a fact about the image
     // rather than a hope about the machine (§15.5).
-    let sandbox = Recording::default();
+    let sandbox = Producing::default();
     let image = build(TWO, &sandbox);
 
     let sources = String::from_utf8(
@@ -242,7 +226,7 @@ fn how_a_package_is_installed_is_this_projects_decision() {
     // translations, and a `path-exclude` list that strips the manual pages out
     // of everything installed after it. The effects are mostly right and the
     // decisions are not ours (Q-055).
-    let sandbox = Recording::default();
+    let sandbox = Producing::default();
     let image = build(TWO, &sandbox);
 
     for gone in [
@@ -290,12 +274,12 @@ fn a_tree_that_will_not_take_that_decision_says_so() {
     // and installed them anyway would have used somebody else's answer.
     use atomos_modulekit::rootfs::Owner;
 
-    let mut image = base::image();
+    let mut image = common::image();
     image
         .directory("/etc/dpkg/dpkg.cfg.d/99-atomos", 0o755, Owner::ROOT)
         .expect("something else is there");
 
-    let sandbox = Recording::default();
+    let sandbox = Producing::default();
     let Err(error) = atomos_modules::apt::install(
         &mut atomos_modulekit::Build {
             image: &mut image,
@@ -318,7 +302,7 @@ fn a_tree_that_will_not_take_that_decision_says_so() {
 
 #[test]
 fn what_a_system_with_no_package_manager_will_never_read_does_not_ship() {
-    let sandbox = Recording::default();
+    let sandbox = Producing::default();
     let image = build(TWO, &sandbox);
 
     for gone in [
@@ -356,9 +340,9 @@ fn what_a_system_with_no_package_manager_will_never_read_does_not_ship() {
 
 #[test]
 fn what_the_sandbox_produced_is_what_the_image_became() {
-    let sandbox = Recording {
+    let sandbox = Producing {
         installs: vec![("/usr/bin/vim".to_owned(), "ELF".to_owned())],
-        ..Recording::default()
+        ..Producing::default()
     };
     let image = build(TWO, &sandbox);
     assert_eq!(image.read("/usr/bin/vim").expect("installed"), b"ELF");
@@ -374,7 +358,7 @@ fn a_build_with_no_sandbox_says_so_rather_than_installing_nothing() {
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
-    let mut image = base::image();
+    let mut image = common::image();
     let Err(error) = run::run(
         &plan,
         &registry,
@@ -398,7 +382,7 @@ fn a_build_with_no_sandbox_says_so_rather_than_installing_nothing() {
 fn a_configuration_with_no_packages_asks_for_none_of_its_own() {
     // The firewall installs what it needs whatever the configuration says, so
     // "nothing" is about the block rather than about the build.
-    let sandbox = Recording::default();
+    let sandbox = Producing::default();
     build("name: gw\n", &sandbox);
 
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
@@ -423,7 +407,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::sandbox::Refusing;
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
@@ -451,7 +435,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     use atomos_modulekit::sandbox::Refusing;
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
@@ -479,8 +463,8 @@ fn asking_for_nothing_installs_nothing_and_writes_nothing() {
     // produce but a module calling it can.
     use atomos_modulekit::Build;
 
-    let sandbox = Recording::default();
-    let mut image = base::image();
+    let sandbox = Producing::default();
+    let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
@@ -537,7 +521,7 @@ fn the_sources_name_the_release_the_image_actually_is() {
     // is one no package may be installed into.
     use atomos_modulekit::rootfs::Entry;
 
-    let mut image = base::image();
+    let mut image = common::image();
     image
         .put(
             "/usr/lib/os-release",
@@ -545,7 +529,7 @@ fn the_sources_name_the_release_the_image_actually_is() {
         )
         .expect("the image says what it is");
 
-    let sandbox = Recording::default();
+    let sandbox = Producing::default();
     atomos_modules::apt::install(
         &mut atomos_modulekit::Build {
             image: &mut image,
@@ -577,7 +561,7 @@ fn the_sources_name_the_release_the_image_actually_is() {
 fn an_image_that_does_not_say_what_it_is_gets_no_packages() {
     use atomos_modulekit::rootfs::Entry;
 
-    let mut image = base::image();
+    let mut image = common::image();
     image
         .put("/usr/lib/os-release", Entry::file("ID=debian\n", 0o644))
         .expect("an image with no codename in it");
@@ -586,7 +570,7 @@ fn an_image_that_does_not_say_what_it_is_gets_no_packages() {
         &mut atomos_modulekit::Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
-            sandbox: &Recording::default(),
+            sandbox: &Producing::default(),
             written: &atomos_modulekit::Written::default(),
         },
         &atomos_modules::apt::Request {
@@ -602,7 +586,7 @@ fn an_image_that_does_not_say_what_it_is_gets_no_packages() {
 /// remembers what it was asked and what it was asked to fetch.
 struct Answering {
     answer: &'static str,
-    recording: Recording,
+    recording: Producing,
     asked: Mutex<Vec<Vec<String>>>,
     fetched: Mutex<Vec<atomos_modulekit::sandbox::Wanted>>,
 }
@@ -611,7 +595,7 @@ impl Answering {
     fn saying(answer: &'static str) -> Self {
         Self {
             answer,
-            recording: Recording::default(),
+            recording: Producing::default(),
             asked: Mutex::new(Vec::new()),
             fetched: Mutex::new(Vec::new()),
         }
@@ -650,7 +634,7 @@ impl Sandbox for Answering {
 
 /// Install `vim` through `sandbox`.
 fn install_vim(sandbox: &dyn Sandbox) -> Result<(), atomos_modulekit::Error> {
-    let mut image = base::image();
+    let mut image = common::image();
     let written = atomos_modulekit::Written::default();
     let sources = Sources::new("/nonexistent");
     let mut build = atomos_modulekit::Build {

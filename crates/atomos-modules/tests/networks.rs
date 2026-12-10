@@ -6,7 +6,7 @@
 //! DHCP server answering on somebody else's uplink breaks *their* network, and
 //! nothing on ours would say so.
 
-mod base;
+mod common;
 
 use atomos_config::parse;
 use atomos_engine::plan::{self, Auxiliary};
@@ -14,33 +14,9 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::{Rootfs, Sources};
 
-fn build(source: &str) -> Rootfs {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        &base::Nothing,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
-fn text(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(
-        image
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
-            .to_vec(),
-    )
-    .expect("a text file")
-}
+use common::build;
+use common::files::text;
+use common::sandboxes::Nothing;
 
 const GATEWAY: &str = "\
 name: gw
@@ -69,7 +45,7 @@ vault:
 fn a_network_we_run_is_served_on_that_network_and_no_other() {
     // `bind-dynamic` with one interface: what a server is not on, it cannot
     // answer on.
-    let served = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
+    let served = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/10-private.conf");
     assert!(served.contains("interface=private"), "{served}");
     assert!(served.contains("bind-dynamic"), "{served}");
     assert!(!served.contains("external"), "{served}");
@@ -86,7 +62,7 @@ fn a_network_an_access_joins_is_served_to_its_peers_beside_the_wire() {
     // The peers are the network's clients and ask its resolver over the
     // tunnel; nothing there is handed an address.
     let served = text(
-        &build(&format!("{GATEWAY}{JOINED}")),
+        &build(&format!("{GATEWAY}{JOINED}"), &Nothing),
         "/etc/dnsmasq.d/10-private.conf",
     );
     for line in [
@@ -96,13 +72,13 @@ fn a_network_an_access_joins_is_served_to_its_peers_beside_the_wire() {
     ] {
         assert!(served.contains(line), "{line:?} in:\n{served}");
     }
-    let alone = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
+    let alone = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/10-private.conf");
     assert!(!alone.contains("-wg"), "{alone}");
 }
 
 #[test]
 fn the_pool_the_configuration_wrote_is_the_pool_that_is_handed_out() {
-    let served = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
+    let served = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/10-private.conf");
     assert!(
         served.contains("dhcp-range=set:private,192.168.10.100,192.168.10.200,12h"),
         "{served}"
@@ -115,7 +91,7 @@ fn a_client_is_told_where_its_router_its_names_and_its_time_come_from() {
     // The time is the one nobody asked for: a network of machines with
     // different ideas of the clock is one where every certificate and every
     // log is arguable.
-    let served = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
+    let served = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/10-private.conf");
     for option in [
         "dhcp-option=tag:private,option:router,192.168.10.1",
         "dhcp-option=tag:private,option:dns-server,192.168.10.1",
@@ -133,7 +109,7 @@ fn a_client_is_told_where_its_router_its_names_and_its_time_come_from() {
 fn the_names_on_a_network_we_run_are_answered_here() {
     // A query that leaves for a name under our own domain is a name somebody
     // else gets to see.
-    let served = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
+    let served = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/10-private.conf");
     assert!(
         served.contains("domain=lan.office.example.com,192.168.10.0/24"),
         "{served}"
@@ -155,7 +131,7 @@ fn two_networks_we_run_each_tell_their_own_clients_their_own_things() {
         "  - name: guest\n    role: provider\n    vlan: 40\n    address: 10.20.30.1/24\n    \
          subdomain: guest\n    dhcp:\n      range: 10.20.30.50-10.20.30.150\n  - name: external\n",
     );
-    let image = build(&source);
+    let image = build(&source, &Nothing);
     let guest = text(&image, "/etc/dnsmasq.d/10-guest.conf");
     for line in [
         "dhcp-range=set:guest,10.20.30.50,10.20.30.150,12h",
@@ -171,7 +147,7 @@ fn two_networks_we_run_each_tell_their_own_clients_their_own_things() {
 fn this_machine_s_name_is_its_address_on_the_network_that_asks() {
     // /etc/hosts says 127.0.1.1, which on a client is the client: each
     // network answers the name with the address this machine has there.
-    let image = build(GATEWAY);
+    let image = build(GATEWAY, &Nothing);
     let served = text(&image, "/etc/dnsmasq.d/10-private.conf");
     let host = text(&image, "/etc/hostname");
     let host = host.trim();
@@ -200,7 +176,7 @@ fn this_machine_s_name_is_its_address_on_the_network_that_asks() {
 
 #[test]
 fn a_network_we_only_joined_is_not_served() {
-    let image = build(GATEWAY);
+    let image = build(GATEWAY, &Nothing);
     assert!(
         !image.exists("/etc/dnsmasq.d/10-external.conf"),
         "a DHCP server on somebody else's uplink breaks their network"
@@ -218,8 +194,10 @@ fn a_network_we_only_joined_is_not_served() {
 
 #[test]
 fn a_machine_that_runs_no_network_serves_nothing() {
-    let image =
-        build("name: laptop\nnetworks:\n  - name: office\n    role: consumer\n    address: dhcp\n");
+    let image = build(
+        "name: laptop\nnetworks:\n  - name: office\n    role: consumer\n    address: dhcp\n",
+        &Nothing,
+    );
     assert!(!image.exists("/etc/dnsmasq.d"));
 }
 
@@ -261,11 +239,11 @@ fn every_served_network_is_a_step_of_its_own() {
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
-        sandbox: &base::Nothing,
+        sandbox: &common::sandboxes::Nothing,
         written: &atomos_modulekit::Written::default(),
     };
 
@@ -365,11 +343,11 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
-        sandbox: &base::Nothing,
+        sandbox: &common::sandboxes::Nothing,
         written: &atomos_modulekit::Written::default(),
     };
 
@@ -393,7 +371,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
 fn the_resolvers_the_operator_named_are_the_ones_that_are_asked() {
     // Their network, their contract, their decision -- this module writes it
     // down and does not second-guess it.
-    let upstream = text(&build(GATEWAY), "/etc/dnsmasq.d/00-upstream.conf");
+    let upstream = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/00-upstream.conf");
     assert!(upstream.contains("server=9.9.9.9"), "{upstream}");
     assert!(upstream.contains("server=149.112.112.112"), "{upstream}");
 }
@@ -402,7 +380,7 @@ fn the_resolvers_the_operator_named_are_the_ones_that_are_asked() {
 fn nothing_else_is_asked() {
     // Without `no-resolv`, dnsmasq adds whatever /etc/resolv.conf says -- and
     // on a machine with a DHCP uplink that is a resolver nobody chose.
-    let upstream = text(&build(GATEWAY), "/etc/dnsmasq.d/00-upstream.conf");
+    let upstream = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/00-upstream.conf");
     assert!(upstream.contains("no-resolv"), "{upstream}");
     assert!(
         !upstream.contains("resolv-file"),
@@ -414,7 +392,7 @@ fn nothing_else_is_asked() {
 fn they_are_asked_in_the_order_they_were_written() {
     // So that "the first one" means something, and a slow second resolver is a
     // fallback rather than half the queries.
-    let upstream = text(&build(GATEWAY), "/etc/dnsmasq.d/00-upstream.conf");
+    let upstream = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/00-upstream.conf");
     assert!(upstream.contains("strict-order"), "{upstream}");
 
     let first = upstream.find("9.9.9.9").expect("the first resolver");
@@ -429,7 +407,7 @@ fn they_are_asked_in_the_order_they_were_written() {
 fn the_resolver_is_cut_to_atomos_with_a_cache_and_answers_that_cross_any_network() {
     // §12e, the module's page: a cache for a day's names rather than
     // Debian's 150, and EDNS answers no larger than DNS Flag Day 2020's 1232.
-    let upstream = text(&build(GATEWAY), "/etc/dnsmasq.d/00-upstream.conf");
+    let upstream = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/00-upstream.conf");
     assert!(upstream.contains("\ncache-size=10000\n"), "{upstream}");
     assert!(upstream.contains("\nedns-packet-max=1232\n"), "{upstream}");
 }
@@ -438,14 +416,17 @@ fn the_resolver_is_cut_to_atomos_with_a_cache_and_answers_that_cross_any_network
 fn an_answer_from_the_internet_naming_a_private_address_is_refused() {
     // Every resolver on the internet, which never honestly answers with an
     // address of a private network: rebinding is refused, the loopback not.
-    let upstream = text(&build(GATEWAY), "/etc/dnsmasq.d/00-upstream.conf");
+    let upstream = text(&build(GATEWAY, &Nothing), "/etc/dnsmasq.d/00-upstream.conf");
     assert!(upstream.contains("\nstop-dns-rebind\n"), "{upstream}");
     assert!(upstream.contains("\nrebind-localhost-ok\n"), "{upstream}");
 
     // An office's own resolver answers with the office's addresses, and is
     // not doubted -- one such resolver among the two is enough.
     let office = text(
-        &build(&GATEWAY.replace("upstream: [9.9.9.9,", "upstream: [10.0.0.53,")),
+        &build(
+            &GATEWAY.replace("upstream: [9.9.9.9,", "upstream: [10.0.0.53,"),
+            &Nothing,
+        ),
         "/etc/dnsmasq.d/00-upstream.conf",
     );
     assert!(office.contains("server=10.0.0.53"), "{office}");
@@ -458,13 +439,19 @@ fn every_answer_is_checked_unless_the_configuration_says_not() {
     // Q-151: against the root's keys, before it is passed on; and where
     // `dns.dnssec: false` says otherwise, the file says that, and nothing of
     // the checking is left in it.
-    let checked = text(&build(GATEWAY), "/etc/dnsmasq.d/02-validating.conf");
+    let checked = text(
+        &build(GATEWAY, &Nothing),
+        "/etc/dnsmasq.d/02-validating.conf",
+    );
     assert!(checked.contains("\ndnssec\n"), "{checked}");
     let off = text(
-        &build(&GATEWAY.replace(
-            "upstream: [9.9.9.9, 149.112.112.112]\n",
-            "upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n",
-        )),
+        &build(
+            &GATEWAY.replace(
+                "upstream: [9.9.9.9, 149.112.112.112]\n",
+                "upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n",
+            ),
+            &Nothing,
+        ),
         "/etc/dnsmasq.d/02-validating.conf",
     );
     assert!(off.contains("answers are passed on unchecked"), "{off}");
@@ -482,6 +469,7 @@ fn a_machine_that_serves_nothing_asks_nothing() {
     let image = build(
         "name: laptop\nnetworks:\n  - name: office\n    role: consumer\n    \
          address: dhcp\n",
+        &Nothing,
     );
     assert!(!image.exists("/etc/dnsmasq.d/00-upstream.conf"));
 }
@@ -523,6 +511,7 @@ firewall:
         - address: 192.168.10.50
           mac: \"aa:bb:cc:dd:ee:ff\"
 ",
+        &Nothing,
     );
 
     let served = text(&image, "/etc/dnsmasq.d/10-private.conf");
@@ -549,7 +538,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
     use atomos_modulekit::Build;
     use atomos_modulekit::sandbox::Refusing;
 
-    let mut image = base::image();
+    let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
@@ -589,11 +578,11 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
         "/etc/tmpfiles.d/atomos-dnsmasq.conf",
         "/etc/dnsmasq.d/02-validating.conf",
     ] {
-        let mut image = base::image();
+        let mut image = common::image();
         image
             .directory(path, 0o755, Owner::ROOT)
             .expect("something else is there");
-        let sandbox = base::Recording::default();
+        let sandbox = common::sandboxes::Recording::default();
         let mut build = Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
@@ -624,7 +613,7 @@ fn a_machine_that_serves_a_network_asks_its_own_resolver() {
     // Q-053, and it is the one machine that should not have to ask somebody
     // else's: its dnsmasq knows the names of the networks it serves and the
     // upstream knows none of them.
-    let image = build(GATEWAY);
+    let image = build(GATEWAY, &Nothing);
 
     let resolver = text(&image, "/etc/resolv.conf");
     assert!(resolver.contains("nameserver 127.0.0.1"), "{resolver}");
@@ -653,6 +642,7 @@ fn a_machine_that_only_joins_networks_takes_what_it_is_offered() {
     let image = build(
         "name: laptop\nnetworks:\n  - name: office\n    role: consumer\n    \
          address: dhcp\n",
+        &Nothing,
     );
     assert!(
         matches!(
@@ -696,7 +686,7 @@ fn dnsmasq_reads_every_file_this_build_writes_for_it() {
     ) + "firewall:\n  groups:\n    - name: printers\n      network: private\n      clients:\n        \
          - address: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n";
     // And the private network joined by WireGuard peers beside the wire.
-    let image = build(&format!("{source}{JOINED}"));
+    let image = build(&format!("{source}{JOINED}"), &Nothing);
 
     let temporary = tempfile::Builder::new()
         .prefix("atomos-dnsmasq-")
@@ -735,7 +725,7 @@ fn dnsmasq_reads_every_file_this_build_writes_for_it() {
 fn a_router_of_a_project_without_a_domain_answers_its_neighbours_by_their_names() {
     // No domain: no whole names and no sites, the name alone. And no
     // subdomain: the lease of one on DHCP answers its short name already.
-    let built = base::built_assembled(base::router_of(false));
+    let built = common::built_assembled(common::router_of(false));
     let served = built
         .image
         .read("/etc/dnsmasq.d/10-lan.conf")
@@ -755,7 +745,7 @@ fn a_router_of_a_project_without_a_domain_answers_its_neighbours_by_their_names(
 #[test]
 #[ignore = "an oracle: needs dnsmasq and dig, and the mechanism stage runs it"]
 fn dnsmasq_answers_the_project_s_other_machines_as_it_is_told() {
-    let built = base::built_assembled(base::neighbouring_router());
+    let built = common::built_assembled(common::neighbouring_router());
     let served = built
         .image
         .read("/etc/dnsmasq.d/10-lan.conf")
@@ -852,7 +842,7 @@ fn dnsmasq_answers_the_project_s_other_machines_as_it_is_told() {
 fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     use atomos_config::expectations::{Breaker, Check, derive};
 
-    let built = base::built_assembled(base::neighbouring_router());
+    let built = common::built_assembled(common::neighbouring_router());
     let served = built
         .image
         .read("/etc/dnsmasq.d/10-lan.conf")
@@ -873,7 +863,7 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     // asks the network's own, the router's address on it, past them.
     std::fs::write(at.join("resolv.conf"), "nameserver 192.0.2.1\n").expect("written");
 
-    let files = base::the_router_s_neighbour();
+    let files = common::the_router_s_neighbour();
     let claim = derive(&files)
         .into_iter()
         .find(|claim| claim.id == "networks:named/lan")
@@ -967,13 +957,13 @@ fn a_machine_with_no_network_is_bound_to_nothing_and_built() {
             .any(|planned| planned.step.summary.starts_with("Bind networks")),
         "nothing to bind"
     );
-    let mut image = base::image();
+    let mut image = common::image();
     run::run(
         &plan,
         &registry,
         &mut image,
         &Sources::new("/nonexistent"),
-        &base::Nothing,
+        &common::sandboxes::Nothing,
         &Cache::none(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -1019,13 +1009,13 @@ fn bound() -> Rootfs {
             .any(|planned| planned.step.summary == "Bind networks to the interfaces of gw"),
         "a step of its own"
     );
-    let mut image = base::image();
+    let mut image = common::image();
     run::run(
         &plan,
         &registry,
         &mut image,
         &Sources::new("/nonexistent"),
-        &base::Nothing,
+        &common::sandboxes::Nothing,
         &Cache::none(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -1058,7 +1048,7 @@ fn a_machine_s_networks_are_bound_to_its_sockets_by_their_profiles() {
 
 #[test]
 fn an_image_for_no_machine_in_particular_binds_nothing() {
-    let image = build(GATEWAY);
+    let image = build(GATEWAY, &Nothing);
     assert!(
         image
             .read("/etc/NetworkManager/system-connections/private.nmconnection")
@@ -1075,7 +1065,7 @@ fn an_image_for_no_machine_in_particular_binds_nothing() {
 fn a_binding_step_the_planner_did_not_make_is_refused_naming_the_file() {
     use atomos_modulekit::{Build, Module as _, Step};
     let run = |key: &str, value: &str| {
-        let mut image = base::image();
+        let mut image = common::image();
         let step = Step::new(
             "networks",
             "bind the networks",
@@ -1088,7 +1078,7 @@ fn a_binding_step_the_planner_did_not_make_is_refused_naming_the_file() {
                 &mut Build {
                     image: &mut image,
                     sources: &Sources::new("/nonexistent"),
-                    sandbox: &base::Nothing,
+                    sandbox: &common::sandboxes::Nothing,
                     written: &atomos_modulekit::Written::default(),
                 },
             )

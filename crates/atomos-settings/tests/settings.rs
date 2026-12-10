@@ -372,7 +372,7 @@ fn two_networks_untagged_on_one_socket_are_refused() {
 }
 
 /// A network the image declares, of a name and as a session or not.
-fn declared(name: &str, session: bool) -> Declared {
+fn declared_network(name: &str, session: bool) -> Declared {
     Declared {
         name: name.to_owned(),
         address: if session {
@@ -403,14 +403,14 @@ fn a_socket_with_only_tagged_networks_is_refused_unless_they_are_sessions() {
     let source =
         bare("networks:\n  - name: guests\n    port: a4:bb:6d:00:1f:01\n    tagged: true\n");
     let read = Settings::read(&source).expect("what the file alone cannot tell");
-    let Err(error) = read.check_with(&[declared("guests", false)]) else {
+    let Err(error) = read.check_with(&[declared_network("guests", false)]) else {
         panic!("a socket with no network of its own is not wired");
     };
     assert!(
         error.to_string().contains("exactly one untagged"),
         "{error}"
     );
-    read.check_with(&[declared("guests", true)])
+    read.check_with(&[declared_network("guests", true)])
         .expect("a socket only a PPPoE session uses");
 }
 
@@ -425,7 +425,7 @@ fn settings_put_together_without_a_file_are_held_to_the_same_rules() {
 
     let mut twice = gateway();
     twice.networks[2].tagged = false;
-    let Err(error) = twice.check_bindings_with(&[declared("guests", false)]) else {
+    let Err(error) = twice.check_bindings_with(&[declared_network("guests", false)]) else {
         panic!("one socket, two untagged networks");
     };
     assert!(error.to_string().contains("both untagged"), "{error}");
@@ -439,7 +439,7 @@ fn settings_put_together_without_a_file_are_held_to_the_same_rules() {
     };
     assert!(
         only_tagged
-            .check_bindings_with(&[declared("guests", false)])
+            .check_bindings_with(&[declared_network("guests", false)])
             .is_err(),
         "and the port rule, which needs the image"
     );
@@ -601,7 +601,7 @@ fn a_pool_being_adopted_says_so() {
 // --- bonds (Q-116) -------------------------------------------------------
 
 /// A bond of two sockets with one network on it, in a mode, or in none.
-fn bonded(mode: &str) -> String {
+fn bond_in_mode(mode: &str) -> String {
     bare(&format!(
         "bonds:\n  - name: uplink\n{mode}    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:03]\n\
          networks:\n  - name: wan\n    port: uplink\n    tagged: false\n"
@@ -610,12 +610,12 @@ fn bonded(mode: &str) -> String {
 
 #[test]
 fn a_bond_is_lacp_unless_it_says_otherwise_and_every_mode_comes_back() {
-    let read = Settings::read(&bonded("")).expect("a bond without a mode");
+    let read = Settings::read(&bond_in_mode("")).expect("a bond without a mode");
     assert_eq!(read.bonds[0].mode, Mode::Lacp);
     assert_eq!(read.bond("uplink").map(|bond| bond.ports.len()), Some(2));
     assert_eq!(read.bond("wan"), None, "a network is no bond");
     for mode in Mode::ALL {
-        let read = Settings::read(&bonded(&format!("    mode: {}\n", mode.word())))
+        let read = Settings::read(&bond_in_mode(&format!("    mode: {}\n", mode.word())))
             .unwrap_or_else(|error| panic!("{}: {error}", mode.word()));
         assert_eq!(read.bonds[0].mode, mode);
         assert_eq!(Settings::read(&read.written()).expect("again"), read);
@@ -637,7 +637,7 @@ fn a_bond_is_lacp_unless_it_says_otherwise_and_every_mode_comes_back() {
 
 #[test]
 fn a_mode_nobody_knows_is_refused_where_it_was_written() {
-    let source = bonded("    mode: 802.3ad\n");
+    let source = bond_in_mode("    mode: 802.3ad\n");
     let error = Settings::read(&source).expect_err("the kernel's word is not the file's");
     assert!(error.to_string().contains("bonds.mode"), "{error}");
     assert!(error.to_string().contains("lacp, active-backup"), "{error}");
@@ -745,7 +745,7 @@ fn the_port_rule_holds_for_a_bond_as_for_a_socket() {
          networks:\n  - name: guests\n    port: uplink\n    tagged: true\n",
     ))
     .expect("what the file alone cannot tell")
-    .check_with(&[declared("guests", false)])
+    .check_with(&[declared_network("guests", false)])
     .expect_err("the port rule")
     .to_string();
     assert!(

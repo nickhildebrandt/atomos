@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use atomos_template::{Context, Error, Value, render_yaml};
 use proptest::prelude::*;
 
-fn rendered(template: &str, context: &Context) -> String {
+fn rendered_yaml(template: &str, context: &Context) -> String {
     render_yaml("a.yaml", template, context).unwrap_or_else(|error| panic!("{error}"))
 }
 
@@ -36,7 +36,7 @@ fn with(value: &str) -> Context {
 #[test]
 fn a_file_that_holds_yaml_stays_one_value() {
     let context = with("2.4.1\nssh:\n  port: 22");
-    let text = rendered("description: {{ v }}\n", &context);
+    let text = rendered_yaml("description: {{ v }}\n", &context);
     let read: BTreeMap<String, String> = read(&text);
     assert_eq!(read.len(), 1, "no `ssh` block: {text}");
     assert_eq!(read["description"], "2.4.1\nssh:\n  port: 22");
@@ -44,7 +44,7 @@ fn a_file_that_holds_yaml_stays_one_value() {
 
 #[test]
 fn a_value_with_a_comma_in_a_list_is_one_entry() {
-    let text = rendered("packages: [{{ v }}]\n", &with("nginx, openssh-server"));
+    let text = rendered_yaml("packages: [{{ v }}]\n", &with("nginx, openssh-server"));
     let read: BTreeMap<String, Vec<String>> = read(&text);
     assert_eq!(read["packages"], ["nginx, openssh-server"]);
 }
@@ -64,7 +64,7 @@ fn every_kind_of_value_is_one_value_where_a_value_goes() {
             Value::Table(BTreeMap::from([("k".to_owned(), Value::from("v"))])),
         );
     assert_eq!(
-        rendered(
+        rendered_yaml(
             "a: {{ text }}\nb: {{ number }}\nc: {{ decimal }}\nd: {{ truth }}\n\
              e: {{ list }}\nf: {{ table }}\ng: {{ none }}\nh: {{ 'x' if false }}\n",
             &context
@@ -80,7 +80,7 @@ fn a_float_that_is_no_number_is_yamls_own() {
     // The engine writes them as Python does, `nan` and `inf`, which YAML
     // reads as text; placed, they are YAML's own.
     assert_eq!(
-        rendered(
+        rendered_yaml(
             "a: {{ 'nan'|float }}\nb: {{ 'inf'|float }}\nc: {{ '-inf'|float }}\n",
             &Context::new()
         ),
@@ -93,7 +93,7 @@ fn inside_quotes_a_value_is_part_of_the_text_around_it() {
     let context = Context::new()
         .with("release", "2.4\"1")
         .with("revision", "it's");
-    let text = rendered(
+    let text = rendered_yaml(
         "a: \"gateway {{ release }}\"\nb: 'at {{ revision }}'\n",
         &context,
     );
@@ -108,7 +108,7 @@ fn inside_double_quotes_tabs_returns_and_spaces_at_the_edge_are_kept() {
     let context = Context::new()
         .with("edge", " \tpadded\t ")
         .with("controls", "a\tb\rc");
-    let text = rendered("a: \"{{ edge }}\"\nb: \"{{ controls }}\"\n", &context);
+    let text = rendered_yaml("a: \"{{ edge }}\"\nb: \"{{ controls }}\"\n", &context);
     let read: BTreeMap<String, String> = read(&text);
     assert_eq!(read["a"], " \tpadded\t ");
     assert_eq!(read["b"], "a\tb\rc");
@@ -126,7 +126,7 @@ fn a_loop_writes_lines_and_each_value_is_placed_by_its_own() {
             ("shell".to_owned(), Value::from("/bin/bash")),
         ])),
     ]);
-    let text = rendered(
+    let text = rendered_yaml(
         "users:\n{%- for admin in admins %}\n  - name: {{ admin.name }}\n    shell: {{ admin.shell }}\n{%- endfor %}\n",
         &Context::new().with("admins", admins),
     );
@@ -139,7 +139,7 @@ fn a_loop_writes_lines_and_each_value_is_placed_by_its_own() {
 fn a_value_of_several_lines_in_a_block_stays_in_it_before_the_next_key() {
     // The block ends where a line is no more indented than its key; the
     // value's lines take the block's indentation, not that line's.
-    let text = rendered("run: |\n  echo {{ v }}\nnext: 1\n", &with("a\nb: c"));
+    let text = rendered_yaml("run: |\n  echo {{ v }}\nnext: 1\n", &with("a\nb: c"));
     let read: BTreeMap<String, serde_json::Value> = read(&text);
     assert_eq!(read["run"], "echo a\nb: c\n");
     assert_eq!(read["next"], 1);
@@ -149,7 +149,7 @@ fn a_value_of_several_lines_in_a_block_stays_in_it_before_the_next_key() {
 
 #[test]
 fn a_filter_block_makes_text_and_its_text_is_one_value() {
-    let text = rendered(
+    let text = rendered_yaml(
         "host: {% filter lower %}{{ v }}.Example.org{% endfilter %}\n",
         &with("WEB"),
     );
@@ -161,7 +161,7 @@ fn a_set_block_holds_what_jinja_prints_and_a_test_on_it_sees_that() {
     let template = "{% set greeting %}hi {{ v }}{% endset %}\
                     a: {{ greeting }}\nb: {{ 'yes' if greeting == 'hi bob' else 'no' }}\n";
     assert_eq!(
-        rendered(template, &with("bob")),
+        rendered_yaml(template, &with("bob")),
         "a: \"hi bob\"\nb: \"yes\"\n"
     );
 }
@@ -169,13 +169,19 @@ fn a_set_block_holds_what_jinja_prints_and_a_test_on_it_sees_that() {
 #[test]
 fn an_empty_value_is_empty_text_wherever_it_goes() {
     // Where a value goes, an empty one is `""`, not YAML's nothing.
-    assert_eq!(rendered("a: {{ v }}\n", &with("")), "a: \"\"\n");
-    assert_eq!(rendered("a: [x, {{ v }}]\n", &with("")), "a: [x, \"\"]\n");
+    assert_eq!(rendered_yaml("a: {{ v }}\n", &with("")), "a: \"\"\n");
+    assert_eq!(
+        rendered_yaml("a: [x, {{ v }}]\n", &with("")),
+        "a: [x, \"\"]\n"
+    );
     // Inside a block it is nothing -- and a test on it sees nothing too, which
     // is why the render it was looked for in is thrown away.
     let template = "{% set e %}{{ v }}{% endset %}{% set f %}{{ v }}{% endset %}\
                     a: {{ 'empty' if not e else 'not' }}\nb: \"{{ f }}{{ v }}\"\n";
-    assert_eq!(rendered(template, &with("")), "a: \"empty\"\nb: \"\"\n");
+    assert_eq!(
+        rendered_yaml(template, &with("")),
+        "a: \"empty\"\nb: \"\"\n"
+    );
 }
 
 #[test]
@@ -189,7 +195,7 @@ fn the_renders_that_find_empty_values_share_one_bound_on_the_work() {
              k: {{{{ v }}}}\n"
         )
     };
-    assert_eq!(rendered(&template(300), &with("")), "k: \"\"\n");
+    assert_eq!(rendered_yaml(&template(300), &with("")), "k: \"\"\n");
     let said = refused(&template(100_000), &with(""));
     assert!(said.starts_with("a.yaml:1:"), "{said}");
     assert!(said.contains("the whole bound on the work"), "{said}");
@@ -243,7 +249,7 @@ fn a_configuration_that_prints_no_value_is_its_text_as_rendered() {
     // conditions done, whatever the text around them is.
     let template = "a: 1\n{% for i in range(2) %}- x\n{% endfor %}{% if false %}b{% endif %}c: [\n";
     assert_eq!(
-        rendered(template, &Context::new()),
+        rendered_yaml(template, &Context::new()),
         "a: 1\n- x\n- x\nc: [\n"
     );
 }
@@ -255,7 +261,7 @@ fn a_value_may_hold_the_characters_marks_are_made_of() {
     // that value -- is printed as itself.
     let mark = "\u{e000}1\u{e001}";
     let context = Context::new().with("v", mark).with("w", "x");
-    let text = rendered(
+    let text = rendered_yaml(
         "a: \"{{ v }}{{ w }}\"\nb: [{{ v }}, {{ w }}]\n# {{ v }} {{ w }}\n",
         &context,
     );
@@ -297,7 +303,7 @@ fn a_value_is_nested_as_deep_as_sixty_four_and_no_deeper() {
         })
     };
     for table in [false, true] {
-        rendered("a: {{ v }}\n", &Context::new().with("v", nested(64, table)));
+        rendered_yaml("a: {{ v }}\n", &Context::new().with("v", nested(64, table)));
         let said = refused("a: {{ v }}\n", &Context::new().with("v", nested(65, table)));
         assert!(said.contains("nested more than 64 deep"), "{said}");
     }
@@ -310,7 +316,7 @@ fn a_table_s_names_are_printed_with_it() {
     let table: BTreeMap<String, Value> = (0..10)
         .map(|index| (format!("a_long_name_{index}"), Value::from(index)))
         .collect();
-    let text = rendered(
+    let text = rendered_yaml(
         "a: {{ v }}\n",
         &Context::new().with("v", Value::Table(table)),
     );
@@ -407,7 +413,7 @@ fn many_values_in_one_place_are_each_placed_by_their_own() {
     // either quotes, in a block scalar, in a comment -- every one in its own
     // place and its text whole, between values that are numbers.
     let value = "a 'b' \"c\" \\ d: #e";
-    let text = rendered(
+    let text = rendered_yaml(
         concat!(
             "# {% for i in range(1000) %}{{ i }} {% endfor %}\n",
             "flow: [{% for i in range(1000) %}{{ v }}, {% endfor %}]\n",
@@ -448,7 +454,7 @@ proptest! {
     fn where_a_value_goes_it_reads_back_as_itself(value in any_text()) {
         let context = with(&value);
         for template in ["key: {{ v }}\n", "key:   {{ v }} # a comment\n", "- {{ v }}\n", "{{ v }}: x\n"] {
-            let text = rendered(template, &context);
+            let text = rendered_yaml(template, &context);
             if template.starts_with('-') {
                 let read: Vec<String> = read(&text);
                 prop_assert_eq!(&read, &vec![value.clone()], "{:?}", text);
@@ -464,7 +470,7 @@ proptest! {
 
     #[test]
     fn in_a_flow_collection_it_is_one_entry(value in any_text()) {
-        let text = rendered("key: [first, {{ v }}, {k: {{ v }}}]\n", &with(&value));
+        let text = rendered_yaml("key: [first, {{ v }}, {k: {{ v }}}]\n", &with(&value));
         let read: BTreeMap<String, (String, String, BTreeMap<String, String>)> = read(&text);
         prop_assert_eq!(&read["key"].1, &value, "{:?}", text);
         prop_assert_eq!(&read["key"].2["k"], &value, "{:?}", text);
@@ -472,7 +478,7 @@ proptest! {
 
     #[test]
     fn inside_double_quotes_it_is_part_of_the_text(value in any_text()) {
-        let text = rendered("key: \"<{{ v }}>\"\n", &with(&value));
+        let text = rendered_yaml("key: \"<{{ v }}>\"\n", &with(&value));
         let read: BTreeMap<String, String> = read(&text);
         prop_assert_eq!(&read["key"], &format!("<{value}>"), "{:?}", text);
     }
@@ -510,7 +516,7 @@ proptest! {
 
     #[test]
     fn in_a_comment_it_changes_nothing(value in any_text()) {
-        let text = rendered("key: x # {{ v }}\nnext: y\n", &with(&value));
+        let text = rendered_yaml("key: x # {{ v }}\nnext: y\n", &with(&value));
         let read: BTreeMap<String, String> = read(&text);
         prop_assert_eq!(read.len(), 2, "{:?}", text);
         prop_assert_eq!(&read["key"], "x");

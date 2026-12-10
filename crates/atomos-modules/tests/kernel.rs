@@ -2,29 +2,29 @@
 
 //! What the machine boots, in the image it boots.
 
-mod base;
+mod common;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use atomos_config::parse;
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_engine::run;
-use atomos_engine::store::Cache;
+use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Entry;
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Rootfs, Sources};
+
+use common::build;
 
 /// A sandbox that behaves the way installing a kernel on Debian behaves: it
 /// leaves a kernel, its modules, and — if nothing stopped it — an initramfs
 /// its own hook built.
-struct Packaging {
+struct KernelPackaging {
     asked: Mutex<Vec<String>>,
     /// Whether the hook that builds an initramfs ran anyway.
     hook_runs: bool,
 }
 
-impl Packaging {
+impl KernelPackaging {
     fn new(hook_runs: bool) -> Self {
         Self {
             asked: Mutex::new(Vec::new()),
@@ -33,7 +33,7 @@ impl Packaging {
     }
 }
 
-impl Sandbox for Packaging {
+impl Sandbox for KernelPackaging {
     fn run(
         &self,
         image: &mut Rootfs,
@@ -75,34 +75,12 @@ impl Sandbox for Packaging {
     }
 }
 
-fn build(sandbox: &Packaging) -> Rootfs {
-    build_from("name: gw\n", sandbox)
-}
-
-fn build_from(source: &str, sandbox: &Packaging) -> Rootfs {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        sandbox,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
 #[test]
 fn every_image_gets_a_kernel_and_the_program_that_starts_it() {
     // No field, and no configuration that can ask for none: a machine that
     // cannot start is not a machine this project builds.
-    let sandbox = Packaging::new(false);
-    build(&sandbox);
+    let sandbox = KernelPackaging::new(false);
+    build("name: gw\n", &sandbox);
 
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     assert!(asked.contains(&"linux-image-amd64".to_owned()), "{asked:?}");
@@ -113,8 +91,8 @@ fn every_image_gets_a_kernel_and_the_program_that_starts_it() {
 fn no_package_builds_an_initramfs_in_this_image() {
     // The one this system boots is built by atomos and lives inside the UKI.
     // The kernel's own hook reads INITRD and stops.
-    let sandbox = Packaging::new(false);
-    build(&sandbox);
+    let sandbox = KernelPackaging::new(false);
+    build("name: gw\n", &sandbox);
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     assert!(asked.contains(&"INITRD=No".to_owned()), "{asked:?}");
 }
@@ -123,7 +101,7 @@ fn no_package_builds_an_initramfs_in_this_image() {
 fn an_initramfs_that_appeared_anyway_does_not_ship() {
     // The hook that makes it is a script in somebody else's package. Thirty-six
     // megabytes nothing reads is not something to find out about later.
-    let image = build(&Packaging::new(true));
+    let image = build("name: gw\n", &KernelPackaging::new(true));
     assert!(!image.exists("/boot/initrd.img-6.12.0-amd64"));
     assert!(
         image.exists("/boot/vmlinuz-6.12.0-amd64"),
@@ -147,8 +125,8 @@ fn the_step_is_there_whatever_the_configuration_says() {
 fn every_image_gets_both_vendors_microcode_and_a_real_machine_the_firmware() {
     // §12c, Q-068: microcode is basic protection on every image; the general
     // firmware is for real hardware.
-    let sandbox = Packaging::new(false);
-    build(&sandbox);
+    let sandbox = KernelPackaging::new(false);
+    build("name: gw\n", &sandbox);
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     for package in [
         "intel-microcode",
@@ -164,8 +142,8 @@ fn every_image_gets_both_vendors_microcode_and_a_real_machine_the_firmware() {
 fn a_virtual_machine_gets_the_microcode_and_no_firmware_blobs() {
     // Virtual hardware needs no firmware (Q-068); the microcode still ships,
     // because the image does not know what its host's processor will be.
-    let sandbox = Packaging::new(false);
-    build_from("name: runner\ntarget: vm\n", &sandbox);
+    let sandbox = KernelPackaging::new(false);
+    build("name: runner\ntarget: vm\n", &sandbox);
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     assert!(asked.contains(&"intel-microcode".to_owned()), "{asked:?}");
     for package in ["firmware-linux-nonfree", "firmware-misc-nonfree"] {

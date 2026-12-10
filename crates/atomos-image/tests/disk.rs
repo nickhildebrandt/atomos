@@ -9,17 +9,13 @@
 //! firmware and a kernel would: `qemu-img` turns it back into a raw disk,
 //! `partx` finds the partitions on it, and `mtype` reads the UKI off the ESP.
 
+mod common;
+
 use std::process::Command;
 
 use atomos_image::btrfs::{self, Filesystem, Subvolume};
 use atomos_image::disk::{self, Data, Layout, SMALLEST_ESP};
-use atomos_image::gpt::Guid;
-
-fn guid(last: u8) -> Guid {
-    let mut bytes = [0x22; 16];
-    bytes[15] = last;
-    Guid::from_bytes(bytes)
-}
+use common::guid;
 
 fn two_pools() -> Vec<Data> {
     vec![

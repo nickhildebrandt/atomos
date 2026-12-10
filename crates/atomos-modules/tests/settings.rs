@@ -9,7 +9,7 @@
 //! module can write files (§7); what is asserted here is the *format* each
 //! consumer needs.
 
-mod base;
+mod common;
 
 use atomos_config::parse;
 use atomos_engine::plan::{self, Auxiliary};
@@ -19,33 +19,9 @@ use atomos_modulekit::Build;
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Content;
 
-/// Build a configuration into a tree, with the standard library.
-fn build(source: &str) -> Rootfs {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let mut rootfs = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut rootfs,
-        &base::nothing_to_read(),
-        &base::Nothing,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    rootfs
-}
-
-fn text(rootfs: &Rootfs, path: &str) -> String {
-    String::from_utf8(
-        rootfs
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
-            .to_vec(),
-    )
-    .expect("a text file")
-}
+use common::build;
+use common::files::text;
+use common::sandboxes::Nothing;
 
 fn target(rootfs: &Rootfs, path: &str) -> String {
     match &rootfs
@@ -62,7 +38,7 @@ fn target(rootfs: &Rootfs, path: &str) -> String {
 
 #[test]
 fn the_timezone_is_the_link_the_c_library_follows() {
-    let rootfs = build("name: gw\nsystem:\n  timezone: Europe/Berlin\n");
+    let rootfs = build("name: gw\nsystem:\n  timezone: Europe/Berlin\n", &Nothing);
     assert_eq!(
         target(&rootfs, "/etc/localtime"),
         "/usr/share/zoneinfo/Europe/Berlin"
@@ -74,7 +50,7 @@ fn the_timezone_defaults_to_utc_and_replaces_what_the_image_had() {
     // The base image ships /etc/localtime pointing at Etc/UTC. A module that
     // could not replace a link would leave the image's answer in place and
     // report success.
-    let rootfs = build("name: gw\n");
+    let rootfs = build("name: gw\n", &Nothing);
     assert_eq!(target(&rootfs, "/etc/localtime"), "/usr/share/zoneinfo/UTC");
 }
 
@@ -83,7 +59,7 @@ fn there_is_no_second_place_holding_the_timezone() {
     // /etc/timezone is Debian's, holds the same fact in another notation, and
     // is deliberately not written (§11c): two places are one to change and one
     // to forget.
-    let rootfs = build("name: gw\nsystem:\n  timezone: Europe/Berlin\n");
+    let rootfs = build("name: gw\nsystem:\n  timezone: Europe/Berlin\n", &Nothing);
     assert!(!rootfs.exists("/etc/timezone"));
 }
 
@@ -99,13 +75,13 @@ fn a_zone_the_image_does_not_have_is_refused_rather_than_linked_to() {
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let Err(error) = run::run(
         &plan,
         &registry,
         &mut rootfs,
-        &base::nothing_to_read(),
-        &base::Nothing,
+        &common::nothing_to_read(),
+        &common::sandboxes::Nothing,
         &Cache::none(),
     ) else {
         panic!("a zone that is not in the image should be refused");
@@ -124,13 +100,13 @@ fn a_region_is_not_a_zone() {
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let Err(error) = run::run(
         &plan,
         &registry,
         &mut rootfs,
-        &base::nothing_to_read(),
-        &base::Nothing,
+        &common::nothing_to_read(),
+        &common::sandboxes::Nothing,
         &Cache::none(),
     ) else {
         panic!("a region should be refused");
@@ -145,7 +121,7 @@ fn a_region_is_not_a_zone() {
 fn the_keyboard_is_written_for_the_console_and_for_everything_else() {
     // One fact, two spellings, one file -- and the second name for it is the
     // link Debian's own tmpfiles rule writes, so nothing has to win.
-    let rootfs = build("name: gw\nsystem:\n  keyboard: de\n");
+    let rootfs = build("name: gw\nsystem:\n  keyboard: de\n", &Nothing);
 
     let keyboard = text(&rootfs, "/etc/default/keyboard");
     assert!(
@@ -167,7 +143,7 @@ fn the_name_systemd_reads_it_under_is_the_link_debian_writes() {
     // install. Found by looking at a built image.
     use atomos_modulekit::rootfs::Content;
 
-    let rootfs = build("name: gw\nsystem:\n  keyboard: de\n");
+    let rootfs = build("name: gw\nsystem:\n  keyboard: de\n", &Nothing);
     assert_eq!(
         rootfs
             .entry("/etc/vconsole.conf")
@@ -180,7 +156,7 @@ fn the_name_systemd_reads_it_under_is_the_link_debian_writes() {
 
 #[test]
 fn the_keyboard_defaults_to_us_and_says_where_it_came_from() {
-    let rootfs = build("name: gw\n");
+    let rootfs = build("name: gw\n", &Nothing);
     let keyboard = text(&rootfs, "/etc/default/keyboard");
     assert!(keyboard.contains("KEYMAP=us"), "{keyboard}");
     assert!(keyboard.starts_with("# Written by atomos:"), "{keyboard}");
@@ -194,7 +170,7 @@ fn the_locale_is_one_file_under_two_names() {
     // systemd reads /etc/locale.conf and PAM reads /etc/default/locale. A
     // machine with both as files has a locale for its services and another for
     // its people; a link is one place with two names.
-    let rootfs = build("name: gw\nsystem:\n  locale: de_DE.UTF-8\n");
+    let rootfs = build("name: gw\nsystem:\n  locale: de_DE.UTF-8\n", &Nothing);
 
     assert!(text(&rootfs, "/etc/locale.conf").contains("LANG=de_DE.UTF-8"));
     assert_eq!(target(&rootfs, "/etc/default/locale"), "../locale.conf");
@@ -204,7 +180,7 @@ fn the_locale_is_one_file_under_two_names() {
 fn a_locale_that_has_to_be_compiled_is_declared_as_one() {
     // locale.gen is not where the setting is -- it is the declaration that
     // this locale should be built, and what the `locales` package compiles.
-    let rootfs = build("name: gw\nsystem:\n  locale: de_DE.UTF-8\n");
+    let rootfs = build("name: gw\nsystem:\n  locale: de_DE.UTF-8\n", &Nothing);
     assert!(
         text(&rootfs, "/etc/locale.gen").contains("de_DE.UTF-8 UTF-8"),
         "the file wants the locale and its charset separately"
@@ -235,12 +211,12 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
         let recording = Recording(std::sync::Mutex::default());
-        let mut rootfs = base::image();
+        let mut rootfs = common::image();
         run::run(
             &plan,
             &registry,
             &mut rootfs,
-            &base::nothing_to_read(),
+            &common::nothing_to_read(),
             &recording,
             &Cache::none(),
         )
@@ -259,7 +235,7 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
 fn the_locale_that_is_built_into_the_c_library_is_not_asked_for() {
     // C.UTF-8 has nothing to generate, and asking for it in locale.gen is
     // asking for a locale that is not in the list of ones that can be built.
-    let rootfs = build("name: gw\n");
+    let rootfs = build("name: gw\n", &Nothing);
     assert!(text(&rootfs, "/etc/locale.conf").contains("LANG=C.UTF-8"));
     assert!(!rootfs.exists("/etc/locale.gen"));
 }
@@ -270,7 +246,7 @@ fn the_locale_that_is_built_into_the_c_library_is_not_asked_for() {
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::Step;
 
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let modules: Vec<(&str, Box<dyn atomos_modulekit::Module>)> = vec![
         ("timezone", Box::new(atomos_modules::timezone::Timezone)),
         ("keyboard", Box::new(atomos_modules::keyboard::Keyboard)),
@@ -282,8 +258,8 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
             &Step::new(id, "do the thing", atomos_modulekit::Limit::minutes(1)),
             &mut Build {
                 image: &mut rootfs,
-                sources: &base::nothing_to_read(),
-                sandbox: &base::Nothing,
+                sources: &common::nothing_to_read(),
+                sandbox: &common::sandboxes::Nothing,
                 written: &atomos_modulekit::Written::default(),
             },
         ) else {
@@ -304,7 +280,10 @@ fn a_machine_can_resolve_its_own_name() {
     // `hostname` reads a file and `hostname -f` resolves, so a machine with
     // only /etc/hostname is one whose own fully qualified name does not exist
     // as far as anything on it can tell. Found by asking a booted machine.
-    let image = build("name: gw\ndomain: office.example.com\nsystem:\n  hostname: gw01\n");
+    let image = build(
+        "name: gw\ndomain: office.example.com\nsystem:\n  hostname: gw01\n",
+        &Nothing,
+    );
     let hosts = text(&image, "/etc/hosts");
 
     assert!(hosts.contains("127.0.0.1\tlocalhost\n"), "{hosts}");
@@ -316,7 +295,7 @@ fn a_machine_can_resolve_its_own_name() {
 
 #[test]
 fn a_machine_with_no_domain_answers_to_its_name_alone() {
-    let hosts = text(&build("name: gw\n"), "/etc/hosts");
+    let hosts = text(&build("name: gw\n", &Nothing), "/etc/hosts");
     assert!(
         hosts.contains("127.0.1.1\tgw\n"),
         "the name alone, and no domain invented for it:\n{hosts}"
@@ -331,6 +310,7 @@ fn nothing_here_says_where_this_machine_is_on_a_network() {
         &build(
             "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+            &Nothing,
         ),
         "/etc/hosts",
     );
@@ -357,8 +337,8 @@ fn a_tree_that_refuses_the_hostname_says_which_file() {
         .with("hostname", "gw"),
         &mut Build {
             image: &mut image,
-            sources: &base::nothing_to_read(),
-            sandbox: &base::Nothing,
+            sources: &common::nothing_to_read(),
+            sandbox: &common::sandboxes::Nothing,
             written: &atomos_modulekit::Written::default(),
         },
     ) else {
@@ -397,7 +377,10 @@ fn the_c_library_reads_the_zone_the_link_names() {
         ("Europe/Berlin", ["CEST+0200", "CET+0100"]),
         ("America/Sao_Paulo", ["-03-0300", "-03-0300"]),
     ] {
-        let rootfs = build(&format!("name: gw\nsystem:\n  timezone: {zone}\n"));
+        let rootfs = build(
+            &format!("name: gw\nsystem:\n  timezone: {zone}\n"),
+            &Nothing,
+        );
         let zone_file = target(&rootfs, "/etc/localtime");
         let read: Vec<String> = [summer, winter]
             .into_iter()
@@ -424,7 +407,10 @@ fn the_c_library_reads_the_zone_the_link_names() {
 #[ignore = "an oracle: needs ckbcomp, loadkeys and the X keyboard data, and the mechanism stage runs it"]
 fn the_console_compiles_the_keymap_the_file_names() {
     for (keyboard, letter) in [("de", "U+007a"), ("us", "U+0079")] {
-        let rootfs = build(&format!("name: gw\nsystem:\n  keyboard: {keyboard}\n"));
+        let rootfs = build(
+            &format!("name: gw\nsystem:\n  keyboard: {keyboard}\n"),
+            &Nothing,
+        );
         let temporary = tempfile::Builder::new()
             .prefix(&format!("atomos-keyboard-{keyboard}-"))
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -462,7 +448,10 @@ fn the_console_compiles_the_keymap_the_file_names() {
 #[ignore = "an oracle: needs localedef, locale and the locale sources, and the mechanism stage runs it"]
 fn the_c_library_compiles_and_reads_the_locale_the_files_name() {
     for (locale, currency) in [("de_DE.UTF-8", "€"), ("pt_BR.UTF-8", "R$")] {
-        let rootfs = build(&format!("name: gw\nsystem:\n  locale: {locale}\n"));
+        let rootfs = build(
+            &format!("name: gw\nsystem:\n  locale: {locale}\n"),
+            &Nothing,
+        );
         let listed = text(&rootfs, "/etc/locale.gen");
         let line = listed
             .lines()

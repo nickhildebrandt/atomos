@@ -39,7 +39,9 @@ fn now() -> u64 {
 
 /// A server on the loopback that takes one connection, reads one message,
 /// writes what `answer` makes of it, and hands back the message.
-fn serve(answer: impl FnOnce(&[u8]) -> Vec<u8> + Send + 'static) -> (Server, JoinHandle<Vec<u8>>) {
+fn serve_dns(
+    answer: impl FnOnce(&[u8]) -> Vec<u8> + Send + 'static,
+) -> (Server, JoinHandle<Vec<u8>>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
     let port = listener.local_addr().expect("its address").port();
     listener.set_nonblocking(true).expect("not blocking");
@@ -234,7 +236,7 @@ fn nsupdate(server: &Server) -> std::process::Output {
 #[test]
 #[ignore = "an oracle: needs nsupdate, and the mechanism stage runs it"]
 fn nsupdate_signs_an_update_with_the_mac_this_signs_it_with() {
-    let (server, listening) = serve(|request| answer(request, 0, 0, signature(request).time));
+    let (server, listening) = serve_dns(|request| answer(request, 0, 0, signature(request).time));
     let ran = nsupdate(&server);
     let request = listening.join().expect("served");
     assert!(
@@ -264,7 +266,7 @@ fn nsupdate_refuses_the_answers_this_refuses() {
     // The test's own signing is what nsupdate believes; one bit changed in
     // what it signed -- whether recursion is available, which means nothing
     // to an update -- and nsupdate does not.
-    let (server, listening) = serve(|request| {
+    let (server, listening) = serve_dns(|request| {
         let mut answered = answer(request, 0, 0, signature(request).time);
         answered[3] ^= 0x80;
         answered
@@ -315,7 +317,7 @@ fn sent(
     error: u16,
     answered_at: impl Fn(u64) -> u64 + Send + 'static,
 ) -> Result<(), Error> {
-    let (server, listening) = serve(move |request| {
+    let (server, listening) = serve_dns(move |request| {
         let asked = signature(request);
         let (again, _) = tsig::sign(&asked.unsigned, &key(), asked.time).expect("signed");
         assert_eq!(again, request, "signed as this crate signs");
@@ -397,7 +399,7 @@ fn an_answer_signed_too_long_ago_is_not_believed() {
 
 #[test]
 fn an_answer_signed_with_another_key_or_unsigned_is_not_believed() {
-    let (server, listening) = serve(|request| answer(request, 0, 0, signature(request).time));
+    let (server, listening) = serve_dns(|request| answer(request, 0, 0, signature(request).time));
     let other = Key::new("someone-else.example.net", SECRET).expect("a key");
     // The server here signs with KEY_NAME whatever the request was signed
     // with; the answer is then one the other key did not sign.
@@ -411,7 +413,7 @@ fn an_answer_signed_with_another_key_or_unsigned_is_not_believed() {
     };
     assert_eq!(request_mac.len(), 32, "HMAC-SHA256's");
 
-    let (server, listening) = serve(|request| {
+    let (server, listening) = serve_dns(|request| {
         let mut answered = answer(request, 0, 0, signature(request).time);
         let record = wire::records(&answered).expect("an answer")[2]
             .last()
@@ -432,7 +434,7 @@ fn an_answer_signed_with_another_key_or_unsigned_is_not_believed() {
 #[test]
 fn the_zone_is_the_one_whose_soa_the_server_answers_with() {
     // A name within the zone: the SOA comes in the authority section.
-    let (server, listening) = serve(|query| {
+    let (server, listening) = serve_dns(|query| {
         let (asked, after) = wire::read_name(query, wire::HEADER).expect("a question");
         assert_eq!(asked, DOMAIN);
         assert_eq!(
@@ -460,7 +462,7 @@ fn the_zone_is_the_one_whose_soa_the_server_answers_with() {
     listening.join().expect("served");
 
     // An answer to another question is not taken for this one's.
-    let (server, listening) = serve(|query| {
+    let (server, listening) = serve_dns(|query| {
         let mut answered = query.to_vec();
         answered[0] ^= 0xFF;
         answered

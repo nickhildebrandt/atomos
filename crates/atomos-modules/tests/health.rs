@@ -4,44 +4,15 @@
 //! answer SMART, on real hardware, and the memory controllers' error counters
 //! checked every day.
 
-mod base;
+mod common;
 
-use atomos_config::parse;
-use atomos_engine::plan::{self, Auxiliary};
-use atomos_engine::run;
-use atomos_engine::store::Cache;
-use atomos_modulekit::{Rootfs, Sources};
-
-fn built() -> Rootfs {
-    let config = parse("gw.yaml", "name: plain\n").expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        &base::Nothing,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
-fn text(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(
-        image
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
-            .to_vec(),
-    )
-    .expect("a text file")
-}
+use common::build;
+use common::files::text;
+use common::sandboxes::Nothing;
 
 #[test]
 fn smartd_watches_every_disk_tests_each_and_mails_nothing() {
-    let image = built();
+    let image = build("name: plain\n", &Nothing);
     let watched = text(&image, "/etc/smartd.conf");
     for part in [
         "DEVICESCAN",
@@ -88,7 +59,7 @@ fn smartd_watches_every_disk_tests_each_and_mails_nothing() {
 
 #[test]
 fn the_memory_s_error_counters_are_checked_every_day_by_a_user_granted_nothing() {
-    let image = built();
+    let image = build("name: plain\n", &Nothing);
     let check = text(&image, "/etc/systemd/system/atomos-memory-errors.service");
     for line in [
         "Type=oneshot\n",
@@ -120,7 +91,7 @@ fn the_memory_s_error_counters_are_checked_every_day_by_a_user_granted_nothing()
 
 #[test]
 fn systemd_keeps_the_hardware_watchdog_a_minute() {
-    let image = built();
+    let image = build("name: plain\n", &Nothing);
     let kept = text(&image, "/etc/systemd/system.conf.d/90-atomos-watchdog.conf");
     assert!(kept.contains("[Manager]\n"), "{kept}");
     assert!(kept.contains("RuntimeWatchdogSec=1min\n"), "{kept}");
@@ -190,7 +161,7 @@ fn a_sensor_past_its_limit_is_said_at_its_level_and_one_within_it_not_at_all() {
 
 #[test]
 fn the_sensors_are_watched_by_a_service_granted_nothing() {
-    let image = built();
+    let image = build("name: plain\n", &Nothing);
     let unit = text(&image, "/etc/systemd/system/atomos-sensors.service");
     for line in [
         "Type=simple\n",

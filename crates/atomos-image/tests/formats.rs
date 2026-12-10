@@ -9,12 +9,14 @@
 //! `qemu-img`, which is how every hypervisor reads these formats, in the tests
 //! marked `#[ignore]` that the `mechanism` stage runs (§7).
 
+mod common;
+
 use std::io::{Cursor, Read as _};
 use std::path::PathBuf;
-use std::process::Command;
 
 use atomos_image::sparse::{Disk, Extent};
 use atomos_image::{raw, vhd, vmdk};
+use common::qemu_img;
 
 /// A disk of sixty-four mebibytes, in sectors.
 const SECTORS: u64 = 64 * 1024 * 2;
@@ -326,21 +328,6 @@ fn files(name: &str) -> (Vec<u8>, tempfile::TempDir, Vec<(&'static str, PathBuf)
         whole(&extents),
         temporary,
         vec![("raw", raw_at), ("vpc", vhd_at), ("vmdk", vmdk_at)],
-    )
-}
-
-fn qemu_img(arguments: &[&str]) -> (bool, String) {
-    let found = Command::new("qemu-img")
-        .args(arguments)
-        .output()
-        .expect("qemu-img runs");
-    (
-        found.status.success(),
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&found.stdout),
-            String::from_utf8_lossy(&found.stderr)
-        ),
     )
 }
 

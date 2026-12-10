@@ -4,7 +4,7 @@
 //! carries (Q-091): a drop-in over the package's unit, and systemd's own
 //! measure of what the unit may then do held under a ceiling.
 
-mod base;
+mod common;
 
 use atomos_config::parse;
 use atomos_engine::plan::{self, Auxiliary};
@@ -12,6 +12,10 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::{Rootfs, Sources};
 use atomos_modules::systemd::{Capability, Daemon, harden};
+
+use common::build;
+use common::files::text;
+use common::sandboxes::Nothing;
 
 /// A machine that runs a network, and so a resolver -- with a radio, and so
 /// a supplicant.
@@ -29,30 +33,9 @@ drivers: [wifi]
 
 const DROP_IN: &str = "/etc/systemd/system/dnsmasq.service.d/90-atomos-hardening.conf";
 
-fn built() -> Rootfs {
-    let config = parse("gw.yaml", GATEWAY).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        &base::Nothing,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
-fn drop_in(image: &Rootfs) -> String {
-    String::from_utf8(image.read(DROP_IN).expect("the drop-in").to_vec()).expect("text")
-}
-
 #[test]
 fn the_resolver_runs_under_the_baseline_and_keeps_only_what_answering_needs() {
-    let written = drop_in(&built());
+    let written = text(&build(GATEWAY, &Nothing), DROP_IN);
     for line in [
         "[Service]\n",
         "NoNewPrivileges=yes\n",
@@ -79,13 +62,13 @@ fn a_machine_that_runs_no_resolver_hardens_none() {
     let config = parse("gw.yaml", "name: gw\n").expect("parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let mut image = base::image();
+    let mut image = common::image();
     run::run(
         &plan,
         &registry,
         &mut image,
         &Sources::new("/nonexistent"),
-        &base::Nothing,
+        &common::sandboxes::Nothing,
         &Cache::none(),
     )
     .unwrap_or_else(|error| panic!("{error}"));
@@ -143,7 +126,7 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
     use atomos_config::expectations::{
         BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE,
     };
-    let image = built();
+    let image = build(GATEWAY, &Nothing);
     let written = |unit: &str| {
         String::from_utf8(
             image
@@ -207,7 +190,7 @@ fn quiet_drop_in(image: &Rootfs) -> String {
 
 #[test]
 fn a_daemon_is_hardened_as_it_is_described() {
-    let mut image = base::image();
+    let mut image = common::image();
     harden(&mut image, &QUIET).expect("hardened");
     let written = quiet_drop_in(&image);
     // Every list reset before it is said: a package's wider grant merged with
@@ -227,7 +210,7 @@ fn a_daemon_is_hardened_as_it_is_described() {
     }
     assert!(!written.contains("RuntimeDirectory"), "{written}");
 
-    let mut image = base::image();
+    let mut image = common::image();
     harden(
         &mut image,
         &Daemon {
@@ -335,7 +318,7 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
             "is not the baseline's to lift",
         ),
     ] {
-        let said = atomos_modulekit::said(&harden(&mut base::image(), &refused).expect_err(why));
+        let said = atomos_modulekit::said(&harden(&mut common::image(), &refused).expect_err(why));
         assert!(said.contains(why), "{said}");
     }
 }

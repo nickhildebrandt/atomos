@@ -2,7 +2,7 @@
 
 //! `trust` against Debian's own `update-ca-certificates` (round 15).
 
-mod base;
+mod common;
 
 use atomos_config::expectations::{Breaker, Check, derive};
 use atomos_config::project::Trust;
@@ -91,9 +91,9 @@ fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_clai
     // The router of a project, which serves its network NTS with a
     // certificate of the internal CA, built with the root bound; the file it
     // wrote, where the program takes it from.
-    let mut gw = base::neighbouring_router();
+    let mut gw = common::neighbouring_router();
     gw.trust.as_mut().expect("trusted").root = Some(root.clone());
-    let built = base::built_assembled(gw);
+    let built = common::built_assembled(gw);
     let written = built.image.read(Trust::FILE).expect("the root, written");
     let local = Trust::FILE
         .strip_prefix("/usr/local/share/ca-certificates/")
@@ -148,7 +148,7 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
     // The desk of the office, asking the router's port by its whole name,
     // the wiki's certificate and page, and two names -- one the router
     // answers, one nobody does.
-    let desk = base::the_desk_testing(
+    let desk = common::the_desk_testing(
         "tests:\n  - name: gw-answers\n    on: gw\n    port: tcp/443\n    machine: desk\n  - \
          name: wiki-trusted\n    tls: wiki.office.example.com\n    machine: desk\n  - name: \
          wiki-answers\n    http: https://wiki.office.example.com/\n    contains: s_server\n    \
@@ -304,7 +304,7 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
             })
         })
         .collect();
-    let claims = derive(&base::the_desk_testing(&format!("tests:\n{tests}")));
+    let claims = derive(&common::the_desk_testing(&format!("tests:\n{tests}")));
     let (said, expected) = asked_with_the_test_s_bundle(at, &claims, &ASKED);
     assert_eq!(said, expected);
     // And each server was asked as often as the claims say: a claim that
@@ -474,7 +474,7 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
     )
     .expect("written");
 
-    let desk = base::the_desk_testing(&format!(
+    let desk = common::the_desk_testing(&format!(
         "tests:\n  - name: status-answers\n    http: https://{page}/health\n    contains: all \
          well\n    machine: desk\n"
     ));

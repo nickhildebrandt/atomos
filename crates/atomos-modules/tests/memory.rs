@@ -8,7 +8,7 @@
 //! session, and that the kiosk, whose session needs the same package, comes
 //! after.
 
-mod base;
+mod common;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -19,6 +19,8 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
 use atomos_modulekit::{Rootfs, Sources};
+
+use common::files::text;
 
 /// Where `pam-auth-update` reads the profile from.
 const PROFILE: &str = "/usr/share/pam-configs/atomos-logins";
@@ -51,12 +53,14 @@ impl Sandbox for Watching {
     }
 }
 
-fn build(source: &str, sandbox: &Watching) -> (Rootfs, Vec<&'static str>) {
+/// `source` built with `sandbox`: the tree, and the modules of the plan's
+/// steps in their order.
+fn build_in_order(source: &str, sandbox: &Watching) -> (Rootfs, Vec<&'static str>) {
     let config = parse("memory.yaml", source).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     let order = plan.steps.iter().map(|planned| planned.module).collect();
-    let mut image = base::image();
+    let mut image = common::image();
     run::run(
         &plan,
         &registry,
@@ -69,17 +73,13 @@ fn build(source: &str, sandbox: &Watching) -> (Rootfs, Vec<&'static str>) {
     (image, order)
 }
 
-fn text(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(image.read(path).expect("written").to_vec()).expect("text")
-}
-
 #[test]
 fn every_login_s_profile_is_there_before_the_package_whose_script_reads_it() {
     // libpam-systemd's script runs pam-auth-update, which writes Debian's
     // sessions from the profiles there are: one written after it would be in
     // no login's session at all.
     let sandbox = Watching::default();
-    let (image, _) = build("name: gw\n", &sandbox);
+    let (image, _) = build_in_order("name: gw\n", &sandbox);
     assert_eq!(
         *sandbox.profile_there.lock().expect("ours"),
         [true],
@@ -97,7 +97,7 @@ fn every_login_s_profile_is_there_before_the_package_whose_script_reads_it() {
 #[test]
 fn each_login_has_its_own_temporary_directories_a_fifth_and_all_of_them_a_quarter() {
     let sandbox = Watching::default();
-    let (image, _) = build("name: gw\n", &sandbox);
+    let (image, _) = build_in_order("name: gw\n", &sandbox);
     // A tmpfs of its own on each, a tenth of the memory; root sees the
     // machine's, to clean up after the rest.
     let namespaces = text(&image, "/etc/security/namespace.conf");
@@ -139,7 +139,7 @@ fn the_kiosk_whose_session_needs_the_same_package_comes_after() {
     // the package, the memory module's install would do nothing, and the
     // profile would be read by no script.
     let sandbox = Watching::default();
-    let (_, order) = build(
+    let (_, order) = build_in_order(
         "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
          url: https://intranet.example.com/lobby\n",
         &sandbox,

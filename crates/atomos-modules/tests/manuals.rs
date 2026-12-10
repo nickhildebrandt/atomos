@@ -8,18 +8,18 @@
 //! rebuilds an index nightly that nothing changes, and that the index built
 //! inside the sandbox does not travel.
 
-mod base;
+mod common;
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use atomos_config::parse;
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_engine::run;
-use atomos_engine::store::Cache;
+use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Entry;
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Rootfs, Sources};
+
+use common::build;
 
 /// A sandbox that leaves behind what `man-db` leaves behind: the timer its
 /// package enables, and the index its trigger builds.
@@ -82,31 +82,13 @@ impl Sandbox for Installing {
     }
 }
 
-fn build(sandbox: &Installing) -> Rootfs {
-    let config = parse("gw.yaml", "name: gw\n").expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        sandbox,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
 #[test]
 fn every_machine_can_read_its_own_documentation() {
     // Not a field and not conditional (§11b): a machine where `man nft` does not
     // work is not one this project builds, and an option for it is an option
     // somebody turns off to save four megabytes.
     let sandbox = Installing::default();
-    let image = build(&sandbox);
+    let image = build("name: gw\n", &sandbox);
 
     assert!(
         sandbox
@@ -124,7 +106,7 @@ fn every_machine_can_read_its_own_documentation() {
 fn nothing_rebuilds_an_index_that_nothing_changes() {
     // The pages in a read-only image are the same at every boot, so a nightly
     // run can only write a fresh copy of the same index into a RAM overlay.
-    let image = build(&Installing::default());
+    let image = build("name: gw\n", &Installing::default());
     assert!(
         !image.exists("/etc/systemd/system/timers.target.wants/man-db.timer"),
         "the timer the package enabled is off"
@@ -137,7 +119,7 @@ fn the_index_built_in_the_sandbox_does_not_travel() {
     // exist again -- the same shape as ldconfig's cache, which made every image
     // differ from the last one. The directory is man-db's own, so it stays
     // (§12a).
-    let image = build(&Installing::default());
+    let image = build("name: gw\n", &Installing::default());
     assert!(!image.exists("/var/cache/man/index.db"));
     assert!(image.exists("/var/cache/man"));
 }

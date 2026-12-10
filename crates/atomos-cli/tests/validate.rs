@@ -456,7 +456,7 @@ fn a_configuration_with_no_project_beside_it_is_refused_with_what_makes_one() {
 
 /// A project of a router and a server, written into a directory of its own:
 /// one of each test's, which `test` names.
-fn project(test: &str) -> tempfile::TempDir {
+fn office_project(test: &str) -> tempfile::TempDir {
     let temporary = tempfile::Builder::new()
         .prefix(&format!("atomos-project-{test}-"))
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -487,7 +487,7 @@ fn project(test: &str) -> tempfile::TempDir {
 
 #[test]
 fn a_project_validates_machine_by_machine_or_one_by_its_name() {
-    let temporary = project("named");
+    let temporary = office_project("named");
     let at = temporary.path();
     let every = atomos()
         .arg("validate")
@@ -547,7 +547,7 @@ fn a_project_validates_machine_by_machine_or_one_by_its_name() {
 fn a_machine_s_file_is_read_as_its_project_reads_it() {
     // Alone, a machine's file has neither a name nor the networks it is on:
     // named, it is the machine of the project beside it that it describes.
-    let temporary = project("file");
+    let temporary = office_project("file");
     let at = temporary.path();
     let file = atomos()
         .args(["validate", "files.atomos.yaml", "--expectations"])

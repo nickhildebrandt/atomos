@@ -5,36 +5,14 @@
 //! it asks no registry -- through an index to the manifest for this machine,
 //! and on to each layer.
 
+mod common;
+
 use std::fmt::Write as _;
 use std::io::Write as _;
 
 use atomos_engine::images;
 use atomos_engine::store::Cache;
 use atomos_oci::Digest;
-
-/// A cache directory of its own per test.
-struct Workspace(tempfile::TempDir);
-
-impl Workspace {
-    fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-images-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own"),
-        )
-    }
-
-    fn path(&self) -> &std::path::Path {
-        self.0.path()
-    }
-
-    fn cache(&self) -> Cache {
-        Cache::at(self.path())
-            .expect("a usable cache")
-            .on("sha256:the-stand-in-base")
-    }
-}
 
 /// A digest, as a registry writes one.
 fn digest(bytes: &[u8]) -> String {
@@ -107,8 +85,8 @@ fn index(media_type: &str, named: &[u8]) -> Vec<u8> {
 
 #[test]
 fn a_kept_image_named_by_digest_is_had_without_asking_any_registry() {
-    let workspace = Workspace::new("manifest");
-    let cache = workspace.cache();
+    let workspace = common::directory("manifest");
+    let cache = common::cache(workspace.path());
     let layers = [
         layer(&[("etc/os-release", b"ID=debian\n")]),
         layer(&[("etc/hostname", b"base\n")]),
@@ -160,8 +138,8 @@ fn a_kept_image_named_by_digest_is_had_without_asking_any_registry() {
 
 #[test]
 fn a_kept_index_leads_to_the_manifest_for_this_machine_and_both_are_said() {
-    let workspace = Workspace::new("index");
-    let cache = workspace.cache();
+    let workspace = common::directory("index");
+    let cache = common::cache(workspace.path());
     let bytes = layer(&[("etc/os-release", b"ID=debian\n")]);
     keep(&cache, &bytes);
     let image = manifest(std::slice::from_ref(&bytes));
@@ -185,8 +163,8 @@ fn a_kept_index_leads_to_the_manifest_for_this_machine_and_both_are_said() {
 
 #[test]
 fn an_index_that_names_another_index_is_not_followed() {
-    let workspace = Workspace::new("nested");
-    let cache = workspace.cache();
+    let workspace = common::directory("nested");
+    let cache = common::cache(workspace.path());
     let image = manifest(&[]);
     let inner = index("application/vnd.oci.image.manifest.v1+json", &image);
     keep(&cache, &inner);
@@ -207,8 +185,8 @@ fn an_index_that_names_another_index_is_not_followed() {
 
 #[test]
 fn a_layer_the_cache_does_not_keep_is_asked_of_the_registry_and_its_failure_said() {
-    let workspace = Workspace::new("missing");
-    let cache = workspace.cache();
+    let workspace = common::directory("missing");
+    let cache = common::cache(workspace.path());
     // The layer is named and never kept, and the registry refuses at once.
     let named = keep(&cache, &manifest(&[layer(&[("etc/x", b"x")])]));
     let mut unkept = Vec::new();

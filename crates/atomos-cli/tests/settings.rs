@@ -8,15 +8,15 @@
 //! front of it: what it says about a machine, and what it says about a file that
 //! would leave one unable to come up.
 
+#[expect(
+    dead_code,
+    reason = "the project directory alone: this target runs nothing through `run`"
+)]
 mod common;
 
 use common::Workspace;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-
-fn workspace(name: &str) -> Workspace {
-    Workspace::new(&format!("settings-{name}"))
-}
 
 fn written(at: &Path, contents: &str) -> PathBuf {
     let path = at.join("machine.settings.yaml");
@@ -46,7 +46,7 @@ const GATEWAY: &str = "hostname: gw01\nnetworks:\n  \
 fn it_says_what_the_file_means_rather_than_what_it_says() {
     // Somebody checking a file they wrote wants to know what it *means*; the
     // file itself is right there to read.
-    let at = workspace("meaning");
+    let at = Workspace::new("settings-meaning");
     let (ok, said) = check(&written(&at, GATEWAY));
     assert!(ok, "{said}");
 
@@ -64,7 +64,7 @@ fn it_says_what_the_file_means_rather_than_what_it_says() {
 
 #[test]
 fn a_machine_with_nothing_bound_yet_says_so_in_words() {
-    let at = workspace("bare");
+    let at = Workspace::new("settings-bare");
     let (ok, said) = check(&written(&at, "hostname: box\n"));
     assert!(ok, "{said}");
     assert!(said.contains("none bound yet"), "{said}");
@@ -74,7 +74,7 @@ fn a_machine_with_nothing_bound_yet_says_so_in_words() {
 
 #[test]
 fn a_file_that_would_leave_a_machine_unable_to_come_up_is_refused() {
-    let at = workspace("refused");
+    let at = Workspace::new("settings-refused");
     for (contents, expected) in [
         ("hostname: GW\n", "hostname"),
         (
@@ -97,7 +97,7 @@ fn a_file_that_would_leave_a_machine_unable_to_come_up_is_refused() {
 
 #[test]
 fn a_file_that_is_not_there_says_which_one() {
-    let at = workspace("absent");
+    let at = Workspace::new("settings-absent");
     let (ok, said) = check(&at.join("nothing.yaml"));
     assert!(!ok, "{said}");
     assert!(said.contains("nothing.yaml"), "{said}");

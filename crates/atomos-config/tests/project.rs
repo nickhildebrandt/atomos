@@ -7,6 +7,10 @@ use atomos_config::Error;
 use atomos_config::project::{self, Instances};
 use atomos_config::schema::{Internet, Role};
 
+mod common;
+use common::caveats::former_spellings;
+use common::projects::machine;
+
 /// A project of two sites' worth: a router that runs `lan`, a server on it,
 /// and a class of desks.
 const PROJECT: &str = "\
@@ -48,18 +52,6 @@ vault:
 
 fn read() -> project::Project {
     project::read("atomos.project.yaml", PROJECT).expect("the project reads")
-}
-
-fn machine(name: &str, source: &str) -> Result<atomos_config::Config, Error> {
-    let project = read();
-    let entry = project
-        .machines
-        .iter()
-        .find(|entry| entry.name.value == name)
-        .expect("an entry");
-    let file = entry.file();
-    let read = project::machine(&file, source, entry)?;
-    project::assemble(&project, "atomos.project.yaml", entry, read, &file)
 }
 
 fn refused<T: std::fmt::Debug>(result: Result<T, Error>) -> atomos_config::error::Invalid {
@@ -108,6 +100,7 @@ fn what_the_internet_is_to_a_network_is_the_project_s_and_public_its_old_spellin
     // own, which an inward service is accepted from; one at a fixed address
     // says it with that address.
     let desk = machine(
+        PROJECT,
         "desk",
         "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n",
     )
@@ -120,6 +113,7 @@ fn what_the_internet_is_to_a_network_is_the_project_s_and_public_its_old_spellin
         Some("192.168.10.0/24")
     );
     let server = machine(
+        PROJECT,
         "files",
         "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n",
     )
@@ -138,6 +132,7 @@ fn an_address_written_on_a_network_with_a_range_is_one_of_its_hosts() {
     // would quietly make it, and not the range's edges.
     let on_lan = |address: &str| {
         machine(
+            PROJECT,
             "files",
             &format!("networks:\n  - network: lan\n    role: consumer\n    address: {address}\n"),
         )
@@ -185,7 +180,7 @@ fn a_field_s_own_check_speaks_before_the_one_for_a_field_written_empty() {
         "{ROUTER}users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    \
          - user: nick\n      keys: []\n"
     );
-    let keys = refused(machine("gw", &source));
+    let keys = refused(machine(PROJECT, "gw", &source));
     assert_eq!(keys.field, "ssh.users.keys", "{keys}");
     assert_eq!(
         keys.problem, "an account let in with nothing to get in with",
@@ -193,7 +188,7 @@ fn a_field_s_own_check_speaks_before_the_one_for_a_field_written_empty() {
     );
     // And a field written empty that no check of its own refuses is still
     // refused, once the rest checks out.
-    let packages = refused(machine("gw", &format!("{ROUTER}packages: []\n")));
+    let packages = refused(machine(PROJECT, "gw", &format!("{ROUTER}packages: []\n")));
     assert_eq!(packages.field, "packages", "{packages}");
 }
 
@@ -227,7 +222,7 @@ fn what_the_project_gave_is_refused_as_the_project_file_writes_it() {
 
 #[test]
 fn a_machine_is_assembled_from_its_entry_its_file_and_its_project() {
-    let gw = machine("gw", ROUTER).expect("the router assembles");
+    let gw = machine(PROJECT, "gw", ROUTER).expect("the router assembles");
     assert_eq!(gw.name.value, "gw");
     assert_eq!(
         gw.domain.as_ref().map(|d| d.value.as_str()),
@@ -256,12 +251,14 @@ fn a_machine_is_assembled_from_its_entry_its_file_and_its_project() {
 #[test]
 fn a_machine_s_address_on_a_network_with_a_range_takes_the_range_s_prefix() {
     let server = machine(
+        PROJECT,
         "files",
         "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n",
     )
     .expect("the server assembles");
     assert_eq!(server.networks[0].address.value, "192.168.10.5/24");
     let written = refused(machine(
+        PROJECT,
         "files",
         "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5/24\n",
     ));
@@ -275,10 +272,15 @@ fn a_machine_s_address_on_a_network_with_a_range_takes_the_range_s_prefix() {
 
 #[test]
 fn a_class_takes_its_address_from_dhcp_and_provides_nothing() {
-    let desk = machine("desk", "networks:\n  - network: lan\n    role: consumer\n")
-        .expect("a desk assembles");
+    let desk = machine(
+        PROJECT,
+        "desk",
+        "networks:\n  - network: lan\n    role: consumer\n",
+    )
+    .expect("a desk assembles");
     assert_eq!(desk.networks[0].address.value, "dhcp");
     let fixed = refused(machine(
+        PROJECT,
         "desk",
         "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.9\n",
     ));
@@ -287,7 +289,7 @@ fn a_class_takes_its_address_from_dhcp_and_provides_nothing() {
         "{}",
         fixed.problem
     );
-    let providing = refused(machine("desk", ROUTER));
+    let providing = refused(machine(PROJECT, "desk", ROUTER));
     assert_eq!(providing.field, "networks.role");
     assert!(providing.problem.contains("class"), "{}", providing.problem);
 }
@@ -305,10 +307,11 @@ fn what_is_the_project_s_is_refused_in_a_machine_s_file() {
             "wireguard",
         ),
     ] {
-        let refused = refused(machine("files", source));
+        let refused = refused(machine(PROJECT, "files", source));
         assert_eq!(refused.field, field, "{source}");
     }
     let unknown = refused(machine(
+        PROJECT,
         "files",
         "networks:\n  - network: dmz\n    role: consumer\n    address: dhcp\n",
     ));
@@ -839,7 +842,7 @@ fn what_only_a_single_machine_may_say_is_refused_in_a_class() {
                    consumer\nvault:\n  unlock: passphrase\ndyndns:\n  protocol: rfc2136\n  \
                    server: ns1.example.net\n  key_name: office-update.example.net\n  key: \
                    vault:tsig\n";
-    let refused_keeping = refused(machine("desk", keeping));
+    let refused_keeping = refused(machine(PROJECT, "desk", keeping));
     assert_eq!(refused_keeping.field, "dyndns");
     assert!(
         refused_keeping.problem.contains("kept by a class"),
@@ -852,7 +855,7 @@ fn what_only_a_single_machine_may_say_is_refused_in_a_class() {
                    name: notes\n  clients:\n    - name: reporting\n      reachable_from: [lan]\n      \
                    databases:\n        - database: notes\nacknowledge:\n  - warning: \
                    databases-in-memory\n    because: a test whose notes need not last\n";
-    let refused_serving = refused(machine("desk", serving));
+    let refused_serving = refused(machine(PROJECT, "desk", serving));
     assert_eq!(refused_serving.field, "postgres.clients.name");
     assert!(
         refused_serving
@@ -2723,20 +2726,12 @@ fn a_vlan_id_is_one_network_s_among_a_site_s_and_two_sites_may_share_one() {
     one_site(30).expect("an id of its own");
 }
 
-/// What a machine says of its former spellings, as the warnings say it.
-fn former_spellings(config: &atomos_config::Config) -> Vec<String> {
-    atomos_config::caveats::derive(config)
-        .iter()
-        .filter(|warning| warning.id() == "former-spelling")
-        .map(|warning| warning.text.clone())
-        .collect()
-}
-
 #[test]
 fn a_machine_s_network_named_by_name_is_read_as_its_network() {
     // Q-331: a machine's file names the project's network it is on as
     // `network`; `name`, its former spelling, is read as it.
     let old = machine(
+        PROJECT,
         "desk",
         "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n",
     )
@@ -2756,7 +2751,7 @@ fn a_machine_s_network_named_by_name_is_read_as_its_network() {
           write that instead"
         ]
     );
-    let new = machine("desk", DESK).expect("the spelling it is read as");
+    let new = machine(PROJECT, "desk", DESK).expect("the spelling it is read as");
     assert_eq!(new.translated, []);
     assert_eq!(former_spellings(&new), Vec::<String>::new());
     // Both, refused as the machine's file is read, naming both lines.

@@ -9,6 +9,8 @@
 //! `chroot` — and it is why this file has a `main` of its own rather than the
 //! usual harness.
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -80,7 +82,10 @@ const TESTS: &[(&str, Test)] = &[
         "what is left that an image cannot carry is refused after the programs ran",
         left_a_pipe,
     ),
-    ("a program that fails is a step that fails", refused),
+    (
+        "a program that fails is a step that fails",
+        says_what_failed,
+    ),
     (
         "a program that fails leaves no tree nobody could remove",
         fails_and_leaves_nothing,
@@ -181,7 +186,7 @@ fn main() -> ExitCode {
     let mut failed = 0;
     let mut passed = 0;
     for (name, test) in TESTS {
-        let temporary = workspace(name);
+        let temporary = common::directory(name);
         let work = temporary.path();
         let outcome = std::panic::catch_unwind(|| test(work));
         if outcome.is_ok() {
@@ -217,27 +222,8 @@ fn inside(arguments: &[String]) -> ExitCode {
     }
 }
 
-fn workspace(name: &str) -> tempfile::TempDir {
-    // One directory whatever the name says: "/sys" in one made two, and the
-    // outer one stayed behind.
-    let name: String = name
-        .chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() {
-                character
-            } else {
-                '-'
-            }
-        })
-        .collect();
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-sandbox-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// An image with a shell in it, a file somebody else owns, and nothing else.
-fn image() -> Rootfs {
+fn with_a_shell() -> Rootfs {
     let mut image = Rootfs::new();
     let shell = std::fs::read(SHELL).expect("a shell to put in the image");
 
@@ -288,7 +274,7 @@ fn run(work: &Path, script: &str) -> Result<Rootfs, sandbox::Error> {
     let environment: BTreeMap<String, String> =
         [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
 
-    sandbox.ran(image(), &commands, &environment)
+    sandbox.ran(with_a_shell(), &commands, &environment)
 }
 
 // --- the tests ---------------------------------------------------------
@@ -734,7 +720,7 @@ fn left_a_pipe(work: &Path) {
 
 /// A program that fails is a step that fails, and says which program -- and
 /// what it said last, which is read rather than let through to the terminal.
-fn refused(work: &Path) {
+fn says_what_failed(work: &Path) {
     let Err(error) = run(work, "echo checking; echo the disk is on fire >&2; exit 3") else {
         panic!("a program that fails should not produce an image");
     };
@@ -793,7 +779,7 @@ fn in_order(work: &Path) {
 
     let produced = sandbox
         .ran(
-            image(),
+            with_a_shell(),
             &[step("echo one > /first"), step("cat /first > /second")],
             &environment,
         )
@@ -807,7 +793,11 @@ fn in_order(work: &Path) {
     // And the first failure is the answer: the rest do not run.
     // The second fails differently, so that had it run, the answer would
     // have been about it.
-    let Err(error) = sandbox.ran(image(), &[step("exit 4"), step("exit 5")], &environment) else {
+    let Err(error) = sandbox.ran(
+        with_a_shell(),
+        &[step("exit 4"), step("exit 5")],
+        &environment,
+    ) else {
         panic!("a program that fails should stop the sequence");
     };
     let said = error.to_string();
@@ -827,7 +817,7 @@ fn unsayable(work: &Path) {
     ]);
     let environment: BTreeMap<String, String> = BTreeMap::new();
 
-    let Err(error) = sandbox_in(work).ran(image(), &commands, &environment) else {
+    let Err(error) = sandbox_in(work).ran(with_a_shell(), &commands, &environment) else {
         panic!("an argument that is the separator should be refused");
     };
     assert!(
@@ -950,7 +940,11 @@ fn devices_of_its_own(work: &Path) {
 /// what they install from before they run.
 fn reaches_no_network(work: &Path) {
     let produced = sandbox_in(work)
-        .ran(image(), &shell("cat /proc/net/dev > /seen"), &path_only())
+        .ran(
+            with_a_shell(),
+            &shell("cat /proc/net/dev > /seen"),
+            &path_only(),
+        )
         .expect("it ran");
     let seen = String::from_utf8_lossy(produced.read("/seen").expect("written")).into_owned();
     // Two lines of headings, then one per interface: `lo: 0 0 …`.
@@ -966,7 +960,7 @@ fn reaches_no_network(work: &Path) {
 /// each word as it was, a space and a quote in them -- and nothing of how it
 /// was carried is left in the image.
 fn answers(work: &Path) {
-    let mut tree = image();
+    let mut tree = with_a_shell();
     let said = sandbox_in(work)
         .ask(
             &mut tree,
@@ -1000,7 +994,7 @@ fn its_own_packages_last_the_build(work: &Path) {
     let kept = atomos_modulekit::Sandbox::kept_packages(&sandbox).expect("a directory of its own");
     let first = sandbox
         .ran(
-            image(),
+            with_a_shell(),
             &shell("echo kept > /var/cache/apt/archives/one.deb"),
             &path_only(),
         )
@@ -1025,7 +1019,7 @@ fn its_own_packages_last_the_build(work: &Path) {
 /// A tree whose `proc` is a link is refused before anything is mounted: from
 /// out here, the mount would land wherever the link pointed.
 fn a_link_where_a_mount_goes(work: &Path) {
-    let mut tree = image();
+    let mut tree = with_a_shell();
     tree.link("/proc", "/etc").expect("linked");
     let sandbox = sandbox_in(work);
     let Err(error) = sandbox.ran(tree, &shell("true"), &BTreeMap::new()) else {
@@ -1065,7 +1059,7 @@ impl Ran for Sandbox {
 fn as_a_module_runs_it(work: &Path) {
     let sandbox = sandbox_in(work);
     let asked: &dyn atomos_modulekit::Sandbox = &sandbox;
-    let mut tree = image();
+    let mut tree = with_a_shell();
     asked
         .run(&mut tree, &shell("echo made > /made"), &path_only())
         .expect("ran");
@@ -1113,7 +1107,7 @@ fn side_by_side(work: &Path) {
         let sandbox = sandbox_in(work);
         // Long enough that the two overlap, whichever starts first.
         let script = format!("echo {mine} > /{mine} && sleep 1 && test ! -e /{theirs}");
-        sandbox.ran(image(), &shell(&script), &path_only())
+        sandbox.ran(with_a_shell(), &shell(&script), &path_only())
     };
     let (one, other) = std::thread::scope(|scope| {
         let one = scope.spawn(|| run("one", "other"));
@@ -1198,9 +1192,11 @@ fn one_at_a_time(work: &Path) {
     let script = "cd /var/cache/apt/archives && test ! -e busy && touch busy \
                   && sleep 1 && rm busy";
     let run = || {
-        sandbox_in(&beside)
-            .with_packages(&packages)
-            .ran(image(), &shell(script), &path_only())
+        sandbox_in(&beside).with_packages(&packages).ran(
+            with_a_shell(),
+            &shell(script),
+            &path_only(),
+        )
     };
     let (one, other) = std::thread::scope(|scope| {
         let one = scope.spawn(run);
@@ -1225,7 +1221,7 @@ fn waits_and_says_so(work: &Path) {
     let run = |script: &str| {
         sandbox_in(&beside)
             .with_packages(&packages)
-            .ran(image(), &shell(script), &path_only())
+            .ran(with_a_shell(), &shell(script), &path_only())
             .unwrap_or_else(|error| panic!("{error}"))
     };
     let started = packages.join("archives/started");
@@ -1303,10 +1299,10 @@ fn downloads_nowhere(work: &Path) {
                   && echo index > /var/lib/apt/lists/an_index";
     let cached = sandbox_in(&work.join("cached"))
         .with_packages(&packages)
-        .ran(image(), &shell(script), &path_only())
+        .ran(with_a_shell(), &shell(script), &path_only())
         .unwrap_or_else(|error| panic!("{error}"));
     let fresh = sandbox_in(&work.join("fresh"))
-        .ran(image(), &shell(script), &path_only())
+        .ran(with_a_shell(), &shell(script), &path_only())
         .unwrap_or_else(|error| panic!("{error}"));
 
     for tree in [&cached, &fresh] {
@@ -1346,7 +1342,7 @@ fn set_mode(path: &Path, mode: u32) {
 /// not that the sandbox stopped before it tried.
 fn not_there(work: &Path) {
     let Err(error) = sandbox_in(work).ran(
-        image(),
+        with_a_shell(),
         &[vec!["/usr/bin/not-in-this-image".to_owned()]],
         &path_only(),
     ) else {
@@ -1388,7 +1384,7 @@ const LISTING: &str = "set -e
 /// what a sandbox that writes the image out whole shows them.
 fn kept_is_the_image(work: &Path) {
     let sandbox = sandbox_in(&work.join("kept"));
-    let mut tree = image();
+    let mut tree = with_a_shell();
     let a_name_of = |file: &str| Entry {
         content: Content::HardLink(file.to_owned()),
         ..Entry::file("", 0o644)
@@ -1496,7 +1492,7 @@ fn kept_is_the_image(work: &Path) {
 /// directory above it up too, and a run that changes nothing changes nothing.
 fn only_what_changed(work: &Path) {
     let sandbox = sandbox_in(work);
-    let mut tree = image();
+    let mut tree = with_a_shell();
     tree.take_changes();
     // The first run makes somewhere to mount /proc, /sys and /dev in an image
     // that has none, as a root filesystem needs; then it has.
@@ -1534,7 +1530,7 @@ fn only_what_changed(work: &Path) {
 /// change like any other.
 fn a_failed_run_changes_nothing(work: &Path) {
     let sandbox = sandbox_in(work);
-    let mut tree = image();
+    let mut tree = with_a_shell();
     sandbox
         .run(
             &mut tree,
@@ -1619,7 +1615,7 @@ fn untouched(outside: &Path) {
 fn no_link_leads_out(work: &Path) {
     let outside = outside(work);
     let sandbox = sandbox_in(&work.join("sandboxes"));
-    let mut tree = image();
+    let mut tree = with_a_shell();
     tree.link("/var-run", outside.to_str().expect("text"))
         .expect("linked");
     tree.link("/elsewhere", outside.to_str().expect("text"))
@@ -1660,7 +1656,7 @@ fn the_cache_is_handed_back_where_it_is(work: &Path) {
     );
     let ran = sandbox_in(&work.join("sandboxes"))
         .with_packages(&packages)
-        .ran(image(), &shell(&script), &path_only());
+        .ran(with_a_shell(), &shell(&script), &path_only());
     untouched(&outside);
     // Refused or not, the link reached nothing: what it says is the sandbox's.
     drop(ran);
@@ -1710,7 +1706,7 @@ fn ended_past_its_limit(work: &Path) {
          chmod 755 /var/lib/dpkg/info/demo.postinst
          /var/lib/dpkg/info/demo.postinst configure",
     );
-    let mut image = image();
+    let mut image = with_a_shell();
     let bounds = [Bound {
         what: "step \"Install demo\" (module demo)".to_owned(),
         limit: atomos_modulekit::Limit::seconds(3),

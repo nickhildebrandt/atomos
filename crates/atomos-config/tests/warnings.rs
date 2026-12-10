@@ -8,6 +8,14 @@
 use atomos_config::warnings::{self, Warning};
 use atomos_config::{Error, parse};
 
+mod common;
+use common::refusals::expect_contradiction;
+
+/// Why `source` is refused, as a contradiction.
+fn refusal(source: &str) -> String {
+    expect_contradiction(source).to_string()
+}
+
 /// A gateway whose clients are isolated on a wire, which raises
 /// `clients-isolated-on-a-wire`, with `acknowledge` as given.
 fn isolated(acknowledge: &str) -> String {
@@ -16,15 +24,6 @@ fn isolated(acknowledge: &str) -> String {
          192.168.10.1/24\n    clients: isolated\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          {acknowledge}"
     )
-}
-
-/// Why `source` is refused.
-fn refused(source: &str) -> String {
-    match parse("gw.yaml", source) {
-        Err(Error::Contradiction(contradiction)) => contradiction.to_string(),
-        Err(other) => panic!("refused, but not as a contradiction:\n{other}"),
-        Ok(_) => panic!("accepted:\n{source}"),
-    }
 }
 
 #[test]
@@ -79,7 +78,7 @@ fn an_acknowledgement_nothing_answers_is_a_warning_once_every_warning_is_known()
 
 #[test]
 fn an_acknowledgement_is_refused_that_names_no_warning() {
-    let said = refused(&isolated(
+    let said = refusal(&isolated(
         "acknowledge:\n  - warning: clients-isolated\n    because: the switch keeps them apart\n",
     ));
     assert!(
@@ -91,7 +90,7 @@ fn an_acknowledgement_is_refused_that_names_no_warning() {
 
 #[test]
 fn what_is_about_one_build_cannot_be_acknowledged() {
-    let said = refused(&isolated(
+    let said = refusal(&isolated(
         "acknowledge:\n  - warning: archive-not-asked\n    because: the mirror is often down\n",
     ));
     assert!(said.contains("cannot be acknowledged"), "{said}");
@@ -101,7 +100,7 @@ fn what_is_about_one_build_cannot_be_acknowledged() {
 #[test]
 fn an_acknowledgement_without_a_sentence_for_its_reason_is_refused() {
     for because in ["\"\"", "fine", "it is"] {
-        let said = refused(&isolated(&format!(
+        let said = refusal(&isolated(&format!(
             "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: {because}\n"
         )));
         assert!(said.contains("without a reason"), "{because}: {said}");
@@ -122,7 +121,7 @@ fn a_warning_is_acknowledged_once() {
     let twice = "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: the switch \
                  keeps them apart\n  - warning: clients-isolated-on-a-wire\n    because: and the \
                  other reason too\n";
-    assert!(refused(&isolated(twice)).contains("acknowledged twice"));
+    assert!(refusal(&isolated(twice)).contains("acknowledged twice"));
 }
 
 #[test]

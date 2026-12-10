@@ -11,6 +11,7 @@ use atomos_config::{Error, parse};
 use indoc::indoc;
 
 mod common;
+use common::refusals::expect_invalid;
 
 /// A machine of an example project, as `atomos validate` assembles it.
 fn example(at: &str) -> atomos_config::Config {
@@ -26,13 +27,9 @@ fn with_preamble(body: &str) -> String {
     format!("name: testbuild\n{body}")
 }
 
-fn expect_invalid(body: &str) -> atomos_config::error::Invalid {
-    let source = with_preamble(body);
-    match parse("test.yaml", &source) {
-        Err(Error::Invalid(invalid)) => *invalid,
-        Err(other) => panic!("expected a validation error, got: {other}"),
-        Ok(_) => panic!("expected {body:?} to be rejected, but it parsed"),
-    }
+/// `body`, under the preamble, refused for one field it has.
+fn expect_invalid_body(body: &str) -> atomos_config::error::Invalid {
+    expect_invalid(&with_preamble(body))
 }
 
 /// What the reader says of a value that is not of its field's kind: a size,
@@ -125,7 +122,7 @@ fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
         ("'https://example.com/caf\u{e9}'", "is not a character"),
         ("'https://example.com/\"x\"'", "is not a character"),
     ] {
-        let invalid = expect_invalid(&kiosk(url));
+        let invalid = expect_invalid_body(&kiosk(url));
         assert_eq!(invalid.field, "kiosk.url");
         assert!(invalid.problem.contains(why), "{url}: {}", invalid.problem);
     }
@@ -245,7 +242,7 @@ fn a_kiosk_allows_and_denies_addresses_and_runs_a_command_as_written() {
             "ends in a backslash",
         ),
     ] {
-        let invalid = expect_invalid(&kiosk(rest));
+        let invalid = expect_invalid_body(&kiosk(rest));
         assert_eq!(invalid.field, field, "{rest}");
         assert!(invalid.problem.contains(why), "{rest}: {}", invalid.problem);
     }
@@ -369,7 +366,7 @@ fn a_description_is_one_line() {
     // start another the file's readers take for a key of its own.
     // As YAML spells them in double quotes.
     for bad in [r#""two\nlines""#, r#""a\ttab""#, r#""a\x7fdelete""#] {
-        let invalid = expect_invalid(&format!("description: {bad}\n"));
+        let invalid = expect_invalid_body(&format!("description: {bad}\n"));
         assert_eq!(invalid.field, "description", "for {bad:?}");
     }
     let source = with_preamble("description: 'Ben''s \"lab\" box, $5 a `month` \\o/'\n");
@@ -419,7 +416,7 @@ fn a_name_is_a_host_name_by_its_grammar() {
 #[test]
 fn hostnames_that_violate_rfc_1123_are_rejected() {
     for bad in ["-gw", "gw-", "gw_01", "gw..01", "", &"a".repeat(64)] {
-        let invalid = expect_invalid(&format!("system:\n  hostname: {bad:?}\n"));
+        let invalid = expect_invalid_body(&format!("system:\n  hostname: {bad:?}\n"));
         assert_eq!(invalid.field, "system.hostname", "for {bad:?}");
     }
 }
@@ -429,7 +426,7 @@ fn a_hostname_longer_than_the_kernel_holds_is_rejected() {
     // Every label short enough, the whole past 64: the kernel would cut it or
     // ignore it, and the machine would answer to something else.
     let long = format!("{}.{}", "a".repeat(40), "b".repeat(30));
-    let invalid = expect_invalid(&format!("system:\n  hostname: {long}\n"));
+    let invalid = expect_invalid_body(&format!("system:\n  hostname: {long}\n"));
     assert_eq!(invalid.field, "system.hostname");
     let exactly = format!("{}.{}", "a".repeat(40), "b".repeat(23));
     parse(
@@ -450,7 +447,7 @@ fn a_dotted_hostname_is_accepted() {
 #[test]
 fn timezone_paths_and_traversal_are_rejected() {
     for bad in ["/etc/localtime", "../../etc/passwd", "Europe/Berlin/..", ""] {
-        let invalid = expect_invalid(&format!("system:\n  timezone: {bad:?}\n"));
+        let invalid = expect_invalid_body(&format!("system:\n  timezone: {bad:?}\n"));
         assert_eq!(invalid.field, "system.timezone", "for {bad:?}");
     }
 }
@@ -480,7 +477,7 @@ fn sleep_is_allowed_unless_the_file_says_never() {
 #[test]
 fn keyboard_layouts_must_be_layout_codes() {
     for bad in ["DE", "de_ch", "", "de nodeadkeys"] {
-        let invalid = expect_invalid(&format!("system:\n  keyboard: {bad:?}\n"));
+        let invalid = expect_invalid_body(&format!("system:\n  keyboard: {bad:?}\n"));
         assert_eq!(invalid.field, "system.keyboard", "for {bad:?}");
         // The remedy may not send anybody to a field that is not there.
         assert!(
@@ -495,7 +492,7 @@ fn keyboard_layouts_must_be_layout_codes() {
 fn a_list_of_layouts_is_refused_with_one_to_write() {
     // Nothing switches between them, so the second could never be reached
     // (Q-088).
-    let invalid = expect_invalid("system:\n  keyboard: de,us\n");
+    let invalid = expect_invalid_body("system:\n  keyboard: de,us\n");
     assert_eq!(invalid.field, "system.keyboard");
     assert!(
         invalid.problem.contains("a list of keyboard layouts"),
@@ -508,14 +505,14 @@ fn a_list_of_layouts_is_refused_with_one_to_write() {
 
 #[test]
 fn a_locale_without_a_codeset_is_rejected() {
-    let invalid = expect_invalid("system:\n  locale: de_DE\n");
+    let invalid = expect_invalid_body("system:\n  locale: de_DE\n");
     assert_eq!(invalid.field, "system.locale");
     assert!(invalid.problem.contains("codeset"), "{}", invalid.problem);
 }
 
 #[test]
 fn a_non_utf8_locale_is_rejected() {
-    let invalid = expect_invalid("system:\n  locale: de_DE.ISO-8859-1\n");
+    let invalid = expect_invalid_body("system:\n  locale: de_DE.ISO-8859-1\n");
     assert!(invalid.problem.contains("UTF-8"), "{}", invalid.problem);
 }
 
@@ -528,7 +525,7 @@ fn utf8_has_one_spelling() {
     // The same codeset to the C library, and said so: `C.utf8` is not the
     // C.UTF-8 built into it, and would install a package to compile it again.
     for other in ["de_DE.utf8", "de_DE.utf-8", "C.utf8", "de_DE.UTF8"] {
-        let invalid = expect_invalid(&format!("system:\n  locale: {other}\n"));
+        let invalid = expect_invalid_body(&format!("system:\n  locale: {other}\n"));
         assert_eq!(invalid.field, "system.locale");
         assert!(
             invalid.problem.contains("spelt another way"),
@@ -551,7 +548,7 @@ fn a_modifier_comes_last_as_glibc_writes_it() {
     let source = with_preamble("system:\n  locale: sr_RS.UTF-8@latin\n");
     parse("test.yaml", &source).expect("glibc's own spelling");
 
-    let invalid = expect_invalid("system:\n  locale: sr_RS@latin.UTF-8\n");
+    let invalid = expect_invalid_body("system:\n  locale: sr_RS@latin.UTF-8\n");
     assert_eq!(invalid.field, "system.locale");
     assert!(
         invalid.problem.contains("before the codeset"),
@@ -564,7 +561,7 @@ fn a_modifier_comes_last_as_glibc_writes_it() {
         invalid.remedy
     );
     for bad in ["sr_RS.UTF-8@", "sr_RS.UTF-8@lat-in"] {
-        let invalid = expect_invalid(&format!("system:\n  locale: {bad:?}\n"));
+        let invalid = expect_invalid_body(&format!("system:\n  locale: {bad:?}\n"));
         assert!(
             invalid.problem.contains("not a modifier"),
             "{bad}: {}",
@@ -593,7 +590,7 @@ fn a_validation_error_names_the_line_it_came_from() {
 
 #[test]
 fn a_validation_error_says_what_to_do() {
-    let invalid = expect_invalid("system:\n  locale: de_DE\n");
+    let invalid = expect_invalid_body("system:\n  locale: de_DE\n");
     let rendered = invalid.to_string();
     for part in ["expected:", "found:", "language_TERRITORY"] {
         assert!(rendered.contains(part), "{part} missing from:\n{rendered}");
@@ -611,7 +608,7 @@ fn a_locale_whose_language_part_is_not_a_language_is_rejected() {
     // The codeset is right but the left half is not a language and territory:
     // an empty one, and one written with a hyphen as in a BCP 47 tag.
     for bad in [".UTF-8", "de-DE.UTF-8", "de DE.UTF-8"] {
-        let invalid = expect_invalid(&format!("system:\n  locale: {bad:?}\n"));
+        let invalid = expect_invalid_body(&format!("system:\n  locale: {bad:?}\n"));
         assert_eq!(invalid.field, "system.locale", "for {bad:?}");
         assert!(
             invalid.remedy.contains("language_TERRITORY"),
@@ -627,7 +624,7 @@ fn a_locale_whose_language_part_is_not_a_language_is_rejected() {
 fn package_names_that_debian_would_reject_are_rejected() {
     // One rule broken per name: "v" is only too short, "Vim" only uppercase.
     for bad in ["v", "Vim", "vim_extra", "vim/1.2", "-vim", "", "vim>=2"] {
-        let invalid = expect_invalid(&format!("packages:\n  - {bad:?}\n"));
+        let invalid = expect_invalid_body(&format!("packages:\n  - {bad:?}\n"));
         assert_eq!(invalid.field, "packages", "for {bad:?}");
     }
 }
@@ -688,14 +685,14 @@ fn a_user_with_a_key_and_a_group_is_accepted() {
 #[test]
 fn login_names_that_tools_disagree_about_are_rejected() {
     for bad in ["Nick", "1nick", "nick.h", "nick@host", "", &"n".repeat(33)] {
-        let invalid = expect_invalid(&format!("users:\n  - name: {bad:?}\n"));
+        let invalid = expect_invalid_body(&format!("users:\n  - name: {bad:?}\n"));
         assert_eq!(invalid.field, "users.name", "for {bad:?}");
     }
 }
 
 #[test]
 fn the_same_account_declared_twice_is_rejected() {
-    let invalid = expect_invalid("users:\n  - name: nick\n  - name: nick\n");
+    let invalid = expect_invalid_body("users:\n  - name: nick\n  - name: nick\n");
     assert_eq!(invalid.field, "users.name");
     assert!(invalid.problem.contains("twice"), "{}", invalid.problem);
 }
@@ -742,7 +739,7 @@ fn keys_that_are_not_keys_are_rejected() {
         "ssh-ed25519 short",
         "ssh-ed25519 !!!!!!!!!!!!!!!!!!",
     ] {
-        let invalid = expect_invalid(&format!(
+        let invalid = expect_invalid_body(&format!(
             "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {bad:?}\n"
         ));
         assert_eq!(invalid.field, "ssh.users.keys", "for {bad:?}");
@@ -757,7 +754,7 @@ fn keys_that_are_not_keys_are_rejected() {
 #[test]
 fn a_pool_has_one_disk_at_least_and_not_more_than_a_machine_has() {
     let pool = |disks: u32| {
-        expect_invalid(&format!(
+        expect_invalid_body(&format!(
             "storage:\n  pools:\n    - name: data\n      disks: {disks}\n      \
              enforce_integrity: false\n"
         ))
@@ -775,7 +772,7 @@ fn a_key_sshd_is_told_to_refuse_is_refused_here_and_says_what_to_use() {
         "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY=",
         "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTY=",
     ] {
-        let invalid = expect_invalid(&format!(
+        let invalid = expect_invalid_body(&format!(
             "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {refused:?}\n"
         ));
         assert!(
@@ -806,7 +803,7 @@ fn an_rsa_key_shorter_than_the_bsi_s_three_thousand_bits_is_refused_by_its_lengt
             "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {key:?}\n"
         )
     };
-    let invalid = expect_invalid(&granted(RSA_2048));
+    let invalid = expect_invalid_body(&granted(RSA_2048));
     assert_eq!(invalid.field, "ssh.users.keys");
     assert!(
         invalid.problem.contains("an RSA key of 2048 bits"),
@@ -826,7 +823,7 @@ fn an_rsa_key_shorter_than_the_bsi_s_three_thousand_bits_is_refused_by_its_lengt
         "AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse",
         "AAAAAAAAAAAA====",
     ] {
-        let invalid = expect_invalid(&granted(&format!("ssh-rsa {body}")));
+        let invalid = expect_invalid_body(&granted(&format!("ssh-rsa {body}")));
         assert!(
             invalid.problem.contains("not an RSA public key"),
             "{body}: {}",
@@ -858,7 +855,7 @@ const RSA_4096: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCt/B8brK+p82JFJulW
 
 #[test]
 fn an_rsa_key_s_length_is_counted_to_the_bit() {
-    let invalid = expect_invalid(&format!(
+    let invalid = expect_invalid_body(&format!(
         "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {RSA_3070:?}\n"
     ));
     assert!(
@@ -899,7 +896,7 @@ fn a_security_key_is_accepted() {
 #[test]
 fn an_ssh_block_that_lets_nobody_in_is_refused() {
     // The names become AllowUsers; with none, sshd would restrict nobody.
-    let invalid = expect_invalid(
+    let invalid = expect_invalid_body(
         "networks:\n  - name: private\n    role: provider\n    vlan: 140\n    address: \
          192.168.10.1/24\n\
          ssh:\n  reachable_from: [private]\n  users: []\n",
@@ -917,7 +914,7 @@ fn an_ssh_block_that_lets_nobody_in_is_refused() {
 
 #[test]
 fn an_ssh_block_reachable_from_nowhere_points_at_the_empty_list() {
-    let invalid = expect_invalid(
+    let invalid = expect_invalid_body(
         "users:\n  - name: nick\n\
          ssh:\n  reachable_from: []\n  users:\n    - user: nick\n      keys: [generate]\n",
     );
@@ -927,7 +924,7 @@ fn an_ssh_block_reachable_from_nowhere_points_at_the_empty_list() {
 
 #[test]
 fn a_relative_shell_is_rejected() {
-    let invalid = expect_invalid("users:\n  - name: nick\n    shell: bash\n");
+    let invalid = expect_invalid_body("users:\n  - name: nick\n    shell: bash\n");
     assert_eq!(invalid.field, "users.shell");
 }
 
@@ -940,7 +937,7 @@ fn a_shell_that_would_end_its_field_or_its_account_is_rejected() {
         "/bin/bash:extra",
         "/bin/ba\tsh",
     ] {
-        let invalid = expect_invalid(&format!("users:\n  - name: nick\n    shell: {bad:?}\n"));
+        let invalid = expect_invalid_body(&format!("users:\n  - name: nick\n    shell: {bad:?}\n"));
         assert_eq!(invalid.field, "users.shell", "for {bad:?}");
         assert!(invalid.problem.contains("colon"), "{}", invalid.problem);
     }
@@ -951,18 +948,18 @@ fn an_address_with_a_sign_in_front_is_not_an_address() {
     // Read as numbers, `+9` is 9 -- but what goes into dnsmasq and nftables
     // is the text, and both refuse it there.
     for address in ["+192.168.10.1/24", "192.168.10.1/+24", "192.+168.10.1/24"] {
-        let invalid = expect_invalid(&format!(
+        let invalid = expect_invalid_body(&format!(
             "networks:\n  - name: lan\n    role: provider\n    vlan: 20\n    address: \"{address}\"\n"
         ));
         assert_eq!(invalid.field, "networks.address", "for {address}");
     }
-    let invalid = expect_invalid("dns:\n  upstream: [\"+9.9.9.9\", 149.112.112.112]\n");
+    let invalid = expect_invalid_body("dns:\n  upstream: [\"+9.9.9.9\", 149.112.112.112]\n");
     assert_eq!(invalid.field, "dns.upstream");
 }
 
 #[test]
 fn root_is_not_an_account_to_declare() {
-    let invalid = expect_invalid("users:\n  - name: root\n");
+    let invalid = expect_invalid_body("users:\n  - name: root\n");
     assert_eq!(invalid.field, "users.name");
     assert!(
         invalid.problem.contains("every image"),
@@ -978,7 +975,7 @@ fn a_key_on_more_than_one_line_is_rejected() {
     // `\n` inside double quotes, which YAML reads as a newline.
     let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyBodyForTestingOnly c\\n\
                from=* ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY";
-    let invalid = expect_invalid(&format!(
+    let invalid = expect_invalid_body(&format!(
         "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - \"{key}\"\n"
     ));
     assert_eq!(invalid.field, "ssh.users.keys");
@@ -998,7 +995,8 @@ fn nologin_is_a_perfectly_good_shell() {
 #[test]
 fn a_bad_group_name_is_rejected_and_names_the_group_field() {
     for bad in ["Sudo", "2wheel", "sudo group", "sudo:x"] {
-        let invalid = expect_invalid(&format!("users:\n  - name: nick\n    groups: [{bad:?}]\n"));
+        let invalid =
+            expect_invalid_body(&format!("users:\n  - name: nick\n    groups: [{bad:?}]\n"));
         assert_eq!(invalid.field, "users.groups", "for {bad:?}");
         assert!(invalid.remedy.contains("numeric id"), "{}", invalid.remedy);
     }
@@ -1009,7 +1007,7 @@ fn a_long_bad_key_is_truncated_in_the_error() {
     // The `found` field goes into a message a person reads; a 400-character
     // key body would bury everything around it.
     let long = format!("ssh-bogus {}", "A".repeat(400));
-    let invalid = expect_invalid(&format!(
+    let invalid = expect_invalid_body(&format!(
         "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - user: nick\n      keys:\n        - {long:?}\n"
     ));
     assert!(
@@ -1193,7 +1191,7 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         ("/etc/systemd/journald.conf.d/keep.conf", None),
         ("/usr/lib/systemd/logind.conf.d/x.conf", None),
     ] {
-        let invalid = expect_invalid(&format!("files:\n  - from: ./x\n    to: {to}\n"));
+        let invalid = expect_invalid_body(&format!("files:\n  - from: ./x\n    to: {to}\n"));
         assert_eq!(invalid.field, "files.to", "{to}");
         assert!(
             invalid.problem.contains("where the hardening lives"),
@@ -1230,7 +1228,7 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
 fn a_tree_never_replaces_what_atomos_writes() {
     // Q-099: replacing one of atomos's files is said where the file is named;
     // a tree would replace however many it held, out of sight.
-    let invalid = expect_invalid(
+    let invalid = expect_invalid_body(
         "files:\n  - from: ./apt\n    to: /etc/apt\n    recursive: true\n    \
          dot_files: false\n    replaces_atomos: true\n",
     );
@@ -1255,7 +1253,7 @@ fn network_names_that_cannot_be_interface_aliases_are_rejected() {
         // The name another network's WireGuard interface takes.
         "lan-wg",
     ] {
-        let invalid = expect_invalid(&format!(
+        let invalid = expect_invalid_body(&format!(
             "networks:\n  - name: {bad:?}\n    role: consumer\n    address: dhcp\n"
         ));
         assert_eq!(invalid.field, "networks.name", "for {bad:?}");
@@ -1275,7 +1273,7 @@ fn addresses_that_are_not_addresses_are_rejected() {
         "static",
         "",
     ] {
-        let invalid = expect_invalid(&format!(
+        let invalid = expect_invalid_body(&format!(
             "networks:\n  - name: lan\n    role: consumer\n    address: {bad:?}\n"
         ));
         assert_eq!(invalid.field, "networks.address", "for {bad:?}");
@@ -1332,7 +1330,7 @@ fn a_fixed_address_on_the_public_network_names_its_gateway() {
             "a gateway where no fixed address",
         ),
     ] {
-        let invalid = expect_invalid(&source);
+        let invalid = expect_invalid_body(&source);
         assert_eq!(invalid.field, "networks.gateway", "{source}");
         assert!(
             invalid.problem.contains(said),
@@ -1347,7 +1345,7 @@ fn a_fixed_address_on_the_public_network_names_its_gateway() {
         "198.51.100.0",   // the network's own
         "router",
     ] {
-        let invalid = expect_invalid(&public(
+        let invalid = expect_invalid_body(&public(
             "198.51.100.20/24",
             &format!("    gateway: {wrong:?}\n"),
         ));
@@ -1380,7 +1378,7 @@ fn a_fixed_address_behind_somebody_else_s_router_names_it_too() {
         )),
     )
     .expect("a fixed address and its router");
-    let invalid = expect_invalid(&behind(""));
+    let invalid = expect_invalid_body(&behind(""));
     assert_eq!(invalid.field, "networks.gateway");
     assert_eq!(
         invalid.problem,
@@ -1543,7 +1541,7 @@ fn a_network_s_own_range_is_one_beside_an_address_somebody_else_hands_out() {
             "not a network's range",
         ),
     ] {
-        let invalid = expect_invalid(&format!("networks:\n{network}"));
+        let invalid = expect_invalid_body(&format!("networks:\n{network}"));
         assert_eq!(
             (invalid.field.as_str(), invalid.problem.as_str()),
             ("networks.range", said),
@@ -1565,7 +1563,7 @@ fn an_unknown_role_lists_the_roles_that_exist() {
 
 #[test]
 fn granting_the_same_account_access_twice_is_rejected() {
-    let invalid = expect_invalid(indoc! {"
+    let invalid = expect_invalid_body(indoc! {"
         users:
           - name: nick
         networks:
@@ -1600,7 +1598,7 @@ fn granting_the_same_account_access_twice_is_rejected() {
 #[test]
 fn a_pool_needs_at_least_one_disk_and_not_absurdly_many() {
     for (disks, why) in [(0, "none"), (65, "more than a machine has")] {
-        let invalid = expect_invalid(&format!(
+        let invalid = expect_invalid_body(&format!(
             "storage:\n  pools:\n    - name: data\n      disks: {disks}\n      subvolumes:\n        - name: srv\n          path: /srv\n"
         ));
         assert_eq!(invalid.field, "storage.pools.disks", "for {disks} ({why})");
@@ -1619,7 +1617,7 @@ fn mount_points_that_need_normalising_are_rejected() {
         "/srv/./data",
         "",
     ] {
-        let invalid = expect_invalid(&format!(
+        let invalid = expect_invalid_body(&format!(
             "storage:\n  pools:\n    - name: data\n      disks: 2\n      subvolumes:\n        - name: srv\n          path: {bad:?}\n"
         ));
         assert_eq!(
@@ -1631,12 +1629,12 @@ fn mount_points_that_need_normalising_are_rejected() {
 
 #[test]
 fn pool_and_subvolume_names_must_be_identifiers() {
-    let invalid = expect_invalid(
+    let invalid = expect_invalid_body(
         "storage:\n  pools:\n    - name: Data\n      disks: 2\n      subvolumes:\n        - name: srv\n          path: /srv\n",
     );
     assert_eq!(invalid.field, "storage.pools.name");
 
-    let invalid = expect_invalid(
+    let invalid = expect_invalid_body(
         "storage:\n  pools:\n    - name: data\n      disks: 2\n      subvolumes:\n        - name: Srv\n          path: /srv\n",
     );
     assert_eq!(invalid.field, "storage.pools.subvolumes.name");
@@ -1657,7 +1655,7 @@ fn an_unquoted_mode_keeps_its_leading_zero() {
 
 #[test]
 fn a_source_that_climbs_out_of_the_configuration_directory_is_rejected() {
-    let invalid = expect_invalid("files:\n  - from: ../../etc/shadow\n    to: /etc/motd\n");
+    let invalid = expect_invalid_body("files:\n  - from: ../../etc/shadow\n    to: /etc/motd\n");
     assert_eq!(invalid.field, "files.from");
     assert!(
         invalid.remedy.contains("travel together"),
@@ -1668,7 +1666,7 @@ fn a_source_that_climbs_out_of_the_configuration_directory_is_rejected() {
 
 #[test]
 fn a_relative_destination_is_rejected() {
-    let invalid = expect_invalid("files:\n  - from: ./motd\n    to: etc/motd\n");
+    let invalid = expect_invalid_body("files:\n  - from: ./motd\n    to: etc/motd\n");
     assert_eq!(invalid.field, "files.to");
 }
 
@@ -1684,7 +1682,7 @@ fn a_destination_with_a_name_no_filesystem_holds_is_rejected() {
         )),
     )
     .expect("the longest name there is");
-    let invalid = expect_invalid(&format!(
+    let invalid = expect_invalid_body(&format!(
         "files:\n  - from: ./m\n    to: /srv/{}\n",
         "n".repeat(256)
     ));
@@ -1704,7 +1702,7 @@ fn a_numeric_owner_is_passed_through() {
 #[test]
 fn an_owner_that_is_neither_a_name_nor_an_id_is_rejected() {
     let invalid =
-        expect_invalid("files:\n  - from: ./m\n    to: /etc/motd\n    owner: \"Root User\"\n");
+        expect_invalid_body("files:\n  - from: ./m\n    to: /etc/motd\n    owner: \"Root User\"\n");
     assert_eq!(invalid.field, "files.owner");
     // A name as Debian's adduser takes one: a lower-case letter or an
     // underscore first, then letters, digits, `_` and `-`, 32 at most.
@@ -1716,7 +1714,7 @@ fn an_owner_that_is_neither_a_name_nor_an_id_is_rejected() {
         "abc.def",
         &"a".repeat(33),
     ] {
-        let invalid = expect_invalid(&format!(
+        let invalid = expect_invalid_body(&format!(
             "files:\n  - from: ./m\n    to: /etc/motd\n    group: \"{refused}\"\n"
         ));
         assert_eq!(invalid.field, "files.group", "{refused}");
@@ -1753,7 +1751,7 @@ fn a_file_with_no_owner_or_group_said_is_root_s() {
 fn an_empty_source_path_is_rejected_as_such() {
     // Distinguished from a `..` escape, because they are different mistakes
     // and the message says which one was made.
-    let invalid = expect_invalid("files:\n  - from: \"\"\n    to: /etc/motd\n");
+    let invalid = expect_invalid_body("files:\n  - from: \"\"\n    to: /etc/motd\n");
     assert_eq!(invalid.field, "files.from");
     assert_eq!(invalid.problem, "no source path");
 }
@@ -1773,7 +1771,7 @@ fn modes_that_are_neither_octal_nor_symbolic_are_rejected() {
         "rq-r--r--",
         "rwqr--r--",
     ] {
-        let invalid = expect_invalid(&format!(
+        let invalid = expect_invalid_body(&format!(
             "files:\n  - from: ./m\n    to: /etc/motd\n    mode: {bad:?}\n"
         ));
         assert_eq!(invalid.field, "files.mode", "for {bad:?}");
@@ -1786,7 +1784,7 @@ fn a_relative_mode_is_rejected_as_relative() {
     // It needs a starting value, and here that would be whatever the source
     // happens to have -- so the message says that rather than "not a mode".
     for bad in ["u+x", "go-w", "a=r"] {
-        let invalid = expect_invalid(&format!(
+        let invalid = expect_invalid_body(&format!(
             "files:\n  - from: ./m\n    to: /etc/motd\n    mode: {bad:?}\n"
         ));
         assert_eq!(invalid.problem, "a relative mode", "for {bad:?}");
@@ -1840,7 +1838,7 @@ fn a_single_label_is_not_a_domain() {
     // It would resolve differently depending on the resolver's search list,
     // which is the one thing a machine's own name must not do.
     for bad in ["gw", "", "-gw.local", "gw..local", "GW.local"] {
-        let invalid = expect_invalid(&format!("domain: {bad:?}\n"));
+        let invalid = expect_invalid_body(&format!("domain: {bad:?}\n"));
         assert_eq!(invalid.field, "domain", "for {bad:?}");
     }
 }
@@ -2222,7 +2220,7 @@ fn rates_have_a_count_and_a_unit_of_time() {
     }
     // What the firewall cannot count, refused where the reason is readable
     // rather than rewritten into something else.
-    let invalid = expect_invalid(&rated_body("10MiB/h"));
+    let invalid = expect_invalid_body(&rated_body("10MiB/h"));
     assert_eq!(invalid.field, "firewall.routes.rate");
     assert!(invalid.problem.contains("an hour"), "{}", invalid.problem);
 }
@@ -2298,7 +2296,7 @@ fn a_rate_the_firewall_cannot_count_is_refused_at_the_field_that_holds_it() {
         ("rate: 5000000TiB/s", "firewall.routes.rate", "more bytes"),
         ("rate: 5000000000/s", "firewall.routes.rate", "more packets"),
     ] {
-        let invalid = expect_invalid(&limited_body(limits));
+        let invalid = expect_invalid_body(&limited_body(limits));
         assert_eq!(invalid.field, field, "{limits}");
         assert!(
             invalid.problem.contains(problem),
@@ -2659,7 +2657,7 @@ fn every_hardware_category_is_accepted_and_settled_into_one_order() {
 
 #[test]
 fn a_hardware_category_named_twice_is_refused() {
-    let error = expect_invalid("drivers: [audio, audio]\n");
+    let error = expect_invalid_body("drivers: [audio, audio]\n");
     assert_eq!(error.field, "drivers");
     assert!(error.found.contains("audio"), "{}", error.found);
     assert!(
@@ -2803,7 +2801,7 @@ fn a_variable_needs_exactly_one_source() {
         ),
         ("variables:\n  a: {}\n", "nothing to fill it"),
     ] {
-        let error = expect_invalid(body);
+        let error = expect_invalid_body(body);
         assert!(error.field.starts_with("variables"), "{}", error.field);
         assert!(error.problem.contains(expected), "{}", error.problem);
     }
@@ -2814,7 +2812,8 @@ fn a_working_directory_without_a_command_is_refused() {
     // Two fields that describe one thing, and one of them alone is a
     // misunderstanding worth naming: a file path is relative to the
     // configuration, so a directory to run in means nothing beside it.
-    let error = expect_invalid("variables:\n  a:\n    file: VERSION\n    working_directory: src\n");
+    let error =
+        expect_invalid_body("variables:\n  a:\n    file: VERSION\n    working_directory: src\n");
     assert_eq!(error.field, "variables.a.working_directory");
     assert!(
         error.remedy.contains("relative to the configuration"),
@@ -2826,7 +2825,7 @@ fn a_working_directory_without_a_command_is_refused() {
 #[test]
 fn a_time_limit_without_a_command_is_refused() {
     // Only a command can take long; a file is read and a value is written.
-    let error = expect_invalid("variables:\n  a:\n    file: VERSION\n    timeout: 30s\n");
+    let error = expect_invalid_body("variables:\n  a:\n    file: VERSION\n    timeout: 30s\n");
     assert_eq!(error.field, "variables.a.timeout");
     assert!(error.expected.contains("beside `command`"), "{error}");
 }
@@ -2911,14 +2910,14 @@ fn a_value_no_variable_can_hold_is_said_in_the_files_terms() {
 
 #[test]
 fn a_name_a_template_tag_could_not_hold_is_refused() {
-    let error = expect_invalid("variables:\n  Release Tag:\n    value: one\n");
+    let error = expect_invalid_body("variables:\n  Release Tag:\n    value: one\n");
     assert_eq!(error.field, "variables");
     assert!(error.found.contains("Release Tag"), "{}", error.found);
 }
 
 #[test]
 fn an_empty_command_is_refused() {
-    let error = expect_invalid("variables:\n  a:\n    command: []\n");
+    let error = expect_invalid_body("variables:\n  a:\n    command: []\n");
     assert_eq!(error.field, "variables.a.command");
     assert!(error.remedy.contains("absolute path"), "{}", error.remedy);
 }
@@ -2950,7 +2949,8 @@ fn a_message_about_a_variable_points_into_it_even_when_it_has_nothing() {
     }
 
     // And a working directory for something that does not run is its own line.
-    let error = expect_invalid("variables:\n  a:\n    value: one\n    working_directory: src\n");
+    let error =
+        expect_invalid_body("variables:\n  a:\n    value: one\n    working_directory: src\n");
     assert_eq!(error.field, "variables.a.working_directory");
     assert_eq!(error.location.line, 5, "{error}");
 }
@@ -3039,7 +3039,7 @@ fn only_output_is_parsed_and_only_as_yaml() {
     // A written value is already YAML; parsing it again is a misunderstanding
     // worth naming. And the format list is closed: a format nothing reads is a
     // refusal here rather than a surprise at a build.
-    let error = expect_invalid("variables:\n  a:\n    value: { x: 1 }\n    parse: yaml\n");
+    let error = expect_invalid_body("variables:\n  a:\n    value: { x: 1 }\n    parse: yaml\n");
     assert_eq!(error.field, "variables.a.parse");
 
     assert!(
@@ -3099,7 +3099,7 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
             8,
         ),
     ] {
-        let invalid = expect_invalid(&body);
+        let invalid = expect_invalid_body(&body);
         assert_eq!(invalid.field, field, "for {body:?}");
         assert_eq!(invalid.location.line, line, "the second, for {field}");
         assert!(invalid.problem.contains("twice"), "{}", invalid.problem);
@@ -3153,7 +3153,7 @@ fn a_mount_names_its_filesystem_once_and_by_a_name_udev_links_as_it_is() {
             "mounts.path",
         ),
     ] {
-        let refused = expect_invalid(body);
+        let refused = expect_invalid_body(body);
         assert_eq!(refused.field, field, "{body}");
     }
 }
@@ -3166,7 +3166,7 @@ fn a_mount_point_is_one_a_unit_can_say() {
         "storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
          subvolumes:\n        - name: srv\n          path: \"/srv/50%\"\n",
     ] {
-        let refused = expect_invalid(body);
+        let refused = expect_invalid_body(body);
         assert!(
             refused.problem.contains("cannot say"),
             "{body}: {}",
@@ -3200,7 +3200,7 @@ fn a_mount_point_and_a_label_are_short_enough_to_name_their_units_after() {
             "mounts.label",
         ),
     ] {
-        assert_eq!(expect_invalid(&body).field, field, "{body}");
+        assert_eq!(expect_invalid_body(&body).field, field, "{body}");
     }
     // And one that fits is a mount like any other.
     let fits = format!("/srv{}", "/a-b-c".repeat(5));
@@ -3273,7 +3273,7 @@ fn a_port_and_whether_it_is_tagged_come_together() {
             "no VLAN id",
         ),
     ] {
-        let invalid = expect_invalid(&joined(binding));
+        let invalid = expect_invalid_body(&joined(binding));
         assert_eq!(invalid.field, field, "{binding}");
         assert!(
             invalid.problem.contains(why),
@@ -3317,7 +3317,7 @@ fn a_wlan_is_on_its_radio_and_carries_no_tag() {
             "not a radio's socket",
         ),
     ] {
-        let invalid = expect_invalid(&wlan(binding));
+        let invalid = expect_invalid_body(&wlan(binding));
         assert_eq!(invalid.field, field, "{binding}");
         assert!(
             invalid.problem.contains(why),
@@ -3347,7 +3347,7 @@ fn a_bond_is_named_once_and_bundles_sockets() {
             "not a socket",
         ),
     ] {
-        let invalid = expect_invalid(bonds);
+        let invalid = expect_invalid_body(bonds);
         assert_eq!(invalid.field, field, "{bonds}");
         assert!(
             invalid.problem.contains(why),
@@ -3379,7 +3379,7 @@ fn a_vault_opens_one_of_three_ways_and_says_nothing_else() {
 
 /// An access to a network of the VPN's own, with `peers` in place of the
 /// marker; everything else about it holds.
-fn wireguard(peers: &str) -> String {
+fn wireguard_peers(peers: &str) -> String {
     format!(
         "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    internet: exposed\n  \
          - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
@@ -3430,7 +3430,7 @@ fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
             "neither a WireGuard public key nor `generate`",
         ),
     ] {
-        let refused = expect_invalid(&wireguard(&peer_with(field, value)));
+        let refused = expect_invalid_body(&wireguard_peers(&peer_with(field, value)));
         assert_eq!(refused.field, format!("wireguard.peers.{field}"), "{value}");
         assert!(refused.problem.contains(said), "{value}: {refused:?}");
     }
@@ -3438,8 +3438,8 @@ fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
     // key the build makes gets as far as where the device's file says the
     // machine is reached (Q-158), and a written one as far as the vault its
     // server key is in.
-    let generated =
-        with_preamble(&wireguard(&peer_with("key", "generate"))) + "vault:\n  unlock: passphrase\n";
+    let generated = with_preamble(&wireguard_peers(&peer_with("key", "generate")))
+        + "vault:\n  unlock: passphrase\n";
     match parse("test.yaml", &generated) {
         Err(Error::Contradiction(nowhere)) => {
             assert!(
@@ -3449,7 +3449,7 @@ fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
         }
         other => panic!("expected the file's endpoint to be asked for: {other:?}"),
     }
-    let written = with_preamble(&wireguard(&peer_with(
+    let written = with_preamble(&wireguard_peers(&peer_with(
         "key",
         "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
     )));
@@ -3463,11 +3463,14 @@ fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
 
 #[test]
 fn a_wireguard_access_has_peers_a_port_and_each_peer_once() {
-    let empty = expect_invalid(&wireguard("    peers: []\n"));
+    let empty = expect_invalid_body(&wireguard_peers("    peers: []\n"));
     assert_eq!(empty.field, "wireguard.peers");
-    let port = expect_invalid(&wireguard(&format!("    port: 0\n{}", peer_with("", ""))));
+    let port = expect_invalid_body(&wireguard_peers(&format!(
+        "    port: 0\n{}",
+        peer_with("", "")
+    )));
     assert_eq!(port.field, "wireguard.port");
-    let twice = expect_invalid(&wireguard(&format!(
+    let twice = expect_invalid_body(&wireguard_peers(&format!(
         "{}      - name: sensor-hall\n        address: 10.99.0.3\n        \
          key: generate\n",
         peer_with("", "")
@@ -3475,7 +3478,7 @@ fn a_wireguard_access_has_peers_a_port_and_each_peer_once() {
     assert!(twice.problem.contains("the same peer twice"), "{twice:?}");
     let doubled = with_preamble(&format!(
         "{}  - network: vpn\n{}",
-        wireguard(&peer_with("", "")),
+        wireguard_peers(&peer_with("", "")),
         peer_with("address", "10.99.0.3")
     ));
     let doubled = match atomos_config::parse("test.yaml", &doubled) {
@@ -3504,15 +3507,15 @@ const RFC2136: &str = "  protocol: rfc2136\n  server: ns1.example.net\n  \
 
 #[test]
 fn each_protocol_takes_its_own_credentials_and_not_the_other_s() {
-    let missing = expect_invalid(&dyndns(&DYNDNS2.replace("  username: office\n", "")));
+    let missing = expect_invalid_body(&dyndns(&DYNDNS2.replace("  username: office\n", "")));
     assert_eq!(missing.field, "dyndns.username");
     assert!(missing.problem.contains("dyndns2 takes it"), "{missing:?}");
-    let missing = expect_invalid(&dyndns(&RFC2136.replace("  key: vault:tsig\n", "")));
+    let missing = expect_invalid_body(&dyndns(&RFC2136.replace("  key: vault:tsig\n", "")));
     assert_eq!(missing.field, "dyndns.key");
-    let foreign = expect_invalid(&dyndns(&format!("{DYNDNS2}  key_name: x.example.net\n")));
+    let foreign = expect_invalid_body(&dyndns(&format!("{DYNDNS2}  key_name: x.example.net\n")));
     assert_eq!(foreign.field, "dyndns.key_name");
     assert!(foreign.problem.contains("no such field"), "{foreign:?}");
-    let foreign = expect_invalid(&dyndns(&format!("{RFC2136}  username: office\n")));
+    let foreign = expect_invalid_body(&dyndns(&format!("{RFC2136}  username: office\n")));
     assert_eq!(foreign.field, "dyndns.username");
 }
 
@@ -3522,7 +3525,7 @@ fn a_dyndns_account_or_key_is_named_as_its_request_can_carry_it() {
     // or nothing at all is no account; a key's name is a DNS name.
     let long = "o".repeat(256);
     for username in ["''", "'office:1'", "'the office'", long.as_str()] {
-        let refused = expect_invalid(&dyndns(
+        let refused = expect_invalid_body(&dyndns(
             &DYNDNS2.replace("username: office", &format!("username: {username}")),
         ));
         assert_eq!(refused.field, "dyndns.username", "{username}");
@@ -3535,7 +3538,7 @@ fn a_dyndns_account_or_key_is_named_as_its_request_can_carry_it() {
         );
     }
     for key_name in ["'office update'", "office_update.example.net"] {
-        let refused = expect_invalid(&dyndns(&RFC2136.replace(
+        let refused = expect_invalid_body(&dyndns(&RFC2136.replace(
             "key_name: office-update.example.net",
             &format!("key_name: {key_name}"),
         )));
@@ -3562,7 +3565,7 @@ fn a_dyndns2_server_is_an_https_url_with_nothing_the_service_writes() {
         "https://dyndns.example.net:0/nic/update",
         "dyndns.example.net",
     ] {
-        let refused = expect_invalid(&dyndns(
+        let refused = expect_invalid_body(&dyndns(
             &DYNDNS2.replace("https://dyndns.example.net/nic/update", server),
         ));
         assert_eq!(refused.field, "dyndns.server", "{server}");
@@ -3593,7 +3596,11 @@ fn an_rfc2136_server_is_a_name_or_an_address_and_a_port_where_not_53() {
             parse("test.yaml", &with_preamble(&body))
                 .unwrap_or_else(|error| panic!("{server}: {error}"));
         } else {
-            assert_eq!(expect_invalid(&body).field, "dyndns.server", "{server}");
+            assert_eq!(
+                expect_invalid_body(&body).field,
+                "dyndns.server",
+                "{server}"
+            );
         }
     }
 }
@@ -3635,7 +3642,7 @@ fn a_dyndns_server_is_reached_at_its_host_its_port_and_its_path() {
 
 #[test]
 fn every_asks_address_from_at_a_period_between_a_minute_and_a_day() {
-    let alone = expect_invalid(&dyndns(&format!("{DYNDNS2}  every: 5min\n")));
+    let alone = expect_invalid_body(&dyndns(&format!("{DYNDNS2}  every: 5min\n")));
     assert_eq!(alone.field, "dyndns.every");
     assert!(alone.problem.contains("nothing to ask"), "{alone:?}");
     let asked = format!("{DYNDNS2}  address_from: https://checkip.example.net\n");
@@ -3656,10 +3663,10 @@ fn every_asks_address_from_at_a_period_between_a_minute_and_a_day() {
             parse("test.yaml", &with_preamble(&body))
                 .unwrap_or_else(|error| panic!("{every}: {error}"));
         } else {
-            assert_eq!(expect_invalid(&body).field, "dyndns.every", "{every}");
+            assert_eq!(expect_invalid_body(&body).field, "dyndns.every", "{every}");
         }
     }
-    let plain = expect_invalid(&dyndns(&format!(
+    let plain = expect_invalid_body(&dyndns(&format!(
         "{DYNDNS2}  address_from: http://checkip.example.net\n"
     )));
     assert_eq!(plain.field, "dyndns.address_from");
@@ -3667,7 +3674,7 @@ fn every_asks_address_from_at_a_period_between_a_minute_and_a_day() {
 
 #[test]
 fn a_dyndns_secret_is_a_vault_reference() {
-    let written = expect_invalid(&dyndns(&DYNDNS2.replace("vault:dyndns", "hunter2")));
+    let written = expect_invalid_body(&dyndns(&DYNDNS2.replace("vault:dyndns", "hunter2")));
     assert_eq!(written.field, "dyndns.password");
     assert!(
         !format!("{written:?}").contains("hunter2"),
@@ -3812,7 +3819,7 @@ fn a_test_is_one_kind_and_what_that_kind_takes() {
             "not a name",
         ),
     ] {
-        let refused = expect_invalid(&tests(block));
+        let refused = expect_invalid_body(&tests(block));
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
@@ -3905,7 +3912,7 @@ fn a_test_from_outside_is_asked_from_somewhere_and_of_somewhere_else() {
             "not to resolve",
         ),
     ] {
-        let refused = expect_invalid(&tests(block));
+        let refused = expect_invalid_body(&tests(block));
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
@@ -3961,7 +3968,7 @@ fn a_page_is_asked_for_by_its_url_with_a_status_a_text_and_a_time() {
             "another kind",
         ),
     ] {
-        let refused = expect_invalid(&tests(block));
+        let refused = expect_invalid_body(&tests(block));
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
@@ -4003,7 +4010,7 @@ fn a_certificate_the_time_and_an_address_are_asked_for_as_a_client_asks() {
             "not where",
         ),
     ] {
-        let refused = expect_invalid(&tests(block));
+        let refused = expect_invalid_body(&tests(block));
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
@@ -4049,7 +4056,7 @@ fn what_answers_what_speaks_tls_and_what_an_auditor_finds_are_asked_as_written()
             "from nowhere",
         ),
     ] {
-        let refused = expect_invalid(&tests(block));
+        let refused = expect_invalid_body(&tests(block));
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
@@ -4101,7 +4108,7 @@ fn a_database_is_named_as_postgresql_takes_a_name_and_once() {
             "twice",
         ),
     ] {
-        let refused = expect_invalid(&block(databases));
+        let refused = expect_invalid_body(&block(databases));
         assert_eq!(refused.field, field, "{databases}");
         assert!(refused.problem.contains(said), "{databases}: {refused:?}");
     }
@@ -4146,7 +4153,7 @@ fn postgresql_s_settings_are_what_a_database_can_work_with() {
             "no connection",
         ),
     ] {
-        let refused = expect_invalid(&block(settings));
+        let refused = expect_invalid_body(&block(settings));
         assert_eq!(refused.field, field, "{settings}");
         assert!(refused.problem.contains(said), "{settings}: {refused:?}");
     }
@@ -4191,7 +4198,7 @@ fn a_query_of_the_machine_s_postgresql_says_its_database() {
             "not a query",
         ),
     ] {
-        let refused = expect_invalid(&tests(block));
+        let refused = expect_invalid_body(&tests(block));
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
@@ -4288,7 +4295,7 @@ fn a_rate_that_is_no_text_says_what_a_rate_is() {
 }
 
 /// The field a configuration is refused for, if it is refused at level one.
-fn refused_field(source: &str) -> Option<String> {
+fn invalid_field(source: &str) -> Option<String> {
     match parse("test.yaml", source) {
         Err(Error::Invalid(invalid)) => Some(invalid.field),
         _ => None,
@@ -4314,10 +4321,10 @@ fn a_group_is_named_as_a_route_can_refer_to_it() {
         "a b",
         &"a".repeat(64),
     ] {
-        assert_eq!(refused_field(&group(refused)), field, "{refused:?}");
+        assert_eq!(invalid_field(&group(refused)), field, "{refused:?}");
     }
     for named in ["a", "a-1", "printers", &"a".repeat(63)] {
-        assert_ne!(refused_field(&group(named)), field, "{named:?}");
+        assert_ne!(invalid_field(&group(named)), field, "{named:?}");
     }
 }
 
@@ -4331,10 +4338,10 @@ fn a_subdomain_is_one_dns_label() {
     };
     let field = Some("networks.subdomain".to_owned());
     for refused in ["", "-lan", "lan-", "my_lan", "Lan", "a.b", &"a".repeat(64)] {
-        assert_eq!(refused_field(&labelled(refused)), field, "{refused:?}");
+        assert_eq!(invalid_field(&labelled(refused)), field, "{refused:?}");
     }
     for label in ["lan", "my-lan", "l2", &"a".repeat(63)] {
-        assert_ne!(refused_field(&labelled(label)), field, "{label:?}");
+        assert_ne!(invalid_field(&labelled(label)), field, "{label:?}");
     }
 }
 
@@ -4352,7 +4359,7 @@ fn a_network_s_own_and_broadcast_address_are_no_host_s_down_to_a_slash_30() {
         "192.168.10.0/24",
         "192.168.10.255/24",
     ] {
-        assert_eq!(refused_field(&addressed(refused)), field, "{refused}");
+        assert_eq!(invalid_field(&addressed(refused)), field, "{refused}");
     }
     // A /31 is two hosts and no broadcast (RFC 3021), a /32 one host.
     for host in [
@@ -4361,7 +4368,7 @@ fn a_network_s_own_and_broadcast_address_are_no_host_s_down_to_a_slash_30() {
         "192.168.10.1/31",
         "192.168.10.7/32",
     ] {
-        assert_ne!(refused_field(&addressed(host)), field, "{host}");
+        assert_ne!(invalid_field(&addressed(host)), field, "{host}");
     }
 }
 
@@ -4383,7 +4390,7 @@ fn a_field_written_with_nothing_in_it_is_refused_by_its_path() {
             4,
         ),
     ] {
-        let invalid = expect_invalid(body);
+        let invalid = expect_invalid_body(body);
         assert_eq!(invalid.field, field, "{body}");
         assert_eq!(invalid.location.line, line, "{body}");
         assert!(invalid.problem.contains("nothing in it"), "{body}");

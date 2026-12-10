@@ -1,0 +1,6 @@
+# Names that two files of one crate's tests/ define at the top level, a fn, a
+# struct or an enum, though CONTRIBUTING.md 5d rule 30 puts a helper two test
+# files need in the crate's tests/common/ -- only ever fewer. Each line:
+# <crate>, a tab, the name, a tab, then why the two files cannot share one
+# helper and what ends the exception. Held by the contract stage, which fails
+# a name defined twice that is not here and an entry defined once or not at all.

@@ -7,42 +7,15 @@
 //! six of them — a service user whose shell was quietly defaulted is an account
 //! somebody can log into — and that the service which runs as one actually does.
 
-mod base;
+mod common;
 
 use atomos_config::parse;
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_engine::run;
-use atomos_engine::store::Cache;
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::Sources;
 
-fn build(source: &str) -> Rootfs {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        &base::Nothing,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
-/// The line in a passwd-style file that belongs to an account.
-fn line(image: &Rootfs, path: &str, name: &str) -> Vec<String> {
-    let text = String::from_utf8(image.read(path).expect("the file").to_vec()).expect("text");
-    text.lines()
-        .find(|line| line.starts_with(&format!("{name}:")))
-        .unwrap_or_else(|| panic!("{name} is not in {path}"))
-        .split(':')
-        .map(str::to_owned)
-        .collect()
-}
+use common::build;
+use common::files::line;
+use common::sandboxes::Nothing;
 
 const A_SERVICE_AND_ITS_USER: &str = "\
 name: gw
@@ -81,7 +54,7 @@ vault:
 
 #[test]
 fn the_marker_decides_six_things_and_the_account_shows_all_of_them() {
-    let image = build(A_SERVICE_AND_ITS_USER);
+    let image = build(A_SERVICE_AND_ITS_USER, &Nothing);
 
     let passwd = line(&image, "/etc/passwd", "backups");
     let group = line(&image, "/etc/group", "backups");
@@ -104,7 +77,7 @@ fn the_marker_decides_six_things_and_the_account_shows_all_of_them() {
 fn a_person_beside_it_is_still_a_person() {
     // The marker is per account, not per file: one line of a configuration does
     // not change what the account above it is.
-    let image = build(A_SERVICE_AND_ITS_USER);
+    let image = build(A_SERVICE_AND_ITS_USER, &Nothing);
 
     let passwd = line(&image, "/etc/passwd", "ada");
     assert_eq!(passwd[6], "/bin/bash");
@@ -167,7 +140,7 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
     // which would be six decisions taken by a fallback.
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     let Err(error) = atomos_modules::users::Users.run(
         &Step::new(
             "users",
@@ -183,7 +156,7 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
         &mut Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
-            sandbox: &base::Nothing,
+            sandbox: &common::sandboxes::Nothing,
             written: &atomos_modulekit::Written::default(),
         },
     ) else {
@@ -244,11 +217,14 @@ ssh:
 #[test]
 fn an_account_joins_the_group_of_one_declared_after_it() {
     // The account whose group it is is made first, wherever it is declared.
-    let image = build(&A_SERVICE_AND_ITS_USER.replacen(
-        "  - name: ada\n",
-        "  - name: ada\n    groups: [backups]\n",
-        1,
-    ));
+    let image = build(
+        &A_SERVICE_AND_ITS_USER.replacen(
+            "  - name: ada\n",
+            "  - name: ada\n    groups: [backups]\n",
+            1,
+        ),
+        &Nothing,
+    );
     let group = line(&image, "/etc/group", "backups");
     assert_eq!(group[3], "ada", "{group:?}");
 }
@@ -263,11 +239,14 @@ fn an_account_joins_the_group_of_one_declared_after_it() {
 #[ignore = "an oracle: needs pwck, grpck and unshare, and the mechanism stage runs it"]
 fn shadow_s_own_checkers_find_nothing_wrong_with_the_accounts() {
     // The account's own entry, the first: `ssh.users` names it too.
-    let image = build(&A_SERVICE_AND_ITS_USER.replacen(
-        "  - name: ada\n",
-        "  - name: ada\n    groups: [sudo, audio]\n",
-        1,
-    ));
+    let image = build(
+        &A_SERVICE_AND_ITS_USER.replacen(
+            "  - name: ada\n",
+            "  - name: ada\n    groups: [sudo, audio]\n",
+            1,
+        ),
+        &Nothing,
+    );
     let temporary = tempfile::Builder::new()
         .prefix("atomos-accounts-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))

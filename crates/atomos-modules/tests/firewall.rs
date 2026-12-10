@@ -7,57 +7,17 @@
 //! opening. A test that only checked the openings would be checking the half
 //! that cannot go wrong quietly.
 
-mod base;
-
-use std::collections::BTreeMap;
-use std::sync::Mutex;
+mod common;
 
 use atomos_config::parse;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::Content;
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
 use atomos_modulekit::{Rootfs, Sources};
 
-/// A sandbox that installs nothing and remembers what it was asked for.
-#[derive(Default)]
-struct Recording {
-    asked: Mutex<Vec<String>>,
-}
-
-impl Sandbox for Recording {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        let mut asked = self.asked.lock().expect("nothing else holds it");
-        for command in commands {
-            asked.extend(command.iter().cloned());
-        }
-        Ok(())
-    }
-}
-
-fn build(source: &str, sandbox: &Recording) -> Rootfs {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        sandbox,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
+use common::build;
+use common::sandboxes::Recording;
 
 fn rules(image: &Rootfs) -> String {
     String::from_utf8(
@@ -196,7 +156,7 @@ fn it_installs_what_it_needs_rather_than_waiting_to_be_given_it() {
     let sandbox = Recording::default();
     build("name: gw\n", &sandbox);
 
-    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    let asked = sandbox.words();
     assert!(asked.contains(&"nftables".to_owned()), "{asked:?}");
 }
 
@@ -281,7 +241,7 @@ fn a_build_that_cannot_install_the_firewall_fails_rather_than_shipping_without_o
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
-    let mut image = base::image();
+    let mut image = common::image();
     let Err(error) = run::run(
         &plan,
         &registry,
@@ -309,7 +269,7 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
     // A directory where the rules go: a module that turned one into a file
     // would have misunderstood what is there, so it is refused -- and the
     // firewall says which file rather than that something went wrong.
-    let mut image = base::image();
+    let mut image = common::image();
     image
         .write("/etc/nftables.conf/something", b"in the way", 0o644)
         .expect("a directory in the way");
@@ -358,7 +318,7 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
     // build, and says which slot.
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     let sandbox = Recording::default();
     let Err(error) = atomos_modules::firewall::Firewall.run(
         &Step::new(
@@ -385,7 +345,7 @@ fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
     // there is none, which is what the planner says for a machine without one.
     use atomos_modulekit::{Build, Module as _};
 
-    let mut image = base::image();
+    let mut image = common::image();
     let sandbox = Recording::default();
     let Err(error) = atomos_modules::firewall::Firewall.run(
         &closing(),
@@ -1149,7 +1109,7 @@ fn a_tree_that_will_not_take_the_connection_table_s_size_says_so() {
     let config = parse("gw.yaml", ROUTER).expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let mut image = base::image();
+    let mut image = common::image();
     image
         .directory(
             "/etc/modules-load.d/atomos-conntrack.conf",
@@ -1444,7 +1404,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::{Build, Module as _, Step};
 
     let sandbox = Recording::default();
-    let mut image = base::image();
+    let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
@@ -1732,7 +1692,7 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
     }
     nftables_accepts(
         "an end of a link between sites",
-        &rules(&base::built_assembled(base::linked_router()).image),
+        &rules(&common::built_assembled(common::linked_router()).image),
     );
 }
 
@@ -1740,7 +1700,7 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
 fn a_link_s_networks_cross_it_both_ways_and_its_other_end_asks_whether_it_carries() {
     // Q-274: Berlin's router, an end of the link `ber-ham`, whose other end
     // runs 192.168.20.0/24 at 192.168.20.1.
-    let written = rules(&base::built_assembled(base::linked_router()).image);
+    let written = rules(&common::built_assembled(common::linked_router()).image);
     for line in [
         // Its port, from its public network, counted as an access's is.
         "iifname \"uplink-ber\" udp dport 51820 accept\t# WireGuard link ber-ham to gw-hamburg",

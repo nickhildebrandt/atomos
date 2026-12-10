@@ -12,13 +12,11 @@
 
 mod common;
 
-use common::Workspace;
-use std::path::Path;
-use std::process::Command;
+use common::{Workspace, run};
 
 /// A directory of this test's own, with a project of one machine that asks
 /// for a key.
-fn workspace(name: &str) -> Workspace {
+fn project_with_a_generated_key(name: &str) -> Workspace {
     let at = Workspace::new(&format!("keys-{name}"));
     std::fs::write(
         at.join("atomos.project.yaml"),
@@ -36,22 +34,11 @@ fn workspace(name: &str) -> Workspace {
     at
 }
 
-fn run(at: &Path, arguments: &[&str]) -> (bool, String) {
-    let produced = Command::new(env!("CARGO_BIN_EXE_atomos"))
-        .args(arguments)
-        .current_dir(at)
-        .output()
-        .expect("the binary this test was built beside");
-    let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
-    said.push_str(&String::from_utf8_lossy(&produced.stderr));
-    (produced.status.success(), said)
-}
-
 #[test]
 fn validating_a_configuration_leaves_no_key_behind() {
-    let at = workspace("validate");
+    let at = project_with_a_generated_key("validate");
 
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"]);
+    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(ok, "{said}");
     assert!(
         !at.join("atomos.project.keys").exists(),
@@ -59,7 +46,7 @@ fn validating_a_configuration_leaves_no_key_behind() {
     );
     // And it planned the account anyway, rather than refusing a configuration
     // it cannot make a key for.
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml", "--plan"]);
+    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml", "--plan"], &[]);
     assert!(ok, "{said}");
     assert!(said.contains("Create user account: nick"), "{said}");
 }
@@ -68,8 +55,8 @@ fn validating_a_configuration_leaves_no_key_behind() {
 fn a_generated_key_is_named_among_the_claims_this_image_answers() {
     // The other end of the same feature: the machine is asked, once it is
     // running, whether the account really does have a generated key on it.
-    let at = workspace("claims");
-    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml", "--expectations"]);
+    let at = project_with_a_generated_key("claims");
+    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml", "--expectations"], &[]);
     assert!(ok, "{said}");
     assert!(said.contains("ssh:generated_key/nick"), "{said}");
 }

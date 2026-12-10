@@ -8,7 +8,7 @@ use atomos_config::machine::{Machine, Profile};
 const KIOSK: &str = "name: lobby\nsystem:\n  hostname: kiosk01\nnetworks:\n  - name: \
                      office\n    role: consumer\n    address: dhcp\n    internet: exposed\n";
 
-fn machine(hostname: &str) -> Machine {
+fn wiring(hostname: &str) -> Machine {
     Machine {
         hostname: hostname.to_owned(),
         profiles: vec![Profile {
@@ -32,8 +32,8 @@ fn a_configuration_bound_to_its_machine_carries_its_profiles_and_its_name() {
             .any(|unbuilt| unbuilt.about == "networks"),
         "unbound, no network comes up, and that is said"
     );
-    config.bind(machine("kiosk01")).expect("bound");
-    assert_eq!(config.machine, Some(machine("kiosk01")));
+    config.bind(wiring("kiosk01")).expect("bound");
+    assert_eq!(config.machine, Some(wiring("kiosk01")));
     assert_eq!(config.hostname_or_default(), "kiosk01");
     assert!(
         atomos_config::unbuilt::derive(&config)
@@ -50,7 +50,7 @@ fn the_settings_name_the_machine_when_the_configuration_does_not() {
         &KIOSK.replace("system:\n  hostname: kiosk01\n", ""),
     )
     .expect("parses");
-    config.bind(machine("hall2")).expect("bound");
+    config.bind(wiring("hall2")).expect("bound");
     assert_eq!(config.hostname_or_default(), "hall2");
     // And what is claimed of the running machine is the name it was given,
     // not the build's.
@@ -71,7 +71,7 @@ fn the_settings_name_the_machine_when_the_configuration_does_not() {
 #[test]
 fn a_machine_with_two_names_is_refused() {
     let mut config = atomos_config::parse("kiosk.yaml", KIOSK).expect("parses");
-    let two = config.bind(machine("kiosk02")).expect_err("two names");
+    let two = config.bind(wiring("kiosk02")).expect_err("two names");
     assert!(two.to_string().contains("kiosk02") && two.to_string().contains("kiosk01"));
     assert!(config.machine.is_none(), "nothing half bound");
 }
@@ -84,7 +84,7 @@ fn a_network_bound_untagged_claims_no_tag_and_one_bound_tagged_its_own() {
     let claimed = |tagged: Option<Vec<String>>| {
         let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
         if let Some(tagged) = tagged {
-            let mut bound = machine("gw");
+            let mut bound = wiring("gw");
             bound.tagged = tagged;
             config.bind(bound).expect("bound");
         }
@@ -109,7 +109,7 @@ fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
                   address: dhcp\n    internet: exposed\n";
     let claims = |mode: &str| {
         let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
-        let mut bound = machine("gw");
+        let mut bound = wiring("gw");
         bound.bonds = vec![atomos_config::machine::Bonded {
             network: "uplink".to_owned(),
             mode: mode.to_owned(),
@@ -160,7 +160,7 @@ fn a_network_on_a_bond_claims_the_bond_in_its_mode_with_every_socket_up() {
         );
     }
     let mut unbonded = atomos_config::parse("gw.yaml", source).expect("parses");
-    unbonded.bind(machine("gw")).expect("bound");
+    unbonded.bind(wiring("gw")).expect("bound");
     assert!(
         !atomos_config::expectations::derive(&unbonded)
             .iter()
@@ -362,7 +362,7 @@ fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
                   dhcp\n    internet: exposed\n    port: trunk\n    tagged: false\nbonds:\n  - name: \
                   trunk\n    mode: lacp\n    ports: [pci-0000:03:00.0, pci-0000:03:00.1]\n";
     let mut config = atomos_config::parse("gw.yaml", source).expect("parses");
-    let mut bound = machine("gw");
+    let mut bound = wiring("gw");
     bound.bonds = vec![atomos_config::machine::Bonded {
         network: "uplink".to_owned(),
         mode: "802.3ad".to_owned(),
@@ -389,7 +389,7 @@ fn a_bond_in_the_configuration_points_its_claims_at_its_own_lines() {
     // A bond whose mode is the default points at its name instead.
     let mut config =
         atomos_config::parse("gw.yaml", &source.replace("    mode: lacp\n", "")).expect("parses");
-    let mut bound = machine("gw");
+    let mut bound = wiring("gw");
     bound.bonds = vec![atomos_config::machine::Bonded {
         network: "uplink".to_owned(),
         mode: "802.3ad".to_owned(),

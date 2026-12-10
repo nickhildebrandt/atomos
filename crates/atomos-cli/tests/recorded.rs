@@ -6,6 +6,10 @@
 //! one it is of. What it takes of the archive is the engine's, tested there
 //! against snapshot.debian.org's fixtures.
 
+#[expect(
+    dead_code,
+    reason = "the project directory alone: this target runs nothing through `run`"
+)]
 mod common;
 
 use common::Workspace;
@@ -13,7 +17,7 @@ use std::path::Path;
 use std::process::Command;
 
 /// A project of `machines`, each a machine file with one account.
-fn workspace(name: &str, machines: &[&str]) -> Workspace {
+fn project_of(name: &str, machines: &[&str]) -> Workspace {
     let at = Workspace::new(&format!("recorded-{name}"));
     let listed = machines
         .iter()
@@ -76,7 +80,7 @@ fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
 
 #[test]
 fn a_record_that_is_not_there_or_not_one_is_said_before_anything_is_read() {
-    let at = workspace("none", &["gw"]);
+    let at = project_of("none", &["gw"]);
     let (ok, said) = build(
         &at,
         &["gw.atomos.yaml", "--from-record", "gw.manifest.json"],
@@ -102,7 +106,7 @@ fn a_record_that_is_not_there_or_not_one_is_said_before_anything_is_read() {
 
 #[test]
 fn a_record_of_another_atomos_is_refused_naming_both() {
-    let at = workspace("atomos", &["gw"]);
+    let at = project_of("atomos", &["gw"]);
     record(&at, "0.0.1");
     let (ok, said) = build(
         &at,
@@ -120,7 +124,7 @@ fn a_record_of_another_atomos_is_refused_naming_both() {
 
 #[test]
 fn a_configuration_whose_plan_is_not_the_record_s_is_refused_before_anything_is_fetched() {
-    let at = workspace("plan", &["gw"]);
+    let at = project_of("plan", &["gw"]);
     record(&at, env!("CARGO_PKG_VERSION"));
     let (ok, said) = build(
         &at,
@@ -143,7 +147,7 @@ fn a_configuration_whose_plan_is_not_the_record_s_is_refused_before_anything_is_
 
 #[test]
 fn a_record_is_of_one_machine_and_a_build_of_several_is_refused() {
-    let at = workspace("several", &["gw", "desk"]);
+    let at = project_of("several", &["gw", "desk"]);
     record(&at, env!("CARGO_PKG_VERSION"));
     let (ok, said) = build(&at, &["--from-record", "gw.manifest.json"]);
     assert!(!ok, "{said}");

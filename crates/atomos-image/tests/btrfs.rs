@@ -300,7 +300,7 @@ fn reference(case: &Case, at: &Path) -> Reference {
 
 /// The writer's filesystem for the case, with the UUIDs `mkfs.btrfs` drew,
 /// written to a sparse file beside the reference.
-fn ours(case: &Case, reference: &Reference, at: &Path) -> (btrfs::Written, PathBuf) {
+fn our_filesystem(case: &Case, reference: &Reference, at: &Path) -> (btrfs::Written, PathBuf) {
     let subvolumes: Vec<Subvolume<'_>> = reference
         .order
         .iter()
@@ -371,7 +371,7 @@ fn the_same_bytes(reference: &Reference, written: &btrfs::Written) {
 
 fn compare(case: &Case, at: &Path) {
     let reference = reference(case, at);
-    let (written, path) = ours(case, &reference, at);
+    let (written, path) = our_filesystem(case, &reference, at);
     let ours_text = path.to_str().expect("text");
     let checked = Command::new("btrfs")
         .args(["check", "--readonly", ours_text])

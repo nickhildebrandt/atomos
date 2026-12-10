@@ -10,13 +10,13 @@
 //! The cases are named `<module>/<case>`, under `tests/golden/`; the `contract`
 //! stage refuses a module that writes files and has none.
 
-mod base;
+mod common;
 
-use base::{built, built_assembled, built_example};
+use common::{built, built_assembled, built_example};
 
 /// Every module that writes something for `built`, each held to its golden
 /// copy as the case `<module>/<case>`.
-fn every_writer(built: &base::Built, case: &str) {
+fn every_writer(built: &common::Built, case: &str) {
     for module in built.writers() {
         built.golden(module, &format!("{module}/{case}"));
     }
@@ -93,7 +93,7 @@ fn backup() {
                   disks: 1\n      enforce_integrity: false\n      subvolumes:\n        - name: \
                   srv\n          path: /srv\nbackup:\n  to: nas\n  key: vault:backup-ssh\n  \
                   repository: vault:backup-repository\n";
-    built_assembled(base::of_a_project(project, keeper)).golden("backup", "backup/sftp");
+    built_assembled(common::of_a_project(project, keeper)).golden("backup", "backup/sftp");
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn services() {
     // The test laptop's release page (Q-332): Debian's nginx, on port 80 of
     // the home network, reading the releases' directory -- and a program the
     // image has already, on a port above 1024, reading nothing.
-    built(base::RELEASE_PAGE).golden("services", "services/release-page");
+    built(common::RELEASE_PAGE).golden("services", "services/release-page");
     let unprivileged = "name: laptop\nnetworks:\n  - name: home\n    role: consumer\n    \
                         address: dhcp\n    internet: outbound\n    range: 192.168.1.0/24\n\
                         services:\n  - name: echo\n    command: [/usr/bin/socat, \
@@ -140,7 +140,7 @@ fn the_office_gateway() {
 fn a_router_answers_the_other_machines_of_its_project() {
     // One with an address of its own, one that takes its address by DHCP:
     // answered as its address, and by its lease.
-    built_assembled(base::neighbouring_router()).golden("networks", "networks/neighbours");
+    built_assembled(common::neighbouring_router()).golden("networks", "networks/neighbours");
 }
 
 #[test]
@@ -148,7 +148,7 @@ fn a_machine_of_a_project_trusts_the_instance_s_root() {
     // The router of a project, which serves its network NTS with a
     // certificate of the internal CA, with the root `atomos vault ca` made
     // bound to it.
-    let mut gw = base::neighbouring_router();
+    let mut gw = common::neighbouring_router();
     gw.trust
         .as_mut()
         .expect("the router's clock is of the internal CA")
@@ -170,7 +170,7 @@ fn a_machine_of_a_project_trusts_the_instance_s_root() {
 
 #[test]
 fn a_machine_whose_root_is_not_made_trusts_nothing_of_the_instance_s() {
-    let built = built_assembled(base::neighbouring_router());
+    let built = built_assembled(common::neighbouring_router());
     assert_eq!(built.written_by("trust"), "");
     assert!(
         !built

@@ -8,19 +8,10 @@
 //! exactly what its verified release file names -- compressed and unpacked --
 //! and a build reads it once, then from the store.
 
-use std::path::Path;
+mod common;
 
 use atomos_engine::index::{self, Index};
 use atomos_engine::store::Cache;
-
-fn fixture(name: &str) -> Vec<u8> {
-    std::fs::read(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/index")
-            .join(name),
-    )
-    .expect("a fixture")
-}
 
 fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
@@ -34,7 +25,10 @@ fn hex(bytes: &[u8]) -> String {
 
 /// The index as a verified release file would name it.
 fn named() -> Index {
-    let (plain, xz) = (fixture("Packages"), fixture("Packages.xz"));
+    let (plain, xz) = (
+        common::fixture("index", "Packages"),
+        common::fixture("index", "Packages.xz"),
+    );
     Index {
         archive: "http://deb.debian.org/debian".to_owned(),
         dists: "http://deb.debian.org/debian/dists/trixie".to_owned(),
@@ -53,7 +47,7 @@ fn served(url: &str) -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
         named().xz_sha256
     );
     if url == wanted {
-        Ok(fixture("Packages.xz"))
+        Ok(common::fixture("index", "Packages.xz"))
     } else {
         Err(atomos_oci::archive::Error::Refused {
             url: url.to_owned(),
@@ -88,7 +82,7 @@ fn an_index_that_is_not_what_its_release_file_names_is_not_read() {
     // hash: the compressed form does not match.
     let mut wrong = named();
     wrong.xz_sha256 = "0".repeat(64);
-    let fetch = |_: &str| Ok(fixture("Packages.xz"));
+    let fetch = |_: &str| Ok(common::fixture("index", "Packages.xz"));
     assert!(index::read(&[wrong], &Cache::none(), &fetch).is_err());
 
     // It unpacks, to something else than the release file names.

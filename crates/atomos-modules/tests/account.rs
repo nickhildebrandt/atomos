@@ -8,7 +8,7 @@
 //! `/etc/passwd`, `/etc/group` and `/etc/shadow` finds an account, in a group
 //! of its own, that nothing can log into with a password.
 
-mod base;
+mod common;
 
 use atomos_modulekit::Build;
 use atomos_modulekit::Rootfs;
@@ -16,23 +16,7 @@ use atomos_modulekit::rootfs::{Content, Entry, Owner};
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modules::account::{self, Account, Ids};
 
-/// One line of a colon-separated file, by the name in its first field.
-fn line(rootfs: &Rootfs, path: &str, name: &str) -> Vec<String> {
-    let contents = String::from_utf8(
-        rootfs
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is not in the image"))
-            .to_vec(),
-    )
-    .expect("a text file");
-    contents
-        .lines()
-        .find(|line| line.split(':').next() == Some(name))
-        .unwrap_or_else(|| panic!("{path} has no entry for {name}:\n{contents}"))
-        .split(':')
-        .map(str::to_owned)
-        .collect()
-}
+use common::files::line;
 
 fn install(rootfs: &mut Rootfs, account: &Account) -> Ids {
     account::install(rootfs, account).unwrap_or_else(|error| panic!("{error}"))
@@ -42,7 +26,7 @@ fn install(rootfs: &mut Rootfs, account: &Account) -> Ids {
 
 #[test]
 fn an_account_is_in_passwd_with_a_group_of_its_own() {
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let ids = install(&mut rootfs, &Account::person("ada"));
 
     let passwd = line(&rootfs, "/etc/passwd", "ada");
@@ -77,10 +61,10 @@ fn a_person_gets_the_id_their_name_leads_to_whoever_came_first() {
             gid: 47_091,
         },
     );
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     assert_eq!(install(&mut rootfs, &Account::person("ada")), ada);
     assert_eq!(install(&mut rootfs, &Account::person("grace")), grace);
-    let mut other_way = base::image();
+    let mut other_way = common::image();
     assert_eq!(install(&mut other_way, &Account::person("grace")), grace);
     assert_eq!(install(&mut other_way, &Account::person("ada")), ada);
 }
@@ -89,7 +73,7 @@ fn a_person_gets_the_id_their_name_leads_to_whoever_came_first() {
 fn an_id_the_image_already_gives_is_passed_for_the_next_free_one() {
     // An account a package made may hold the number a name leads to; the
     // account gets the next one, and the build says so from the tree.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     rootfs
         .write(
             "/etc/passwd",
@@ -107,7 +91,7 @@ fn an_id_the_image_already_gives_is_passed_for_the_next_free_one() {
 #[test]
 fn a_service_account_is_in_the_range_the_system_keeps_for_them() {
     // And has no way in at all: no home, and a shell that refuses.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let ids = install(&mut rootfs, &Account::service("atomos-dyndns"));
     assert!(
         (100..1000).contains(&ids.uid),
@@ -130,7 +114,7 @@ fn a_service_user_is_the_same_six_things_every_time() {
     // somebody assembles -- our own on-target programs are the first customers,
     // and an account bounded the same way every time is what makes "it reaches
     // one secret and one socket" checkable.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let ids = install(&mut rootfs, &Account::service("atomos-dyndns"));
 
     let passwd = line(&rootfs, "/etc/passwd", "atomos-dyndns");
@@ -165,7 +149,7 @@ fn a_service_user_is_the_same_six_things_every_time() {
 fn nothing_can_log_in_with_a_password_because_there_is_none_to_have() {
     // The one claim that matters more than the others. `!` is not a hash any
     // password produces, so `passwd -S` says L and every tool agrees.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     install(&mut rootfs, &Account::person("ada"));
 
     let shadow = line(&rootfs, "/etc/shadow", "ada");
@@ -185,7 +169,7 @@ fn the_password_file_keeps_the_mode_and_owner_the_image_gave_it() {
     // would be exactly wrong: /etc/shadow is 0640 and root:shadow, and a
     // module that rewrote it with a mode of its own would hand it to
     // everybody.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     install(&mut rootfs, &Account::person("ada"));
 
     for path in ["/etc/shadow", "/etc/gshadow"] {
@@ -207,7 +191,7 @@ fn what_was_in_the_files_is_still_in_them() {
     // Appending, not rewriting: an account module that replaced /etc/passwd
     // would take the base image's own accounts with it, and the first thing to
     // fail would be something unrelated.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     install(&mut rootfs, &Account::person("ada"));
 
     assert_eq!(line(&rootfs, "/etc/passwd", "root")[6], "/bin/bash");
@@ -220,7 +204,7 @@ fn what_was_in_the_files_is_still_in_them() {
 
 #[test]
 fn a_home_directory_belongs_to_the_account_and_nobody_else_can_read_it() {
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let ids = install(&mut rootfs, &Account::person("ada"));
 
     let home = rootfs.entry("/home/ada").expect("a home");
@@ -238,7 +222,7 @@ fn a_home_directory_belongs_to_the_account_and_nobody_else_can_read_it() {
 fn keys_land_where_openssh_looks_at_the_permissions_it_insists_on() {
     // Getting these wrong is a failure at the first login rather than at the
     // build, which is the worst place for it.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let ids = install(&mut rootfs, &Account::person("ada"));
     account::authorize(
         &mut rootfs,
@@ -262,7 +246,7 @@ fn keys_land_where_openssh_looks_at_the_permissions_it_insists_on() {
 
 #[test]
 fn several_keys_are_several_lines_and_no_keys_is_no_file() {
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     install(&mut rootfs, &Account::person("ada"));
     account::authorize(
         &mut rootfs,
@@ -287,7 +271,7 @@ fn several_keys_are_several_lines_and_no_keys_is_no_file() {
 
 #[test]
 fn keys_for_an_account_that_is_not_there_or_has_no_home_are_refused() {
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let Err(error) = account::authorize(&mut rootfs, "nobody-here", &["k".to_owned()]) else {
         panic!("keys for an account nobody created");
     };
@@ -303,7 +287,7 @@ fn keys_for_an_account_that_is_not_there_or_has_no_home_are_refused() {
 #[test]
 fn a_home_or_keys_the_tree_refuses_say_which_path() {
     // A file where the home goes: a home is not made over it.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     rootfs
         .write("/home/ada", b"somebody's file", 0o644)
         .expect("a file");
@@ -311,7 +295,7 @@ fn a_home_or_keys_the_tree_refuses_say_which_path() {
     assert!(error.to_string().contains("making /home/ada"), "{error}");
 
     // A link where `.ssh` goes, and then where the keys go: neither followed.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     install(&mut rootfs, &Account::person("ada"));
     rootfs.link("/home/ada/.ssh", "/root/.ssh").expect("a link");
     let error = account::authorize(&mut rootfs, "ada", &["k".to_owned()]).expect_err("no .ssh");
@@ -336,7 +320,7 @@ fn a_home_or_keys_the_tree_refuses_say_which_path() {
 fn an_account_can_have_its_home_somewhere_else() {
     // The rich face: a module whose service keeps state in one place asks for
     // it there, and gets the same permissions either way.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let ids = install(
         &mut rootfs,
         &Account::service("atomos-keyring").at_home("/var/lib/atomos-keyring"),
@@ -354,7 +338,7 @@ fn an_account_can_have_its_home_somewhere_else() {
 
 #[test]
 fn joining_a_group_adds_the_account_to_the_group_that_is_there() {
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     install(
         &mut rootfs,
         &Account::person("ada").in_groups(["sudo".to_owned(), "adm".to_owned()]),
@@ -379,7 +363,7 @@ fn joining_a_group_adds_the_account_to_the_group_that_is_there() {
 
 #[test]
 fn a_second_member_joins_the_first_rather_than_replacing_them() {
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     install(
         &mut rootfs,
         &Account::person("ada").in_groups(["sudo".to_owned()]),
@@ -397,7 +381,7 @@ fn a_second_member_joins_the_first_rather_than_replacing_them() {
 #[test]
 fn an_account_the_image_already_has_is_refused_by_name() {
     // Two accounts of one name are the same account only by coincidence.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let error = account::install(&mut rootfs, &Account::person("daemon"))
         .expect_err("the base image has daemon");
 
@@ -410,7 +394,7 @@ fn an_account_the_image_already_has_is_refused_by_name() {
 fn a_name_the_image_has_as_a_group_is_refused_too() {
     // The account's own group takes its name: `adm` would be a second `adm`
     // in /etc/group, and a tool believes whichever line it reads first.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let error = account::install(&mut rootfs, &Account::person("adm"))
         .expect_err("the base image has a group adm");
     let rendered = error.to_string();
@@ -427,7 +411,7 @@ fn a_name_the_image_has_as_a_group_is_refused_too() {
 fn a_group_that_is_not_in_the_image_is_a_spelling_mistake_and_says_so() {
     // A group nothing created would otherwise be silently ignored: the account
     // would exist, the membership would not, and nothing would say why.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let error = account::install(
         &mut rootfs,
         &Account::person("ada").in_groups(["wheel".to_owned()]),
@@ -446,7 +430,7 @@ fn a_group_that_is_not_in_the_image_is_a_spelling_mistake_and_says_so() {
 fn a_group_a_package_creates_names_the_package_when_it_did_not_come() {
     // The check step lets `docker` through, because docker.io creates it
     // (Q-090); only the image says whether docker.io was installed.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let error = account::install(
         &mut rootfs,
         &Account::person("ada").in_groups(["docker".to_owned()]),
@@ -484,7 +468,7 @@ fn a_group_id_that_is_taken_is_not_handed_out_twice() {
     // The account's group gets the account's number where it can, because that
     // is what makes a listing readable -- but never where something else has
     // it already.
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     rootfs
         .write("/etc/group", b"root:x:0:\nexisting:x:36398:\n", 0o644)
         .expect("a group file");
@@ -535,7 +519,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     // calls this one (§5a).
     use atomos_modulekit::{Module as _, Step};
 
-    let mut rootfs = base::image();
+    let mut rootfs = common::image();
     let Err(error) = account::AccountModule.run(
         &Step::new(
             "account",
@@ -544,7 +528,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         ),
         &mut Build {
             image: &mut rootfs,
-            sources: &base::nothing_to_read(),
+            sources: &common::nothing_to_read(),
             sandbox: &Refusing,
             written: &atomos_modulekit::Written::default(),
         },

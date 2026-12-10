@@ -6,69 +6,17 @@
 //! reads, and what the program then says is what the machine's claims ask.
 //! Whether the record is kept is the prober's question, on a booted machine.
 
-mod base;
-
-use std::collections::BTreeMap;
-use std::sync::Mutex;
+mod common;
 
 use atomos_config::expectations::{self, Breaker, Check};
 use atomos_config::parse;
 use atomos_config::schema::dyndns::{CREDENTIAL, PROGRAM, SETTINGS, UNIT};
 use atomos_config::schema::vault::GIVE;
-use atomos_engine::plan::{self, Auxiliary};
-use atomos_engine::run;
-use atomos_engine::store::Cache;
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::Sources;
 
-/// A sandbox that installs nothing and remembers what it was asked for, each
-/// step's words apart.
-#[derive(Default)]
-struct Recording {
-    asked: Mutex<Vec<Vec<String>>>,
-}
-
-impl Sandbox for Recording {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        self.asked
-            .lock()
-            .expect("nothing else holds it")
-            .push(commands.iter().flatten().cloned().collect());
-        Ok(())
-    }
-}
-
-fn build(source: &str, sandbox: &Recording) -> Rootfs {
-    let config = parse("dyndns.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        sandbox,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
-fn text(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(
-        image
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is written"))
-            .to_vec(),
-    )
-    .expect("text")
-}
+use common::build;
+use common::files::text;
+use common::sandboxes::Recording;
 
 /// A gateway that keeps its domain by RFC 2136, its address its public
 /// network's own.
@@ -264,7 +212,7 @@ fn openssl_comes_always_and_certificates_with_https_alone() {
     let asked = |source: &str, package: &str| {
         let sandbox = Recording::default();
         build(source, &sandbox);
-        let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+        let asked = sandbox.calls();
         asked
             .iter()
             .find(|step| step.iter().any(|word| word == "libssl3t64"))
@@ -344,7 +292,7 @@ fn under_a_vault_a_tpm_opens_none_of_it_is_written_and_it_is_said_to_be_not_buil
 fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
     use atomos_modulekit::{Build, Module as _, Step};
     let sandbox = Recording::default();
-    let mut image = base::image();
+    let mut image = common::image();
     let written = atomos_modulekit::Written::default();
     let mut build = Build {
         image: &mut image,

@@ -10,7 +10,7 @@
 //! package brings is not in an image built without a sandbox, and is asked of
 //! the booted one.
 
-mod base;
+mod common;
 
 use std::collections::BTreeSet;
 
@@ -129,7 +129,7 @@ fn every_file_claim_holds_for_the_files_the_modules_write() {
         "ci/runner.atomos.yaml",
         "lobby/kiosk.atomos.yaml",
     ] {
-        let (config, image) = base::example(example);
+        let (config, image) = common::example(example);
         for claim in expectations::derive(&config) {
             match holds(&image, &claim.check) {
                 // Not written by a module: a package brings it, and the booted

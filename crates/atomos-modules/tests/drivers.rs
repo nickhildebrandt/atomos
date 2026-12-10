@@ -10,39 +10,13 @@
 //! about which kernel modules to load: the kernel's own device matching does
 //! that, and module loading is open (§12).
 
-mod base;
-
-use std::collections::BTreeMap;
-use std::sync::Mutex;
+mod common;
 
 use atomos_config::parse;
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_engine::run;
-use atomos_engine::store::Cache;
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::Rootfs;
 
-/// A sandbox that answers with the tree it was given and remembers what it was
-/// asked to install.
-#[derive(Default)]
-struct Recording {
-    asked: Mutex<Vec<String>>,
-}
-
-impl Sandbox for Recording {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        let mut asked = self.asked.lock().expect("nothing else holds it");
-        for command in commands {
-            asked.extend(command.iter().cloned());
-        }
-        Ok(())
-    }
-}
+use common::sandboxes::Recording;
 
 /// Where a list of modules to load early used to be written. Nothing writes it
 /// any more: it existed only for the module lock, and the lock is gone (§12).
@@ -57,25 +31,12 @@ const THE_X_SERVER: &[&str] = &[
     "xserver-xorg-video-intel",
 ];
 
-fn build(source: &str) -> (Rootfs, Vec<String>) {
-    let config = parse("gw.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-
+/// `source` built with a sandbox that keeps what it was asked: the tree, and
+/// every word of every command apt was given.
+fn build_asking(source: &str) -> (Rootfs, Vec<String>) {
     let sandbox = Recording::default();
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        &sandbox,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-
-    let asked = sandbox.asked.into_inner().expect("nothing else holds it");
-    (image, asked)
+    let image = common::build(source, &sandbox);
+    (image, sandbox.words())
 }
 
 #[test]
@@ -84,7 +45,7 @@ fn a_configuration_that_names_no_hardware_gets_none_of_this() {
     // nobody asked for anything. A server that carries a Mesa stack because
     // somewhere a default said graphics is the failure this block exists to
     // avoid.
-    let (image, asked) = build("name: gw\n");
+    let (image, asked) = build_asking("name: gw\n");
     assert!(!image.exists(MODULES_LOAD));
     for name in [
         "mesa-vulkan-drivers",
@@ -101,7 +62,7 @@ fn a_configuration_that_names_no_hardware_gets_none_of_this() {
 
 #[test]
 fn a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share() {
-    let (_, asked) = build("name: gw\ndrivers: [amd_graphics]\n");
+    let (_, asked) = build_asking("name: gw\ndrivers: [amd_graphics]\n");
 
     for name in [
         // The vendor's half.
@@ -132,7 +93,7 @@ fn no_graphics_category_brings_a_display_server() {
     // category names one or a driver that is nothing without one. The oracle
     // below checks the same thing against Debian's own dependency graph.
     let (image, asked) =
-        build("name: gw\ndrivers: [amd_graphics, intel_graphics, nvidia_graphics]\n");
+        build_asking("name: gw\ndrivers: [amd_graphics, intel_graphics, nvidia_graphics]\n");
     for name in THE_X_SERVER {
         assert!(
             !asked.iter().any(|word| word == name),
@@ -163,7 +124,7 @@ fn audio_names_what_recommends_would_have_brought() {
     // The trap: recommends are never installed (§15.5), and ALSA's routing
     // configuration is a recommends of the sound library. Without it a modern
     // laptop has a sound card and no way to reach its speakers.
-    let (_, asked) = build("name: gw\ndrivers: [audio]\n");
+    let (_, asked) = build_asking("name: gw\ndrivers: [audio]\n");
     for name in [
         "pipewire",
         "wireplumber",
@@ -180,7 +141,7 @@ fn wifi_names_the_two_pieces_the_backend_only_recommends() {
     // Same trap, and this one is what makes a wireless network work at all:
     // network-manager *recommends* wpasupplicant and wireless-regdb, so both
     // are absent on a machine that installs only what it depends on.
-    let (_, asked) = build("name: gw\ndrivers: [wifi]\n");
+    let (_, asked) = build_asking("name: gw\ndrivers: [wifi]\n");
     for name in [
         "wpasupplicant",
         "wireless-regdb",
@@ -218,7 +179,7 @@ fn the_same_categories_in_a_different_order_are_the_same_step() {
 fn a_step_that_names_something_that_is_not_a_category_is_refused() {
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     let Err(error) = atomos_modules::drivers::Drivers.run(
         &Step::new(
             "drivers",
@@ -228,7 +189,7 @@ fn a_step_that_names_something_that_is_not_a_category_is_refused() {
         .with("categories", "gpu"),
         &mut Build {
             image: &mut image,
-            sources: &base::nothing_to_read(),
+            sources: &common::nothing_to_read(),
             sandbox: &Recording::default(),
             written: &atomos_modulekit::Written::default(),
         },
@@ -242,7 +203,7 @@ fn a_step_that_names_something_that_is_not_a_category_is_refused() {
 fn a_step_with_nothing_in_it_says_so() {
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     let Err(error) = atomos_modules::drivers::Drivers.run(
         &Step::new(
             "drivers",
@@ -251,7 +212,7 @@ fn a_step_with_nothing_in_it_says_so() {
         ),
         &mut Build {
             image: &mut image,
-            sources: &base::nothing_to_read(),
+            sources: &common::nothing_to_read(),
             sandbox: &Recording::default(),
             written: &atomos_modulekit::Written::default(),
         },
@@ -268,11 +229,11 @@ fn asking_for_nothing_directly_is_not_an_error() {
     // forgets to.
     use atomos_modulekit::Build;
 
-    let mut image = base::image();
+    let mut image = common::image();
     atomos_modules::drivers::support(
         &mut Build {
             image: &mut image,
-            sources: &base::nothing_to_read(),
+            sources: &common::nothing_to_read(),
             sandbox: &Recording::default(),
             written: &atomos_modulekit::Written::default(),
         },
@@ -392,7 +353,7 @@ fn a_tree_that_will_not_take_the_country_says_which_file() {
     let Err(error) = atomos_modules::drivers::support(
         &mut Build {
             image: &mut image,
-            sources: &base::nothing_to_read(),
+            sources: &common::nothing_to_read(),
             sandbox: &Recording::default(),
             written: &atomos_modulekit::Written::default(),
         },
@@ -429,7 +390,7 @@ fn a_tree_that_will_not_take_the_packages_says_so() {
     let Err(error) = atomos_modules::drivers::support(
         &mut Build {
             image: &mut image,
-            sources: &base::nothing_to_read(),
+            sources: &common::nothing_to_read(),
             sandbox: &Recording::default(),
             written: &atomos_modulekit::Written::default(),
         },
@@ -451,7 +412,8 @@ const REGULATORY: &str = "/etc/modprobe.d/90-atomos-wireless.conf";
 fn a_wireless_card_is_told_the_country_the_configuration_implies() {
     // Derived from the timezone (Q-067): the machine is in Germany, and the
     // card is told so when the regulatory core loads.
-    let (image, _) = build("name: gw\nsystem:\n  timezone: Europe/Berlin\ndrivers: [wifi]\n");
+    let (image, _) =
+        build_asking("name: gw\nsystem:\n  timezone: Europe/Berlin\ndrivers: [wifi]\n");
     let written =
         String::from_utf8(image.read(REGULATORY).expect("the file").to_vec()).expect("text");
     assert!(
@@ -462,7 +424,8 @@ fn a_wireless_card_is_told_the_country_the_configuration_implies() {
 
 #[test]
 fn nothing_is_written_about_a_country_for_a_machine_without_a_wireless_card() {
-    let (image, _) = build("name: gw\nsystem:\n  timezone: Europe/Berlin\ndrivers: [audio]\n");
+    let (image, _) =
+        build_asking("name: gw\nsystem:\n  timezone: Europe/Berlin\ndrivers: [audio]\n");
     assert!(!image.exists(REGULATORY));
 }
 
@@ -497,7 +460,7 @@ fn a_step_that_lost_its_country_falls_back_to_the_world_domain() {
     // one safe answer to "nobody said".
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     atomos_modules::drivers::Drivers
         .run(
             &Step::new(
@@ -508,7 +471,7 @@ fn a_step_that_lost_its_country_falls_back_to_the_world_domain() {
             .with("categories", "wifi"),
             &mut Build {
                 image: &mut image,
-                sources: &base::nothing_to_read(),
+                sources: &common::nothing_to_read(),
                 sandbox: &Recording::default(),
                 written: &atomos_modulekit::Written::default(),
             },

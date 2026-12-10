@@ -3,12 +3,15 @@
 //! What a build tells whoever is watching it: every stage before the first
 //! begins, and each as it begins and ends -- in order, from the cache or run.
 
+mod common;
+
 use std::sync::Mutex;
 
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::store::Cache;
 use atomos_engine::{plan, run};
-use atomos_modulekit::{Build, Module, Place, Registry, Rootfs, Sources, Step};
+use atomos_modulekit::{Build, Module, Registry, Rootfs, Sources, Step};
+use common::modules::Writes;
 
 /// Everything said, in the order it was said.
 #[derive(Default)]
@@ -32,47 +35,17 @@ impl Progress for Recorded {
     }
 }
 
-/// A module that writes one file of its own name.
-struct Writes(&'static str);
-
-impl Module for Writes {
-    fn id(&self) -> &'static str {
-        self.0
-    }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        false
-    }
-    fn steps(
-        &self,
-        _: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
-        Ok(vec![
-            Step::new(
-                self.0,
-                format!("write {}", self.0),
-                atomos_modulekit::Limit::minutes(1),
-            )
-            .reads_nothing()
-            .writes(Place::path(format!("/etc/{}", self.0))),
-        ])
-    }
-    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
-        build
-            .image
-            .write(&format!("/etc/{}", self.0), b"x", 0o644)
-            .map_err(|source| atomos_modulekit::Error::tree(self.0, "writing", source))
-    }
-}
-
 #[test]
 fn every_step_is_said_to_begin_and_end_in_order_and_how() {
     let mut registry = Registry::new();
     for id in ["first", "second"] {
-        registry.add(Box::new(Writes(id))).expect("registers");
+        registry
+            .add(Box::new(Writes {
+                id,
+                after: &[],
+                installs: false,
+            }))
+            .expect("registers");
     }
     let config = atomos_config::parse("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");

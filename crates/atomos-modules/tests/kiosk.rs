@@ -7,65 +7,14 @@
 //! its keyboard -- is the acceptance test's question, which reads the screen
 //! of a booted machine; this is what that machine is built from.
 
-mod base;
-
-use std::collections::BTreeMap;
-use std::sync::Mutex;
+mod common;
 
 use atomos_config::parse;
-use atomos_engine::plan::{self, Auxiliary};
-use atomos_engine::run;
-use atomos_engine::store::Cache;
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::Sources;
 
-/// A sandbox that installs nothing and remembers what it was asked for.
-#[derive(Default)]
-struct Recording {
-    asked: Mutex<Vec<String>>,
-}
-
-impl Sandbox for Recording {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        let mut asked = self.asked.lock().expect("nothing else holds it");
-        for command in commands {
-            asked.extend(command.iter().cloned());
-        }
-        Ok(())
-    }
-}
-
-fn build(source: &str, sandbox: &Recording) -> Rootfs {
-    let config = parse("kiosk.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        sandbox,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
-
-fn text(image: &Rootfs, path: &str) -> String {
-    String::from_utf8(
-        image
-            .read(path)
-            .unwrap_or_else(|| panic!("{path} is not a file in the image"))
-            .to_vec(),
-    )
-    .expect("a text file")
-}
+use common::build;
+use common::files::text;
+use common::sandboxes::Recording;
 
 /// A kiosk, with whatever else the machine is.
 fn kiosk(rest: &str) -> String {
@@ -87,7 +36,7 @@ fn a_machine_without_a_kiosk_shows_nothing() {
     for path in [UNIT, WESTON, POLICY, PAM] {
         assert!(!image.exists(path), "{path}");
     }
-    let asked = sandbox.asked.lock().expect("ours");
+    let asked = sandbox.words();
     assert!(!asked.iter().any(|word| word == "weston"), "{asked:?}");
 }
 
@@ -122,7 +71,7 @@ fn the_kiosk_installs_what_shows_it_and_its_languages_only_where_they_are_needed
     ] {
         let sandbox = Recording::default();
         let _ = build(&kiosk(system), &sandbox);
-        let asked = sandbox.asked.lock().expect("ours");
+        let asked = sandbox.words();
         for package in ["weston", "chromium", "libpam-systemd"] {
             assert!(
                 asked.iter().any(|word| word == package),
@@ -250,7 +199,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::{Build, Module as _, Step};
 
     let sandbox = Recording::default();
-    let mut image = base::image();
+    let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
@@ -325,7 +274,7 @@ fn an_application_runs_in_weston_as_the_account_with_no_browser_anywhere() {
         "no browser, so none of a browser's exceptions:\n{unit}"
     );
     assert!(!image.exists(POLICY), "and no browser policy");
-    let asked = sandbox.asked.lock().expect("ours");
+    let asked = sandbox.words();
     assert!(asked.iter().any(|word| word == "weston"), "{asked:?}");
     assert!(!asked.iter().any(|word| word == "chromium"), "{asked:?}");
 }
@@ -349,7 +298,7 @@ fn an_application_on_the_console_draws_in_text_with_no_compositor() {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
     assert!(!image.exists(WESTON), "no compositor's configuration");
-    let asked = sandbox.asked.lock().expect("ours");
+    let asked = sandbox.words();
     assert!(!asked.iter().any(|word| word == "weston"), "{asked:?}");
     assert!(
         asked.iter().any(|word| word == "libpam-systemd"),

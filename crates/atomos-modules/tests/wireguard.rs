@@ -7,55 +7,12 @@
 //! firewall's, each tested there; whether the tunnel comes up with the vault's
 //! key is the acceptance test's question, asked on a booted machine.
 
-mod base;
+mod common;
 
-use std::collections::BTreeMap;
-use std::sync::Mutex;
+use atomos_modulekit::Sources;
 
-use atomos_config::parse;
-use atomos_engine::plan::{self, Auxiliary};
-use atomos_engine::run;
-use atomos_engine::store::Cache;
-use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Rootfs, Sources};
-
-/// A sandbox that installs nothing and remembers what it was asked for.
-#[derive(Default)]
-struct Recording {
-    asked: Mutex<Vec<String>>,
-}
-
-impl Sandbox for Recording {
-    fn run(
-        &self,
-        _: &mut Rootfs,
-        commands: &[Vec<String>],
-        _: &BTreeMap<String, String>,
-    ) -> Result<(), Refusal> {
-        let mut asked = self.asked.lock().expect("nothing else holds it");
-        for command in commands {
-            asked.extend(command.iter().cloned());
-        }
-        Ok(())
-    }
-}
-
-fn build(source: &str, sandbox: &Recording) -> Rootfs {
-    let config = parse("wireguard.yaml", source).expect("the fixture parses");
-    let registry = atomos_modules::registry().expect("it registers");
-    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-    let mut image = base::image();
-    run::run(
-        &plan,
-        &registry,
-        &mut image,
-        &Sources::new("/nonexistent"),
-        sandbox,
-        &Cache::none(),
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
-    image
-}
+use common::build;
+use common::sandboxes::Recording;
 
 /// A gateway with a `WireGuard` network of its own on `WireGuard`'s port, and
 /// an office network with a wire joined on another.
@@ -77,7 +34,7 @@ const SYSCTL: &str = "/etc/sysctl.d/70-atomos-wireguard.conf";
 fn an_access_brings_wg_loose_filtering_on_each_tunnel_and_an_answer_beside_a_wire() {
     let sandbox = Recording::default();
     let image = build(GATEWAY, &sandbox);
-    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    let asked = sandbox.words();
     assert!(asked.contains(&"wireguard-tools".to_owned()), "{asked:?}");
     let sysctl = String::from_utf8(image.read(SYSCTL).expect("written").to_vec()).expect("text");
     for line in [
@@ -111,7 +68,7 @@ fn a_machine_with_no_access_has_none_of_it() {
         &sandbox,
     );
     assert!(!image.exists(SYSCTL));
-    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    let asked = sandbox.words();
     assert!(!asked.contains(&"wireguard-tools".to_owned()), "{asked:?}");
 }
 
@@ -119,7 +76,7 @@ fn a_machine_with_no_access_has_none_of_it() {
 fn a_step_that_does_not_say_its_tunnels_is_refused() {
     use atomos_modulekit::{Build, Module as _, Step};
 
-    let mut image = base::image();
+    let mut image = common::image();
     let sandbox = Recording::default();
     let Err(error) = atomos_modules::wireguard::WireGuard.run(
         &Step::new(
@@ -178,7 +135,7 @@ fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
     // internet a pair of cables between them; each end's tunnel set up as
     // its profile has NetworkManager set it up, with the keys `wg` made.
     let (berlin, hamburg) = (pair(), pair());
-    let mut config = base::linked_router();
+    let mut config = common::linked_router();
     config.links[0].peer.key = Some(hamburg.1.clone());
     let claims: Vec<_> = derive(&config)
         .into_iter()

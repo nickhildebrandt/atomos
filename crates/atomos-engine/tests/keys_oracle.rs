@@ -17,21 +17,16 @@
 //! Marked `#[ignore]`, and run by the `mechanism` stage where `ssh-keygen` is
 //! known to be there.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use atomos_engine::material::{Given, Material, Want};
 use zeroize::Zeroizing;
 
-/// A directory of this test's own.
-fn workspace(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-keygen-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
-fn wanted() -> Vec<Want> {
+/// One SSH key wanted, as a user of the configuration asks for one.
+fn an_ssh_key() -> Vec<Want> {
     vec![Want {
         name: "ssh-ada".to_owned(),
         comment: "ada@gw".to_owned(),
@@ -72,9 +67,9 @@ fn ssh_keygen(arguments: &[&str]) -> String {
 #[test]
 #[ignore = "needs ssh-keygen; the mechanism stage runs it where that is there"]
 fn openssh_reads_what_this_build_writes() {
-    let temporary = workspace("ours");
+    let temporary = common::directory("ours");
     let directory = temporary.path();
-    let material = Material::produced(&wanted(), &Given::new()).expect("a key");
+    let material = Material::produced(&an_ssh_key(), &Given::new()).expect("a key");
     let (_, pair) = material.pairs().next().expect("one pair");
     let path = at(directory, pair.private());
 
@@ -96,7 +91,7 @@ fn a_key_openssh_made_is_one_this_build_reuses() {
     // The operator's directory is a place a person puts things: a key made with
     // `ssh-keygen` by somebody who prefers their own is a key a build must use
     // again rather than replace.
-    let temporary = workspace("theirs");
+    let temporary = common::directory("theirs");
     let directory = temporary.path();
     let path = directory.join("made-by-openssh");
     ssh_keygen(&[
@@ -116,7 +111,7 @@ fn a_key_openssh_made_is_one_this_build_reuses() {
 
     let mut given = Given::new();
     given.insert("ssh-ada".to_owned(), Zeroizing::new(private.clone()));
-    let material = Material::produced(&wanted(), &given).expect("their key, used again");
+    let material = Material::produced(&an_ssh_key(), &given).expect("their key, used again");
     let (_, pair) = material.pairs().next().expect("one pair");
 
     assert_eq!(pair.private(), private, "byte for byte, not re-encoded");
@@ -134,7 +129,7 @@ fn ssh_keygen_reads_the_world_s_host_key_and_finds_a_key_s_public_half_as_this_d
     // The host key the world's SFTP target answers with (V6), as OpenSSH
     // reads it: a private key ssh-keygen takes, whose public half is the one
     // a test image is told.
-    let temporary = workspace("world-target");
+    let temporary = common::directory("world-target");
     let at = temporary.path();
     let (private, public) = atomos_engine::world::target_host_key().expect("the host key");
     let file = at.join("target");

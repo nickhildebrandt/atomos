@@ -7,13 +7,13 @@
 //! attribute. That is the property `backhand` failed, and it is why this
 //! writer exists.
 //!
-//! The reader is in `squashfs_reader/`, written from the format description
+//! The reader is in `common/squashfs_reader.rs`, written from the format description
 //! rather than from the writer — otherwise the two would agree with each other
 //! about a format neither reads correctly.
 //!
 //! [Decision 0005]: ../../../docs/decisions/0005-own-squashfs-writer.md
 
-mod squashfs_reader;
+mod common;
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
@@ -21,18 +21,8 @@ use std::io::Cursor;
 use atomos_image::squashfs::{
     Attribute, BLOCK_SIZE, Content, Error, Node, Tree, Zstd, append, append_measuring, write,
 };
-use squashfs_reader::{Found, Image, Kind};
-
-fn file(mode: u16, data: &[u8]) -> Node<'_> {
-    Node {
-        mode,
-        uid: 0,
-        gid: 0,
-        mtime: 0,
-        xattrs: Vec::new(),
-        content: Content::File(data),
-    }
-}
+use common::squashfs_reader::{Found, Image, Kind};
+use common::{file, noise};
 
 fn symlink(target: &str) -> Node<'static> {
     Node {
@@ -64,19 +54,6 @@ fn build(tree: &Tree<'_>) -> Vec<u8> {
 fn walk(tree: &Tree<'_>) -> BTreeMap<String, Found> {
     let image = build(tree);
     Image::parse(&image).walk()
-}
-
-/// Bytes that vary, rather than one byte repeated, so that block handling is
-/// exercised on its own terms. Their pattern repeats, and zstd squeezes them
-/// all the same: where a block's size has to be known, a test takes bytes
-/// that do not compress.
-fn noise(len: usize) -> Vec<u8> {
-    (0..len)
-        .map(|index| {
-            let scrambled = (index as u64).wrapping_mul(2_654_435_761) >> 11;
-            u8::try_from(scrambled & 0xFF).unwrap()
-        })
-        .collect()
 }
 
 // --- the round trip ----------------------------------------------------

@@ -103,17 +103,17 @@ fn main() -> ExitCode {
     }
     #[cfg(feature = "network")]
     tracing::subscriber::set_global_default(Answered).expect("the only listener");
-    run()
+    measure()
 }
 
 #[cfg(not(feature = "network"))]
-fn run() -> ExitCode {
+fn measure() -> ExitCode {
     println!("test result: ok. 0 passed; 0 failed; the network feature is off");
     ExitCode::SUCCESS
 }
 
 #[cfg(feature = "network")]
-fn run() -> ExitCode {
+fn measure() -> ExitCode {
     // Only by hand: a measurement is not a test, and takes a minute.
     if std::env::var_os("ATOMOS_MEASURE").is_none() {
         println!("test result: ok. 0 passed; 0 failed; set ATOMOS_MEASURE=1 to measure");

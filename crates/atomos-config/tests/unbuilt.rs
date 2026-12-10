@@ -11,7 +11,9 @@ use atomos_config::unbuilt::derive;
 
 mod common;
 
-fn about(source: &str) -> Vec<&'static str> {
+/// What a machine built from `source` says it does not build, by what each
+/// part is about.
+fn unbuilt(source: &str) -> Vec<&'static str> {
     derive(&parse("gw.yaml", source).expect("it parses"))
         .into_iter()
         .map(|part| part.about)
@@ -20,7 +22,7 @@ fn about(source: &str) -> Vec<&'static str> {
 
 #[test]
 fn a_configuration_that_declares_none_of_it_hears_nothing() {
-    assert_eq!(about("name: gw\n"), Vec::<&str>::new());
+    assert_eq!(unbuilt("name: gw\n"), Vec::<&str>::new());
 }
 
 #[test]
@@ -38,7 +40,7 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
     );
 
     let installer = "name: gw\noutputs: [uki, live_installer]\n";
-    assert_eq!(about(installer), ["outputs: live_installer"]);
+    assert_eq!(unbuilt(installer), ["outputs: live_installer"]);
 }
 
 #[test]
@@ -70,7 +72,7 @@ fn a_secret_is_missing_only_where_nothing_opens_the_vault_at_boot() {
     // A vault opened at boot answers NetworkManager for the secrets the
     // networks name (decision 0032); a TPM's is sealed by the installer.
     let with = |unlock: &str| {
-        about(&format!(
+        unbuilt(&format!(
             "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
              pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
              internet: exposed\nvault:\n  unlock: {unlock}\n"
@@ -87,7 +89,7 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
     // keyring that opens the vault keeps (Q-128). Where a TPM opens it, nothing
     // does yet, and the machine makes a new key at every boot.
     let with = |machine: &str| {
-        about(&format!(
+        unbuilt(&format!(
             "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: \
              dhcp\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
              ada\n      keys:\n        - ssh-ed25519 \

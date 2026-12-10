@@ -8,6 +8,8 @@
 //! says so; a build that never got an answer neither serves nor keeps what
 //! depends on one; and a build that installs nothing asks nothing.
 
+mod common;
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -17,74 +19,8 @@ use atomos_engine::upstream::{self, Asked};
 use atomos_engine::{plan, run};
 use atomos_modulekit::upstream::{Archive, Release};
 use atomos_modulekit::{Build, Module, Registry, Rootfs, Sources, Step, Upstream};
-
-/// A cache directory of its own per test.
-struct Workspace(tempfile::TempDir);
-
-impl Workspace {
-    fn new(name: &str) -> Self {
-        Self(
-            tempfile::Builder::new()
-                .prefix(&format!("atomos-upstream-{name}-"))
-                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-                .expect("a directory of the test's own"),
-        )
-    }
-
-    fn path(&self) -> &std::path::Path {
-        self.0.path()
-    }
-
-    fn cache(&self) -> Cache {
-        Cache::at(self.path())
-            .expect("a usable cache")
-            .on("sha256:the-stand-in-base")
-    }
-}
-
-/// A module that writes one file, after the modules named, and says whether
-/// it installs packages.
-struct Writes {
-    id: &'static str,
-    after: &'static [&'static str],
-    installs: bool,
-}
-
-impl Module for Writes {
-    fn id(&self) -> &'static str {
-        self.id
-    }
-    fn cache_epoch(&self) -> u64 {
-        1
-    }
-    fn installs_packages(&self) -> bool {
-        self.installs
-    }
-    fn after(&self) -> &'static [&'static str] {
-        self.after
-    }
-    fn steps(
-        &self,
-        _: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
-        Ok(vec![
-            Step::new(
-                self.id,
-                format!("write {}", self.id),
-                atomos_modulekit::Limit::minutes(1),
-            )
-            .reads_nothing()
-            .writes(atomos_modulekit::Place::path(format!("/etc/{}", self.id))),
-        ])
-    }
-    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
-        build
-            .image
-            .write(&format!("/etc/{}", self.id), self.id.as_bytes(), 0o644)
-            .map_err(|source| atomos_modulekit::Error::tree("writes", "writing", source))
-    }
-}
+use common::modules::Writes;
+use tempfile::TempDir;
 
 /// Three steps, the middle one installing packages: what a security update
 /// should re-run is the middle one and the last, and not the first.
@@ -134,14 +70,23 @@ const AFTER_AN_UPDATE: [u8; 32] = [2; 32];
 
 #[test]
 fn a_security_update_reruns_the_first_step_that_installs_and_everything_after() {
-    let workspace = Workspace::new("update");
+    let workspace = common::directory("update");
     let registry = three();
-    build(&registry, &workspace.cache().beyond(Some(MORNING)));
+    build(
+        &registry,
+        &common::cache(workspace.path()).beyond(Some(MORNING)),
+    );
 
-    let same = build(&registry, &workspace.cache().beyond(Some(MORNING)));
+    let same = build(
+        &registry,
+        &common::cache(workspace.path()).beyond(Some(MORNING)),
+    );
     assert_eq!(same.ran, Vec::<String>::new(), "nothing changed: {same:?}");
 
-    let updated = build(&registry, &workspace.cache().beyond(Some(AFTER_AN_UPDATE)));
+    let updated = build(
+        &registry,
+        &common::cache(workspace.path()).beyond(Some(AFTER_AN_UPDATE)),
+    );
     assert_eq!(updated.reused, ["write before"], "before it, nothing moves");
     assert_eq!(
         updated.ran,
@@ -152,11 +97,14 @@ fn a_security_update_reruns_the_first_step_that_installs_and_everything_after() 
 
 #[test]
 fn an_unknown_state_neither_serves_nor_keeps_what_depends_on_it() {
-    let workspace = Workspace::new("unknown");
+    let workspace = common::directory("unknown");
     let registry = three();
-    build(&registry, &workspace.cache().beyond(Some(MORNING)));
+    build(
+        &registry,
+        &common::cache(workspace.path()).beyond(Some(MORNING)),
+    );
 
-    let unknown = build(&registry, &workspace.cache().beyond(None));
+    let unknown = build(&registry, &common::cache(workspace.path()).beyond(None));
     assert_eq!(unknown.reused, ["write before"]);
     assert_eq!(unknown.ran, ["write installs", "write after"]);
     let unkept: Vec<&str> = unknown
@@ -171,7 +119,10 @@ fn an_unknown_state_neither_serves_nor_keeps_what_depends_on_it() {
     );
 
     // And nothing it ran was kept under a state it did not have.
-    let again = build(&registry, &workspace.cache().beyond(Some(MORNING)));
+    let again = build(
+        &registry,
+        &common::cache(workspace.path()).beyond(Some(MORNING)),
+    );
     assert_eq!(again.ran, Vec::<String>::new());
 }
 
@@ -195,11 +146,11 @@ fn after_a_package_step_that_ran_again_nothing_comes_from_the_cache() {
     // kept, but as a change to the tree the old run left; laid over the new
     // one it would mix the two (an old dpkg database over new files), so it
     // runs as well.
-    let workspace = Workspace::new("evicted");
+    let workspace = common::directory("evicted");
     let registry = three();
-    build(&registry, &workspace.cache());
+    build(&registry, &common::cache(workspace.path()));
 
-    let installs = entries_of(&workspace)
+    let installs = stored(&workspace)
         .into_iter()
         .find(|entry| {
             let bytes = std::fs::read(entry).expect("readable");
@@ -209,13 +160,13 @@ fn after_a_package_step_that_ran_again_nothing_comes_from_the_cache() {
         .expect("the installing step's result was kept");
     std::fs::remove_file(installs).expect("evicted");
 
-    let again = build(&registry, &workspace.cache());
+    let again = build(&registry, &common::cache(workspace.path()));
     assert_eq!(again.reused, ["write before"], "before it, nothing moves");
     assert_eq!(again.ran, ["write installs", "write after"]);
 }
 
-/// Every entry in a workspace's step store.
-fn entries_of(workspace: &Workspace) -> Vec<std::path::PathBuf> {
+/// Every entry in a directory's step store.
+fn stored(workspace: &TempDir) -> Vec<std::path::PathBuf> {
     let mut found = Vec::new();
     let mut pending = vec![workspace.path().join("steps")];
     while let Some(directory) = pending.pop() {
@@ -316,15 +267,10 @@ enum Served {
     Nothing(&'static str),
 }
 
-/// A moment Debian's release files in the fixtures were current at.
-fn then() -> SystemTime {
-    moment(1_791_450_000)
-}
-
 /// Ask, with the archive serving this: what was found out, and an answer the
 /// cache could not keep.
 fn ask(registry: &Registry, cache: &Cache, served: &Served) -> (Asked, Option<Unstored>) {
-    ask_at(registry, cache, served, then())
+    ask_at(registry, cache, served, common::then())
 }
 
 fn ask_at(
@@ -379,7 +325,7 @@ fn a_build_that_installs_nothing_asks_nothing() {
         &Cache::none(),
         false,
         &fetch,
-        then(),
+        common::then(),
     )
     .asked;
     assert_eq!(asked, Asked::Nothing);
@@ -400,10 +346,10 @@ fn a_registry_where_nobody_installs_from_anywhere_has_nothing_to_say() {
 
 #[test]
 fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_come() {
-    let workspace = Workspace::new("remembered");
+    let workspace = common::directory("remembered");
     let registry = registry_of(archive());
 
-    let first = ask(&registry, &workspace.cache(), &MORNING_FILE).0;
+    let first = ask(&registry, &common::cache(workspace.path()), &MORNING_FILE).0;
     let Asked::Answered { source, state, .. } = &first else {
         panic!("answered: {first:?}");
     };
@@ -414,15 +360,15 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
     assert_eq!(first.state(), Some(*state));
 
     // The same answer is the same state; a different one is not.
-    let again = ask(&registry, &workspace.cache(), &MORNING_FILE).0;
+    let again = ask(&registry, &common::cache(workspace.path()), &MORNING_FILE).0;
     assert_eq!(again.state(), first.state());
-    let moved = ask(&registry, &workspace.cache(), &UPDATED_FILE).0;
+    let moved = ask(&registry, &common::cache(workspace.path()), &UPDATED_FILE).0;
     assert_ne!(moved.state(), first.state());
 
     // And when the archive cannot be asked, the last answer stands in -- loudly.
     let offline = ask(
         &registry,
-        &workspace.cache(),
+        &common::cache(workspace.path()),
         &Served::Nothing("the mirror did not answer"),
     )
     .0;
@@ -479,7 +425,7 @@ fn a_release_file_past_its_valid_until_is_no_answer() {
     // Signed, and served by a mirror after the archive said it no longer
     // stood: how an update is kept from a machine without a signature being
     // touched.
-    let a_week_on = moment(1_792_000_000);
+    let a_week_on = common::moment(1_792_000_000);
     let asked = ask_at(
         &registry_of(archive()),
         &Cache::none(),
@@ -502,7 +448,7 @@ fn a_release_file_signed_well_and_dated_wrong_is_no_answer() {
         unable: None,
         keyring: "test-signer.pgp",
     }));
-    let a_minute_on = moment(1_767_225_660);
+    let a_minute_on = common::moment(1_767_225_660);
     for (file, said) in [
         (
             "test-release-ahead.txt",
@@ -611,7 +557,7 @@ fn a_build_that_cannot_ask_reads_the_indexes_the_last_answer_named() {
     // So that what was kept of them -- each package's checksum, the names a
     // step installs, the rescue shell -- is there without the network
     // (Q-084, Q-090, Q-094).
-    let workspace = Workspace::new("indexes");
+    let workspace = common::directory("indexes");
     let registry = registry_of(archive());
     let fetch = |served: &'static Served| {
         move |url: &str| -> Result<Vec<u8>, upstream::Unfetched> {
@@ -626,10 +572,10 @@ fn a_build_that_cannot_ask_reads_the_indexes_the_last_answer_named() {
         upstream::ask(
             &registry,
             &Rootfs::new(),
-            &workspace.cache(),
+            &common::cache(workspace.path()),
             true,
             &fetch(served),
-            then(),
+            common::then(),
         )
     };
     let answered = heard(&MORNING_FILE);
@@ -644,8 +590,8 @@ fn a_build_that_cannot_ask_reads_the_indexes_the_last_answer_named() {
 
 #[test]
 fn a_remembered_answer_comes_back_with_its_moment() {
-    let workspace = Workspace::new("moment");
-    let cache = workspace.cache();
+    let workspace = common::directory("moment");
+    let cache = common::cache(workspace.path());
     // 2024-02-29 12:00 UTC.
     let since = UNIX_EPOCH + Duration::from_hours(474_780);
     cache
@@ -685,30 +631,33 @@ fn a_remembered_answer_comes_back_with_its_moment() {
 
 #[test]
 fn the_moment_in_a_warning_is_a_date_a_person_reads() {
-    let workspace = Workspace::new("date");
+    let workspace = common::directory("date");
     let registry = registry_of(archive());
     for (seconds, expected) in [
         (1_700_000_000, "2023-11-14 22:13 UTC"),
         (1_709_208_000, "2024-02-29 12:00 UTC"),
         (0, "1970-01-01 00:00 UTC"),
     ] {
-        workspace
-            .cache()
+        common::cache(workspace.path())
             .remember(
                 "the test archive",
                 &Remembered {
                     state: MORNING,
                     releases: Vec::new(),
-                    since: UNIX_EPOCH + Duration::from_secs(seconds),
+                    since: common::moment(seconds),
                     indexes: Vec::new(),
                 },
             )
             .expect("kept");
-        let warning = ask(&registry, &workspace.cache(), &Served::Nothing("offline"))
-            .0
-            .warning()
-            .expect("said")
-            .text;
+        let warning = ask(
+            &registry,
+            &common::cache(workspace.path()),
+            &Served::Nothing("offline"),
+        )
+        .0
+        .warning()
+        .expect("said")
+        .text;
         assert!(warning.contains(expected), "{expected}: {warning}");
     }
 }
@@ -776,8 +725,8 @@ fn an_answer_the_cache_cannot_keep_is_said() {
     // that has a reason somebody should see (§6a).
     use std::os::unix::fs::PermissionsExt as _;
 
-    let workspace = Workspace::new("unkept-answer");
-    let cache = workspace.cache();
+    let workspace = common::directory("unkept-answer");
+    let cache = common::cache(workspace.path());
     let steps = workspace.path().join("steps");
     std::fs::set_permissions(&steps, std::fs::Permissions::from_mode(0o500))
         .expect("a directory the cache cannot write into");
@@ -794,16 +743,11 @@ fn an_answer_the_cache_cannot_keep_is_said() {
     );
 }
 
-/// A moment, as the seconds since 1970 that OpenPGP and Debian count in.
-fn moment(seconds: u64) -> SystemTime {
-    SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
-}
-
 #[test]
 fn indexes_apt_kept_hold_the_state_established_only_while_they_say_it() {
     // Q-117: what a step installs from without refreshing is apt's kept
     // release files, held to the state this build verified from the archive.
-    let workspace = Workspace::new("established");
+    let workspace = common::directory("established");
     let registry = registry_of(archive());
     let fetch = |_: &str| -> Result<Vec<u8>, upstream::Unfetched> {
         Ok(openpgp("trixie-updates.InRelease"))
@@ -811,10 +755,10 @@ fn indexes_apt_kept_hold_the_state_established_only_while_they_say_it() {
     let heard = upstream::ask(
         &registry,
         &Rootfs::new(),
-        &workspace.cache(),
+        &common::cache(workspace.path()),
         true,
         &fetch,
-        then(),
+        common::then(),
     );
     let established = heard.established.expect("an answer establishes a state");
 
@@ -841,10 +785,10 @@ fn indexes_apt_kept_hold_the_state_established_only_while_they_say_it() {
     let remembered = upstream::ask(
         &registry,
         &Rootfs::new(),
-        &workspace.cache(),
+        &common::cache(workspace.path()),
         true,
         &silent,
-        then(),
+        common::then(),
     );
     assert!(matches!(remembered.asked, Asked::Remembered { .. }));
     assert!(remembered.established.is_none());
@@ -873,7 +817,7 @@ fn sha256(bytes: &[u8]) -> String {
 /// What a build established of the test archive serving `release`, with
 /// `workspace`'s cache, and an index of it whose xz form is `packed`.
 fn established(
-    workspace: &Workspace,
+    workspace: &TempDir,
     release: &[u8],
     packed: &[u8],
 ) -> (upstream::Established, atomos_engine::index::Index) {
@@ -881,10 +825,10 @@ fn established(
     let established = upstream::ask(
         &registry_of(archive()),
         &Rootfs::new(),
-        &workspace.cache(),
+        &common::cache(workspace.path()),
         true,
         &move |_: &str| -> Result<Vec<u8>, upstream::Unfetched> { Ok(served.clone()) },
-        then(),
+        common::then(),
     )
     .established
     .expect("established");
@@ -906,7 +850,7 @@ fn the_build_puts_what_it_verified_where_apt_reads_it() {
     // verified, and each index it names in its xz form, go where apt reads
     // them, under the names it gives them; another form of an index goes, so
     // that apt reads this one; an index there already is not fetched again.
-    let workspace = Workspace::new("kept-lists");
+    let workspace = common::directory("kept-lists");
     let release = openpgp("trixie-updates.InRelease");
     let packed = b"an index, compressed".to_vec();
     let (established, index) = established(&workspace, &release, &packed);
@@ -974,7 +918,7 @@ fn the_build_puts_what_it_verified_where_apt_reads_it() {
 fn what_cannot_be_put_where_apt_reads_it_is_refused_naming_its_path() {
     // Another form of the index that cannot be taken away, lists that cannot
     // be made, and a release file that cannot be written.
-    let workspace = Workspace::new("unkept-lists");
+    let workspace = common::directory("unkept-lists");
     let packed = b"an index, compressed".to_vec();
     let (established, index) =
         established(&workspace, &openpgp("trixie-updates.InRelease"), &packed);

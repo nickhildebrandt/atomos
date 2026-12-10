@@ -7,10 +7,13 @@
 //! where it does not.
 
 use atomos_config::error::Contradiction;
-use atomos_config::expectations::{Breaker, Check, Expectation, Level, derive};
+use atomos_config::expectations::{Breaker, Check, Level, derive};
 use atomos_config::openings::{Of, openings};
 use atomos_config::schema::{Port, Protocol};
 use atomos_config::{Config, Error, parse, project};
+
+mod common;
+use common::claims::{claim, claims};
 
 /// The test laptop at home, behind somebody else's router (Q-332), and the
 /// lab beside it: the release page reached from home alone.
@@ -410,17 +413,6 @@ fn what_a_service_runs_as_is_said_among_the_build_s_decisions() {
 }
 
 // --- claims ------------------------------------------------------------
-
-fn claims(source: &str) -> Vec<Expectation> {
-    derive(&accepted(source))
-}
-
-fn claim<'a>(claims: &'a [Expectation], id: &str) -> &'a Expectation {
-    claims
-        .iter()
-        .find(|claim| claim.id == id)
-        .unwrap_or_else(|| panic!("no claim {id}"))
-}
 
 #[test]
 fn a_service_is_claimed_enabled_running_its_program_and_confined() {
