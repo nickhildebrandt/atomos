@@ -73,7 +73,7 @@ pub enum Unlock {
 impl Unlock {
     /// The word for it, as the configuration writes it.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         match self {
             Self::Passphrase => "passphrase",
             Self::Tpm => "tpm",
@@ -91,7 +91,7 @@ impl Unlock {
     /// What it means for the machine, as a summary says it: who or what opens
     /// it, and what it costs.
     #[must_use]
-    pub fn described(self) -> &'static str {
+    pub fn said(self) -> &'static str {
         match self {
             Self::Passphrase => "opened with its passphrase, typed at the console at every boot",
             Self::Tpm => {

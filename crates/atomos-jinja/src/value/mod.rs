@@ -207,7 +207,7 @@ impl Hash for Value {
                 state.write(bytes);
                 state.write_u8(0xff);
             }
-            ValueRepr::Invalid(ref e) => (e.kind(), e.detail()).hash(state),
+            ValueRepr::Invalid(ref error) => (error.kind(), error.detail()).hash(state),
             ValueRepr::Object(ref d) => d.hash(state),
             // A number hashes as the number it is, which equal numbers of
             // any kind are: `1`, `1.0` and a truth among them. A whole one
@@ -752,10 +752,10 @@ impl Value {
     /// serialization errors or failures that happen when the engine otherwise
     /// assumes an infallible operation such as iteration.
     pub(crate) fn validate(self) -> Result<Value, Error> {
-        if let ValueRepr::Invalid(err) = self.0 {
+        if let ValueRepr::Invalid(error) = self.0 {
             // Today the API implies that errors are `Clone`, but we don't want to expose
             // this as a functionality (yet?).
-            Err(Arc::try_unwrap(err).unwrap_or_else(|arc| (*arc).internal_clone()))
+            Err(Arc::try_unwrap(error).unwrap_or_else(|arc| (*arc).internal_clone()))
         } else {
             Ok(self)
         }
@@ -1225,8 +1225,8 @@ impl Value {
     ) -> Result<Value, Error> {
         match self.call_own_method(state, name, args) {
             Ok(rv) => Ok(rv),
-            Err(mut err) => {
-                if err.kind() == ErrorKind::UnknownMethod {
+            Err(mut error) => {
+                if error.kind() == ErrorKind::UnknownMethod {
                     // A value stored on the object is callable with method
                     // syntax too, after the object's own methods: those come
                     // first, as a type's methods do in Jinja2.
@@ -1237,11 +1237,11 @@ impl Value {
                         return value.call(state, args);
                     }
 
-                    if err.detail().is_none() {
-                        err.set_detail(format!("{} has no method named {}", self.kind(), name));
+                    if error.detail().is_none() {
+                        error.set_detail(format!("{} has no method named {}", self.kind(), name));
                     }
                 }
-                Err(err)
+                Err(error)
             }
         }
     }

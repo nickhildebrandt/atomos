@@ -130,13 +130,13 @@ impl fmt::Write for Output<'_> {
 
 pub(crate) struct WriteWrapper<W> {
     pub(crate) w: W,
-    pub(crate) err: Option<io::Error>,
+    pub(crate) error: Option<io::Error>,
 }
 
 impl<W> WriteWrapper<W> {
     /// Replaces the given error with the held error if available.
     pub(crate) fn take_err(&mut self, original: Error) -> Error {
-        self.err.take().map_or(original, |io_err| {
+        self.error.take().map_or(original, |io_err| {
             Error::new(ErrorKind::WriteFailure, "I/O error during rendering").with_source(io_err)
         })
     }
@@ -145,8 +145,8 @@ impl<W> WriteWrapper<W> {
 impl<W: io::Write> fmt::Write for WriteWrapper<W> {
     #[inline]
     fn write_str(&mut self, s: &str) -> fmt::Result {
-        self.w.write_all(s.as_bytes()).map_err(|e| {
-            self.err = Some(e);
+        self.w.write_all(s.as_bytes()).map_err(|error| {
+            self.error = Some(error);
             fmt::Error
         })
     }

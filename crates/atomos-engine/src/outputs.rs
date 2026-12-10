@@ -102,7 +102,7 @@ pub fn write(
     let mut files = Vec::with_capacity(artefacts.len());
     for artefact in &artefacts {
         let file = outputs.open(*artefact).map_err(|source| Error::Open {
-            format: artefact.as_str(),
+            format: artefact.word(),
             source,
         })?;
         files.push((*artefact, file));
@@ -146,7 +146,7 @@ pub fn write(
             .map(|(artefact, thread)| {
                 thread.join().unwrap_or_else(|_| {
                     Err(Error::Format {
-                        format: artefact.as_str(),
+                        format: artefact.word(),
                         source: "the thread writing it stopped".into(),
                     })
                 })
@@ -191,7 +191,7 @@ fn one(
     identity: &Identity,
     file: &mut Box<dyn Sink + Send>,
 ) -> Result<manifest::Output, Error> {
-    let format = artefact.as_str();
+    let format = artefact.word();
     let failed =
         |source: Box<dyn std::error::Error + Send + Sync>| Error::Format { format, source };
     let (bytes, sha256) = match (artefact, disk) {
@@ -726,7 +726,7 @@ storage:
             let error = one(artefact, b"a uki", Some(&disk), &identity, &mut file)
                 .expect_err("the file takes nothing");
             assert!(
-                matches!(&error, Error::Format { format: named, .. } if *named == artefact.as_str()),
+                matches!(&error, Error::Format { format: named, .. } if *named == artefact.word()),
                 "{error:?}"
             );
             let said = atomos_modulekit::said(&error);

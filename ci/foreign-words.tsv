@@ -1,0 +1,43 @@
+# Words an identifier carries although CONTRIBUTING.md 5d rules 14 and 15
+# refuse them -- an abbreviation the glossary does not list, or an American
+# spelling -- because another API or a program fixes the name. Each line: the
+# words as an identifier writes them, joined by underscores, matched in any
+# case, or exactly as written where the entry has a capital (`Err`);
+# <path>:<words> for one file alone; or a path, for a file the check does not
+# read yet. Then a tab, and who fixes the name. Held by the contract stage,
+# which fails an identifier with such a word that no entry covers, and an
+# entry that covers nothing, so that the list only shrinks.
+Err	std's Result::Err
+path_buf	std's PathBuf and Path::to_path_buf
+buf_read	std::io::BufRead
+buf_reader	std::io::BufReader
+buf_writer	std::io::BufWriter
+canonicalize	std::fs::canonicalize
+serialize	serde's Serialize
+deserialize	serde's Deserialize, DeserializeOwned and Deserializer::deserialize_any
+deserializer	serde's Deserializer, and the parameter a deserialize function takes by that name
+zeroize	the zeroize crate's Zeroize
+zeroizing	the zeroize crate's Zeroizing
+authorization	HTTP's Authorization header field (RFC 9110, 11.6.2)
+qemu_img	the program qemu-img
+systemd_analyze	the program systemd-analyze
+crates/atomos-engine/src/sandbox/owners.rs:ERR	nix's PollFlags::ERR, poll(2)'s POLLERR
+crates/atomos-modules/tests/apt.rs:err	std's Result::err, passed as a function
+crates/atomos-vault/src/lib.rs:msg	the aead crate's Payload, whose fields are msg and aad
+crates/atomos-vault/src/seal.rs:msg	the aead crate's Payload, whose fields are msg and aad
+crates/atomos-jinja/src/compiler/codegen.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/compiler/instructions.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/compiler/lexer.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/compiler/parser.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/defaults.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/filters.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/json.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/output.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/utils.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/value/argtypes.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/value/merge_object.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/value/mod.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/value/object.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/value/ops.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/vm/loop_object.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)
+crates/atomos-jinja/src/vm/mod.rs	adopted with its abbreviations and American spellings (idx, msg, buf, tokenize, normalize); slices 14-16 of M3.31 bring atomos-jinja to 5d (S15, S24)

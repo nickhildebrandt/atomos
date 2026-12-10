@@ -141,15 +141,15 @@ impl Default for Zstd {
     }
 }
 
-impl Zstd {
-    /// What this compressor is, precisely enough that two compressors with the
-    /// same description turn the same bytes into the same bytes: the library's
-    /// own version, and the level. A cache of compressed blocks keys on it, so
-    /// that a block compressed by another libzstd is never mixed into an image
-    /// this one would have written differently (§13).
-    #[must_use]
-    pub fn described(&self) -> String {
-        format!(
+/// What this compressor is, precisely enough that two compressors with the
+/// same description turn the same bytes into the same bytes: the library's
+/// own version, and the level. A cache of compressed blocks keys on it, so
+/// that a block compressed by another libzstd is never mixed into an image
+/// this one would have written differently (§13).
+impl std::fmt::Display for Zstd {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
             "zstd {} at level {}",
             zstd::zstd_safe::version_string(),
             self.level
@@ -194,7 +194,7 @@ mod tests {
 
     #[test]
     fn a_compressor_says_what_decides_its_bytes() {
-        let said = Zstd::default().described();
+        let said = Zstd::default().to_string();
         assert!(
             said.starts_with("zstd 1."),
             "the library's own version: {said}"

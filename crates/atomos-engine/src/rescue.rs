@@ -140,9 +140,9 @@ pub fn shell(
     let unkept = cache
         .keep_rescue_shell(&entry.sha256, &program)
         .err()
-        .map(|why| Unstored {
+        .map(|error| Unstored {
             summary: "the rescue shell".to_owned(),
-            why: why.to_string(),
+            why: error.to_string(),
         });
     Ok((Shell { program, package }, unkept))
 }
@@ -266,9 +266,9 @@ mod tests {
         ]);
         assert_eq!(program(&deb).ok(), Some(shell));
         let none = package(&[("./usr/bin/other", b'0', &elf(1, 62))]);
-        assert!(program(&none).is_err_and(|why| why.to_string().contains("there is no")));
+        assert!(program(&none).is_err_and(|error| error.to_string().contains("there is no")));
         let dynamic = package(&[(&link, b'0', &elf(3, 62))]);
-        assert!(program(&dynamic).is_err_and(|why| why.to_string().contains("not a static")));
+        assert!(program(&dynamic).is_err_and(|error| error.to_string().contains("not a static")));
     }
 
     const ARCHIVE: &str = "http://archive/debian";
@@ -353,7 +353,7 @@ mod tests {
                 unfetched(url, "the archive did not answer")
             ))
             .map(|_| ())
-            .map_err(|why| why.to_string()),
+            .map_err(|error| error.to_string()),
             Err(format!("{url}: the archive did not answer"))
         );
     }

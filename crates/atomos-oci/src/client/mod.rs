@@ -691,7 +691,7 @@ fn detail_of(body: &[u8]) -> String {
     // that is ugly. As it came except for what would reach the terminal as
     // anything but text.
     let cut: String = trimmed.chars().take(200).collect();
-    format!(": {}", crate::shown(&cut))
+    format!(": {}", crate::escaped(&cut))
 }
 
 /// A digest as registries write it.

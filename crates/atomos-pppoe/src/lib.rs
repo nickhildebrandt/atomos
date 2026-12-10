@@ -89,13 +89,13 @@ pub enum Proof {
     Chap,
 }
 
-impl Proof {
-    /// As PPP names it.
-    pub(crate) fn name(self) -> &'static str {
-        match self {
+/// As PPP names it.
+impl std::fmt::Display for Proof {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
             Self::Pap => "PAP",
             Self::Chap => "CHAP",
-        }
+        })
     }
 }
 
@@ -308,7 +308,7 @@ impl Concentrator {
     }
 
     /// The machine's address while a session carries IP -- where the world
-    /// reaches it, which a session dialed again moves to the next.
+    /// reaches it, which a session dialled again moves to the next.
     #[must_use]
     pub fn machine_at(&self) -> Option<std::net::Ipv4Addr> {
         self.state

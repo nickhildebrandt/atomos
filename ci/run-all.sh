@@ -2180,6 +2180,324 @@ print(counts)
     note "$count case count(s) a test sets itself, $departing without the one spelling or its reason"
 }
 
+check_error_bindings() {
+    # §5d rule 16: an error value is bound as `error` -- `why` only for a
+    # String reason passed on as a message -- and nothing is bound as `e` or
+    # `err`, an error or anything else: a closure over entries says `entry`,
+    # an RSA key's exponent `exponent`. Comments and literals are masked
+    # first, an inline format argument kept, so that "{e}" fails as the
+    # binding it prints does; another crate's field or method (`.err()`,
+    # `key.e()`), a path into an item (`Result::err`) and a lifetime are not
+    # bindings.
+    have_python "the error bindings" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs' 'fuzz/targets/*.rs')
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+argument = re.compile(r"(?<!\{)\{(e|err)(?=[:}])")
+binding = re.compile(r"(?<![A-Za-z0-9_\x27.])(?<!::)(e|err)(?![A-Za-z0-9_])")
+
+def masked(text):
+    out, last = [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        kept = re.sub(r"[^\n]", " ", m.group(0))
+        if m.group(2):
+            for named in argument.finditer(m.group(0)):
+                kept = kept[:named.start()] + named.group(0) + kept[named.end():]
+        out.append(kept)
+        last = m.end()
+    return "".join(out + [text[last:]])
+
+for path in paths:
+    where = os.path.relpath(path, root)
+    code = masked(open(path, encoding="utf-8").read())
+    said = set()
+    for m in binding.finditer(code):
+        place = (code.count(chr(10), 0, m.start()) + 1, m.group(1))
+        if place not in said:
+            said.add(place)
+            print(f"{where}\t{place[0]}\t{place[1]}")
+print(len(paths))
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the error bindings could not be read (§5d rule 16)"
+        return
+    fi
+    local count="${found##*$'\n'}" path line name bound=0
+    while IFS=$'\t' read -r path line name; do
+        [ "$path" = "$count" ] && continue
+        bound=$((bound + 1))
+        fail "$path:$line binds a value as $name (§5d rule 16)"
+        action "bind an error as error, a reason passed on as text as why, and anything else as the word for what it is"
+    done <<<"$found"
+    note "$count source(s), $bound value(s) bound as e or err"
+}
+
+check_text_methods() {
+    # §5d rule 18: the word a variant is written with in a file is
+    # `fn word(self) -> &'static str`, a value's one text for a person its
+    # Display, and the sentence it gives the log beside it `said()`. So an
+    # `as_str(self)` or a `name(self)` that returns a `&'static str` fails --
+    # it is `word` -- and so does a function called `shown`, `described` or
+    # `describe` that returns text: it is `said`, the value's Display, or a
+    # name for what else it makes. Comments and literals are masked first.
+    have_python "the text methods" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs' 'fuzz/targets/*.rs')
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+word = re.compile(r"\bfn\s+(as_str|name)\s*\(\s*self\s*\)\s*->\s*&\s*\x27static\s+str\b")
+said = re.compile(r"\bfn\s+(shown|described|describe)\s*(?:<[^>]*>)?\s*\([^)]*\)\s*->\s*(?:String\b|&\s*(?:\x27\w+\s+)?str\b)")
+
+def masked(text):
+    out, last = [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        out.append(re.sub(r"[^\n]", " ", m.group(0)))
+        last = m.end()
+    return "".join(out + [text[last:]])
+
+for path in paths:
+    where = os.path.relpath(path, root)
+    code = masked(open(path, encoding="utf-8").read())
+    for m in word.finditer(code):
+        print(f"WORD\t{where}\t{code.count(chr(10), 0, m.start()) + 1}\t{m.group(1)}")
+    for m in said.finditer(code):
+        print(f"SAID\t{where}\t{code.count(chr(10), 0, m.start()) + 1}\t{m.group(1)}")
+print(len(paths))
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the text methods could not be read (§5d rule 18)"
+        return
+    fi
+    local count="${found##*$'\n'}" kind path line name named=0
+    while IFS=$'\t' read -r kind path line name; do
+        case "$kind" in
+            WORD)
+                named=$((named + 1))
+                fail "$path:$line names a variant's word $name (§5d rule 18)"
+                action "call it word: fn word(self) -> &'static str" ;;
+            SAID)
+                named=$((named + 1))
+                fail "$path:$line names a value's text $name (§5d rule 18)"
+                action "make it the value's Display, call the sentence for the log said, or name what else it makes" ;;
+        esac
+    done <<<"$found"
+    note "$count source(s), $named text method(s) under another name than word, said or Display"
+}
+
+check_identifier_words() {
+    # §5d rules 14 and 15: an identifier is made of words -- no abbreviation
+    # but the glossary's -- and the words are British English, as the
+    # documentation is. A word on the deny list (idx, msg, buf, cfg, err,
+    # img), an -ize or -yze stem and an American form of a word whose
+    # British one differs (color, center, dialed, armor and the like) fail,
+    # unless ci/foreign-words.tsv names the API or the program that fixes
+    # them; an entry that covers nothing fails too, so that the list only
+    # shrinks. Comments, literals and attributes are masked first; a macro's
+    # name and a method called on another value are read where they are
+    # defined, not where they are used.
+    have_python "the identifiers' words" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs' 'fuzz/targets/*.rs')
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, listed, paths = sys.argv[1], sys.argv[2], sys.argv[3:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+attribute = re.compile(r"#!?\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\]]*\])*\])*\]")
+identifier = re.compile(r"(?<![A-Za-z0-9_\x27])[A-Za-z_][A-Za-z0-9_]*")
+hump = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+")
+abbreviations = {"idx", "msg", "buf", "cfg", "err", "img"}
+american = re.compile(
+    r"\w*[^s\W]iz(?:e|ed|es|er|ers|ing|ation|ations|able)|\w*yz(?:e|ed|es|er|ing)"
+    r"|colors?|colored|coloring|centers?|centered|behaviors?|armor(?:ed|s)?"
+    r"|dialed|dialing|labeled|labeling|canceled|canceling|modeled|modeling"
+    r"|traveled|traveling|signaled|signaling|leveled|fueled|totaled"
+    r"|catalogs?|favors?|favorite|honors?|grays?|fulfills?|enrollment")
+english = {"seize", "seized", "seizes", "seizing", "prize", "prizes", "capsize"}
+
+def masked(text):
+    out, last = [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        out.append(re.sub(r"[^\n]", " ", m.group(0)))
+        last = m.end()
+    code = "".join(out + [text[last:]])
+    return attribute.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), code)
+
+def offence(word):
+    if word in abbreviations:
+        return "an abbreviation the glossary does not list"
+    if american.fullmatch(word) and word not in english:
+        return "an American spelling"
+    return None
+
+entries, files, scoped = {}, {}, {}
+if os.path.exists(listed):
+    for line in open(listed, encoding="utf-8"):
+        line = line.rstrip("\n")
+        if not line or line.startswith("#"):
+            continue
+        entry, _, reason = line.partition("\t")
+        if not reason:
+            print(f"BARE\t{entry}")
+        if ":" in entry:
+            path, _, run = entry.partition(":")
+            scoped.setdefault(path, {})[run] = entry
+        elif "/" in entry:
+            files[entry] = entry
+        else:
+            entries[entry] = entry
+used = set()
+
+def covered(humps, runs, places):
+    for run, entry in runs.items():
+        parts = run.split("_")
+        exact = run != run.lower()
+        for start in range(len(humps) - len(parts) + 1):
+            window = humps[start:start + len(parts)]
+            if (window if exact else [w.lower() for w in window]) == parts:
+                used.add(entry)
+                places.update(range(start, start + len(parts)))
+
+for path in paths:
+    where = os.path.relpath(path, root)
+    if where in files:
+        used.add(where)
+        continue
+    runs = dict(entries)
+    runs.update(scoped.get(where, {}))
+    code = masked(open(path, encoding="utf-8").read())
+    for m in identifier.finditer(code):
+        after = code[m.end():m.end() + 2]
+        if after.startswith("!") and after != "!=":
+            continue
+        if code[m.start() - 1:m.start()] == "." and after.startswith("("):
+            continue
+        humps = hump.findall(m.group(0))
+        places = set()
+        covered(humps, runs, places)
+        for index, part in enumerate(humps):
+            why = None if index in places else offence(part.lower())
+            if why:
+                print(f"WORD\t{where}\t{code.count(chr(10), 0, m.start()) + 1}\t{m.group(0)}\t{part}\t{why}")
+                break
+for entry in list(entries) + list(files) + [e for runs in scoped.values() for e in runs.values()]:
+    if entry not in used:
+        print(f"UNUSED\t{entry}")
+print(len(paths))
+' "$REPO_ROOT" "$REPO_ROOT/ci/foreign-words.tsv" "${sources[@]}")"; then
+        fail "the identifiers' words could not be read (§5d rules 14 and 15)"
+        return
+    fi
+    local count="${found##*$'\n'}" kind path line name part why words=0
+    while IFS=$'\t' read -r kind path line name part why; do
+        case "$kind" in
+            WORD)
+                words=$((words + 1))
+                fail "$path:$line names $name, whose $part is $why (§5d rules 14 and 15)"
+                action "write the word out, in British English; a name another API or a program fixes goes on ci/foreign-words.tsv with who fixes it" ;;
+            BARE)
+                fail "ci/foreign-words.tsv lists $path without who fixes it (§5d rules 14 and 15)"
+                action "say, after a tab, which API or program names it so" ;;
+            UNUSED)
+                fail "ci/foreign-words.tsv lists $path, which no identifier it covers carries (§5d rules 14 and 15)"
+                action "take the line out: the list only shrinks" ;;
+        esac
+    done <<<"$found"
+    note "$count source(s), $words identifier(s) with an abbreviation or an American spelling no entry covers"
+}
+
+check_module_names() {
+    # §5d rule 19: a module that holds one configuration block's logic is
+    # named for the block's key, the same under atomos-config's schema/,
+    # coherence/ and expectations/; one that holds no block's -- what every
+    # image carries, the project's derivation -- is on
+    # ci/cross-block-modules.tsv with what it holds, and an entry whose file
+    # is gone fails, so that the list only shrinks. And no two sibling
+    # modules under a crate's src/ differ only by inflection -- credential
+    # and credentials, network and networks.
+    local base="$REPO_ROOT/crates/atomos-config/src"
+    local listed="$REPO_ROOT/ci/cross-block-modules.tsv"
+    local -A blocks=() excepted=()
+    local entry reason file stem inspected=0
+    if [ -f "$listed" ]; then
+        while IFS=$'\t' read -r entry reason; do
+            case "$entry" in ''|'#'*) continue ;; esac
+            if [ -z "$reason" ]; then
+                fail "ci/cross-block-modules.tsv lists $entry without what it holds (§5d rule 19)"
+                action "say, after a tab, what the module holds that is no one block's"
+            fi
+            excepted["$entry"]=0
+        done <"$listed"
+    fi
+    for file in "$base"/schema/*.rs "$base"/schema/*/mod.rs; do
+        [ -f "$file" ] || continue
+        stem="${file#"$base"/schema/}"
+        stem="${stem%/mod.rs}"
+        blocks["${stem%.rs}"]=1
+    done
+    for file in "$base"/coherence/*.rs "$base"/coherence/*/mod.rs \
+        "$base"/expectations/*.rs "$base"/expectations/*/mod.rs; do
+        [ -f "$file" ] || continue
+        local relpath; relpath="$(rel "$file")"
+        stem="${file#"$base"/*/}"
+        stem="${stem%/mod.rs}"
+        stem="${stem%.rs}"
+        [ "$stem" = mod ] && continue
+        inspected=$((inspected + 1))
+        [ -n "${blocks[$stem]+block}" ] && continue
+        if [ -n "${excepted[$relpath]+listed}" ]; then
+            excepted["$relpath"]=1
+            continue
+        fi
+        fail "$relpath is named for no module of schema/ (§5d rule 19)"
+        action "name it for the block's key, as schema/ does; a module of no one block goes on ci/cross-block-modules.tsv with what it holds"
+    done
+    for entry in "${!excepted[@]}"; do
+        [ "${excepted[$entry]}" -eq 1 ] && continue
+        fail "ci/cross-block-modules.tsv lists $entry, which is no module beside the blocks' (§5d rule 19)"
+        action "take the line out: the list only shrinks"
+    done
+    local directory name other ending twins=0
+    local names=()
+    while IFS= read -r directory; do
+        names=()
+        for file in "$directory"/*.rs "$directory"/*/; do
+            [ -e "$file" ] || continue
+            name="${file%/}"
+            name="${name##*/}"
+            name="${name%.rs}"
+            case "$name" in mod|lib|main) ;; *) names+=("$name") ;; esac
+        done
+        for name in "${names[@]}"; do
+            for other in "${names[@]}"; do
+                [ "$name" = "$other" ] && continue
+                for ending in s es d ed ing; do
+                    if [ "$name" = "$other$ending" ] \
+                        || { [ "$ending" = s ] && [ "${other%y}" != "$other" ] \
+                            && [ "$name" = "${other%y}ies" ]; }; then
+                        twins=$((twins + 1))
+                        fail "$(rel "$directory") has the modules $other and $name, which differ only by inflection (§5d rule 19)"
+                        action "name each for what it holds, so that the two read as two things"
+                        break
+                    fi
+                done
+            done
+        done
+    done < <(find "$REPO_ROOT"/crates/*/src -type d 2>/dev/null)
+    note "$inspected module(s) beside the blocks named for one or listed, $twins sibling pair(s) apart only by inflection"
+}
+
 check_one_way_of_speaking() {
     # §6b: every tool shows what it does through atomos-output and asks through
     # atomos-tui, and nothing prints around them. The daemons that run inside
@@ -2268,12 +2586,16 @@ stage_contract() {
     check_error_causes
     check_error_names
     check_error_impls
+    check_error_bindings
     check_string_errors
     check_test_helpers
     check_test_modules
     check_test_names
     check_test_gates
     check_property_cases
+    check_text_methods
+    check_identifier_words
+    check_module_names
     check_one_way_of_speaking
     check_no_configuration_from_code
     check_no_external_commands
@@ -3678,7 +4000,7 @@ CORE_PATHS=(
     "crates/atomos-config/src/schema/firewall.rs"
     "crates/atomos-config/src/schema/files.rs"
     "crates/atomos-config/src/coherence/mod.rs"
-    "crates/atomos-config/src/coherence/network.rs"
+    "crates/atomos-config/src/coherence/networks.rs"
     "crates/atomos-config/src/coherence/firewall.rs"
     "crates/atomos-config/src/schema/vault_ref.rs"
     "crates/atomos-config/src/schema/variables.rs"

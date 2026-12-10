@@ -263,7 +263,7 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
                 carried(&tested, section).expect("carried"),
                 carried(&shipped, section).expect("carried"),
                 "{}, a virtual machine: {virtual_machine}",
-                section.name()
+                section.word()
             );
         }
         let (alone, laid) = (

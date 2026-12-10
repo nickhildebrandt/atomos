@@ -21,21 +21,22 @@
 use std::collections::BTreeMap;
 
 use crate::error::{Anchor, Contradiction, Error, Location};
-mod accounts;
 mod acknowledge;
 mod dyndns;
 mod firewall;
 mod kiosk;
 mod mounts;
-mod network;
+mod networks;
 mod operator_tests;
 mod postgres;
 mod services;
+mod users;
 mod vault;
 mod wireguard;
 
 use crate::schema::{
-    Artefact, Config, Mounted, RESILIENT, Role, Target, at as location, networks,
+    Artefact, Config, Mounted, RESILIENT, Role, Target, at as location,
+    networks::{mask, parse_cidr, parse_octets},
     storage::hides_the_system,
 };
 
@@ -46,7 +47,7 @@ use crate::schema::{
 /// Returns the first [`Error::Contradiction`] found.
 pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     acknowledge::validate(path, config)?;
-    network::validate(path, config)?;
+    networks::validate(path, config)?;
     firewall::validate(path, config)?;
     wireguard::validate(path, config)?;
     ssh_reaches_declared_networks(path, config)?;
@@ -74,7 +75,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     files_do_not_fight_a_generated_file(path, config)?;
     a_copy_replaces_only_what_no_block_describes(path, config)?;
     files_land_somewhere_that_persists(path, config)?;
-    accounts::validate(path, config)?;
+    users::validate(path, config)?;
 
     a_service_user_is_not_a_person(path, config)?;
     a_service_user_has_no_way_in(path, config)?;
@@ -345,14 +346,14 @@ fn a_resolver_is_not_this_machine(path: &str, config: &Config) -> Result<(), Err
         return Ok(());
     };
     let own = config.networks.iter().filter_map(|network| {
-        let (octets, prefix) = networks::parse_cidr(&network.address.value)?;
+        let (octets, prefix) = parse_cidr(&network.address.value)?;
         let address = u32::from_be_bytes(octets);
-        let broadcast = (prefix <= 30).then(|| address | !networks::mask(prefix));
+        let broadcast = (prefix <= 30).then(|| address | !mask(prefix));
         Some((network, address, broadcast))
     });
     for (network, address, broadcast) in own {
         let found = dns.upstream.iter().find_map(|resolver| {
-            let asked = u32::from_be_bytes(networks::parse_octets(&resolver.value)?);
+            let asked = u32::from_be_bytes(parse_octets(&resolver.value)?);
             let what = if asked == address {
                 "this machine's own address there"
             } else if Some(asked) == broadcast {
@@ -1244,7 +1245,7 @@ fn files_land_somewhere_that_persists(path: &str, config: &Config) -> Result<(),
         let to = file.to.value.as_str();
         let Some(root) = EPHEMERAL
             .iter()
-            .find(|e| to == **e || to.starts_with(&format!("{e}/")))
+            .find(|ephemeral| to == **ephemeral || to.starts_with(&format!("{ephemeral}/")))
         else {
             continue;
         };
@@ -1275,7 +1276,7 @@ fn files_land_somewhere_that_persists(path: &str, config: &Config) -> Result<(),
 fn artefacts_are_asked_for_once(path: &str, config: &Config) -> Result<(), Error> {
     let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
     for artefact in &config.outputs {
-        let name = artefact.value.as_str();
+        let name = artefact.value.word();
         if let Some(there) = seen.get(name) {
             return Err(Contradiction {
                 path: path.to_owned(),
@@ -1470,7 +1471,7 @@ fn unless_written(config: &Config) -> String {
     } else {
         format!(
             " (`target` is not written, so it is {})",
-            config.target_or_default().as_str()
+            config.target_or_default().word()
         )
     }
 }
@@ -1498,7 +1499,7 @@ fn the_vm_block_belongs_to_a_vm(path: &str, config: &Config) -> Result<(), Error
                 config,
                 &format!(
                     "{}: a machine whose disks are real, and sized by what is in it",
-                    config.target_or_default().as_str()
+                    config.target_or_default().word()
                 ),
             ),
             remedy: "delete the block, or say `target: vm`. A real machine's pools are sized by \
@@ -1540,9 +1541,9 @@ fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), Error> 
             primary: Anchor {
                 location: location(artefact),
                 field: "outputs".to_owned(),
-                note: artefact.value.as_str().to_owned(),
+                note: artefact.value.word().to_owned(),
             },
-            related: target_anchor(config, config.target_or_default().as_str()),
+            related: target_anchor(config, config.target_or_default().word()),
             remedy: if is_vm {
                 "a virtual machine is built as its disk, which needs no installer: list qcow2, \
                  vmdk, vhd or raw, and uki beside them if the bare file is wanted"
@@ -1573,7 +1574,7 @@ fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), Error> 
             primary: Anchor {
                 location: location(first),
                 field: "outputs".to_owned(),
-                note: first.value.as_str().to_owned(),
+                note: first.value.word().to_owned(),
             },
             related: target_anchor(config, "vm"),
             remedy: "a virtual machine is built as its disk: add qcow2, vmdk, vhd or raw"

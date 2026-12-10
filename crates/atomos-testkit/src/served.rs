@@ -126,7 +126,10 @@ fn named(directory: &Path, target: &str) -> Option<(String, PathBuf)> {
 fn content_type(name: &str) -> &'static str {
     // `application/efi` is what the UEFI specification calls an image the
     // firmware should start, rather than a disk it should mount.
-    match Path::new(name).extension().and_then(|e| e.to_str()) {
+    match Path::new(name)
+        .extension()
+        .and_then(|extension| extension.to_str())
+    {
         Some("efi") => "application/efi",
         Some("html") => "text/html; charset=utf-8",
         _ => "application/octet-stream",

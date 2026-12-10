@@ -244,7 +244,9 @@ fn unstructured(error: &serde_saphyr::Error) -> String {
 /// not a file anybody has open, and its name in the excerpt would be
 /// `<input>`.
 pub fn structured(text: &str) -> Result<Datum, Unstructured> {
-    serde_saphyr::from_str::<Datum>(text).map_err(|why| Unstructured { why: Box::new(why) })
+    serde_saphyr::from_str::<Datum>(text).map_err(|error| Unstructured {
+        why: Box::new(error),
+    })
 }
 
 /// Just the variables, for reading the block before the file is renderable.

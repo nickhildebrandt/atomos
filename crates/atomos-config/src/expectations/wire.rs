@@ -655,7 +655,7 @@ pub fn world(config: &Config) -> String {
         .map(|vault| vault.value.unlock.value)
         .filter(|way| way.opens_at_boot())
     {
-        line(&mut out, &["vault", way.as_str()]);
+        line(&mut out, &["vault", way.word()]);
     }
     out
 }
@@ -678,7 +678,7 @@ fn kept_with(out: &mut String, config: &Config) {
                 out,
                 &[
                     "dyndns",
-                    dyndns.protocol.value.as_str(),
+                    dyndns.protocol.value.word(),
                     &dyndns.server.value,
                     &domain.value,
                     &account.value,
@@ -770,7 +770,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::FileEquals { path, content } => two("file-equals", path, content),
         Check::FileContains { path, needle } => two("file-contains", path, needle),
         Check::SymlinkTargetEndsWith { path, suffix } => two("symlink-ends-with", path, suffix),
-        Check::PathIs { path, kind } => two("path-is", path, kind.as_str()),
+        Check::PathIs { path, kind } => two("path-is", path, kind.word()),
         Check::FileMode { path, bits } => two("file-mode", path, &format!("{bits:o}")),
         Check::FileOwner { path, owner } => two("file-owner", path, owner),
         Check::FileAcl { path, entry } => two("file-acl", path, entry),

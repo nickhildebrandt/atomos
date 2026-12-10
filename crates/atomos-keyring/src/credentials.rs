@@ -149,17 +149,17 @@ impl Table {
             let fields: Vec<&str> = line.split('\t').collect();
             match fields.as_slice() {
                 ["give", unit, credential, entry] => {
-                    unit_name(unit).map_err(|why| malformed(why.to_string()))?;
-                    credential_name(credential).map_err(|why| malformed(why.to_string()))?;
+                    unit_name(unit).map_err(|error| malformed(error.to_string()))?;
+                    credential_name(credential).map_err(|error| malformed(error.to_string()))?;
                     atomos_vault::usable_name(entry)
                         .map_err(|error| malformed(error.to_string()))?;
                     self.give(unit, credential, (*entry).to_owned())
-                        .map_err(|why| malformed(why.to_string()))?;
+                        .map_err(|error| malformed(error.to_string()))?;
                 }
                 ["issue", unit, certificate, key, names] => {
-                    unit_name(unit).map_err(|why| malformed(why.to_string()))?;
-                    credential_name(certificate).map_err(|why| malformed(why.to_string()))?;
-                    credential_name(key).map_err(|why| malformed(why.to_string()))?;
+                    unit_name(unit).map_err(|error| malformed(error.to_string()))?;
+                    credential_name(certificate).map_err(|error| malformed(error.to_string()))?;
+                    credential_name(key).map_err(|error| malformed(error.to_string()))?;
                     let names: Vec<String> = names.split(',').map(str::to_owned).collect();
                     if let Some(bad) = names.iter().find(|name| !server_name(name)) {
                         return Err(malformed(format!("{bad:?} is no server's name")));
@@ -170,18 +170,18 @@ impl Table {
                         (*key, format!("{entry}{KEY}")),
                     ] {
                         self.give(unit, credential, entry)
-                            .map_err(|why| malformed(why.to_string()))?;
+                            .map_err(|error| malformed(error.to_string()))?;
                     }
                     self.issues.insert(entry, names);
                 }
                 ["postgres", unit, certificate] => {
-                    unit_name(unit).map_err(|why| malformed(why.to_string()))?;
-                    credential_name(certificate).map_err(|why| malformed(why.to_string()))?;
+                    unit_name(unit).map_err(|error| malformed(error.to_string()))?;
+                    credential_name(certificate).map_err(|error| malformed(error.to_string()))?;
                     self.give(unit, certificate, POSTGRES_CLIENTS.to_owned())
-                        .map_err(|why| malformed(why.to_string()))?;
+                        .map_err(|error| malformed(error.to_string()))?;
                 }
                 ["keep", unit, entry] => {
-                    unit_name(unit).map_err(|why| malformed(why.to_string()))?;
+                    unit_name(unit).map_err(|error| malformed(error.to_string()))?;
                     atomos_vault::usable_name(entry)
                         .map_err(|error| malformed(error.to_string()))?;
                     self.keeps.insert(((*unit).to_owned(), (*entry).to_owned()));

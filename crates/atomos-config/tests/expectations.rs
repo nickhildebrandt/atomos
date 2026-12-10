@@ -24,7 +24,10 @@ fn a_minimal_file_still_makes_claims() {
     // Defaults are claims too. A file that declares no timezone still promises
     // the system is on UTC, and that promise is checkable.
     let expectations = derive(&config("name: minimal\n"));
-    let ids: BTreeSet<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    let ids: BTreeSet<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
     for expected in [
         "system:hostname/file",
         "system:hostname/live",
@@ -43,7 +46,7 @@ fn a_machine_that_never_sleeps_is_asked_so_and_one_that_may_is_not() {
     let ids = |source: &str| -> BTreeSet<String> {
         derive(&config(source))
             .into_iter()
-            .map(|e| e.id)
+            .map(|expectation| expectation.id)
             .filter(|id| id.starts_with("system:sleep/"))
             .collect()
     };
@@ -64,7 +67,7 @@ fn a_machine_that_never_sleeps_is_asked_so_and_one_that_may_is_not() {
     let never = derive(&config("name: minimal\nsystem:\n  sleep: never\n"));
     let lid = never
         .iter()
-        .find(|e| e.id == "system:sleep/lid")
+        .find(|expectation| expectation.id == "system:sleep/lid")
         .expect("the claim");
     assert_eq!(
         (lid.origin.field.as_str(), lid.origin.line),
@@ -77,7 +80,7 @@ fn the_hostname_defaults_to_the_build_name() {
     let expectations = derive(&config("name: minimal\n"));
     let hostname = expectations
         .iter()
-        .find(|e| e.id == "system:hostname/file")
+        .find(|expectation| expectation.id == "system:hostname/file")
         .expect("hostname claim");
     assert_eq!(
         hostname.check,
@@ -102,7 +105,7 @@ fn a_declared_value_carries_the_line_it_was_written_on() {
     let expectations = derive(&config(source));
     let hostname = expectations
         .iter()
-        .find(|e| e.id == "system:hostname/live")
+        .find(|expectation| expectation.id == "system:hostname/live")
         .expect("hostname claim");
     assert_eq!(
         hostname.origin.line,
@@ -124,9 +127,10 @@ fn every_setting_is_proven_against_the_running_system_not_only_the_file() {
     // holding (Q-045).
     let expectations = derive(&config("name: minimal\n"));
     for area in ["hostname", "timezone", "keyboard", "locale"] {
-        let has_live = expectations
-            .iter()
-            .any(|e| e.id.starts_with(&format!("system:{area}")) && e.level >= Level::Three);
+        let has_live = expectations.iter().any(|expectation| {
+            expectation.id.starts_with(&format!("system:{area}"))
+                && expectation.level >= Level::Three
+        });
         assert!(has_live, "{area} is only checked at level 1");
     }
 }
@@ -139,7 +143,7 @@ fn negative_claims_are_derived_too() {
     let expectations = derive(&config("name: minimal\n"));
     for id in ["system:root/no_password", "hardening:blocked/not_squashfs"] {
         assert!(
-            expectations.iter().any(|e| e.id == id),
+            expectations.iter().any(|expectation| expectation.id == id),
             "{id}: nothing is checked from the side that should fail"
         );
     }
@@ -182,17 +186,27 @@ fn identifiers_are_unique() {
           locale: de_DE.UTF-8
     "};
     let expectations = derive(&config(source));
-    let unique: BTreeSet<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    let unique: BTreeSet<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
     assert_eq!(unique.len(), expectations.len(), "duplicate expectation id");
 }
 
 #[test]
 fn a_description_is_claimed_when_present_and_not_when_absent() {
     let with = derive(&config("name: gw\ndescription: a gateway\n"));
-    assert!(with.iter().any(|e| e.id == "identity:pretty_name"));
+    assert!(
+        with.iter()
+            .any(|expectation| expectation.id == "identity:pretty_name")
+    );
 
     let without = derive(&config("name: gw\n"));
-    assert!(!without.iter().any(|e| e.id == "identity:pretty_name"));
+    assert!(
+        !without
+            .iter()
+            .any(|expectation| expectation.id == "identity:pretty_name")
+    );
 }
 
 #[test]
@@ -208,7 +222,7 @@ fn every_declared_package_is_claimed_installed() {
         assert!(
             expectations
                 .iter()
-                .any(|e| e.id == format!("packages:installed/{package}")),
+                .any(|expectation| expectation.id == format!("packages:installed/{package}")),
             "no claim for {package}"
         );
     }
@@ -216,7 +230,7 @@ fn every_declared_package_is_claimed_installed() {
     // in the record of `vim-common`.
     let listed = expectations
         .iter()
-        .find(|e| e.id == "packages:listed/vim")
+        .find(|expectation| expectation.id == "packages:listed/vim")
         .expect("the listed claim");
     assert_eq!(
         listed.check,
@@ -235,7 +249,7 @@ fn declaring_packages_claims_none_was_left_half_installed() {
     let expectations = derive(&config(source));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "packages:none_half_installed")
+        .find(|expectation| expectation.id == "packages:none_half_installed")
         .expect("the half-installed claim");
     // Every state dpkg leaves a package in half-way, not only `unpacked`:
     // anything that is not installed, removed with its configuration kept,
@@ -255,7 +269,9 @@ fn declaring_packages_claims_none_was_left_half_installed() {
 fn a_file_with_no_packages_makes_no_package_claims() {
     let expectations = derive(&config("name: gw\n"));
     assert!(
-        !expectations.iter().any(|e| e.id.starts_with("packages:")),
+        !expectations
+            .iter()
+            .any(|expectation| expectation.id.starts_with("packages:")),
         "claims must follow from declarations, not exist regardless"
     );
 }
@@ -267,7 +283,7 @@ fn an_account_is_claimed_to_have_no_usable_password() {
     let expectations = derive(&config(source));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "users:no_password/nick")
+        .find(|expectation| expectation.id == "users:no_password/nick")
         .expect("the no-password claim");
     // Locked, asked for positively: an empty password field (`NP`) is a way
     // in too, and it does not contain `P ` after the name.
@@ -283,7 +299,7 @@ fn an_account_is_claimed_to_have_no_usable_password() {
     // What runs as the account is the kernel's answer.
     let runs = expectations
         .iter()
-        .find(|e| e.id == "users:runs_as/nick")
+        .find(|expectation| expectation.id == "users:runs_as/nick")
         .expect("a process runs as it");
     assert_eq!(runs.level, Level::Three);
 }
@@ -293,7 +309,7 @@ fn a_declared_key_is_claimed_present_by_its_body_not_its_comment() {
     let expectations = derive(&config(COHERENT));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "ssh:key/nick/0")
+        .find(|expectation| expectation.id == "ssh:key/nick/0")
         .expect("the key claim");
     let Check::FileContains { path, needle } = &claim.check else {
         panic!("expected a file check");
@@ -309,7 +325,7 @@ fn group_membership_is_proven_against_the_running_system() {
     let expectations = derive(&config(source));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "users:group/nick/sudo")
+        .find(|expectation| expectation.id == "users:group/nick/sudo")
         .expect("the group claim");
     assert!(
         claim.level >= Level::Three,
@@ -328,7 +344,7 @@ fn a_declared_shell_is_claimed_against_the_line_it_was_written_on() {
     let expectations = derive(&config(source));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "users:shell/svc")
+        .find(|expectation| expectation.id == "users:shell/svc")
         .expect("the shell claim");
     assert_eq!(claim.origin.field, "users.shell");
     assert_eq!(claim.origin.line, Some(4));
@@ -508,7 +524,7 @@ fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
     assert!(
         !minimal
             .iter()
-            .any(|e| e.id == "firewall:before_the_network")
+            .any(|expectation| expectation.id == "firewall:before_the_network")
     );
     let gateway = derive(&config(COHERENT));
     let Check::CommandSucceeds { argv } = check_of(&gateway, "firewall:before_the_network") else {
@@ -748,7 +764,10 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
     // is asked for it on its own address there -- without the prefix, which
     // is how a client addresses it (Q-091).
     let minimal = derive(&config("name: minimal\n"));
-    let ids: Vec<&str> = minimal.iter().map(|e| e.id.as_str()).collect();
+    let ids: Vec<&str> = minimal
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
     assert!(ids.contains(&"time:kept"), "{ids:?}");
     assert!(
         !ids.iter().any(|id| id.starts_with("time:answers")),
@@ -773,7 +792,7 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
     let gateway = derive(&config(COHERENT));
     let answers: Vec<_> = gateway
         .iter()
-        .filter(|e| e.id.starts_with("time:answers/"))
+        .filter(|expectation| expectation.id.starts_with("time:answers/"))
         .collect();
     assert_eq!(
         answers.len(),
@@ -803,7 +822,12 @@ fn every_daemon_is_measured_where_it_runs() {
     let confined = |source: &str| -> Vec<String> {
         derive(&config(source))
             .into_iter()
-            .filter_map(|e| e.id.strip_prefix("hardening:confined/").map(str::to_owned))
+            .filter_map(|expectation| {
+                expectation
+                    .id
+                    .strip_prefix("hardening:confined/")
+                    .map(str::to_owned)
+            })
             .collect()
     };
     assert_eq!(
@@ -838,7 +862,7 @@ fn every_daemon_is_measured_where_it_runs() {
     let gateway = derive(&config(COHERENT));
     let measured = gateway
         .iter()
-        .find(|e| e.id == "hardening:confined/chrony.service")
+        .find(|expectation| expectation.id == "hardening:confined/chrony.service")
         .expect("measured");
     assert_eq!(
         measured.check,
@@ -859,7 +883,7 @@ fn every_daemon_is_measured_where_it_runs() {
     assert!(
         gateway
             .iter()
-            .any(|e| e.id == "hardening:running/dnsmasq.service"),
+            .any(|expectation| expectation.id == "hardening:running/dnsmasq.service"),
         "and running"
     );
 }
@@ -876,7 +900,7 @@ fn every_daemon_against(
     use std::fmt::Write as _;
     let claim = derive(&config("name: minimal\n"))
         .into_iter()
-        .find(|e| e.id == "hardening:every_daemon_confined_or_named")
+        .find(|expectation| expectation.id == "hardening:every_daemon_confined_or_named")
         .expect("claimed on every machine");
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a script: {:?}", claim.check);
@@ -984,15 +1008,20 @@ fn a_kiosk_of(user: &str, url: &str) -> String {
 fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
     let none = derive(&config("name: minimal\n"));
     assert!(
-        !none.iter().any(|e| e.id.starts_with("kiosk:")),
+        !none
+            .iter()
+            .any(|expectation| expectation.id.starts_with("kiosk:")),
         "no kiosk, no claim"
     );
 
     let claims: Vec<_> = derive(&config(&a_kiosk_of("kiosk", "https://example.com/lobby")))
         .into_iter()
-        .filter(|e| e.id.starts_with("kiosk:"))
+        .filter(|expectation| expectation.id.starts_with("kiosk:"))
         .collect();
-    let ids: Vec<&str> = claims.iter().map(|e| e.id.as_str()).collect();
+    let ids: Vec<&str> = claims
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
     assert_eq!(
         ids,
         [
@@ -1048,8 +1077,13 @@ fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_se
             "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n{kiosk}"
         )))
         .into_iter()
-        .filter(|e| e.id.starts_with("kiosk:"))
-        .map(|e| (e.id.clone(), format!("{:?} {}", e.check, e.origin.field)))
+        .filter(|expectation| expectation.id.starts_with("kiosk:"))
+        .map(|expectation| {
+            (
+                expectation.id.clone(),
+                format!("{:?} {}", expectation.check, expectation.origin.field),
+            )
+        })
         .collect()
     };
     let console =
@@ -1118,7 +1152,7 @@ fn the_page_is_claimed_shown_by_a_browser_of_the_account_s_with_its_address() {
     let asked = |user: &str, url: &str| {
         let claim = derive(&config(&a_kiosk_of(user, url)))
             .into_iter()
-            .find(|e| e.id == "kiosk:shows")
+            .find(|expectation| expectation.id == "kiosk:shows")
             .expect("claimed");
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("a script: {:?}", claim.check);
@@ -1145,7 +1179,7 @@ fn reachability_is_claimed_from_both_sides() {
     let expectations = derive(&config(COHERENT));
     let reachable = expectations
         .iter()
-        .find(|e| e.id == "ssh:reachable/private")
+        .find(|expectation| expectation.id == "ssh:reachable/private")
         .expect("the positive claim");
     assert!(matches!(
         reachable.check,
@@ -1160,7 +1194,7 @@ fn reachability_is_claimed_from_both_sides() {
 
     let unreachable = expectations
         .iter()
-        .find(|e| e.id == "ssh:unreachable/external")
+        .find(|expectation| expectation.id == "ssh:unreachable/external")
         .expect("the negative claim");
     assert!(matches!(
         unreachable.check,
@@ -1182,7 +1216,7 @@ fn reachability_is_claimed_from_both_sides() {
     // and nowhere it does not answer.
     let audited = expectations
         .iter()
-        .find(|e| e.id == "ssh:audited/private")
+        .find(|expectation| expectation.id == "ssh:audited/private")
         .expect("the audit");
     assert_eq!(
         audited.check,
@@ -1193,7 +1227,9 @@ fn reachability_is_claimed_from_both_sides() {
     );
     assert_eq!(audited.level, Level::Four);
     assert!(
-        !expectations.iter().any(|e| e.id == "ssh:audited/external"),
+        !expectations
+            .iter()
+            .any(|expectation| expectation.id == "ssh:audited/external"),
         "nothing to audit where it does not answer"
     );
 }
@@ -1202,7 +1238,9 @@ fn reachability_is_claimed_from_both_sides() {
 fn an_account_not_granted_access_is_claimed_to_be_denied() {
     let expectations = derive(&config(COHERENT));
     assert!(
-        expectations.iter().any(|e| e.id == "ssh:denied/archivist"),
+        expectations
+            .iter()
+            .any(|expectation| expectation.id == "ssh:denied/archivist"),
         "adding an account must not quietly add a way in"
     );
 }
@@ -1238,7 +1276,7 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
     let expectations = derive(&config(source));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "ssh:security_key/nick")
+        .find(|expectation| expectation.id == "ssh:security_key/nick")
         .expect("the security-key claim");
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("sshd's own reading: {:?}", claim.check);
@@ -1250,7 +1288,9 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
         "{script}"
     );
     assert!(
-        !expectations.iter().any(|e| e.id == "ssh:security_key/ada"),
+        !expectations
+            .iter()
+            .any(|expectation| expectation.id == "ssh:security_key/ada"),
         "an account without one has no such claim"
     );
 }
@@ -1280,7 +1320,7 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
     for network in ["private", "external"] {
         let claim = expectations
             .iter()
-            .find(|e| e.id == format!("ssh:closed/{network}"))
+            .find(|expectation| expectation.id == format!("ssh:closed/{network}"))
             .unwrap_or_else(|| panic!("no closed claim for {network}"));
         assert!(matches!(claim.check, Check::PortNotReachableFrom { .. }));
     }
@@ -1291,7 +1331,7 @@ fn a_consumer_network_is_claimed_to_serve_nothing() {
     let expectations = derive(&config(COHERENT));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "networks:serves_nothing/external")
+        .find(|expectation| expectation.id == "networks:serves_nothing/external")
         .expect("the consumer negative");
     // The exact line, as a yes or no: a substring would find `external` in
     // `interface=external2`, and a failing grep has no output to look in.
@@ -1331,7 +1371,7 @@ fn generating_a_key_claims_none_of_it_reached_the_image() {
     let expectations = derive(&config(source));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "hardening:no_private_keys")
+        .find(|expectation| expectation.id == "hardening:no_private_keys")
         .expect("the private-key claim");
     assert!(matches!(claim.check, Check::NoPrivateKeyMaterial { .. }));
 }
@@ -1347,7 +1387,7 @@ fn every_image_is_asked_for_private_keys_and_not_only_the_ones_that_made_one() {
     assert!(
         expectations
             .iter()
-            .any(|e| e.id == "hardening:no_private_keys"),
+            .any(|expectation| expectation.id == "hardening:no_private_keys"),
         "an image with no generated key is still an image that must carry none"
     );
 }
@@ -1364,7 +1404,7 @@ fn a_dhcp_consumer_is_claimed_to_use_automatic_addressing() {
     let expectations = derive(&config(source));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "networks:address/wan")
+        .find(|expectation| expectation.id == "networks:address/wan")
         .expect("the address claim");
     let Check::CommandOutputContains { needle, .. } = &claim.check else {
         panic!("expected a command check");
@@ -1405,7 +1445,12 @@ fn a_wired_network_that_asks_for_its_address_is_claimed_to_ask_again_for_ever() 
     );
     assert!(argv[2].contains("'0\n.'"), "the whole answer: {argv:?}");
     for none in ["networks:asks_again/lab", "networks:asks_again/away"] {
-        assert!(expectations.iter().all(|e| e.id != none), "{none}");
+        assert!(
+            expectations
+                .iter()
+                .all(|expectation| expectation.id != none),
+            "{none}"
+        );
     }
 }
 
@@ -1523,7 +1568,9 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
         "ip -4 -o address show dev 'wan' scope global | grep -q ' inet '",
     );
     assert!(
-        !expectations.iter().any(|e| e.id == "networks:up/external"),
+        !expectations
+            .iter()
+            .any(|expectation| expectation.id == "networks:up/external"),
         "a PPPoE session is asked about by its own claims"
     );
 }
@@ -1548,7 +1595,7 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
     "}));
     let claim = on
         .iter()
-        .find(|e| e.id == "storage:integrity/data")
+        .find(|expectation| expectation.id == "storage:integrity/data")
         .expect("the integrity claim");
     assert!(
         matches!(inside(&claim.check), Check::CommandOutputContains { needle, .. } if needle == "Data, RAID1"),
@@ -1570,7 +1617,7 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
     "}));
     let claim = off
         .iter()
-        .find(|e| e.id == "storage:integrity/data")
+        .find(|expectation| expectation.id == "storage:integrity/data")
         .expect("the integrity claim");
     assert!(matches!(
         inside(&claim.check),
@@ -1626,7 +1673,10 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
             &Check::CommandSucceeds { argv: argv_of },
             "{id}"
         );
-        let claim = expectations.iter().find(|e| e.id == id).expect("claimed");
+        let claim = expectations
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .expect("claimed");
         assert_eq!(claim.origin.field, "storage.pools.name", "{id}");
         match (id, &claim.breaker) {
             ("storage:device_errors/data", Breaker::Unbreakable(..)) => {}
@@ -1644,7 +1694,7 @@ fn a_pool_s_health_is_claimed_its_timers_and_each_run_once() {
     // `discard` among the first mount's options, broken by a remount without.
     let trimmed = expectations
         .iter()
-        .find(|e| e.id == "storage:trimmed/data")
+        .find(|expectation| expectation.id == "storage:trimmed/data")
         .expect("claimed");
     let Check::CommandSucceeds { argv } = inside(&trimmed.check) else {
         panic!("{:?}", trimmed.check);
@@ -1671,7 +1721,7 @@ fn encryption_is_claimed_in_both_directions() {
         );
         let claim = derive(&config(&source))
             .into_iter()
-            .find(|e| e.id == "storage:encrypted/data")
+            .find(|expectation| expectation.id == "storage:encrypted/data")
             .expect("the encryption claim");
         let Check::CommandSucceeds { argv } = inside(&claim.check) else {
             panic!("a yes or no: {:?}", claim.check);
@@ -1700,11 +1750,11 @@ fn a_subvolume_claims_both_its_filesystem_and_its_identity() {
     assert!(
         expectations
             .iter()
-            .any(|e| e.id == "storage:mounted/var/lib/postgresql")
+            .any(|expectation| expectation.id == "storage:mounted/var/lib/postgresql")
     );
     let subvol = expectations
         .iter()
-        .find(|e| e.id == "storage:subvol/var/lib/postgresql")
+        .find(|expectation| expectation.id == "storage:subvol/var/lib/postgresql")
         .expect("the subvolume claim");
     // One mount option matched whole: "subvol=/postgres" is inside
     // "subvol=/postgres_old", and mounting the wrong subvolume is silent. Of
@@ -1737,7 +1787,7 @@ fn the_declared_disk_count_is_claimed() {
     "}));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "storage:disks/data")
+        .find(|expectation| expectation.id == "storage:disks/data")
         .expect("the disk-count claim");
     // At least four, as a number: the pool needs four and may be given more,
     // and one disk is not found in "Total devices 10".
@@ -1838,14 +1888,14 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
 
     let routes: Vec<&str> = expectations
         .iter()
-        .filter(|e| e.id.starts_with("firewall:routes/"))
-        .map(|e| e.id.as_str())
+        .filter(|expectation| expectation.id.starts_with("firewall:routes/"))
+        .map(|expectation| expectation.id.as_str())
         .collect();
     assert_eq!(routes, vec!["firewall:routes/private->external"]);
 
     let closed = expectations
         .iter()
-        .filter(|e| e.id.starts_with("firewall:closed/"))
+        .filter(|expectation| expectation.id.starts_with("firewall:closed/"))
         .count();
     assert_eq!(
         closed, 5,
@@ -1876,7 +1926,7 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
     "};
     let claim = derive(&config(source))
         .into_iter()
-        .find(|e| e.id == "firewall:closed/external->private")
+        .find(|expectation| expectation.id == "firewall:closed/external->private")
         .expect("the closed claim");
     assert_eq!(
         claim.origin.line, None,
@@ -1899,7 +1949,7 @@ fn a_machine_booted_from_a_disk_claims_the_id_it_keeps_on_its_esp() {
         let claims = derive(&config(source));
         let claim = claims
             .iter()
-            .find(|e| e.id == "boot:machine_id_kept")
+            .find(|expectation| expectation.id == "boot:machine_id_kept")
             .unwrap_or_else(|| panic!("no machine ID claim for {source:?}"));
         assert_eq!(claim.check, Check::MachineIdKept, "{source}");
         assert_eq!(claim.level, Level::Three);
@@ -1909,13 +1959,13 @@ fn a_machine_booted_from_a_disk_claims_the_id_it_keeps_on_its_esp() {
     assert!(
         !derive(&config("name: gw\ntarget: network_boot\n"))
             .iter()
-            .any(|e| e.id == "boot:machine_id_kept")
+            .any(|expectation| expectation.id == "boot:machine_id_kept")
     );
     // Nothing claims the first-boot unit any more: it never existed.
     assert!(
         !derive(&config("name: gw\n"))
             .iter()
-            .any(|e| e.id.starts_with("first_boot:"))
+            .any(|expectation| expectation.id.starts_with("first_boot:"))
     );
 }
 
@@ -1924,7 +1974,7 @@ fn the_default_output_is_claimed_as_a_default() {
     let expectations = derive(&config("name: gw\n"));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "output:built/uki")
+        .find(|expectation| expectation.id == "output:built/uki")
         .expect("the uki claim");
     assert_eq!(claim.origin.line, None, "nothing was written");
     assert!(matches!(claim.check, Check::ArtefactExists { .. }));
@@ -1932,7 +1982,7 @@ fn the_default_output_is_claimed_as_a_default() {
     assert!(
         !expectations
             .iter()
-            .any(|e| e.id == "output:built/live_installer"),
+            .any(|expectation| expectation.id == "output:built/live_installer"),
         "a claim must follow from a declaration"
     );
 }
@@ -1942,7 +1992,7 @@ fn a_declared_output_carries_its_line() {
     let expectations = derive(&config("name: gw\noutputs:\n  - live_installer\n"));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "output:built/live_installer")
+        .find(|expectation| expectation.id == "output:built/live_installer")
         .expect("the live installer claim");
     assert_eq!(claim.origin.line, Some(3));
 }
@@ -1972,7 +2022,7 @@ fn declared_file_metadata_carries_its_own_line() {
     ] {
         let claim = expectations
             .iter()
-            .find(|e| e.id == id)
+            .find(|expectation| expectation.id == id)
             .unwrap_or_else(|| panic!("no claim {id}"));
         assert_eq!(claim.origin.field, field);
         assert_eq!(claim.origin.line, Some(line), "for {id}");
@@ -2003,13 +2053,13 @@ fn the_way_out_is_claimed_to_carry_the_default_route() {
     assert!(
         expectations
             .iter()
-            .any(|e| e.id == "networks:way_out/external"),
+            .any(|expectation| expectation.id == "networks:way_out/external"),
         "the public network makes a claim"
     );
     assert!(
         !expectations
             .iter()
-            .any(|e| e.id == "networks:way_out/private"),
+            .any(|expectation| expectation.id == "networks:way_out/private"),
         "a network not marked public makes none"
     );
 }
@@ -2041,7 +2091,7 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
     // become a literal on the way into the image.
     let secret = expectations
         .iter()
-        .find(|e| e.id == "networks:wlan_secret_not_in_image/office")
+        .find(|expectation| expectation.id == "networks:wlan_secret_not_in_image/office")
         .expect("the passphrase claim");
     // Every keyfile, not one by a name the installer may write differently.
     let Check::CommandSucceeds { argv } = &secret.check else {
@@ -2060,7 +2110,7 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
     // where the profiles are -- each mended again.
     let Breaker::Commands { breaks, mends } = &expectations
         .iter()
-        .find(|e| e.id == "networks:wlan/office")
+        .find(|expectation| expectation.id == "networks:wlan/office")
         .expect("the SSID claim")
         .breaker
     else {
@@ -2098,7 +2148,7 @@ fn a_wlan_named_as_the_breaker_names_one_is_broken_by_another_name() {
     "}));
     let Breaker::Commands { breaks, .. } = &expectations
         .iter()
-        .find(|e| e.id == "networks:wlan/office")
+        .find(|expectation| expectation.id == "networks:wlan/office")
         .expect("the SSID claim")
         .breaker
     else {
@@ -2117,7 +2167,7 @@ fn the_domain_is_claimed_to_be_the_machines_own_name() {
     let expectations = derive(&config("name: gw\ndomain: office.example.com\n"));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "system:fqdn")
+        .find(|expectation| expectation.id == "system:fqdn")
         .expect("the domain claim");
     assert_eq!(claim.level, Level::Three, "asking a file is not enough");
     assert_eq!(claim.origin.field, "domain");
@@ -2127,7 +2177,9 @@ fn the_domain_is_claimed_to_be_the_machines_own_name() {
         claim.check
     );
     assert!(
-        !expectations.iter().any(|e| e.id == "domain:resolves"),
+        !expectations
+            .iter()
+            .any(|expectation| expectation.id == "domain:resolves"),
         "and not a second claim that asks the same and looks for less"
     );
 }
@@ -2180,7 +2232,7 @@ fn a_route_narrowed_to_groups_is_asked_as_one_of_their_clients() {
     });
     let forwarded = expectations
         .iter()
-        .find(|e| e.id == "firewall:port/private->external/tcp/443")
+        .find(|expectation| expectation.id == "firewall:port/private->external/tcp/443")
         .expect("the port is claimed");
     assert_eq!(
         forwarded.check,
@@ -2193,7 +2245,7 @@ fn a_route_narrowed_to_groups_is_asked_as_one_of_their_clients() {
     );
     let shut_out = expectations
         .iter()
-        .find(|e| e.id == "firewall:narrowed_out/private->external/tcp/443")
+        .find(|expectation| expectation.id == "firewall:narrowed_out/private->external/tcp/443")
         .expect("the narrowing is claimed from outside the group");
     assert_eq!(
         shut_out.check,
@@ -2208,7 +2260,7 @@ fn a_route_narrowed_to_groups_is_asked_as_one_of_their_clients() {
     // printer, because from anybody else it does not cross.
     let routed = expectations
         .iter()
-        .find(|e| e.id == "firewall:routes/private->external")
+        .find(|expectation| expectation.id == "firewall:routes/private->external")
         .expect("the route");
     assert_eq!(
         routed.check,
@@ -2227,14 +2279,17 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
     // this machine -- not this machine's own address there.
     let forwarded = expectations
         .iter()
-        .find(|e| e.id == "firewall:port/private->external/tcp/443")
+        .find(|expectation| expectation.id == "firewall:port/private->external/tcp/443")
         .expect("the port is claimed");
     assert!(
         matches!(forwarded.check, Check::ForwardsPort { port, .. } if port == Port::tcp(443)),
         "{:?}",
         forwarded.check
     );
-    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    let ids: Vec<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
     for expected in [
         "firewall:port/private->external/tcp/443",
         "firewall:only/private->external/printers",
@@ -2256,7 +2311,12 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
     // Each one names the rule it is about rather than something every
     // ruleset has: the nftables oracle in the module's tests asks nftables
     // itself whether these are what it lists.
-    let needle = |id: &str| match &expectations.iter().find(|e| e.id == id).expect(id).check {
+    let needle = |id: &str| match &expectations
+        .iter()
+        .find(|expectation| expectation.id == id)
+        .expect(id)
+        .check
+    {
         Check::CommandOutputContains { needle, .. }
         | Check::CommandOutputExcludes { needle, .. }
         | Check::FileContains { needle, .. } => needle.clone(),
@@ -2310,7 +2370,12 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
     );
     assert_ne!(raised, NARROWED, "the group's rate is where it was");
     let expectations = derive(&config(&raised));
-    let find = |id: &str| expectations.iter().find(|e| e.id == id).expect(id);
+    let find = |id: &str| {
+        expectations
+            .iter()
+            .find(|expectation| expectation.id == id)
+            .expect(id)
+    };
     let needle = |id: &str| match &find(id).check {
         Check::CommandOutputContains { needle, .. } => needle.clone(),
         other => panic!("{id} is {other:?}"),
@@ -2356,7 +2421,7 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
     // A group that says nothing of its own claims nothing of its own.
     let ids: Vec<String> = derive(&config(NARROWED))
         .into_iter()
-        .map(|e| e.id)
+        .map(|expectation| expectation.id)
         .collect();
     assert!(
         !ids.iter()
@@ -2370,7 +2435,7 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
     );
     let ids: Vec<String> = derive(&config(&concurrent))
         .into_iter()
-        .map(|e| e.id)
+        .map(|expectation| expectation.id)
         .collect();
     assert!(
         ids.iter()
@@ -2405,8 +2470,8 @@ fn a_narrowing_is_claimed_port_by_port_of_what_nftables_holds() {
     let narrowings = |routes: &str| -> Vec<(String, Check)> {
         derive(&config(&routing(routes)))
             .into_iter()
-            .filter(|e| e.id.starts_with("firewall:narrowed/"))
-            .map(|e| (e.id, e.check))
+            .filter(|expectation| expectation.id.starts_with("firewall:narrowed/"))
+            .map(|expectation| (expectation.id, expectation.check))
             .collect()
     };
     let narrowed = |port: Option<Port>, exempt: &[Port], sets: &[&str]| Check::NarrowedTo {
@@ -2483,8 +2548,8 @@ fn a_narrowing_exempts_only_what_is_open_on_its_own_pair() {
     );
     let narrowed: Vec<(String, Check)> = derive(&config(&lab))
         .into_iter()
-        .filter(|e| e.id.starts_with("firewall:narrowed/"))
-        .map(|e| (e.id, e.check))
+        .filter(|expectation| expectation.id.starts_with("firewall:narrowed/"))
+        .map(|expectation| (expectation.id, expectation.check))
         .collect();
     assert_eq!(
         narrowed,
@@ -2508,7 +2573,7 @@ fn a_group_is_claimed_by_the_set_its_clients_are_matched_by() {
     let set = |source: &str| -> String {
         match derive(&config(source))
             .into_iter()
-            .find(|e| e.id == "firewall:group/printers")
+            .find(|expectation| expectation.id == "firewall:group/printers")
             .expect("the group is claimed")
             .check
         {
@@ -2533,7 +2598,7 @@ fn an_address_is_kept_for_a_bound_client_only_where_this_machine_hands_them_out(
     let ids = |source: &str| -> Vec<String> {
         derive(&config(source))
             .into_iter()
-            .map(|e| e.id)
+            .map(|expectation| expectation.id)
             .filter(|id| id.starts_with("firewall:reserved/"))
             .collect()
     };
@@ -2555,7 +2620,10 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
          ports: [tcp/443]\n      rate: 10/s\n    - from: private\n      to: external\n      \
          only: [admins, printers]\n      ports: [tcp/22, tcp/443]\n      rate: 20/s\n",
     )));
-    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    let ids: Vec<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
     let unique: BTreeSet<&str> = ids.iter().copied().collect();
     assert_eq!(unique.len(), ids.len(), "duplicate expectation id: {ids:?}");
     for (id, times) in [
@@ -2579,7 +2647,7 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
     assert!(
         expectations
             .iter()
-            .any(|e| e.id == "firewall:rate/private->external/egress")
+            .any(|expectation| expectation.id == "firewall:rate/private->external/egress")
     );
 }
 
@@ -2615,7 +2683,10 @@ fn a_group_without_a_rate_or_a_mac_claims_neither() {
         vault:
           unlock: passphrase
     "}));
-    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    let ids: Vec<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
     assert!(!ids.contains(&"firewall:group_rate/printers"));
     assert!(!ids.contains(&"firewall:member_mac/printers/192.168.10.50"));
     assert!(!ids.iter().any(|i| i.starts_with("firewall:rate/")));
@@ -2655,7 +2726,10 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
         vault:
           unlock: passphrase
     "}));
-    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    let ids: Vec<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
 
     assert!(
         ids.contains(&"services:resolver/private"),
@@ -2695,11 +2769,14 @@ fn dhcp_is_only_claimed_where_it_serves() {
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "}));
-    let ids: Vec<&str> = without.iter().map(|e| e.id.as_str()).collect();
+    let ids: Vec<&str> = without
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
     assert!(!ids.contains(&"services:dhcp/private"), "{ids:?}");
     let closed = without
         .iter()
-        .find(|e| e.id == "services:dhcp_closed/private")
+        .find(|expectation| expectation.id == "services:dhcp_closed/private")
         .expect("the closed half");
     assert!(matches!(
         closed.check,
@@ -2733,12 +2810,15 @@ fn dhcp_is_only_claimed_where_it_serves() {
         vault:
           unlock: passphrase
     "}));
-    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    let ids: Vec<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
     assert!(ids.contains(&"services:dhcp/private"));
     assert!(!ids.iter().any(|i| i.starts_with("services:dhcp_")));
     let served = expectations
         .iter()
-        .find(|e| e.id == "services:dhcp/private")
+        .find(|expectation| expectation.id == "services:dhcp/private")
         .expect("claimed");
     assert_eq!(served.origin.field, "networks.dhcp");
 }
@@ -2779,7 +2859,10 @@ fn a_client_may_carry_its_own_limit() {
         vault:
           unlock: passphrase
     "}));
-    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    let ids: Vec<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
     for expected in [
         "firewall:rate/private->external/printers/egress",
         "firewall:group_rate/printers/ingress",
@@ -2799,12 +2882,12 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
     )));
     let ingress = expectations
         .iter()
-        .find(|e| e.id == "firewall:rate/private->external/ingress")
+        .find(|expectation| expectation.id == "firewall:rate/private->external/ingress")
         .expect("the way held is claimed");
     assert!(
         !expectations
             .iter()
-            .any(|e| e.id == "firewall:rate/private->external/egress"),
+            .any(|expectation| expectation.id == "firewall:rate/private->external/egress"),
         "and the way left out is not"
     );
     assert_eq!(ingress.origin.field, "firewall.routes.download");
@@ -2825,7 +2908,7 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
     )));
     let egress = expectations
         .iter()
-        .find(|e| e.id == "firewall:rate/private->external/egress")
+        .find(|expectation| expectation.id == "firewall:rate/private->external/egress")
         .expect("the way out is claimed");
     assert_eq!(egress.origin.field, "firewall.routes.upload");
     assert_eq!(egress.origin.line, Some(28), "the line `upload:` is on");
@@ -2838,7 +2921,10 @@ fn every_image_claims_the_standing_hardening() {
     // None of it is configurable, which is exactly why it needs claiming: an
     // unchecked promise is a sentence in a document.
     let expectations = derive(&config("name: gw\n"));
-    let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    let ids: Vec<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
     for facet in [
         "hardening:syncookies",
         "hardening:rp_filter/all",
@@ -2874,7 +2960,7 @@ fn the_blocklist_is_asked_of_modprobe_and_squashfs_stays_loadable() {
     let find = |id: &str| {
         expectations
             .iter()
-            .find(|e| e.id == id)
+            .find(|expectation| expectation.id == id)
             .unwrap_or_else(|| panic!("{id}"))
     };
 
@@ -2918,7 +3004,7 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
     let find = |id: &str| {
         expectations
             .iter()
-            .find(|e| e.id == id)
+            .find(|expectation| expectation.id == id)
             .unwrap_or_else(|| panic!("{id} is not claimed"))
     };
     let mut asked = BTreeSet::new();
@@ -2952,7 +3038,7 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
     // And no claim is left over from a word that went.
     let claimed: BTreeSet<&str> = expectations
         .iter()
-        .map(|e| e.id.as_str())
+        .map(|expectation| expectation.id.as_str())
         .filter(|id| id.starts_with("hardening:kernel/"))
         .collect();
     assert_eq!(
@@ -2994,7 +3080,7 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
     "}));
     let claim = laptop
         .iter()
-        .find(|e| e.id == "hardening:ip_forward")
+        .find(|expectation| expectation.id == "hardening:ip_forward")
         .expect("the forwarding claim");
     let Check::CommandOutputContains { needle, .. } = &claim.check else {
         panic!("expected a command check");
@@ -3020,7 +3106,7 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
     "}));
     let claim = router
         .iter()
-        .find(|e| e.id == "hardening:ip_forward")
+        .find(|expectation| expectation.id == "hardening:ip_forward")
         .expect("the forwarding claim");
     let Check::CommandOutputContains { needle, .. } = &claim.check else {
         panic!("expected a command check");
@@ -3041,7 +3127,7 @@ fn a_domain_makes_the_fully_qualified_name_a_claim_of_its_own() {
     "};
     let fqdn = derive(&config(source))
         .into_iter()
-        .find(|e| e.id == "system:fqdn")
+        .find(|expectation| expectation.id == "system:fqdn")
         .expect("fqdn claim");
     // The whole name, compared whole: a part of it is in longer names.
     assert_eq!(
@@ -3061,7 +3147,7 @@ fn a_domain_makes_the_fully_qualified_name_a_claim_of_its_own() {
 fn without_a_domain_there_is_no_fully_qualified_name_to_claim() {
     let ids: BTreeSet<String> = derive(&config("name: gw\n"))
         .into_iter()
-        .map(|e| e.id)
+        .map(|expectation| expectation.id)
         .collect();
     assert!(!ids.contains("system:fqdn"), "invented a domain");
 }
@@ -3074,7 +3160,7 @@ fn the_fully_qualified_name_uses_the_build_name_when_no_hostname_is_declared() {
     "};
     let fqdn = derive(&config(source))
         .into_iter()
-        .find(|e| e.id == "system:fqdn")
+        .find(|expectation| expectation.id == "system:fqdn")
         .expect("fqdn claim");
     let Check::CommandSucceeds { argv } = &fqdn.check else {
         panic!("a yes or no: {:?}", fqdn.check);
@@ -3100,7 +3186,10 @@ fn a_recursive_copy_claims_the_tree_rather_than_each_file() {
             dot_files: false
     "};
     let expectations = derive(&config(source));
-    let ids: BTreeSet<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    let ids: BTreeSet<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
 
     assert!(ids.contains("files:directory/srv/site"), "{ids:?}");
     assert!(ids.contains("files:tree/srv/site"), "{ids:?}");
@@ -3111,7 +3200,7 @@ fn a_recursive_copy_claims_the_tree_rather_than_each_file() {
 
     let tree = expectations
         .iter()
-        .find(|e| e.id == "files:tree/srv/site")
+        .find(|expectation| expectation.id == "files:tree/srv/site")
         .expect("the tree claim");
     assert_eq!(
         tree.check,
@@ -3127,7 +3216,7 @@ fn a_recursive_copy_claims_the_tree_rather_than_each_file() {
     // line 6, `dot_files` on line 7.
     let directory = expectations
         .iter()
-        .find(|e| e.id == "files:directory/srv/site")
+        .find(|expectation| expectation.id == "files:directory/srv/site")
         .expect("the directory claim");
     assert_eq!(
         (directory.origin.field.as_str(), directory.origin.line),
@@ -3153,7 +3242,7 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
     let read = |expectations: &[atomos_config::expectations::Expectation], id: &str| {
         let claim = expectations
             .iter()
-            .find(|e| e.id == id)
+            .find(|expectation| expectation.id == id)
             .unwrap_or_else(|| panic!("{id} claimed"));
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("{claim:?}");
@@ -3168,7 +3257,11 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
             Level::Two
         )
     );
-    assert!(!refused.iter().any(|e| e.id == "ssh:root_by_key_only"));
+    assert!(
+        !refused
+            .iter()
+            .any(|expectation| expectation.id == "ssh:root_by_key_only")
+    );
     let rooted = derive(&config(&source(
         "    - user: root\n      keys: [generate]\n",
     )));
@@ -3176,11 +3269,15 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
         read(&rooted, "ssh:root_by_key_only").0,
         "sshd -T -C user=root | grep -qx 'permitrootlogin without-password'"
     );
-    assert!(!rooted.iter().any(|e| e.id == "ssh:root_refused"));
+    assert!(
+        !rooted
+            .iter()
+            .any(|expectation| expectation.id == "ssh:root_refused")
+    );
     // Its key where root's home is, and let in by name.
     let generated = rooted
         .iter()
-        .find(|e| e.id == "ssh:generated_key/root")
+        .find(|expectation| expectation.id == "ssh:generated_key/root")
         .expect("claimed");
     assert_eq!(
         generated.check,
@@ -3189,14 +3286,18 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
             needle: "ssh-ed25519 ".to_owned(),
         }
     );
-    assert!(rooted.iter().any(|e| e.id == "ssh:allowed/root"));
+    assert!(
+        rooted
+            .iter()
+            .any(|expectation| expectation.id == "ssh:allowed/root")
+    );
     // And each generated key logs in from the first network SSH answers on,
     // asked by the prober with the private half the build kept (Q-159):
     // broken by the key's file set aside.
     for name in ["nick", "root"] {
         let logs_in = rooted
             .iter()
-            .find(|e| e.id == format!("ssh:logs_in/{name}"))
+            .find(|expectation| expectation.id == format!("ssh:logs_in/{name}"))
             .expect("claimed");
         assert_eq!(
             logs_in.check,
@@ -3228,7 +3329,11 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
         "keys: [generate]",
         "keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@desk",
     )));
-    assert!(!declared.iter().any(|e| e.id.starts_with("ssh:logs_in/")));
+    assert!(
+        !declared
+            .iter()
+            .any(|expectation| expectation.id.starts_with("ssh:logs_in/"))
+    );
 }
 
 #[test]
@@ -3345,7 +3450,7 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
     assert!(!decides(&negotiated.check, "nmcli", "wan\nno\nno\nno\n"));
 
     // And the line asked whether it is there, given up when it is not, and
-    // dialed again for ever.
+    // dialled again for ever.
     let kept = by_id("networks:pppoe_keepalive/wan");
     assert!(decides(&kept.check, "nmcli", "10\n3\n0"));
     assert!(!decides(&kept.check, "nmcli", "0\n0\n-1"));
@@ -3397,7 +3502,10 @@ fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardwar
         name: gw
         drivers: [amd_graphics, audio]
     "}));
-    let ids: BTreeSet<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    let ids: BTreeSet<&str> = expectations
+        .iter()
+        .map(|expectation| expectation.id.as_str())
+        .collect();
     for expected in [
         "drivers:amd_graphics/installed",
         "drivers:audio/installed",
@@ -3413,7 +3521,7 @@ fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardwar
     // failure names the declaration rather than only the package (§6).
     let installed = expectations
         .iter()
-        .find(|e| e.id == "drivers:amd_graphics/installed")
+        .find(|expectation| expectation.id == "drivers:amd_graphics/installed")
         .expect("the claim");
     assert_eq!(installed.origin.field, "drivers");
     assert_eq!(installed.origin.line, Some(2));
@@ -3432,7 +3540,7 @@ fn every_hardware_category_claims_that_its_own_keystone_package_is_installed() {
     let claimed = |id: &str| {
         let claim = expectations
             .iter()
-            .find(|e| e.id == id)
+            .find(|expectation| expectation.id == id)
             .unwrap_or_else(|| panic!("{id} is missing"));
         match &claim.check {
             Check::CommandOutputContains { argv, .. } => argv.last().cloned().unwrap_or_default(),
@@ -3463,13 +3571,19 @@ fn choosing_nvidia_no_longer_forbids_the_proprietary_driver() {
     // `nvidia-driver` there.
     let with = derive(&config("name: gw\ndrivers: [nvidia_graphics]\n"));
     assert!(
-        !with.iter().any(|e| e.id.contains("proprietary")),
+        !with
+            .iter()
+            .any(|expectation| expectation.id.contains("proprietary")),
         "no claim forbids the proprietary driver"
     );
 
     // Nothing is claimed about hardware nobody mentioned.
     let without = derive(&config("name: gw\n"));
-    assert!(!without.iter().any(|e| e.id.starts_with("drivers:")));
+    assert!(
+        !without
+            .iter()
+            .any(|expectation| expectation.id.starts_with("drivers:"))
+    );
 }
 
 #[test]
@@ -3485,7 +3599,7 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
     "}));
     let claim = claims
         .iter()
-        .find(|e| e.id == "drivers:wifi/country")
+        .find(|expectation| expectation.id == "drivers:wifi/country")
         .expect("the country claim");
     let Check::CommandOutputContains { argv, needle } = &claim.check else {
         panic!("a command claim");
@@ -3503,14 +3617,18 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
     "}));
     let claim = overridden
         .iter()
-        .find(|e| e.id == "drivers:wifi/country")
+        .find(|expectation| expectation.id == "drivers:wifi/country")
         .expect("the country claim");
     assert_eq!(claim.origin.field, "system.country");
     assert_eq!(claim.origin.line, Some(3));
 
     // And none for a machine that has no wireless card to tell.
     let wired = derive(&config("name: gw\ndrivers: [audio]\n"));
-    assert!(!wired.iter().any(|e| e.id == "drivers:wifi/country"));
+    assert!(
+        !wired
+            .iter()
+            .any(|expectation| expectation.id == "drivers:wifi/country")
+    );
 }
 
 #[test]
@@ -3532,7 +3650,7 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
     let find = |id: &str| {
         claims
             .iter()
-            .find(|e| e.id == id)
+            .find(|expectation| expectation.id == id)
             .unwrap_or_else(|| panic!("{id} is missing"))
     };
 
@@ -3562,17 +3680,28 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
 
     // And it claims no firmware blobs, which a virtual machine is built without
     // (Q-068) -- the booted machine is what found this claim being made of it.
-    assert!(!claims.iter().any(|e| e.id == "base:firmware"));
-    assert!(claims.iter().any(|e| e.id == "base:microcode/intel"));
+    assert!(
+        !claims
+            .iter()
+            .any(|expectation| expectation.id == "base:firmware")
+    );
+    assert!(
+        claims
+            .iter()
+            .any(|expectation| expectation.id == "base:microcode/intel")
+    );
     let real = derive(&config("name: gw\n"));
-    assert!(real.iter().any(|e| e.id == "base:firmware"));
+    assert!(
+        real.iter()
+            .any(|expectation| expectation.id == "base:firmware")
+    );
 
     // A stateless one has no partitions to claim.
     let stateless = derive(&config("name: runner\ntarget: vm\n"));
     assert!(
         !stateless
             .iter()
-            .any(|e| e.id.starts_with("target:vm/partition/"))
+            .any(|expectation| expectation.id.starts_with("target:vm/partition/"))
     );
 }
 
@@ -3589,7 +3718,7 @@ fn a_locale_is_claimed_compiled_under_the_c_library_s_spelling() {
         let source = format!("name: gw\nsystem:\n  locale: {written}\n");
         let compiled = derive(&config(&source))
             .into_iter()
-            .find(|e| e.id == "system:locale/compiled")
+            .find(|expectation| expectation.id == "system:locale/compiled")
             .expect("claimed");
         assert_eq!(
             compiled.check,
@@ -3771,7 +3900,7 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
 fn check_of(expectations: &[atomos_config::expectations::Expectation], id: &str) -> Check {
     expectations
         .iter()
-        .find(|e| e.id == id)
+        .find(|expectation| expectation.id == id)
         .unwrap_or_else(|| panic!("no claim {id}"))
         .check
         .clone()
@@ -4019,7 +4148,7 @@ fn an_application_is_found_by_its_program_behind_an_interpreter_and_with_a_space
              user: {account}\n  command: [\"{program}\"]\n"
         )))
         .into_iter()
-        .find(|e| e.id == "kiosk:shows")
+        .find(|expectation| expectation.id == "kiosk:shows")
         .expect("claimed");
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("a script: {:?}", claim.check);
@@ -4824,7 +4953,11 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
         }
     );
     // A network somebody else runs claims nothing of its clients.
-    assert!(!together.iter().any(|e| e.id == "networks:clients/uplink"));
+    assert!(
+        !together
+            .iter()
+            .any(|expectation| expectation.id == "networks:clients/uplink")
+    );
 
     let isolated = derive(&config(&source.replace(
         "address: 192.168.10.1/24\n",
@@ -4849,7 +4982,7 @@ fn a_network_s_address_is_broken_by_another_one_whatever_it_is() {
         )));
         let claim = expectations
             .iter()
-            .find(|e| e.id == "networks:address/lab")
+            .find(|expectation| expectation.id == "networks:address/lab")
             .expect("the address claim");
         match &claim.breaker {
             atomos_config::expectations::Breaker::Commands { breaks, .. } => breaks.clone(),
@@ -5826,7 +5959,7 @@ fn a_network_handed_no_addresses_is_broken_by_ten_at_the_top_of_it() {
         );
         let claim = derive(&config(&source))
             .into_iter()
-            .find(|e| e.id == "services:dhcp_closed/lan")
+            .find(|expectation| expectation.id == "services:dhcp_closed/lan")
             .expect("no pool, claimed");
         let Breaker::Commands { breaks, .. } = claim.breaker else {
             panic!("{:?}", claim.breaker);
@@ -5856,7 +5989,7 @@ fn a_running_service_is_broken_by_stopping_it_but_never_the_keyring() {
     let breaker = |unit: &str| {
         expectations
             .iter()
-            .find(|e| e.id == format!("hardening:running/{unit}"))
+            .find(|expectation| expectation.id == format!("hardening:running/{unit}"))
             .unwrap_or_else(|| panic!("{unit} is claimed running"))
             .breaker
             .clone()
@@ -5921,7 +6054,9 @@ fn a_limit_whose_name_nftables_would_refuse_keeps_its_beginning_and_a_digest() {
     let needle = |prefix: &str| -> String {
         let claim = expectations
             .iter()
-            .find(|e| e.id.starts_with(prefix) && e.id.ends_with("/egress"))
+            .find(|expectation| {
+                expectation.id.starts_with(prefix) && expectation.id.ends_with("/egress")
+            })
             .unwrap_or_else(|| panic!("{prefix}"));
         match &claim.check {
             Check::CommandOutputContains { needle, .. } => needle.clone(),

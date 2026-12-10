@@ -364,7 +364,7 @@ fn findings(
 ) -> Vec<String> {
     let offered = |offer: &Offer<'_>| -> Result<Met, String> {
         let stream = connected(address)?;
-        handshake(stream, name, &Offer { protocol, ..*offer }).map_err(|why| why.to_string())
+        handshake(stream, name, &Offer { protocol, ..*offer }).map_err(|error| error.to_string())
     };
     let mut found = Vec::new();
     let mut met = match offered(&Offer {
@@ -380,7 +380,7 @@ fn findings(
     if page {
         found.extend(match headers(&mut met.stream, name) {
             Ok(head) => strict(&head),
-            Err(why) => Some(why.to_string()),
+            Err(error) => Some(error.to_string()),
         });
     }
     // Closed before the next is opened: a server that takes one connection

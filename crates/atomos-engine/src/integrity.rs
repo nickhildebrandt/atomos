@@ -229,8 +229,8 @@ pub fn held_to_their_packages(
         let deb = match (std::fs::read(&path), named) {
             (Ok(deb), Some(named)) if crate::index::sha256(&deb) == named.sha256 => deb,
             (Ok(_), Some(_)) => return Err(Error::NotVerified { file }),
-            (Err(why), _) if why.kind() != std::io::ErrorKind::NotFound => {
-                return Err(Error::Unreadable { path, why });
+            (Err(error), _) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(Error::Unreadable { path, why: error });
             }
             // Not there, or no verified index to hold it to: the base image's,
             // or not to be trusted.
@@ -702,7 +702,7 @@ mod tests {
         assert!(
             refused
                 .as_ref()
-                .is_err_and(|why| why.to_string().contains("old_2%3a3.1-1_all.deb")),
+                .is_err_and(|error| error.to_string().contains("old_2%3a3.1-1_all.deb")),
             "{refused:?}"
         );
     }

@@ -16,7 +16,7 @@ use atomos_keyring::credentials::Table;
 use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::keep::{self, Keeper};
-use atomos_keyring::kept::{self, Kept, Place};
+use atomos_keyring::runtime::{self, Kept, Place};
 use atomos_vault::{Cost, Runtime, Vault};
 use secrecy::{ExposeSecret as _, SecretBox};
 
@@ -115,7 +115,7 @@ fn connected_as_systemd(socket: &Path, unit: &str, credential: &str) -> UnixStre
 fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
     let temporary = directory("first-boot");
     let at = temporary.path();
-    let file = at.join(kept::FILE);
+    let file = at.join(runtime::FILE);
     let marks = at.join("marks");
     let vault = a_vault();
     let mut kept = Kept::open(
@@ -171,7 +171,7 @@ fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
 fn what_is_not_kept_is_not_held_and_says_where() {
     let temporary = directory("not-kept");
     let at = temporary.path();
-    let file = at.join(kept::FILE);
+    let file = at.join(runtime::FILE);
     let vault = a_vault();
     let secret = SecretBox::new(Box::new(b"a secret".to_vec()));
     let open = |place: Place, marks: Option<std::path::PathBuf>| {
@@ -184,14 +184,14 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     assert_eq!(in_memory.place(), &Place::Memory);
     let refused = in_memory.keep("no/name", &secret).expect_err("no name");
     assert!(
-        matches!(&refused, kept::Failure::Vault { path, .. } if path.as_os_str() == "memory"),
+        matches!(&refused, runtime::Failure::Vault { path, .. } if path.as_os_str() == "memory"),
         "{refused}"
     );
     let mut in_file = open(Place::File(file.clone()), None).expect("made");
     assert_eq!(in_file.place(), &Place::File(file.clone()));
     let refused = in_file.keep("no/name", &secret).expect_err("no name");
     assert!(
-        matches!(&refused, kept::Failure::Vault { path, .. } if *path == file),
+        matches!(&refused, runtime::Failure::Vault { path, .. } if *path == file),
         "{refused}"
     );
     assert!(in_file.is_empty() && in_memory.is_empty());
@@ -205,7 +205,7 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     std::fs::remove_dir_all(at).expect("gone");
     let refused = in_file.keep("token", &secret).expect_err("not written");
     assert!(
-        matches!(&refused, kept::Failure::File { path, .. } if *path == file),
+        matches!(&refused, runtime::Failure::File { path, .. } if *path == file),
         "{refused}"
     );
     assert!(!in_file.holds("token"));
@@ -215,7 +215,7 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     std::fs::create_dir_all(&file).expect("a directory where the file is");
     let refused = open(Place::File(file.clone()), None).expect_err("unreadable");
     assert!(
-        matches!(&refused, kept::Failure::File { path, .. } if *path == file),
+        matches!(&refused, runtime::Failure::File { path, .. } if *path == file),
         "{refused}"
     );
     let marks = at.join("marks");
@@ -223,7 +223,7 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     let mut marked = open(Place::Memory, Some(marks.clone())).expect("in memory");
     let refused = marked.keep("token", &secret).expect_err("no marks");
     assert!(
-        matches!(&refused, kept::Failure::File { path, .. } if *path == marks.join("token")),
+        matches!(&refused, runtime::Failure::File { path, .. } if *path == marks.join("token")),
         "{refused}"
     );
 }
@@ -240,7 +240,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     let vault = Arc::new(a_vault());
     let kept = Arc::new(Mutex::new(
         Kept::open(
-            Place::File(pool.join(kept::FILE)),
+            Place::File(pool.join(runtime::FILE)),
             vault.runtime_key().expect("a key"),
             &vault,
             None,
@@ -314,7 +314,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
 fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
     let temporary = directory("both-halves");
     let at = temporary.path();
-    let file = at.join(kept::FILE);
+    let file = at.join(runtime::FILE);
     let vault = a_vault();
     let mut runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
     runtime
@@ -444,7 +444,7 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
     let at = temporary.path();
     let open = std::fs::File::open(at).expect("the directory opened");
     let socket = socket_in(&open, "keep");
-    let file = at.join(kept::FILE);
+    let file = at.join(runtime::FILE);
     let vault = Arc::new(a_vault());
     let kept = Arc::new(Mutex::new(
         Kept::open(

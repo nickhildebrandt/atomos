@@ -177,7 +177,7 @@ impl Stages {
             .iter()
             .filter(|artefact| **artefact != Artefact::LiveInstaller)
         {
-            listed.phase(format!("Write {}", artefact.described()), limits::OUTPUT);
+            listed.phase(format!("Write {artefact}"), limits::OUTPUT);
         }
         let Listed { names, bounds } = listed;
         Self {

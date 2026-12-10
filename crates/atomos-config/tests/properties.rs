@@ -255,7 +255,7 @@ proptest! {
     fn claims_are_uniquely_identified_whatever_the_file_says(source in plausible_source()) {
         let Ok(config) = parse("fuzz.yaml", &source) else { return Ok(()); };
         let expectations = atomos_config::expectations::derive(&config);
-        let mut ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+        let mut ids: Vec<&str> = expectations.iter().map(|expectation| expectation.id.as_str()).collect();
         ids.sort_unstable();
         let before = ids.len();
         ids.dedup();

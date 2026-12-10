@@ -129,8 +129,8 @@ enum Error {
 fn main() -> ExitCode {
     match run() {
         Ok(never) => match never {},
-        Err(why) => {
-            eprintln!("<3>atomos-dyndns: {why}");
+        Err(error) => {
+            eprintln!("<3>atomos-dyndns: {error}");
             ExitCode::FAILURE
         }
     }
@@ -166,9 +166,9 @@ fn run() -> Result<Infallible, Error> {
             }
         }
         match learned {
-            Err(why) => eprintln!(
-                "<3>atomos-dyndns: the address could not be learned: {why}; the record stays {}",
-                shown(record.address)
+            Err(error) => eprintln!(
+                "<3>atomos-dyndns: the address could not be learned: {error}; the record stays {}",
+                said(record.address)
             ),
             Ok(None) => {}
             Ok(Some(address)) if address::private(address) => eprintln!(
@@ -269,10 +269,10 @@ impl Record {
                     );
                     self.not_before = Some(now + wait);
                 }
-                Err(why) => {
+                Err(error) => {
                     eprintln!(
-                        "<4>atomos-dyndns: {why}; the record stays {}, asked again in a minute",
-                        shown(self.address)
+                        "<4>atomos-dyndns: {error}; the record stays {}, asked again in a minute",
+                        said(self.address)
                     );
                     self.not_before = Some(now + RETRY);
                 }
@@ -300,7 +300,7 @@ fn learn(source: &Source, agent: &ureq::Agent) -> Result<Option<Ipv4Addr>, Error
     }
 }
 
-fn shown(kept: Option<Ipv4Addr>) -> String {
+fn said(kept: Option<Ipv4Addr>) -> String {
     kept.map_or_else(|| "as it was".to_owned(), |address| address.to_string())
 }
 

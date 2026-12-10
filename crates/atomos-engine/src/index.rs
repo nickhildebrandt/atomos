@@ -395,10 +395,10 @@ fn table(
     })?;
     // A store that cannot keep it costs the next build a download; this one
     // has what it needs.
-    if let Err(why) = cache.keep_index_table(&index.sha256, &table) {
+    if let Err(error) = cache.keep_index_table(&index.sha256, &table) {
         unkept.push(Unstored {
             summary: format!("{}/{}", index.dists, index.path),
-            why: why.to_string(),
+            why: error.to_string(),
         });
     }
     Ok(table)
@@ -447,11 +447,11 @@ fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
         });
     }
     let mut unpacked = Vec::new();
-    if let Err(why) = liblzma::read::XzDecoder::new(compressed.as_slice())
+    if let Err(error) = liblzma::read::XzDecoder::new(compressed.as_slice())
         .take(index.size + 1)
         .read_to_end(&mut unpacked)
     {
-        return Err(Error::Unpacking { url, why });
+        return Err(Error::Unpacking { url, why: error });
     }
     if unpacked.len() as u64 != index.size || sha256(&unpacked) != index.sha256 {
         return Err(Error::UnpacksOtherwise { url });
@@ -785,7 +785,7 @@ mod tests {
             );
             assert!(
                 derived(stanza.as_bytes())
-                    .is_err_and(|why| why.to_string().contains("not one value")),
+                    .is_err_and(|error| error.to_string().contains("not one value")),
                 "a version of {what}"
             );
         }
@@ -847,12 +847,12 @@ mod tests {
         let named = b"not xz at all".to_vec();
         let fetch = |_: &str| Ok(named.clone());
         let large = read(&[index_of(&named, LARGEST + 1)], &Cache::none(), &fetch);
-        assert!(large.is_err_and(|why| why.to_string().contains("past what an index is")));
+        assert!(large.is_err_and(|error| error.to_string().contains("past what an index is")));
         let not_xz = read(&[index_of(&named, 10)], &Cache::none(), &fetch);
-        assert!(not_xz.is_err_and(|why| why.to_string().contains("does not unpack")));
+        assert!(not_xz.is_err_and(|error| error.to_string().contains("does not unpack")));
         // The largest an index may be is not refused for its size.
         let largest = read(&[index_of(&named, LARGEST)], &Cache::none(), &fetch);
-        assert!(largest.is_err_and(|why| why.to_string().contains("does not unpack")));
+        assert!(largest.is_err_and(|error| error.to_string().contains("does not unpack")));
         // xz that holds more than the release file names, the named part
         // first: refused, rather than read to the named size and stopped.
         let named_part = b"Package: a\nVersion: 1\n";
@@ -867,7 +867,7 @@ mod tests {
         let past = read(&[index], &Cache::none(), &|_: &str| Ok(longer.clone()));
         assert!(
             past.as_ref()
-                .is_err_and(|why| why.to_string().contains("unpacks to something other")),
+                .is_err_and(|error| error.to_string().contains("unpacks to something other")),
             "{past:?}"
         );
         // xz, and what it unpacks to the release file names, and still no
@@ -882,7 +882,7 @@ mod tests {
         };
         let unread = read(&[index], &Cache::none(), &|_: &str| Ok(xz.clone()));
         assert!(
-            unread.is_err_and(|why| why.to_string().starts_with("http://x/dists/trixie/main/"))
+            unread.is_err_and(|error| error.to_string().starts_with("http://x/dists/trixie/main/"))
         );
         // Kept in the store by its hash: read from there, nothing fetched.
         let temporary = tempfile::Builder::new()

@@ -73,7 +73,7 @@ pub enum Driver {
 impl Driver {
     /// The name the configuration spells it with.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         match self {
             Self::AmdGraphics => "amd_graphics",
             Self::IntelGraphics => "intel_graphics",
@@ -130,7 +130,7 @@ pub(super) fn validate(path: &str, drivers: &[Spanned<Driver>]) -> Result<(), Er
             field: "drivers".to_owned(),
             problem: "the same hardware category twice".to_owned(),
             expected: "each category at most once".to_owned(),
-            found: format!("{:?}", driver.value.as_str()),
+            found: format!("{:?}", driver.value.word()),
             remedy: "delete one of them. Naming a category twice installs nothing extra, so a \
                      list with a repeat in it is usually two lists that were merged and one of \
                      them said something else as well"

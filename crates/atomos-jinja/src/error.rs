@@ -34,21 +34,21 @@ struct ErrorRepr {
 
 impl fmt::Debug for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let mut err = f.debug_struct("Error");
-        err.field("kind", &self.kind());
+        let mut debug = f.debug_struct("Error");
+        debug.field("kind", &self.kind());
         if let Some(ref detail) = self.repr.detail {
-            err.field("detail", detail);
+            debug.field("detail", detail);
         }
         if let Some(ref name) = self.name() {
-            err.field("name", name);
+            debug.field("name", name);
         }
         if let Some(line) = self.line() {
-            err.field("line", &line);
+            debug.field("line", &line);
         }
         if let Some(ref source) = std::error::Error::source(self) {
-            err.field("source", source);
+            debug.field("source", source);
         }
-        err.finish()
+        debug.finish()
     }
 }
 
@@ -218,7 +218,7 @@ impl Error {
 
 impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        self.repr.source.as_ref().map(|err| err.as_ref() as _)
+        self.repr.source.as_ref().map(|error| error.as_ref() as _)
     }
 }
 

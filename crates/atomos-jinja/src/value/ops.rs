@@ -217,7 +217,9 @@ pub(crate) fn slice(value: Value, start: Value, end: Value, step: Value) -> Resu
                             // Gathered first, as a list is bounded.
                             let vec = match collect_bounded(iter) {
                                 Ok(vec) => vec,
-                                Err(err) => return Box::new(Some(Value::from(err)).into_iter()),
+                                Err(error) => {
+                                    return Box::new(Some(Value::from(error)).into_iter());
+                                }
                             };
                             Box::new(
                                 backward(start, end, step.unsigned_abs(), vec.len())
@@ -663,9 +665,9 @@ mod tests {
 
     #[test]
     fn negating_the_smallest_integer_is_refused_as_out_of_range() {
-        let err = neg(&Value::from(i128::MIN)).unwrap_err();
+        let error = neg(&Value::from(i128::MIN)).unwrap_err();
         assert_eq!(
-            err.to_string(),
+            error.to_string(),
             "invalid operation: unable to calculate -: an integer is outside -2**127 to 2**127-1"
         );
     }
@@ -674,10 +676,10 @@ mod tests {
     fn repeating_text_is_refused_past_sixteen_mib_and_made_up_to_it() {
         let too_long =
             "invalid operation: the text is longer than 16 MiB, which no template comes near";
-        let err = mul(&Value::from("ab"), &Value::from(8_388_609usize)).unwrap_err();
-        assert_eq!(err.to_string(), too_long);
-        let err = mul(&Value::from("ab"), &Value::from(usize::MAX)).unwrap_err();
-        assert_eq!(err.to_string(), too_long);
+        let error = mul(&Value::from("ab"), &Value::from(8_388_609usize)).unwrap_err();
+        assert_eq!(error.to_string(), too_long);
+        let error = mul(&Value::from("ab"), &Value::from(usize::MAX)).unwrap_err();
+        assert_eq!(error.to_string(), too_long);
         // Exactly the bound is made.
         let text = mul(&Value::from("ab"), &Value::from(8_388_608usize)).unwrap();
         assert_eq!(text.as_str().map(str::len), Some(16 << 20));
@@ -685,9 +687,9 @@ mod tests {
 
     #[test]
     fn adding_numbers_or_strings_works_and_mixed_kinds_or_overflow_are_refused() {
-        let err = add(&Value::from("a"), &Value::from(42)).unwrap_err();
+        let error = add(&Value::from("a"), &Value::from(42)).unwrap_err();
         assert_eq!(
-            err.to_string(),
+            error.to_string(),
             "invalid operation: tried to use + operator on unsupported types string and number"
         );
 
@@ -700,9 +702,9 @@ mod tests {
             Value::from("foobar")
         );
 
-        let err = add(&Value::from(i128::MAX), &Value::from(1)).unwrap_err();
+        let error = add(&Value::from(i128::MAX), &Value::from(1)).unwrap_err();
         assert_eq!(
-            err.to_string(),
+            error.to_string(),
             "invalid operation: unable to calculate +: an integer is outside -2**127 to 2**127-1"
         );
     }
@@ -819,15 +821,15 @@ mod tests {
 
     #[test]
     fn subtracting_numbers_works_and_strings_are_refused() {
-        let err = sub(&Value::from("a"), &Value::from(42)).unwrap_err();
+        let error = sub(&Value::from("a"), &Value::from(42)).unwrap_err();
         assert_eq!(
-            err.to_string(),
+            error.to_string(),
             "invalid operation: tried to use - operator on unsupported types string and number"
         );
 
-        let err = sub(&Value::from("foo"), &Value::from("bar")).unwrap_err();
+        let error = sub(&Value::from("foo"), &Value::from("bar")).unwrap_err();
         assert_eq!(
-            err.to_string(),
+            error.to_string(),
             "invalid operation: tried to use - operator on unsupported types string and string"
         );
 
@@ -839,15 +841,15 @@ mod tests {
 
     #[test]
     fn dividing_numbers_gives_a_float_and_strings_or_overflow_are_refused() {
-        let err = div(&Value::from("a"), &Value::from(42)).unwrap_err();
+        let error = div(&Value::from("a"), &Value::from(42)).unwrap_err();
         assert_eq!(
-            err.to_string(),
+            error.to_string(),
             "invalid operation: tried to use / operator on unsupported types string and number"
         );
 
-        let err = div(&Value::from("foo"), &Value::from("bar")).unwrap_err();
+        let error = div(&Value::from("foo"), &Value::from("bar")).unwrap_err();
         assert_eq!(
-            err.to_string(),
+            error.to_string(),
             "invalid operation: tried to use / operator on unsupported types string and string"
         );
 
@@ -856,9 +858,9 @@ mod tests {
             Value::from(50.0)
         );
 
-        let err = int_div(&Value::from(i128::MIN), &Value::from(-1i128)).unwrap_err();
+        let error = int_div(&Value::from(i128::MIN), &Value::from(-1i128)).unwrap_err();
         assert_eq!(
-            err.to_string(),
+            error.to_string(),
             "invalid operation: unable to calculate //: an integer is outside -2**127 to 2**127-1"
         );
     }

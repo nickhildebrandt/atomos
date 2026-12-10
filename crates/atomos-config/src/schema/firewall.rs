@@ -256,7 +256,7 @@ impl Way {
 
     /// The word the ruleset names its limits with.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         match self {
             Self::Ingress => "ingress",
             Self::Egress => "egress",
@@ -386,7 +386,7 @@ pub fn route_limit(route: &Route, way: Way) -> String {
         name.push_str(&groups.join("."));
     }
     name.push('.');
-    name.push_str(way.as_str());
+    name.push_str(way.word());
     fitted(name)
 }
 
@@ -394,13 +394,13 @@ pub fn route_limit(route: &Route, way: Way) -> String {
 /// whichever of the routes narrowed to it the traffic takes (Q-124).
 #[must_use]
 pub fn group_limit(group: &str, way: Way) -> String {
-    format!("group.{group}.{}", way.as_str())
+    format!("group.{group}.{}", way.word())
 }
 
 /// The named limit a client's rate is one way, inside its group.
 #[must_use]
 pub fn client_limit(group: &str, ip: &str, way: Way) -> String {
-    format!("client.{group}.{ip}.{}", way.as_str())
+    format!("client.{group}.{ip}.{}", way.word())
 }
 
 /// A name nftables takes: at most 255 characters. One longer makes it refuse

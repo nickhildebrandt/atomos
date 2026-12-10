@@ -268,26 +268,29 @@ pub(crate) mod tests {
             "the odd member padded, GNU ar's slash taken off"
         );
         assert!(
-            members(b"not an archive").is_err_and(|why| why.to_string().contains("not a Debian"))
+            members(b"not an archive")
+                .is_err_and(|error| error.to_string().contains("not a Debian"))
         );
         let mut short = b"!<arch>\n".to_vec();
         short.extend_from_slice(header("data.tar.xz", 30).as_bytes());
         short.extend_from_slice(b"abc");
-        assert!(members(&short).is_err_and(|why| why.to_string().contains("past the end")));
+        assert!(members(&short).is_err_and(|error| error.to_string().contains("past the end")));
         let mut unreadable = b"!<arch>\n".to_vec();
         let mut bad = header("data.tar.xz", 3);
         bad.replace_range(48..58, "three     ");
         unreadable.extend_from_slice(bad.as_bytes());
-        assert!(members(&unreadable).is_err_and(|why| why.to_string().contains("size")));
+        assert!(members(&unreadable).is_err_and(|error| error.to_string().contains("size")));
     }
 
     #[test]
     fn what_a_package_installs_is_each_file_with_its_mode_and_owners() {
         assert_eq!(shipped(&package(INSTALLED)).ok(), Some(installed()));
-        assert!(shipped(b"!<arch>\n").is_err_and(|why| why.to_string().contains("no data.tar")));
+        assert!(
+            shipped(b"!<arch>\n").is_err_and(|error| error.to_string().contains("no data.tar"))
+        );
         assert!(
             shipped(&deb("data.tar.xz", b"xxxx"))
-                .is_err_and(|why| why.to_string().contains("do not read"))
+                .is_err_and(|error| error.to_string().contains("do not read"))
         );
     }
 
@@ -335,16 +338,16 @@ pub(crate) mod tests {
         );
         assert_eq!(seed("gzip").ok(), Some(xz.clone()));
         assert_eq!(seed("none").ok(), Some(xz));
-        assert!(seed("zstd").is_err_and(|why| why.to_string().contains("data.tar.zst")));
+        assert!(seed("zstd").is_err_and(|error| error.to_string().contains("data.tar.zst")));
     }
 
     #[test]
     fn a_form_that_is_not_read_is_refused_by_its_name() {
         for name in ["data.tar.zst", "data.tar.bz2", "data.tar.lzma"] {
-            let Err(why) = shipped(&deb(name, b"anything")) else {
+            let Err(error) = shipped(&deb(name, b"anything")) else {
                 panic!("{name} read");
             };
-            let why = why.to_string();
+            let why = error.to_string();
             assert!(
                 why.contains(name) && why.contains("does not read"),
                 "{name}: {why}"

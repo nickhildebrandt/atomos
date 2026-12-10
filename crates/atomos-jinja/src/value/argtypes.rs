@@ -775,11 +775,11 @@ impl Kwargs {
     where
         T: ArgType<'a, Output = T>,
     {
-        T::from_value(self.values.get(&Value::from(key))).map_err(|mut err| {
-            if err.kind() == ErrorKind::MissingArgument && err.detail().is_none() {
-                err.set_detail(format!("missing keyword argument '{key}'"));
+        T::from_value(self.values.get(&Value::from(key))).map_err(|mut error| {
+            if error.kind() == ErrorKind::MissingArgument && error.detail().is_none() {
+                error.set_detail(format!("missing keyword argument '{key}'"));
             }
-            err
+            error
         })
     }
 

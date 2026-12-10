@@ -12,7 +12,7 @@ macro_rules! ok {
     ($expr:expr) => {
         match $expr {
             Ok(val) => val,
-            Err(err) => return Err(err),
+            Err(error) => return Err(error),
         }
     };
 }

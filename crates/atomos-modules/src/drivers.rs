@@ -268,7 +268,7 @@ impl Module for Drivers {
         // One step for the whole block, for the reason the package module gives:
         // apt resolves a set, and installing three sets one at a time carries
         // the tree in and out of the sandbox three times.
-        let names: Vec<&str> = categories.iter().map(|driver| driver.as_str()).collect();
+        let names: Vec<&str> = categories.iter().map(|driver| driver.word()).collect();
         let step = apt::installing(
             Step::new(
                 ID,
@@ -329,5 +329,5 @@ fn from_name(name: &str) -> Option<Driver> {
         Driver::Wifi,
     ]
     .into_iter()
-    .find(|driver| driver.as_str() == name)
+    .find(|driver| driver.word() == name)
 }

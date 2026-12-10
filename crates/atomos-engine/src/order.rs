@@ -651,7 +651,7 @@ mod tests {
                             let mut most = class(step);
                             while let Some(next) = waits.pop() {
                                 for (later, earlier) in before.iter().enumerate() {
-                                    if earlier.iter().any(|(e, _)| *e == next) {
+                                    if earlier.iter().any(|(earliest, _)| *earliest == next) {
                                         most = most.min(class(later));
                                         waits.push(later);
                                     }

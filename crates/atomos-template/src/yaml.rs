@@ -369,7 +369,7 @@ pub(crate) fn placed(rendered: &str, printed: &[Printed]) -> Result<String, Unpl
         } else {
             parsed
                 .placement(*place, mark, &printed[mark.number])
-                .map_err(|why| refuse(mark, why))?
+                .map_err(|error| refuse(mark, error))?
         };
         placements.push(placement);
     }

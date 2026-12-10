@@ -592,7 +592,7 @@ const KEEPALIVE_FAILURES: u32 = 3;
 
 /// A session's PPP: a line that answers nothing is a line gone -- asked
 /// every ten seconds whether it is there, and given up after three
-/// unanswered, so that it is dialed again within half a minute. Without it
+/// unanswered, so that it is dialled again within half a minute. Without it
 /// pppd asks nothing, and a provider whose line dies without a word leaves
 /// the machine on a session that carries nothing, for good (found by the
 /// provider's ugly cases, Q-157).
@@ -645,7 +645,7 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
             Kind::Pppoe { .. } => "pppoe",
         }
     );
-    // A session dialed again however long its line is gone, and a wired
+    // A session dialled again however long its line is gone, and a wired
     // network's address asked for again however long its DHCP server is:
     // NetworkManager gives up after four tries otherwise, of 45 seconds
     // each, and waits five minutes -- a router whose provider's server was

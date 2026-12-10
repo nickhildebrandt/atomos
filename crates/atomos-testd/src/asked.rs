@@ -37,7 +37,7 @@ pub(crate) enum Command {
     Reboot,
     /// `at <network> <address>`: the machine is at another address on that
     /// network from now on -- told the prober after a disturbance, as a
-    /// session dialed again is handed the next address (Q-187).
+    /// session dialled again is handed the next address (Q-187).
     At(String, std::net::Ipv4Addr),
     /// `gone <service>`: what the prober serves of the world, taken away --
     /// a disturbance (Q-187).

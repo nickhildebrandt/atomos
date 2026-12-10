@@ -28,7 +28,7 @@ use std::fmt::Write as _;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum PublicKey {
     /// RSA: the modulus and the exponent, most significant byte first.
-    Rsa { n: Vec<u8>, e: Vec<u8> },
+    Rsa { modulus: Vec<u8>, exponent: Vec<u8> },
     /// Ed25519, in the version-4 form RFC 9580 calls `EdDSALegacy`.
     Ed25519([u8; 32]),
     /// Anything else, which nothing here checks a signature with.
@@ -61,9 +61,9 @@ impl Key {
         let created = reader.u32()?;
         let public = match reader.u8()? {
             1 => {
-                let n = reader.mpi()?.to_vec();
-                let e = reader.mpi()?.to_vec();
-                PublicKey::Rsa { n, e }
+                let modulus = reader.mpi()?.to_vec();
+                let exponent = reader.mpi()?.to_vec();
+                PublicKey::Rsa { modulus, exponent }
             }
             22 => {
                 let length = usize::from(reader.u8()?);
@@ -207,7 +207,7 @@ impl Keyring {
                 Error::Malformed("an armoured key file that is not text".to_owned())
             })?;
             let lines: Vec<&str> = text.lines().collect();
-            let (decoded, read) = super::armor::decoded(&lines[1..], "PUBLIC KEY BLOCK")?;
+            let (decoded, read) = super::armour::decoded(&lines[1..], "PUBLIC KEY BLOCK")?;
             if lines[1 + read..].iter().any(|line| !line.trim().is_empty()) {
                 return Err(Error::Malformed(
                     "an armoured key file with more after its end".to_owned(),

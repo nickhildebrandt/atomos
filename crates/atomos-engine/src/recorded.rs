@@ -246,7 +246,7 @@ impl Recorded {
             if let Some(more) = now.iter().find(|package| !then.contains(package)) {
                 return Some(format!(
                     "the {what} has {}, which the record's does not",
-                    described(more)
+                    said(more)
                 ));
             }
             then.iter()
@@ -254,7 +254,7 @@ impl Recorded {
                 .map(|less| {
                     format!(
                         "the record's {what} has {}, which this one does not",
-                        described(less)
+                        said(less)
                     )
                 })
         };
@@ -265,7 +265,7 @@ impl Recorded {
 }
 
 /// A package as a refusal names it.
-fn described(package: &Package) -> String {
+fn said(package: &Package) -> String {
     format!(
         "{} {} ({}), its .deb {}",
         package.name,
@@ -337,7 +337,7 @@ impl Origin {
             Self::Archive => fetch(url),
             Self::Snapshot(snapshot) => snapshot
                 .fetch(url, fetch)
-                .map_err(|why| Unfetched::from(Box::new(why))),
+                .map_err(|error| Unfetched::from(Box::new(error))),
         }
     }
 }
@@ -376,7 +376,7 @@ pub fn heard(
         )),
         (Some((state, releases)), true) => {
             let (heard, snapshot) = upstream::recall(registry, base, (&state, releases), fetch)
-                .map_err(|why| Refusal(why.to_string()))?;
+                .map_err(|error| Refusal(error.to_string()))?;
             Ok((heard, Origin::Snapshot(snapshot)))
         }
     }
@@ -767,7 +767,7 @@ mod tests {
         );
         assert_eq!(
             given("http://deb.debian.org/debian/pool/main/emacs.deb", 7)
-                .map_err(|why| why.to_string()),
+                .map_err(|error| error.to_string()),
             Err("not as recorded: the programs want \
                  http://deb.debian.org/debian/pool/main/emacs.deb, which the record does not \
                  name among its packages"

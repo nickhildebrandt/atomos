@@ -223,9 +223,9 @@ impl Material {
 
 /// A pair from a private key the operator already had.
 fn kept(name: &str, private: &Zeroizing<String>) -> Result<Pair, Error> {
-    let public = openssh::public_of(private.as_str()).map_err(|why| Error::NotAKey {
+    let public = openssh::public_of(private.as_str()).map_err(|error| Error::NotAKey {
         name: name.to_owned(),
-        why: why.to_string(),
+        why: error.to_string(),
     })?;
     Ok(Pair {
         public,
@@ -819,7 +819,7 @@ mod tests {
         }
         let (two, _) = file("none", 2, ("ssh-ed25519", 2), "");
         assert_eq!(
-            openssh::public_of(&two).map_err(|why| why.to_string()),
+            openssh::public_of(&two).map_err(|error| error.to_string()),
             Err("it holds other than one key".to_owned())
         );
     }

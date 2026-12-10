@@ -36,7 +36,7 @@
 #![warn(missing_docs)]
 
 mod ask;
-mod credential;
+mod hypervisor;
 mod notify;
 
 use std::convert::Infallible;
@@ -46,8 +46,8 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_keyring::credentials::{self, TABLES};
-use atomos_keyring::kept::{self, Kept, MARKS, Place};
 use atomos_keyring::periods::Periods;
+use atomos_keyring::runtime::{self, Kept, MARKS, Place};
 use atomos_keyring::secrets::{self, TABLE};
 use atomos_keyring::{VAULT, give, issue, keep, networkmanager, peer, watch};
 use atomos_vault::Vault;
@@ -71,7 +71,7 @@ enum Failure {
     Unreadable(#[source] std::io::Error),
     /// The hypervisor's credential gave no passphrase.
     #[error(transparent)]
-    Credential(#[from] credential::Missing),
+    Credential(#[from] hypervisor::Missing),
     /// The password agents could not be asked.
     #[error("the passphrase could not be asked for")]
     Asking(#[source] std::io::Error),
@@ -92,7 +92,7 @@ enum Failure {
     NotHeld(String),
     /// The runtime vault did not open, or could not be made.
     #[error(transparent)]
-    Runtime(#[from] kept::Failure),
+    Runtime(#[from] runtime::Failure),
     /// A table of credentials cannot be read.
     #[error("the tables at {TABLES} cannot be read")]
     Tables(#[source] std::io::Error),
@@ -162,8 +162,8 @@ fn hand_over(entry: &str, file: &Path) -> ExitCode {
             );
             ExitCode::SUCCESS
         }
-        Ok(Err(why)) => {
-            eprintln!("<3>atomos-keyring: {entry} was not kept: {why}");
+        Ok(Err(error)) => {
+            eprintln!("<3>atomos-keyring: {entry} was not kept: {error}");
             ExitCode::FAILURE
         }
         Err(error) => {
@@ -188,7 +188,7 @@ fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, usize)
         Some("hypervisor") => {
             status("Opening the vault with the hypervisor's credential");
             let directory = std::env::var_os("CREDENTIALS_DIRECTORY");
-            let passphrase = credential::passphrase(directory.as_deref().map(Path::new))?;
+            let passphrase = hypervisor::passphrase(directory.as_deref().map(Path::new))?;
             Vault::open(&written, &passphrase)?
         }
         Some("passphrase") => loop {
@@ -231,7 +231,7 @@ fn answer(
     let place = match runtime {
         // A machine with no pool keeps nothing, as it is meant to (Q-114).
         None => Place::Memory,
-        Some(directory) if on_a_pool(directory) => Place::File(directory.join(kept::FILE)),
+        Some(directory) if on_a_pool(directory) => Place::File(directory.join(runtime::FILE)),
         Some(directory) => {
             eprintln!(
                 "<4>atomos-keyring: the runtime vault's pool is not mounted at {}: what this machine \
@@ -281,8 +281,8 @@ fn answer(
             }
             issued
         }
-        Err(why) => {
-            eprintln!("<3>atomos-keyring: {why}");
+        Err(error) => {
+            eprintln!("<3>atomos-keyring: {error}");
             issue::Issued::default()
         }
     };

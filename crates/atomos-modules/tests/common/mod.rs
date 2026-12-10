@@ -487,7 +487,7 @@ impl Built {
         let mut out = String::new();
         for path in paths {
             match self.image.entries().get(path) {
-                Some(entry) => out.push_str(&describe(path, entry)),
+                Some(entry) => out.push_str(&golden_entry(path, entry)),
                 None => {
                     let _ = writeln!(out, "== /{path}  taken away");
                 }
@@ -534,7 +534,7 @@ pub(crate) fn golden_text(what: &str, case: &str, written: &str) {
 
 /// One entry as a golden copy holds it: a line saying what it is, then a
 /// file's text, or the size and digest of what is not text.
-fn describe(path: &str, entry: &Entry) -> String {
+fn golden_entry(path: &str, entry: &Entry) -> String {
     let what = match &entry.content {
         Content::Directory => "directory".to_owned(),
         Content::File(_) => "file".to_owned(),

@@ -81,7 +81,7 @@ impl Hash {
     }
 
     /// The name a `Hash:` armour header uses.
-    pub(super) fn name(self) -> &'static str {
+    pub(super) fn word(self) -> &'static str {
         match self {
             Self::Sha256 => "SHA256",
             Self::Sha384 => "SHA384",
@@ -325,15 +325,15 @@ impl Signature {
             return false;
         }
         match (key, &self.value) {
-            (PublicKey::Rsa { n, e }, Value::Rsa(signature)) => {
+            (PublicKey::Rsa { modulus, exponent }, Value::Rsa(signature)) => {
                 // The value is an integer, written without its leading zeros;
                 // the check wants it as long as the modulus.
-                if signature.len() > n.len() {
+                if signature.len() > modulus.len() {
                     return false;
                 }
-                let mut padded = vec![0; n.len() - signature.len()];
+                let mut padded = vec![0; modulus.len() - signature.len()];
                 padded.extend_from_slice(signature);
-                rsa_verifies(hash, (n, e), &message, &padded).unwrap_or(false)
+                rsa_verifies(hash, (modulus, exponent), &message, &padded).unwrap_or(false)
             }
             // EdDSA in a version-4 signature signs the digest, not the data.
             (PublicKey::Ed25519(point), Value::Ed25519 { r, s }) => {
@@ -373,18 +373,18 @@ impl Signature {
     }
 }
 
-/// Whether the RSA key `(n, e)` signed `message` with `signature`, PKCS #1
-/// v1.5 over `hash` -- and is no shorter than 2048 bits, below which a key's
-/// signature vouches for nothing.
+/// Whether the RSA key `(modulus, exponent)` signed `message` with
+/// `signature`, PKCS #1 v1.5 over `hash` -- and is no shorter than 2048 bits,
+/// below which a key's signature vouches for nothing.
 fn rsa_verifies(
     hash: Hash,
-    (n, e): (&[u8], &[u8]),
+    (modulus, exponent): (&[u8], &[u8]),
     message: &[u8],
     signature: &[u8],
 ) -> Result<bool, openssl::error::ErrorStack> {
     use openssl::bn::BigNum;
-    let key =
-        openssl::rsa::Rsa::from_public_components(BigNum::from_slice(n)?, BigNum::from_slice(e)?)?;
+    let (modulus, exponent) = (BigNum::from_slice(modulus)?, BigNum::from_slice(exponent)?);
+    let key = openssl::rsa::Rsa::from_public_components(modulus, exponent)?;
     if key.n().num_bits() < 2048 {
         return Ok(false);
     }
@@ -603,8 +603,8 @@ pub(super) mod tests {
     fn rsa(bits: u32) -> (PublicKey, openssl::pkey::PKey<openssl::pkey::Private>) {
         let key = openssl::rsa::Rsa::generate(bits).expect("a key");
         let public = PublicKey::Rsa {
-            n: key.n().to_vec(),
-            e: key.e().to_vec(),
+            modulus: key.n().to_vec(),
+            exponent: key.e().to_vec(),
         };
         (public, openssl::pkey::PKey::from_rsa(key).expect("a key"))
     }

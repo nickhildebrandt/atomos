@@ -2365,7 +2365,7 @@ impl atomos_modulekit::Sandbox for Sandbox {
             |error: Error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error));
         // One id and the owners kept as data (owners.rs) -- no
         // range of ids, no helper to map one.
-        owners::ready().map_err(|why| refused(Error::Unready(why)))?;
+        owners::ready().map_err(|error| refused(Error::Unready(error)))?;
         for (switch, means) in [
             (
                 "/proc/sys/kernel/unprivileged_userns_clone",

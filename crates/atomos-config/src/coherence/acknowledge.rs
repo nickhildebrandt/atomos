@@ -45,7 +45,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
             return refused(
                 format!(
                     "{id:?} cannot be acknowledged: it is about {}, not about the configuration",
-                    entry.category.name()
+                    entry.category
                 ),
                 "mend what it warns of -- its page, docs/warnings/<identifier>.md, says how",
             );

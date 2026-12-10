@@ -480,7 +480,7 @@ fn held(
             // Hashed already when the UKI is one of the files.
             sha256: files
                 .iter()
-                .find(|file| file.format == Artefact::Uki.as_str())
+                .find(|file| file.format == Artefact::Uki.word())
                 .map_or_else(|| manifest::digest(&bootable), |file| file.sha256.clone()),
         },
         files.clone(),
@@ -554,12 +554,12 @@ fn packed(
     // Every block found in the cache rather than compressed again when the
     // tree is the one packed last time — most of a warm build (Q-028).
     let zstd = Zstd::default();
-    let compressor = cache.remembering(&zstd, zstd.described());
+    let compressor = cache.remembering(&zstd, zstd.to_string());
     let root = squashfs::append(&tree, unfinished.root(), &compressor)?;
-    if let Err(why) = compressor.finish() {
+    if let Err(error) = compressor.finish() {
         assembled.report.unstored.push(crate::store::Unstored {
             summary: "the packed image".to_owned(),
-            why: why.to_string(),
+            why: error.to_string(),
         });
     }
     drop(tree);
@@ -962,7 +962,7 @@ fn keyring_unit(way: atomos_config::schema::vault::Unlock, runtime: bool) -> Str
          \n\
          [Install]\n\
          WantedBy=multi-user.target\n",
-        way = way.as_str(),
+        way = way.word(),
     )
 }
 
@@ -1246,12 +1246,12 @@ fn rescue_shell(
 ) {
     match crate::rescue::shell(catalogue, cache, fetch) {
         Ok((shell, unkept)) => (Some(shell), None, unkept),
-        Err(why) => (
+        Err(error) => (
             None,
             Some(Warning::new(
                 &warnings::NO_RESCUE_SHELL,
                 format!(
-                    "the initramfs carries no rescue shell ({why}): `atomos.rescue` on this \
+                    "the initramfs carries no rescue shell ({error}): `atomos.rescue` on this \
                      image's command line would find nothing to start"
                 ),
             )),
@@ -1275,7 +1275,7 @@ fn given_to_apt(
     let lists = packages.join("lists");
     established
         .keep(&lists, indexes, fetch)
-        .map_err(|why| Error::Indexes(why.to_string()))?;
+        .map_err(|error| Error::Indexes(error.to_string()))?;
     // What apt will read is, as apt reads it, the state this build verified --
     // asked of the files where they are, not assumed.
     if established.held_by(&lists) {
@@ -1306,7 +1306,7 @@ fn catalogue(
 > {
     let (catalogue, unkept) = match crate::index::read(indexes, cache, fetch) {
         Ok(read) => read,
-        Err(why) => return unread(why.to_string(), plan.installs()),
+        Err(error) => return unread(error.to_string(), plan.installs()),
     };
     if catalogue.is_empty() {
         // Nothing to install from is the same end for a plan that installs,
@@ -1424,7 +1424,7 @@ mod tests {
                 assert!(
                     line(&format!(
                         "ExecStart=/usr/lib/atomos/atomos-keyring {}",
-                        way.as_str()
+                        way.word()
                     )),
                     "{unit}"
                 );
@@ -1511,7 +1511,7 @@ mod tests {
                 assert!(
                     score <= KEYRING_EXPOSURE,
                     "{} {runtime}: {score} over {KEYRING_EXPOSURE}",
-                    way.as_str()
+                    way.word()
                 );
             }
         }

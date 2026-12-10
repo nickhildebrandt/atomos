@@ -894,7 +894,7 @@ pub enum PathKind {
 impl PathKind {
     /// The word the claim is written with.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         match self {
             Self::Anything => "anything",
             Self::File => "file",

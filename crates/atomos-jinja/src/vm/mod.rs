@@ -172,7 +172,7 @@ impl<'env> Vm<'env> {
             // code bloat generated here.  Same with the error.
             let a;
             let b;
-            let mut err;
+            let mut error;
 
             macro_rules! func_binop {
                 ($method:ident) => {{
@@ -205,10 +205,10 @@ impl<'env> Vm<'env> {
             }
 
             macro_rules! bail {
-                ($err:expr) => {{
-                    err = $err;
-                    process_err(&mut err, pc, state);
-                    return Err(err);
+                ($error:expr) => {{
+                    error = $error;
+                    process_err(&mut error, pc, state);
+                    return Err(error);
                 }};
             }
 
@@ -216,7 +216,7 @@ impl<'env> Vm<'env> {
                 ($expr:expr) => {
                     match $expr {
                         Ok(rv) => rv,
-                        Err(err) => bail!(err),
+                        Err(error) => bail!(error),
                     }
                 };
             }
@@ -226,7 +226,7 @@ impl<'env> Vm<'env> {
                     let val = $expr;
                     match val.validate() {
                         Ok(val) => val,
-                        Err(err) => bail!(err),
+                        Err(error) => bail!(error),
                     }
                 }};
             }
@@ -658,9 +658,9 @@ impl<'env> Vm<'env> {
         // The last instruction's work may have spent the last of the fuel
         // inside a value and stopped short there.
         if fuel::ran_out() {
-            let mut err = Error::from(ErrorKind::OutOfFuel);
-            process_err(&mut err, pc.saturating_sub(1), state);
-            return Err(err);
+            let mut error = Error::from(ErrorKind::OutOfFuel);
+            process_err(&mut error, pc.saturating_sub(1), state);
+            return Err(error);
         }
         Ok(stack.try_pop())
     }
@@ -705,7 +705,7 @@ impl<'env> Vm<'env> {
     ) -> Result<(), Error> {
         let iter = ok!(assert_defined(iterable)
             .and_then(|()| iterable.turns())
-            .map_err(|mut err| {
+            .map_err(|mut error| {
                 if let Some((jump_instr, _)) = current_recursion_jump {
                     // When a recursion error happens, we need to process the error at both the
                     // recursion call site and the loop definition.  This is because the error
@@ -713,15 +713,15 @@ impl<'env> Vm<'env> {
                     // recursion is defined.  This helps provide a more helpful error message.
                     // For better reporting we basically turn this around.  jump_pc - 1 is the
                     // location of FastRecurse or CallFunction.
-                    process_err(&mut err, pc, state);
+                    process_err(&mut error, pc, state);
                     let mut call_err = Error::new(
                         ErrorKind::InvalidOperation,
                         "cannot recurse because of non-iterable value",
                     );
                     process_err(&mut call_err, jump_instr - 1, state);
-                    call_err.with_source(err)
+                    call_err.with_source(error)
                 } else {
-                    err
+                    error
                 }
             }));
         // A loop knows how long it is, as Jinja2's does: what does not say is
@@ -792,18 +792,18 @@ impl<'env> Vm<'env> {
 
 #[inline(never)]
 #[cold]
-fn process_err(err: &mut Error, pc: u32, state: &State) {
+fn process_err(error: &mut Error, pc: u32, state: &State) {
     // Work inside a value that ran out of fuel stopped short, and what it
     // answered then may be what failed here: the fuel is the reason.
-    if fuel::ran_out() && err.kind() != ErrorKind::OutOfFuel {
-        *err = Error::from(ErrorKind::OutOfFuel);
+    if fuel::ran_out() && error.kind() != ErrorKind::OutOfFuel {
+        *error = Error::from(ErrorKind::OutOfFuel);
     }
     // only attach line information if the error does not have line info yet.
-    if err.line().is_none() {
+    if error.line().is_none() {
         if let Some(span) = state.instructions.get_span(pc) {
-            err.set_filename_and_span(state.instructions.name(), span);
+            error.set_filename_and_span(state.instructions.name(), span);
         } else if let Some(lineno) = state.instructions.get_line(pc) {
-            err.set_filename_and_line(state.instructions.name(), lineno);
+            error.set_filename_and_line(state.instructions.name(), lineno);
         }
     }
 }

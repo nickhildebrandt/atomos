@@ -215,7 +215,7 @@ impl Index {
             .manifests
             .iter()
             .filter_map(|descriptor| descriptor.platform.as_ref())
-            .map(|platform| crate::shown(&format!("{}/{}", platform.architecture, platform.os)))
+            .map(|platform| crate::escaped(&format!("{}/{}", platform.architecture, platform.os)))
             .collect();
         offered.sort();
         offered.dedup();

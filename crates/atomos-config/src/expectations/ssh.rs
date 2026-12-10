@@ -285,7 +285,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         }
 
         if granted.generates() {
-            let authorized = if name == "root" {
+            let authorised = if name == "root" {
                 "/root/.ssh/authorized_keys".to_owned()
             } else {
                 format!("/home/{name}/.ssh/authorized_keys")
@@ -296,7 +296,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
                 level: Level::One,
                 origin: Origin::declared("ssh.users.keys", granted.keys.defined.line()),
                 check: Check::FileContains {
-                    path: authorized.clone(),
+                    path: authorised.clone(),
                     needle: "ssh-ed25519 ".to_owned(),
                 },
             });
@@ -308,8 +308,8 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             for network in ssh.reachable_from.value.iter().take(1) {
                 out.push(Expectation {
                     breaker: Breaker::Commands {
-                        breaks: format!("mv {authorized} {authorized}.broken"),
-                        mends: format!("mv {authorized}.broken {authorized}"),
+                        breaks: format!("mv {authorised} {authorised}.broken"),
+                        mends: format!("mv {authorised}.broken {authorised}"),
                     },
                     id: format!("ssh:logs_in/{name}"),
                     level: Level::Four,

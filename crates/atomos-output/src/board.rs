@@ -237,7 +237,7 @@ impl State {
         let lines: Vec<String> = self
             .lines
             .iter()
-            .map(|(_, line)| shown(self.look, line, spinner, width))
+            .map(|(_, line)| rendered(self.look, line, spinner, width))
             .collect();
         let mut out = self.home();
         out.push_str(&lines.join("\n"));
@@ -258,7 +258,7 @@ impl State {
 }
 
 /// A line as the terminal shows it, `width` columns at most.
-fn shown(look: Look, line: &Line, spinner: &str, width: usize) -> String {
+fn rendered(look: Look, line: &Line, spinner: &str, width: usize) -> String {
     match line {
         Line::Step {
             place,

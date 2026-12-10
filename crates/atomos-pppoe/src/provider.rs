@@ -119,7 +119,7 @@ impl Provider {
 
     /// The address the session hands the machine: the first session's is
     /// [`MACHINE`], and each after it the next, as a provider hands a new one
-    /// when a line is dialed again.
+    /// when a line is dialled again.
     pub(crate) fn address(&self) -> Ipv4Addr {
         let after = self.session.map_or(0, |session| session - SESSION);
         Ipv4Addr::from(u32::from(MACHINE) + u32::from(after))
@@ -308,7 +308,7 @@ impl Provider {
                             _ => None,
                         });
                 if let Some(other) = other.filter(|other| *other != self.proof) {
-                    self.saw(format!("LCP asked for {} instead", other.name()));
+                    self.saw(format!("LCP asked for {other} instead"));
                     self.proof = other;
                     vec![to(self.ours(
                         source,
@@ -317,13 +317,13 @@ impl Provider {
                         &lcp_request(other),
                     ))]
                 } else {
-                    self.saw(format!("LCP refused {}", self.proof.name()));
+                    self.saw(format!("LCP refused {}", self.proof));
                     Vec::new()
                 }
             }
             CONFIGURE_REJECT => {
                 // Not to prove who it is at all: nothing else would do.
-                self.saw(format!("LCP refused {}", self.proof.name()));
+                self.saw(format!("LCP refused {}", self.proof));
                 Vec::new()
             }
             ECHO_REQUEST => {

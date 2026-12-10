@@ -427,12 +427,12 @@ mod builtins {
         let joiner_str = joiner.as_ref().map_or_default(StringInput::as_str);
         ok!(crate::utils::assert_defined(value));
         let iter = ok!(crate::utils::try_iter(value)
-            .map_err(|err| {
+            .map_err(|error| {
                 Error::new(
                     ErrorKind::InvalidOperation,
                     format!("cannot join value of type {}", value.kind()),
                 )
-                .with_source(err)
+                .with_source(error)
             })
             .and_then(crate::utils::collect_bounded));
         let items: Vec<Value> = match attribute.as_deref() {
@@ -916,9 +916,9 @@ mod builtins {
         toward: Ordering,
     ) -> Result<Value, Error> {
         let iter = ok!(crate::utils::try_iter(value)
-            .map_err(|err| {
+            .map_err(|error| {
                 Error::new(ErrorKind::InvalidOperation, "cannot convert value to list")
-                    .with_source(err)
+                    .with_source(error)
             })
             .and_then(crate::utils::collect_bounded));
         let case_sensitive = case_sensitive.unwrap_or(false);
@@ -979,9 +979,9 @@ mod builtins {
         attribute: Option<Cow<'_, str>>,
     ) -> Result<Value, Error> {
         let iter = ok!(crate::utils::try_iter(value)
-            .map_err(|err| {
+            .map_err(|error| {
                 Error::new(ErrorKind::InvalidOperation, "cannot convert value to list")
-                    .with_source(err)
+                    .with_source(error)
             })
             .and_then(crate::utils::collect_bounded));
         let case_sensitive = case_sensitive.unwrap_or(false);
@@ -1013,9 +1013,9 @@ mod builtins {
     /// an empty list is returned.
     pub(crate) fn list(value: &Value) -> Result<Value, Error> {
         let iter = ok!(crate::utils::try_iter(value)
-            .map_err(|err| {
+            .map_err(|error| {
                 Error::new(ErrorKind::InvalidOperation, "cannot convert value to list")
-                    .with_source(err)
+                    .with_source(error)
             })
             .and_then(crate::utils::collect_bounded));
         Ok(Value::from(iter))
@@ -1459,7 +1459,7 @@ mod builtins {
                         }
                     }
                     (Err(_), default) if !default.is_undefined() => default.clone(),
-                    (Err(err), _) => return Err(err),
+                    (Err(error), _) => return Err(error),
                 });
             }
             ok!(kwargs.assert_all_used());
@@ -1645,7 +1645,7 @@ mod builtins {
                     .take_while(|_| fuel::step())
                     .flat_map(move |index| match values[index].try_iter() {
                         Ok(iter) => Box::new(iter) as Box<dyn Iterator<Item = Value> + Send + Sync>,
-                        Err(err) => Box::new(Some(Value::from(err)).into_iter())
+                        Err(error) => Box::new(Some(Value::from(error)).into_iter())
                             as Box<dyn Iterator<Item = Value> + Send + Sync>,
                     })
             })

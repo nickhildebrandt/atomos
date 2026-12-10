@@ -394,7 +394,8 @@ impl Sandbox for Supplied<'_> {
                     .and_then(|kept| kept.set_modified(std::time::SystemTime::now()));
                 continue;
             }
-            let bytes = (supplies.fetch)(&url, one.size).map_err(|why| refused(why.to_string()))?;
+            let bytes =
+                (supplies.fetch)(&url, one.size).map_err(|error| refused(error.to_string()))?;
             if bytes.len() as u64 != one.size || crate::index::sha256(&bytes) != entry.sha256 {
                 return Err(refused(format!(
                     "{url} is not the file the index this build verified names"
@@ -775,10 +776,10 @@ pub fn watched(
         tracing::debug!("step {position}: {key}, {paths} path(s) changed, {kept_or_not}");
         // Not a warning in the log as well: the command says it once, last,
         // where it says the result's other warnings.
-        if let Err(why) = kept {
+        if let Err(error) = kept {
             report.unstored.push(Unstored {
                 summary: step.summary.clone(),
-                why: why.to_string(),
+                why: error.to_string(),
             });
         }
         report.ran.push(step.summary.clone());

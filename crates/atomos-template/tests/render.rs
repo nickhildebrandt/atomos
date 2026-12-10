@@ -333,8 +333,9 @@ fn what_a_template_renders_to_is_bounded() {
 fn within_half_a_minute(template: &'static str) -> Result<String, String> {
     let (said, heard) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ =
-            said.send(render("repeat.j2", template, &Context::new()).map_err(|e| e.to_string()));
+        let _ = said.send(
+            render("repeat.j2", template, &Context::new()).map_err(|error| error.to_string()),
+        );
     });
     heard
         .recv_timeout(std::time::Duration::from_secs(30))

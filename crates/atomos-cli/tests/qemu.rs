@@ -1564,7 +1564,7 @@ fn on_the_screen(machine: &Machine, colour: [u8; 3], what: &str, said: &str) {
         }
         if std::time::Instant::now() > deadline {
             let shown = picture.map_or_else(
-                |why| why.to_string(),
+                |error| error.to_string(),
                 |picture| {
                     let (commonest, share) = picture.commonest();
                     format!(
@@ -2429,8 +2429,8 @@ impl SftpTarget {
         let (host, client) = (keys("target-host"), keys("target-client"));
         let directory = at.join("repositories");
         std::fs::create_dir_all(&directory).expect("a directory for the repositories");
-        let authorized = at.join("authorized_keys");
-        std::fs::copy(client.with_extension("pub"), &authorized).expect("the client's key");
+        let authorised = at.join("authorized_keys");
+        std::fs::copy(client.with_extension("pub"), &authorised).expect("the client's key");
         // A port nobody holds, as the kernel gives one: held for a moment,
         // then given up for sshd to take.
         let port = std::net::TcpListener::bind("127.0.0.1:0")
@@ -2445,7 +2445,7 @@ impl SftpTarget {
                  PasswordAuthentication no\nKbdInteractiveAuthentication no\nPidFile {}\n\
                  StrictModes no\nSubsystem sftp /usr/lib/openssh/sftp-server\n",
                 host.display(),
-                authorized.display(),
+                authorised.display(),
                 at.join("sshd.pid").display()
             ),
         )
@@ -4495,7 +4495,7 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
 }
 
 /// A machine that dials its provider (Q-157).
-const DIALING_CONFIGURATION: &str = "tests/fixtures/dialing.atomos.yaml";
+const DIALLING_CONFIGURATION: &str = "tests/fixtures/dialing.atomos.yaml";
 
 #[test]
 fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
@@ -4506,7 +4506,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     let at = workspace("dials-again");
     let configuration = as_a_project(
         &at,
-        &std::fs::read_to_string(DIALING_CONFIGURATION).expect("the fixture"),
+        &std::fs::read_to_string(DIALLING_CONFIGURATION).expect("the fixture"),
     );
     let named = configuration.as_os_str();
     atomos_typed(
@@ -4549,7 +4549,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
         provider.seen()
     );
 
-    // Hung up: dialed again at once, and handed the next address.
+    // Hung up: dialled again at once, and handed the next address.
     provider.hang_up();
     provider_saw(&provider, &session("203.0.113.3"), Duration::from_mins(2));
 
@@ -4585,8 +4585,10 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
     let at = workspace("atomos-test-provider");
     let configuration = as_a_project(
         &at,
-        &std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(DIALING_CONFIGURATION))
-            .expect("the fixture"),
+        &std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(DIALLING_CONFIGURATION),
+        )
+        .expect("the fixture"),
     );
     atomos_typed(
         &["vault".as_ref(), "init".as_ref(), configuration.as_os_str()],
@@ -4621,7 +4623,7 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
         "{said}"
     );
     // And booted again to break each, the provider in front of it again:
-    // the session taken down fails its claims, and is dialed again.
+    // the session taken down fails its claims, and is dialled again.
     assert!(said.contains("Breaking passed"), "{said}");
     assert!(said.contains("Not asked  0"), "{said}");
     // The session up with what the vault holds; asked from beyond the

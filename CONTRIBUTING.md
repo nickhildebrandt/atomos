@@ -665,23 +665,30 @@ undocumented item visible beyond its module.
     abbreviations allowed (`fmt`, `str`, `uid`, `gid`, `pid`, protocol and
     format names); no other abbreviation is used.
 15. **Identifiers are British English**, as the documentation is — `-ise`,
-    `-our`, `-re`, `-lled` — except a name another API fixes (`Serialize`,
-    `Authorization`, `canonicalize`).
+    `-our`, `-re`, `-lled` — except a name another API or a program fixes
+    (`Serialize`, `Authorization`, `canonicalize`, `qemu_img`), each on
+    `ci/foreign-words.tsv` with who fixes it.
 16. **Errors.** A module's main error type is `Error`. A further error type
     beside it is named for its condition — `Unresolved`, `Malformed` — never
     with an `Error` suffix. An error value is bound as `error`; `why` only for
-    a `String` reason passed on as a message; never `e` or `err`.
+    a `String` reason passed on as a message, or for the value that fills an
+    error's field of that name; nothing is bound as `e` or `err`, an error or
+    anything else.
 17. **Parsers are `read`.** A parser is `pub fn read(input) -> Result<T,
     Error>`, pure; its input is `&[u8]`, or `&str` where the format is text by
     its own definition (this amends §7's signature). A conversion that can
     fail only by "not one of these" is `FromStr`.
 18. **The word a variant is written with** in a file is `fn word(self) ->
     &'static str`. A value's one text for a person is its `Display`; `said()`
-    is the sentence it gives the log beside it. No other names for either.
+    is the sentence it gives the log beside it. No other names for either:
+    no `as_str(self)` or `name(self)` for the word, no `shown`, `described`
+    or `describe` for the text.
 19. **A module that holds one configuration block** is named for the block's
-    key, the same under `schema/`, `coherence/` and `expectations/`. A CLI
-    subcommand is one module, named for the command. No two sibling modules
-    differ only by inflection.
+    key, the same under `schema/`, `coherence/` and `expectations/`; a module
+    there that holds no one block's logic is on `ci/cross-block-modules.tsv`
+    with what it holds. A CLI subcommand is one module, named for the command
+    (`testing` for `atomos test`, as the glossary says why). No two sibling
+    modules differ only by inflection.
 20. **The module name `tests` is reserved** for `#[cfg(test)]` code. A
     module that holds the operator's `tests:` block is `operator_tests`,
     under `schema/`, `coherence/` and `expectations/` alike; Jinja's `is`
@@ -689,12 +696,22 @@ undocumented item visible beyond its module.
 21. **A test is named as the sentence it proves.** No `test_` prefix; a test
     per case file or per module reads as a sentence too.
 
-**Enforcement:** `contract`'s word list, beside the language check of §1,
-fails an abbreviation not in the glossary, an `-ize` stem not on its
-allowlist, `e`/`err` as an error binding, a `…Error` type name, a hand-written
-`impl Error`, an `as_str(self) -> &'static str`, a `pub fn parse`/`from_text`,
-a module named `tests` without `#[cfg(test)]`, and a test name of fewer than
-three words; `clippy::redundant_test_prefix` at `deny`.
+**Enforcement:** in `contract`, `check_identifier_words`, beside the
+language check of §1, fails an identifier with an abbreviation the glossary
+does not list (`idx`, `msg`, `buf`, `cfg`, `err`, `img`), an `-ize` or `-yze`
+stem or an American form (`color`, `center`, `dialed`, `armor`) that
+`ci/foreign-words.tsv` does not cover, and an entry there that covers nothing;
+`check_error_bindings` a value bound as `e` or `err`; `check_error_names` a
+`…Error` type name and `check_error_impls` a hand-written `impl Error`;
+`check_text_methods` an `as_str(self)` or `name(self)` that returns a
+`&'static str`, and a `shown`, `described` or `describe` that returns text;
+`check_module_names` a module of `coherence/` or `expectations/` that is
+named for no module of `schema/` and is not on `ci/cross-block-modules.tsv`,
+and two sibling modules apart only by inflection; `check_test_modules` a
+module named `tests` without `#[cfg(test)]`; `check_test_names` a test name of
+fewer than three words; `clippy::redundant_test_prefix` at `deny`. A
+`pub fn parse`/`from_text` is slice 12's, with §7. Whether a `why` binds a
+`String` the compiler alone knows, and review holds it.
 
 ### Writing
 
@@ -785,9 +802,18 @@ categories.
 | Concept | The word | Not |
 | --- | --- | --- |
 | A variant's spelling in a file | `word()` | `as_str()`, `name()` |
+| A value's one text for a person | its `Display` | `name()`, `described()` |
 | A value's sentence for the log | `said()` | `shown()`, `described()`, `describe()` |
+| Another's text made safe for a terminal | `escaped()` | `shown()` |
 | A parser | `read` | `parse`, `from_text` |
 | An error value | `error` (`why` for a passed-on reason) | `e`, `err` |
+| An RSA public key's parts | `modulus`, `exponent` | `n`, `e` |
+| A configuration block's module | the block's key: `networks`, `users` | `network`, `accounts` |
+| The base module that makes an account (§5a), and the block of the people who log in (§5b) | `account`, `users` | -- two things, two words |
+| The keyring's vault of what the machine makes, and the passphrase the hypervisor passes | `runtime`, `hypervisor` | `kept`, `credential` |
+| OpenPGP's radix-64 wrapping | `armour` | `armor` |
+| The module of `atomos test` | `testing`: `test` is Rust's own test crate and attribute, and a module of that name reads as tests | `test` |
+| An American spelling, a name another API fixes (`Serialize`) | as that API spells it, on `ci/foreign-words.tsv` | a spelling of our own |
 | A test's scratch directory | `TempDir` | `Workspace`, `Scratch` |
 | The kernel command line | `cmdline` (the kernel's word) | `command_line` |
 | The module of the operator's `tests:` block | `operator_tests` | `tests` |

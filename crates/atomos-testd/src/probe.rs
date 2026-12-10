@@ -53,10 +53,10 @@ const ARRIVING: Duration = Duration::from_secs(180);
 
 /// Where the prober stands on a network the machine dials by PPPoE: beyond
 /// the provider `atomos test` stands in front of it, which hands the machine
-/// [`DIALED`] and answers for it there -- the specification's addresses,
+/// [`DIALLED`] and answers for it there -- the specification's addresses,
 /// which the provider has too (docs/boot/testd.md).
 const BEYOND: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 254);
-const DIALED: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 2);
+const DIALLED: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 2);
 
 /// Where the prober stands on a network the internet reaches into that it
 /// hands the machine an address on: as an internet provider's network does,
@@ -459,7 +459,7 @@ fn stand(network: &Network, index: usize) -> Stand {
     match (network.provider, network.address) {
         (_, Address::Pppoe) => Stand::Beyond {
             own: BEYOND,
-            target: DIALED,
+            target: DIALLED,
         },
         (true, Address::Static { .. }) if network.range.is_some() => Stand::Client,
         (_, Address::Static { address, prefix }) => beside(address, prefix, network.range).map_or(
@@ -2205,7 +2205,7 @@ impl Prober {
         Ok(count)
     }
 
-    /// The machine at `address` on `network` from now on: a session dialed
+    /// The machine at `address` on `network` from now on: a session dialled
     /// again is handed the next address, as a provider's are. The world asks
     /// it there; on the exposed network the provider's record is held to it,
     /// each device that joins from the internet sends to it, as a device that
@@ -2392,7 +2392,7 @@ impl Prober {
             run(&["chmod", mode, &path.to_string_lossy()]).map(|_| path)
         };
         let key = written("host_key", host_key, "0600")?;
-        let authorized = written("authorized_keys", &format!("{allowed}\n"), "0644")?;
+        let authorised = written("authorized_keys", &format!("{allowed}\n"), "0644")?;
         let config = written(
             "sshd_config",
             &format!(
@@ -2401,7 +2401,7 @@ impl Prober {
                  PermitRootLogin no\nUsePAM no\nStrictModes no\nPidFile {}\n\
                  Subsystem sftp internal-sftp\nForceCommand internal-sftp\n",
                 key.display(),
-                authorized.display(),
+                authorised.display(),
                 held.join("sshd.pid").display()
             ),
             "0644",
@@ -5829,8 +5829,8 @@ mod tests {
     }
 
     #[test]
-    fn a_session_dialed_again_moves_the_machine_where_the_world_asks_it() {
-        // A provider hands a session dialed again the next address: the
+    fn a_session_dialled_again_moves_the_machine_where_the_world_asks_it() {
+        // A provider hands a session dialled again the next address: the
         // world asks the machine there from then on, and on the public
         // network the provider's record is held to it. Only an address a
         // provider hands out moves; the world's own DHCP server hands the
@@ -5843,10 +5843,10 @@ mod tests {
         };
         let mut sides = plan(&networks, &[wire("uplink"), wire("isp")], &[]).expect("planned");
         sides[1].network.internet = Internet::Exposed;
-        let dialed = Ipv4Addr::new(203, 0, 113, 2);
+        let dialled = Ipv4Addr::new(203, 0, 113, 2);
         let mut prober = standing(sides);
-        prober.targets.insert("isp".to_owned(), dialed);
-        prober.provided = Ok((std::path::PathBuf::from("/nonexistent"), dialed));
+        prober.targets.insert("isp".to_owned(), dialled);
+        prober.provided = Ok((std::path::PathBuf::from("/nonexistent"), dialled));
         let next = Ipv4Addr::new(203, 0, 113, 3);
         prober.moved("isp", next).expect("moved");
         assert_eq!(prober.sides[1].target(), Some(next));

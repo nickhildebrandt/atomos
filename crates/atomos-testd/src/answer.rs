@@ -960,7 +960,7 @@ pub(crate) fn output_within(argv: &[&str], patience: std::time::Duration) -> Res
         })
     };
     let out = drain(child.stdout.take().map(|pipe| Box::new(pipe) as Box<_>));
-    let err = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<_>));
+    let stderr = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<_>));
 
     let started = std::time::Instant::now();
     let status = loop {
@@ -981,7 +981,7 @@ pub(crate) fn output_within(argv: &[&str], patience: std::time::Duration) -> Res
 
     let printed = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
     let mut said = printed.clone();
-    said.push_str(&String::from_utf8_lossy(&err.join().unwrap_or_default()));
+    said.push_str(&String::from_utf8_lossy(&stderr.join().unwrap_or_default()));
     Ok(Ran {
         worked: status.success(),
         status: status.to_string(),

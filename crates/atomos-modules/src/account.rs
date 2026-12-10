@@ -233,7 +233,7 @@ impl From<Ids> for Owner {
 }
 
 /// Create an account, with its group and its home -- its keys are
-/// [`authorize`]'s.
+/// [`authorise`]'s.
 ///
 /// The interface other modules call (§5a). It answers with the ids, because
 /// the caller that asked for an account usually has something for it to own.
@@ -375,7 +375,7 @@ fn make_home(rootfs: &mut Rootfs, account: &Account, ids: Ids) -> Result<(), Err
 ///
 /// [`Error::Unsupported`] if there is no such account or its home is not
 /// there; [`Error::Tree`] if a path is refused.
-pub fn authorize(rootfs: &mut Rootfs, name: &str, keys: &[String]) -> Result<(), Error> {
+pub fn authorise(rootfs: &mut Rootfs, name: &str, keys: &[String]) -> Result<(), Error> {
     let passwd = read(rootfs, PASSWD);
     let id = |index| field(&passwd, name, index).and_then(|id| id.parse::<u32>().ok());
     let (Some(uid), Some(gid), Some(home)) = (id(2), id(3), field(&passwd, name, 5)) else {

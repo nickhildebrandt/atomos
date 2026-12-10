@@ -158,7 +158,7 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
 fn persistence(config: &Config) -> Decision {
     let target = config.target_or_default();
     let named = if config.target.is_some() {
-        format!("`target: {}`", target.as_str())
+        format!("`target: {}`", target.word())
     } else {
         "an installation, which is the default target,".to_owned()
     };
@@ -415,7 +415,7 @@ fn output(config: &Config) -> Option<Decision> {
     if !config.outputs.is_empty() {
         return None;
     }
-    let made: Vec<&str> = config.artefacts().iter().map(|a| a.as_str()).collect();
+    let made: Vec<&str> = config.artefacts().iter().map(|a| a.word()).collect();
     Some(Decision {
         about: "outputs",
         decided: made.join(", "),

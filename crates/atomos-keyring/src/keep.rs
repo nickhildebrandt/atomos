@@ -22,7 +22,7 @@ use atomos_vault::Vault;
 use secrecy::SecretBox;
 
 use crate::credentials::Table;
-use crate::kept::Kept;
+use crate::runtime::Kept;
 
 /// Where a unit hands the keyring something to keep.
 pub const SOCKET: &str = "/run/atomos-keyring/keep";
@@ -63,9 +63,9 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper) {
                 eprintln!("<6>atomos-keyring: {said}");
                 "kept\n".to_owned()
             }
-            Err(why) => {
-                eprintln!("<4>atomos-keyring: something was not kept: {why}");
-                format!("refused: {why}\n")
+            Err(error) => {
+                eprintln!("<4>atomos-keyring: something was not kept: {error}");
+                format!("refused: {error}\n")
             }
         };
         // A unit that left before the answer is told nothing.
@@ -140,7 +140,7 @@ enum Error {
     #[error("{}", crate::said(why))]
     Unkept {
         /// What the runtime vault said.
-        why: crate::kept::Failure,
+        why: crate::runtime::Failure,
     },
 }
 

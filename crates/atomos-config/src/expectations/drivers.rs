@@ -50,7 +50,7 @@ pub(super) fn derive(
 
     for spanned in declared {
         let driver = spanned.value;
-        let name = driver.as_str();
+        let name = driver.word();
         let origin = Origin::declared("drivers", spanned.defined.line());
 
         out.push(Expectation {

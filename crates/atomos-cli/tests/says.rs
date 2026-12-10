@@ -215,8 +215,8 @@ fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String
     if let Some(mut out) = child.stdout.take() {
         let _ = out.read_to_string(&mut said);
     }
-    if let Some(mut err) = child.stderr.take() {
-        let _ = err.read_to_string(&mut said);
+    if let Some(mut stderr) = child.stderr.take() {
+        let _ = stderr.read_to_string(&mut said);
     }
     (ended, said)
 }

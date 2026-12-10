@@ -105,11 +105,11 @@ fn has(config: &Config, kind: Kind, name: &str) -> bool {
 fn meant(kind: Kind, name: &str) -> String {
     match accounts::nearest(kind, name).as_slice() {
         [] => String::new(),
-        [one] => format!("`{one}` is a {} Debian has; ", kind.as_str()),
+        [one] => format!("`{one}` is a {} Debian has; ", kind.word()),
         several => format!(
             "{} are {}s Debian has; ",
             near::listed(several),
-            kind.as_str()
+            kind.word()
         ),
     }
 }
@@ -131,16 +131,13 @@ fn a_person_is_not_an_account_debian_has(path: &str, config: &Config) -> Result<
             path: path.to_owned(),
             location: location(&user.name),
             field: "users.name".to_owned(),
-            problem: format!(
-                "a name every Debian image already gives a {}",
-                kind.as_str()
-            ),
+            problem: format!("a name every Debian image already gives a {}", kind.word()),
             expected: "a name base-passwd does not use".to_owned(),
             found: format!("{name:?}"),
             remedy: format!(
                 "base-passwd makes the {} {name:?} with id {id} on every Debian image, and an \
                  account comes with a group of its own name; choose another name",
-                kind.as_str()
+                kind.word()
             ),
         }
         .at());

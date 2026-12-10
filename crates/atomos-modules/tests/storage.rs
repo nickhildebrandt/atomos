@@ -181,7 +181,7 @@ fn a_machine_without_pools_mounts_nothing() {
     assert!(
         !image.entries().keys().any(|path| std::path::Path::new(path)
             .extension()
-            .is_some_and(|e| e == "mount")),
+            .is_some_and(|extension| extension == "mount")),
         "no mount unit at all"
     );
     assert!(

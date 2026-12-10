@@ -649,9 +649,9 @@ mod tests {
                 resolves: true
             }
         );
-        let dialing = "uplink\tconsumer\tpppoe\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\n";
+        let dialling = "uplink\tconsumer\tpppoe\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\n";
         assert_eq!(
-            world(dialing, &wired, true, true),
+            world(dialling, &wired, true, true),
             World {
                 dials: true,
                 aired: true,

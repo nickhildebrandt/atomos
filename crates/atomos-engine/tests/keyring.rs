@@ -11,7 +11,7 @@ use atomos_config::schema::vault;
 fn the_keyring_answers_where_the_build_tells_units_it_does() {
     // What `LoadCredential=` names, and what a unit's condition asks.
     assert_eq!(atomos_keyring::give::SOCKET, vault::GIVE);
-    assert_eq!(atomos_keyring::kept::MARKS, vault::KEPT);
+    assert_eq!(atomos_keyring::runtime::MARKS, vault::KEPT);
 }
 
 #[test]

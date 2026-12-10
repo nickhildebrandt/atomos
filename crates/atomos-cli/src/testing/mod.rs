@@ -1585,13 +1585,13 @@ impl Boot<'_> {
         .map_err(|why| anyhow!("{}: {why}", self.display))?;
         image.stood_in = stand_in::made(at, &carried.mounts)
             .with_context(|| format!("{}: the file systems it mounts", self.display))?;
-        let dialed: Vec<(&str, &atomos_pppoe::Concentrator)> = carried
+        let dialled: Vec<(&str, &atomos_pppoe::Concentrator)> = carried
             .providers
             .iter()
             .zip(&providers)
             .map(|(provider, (_, concentrator))| (provider.network.as_str(), concentrator))
             .collect();
-        let waited = waited(&image, prober.as_ref(), &dialed);
+        let waited = waited(&image, prober.as_ref(), &dialled);
         // The neighbours down, and the switches between them with them.
         drop(neighbours);
         drop(besides);
@@ -1914,7 +1914,7 @@ fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow> {
             "{display} opens its vault at boot by its {}, and a test opens a copy of it under a \
              passphrase of its own: name the vault it was built with, --vault <file>, or test \
              the configuration it is beside",
-            way.as_str()
+            way.word()
         );
     };
     let (written, passphrase, vault) = crate::vault::shadow(path, asked.opened, asked.asking)
@@ -2184,7 +2184,7 @@ fn asked_by_both(
     carried: &Carried,
     run: &Path,
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
-    dialed: &[(&str, &atomos_pppoe::Concentrator)],
+    dialled: &[(&str, &atomos_pppoe::Concentrator)],
 ) -> Result<(String, String, Vec<Disturbed>)> {
     let route = output.route(format!("Test {display}"));
     let standing = prober.map(|_| {
@@ -2281,7 +2281,7 @@ fn asked_by_both(
                 image: &mut running,
                 cards: image.cards.len(),
                 prober: prober_running.as_mut(),
-                dialed,
+                dialled,
             },
             &held,
             disturbing,
@@ -2813,9 +2813,9 @@ fn carried(path: &Path) -> Result<Carried> {
     let image = read::image(path)?;
     let section = |section: Section| -> Result<String> {
         let bytes = uki::carried(&image.uki, section)
-            .with_context(|| format!("{display}: reading its {} section", section.name()))?;
+            .with_context(|| format!("{display}: reading its {} section", section.word()))?;
         String::from_utf8(bytes.to_vec())
-            .with_context(|| format!("{display}: its {} section is not text", section.name()))
+            .with_context(|| format!("{display}: its {} section is not text", section.word()))
     };
     let claims = section(Section::Claims)?;
     let networks = section(Section::Networks)?;
@@ -3179,7 +3179,7 @@ fn artefact(format: Format) -> &'static str {
         Format::Vhd => Artefact::Vhd,
         Format::Vmdk => Artefact::Vmdk,
     }
-    .as_str()
+    .word()
 }
 
 /// QEMU's name for a disk's format.

@@ -406,13 +406,13 @@ fn filter() -> io::Result<ScmpFilterContext> {
     };
     let nosys = ScmpAction::Errno(Errno::NOSYS.raw_os_error());
     let mut filter =
-        ScmpFilterContext::new(ScmpAction::Allow).map_err(|e| failed("a filter", &e))?;
+        ScmpFilterContext::new(ScmpAction::Allow).map_err(|error| failed("a filter", &error))?;
     // A program of another architecture -- i386's chown32 and stat64 --
     // would change and read owners past this filter. Refused whole, as a
     // kernel without that architecture would, rather than half-watched.
     filter
         .set_act_badarch(nosys)
-        .map_err(|e| failed("other architectures", &e))?;
+        .map_err(|error| failed("other architectures", &error))?;
     // A program waiting for an answer is not woken by a signal to ask
     // again (5.19 on; an older kernel asks again, which is only slower).
     let _ = filter.set_ctl_waitkill(true);
@@ -420,11 +420,11 @@ fn filter() -> io::Result<ScmpFilterContext> {
     // so a call passes in a few comparisons.
     filter
         .set_ctl_optimize(2)
-        .map_err(|e| failed("its lookup", &e))?;
+        .map_err(|error| failed("its lookup", &error))?;
     for name in watched() {
         filter
             .add_rule(ScmpAction::Notify, call(name)?)
-            .map_err(|e| failed(name, &e))?;
+            .map_err(|error| failed(name, &error))?;
     }
     for (name, flags) in CREATING_OPENS {
         filter
@@ -437,7 +437,7 @@ fn filter() -> io::Result<ScmpFilterContext> {
                     O_CREAT,
                 )],
             )
-            .map_err(|e| failed(name, &e))?;
+            .map_err(|error| failed(name, &error))?;
     }
     filter
         .add_rule_conditional(
@@ -449,7 +449,7 @@ fn filter() -> io::Result<ScmpFilterContext> {
                 0,
             )],
         )
-        .map_err(|e| failed(CLONING, &e))?;
+        .map_err(|error| failed(CLONING, &error))?;
     filter
         .add_rule_conditional(
             ScmpAction::Notify,
@@ -459,7 +459,7 @@ fn filter() -> io::Result<ScmpFilterContext> {
                 libseccomp::ScmpArgCompare::new(2, libseccomp::ScmpCompareOp::Equal, SO_PEERCRED),
             ],
         )
-        .map_err(|e| failed(PEERING, &e))?;
+        .map_err(|error| failed(PEERING, &error))?;
     for option in PRCTL_WATCHED {
         filter
             .add_rule_conditional(
@@ -471,18 +471,18 @@ fn filter() -> io::Result<ScmpFilterContext> {
                     option,
                 )],
             )
-            .map_err(|e| failed("prctl", &e))?;
+            .map_err(|error| failed("prctl", &error))?;
     }
     for name in UNSEEN {
         filter
             .add_rule(nosys, call(name)?)
-            .map_err(|e| failed(name, &e))?;
+            .map_err(|error| failed(name, &error))?;
     }
     let eperm = ScmpAction::Errno(Errno::PERM.raw_os_error());
     for name in SURFACE {
         filter
             .add_rule(eperm, call(name)?)
-            .map_err(|e| failed(name, &e))?;
+            .map_err(|error| failed(name, &error))?;
     }
     // A refusal outranks a question: a `clone` that makes a namespace is
     // refused, not asked about.
@@ -501,7 +501,7 @@ fn filter() -> io::Result<ScmpFilterContext> {
                         flag,
                     )],
                 )
-                .map_err(|e| failed(name, &e))?;
+                .map_err(|error| failed(name, &error))?;
         }
     }
     refuse(&mut filter, NEWEST_REVIEWED + 1..=REFUSED_UP_TO)?;
@@ -755,25 +755,25 @@ impl Supervision {
             io::Error::other(format!("the owners' filter: {what}: {error}"))
         };
         let filter = filter()?;
-        filter.load().map_err(|e| {
+        filter.load().map_err(|error| {
             // The kernel refused it: libseccomp says no more. The refusal a
             // machine that has the rest can give is a listener already
             // there, around this build -- one at a time (EBUSY).
-            if e.errno() == Some(libseccomp::error::SeccompErrno::ECANCELED) {
+            if error.errno() == Some(libseccomp::error::SeccompErrno::ECANCELED) {
                 failed(
                     "loading it",
                     &format!(
-                        "{e}; the usual reason is something around this build that answers its \
+                        "{error}; the usual reason is something around this build that answers its \
                          programs' system calls already, and the kernel takes one at a time"
                     ),
                 )
             } else {
-                failed("loading it", &e)
+                failed("loading it", &error)
             }
         })?;
         let number = filter
             .get_notify_fd()
-            .map_err(|e| failed("its listener", &e))?;
+            .map_err(|error| failed("its listener", &error))?;
         // The listener as a descriptor this code owns, without `unsafe`: a
         // copy taken through this process's own pidfd.
         let this = rustix::process::pidfd_open(rustix::process::getpid(), PidfdFlags::empty())?;
@@ -1189,7 +1189,7 @@ impl Credentials {
 
     /// Its capabilities, as the kernel holds them where the answers never
     /// changed them.
-    fn materialize(&mut self, tid: u32) {
+    fn materialise(&mut self, tid: u32) {
         if self.caps.is_none() {
             self.caps = Some(Capabilities::of(tid).unwrap_or(Capabilities::ROOT));
         }
@@ -2147,7 +2147,7 @@ impl Answering {
             }
             "setgroups" => {
                 let mut old = self.credentials(tid);
-                old.materialize(tid);
+                old.materialise(tid);
                 if !old.holds(CAP_SETGID) {
                     return Err(Errno::PERM);
                 }
@@ -2181,7 +2181,7 @@ impl Answering {
                     return Err(Errno::INVAL);
                 }
                 let mut old = self.credentials(tid);
-                old.materialize(tid);
+                old.materialise(tid);
                 let mut new = old.clone();
                 let users = name.contains("uid");
                 let privileged = old.holds(if users { CAP_SETUID } else { CAP_SETGID });
@@ -2200,7 +2200,7 @@ impl Answering {
             }
             "setfsuid" | "setfsgid" => {
                 let mut old = self.credentials(tid);
-                old.materialize(tid);
+                old.materialise(tid);
                 let mut new = old.clone();
                 let before = if name == "setfsuid" {
                     let before = new.uid.set_fs(a[0] as u32, old.holds(CAP_SETUID));
@@ -2335,8 +2335,8 @@ impl Answering {
                 }
             }
             PR_SET_SECUREBITS => {
-                old.materialize(tid);
-                new.materialize(tid);
+                old.materialise(tid);
+                new.materialise(tid);
                 let wanted = u32::try_from(a[1]).map_err(|_| Errno::INVAL)?;
                 // Bits newer than the kernel this was reviewed against
                 // (Linux 6.14's SECBIT_EXEC_*) are refused as 6.12 refuses
@@ -2513,7 +2513,7 @@ impl Answering {
             return Answer::Continue;
         }
         let mut old = self.credentials(tid);
-        old.materialize(tid);
+        old.materialise(tid);
         let mut new = old.clone();
         if let Err(refused) = new.after_exec(&grants) {
             return Answer::Failed(refused);
@@ -2890,7 +2890,7 @@ impl Answering {
         // changing neither id takes set-ID off a file, which only its owner
         // may (`notify_change`, `ATTR_KILL_SUID`).
         let mut who = who;
-        who.materialize(asked.request.pid);
+        who.materialise(asked.request.pid);
         if !who.holds(CAP_CHOWN) {
             let owns = who.uid.fs == old.0;
             let set_id = mode & S_IFMT != S_IFDIR
@@ -4576,7 +4576,7 @@ mod tests {
         );
         let mut plain = Credentials::default();
         assert_eq!(plain.caps, None);
-        plain.materialize(std::process::id());
+        plain.materialise(std::process::id());
         assert_eq!(plain.caps, Some(own));
         assert_eq!(super::capability_bit(0), Some(1));
         assert_eq!(super::capability_bit(64), None);

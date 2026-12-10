@@ -174,7 +174,7 @@ pub fn of_interface(name: &str) -> std::io::Result<Vec<Ipv4Addr>> {
         match addresses(&buffer[..received], index, &mut found) {
             Ok(true) => return Ok(found),
             Ok(false) => {}
-            Err(why) => return Err(std::io::Error::other(why)),
+            Err(error) => return Err(std::io::Error::other(error)),
         }
     }
 }

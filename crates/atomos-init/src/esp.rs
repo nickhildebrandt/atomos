@@ -478,7 +478,7 @@ mod tests {
             })
         );
         assert_eq!(
-            entries(&header(2, 128, 128), 4096).map(|e| e.at),
+            entries(&header(2, 128, 128), 4096).map(|entry| entry.at),
             Some(8192)
         );
         assert_eq!(

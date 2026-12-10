@@ -32,7 +32,7 @@ pub enum Target {
 impl Target {
     /// The name as the configuration spells it.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         match self {
             Self::Installation => "installation",
             Self::NetworkBoot => "network_boot",
@@ -76,7 +76,7 @@ pub enum Artefact {
 impl Artefact {
     /// The name as the configuration spells it.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         match self {
             Self::Uki => "uki",
             Self::LiveInstaller => "live_installer",
@@ -112,18 +112,19 @@ impl Artefact {
     pub fn is_disk(self) -> bool {
         self.is_virtual_disk() || self == Self::Raw
     }
+}
 
-    /// What it is, as a person names it: `qcow2 disk image`.
-    #[must_use]
-    pub fn described(self) -> &'static str {
-        match self {
+/// What it is, as a person names it: `qcow2 disk image`.
+impl std::fmt::Display for Artefact {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
             Self::Uki => "unified kernel image",
             Self::LiveInstaller => "live installer medium",
             Self::Qcow2 => "qcow2 disk image",
             Self::Vmdk => "VMDK disk image",
             Self::Vhd => "VHD disk image",
             Self::Raw => "raw disk image",
-        }
+        })
     }
 }
 
@@ -164,9 +165,9 @@ mod tests {
             Artefact::Vhd,
             Artefact::Raw,
         ];
-        let mut names: Vec<&str> = every.iter().map(|format| format.as_str()).collect();
+        let mut names: Vec<&str> = every.iter().map(|format| format.word()).collect();
         let mut endings: Vec<&str> = every.iter().map(|format| format.extension()).collect();
-        let mut described: Vec<&str> = every.iter().map(|format| format.described()).collect();
+        let mut described: Vec<String> = every.iter().map(ToString::to_string).collect();
         names.sort_unstable();
         names.dedup();
         endings.sort_unstable();
@@ -181,7 +182,7 @@ mod tests {
         let disks: Vec<&str> = every
             .iter()
             .filter(|format| format.is_disk())
-            .map(|format| format.as_str())
+            .map(|format| format.word())
             .collect();
         assert_eq!(disks, ["qcow2", "vmdk", "vhd", "raw"]);
         assert!(

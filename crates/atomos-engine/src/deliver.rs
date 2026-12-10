@@ -1232,7 +1232,7 @@ pub fn tested(shipped: &[u8], testd: &[u8], parts: TestParts<'_>) -> Result<Vec<
     let text = |section| {
         carried(section).and_then(|bytes| {
             std::str::from_utf8(bytes).map_err(|_| {
-                uki::Error::Unreadable(format!("its {} section is not text", section.name()))
+                uki::Error::Unreadable(format!("its {} section is not text", section.word()))
             })
         })
     };

@@ -324,7 +324,7 @@ fn entries(bytes: impl Read) -> Result<Vec<Entry>, Error> {
             other => {
                 return Err(Error::Unsupported {
                     path,
-                    kind: describe(other),
+                    kind: said(other),
                 });
             }
         };
@@ -413,7 +413,7 @@ fn whiteout(path: &str) -> Option<Entry> {
 }
 
 /// What a kind of member is, for a message a person reads.
-fn describe(kind: tar::Kind) -> &'static str {
+fn said(kind: tar::Kind) -> &'static str {
     match kind {
         tar::Kind::BlockDevice => "block device",
         tar::Kind::CharacterDevice => "character device",

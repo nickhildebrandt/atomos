@@ -58,7 +58,7 @@ pub enum Kind {
 impl Kind {
     /// The word for it, as a sentence uses it.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         match self {
             Self::User => "user",
             Self::Group => "group",
@@ -121,7 +121,7 @@ fn packaged(kind: Kind) -> impl Iterator<Item = (&'static str, &'static str)> {
             let (name, kinds, packages) = (fields.next()?, fields.next()?, fields.next()?);
             kinds
                 .split(' ')
-                .any(|listed| listed == kind.as_str())
+                .any(|listed| listed == kind.word())
                 .then_some((name, packages))
         })
 }

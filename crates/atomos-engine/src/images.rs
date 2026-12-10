@@ -98,10 +98,10 @@ pub fn resolve(
                 (manifest::read_kept(&bytes)?, digest.clone(), bytes)
             } else {
                 let served = client.document(&reference.version)?;
-                if let Err(why) = cache.keep_blob(&wanted, &served.2) {
+                if let Err(error) = cache.keep_blob(&wanted, &served.2) {
                     unkept.push(Unstored {
                         summary: format!("a part of an image, {wanted}"),
-                        why: why.to_string(),
+                        why: error.to_string(),
                     });
                 }
                 served
@@ -113,12 +113,12 @@ pub fn resolve(
     // the registry says the same thing on almost every build.
     if let Some(source) = client.token_source()
         && remembered.as_deref() != Some(source)
-        && let Err(why) =
+        && let Err(error) =
             cache.remember_token_source(&reference.registry, &reference.repository, source)
     {
         unkept.push(Unstored {
             summary: "where the registry hands out tokens".to_owned(),
-            why: why.to_string(),
+            why: error.to_string(),
         });
     }
     let mut documents = vec![(digest, bytes)];
@@ -217,10 +217,10 @@ pub(crate) fn kept(
     let fetched = fetch()?;
     // A cache that cannot be written does not stop a build that has the
     // bytes in hand; it is said, because the next build downloads them again.
-    if let Err(why) = cache.keep_blob(wanted, &fetched) {
+    if let Err(error) = cache.keep_blob(wanted, &fetched) {
         unkept.push(Unstored {
             summary: format!("a part of an image, {wanted}"),
-            why: why.to_string(),
+            why: error.to_string(),
         });
     }
     Ok(fetched)

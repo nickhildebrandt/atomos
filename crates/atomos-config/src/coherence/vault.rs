@@ -88,10 +88,7 @@ fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), Error>
         primary: Anchor {
             location: location(&vault.value.unlock),
             field: "vault.unlock".to_owned(),
-            note: format!(
-                "{}: opened at every boot",
-                vault.value.unlock.value.as_str()
-            ),
+            note: format!("{}: opened at every boot", vault.value.unlock.value.word()),
         },
         related: Vec::new(),
         remedy: "take the block out until a field references a secret with `vault:`, or SSH on \
@@ -132,7 +129,7 @@ fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Er
         .map(|written| Anchor {
             location: location(written),
             field: "target".to_owned(),
-            note: format!("{}: this image's", written.value.as_str()),
+            note: format!("{}: this image's", written.value.word()),
         })
         .into_iter()
         .collect();
@@ -140,8 +137,8 @@ fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Er
         path: path.to_owned(),
         problem: format!(
             "the vault opens by {}, which a target of {} cannot{}",
-            unlock.value.as_str(),
-            target.as_str(),
+            unlock.value.word(),
+            target.word(),
             if config.target.is_none() {
                 " (the default, as the file names none)"
             } else {
@@ -151,11 +148,7 @@ fn the_way_it_opens_is_the_targets(path: &str, config: &Config) -> Result<(), Er
         primary: Anchor {
             location: location(unlock),
             field: "vault.unlock".to_owned(),
-            note: format!(
-                "{}: for target {} alone",
-                unlock.value.as_str(),
-                needs.as_str()
-            ),
+            note: format!("{}: for target {} alone", unlock.value.word(), needs.word()),
         },
         related,
         remedy: format!("{why}. Choose `passphrase`, which any machine can be opened with"),

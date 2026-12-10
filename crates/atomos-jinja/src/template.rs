@@ -48,7 +48,7 @@ impl<'env, 'source> Template<'env, 'source> {
     ///
     /// What the template could not render, or what the writer refused.
     pub fn render_to_write<W: io::Write>(&self, context: Value, w: W) -> Result<(), Error> {
-        let mut w = WriteWrapper { w, err: None };
+        let mut w = WriteWrapper { w, error: None };
         Vm::new(self.env)
             .eval(
                 &self.compiled.instructions,
@@ -56,7 +56,7 @@ impl<'env, 'source> Template<'env, 'source> {
                 &mut Output::new(&mut w),
             )
             .map(drop)
-            .map_err(|err| w.take_err(err))
+            .map_err(|error| w.take_err(error))
     }
 }
 

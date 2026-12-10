@@ -210,7 +210,7 @@ pub(crate) struct Machines<'a> {
     pub(crate) image: &'a mut Running,
     pub(crate) cards: usize,
     pub(crate) prober: Option<&'a mut Running>,
-    pub(crate) dialed: &'a [(&'a str, &'a atomos_pppoe::Concentrator)],
+    pub(crate) dialled: &'a [(&'a str, &'a atomos_pppoe::Concentrator)],
 }
 
 /// Do each of `chosen` to the machine, one after the other, each followed by
@@ -278,10 +278,10 @@ fn once(
 ) -> Result<Disturbed> {
     let image = &mut *machines.image;
     let from = image.said().len();
-    // Where each session is now, which one dialed again after the
+    // Where each session is now, which one dialled again after the
     // disturbance is not.
     let before: Vec<_> = machines
-        .dialed
+        .dialled
         .iter()
         .map(|(_, provider)| provider.machine_at())
         .collect();
@@ -298,7 +298,7 @@ fn once(
             image.tell("ask")?;
         }
         Disturbance::Provider => {
-            hung_up(machines.dialed);
+            hung_up(machines.dialled);
             image.tell("ask")?;
         }
         Disturbance::Air => {
@@ -342,7 +342,7 @@ fn once(
         what,
         image,
         machines.prober.as_deref_mut(),
-        machines.dialed,
+        machines.dialled,
         &before,
     )?;
     // Its round: asked for after the cables, and the first round of a boot
@@ -357,7 +357,7 @@ fn once(
     let round = said.get(from..).unwrap_or_default().to_owned();
     let mut again = report::held(&round, "TESTD ");
     if let Some(prober) = machines.prober.as_deref_mut() {
-        told_where(prober, machines.dialed)?;
+        told_where(prober, machines.dialled)?;
         let from = prober.said().len();
         prober.tell("ask")?;
         let said = prober.until("the prober's round again", RECOVERING, |said| {
@@ -440,20 +440,20 @@ fn aired(image: &mut Running, on: bool) -> Result<()> {
 }
 
 /// Every provider the machine dials hung up, its line dead a while, and
-/// back -- until the machine has dialed again: its round once it has, as a
+/// back -- until the machine has dialled again: its round once it has, as a
 /// session that takes the round's whole settling to come up would have its
 /// claims asked before it.
-fn hung_up(dialed: &[(&str, &atomos_pppoe::Concentrator)]) {
-    for (_, provider) in dialed {
+fn hung_up(dialled: &[(&str, &atomos_pppoe::Concentrator)]) {
+    for (_, provider) in dialled {
         provider.hang_up();
         provider.go_silent();
     }
     std::thread::sleep(DEAD);
-    for (_, provider) in dialed {
+    for (_, provider) in dialled {
         provider.speak_again();
     }
     let started = std::time::Instant::now();
-    while dialed
+    while dialled
         .iter()
         .any(|(_, provider)| provider.machine_at().is_none())
         && started.elapsed() < RECOVERING
@@ -462,7 +462,7 @@ fn hung_up(dialed: &[(&str, &atomos_pppoe::Concentrator)]) {
     }
 }
 
-/// The prober told where the machine is as soon as a session dialed again
+/// The prober told where the machine is as soon as a session dialled again
 /// after `what` is up, rather than after the machine's round: what the
 /// machine asks itself may need the world to have found it there -- the
 /// record its domain is kept as, which the world's provider holds to the
@@ -473,7 +473,7 @@ fn told_early(
     what: Disturbance,
     image: &mut Running,
     prober: Option<&mut Running>,
-    dialed: &[(&str, &atomos_pppoe::Concentrator)],
+    dialled: &[(&str, &atomos_pppoe::Concentrator)],
     before: &[Option<std::net::Ipv4Addr>],
 ) -> Result<()> {
     let Some(prober) = prober else {
@@ -484,7 +484,7 @@ fn told_early(
         Disturbance::Provider | Disturbance::Reset | Disturbance::Reboot
     );
     let up_again = |_: &str| {
-        dialed
+        dialled
             .iter()
             .zip(before)
             .all(|((_, provider), was)| provider.machine_at().is_some_and(|at| Some(at) != *was))
@@ -494,18 +494,18 @@ fn told_early(
             .until("its sessions dialed again", RECOVERING, up_again)
             .is_ok()
     {
-        told_where(prober, dialed)?;
+        told_where(prober, dialled)?;
     }
     Ok(())
 }
 
 /// The prober told where the machine is on each network it dials: a session
-/// dialed again after a disturbance is handed the next address, as a
+/// dialled again after a disturbance is handed the next address, as a
 /// provider's are, and the world asks the machine there. A session that is
 /// not up is waited for; one that does not come up is left as it was, and
 /// what the world asks of the machine there fails.
-fn told_where(prober: &mut Running, dialed: &[(&str, &atomos_pppoe::Concentrator)]) -> Result<()> {
-    for (network, provider) in dialed {
+fn told_where(prober: &mut Running, dialled: &[(&str, &atomos_pppoe::Concentrator)]) -> Result<()> {
+    for (network, provider) in dialled {
         let started = std::time::Instant::now();
         let at = loop {
             match provider.machine_at() {

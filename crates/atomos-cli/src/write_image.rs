@@ -368,7 +368,7 @@ fn the_device(source: &Path, device: &Path, size: u64) -> Result<(Out, String)> 
             device.display()
         );
     }
-    Ok((out, described(&sys, holds)))
+    Ok((out, said(&sys, holds)))
 }
 
 /// Whether a device's sectors are the image's: a partition table is laid out
@@ -391,7 +391,7 @@ fn sectors_fit(device: &Path, block: u64) -> Result<()> {
 /// A disk as a person recognises it: who made it, what it is called, how
 /// large it is, and whether it comes out -- `SanDisk Cruzer Blade, 28.7 GiB,
 /// removable`. What the kernel does not know is left out rather than guessed.
-fn described(sys: &Path, holds: u64) -> String {
+fn said(sys: &Path, holds: u64) -> String {
     let read = |name: &str| {
         std::fs::read_to_string(sys.join(name))
             .ok()

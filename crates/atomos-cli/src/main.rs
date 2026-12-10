@@ -1152,9 +1152,9 @@ pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<
         )
     })?;
 
-    if let Err(why) = atomos_image::elf::read(&binary) {
+    if let Err(error) = atomos_image::elf::read(&binary) {
         anyhow::bail!(
-            "{} is not usable: {why}. It runs on the machine the image is for -- build it with \
+            "{} is not usable: {error}. It runs on the machine the image is for -- build it with \
              `cargo build -p {program} --release`",
             path.display()
         );

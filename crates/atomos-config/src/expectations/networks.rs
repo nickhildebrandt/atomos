@@ -488,7 +488,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
                 needle: "1".to_owned(),
             },
         },
-        // A line that answers nothing is a line gone, and dialed again
+        // A line that answers nothing is a line gone, and dialled again
         // however long it is gone: asked every ten seconds, given up after
         // three unanswered, retried for ever -- as the profile writer writes
         // it. That the machine then does is the provider's ugly cases'.

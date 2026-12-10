@@ -273,9 +273,9 @@ impl<'s> Tokenizer<'s> {
                 .end_offset
                 .saturating_add(u32::try_from(c.len_utf8()).unwrap_or(1));
         }
-        let mut err = Error::new(ErrorKind::SyntaxError, msg);
-        err.set_filename_and_span(self.filename, span);
-        err
+        let mut error = Error::new(ErrorKind::SyntaxError, msg);
+        error.set_filename_and_span(self.filename, span);
+        error
     }
 
     /// A number, read as Jinja2's lexer reads one: a float first --

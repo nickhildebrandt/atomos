@@ -405,7 +405,10 @@ mod tests {
              subvolumes: []\n",
         )
         .expect("read");
-        let ids: Vec<String> = super::derive(&config).into_iter().map(|e| e.id).collect();
+        let ids: Vec<String> = super::derive(&config)
+            .into_iter()
+            .map(|expectation| expectation.id)
+            .collect();
         assert!(ids.iter().any(|id| id == "storage:exists/data"), "{ids:?}");
         assert!(
             !ids.iter()

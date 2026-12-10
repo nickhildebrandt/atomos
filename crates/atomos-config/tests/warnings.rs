@@ -213,7 +213,7 @@ fn the_catalogue_s_page_names_each_warning_s_category_as_atomos_does() {
     for entry in warnings::CATALOGUE {
         let row = format!(
             "| [`{id}`]({id}.md) | {} | {} | {} |",
-            entry.category.name(),
+            entry.category,
             entry.title,
             match (entry.acknowledgeable, entry.weakens) {
                 (true, true) => "yes, required",

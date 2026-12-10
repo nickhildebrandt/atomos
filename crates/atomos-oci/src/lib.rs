@@ -26,7 +26,7 @@ pub use client::Client;
 /// operator's terminal in an error. An escape sequence in it would be the
 /// registry driving that terminal -- its title, its clipboard, what is on the
 /// screen.
-pub(crate) fn shown(text: &str) -> String {
+pub(crate) fn escaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for character in text.chars() {
         if character.is_control() {

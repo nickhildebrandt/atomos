@@ -303,9 +303,9 @@ pub fn apply_from(
 fn midway<T>(path: &str, done: Result<T, atomos_modulekit::rootfs::Error>) -> Result<(), Error> {
     match done {
         Ok(_) => Ok(()),
-        Err(why) => Err(Error::Midway {
+        Err(error) => Err(Error::Midway {
             path: path.to_owned(),
-            why: why.to_string(),
+            why: error.to_string(),
         }),
     }
 }
@@ -350,10 +350,10 @@ fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
         let path = reader.string("a path")?;
         // Asked now, of the image's own rule, so that nothing is put back
         // before every path is known to be one the image can take.
-        if let Err(why) = atomos_modulekit::rootfs::key_of(&absolute(&path)) {
+        if let Err(error) = atomos_modulekit::rootfs::key_of(&absolute(&path)) {
             return Err(Error::Unusable {
                 path,
-                why: why.to_string(),
+                why: error.to_string(),
             });
         }
         let marked = reader.byte("a kind")?;

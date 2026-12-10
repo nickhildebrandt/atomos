@@ -57,7 +57,7 @@ impl Shipped {
         let registry = atomos_modules::registry().expect("it registers");
         let sources = Sources::new(self.path());
         let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
-            .unwrap_or_else(|e| panic!("{e}"));
+            .unwrap_or_else(|error| panic!("{error}"));
         let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
         let mut image = common::image();
@@ -78,7 +78,7 @@ impl Shipped {
         let registry = atomos_modules::registry().expect("it registers");
         let sources = Sources::new(self.path());
         let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
-            .unwrap_or_else(|e| panic!("{e}"));
+            .unwrap_or_else(|error| panic!("{error}"));
         let plan = plan::derive(&config, &registry, &aux).expect("a plan");
 
         let mut image = common::image();
@@ -90,7 +90,7 @@ impl Shipped {
             &common::sandboxes::Nothing,
             &Cache::none(),
         )
-        .unwrap_or_else(|e| panic!("{e}"));
+        .unwrap_or_else(|error| panic!("{error}"));
         image
     }
 }
@@ -279,7 +279,7 @@ files:
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new(shipped.path());
     let aux = plan::gather(&config, &registry, &sources, &Generated::unknown())
-        .unwrap_or_else(|e| panic!("{e}"));
+        .unwrap_or_else(|error| panic!("{error}"));
     let plan = plan::derive(&config, &registry, &aux).expect("a plan");
     let at = |summary: &str| {
         plan.steps

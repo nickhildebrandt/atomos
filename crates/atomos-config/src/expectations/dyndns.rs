@@ -52,7 +52,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         said(
             "protocol",
             ("dyndns.protocol", dyndns.protocol.defined.line()),
-            format!("keeps {} by {} at ", domain.value, protocol.as_str()),
+            format!("keeps {} by {} at ", domain.value, protocol.word()),
         ),
         said(
             "server",

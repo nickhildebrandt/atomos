@@ -81,7 +81,7 @@ impl Section {
 
     /// The name as it appears in the PE section table.
     #[must_use]
-    pub fn name(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         match self {
             Self::Linux => ".linux",
             Self::Initrd => ".initrd",
@@ -202,7 +202,7 @@ pub fn carried(image: &[u8], section: Section) -> Result<&[u8], Error> {
     let optional = u16_at(pe + 20).ok_or_else(|| bad("no COFF header"))?;
     let table = pe + 24 + usize::from(optional);
     let mut wanted = [0u8; 8];
-    wanted[..section.name().len()].copy_from_slice(section.name().as_bytes());
+    wanted[..section.word().len()].copy_from_slice(section.word().as_bytes());
     for index in 0..usize::from(count) {
         let entry = table + index * SECTION_HEADER_SIZE as usize;
         if at(entry, 8) != Some(wanted.as_slice()) {
@@ -220,7 +220,7 @@ pub fn carried(image: &[u8], section: Section) -> Result<&[u8], Error> {
         return at(offset, length)
             .ok_or_else(|| bad("a section's data is past the end of the file"));
     }
-    Err(Error::Missing(section.name()))
+    Err(Error::Missing(section.word()))
 }
 
 /// Append `payloads` to `stub`, and the start of one more section — `last` —
@@ -290,7 +290,7 @@ pub fn stub_of(image: &[u8]) -> Result<Vec<u8>, Error> {
         return Err(bad("it is not a 64-bit PE image"));
     }
     let table = optional + optional_size;
-    let ours: Vec<&str> = Section::ALL.iter().map(|section| section.name()).collect();
+    let ours: Vec<&str> = Section::ALL.iter().map(|section| section.word()).collect();
     let name_of = |index: usize| -> Result<String, Error> {
         let at = table + index * SECTION_HEADER_SIZE as usize;
         let bytes = image
@@ -358,7 +358,7 @@ fn open_within(
     let mut seen = BTreeSet::new();
     for section in payloads.iter().map(|payload| payload.section).chain([last]) {
         if !seen.insert(section) {
-            return Err(Error::Duplicate(section.name()));
+            return Err(Error::Duplicate(section.word()));
         }
     }
     declared_within(stub, payloads, limit)?;
@@ -402,7 +402,7 @@ fn open_within(
         let (header, after) = lay_out(
             &pe,
             next,
-            payload.section.name(),
+            payload.section.word(),
             payload.data.len() as u64,
             limit,
         )?;
@@ -424,7 +424,7 @@ fn open_within(
             pe,
             headers,
             added,
-            last: last.name(),
+            last: last.word(),
             next,
             limit,
         },

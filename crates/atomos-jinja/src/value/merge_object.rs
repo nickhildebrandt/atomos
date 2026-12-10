@@ -169,7 +169,7 @@ impl Object for MergeSeq {
             .take_while(|_| fuel::step())
             .flat_map(move |index| match this.values[index].try_iter() {
                 Ok(iter) => Box::new(iter) as Box<dyn Iterator<Item = Value> + Send + Sync>,
-                Err(err) => Box::new(Some(Value::from(err)).into_iter())
+                Err(error) => Box::new(Some(Value::from(error)).into_iter())
                     as Box<dyn Iterator<Item = Value> + Send + Sync>,
             });
         match total_len {

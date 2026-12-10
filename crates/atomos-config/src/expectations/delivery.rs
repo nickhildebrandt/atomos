@@ -40,11 +40,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     for (artefact, origin) in asked {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("output:built/{}", artefact.as_str()),
+            id: format!("output:built/{}", artefact.word()),
             level: Level::One,
             origin,
             check: Check::ArtefactExists {
-                kind: artefact.as_str().to_owned(),
+                kind: artefact.word().to_owned(),
             },
         });
     }
@@ -62,7 +62,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         origin: origin.clone(),
         check: Check::FileEquals {
             path: "/etc/atomos/target".to_owned(),
-            content: target.as_str().to_owned(),
+            content: target.word().to_owned(),
         },
     });
 

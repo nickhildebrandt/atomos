@@ -63,11 +63,11 @@ pub fn verify(keyring: &Keyring, message: &[u8], now: SystemTime) -> Result<Veri
     for signature in &signatures {
         if let Some(hash) = signature.hash()
             && !hashes.is_empty()
-            && !hashes.contains(&hash.name())
+            && !hashes.contains(&hash.word())
         {
             return Err(Error::Malformed(format!(
                 "a signature made with {} under a header that names {}",
-                hash.name(),
+                hash.word(),
                 hashes.join(", ")
             )));
         }
@@ -167,7 +167,7 @@ fn parts(text: &str) -> Result<Parts<'_>, Error> {
         signed.push(unescaped);
     }
 
-    let (block, read) = super::armor::decoded(&lines[at..], "SIGNATURE")?;
+    let (block, read) = super::armour::decoded(&lines[at..], "SIGNATURE")?;
     if lines[at + read..]
         .iter()
         .any(|line| !line.trim().is_empty())

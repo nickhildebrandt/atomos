@@ -86,10 +86,10 @@ impl Qmp {
         let stream = loop {
             match UnixStream::connect(socket) {
                 Ok(stream) => break stream,
-                Err(why) if Instant::now() > deadline => {
+                Err(error) if Instant::now() > deadline => {
                     return Err(Error::Unconnected {
                         socket: socket.to_owned(),
-                        why,
+                        why: error,
                     });
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(100)),

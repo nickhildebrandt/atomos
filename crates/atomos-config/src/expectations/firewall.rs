@@ -365,7 +365,7 @@ fn limited(
         let line = rate.defined.line();
         let origin = Origin::declared(field, line);
         let name = name(way);
-        let way = way.as_str();
+        let way = way.word();
         out.push(Expectation {
             breaker: flushed(),
             id: format!("{kind}/{subject}/{way}"),

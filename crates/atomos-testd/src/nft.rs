@@ -209,7 +209,7 @@ fn read_rule(rule: &Json) -> Rule {
     let mut read = Rule {
         handle: match rule.get("handle") {
             Some(Json::Number(handle)) => format!("{handle}"),
-            Some(other) => describe(other),
+            Some(other) => said(other),
             None => "without a handle".to_owned(),
         },
         from: None,
@@ -239,10 +239,7 @@ fn read_rule(rule: &Json) -> Rule {
 fn read_match(matched: &Json, rule: &mut Rule) -> Result<(), String> {
     let (left, right) = (matched.get("left"), matched.get("right"));
     if matched.get("op").and_then(Json::as_str) != Some("==") {
-        return Err(format!(
-            "a match that is not equality: {}",
-            describe(matched)
-        ));
+        return Err(format!("a match that is not equality: {}", said(matched)));
     }
     let meta = left
         .and_then(|left| left.get("meta"))
@@ -272,9 +269,7 @@ fn read_match(matched: &Json, rule: &mut Rule) -> Result<(), String> {
                 .iter()
                 .map(|name| Protocol::named(name))
                 .collect::<Option<Vec<_>>>()
-                .ok_or_else(|| {
-                    format!("a protocol that is not TCP or UDP: {}", describe(matched))
-                })?;
+                .ok_or_else(|| format!("a protocol that is not TCP or UDP: {}", said(matched)))?;
             rule.carried = Carried::Protocols(protocols);
         }
         (None, Some("ip" | "ip6"), Some("saddr")) => rule.set = set_of(),
@@ -296,7 +291,7 @@ fn read_match(matched: &Json, rule: &mut Rule) -> Result<(), String> {
                     protocol,
                     number: number
                         .as_port()
-                        .ok_or_else(|| format!("a port that is not one: {}", describe(number)))?,
+                        .ok_or_else(|| format!("a port that is not one: {}", said(number)))?,
                 });
             }
             rule.carried = Carried::Ports(ports);
@@ -308,7 +303,7 @@ fn read_match(matched: &Json, rule: &mut Rule) -> Result<(), String> {
         }
         // An address together with the hardware it has to come from.
         _ if left.and_then(|left| left.get("concat")).is_some() => rule.set = set_of(),
-        _ => return Err(describe(matched)),
+        _ => return Err(said(matched)),
     }
     Ok(())
 }
@@ -331,7 +326,7 @@ fn strings(value: Option<&Json>) -> Vec<String> {
 
 /// A value as a message can carry it: written back as JSON, short, on one
 /// line.
-fn describe(value: &Json) -> String {
+fn said(value: &Json) -> String {
     let mut said = String::new();
     written(value, &mut said);
     said.chars().take(160).collect()

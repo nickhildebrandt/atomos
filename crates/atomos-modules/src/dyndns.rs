@@ -100,7 +100,7 @@ impl Module for Dyndns {
             format!(
                 "Keep {} pointing at this machine by {}",
                 domain.value,
-                protocol.as_str()
+                protocol.word()
             ),
             crate::limits::WRITES,
         )
@@ -113,7 +113,7 @@ impl Module for Dyndns {
             systemd::DIRECTORY
         )))
         .declared("dyndns.protocol", at(&dyndns.protocol))
-        .with("protocol", protocol.as_str())
+        .with("protocol", protocol.word())
         .with("server", dyndns.server.value.as_str())
         .with("account", account.value.as_str())
         .with("entry", secret.value.entry())

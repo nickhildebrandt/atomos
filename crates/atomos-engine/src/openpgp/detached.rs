@@ -62,7 +62,7 @@ fn armoured(signature: &[u8]) -> Result<Vec<u8>, Error> {
         .ok_or_else(|| {
             Error::Malformed("a file that does not start as an armoured signature".to_owned())
         })?;
-    let (block, read) = super::armor::decoded(&lines[start + 1..], "SIGNATURE")?;
+    let (block, read) = super::armour::decoded(&lines[start + 1..], "SIGNATURE")?;
     if lines[start + 1 + read..]
         .iter()
         .any(|line| !line.trim().is_empty())

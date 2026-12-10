@@ -1129,9 +1129,11 @@ fn a_tree_that_will_not_take_the_connection_table_s_size_says_so() {
     };
     // The step, and below it the file it could not write.
     let said: Vec<String> =
-        std::iter::successors(Some(&error as &dyn std::error::Error), |e| e.source())
-            .map(ToString::to_string)
-            .collect();
+        std::iter::successors(Some(&error as &dyn std::error::Error), |cause| {
+            cause.source()
+        })
+        .map(ToString::to_string)
+        .collect();
     assert!(
         said.iter()
             .any(|line| line.contains("atomos-conntrack.conf")),
@@ -1886,15 +1888,15 @@ fn narrowing_holds(answer: &str, check: &atomos_config::expectations::Check) -> 
         .filter_map(|entry| entry.get("rule"))
         .filter(|rule| rule["table"] == "atomos" && rule["chain"] == "forward")
     {
-        let expressions = rule["expr"].as_array().cloned().unwrap_or_default();
-        let matches: Vec<&Value> = expressions.iter().filter_map(|e| e.get("match")).collect();
+        let terms = rule["expr"].as_array().cloned().unwrap_or_default();
+        let matches: Vec<&Value> = terms.iter().filter_map(|term| term.get("match")).collect();
         let named = |key: &str| {
             matches
                 .iter()
                 .find(|m| m["left"]["meta"]["key"] == key)
                 .and_then(|m| m["right"].as_str())
         };
-        if !expressions.iter().any(|e| e.get("accept").is_some())
+        if !terms.iter().any(|term| term.get("accept").is_some())
             || named("iifname") != Some(from.as_str())
             || named("oifname") != Some(to.as_str())
         {

@@ -32,7 +32,7 @@
 //! copies of them, in the `oracle` tests. Neither tool is anywhere near a
 //! build path.
 
-mod armor;
+mod armour;
 mod cleartext;
 mod detached;
 mod key;

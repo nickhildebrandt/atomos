@@ -1,0 +1,19 @@
+# Modules under crates/atomos-config/src/coherence/ and expectations/ that hold
+# no one configuration block's logic, and so are named for what they hold
+# rather than for a module of schema/ (CONTRIBUTING.md 5d rule 19). Each line:
+# <path>, a tab, then what the module holds that is no block's. Held by the
+# contract stage, which fails a module there that is neither named as one of
+# schema/ is nor listed here, and an entry whose file is gone.
+crates/atomos-config/src/expectations/asks.rs	the tests a machine asks of the project's others: the project's derivation, Config::asks, which no block of a machine's file writes
+crates/atomos-config/src/expectations/base.rs	what every image carries for the hardware, whether or not anybody asked
+crates/atomos-config/src/expectations/bus.rs	the system bus every image has (Q-165)
+crates/atomos-config/src/expectations/hardening.rs	the kernel hardening every image has
+crates/atomos-config/src/expectations/health.rs	the hardware's health every image watches (V5)
+crates/atomos-config/src/expectations/links.rs	a link between sites, claimed on each of its ends: the project's derivation, Config::links
+crates/atomos-config/src/expectations/manuals.rs	the documentation every image carries
+crates/atomos-config/src/expectations/memory.rs	what every image does with its memory: compressed swap
+crates/atomos-config/src/expectations/neighbours.rs	what a machine that runs a network answers of the project's other machines: the project's derivation
+crates/atomos-config/src/expectations/nss.rs	how every image finds an account systemd makes up for a service (Q-232)
+crates/atomos-config/src/expectations/trust.rs	the internal CA a project's machines trust: the project's derivation, Config::trust
+crates/atomos-config/src/expectations/wire.rs	the claims as the daemon that answers them reads them, a format, for every block alike
+crates/atomos-config/src/expectations/world.rs	the world the claims ask about, as the prober serves it, for every block alike

@@ -64,19 +64,19 @@ pub enum Protocol {
 impl Protocol {
     /// As the configuration writes it.
     #[must_use]
-    pub fn as_str(self) -> &'static str {
+    pub fn word(self) -> &'static str {
         match self {
             Self::Dyndns2 => "dyndns2",
             Self::Rfc2136 => "rfc2136",
         }
     }
 
-    /// The protocol `written` names, as [`Protocol::as_str`] writes it.
+    /// The protocol `written` names, as [`Protocol::word`] writes it.
     #[must_use]
     pub fn named(written: &str) -> Option<Self> {
         [Self::Dyndns2, Self::Rfc2136]
             .into_iter()
-            .find(|protocol| protocol.as_str() == written)
+            .find(|protocol| protocol.word() == written)
     }
 }
 
@@ -210,7 +210,7 @@ fn credentials(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
             path,
             at(&dyndns.protocol),
             field,
-            &format!("{} takes it, and it is not there", protocol.as_str()),
+            &format!("{} takes it, and it is not there", protocol.word()),
             &format!("{takes}, the secret as vault:<entry>"),
             "nothing".to_owned(),
             "the provider knows the machine by these; write them, the secret as a vault \
@@ -222,7 +222,7 @@ fn credentials(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
             path,
             *location,
             field,
-            &format!("{} takes no such field", protocol.as_str()),
+            &format!("{} takes no such field", protocol.word()),
             takes,
             "a value".to_owned(),
             &format!("{other} are the other protocol's: take it out, or name that protocol"),

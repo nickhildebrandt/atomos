@@ -213,7 +213,7 @@ impl Snapshot {
         for address in &addresses {
             match fetch(address) {
                 Ok(bytes) => return Ok(bytes),
-                Err(why) => refused.push(why),
+                Err(error) => refused.push(error),
             }
         }
         Err(Error::Unserved {

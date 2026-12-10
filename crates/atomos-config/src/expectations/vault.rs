@@ -45,7 +45,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut claims = vec![
         Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
-            id: format!("vault:held_open/{}", way.as_str()),
+            id: format!("vault:held_open/{}", way.word()),
             // The keyring says so once the vault opened, and not before: what
             // waits for it waits for an open vault.
             level: Level::Three,
@@ -58,14 +58,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 Section::Service,
                 "ExecStart=\nExecStart=/bin/true broken\n",
             ),
-            id: format!("vault:opened_by/{}", way.as_str()),
+            id: format!("vault:opened_by/{}", way.word()),
             level: Level::Two,
             origin: origin(),
             check: shows(
                 "ExecStart",
                 format!(
                     "argv[]={PROGRAM} {}{} ;",
-                    way.as_str(),
+                    way.word(),
                     if config.runtime_vault_pool().is_some() {
                         format!(" {RUNTIME_MOUNT}")
                     } else {
@@ -78,7 +78,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaker: dropped_in(KEYRING, Section::Unit, "FailureAction=none\n"),
             // No other way to fall back to: a vault that does not open stops
             // the machine, with the reason on its console (§6a).
-            id: format!("vault:not_opened_halts/{}", way.as_str()),
+            id: format!("vault:not_opened_halts/{}", way.word()),
             level: Level::Two,
             origin: origin(),
             check: shows("FailureAction", "FailureAction=halt\n".to_owned()),

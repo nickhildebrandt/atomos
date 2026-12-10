@@ -225,7 +225,7 @@ impl Module for Users {
         // kind of step lets keys in.
         let Some(kind) = step.inputs.get("kind") else {
             let keys = step.inputs.get("keys").ok_or_else(|| missing("keys"))?;
-            return account::authorize(rootfs, name, &split(keys, '\n'));
+            return account::authorise(rootfs, name, &split(keys, '\n'));
         };
 
         let shell = step.inputs.get("shell").ok_or_else(|| missing("shell"))?;

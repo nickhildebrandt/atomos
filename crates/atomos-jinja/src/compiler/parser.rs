@@ -81,7 +81,7 @@ macro_rules! expect_token {
 macro_rules! matches_token {
     ($p:expr, $match:pat) => {
         match $p.stream.current() {
-            Err(err) => return Err(err),
+            Err(error) => return Err(error),
             Ok(Some(($match, _))) => true,
             _ => false,
         }
@@ -91,7 +91,7 @@ macro_rules! matches_token {
 macro_rules! skip_token {
     ($p:expr, $match:pat) => {
         match $p.stream.current() {
-            Err(err) => return Err(err),
+            Err(error) => return Err(error),
             Ok(Some(($match, _))) => {
                 let _ = $p.stream.next();
                 true
@@ -134,7 +134,7 @@ impl<'a> TokenStream<'a> {
                 Ok(Some((token, span)))
             }
             Ok(None) => Ok(None),
-            Err(err) => Err(err),
+            Err(error) => Err(error),
         }
     }
 
@@ -275,7 +275,7 @@ impl<'a> Parser<'a> {
                     self.stream.expand_span(span),
                 ))
             })
-            .map_err(|err| self.attach_location_to_error(err))
+            .map_err(|error| self.attach_location_to_error(error))
     }
 
     /// Returns the current filename.
@@ -1167,11 +1167,11 @@ impl<'a> Parser<'a> {
     }
 
     #[inline]
-    fn attach_location_to_error(&mut self, mut err: Error) -> Error {
-        if err.line().is_none() {
-            err.set_filename_and_span(self.filename(), self.stream.last_span());
+    fn attach_location_to_error(&mut self, mut error: Error) -> Error {
+        if error.line().is_none() {
+            error.set_filename_and_span(self.filename(), self.stream.last_span());
         }
-        err
+        error
     }
 }
 

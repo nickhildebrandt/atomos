@@ -488,7 +488,7 @@ fn a_section_name_cannot_be_misspelled() {
         Section::World,
     ]
     .iter()
-    .map(|section| section.name())
+    .map(|section| section.word())
     .collect();
     assert_eq!(
         names[..5],

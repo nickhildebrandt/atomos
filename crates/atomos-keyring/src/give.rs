@@ -25,7 +25,7 @@ use atomos_vault::Vault;
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::credentials::Table;
-use crate::kept::Kept;
+use crate::runtime::Kept;
 
 /// Where systemd asks.
 pub const SOCKET: &str = "/run/atomos-keyring/give";

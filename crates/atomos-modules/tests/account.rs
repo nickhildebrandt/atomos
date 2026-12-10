@@ -224,7 +224,7 @@ fn keys_land_where_openssh_looks_at_the_permissions_it_insists_on() {
     // build, which is the worst place for it.
     let mut rootfs = common::image();
     let ids = install(&mut rootfs, &Account::person("ada"));
-    account::authorize(
+    account::authorise(
         &mut rootfs,
         "ada",
         &["ssh-ed25519 AAAAC3Nz ada@laptop".to_owned()],
@@ -248,7 +248,7 @@ fn keys_land_where_openssh_looks_at_the_permissions_it_insists_on() {
 fn several_keys_are_several_lines_and_no_keys_is_no_file() {
     let mut rootfs = common::image();
     install(&mut rootfs, &Account::person("ada"));
-    account::authorize(
+    account::authorise(
         &mut rootfs,
         "ada",
         &[
@@ -272,13 +272,13 @@ fn several_keys_are_several_lines_and_no_keys_is_no_file() {
 #[test]
 fn keys_for_an_account_that_is_not_there_or_has_no_home_are_refused() {
     let mut rootfs = common::image();
-    let Err(error) = account::authorize(&mut rootfs, "nobody-here", &["k".to_owned()]) else {
+    let Err(error) = account::authorise(&mut rootfs, "nobody-here", &["k".to_owned()]) else {
         panic!("keys for an account nobody created");
     };
     assert!(error.to_string().contains("no such account"), "{error}");
 
     install(&mut rootfs, &Account::service("svc"));
-    let Err(error) = account::authorize(&mut rootfs, "svc", &["k".to_owned()]) else {
+    let Err(error) = account::authorise(&mut rootfs, "svc", &["k".to_owned()]) else {
         panic!("keys for an account with no home");
     };
     assert!(error.to_string().contains("is not a directory"), "{error}");
@@ -298,7 +298,7 @@ fn a_home_or_keys_the_tree_refuses_say_which_path() {
     let mut rootfs = common::image();
     install(&mut rootfs, &Account::person("ada"));
     rootfs.link("/home/ada/.ssh", "/root/.ssh").expect("a link");
-    let error = account::authorize(&mut rootfs, "ada", &["k".to_owned()]).expect_err("no .ssh");
+    let error = account::authorise(&mut rootfs, "ada", &["k".to_owned()]).expect_err("no .ssh");
     assert!(
         error.to_string().contains("making /home/ada/.ssh"),
         "{error}"
@@ -307,7 +307,7 @@ fn a_home_or_keys_the_tree_refuses_say_which_path() {
     rootfs
         .link("/home/ada/.ssh/authorized_keys", "/root/keys")
         .expect("a link");
-    let error = account::authorize(&mut rootfs, "ada", &["k".to_owned()]).expect_err("no keys");
+    let error = account::authorise(&mut rootfs, "ada", &["k".to_owned()]).expect_err("no keys");
     assert!(
         error
             .to_string()

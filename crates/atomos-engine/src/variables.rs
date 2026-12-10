@@ -256,7 +256,7 @@ pub fn resolve(
             at: where_it_failed(variable, &error),
             error: Box::new(error),
         })?;
-        let (said, took) = (shown(&value), started.elapsed());
+        let (said, took) = (said(&value), started.elapsed());
         tracing::info!("the variable {name}: {said}, from {from}, in {took:.0?}");
         resolved.how.push(Filled {
             name: name.clone(),
@@ -429,7 +429,7 @@ fn detected(text: &str) -> Value {
 }
 
 /// A value as one line of a build log.
-fn shown(value: &Value) -> String {
+fn said(value: &Value) -> String {
     match value {
         Value::Text(text) if text.contains('\n') => {
             format!("{} lines of text", text.lines().count())

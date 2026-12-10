@@ -346,7 +346,7 @@ mod tests {
                 ..Offer::tls13()
             },
         );
-        assert!(refused.is_err_and(|why| why.to_string().contains("too long")));
+        assert!(refused.is_err_and(|error| error.to_string().contains("too long")));
     }
 
     #[test]
@@ -385,7 +385,7 @@ mod tests {
                 ..Offer::tls13()
             },
         );
-        assert!(refused.is_err_and(|why| why.to_string().starts_with("OpenSSL's client: ")));
+        assert!(refused.is_err_and(|error| error.to_string().starts_with("OpenSSL's client: ")));
     }
 
     #[test]
@@ -400,7 +400,7 @@ mod tests {
             versions: (SslVersion::TLS1_2, SslVersion::TLS1_2),
             ..Offer::tls13()
         });
-        assert!(older.is_err_and(|why| why.to_string().starts_with("no handshake: ")));
+        assert!(older.is_err_and(|error| error.to_string().starts_with("no handshake: ")));
         assert!(
             offered(&Offer {
                 suites: Some("TLS_CHACHA20_POLY1305_SHA256"),
@@ -422,7 +422,7 @@ mod tests {
                 groups: Some("no-such-group"),
                 ..Offer::tls13()
             })
-            .is_err_and(|why| why.to_string().starts_with("OpenSSL's client: "))
+            .is_err_and(|error| error.to_string().starts_with("OpenSSL's client: "))
         );
     }
 

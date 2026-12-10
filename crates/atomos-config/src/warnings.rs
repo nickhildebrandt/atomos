@@ -32,17 +32,16 @@ pub enum Category {
     Test,
 }
 
-impl Category {
-    /// As a page and the overview name it.
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
+/// As a page and the overview name it.
+impl std::fmt::Display for Category {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
             Self::Security => "security",
             Self::Sense => "configuration sense",
             Self::Unbuilt => "not built yet",
             Self::Build => "the build",
             Self::Test => "the test",
-        }
+        })
     }
 }
 

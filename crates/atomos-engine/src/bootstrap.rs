@@ -110,10 +110,10 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
     );
     // A cache that cannot be written does not stop a build that has the tree
     // in hand; it is said, because the next build folds it again.
-    if let Err(why) = cache.keep_base_tree(&digest, &rootfs) {
+    if let Err(error) = cache.keep_base_tree(&digest, &rootfs) {
         unkept.push(Unstored {
             summary: "the base image, folded into a tree".to_owned(),
-            why: why.to_string(),
+            why: error.to_string(),
         });
     }
     Ok(Base {

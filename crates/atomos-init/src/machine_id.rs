@@ -168,10 +168,10 @@ pub(crate) fn keep(lower: &Path, root: &Path) {
                 .to_owned(),
             Info,
         ),
-        Err(why) => (
+        Err(error) => (
             format!(
                 "atomos-init: the machine ID is made for this boot, because it could not be \
-                 kept on the ESP: {why}\n"
+                 kept on the ESP: {error}\n"
             ),
             Warning,
         ),
@@ -195,8 +195,8 @@ pub(crate) fn name(root: &Path) {
             Info,
         ),
         Ok(None) => {}
-        Err(why) => crate::said(
-            &format!("atomos-init: the host name is the class's, unfilled, because {why}\n"),
+        Err(error) => crate::said(
+            &format!("atomos-init: the host name is the class's, unfilled, because {error}\n"),
             Warning,
         ),
     }
@@ -274,8 +274,11 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
         path: mounted.to_owned(),
         why,
     })?;
-    if let Err(why) = sys::mount(&partition.display().to_string(), mounted, "vfat", "") {
-        return Err(Error::Unmounted { partition, why });
+    if let Err(error) = sys::mount(&partition.display().to_string(), mounted, "vfat", "") {
+        return Err(Error::Unmounted {
+            partition,
+            why: error,
+        });
     }
     let read_or_made = moved_on(mounted).and_then(|()| read_or_make(&mounted.join(esp::ID_FILE)));
     // Let go before anything else is said: what was written is on the disk

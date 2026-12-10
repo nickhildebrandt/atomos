@@ -430,8 +430,8 @@ impl Established {
             for other in OTHER_FORMS {
                 let path = lists.join(format!("{stem}{other}"));
                 match std::fs::remove_file(&path) {
-                    Err(why) if why.kind() != std::io::ErrorKind::NotFound => {
-                        return Err(Error::Lists { path, why });
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        return Err(Error::Lists { path, why: error });
                     }
                     _ => {}
                 }
@@ -619,7 +619,7 @@ fn digest(
             .and_then(|archive| said_by(archive, fetch, at));
         match heard {
             Ok(one) => said.add(one),
-            Err(why) => refused.push(why),
+            Err(error) => refused.push(error),
         }
     }
     if refused.is_empty() {
@@ -685,9 +685,9 @@ pub fn ask(
                     },
                 )
                 .err()
-                .map(|why| Unstored {
+                .map(|error| Unstored {
                     summary: format!("the answer of {source}, for a build that cannot ask"),
-                    why: why.to_string(),
+                    why: error.to_string(),
                 });
             return Heard {
                 asked: Asked::Answered {
@@ -786,7 +786,7 @@ pub fn recall(
     let taken = |url: &str| {
         snapshot
             .fetch(url, fetch)
-            .map_err(|why| Unfetched::from(Box::new(why)))
+            .map_err(|error| Unfetched::from(Box::new(error)))
     };
     let at = Moments {
         // A file of no import is verified as of the epoch's first second,

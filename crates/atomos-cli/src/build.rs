@@ -76,7 +76,7 @@ impl Carried {
             keyring,
             vault: match &own {
                 Some(own) => own.written.clone(),
-                None => crate::vault::carried(place.home(), way.as_str())?,
+                None => crate::vault::carried(place.home(), way.word())?,
             },
             dyndns,
             own,
@@ -173,7 +173,7 @@ fn own_vault(
         "the machine's vault opens by its {} at boot, so the image carries a vault of its own, \
          made from the project's -- and there is no vault to make it from at {}: `atomos vault \
          init {}` makes one, and `atomos vault set` puts the entries in",
-        way.as_str(),
+        way.word(),
         theirs.display(),
         place.home().display()
     );
@@ -561,7 +561,7 @@ impl Made {
             .collect();
         Self {
             first: written.first().map(|artefact| named.file(*artefact)),
-            written: written.iter().map(|artefact| artefact.as_str()).collect(),
+            written: written.iter().map(|artefact| artefact.word()).collect(),
             warnings,
             vault: None,
             class: config.device_of().map(str::to_owned),
@@ -774,7 +774,7 @@ fn summary(
         let Some(written) = built
             .outputs
             .iter()
-            .find(|output| output.format == artefact.as_str())
+            .find(|output| output.format == artefact.word())
         else {
             continue;
         };
@@ -783,7 +783,7 @@ fn summary(
             about.push_str(" -- ONLY THE ESP: a boot stick, not an installed system");
         }
         summary.row([
-            artefact.as_str().to_owned(),
+            artefact.word().to_owned(),
             about,
             named.file(artefact).display().to_string(),
         ]);

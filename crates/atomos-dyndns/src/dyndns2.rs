@@ -116,10 +116,10 @@ pub fn send(
                 "HTTP 429: the provider asks to be asked less often",
             ));
         }
-        Err(why) => {
+        Err(error) => {
             return Err(Error::Unasked {
                 server: server.to_owned(),
-                why,
+                why: error,
             });
         }
     };
