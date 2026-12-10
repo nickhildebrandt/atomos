@@ -446,7 +446,7 @@ pub enum Check {
         network: String,
     },
     /// A client on `network` is handed an address there by this machine,
-    /// within `within` -- `any`, a range `first-last` or a network -- or,
+    /// within `within` -- `any`, or a run of addresses `first-last` -- or,
     /// where not `answered`, is handed none within it.
     ///
     /// Asked as a client asks, for an address of its own: what a client is

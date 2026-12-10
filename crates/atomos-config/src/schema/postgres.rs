@@ -92,10 +92,11 @@ pub struct Postgres {
     #[serde(default)]
     pub memory: Option<Spanned<Memory>>,
 
-    /// How many may be connected at once (Q-258): [`CONNECTIONS`] where
+    /// How many may be connected at once (Q-258), said as a firewall
+    /// group's connections are (Q-331): `concurrent`, [`CONNECTIONS`] where
     /// nothing says.
     #[serde(default)]
-    pub connections: Option<Spanned<u32>>,
+    pub connections: Option<Spanned<Concurrency>>,
 
     /// How long a statement may run before it is stopped (Q-258): no limit
     /// where nothing says, as a migration may run long.
@@ -159,6 +160,86 @@ pub enum Access {
     Write,
 }
 
+/// How many may be connected at once (Q-258), written as a firewall group's
+/// connections are, `connections: {concurrent: 100}` -- one property, one
+/// spelling (Q-331) -- or as the bare count it was written as before, read
+/// as that while the file is read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Concurrency {
+    /// `concurrent: <n>`.
+    Concurrent(u32),
+    /// A bare count, the former spelling of `concurrent: <n>`.
+    Count(u32),
+}
+
+impl Concurrency {
+    /// What it expects, as a refusal says it.
+    const EXPECTED: &'static str = "a map of how many may be connected at once: {concurrent: 100}";
+
+    /// How many may be connected at once.
+    #[must_use]
+    pub fn concurrent(self) -> u32 {
+        match self {
+            Self::Concurrent(count) | Self::Count(count) => count,
+        }
+    }
+}
+
+impl super::former::Said for Concurrency {
+    fn said(&self) -> String {
+        match self {
+            Self::Concurrent(count) => format!("{{concurrent: {count}}}"),
+            Self::Count(count) => count.to_string(),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Concurrency {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(ConcurrencyVisitor)
+    }
+}
+
+/// Reads [`Concurrency`]: its map, or its former bare count.
+struct ConcurrencyVisitor;
+
+impl<'de> serde::de::Visitor<'de> for ConcurrencyVisitor {
+    type Value = Concurrency;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(Concurrency::EXPECTED)
+    }
+
+    fn visit_u64<E: serde::de::Error>(self, count: u64) -> Result<Concurrency, E> {
+        u32::try_from(count)
+            .map(Concurrency::Count)
+            .map_err(|_| E::invalid_value(serde::de::Unexpected::Unsigned(count), &self))
+    }
+
+    /// A number written with a sign, which the parser alone hands here: no
+    /// count of connections has one.
+    fn visit_i64<E: serde::de::Error>(self, count: i64) -> Result<Concurrency, E> {
+        Err(E::invalid_value(
+            serde::de::Unexpected::Signed(count),
+            &self,
+        ))
+    }
+
+    fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Concurrency, A::Error> {
+        // A key the file writes twice the parser refuses before this sees it.
+        let mut concurrent = None;
+        while let Some(key) = map.next_key::<String>()? {
+            if key != "concurrent" {
+                return Err(serde::de::Error::unknown_field(&key, &["concurrent"]));
+            }
+            concurrent = Some(map.next_value::<u32>()?);
+        }
+        concurrent
+            .map(Concurrency::Concurrent)
+            .ok_or_else(|| serde::de::Error::missing_field("concurrent"))
+    }
+}
+
 impl super::former::Spelled for Postgres {
     fn read_former_spellings(
         &mut self,
@@ -185,7 +266,18 @@ impl super::former::Spelled for Postgres {
                 )?;
             }
         }
-        Ok(())
+        // One key, either shape: the former count is never written beside
+        // its successor, as YAML holds a key once.
+        let former = self
+            .connections
+            .take_if(|connections| matches!(connections.value, Concurrency::Count(_)));
+        super::former::read_as_successor(
+            path,
+            ("postgres.connections", former),
+            ("postgres.connections", &mut self.connections),
+            |count| Concurrency::Concurrent(count.concurrent()),
+            translated,
+        )
     }
 }
 
@@ -224,7 +316,7 @@ impl Postgres {
     pub fn connections(&self) -> u32 {
         self.connections
             .as_ref()
-            .map_or(CONNECTIONS, |connections| connections.value)
+            .map_or(CONNECTIONS, |connections| connections.value.concurrent())
     }
 
     /// How long a statement may run, in milliseconds -- none for no limit.
@@ -348,16 +440,16 @@ fn validate_settings(path: &str, postgres: &Postgres) -> Result<(), ConfigError>
     if let Some(connections) = postgres
         .connections
         .as_ref()
-        .filter(|connections| !(1..=MOST_CONNECTIONS).contains(&connections.value))
+        .filter(|connections| !(1..=MOST_CONNECTIONS).contains(&connections.value.concurrent()))
     {
         return Err(invalid(
             path,
             at(connections),
-            "postgres.connections",
+            "postgres.connections.concurrent",
             "no connection, or more than a machine runs processes for",
             "a count from 1 to 10000",
-            connections.value.to_string(),
-            "write how many may be connected at once: 100",
+            connections.value.concurrent().to_string(),
+            "write how many may be connected at once: concurrent: 100",
         ));
     }
     Ok(())

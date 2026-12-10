@@ -717,7 +717,8 @@ memory, and the build warns (`databases-in-memory`).
 Four of its settings may be given, as they differ between machines (Q-258):
 `memory`, its share of the machine's -- a size, `512MiB`, or a share,
 `25%`, 12% where nothing says, worked out at every start on the machine it
-runs on; `connections`, 100 where nothing says; `timeout`, how long a
+runs on; `connections`, said as a firewall group's are -- `concurrent`, how
+many at once, 100 where nothing says; `timeout`, how long a
 statement may run, and `slow`, how long before one is logged with its text
 -- each a duration, or `unlimited`, which both are where nothing says. Its
 JIT is off, always, and no field: it would need memory written and then
@@ -1601,7 +1602,7 @@ vault:
 | `resolves` | The machine's resolver at its address on `network` -- on `from` where `network` names none -- answers the name with an address, asked from `from`; with `address`, that one among them; with `dnssec: true`, marked authenticated. Turned round, it answers and gives no address, or not that one |
 | `tls` | The name, on 443 or the port after a colon, asked from `from` at the machine's address on `network`, is served with a certificate for it that the instance's root trusts. Turned round, it is served one the root does not trust; a port that serves none fails either way |
 | `ntp` | The machine's clock, at its address on the network `ntp` names, answers a time request sent from `from`. Turned round, nothing answers |
-| `dhcp` | A client on `from` is handed an address by the machine within what `dhcp` says: `any`, a range `first-last`, or a network `address/prefix`. Turned round, it is handed none within it |
+| `dhcp` | A client on `from` is handed an address by the machine within what `dhcp` says: `any`, or a run of addresses `first-last`, as a network's `dhcp` is written. Turned round, it is handed none within it |
 | `exposed` | Exactly these ports answer at the machine's address on `network`, asked from `from` -- of every TCP port, and of UDP the ones named and those a scanner can tell answering: a resolver, DHCP, the clock, WireGuard and the like; `[]` for none. Turned round, none of them answers. A scan takes up to a minute |
 | `encrypted` | The TCP port at the machine's address on `network`, asked from `from`, speaks TLS, whatever its certificate (`tls` asks whom it is trusted by). Turned round, it answers in the clear; a port that does not answer, or closes or resets the connection before any handshake with no alert, fails either way: neither is evidence of what it speaks |
 | `audit` | An auditor run from `from` against the machine's address on `network` finds nothing it counts weak: `ssh`, by `ssh-audit`, or a TLS server by its name and a port after a colon where it is not 443, as `tls` writes it, by the test daemon's own TLS checker (Q-249) trusting the instance's root: met as a page on 443, its headers asked, as PostgreSQL on 5432, its protocol named, and bare on any other, the clock's key exchange on 4460 among them. Turned round, it finds something; an auditor that could not audit fails either way |

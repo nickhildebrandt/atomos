@@ -116,9 +116,10 @@ pub struct Test {
     /// time request sent from `from`.
     #[serde(default)]
     pub ntp: Option<Spanned<String>>,
-    /// Where an address the machine hands a client on `from` is: a range,
-    /// `192.168.10.100-192.168.10.200`, a network, `192.168.10.0/24`, or
-    /// `any`.
+    /// Where an address the machine hands a client on `from` is: a run of
+    /// addresses, `192.168.10.100-192.168.10.200`, as a network's `dhcp` is
+    /// written, or `any`. Its former spelling, a network's range,
+    /// `192.168.10.0/24`, is read as the run it spans (Q-331).
     #[serde(default)]
     pub dhcp: Option<Spanned<String>>,
     /// The ports that answer at the machine's address on `network`, asked from
@@ -775,31 +776,12 @@ fn a_site(path: &str, site: &Spanned<String>) -> Result<(), ConfigError> {
     ))
 }
 
-/// Where an address a client is handed is to be: `any`, a range of two
-/// addresses, the first not after the second, or a network.
+/// Where an address a client is handed is to be: `any`, or a run of
+/// addresses, the first not after the second -- read by the reader a
+/// network's `dhcp` is read by.
 fn a_range(path: &str, within: &Spanned<String>) -> Result<(), ConfigError> {
-    use std::net::Ipv4Addr;
     let value = within.value.as_str();
-    let fine = value == "any"
-        || value
-            .split_once('-')
-            .and_then(|(first, last)| {
-                Some((
-                    first.parse::<Ipv4Addr>().ok()?,
-                    last.parse::<Ipv4Addr>().ok()?,
-                ))
-            })
-            .is_some_and(|(first, last)| first <= last)
-        || value
-            .split_once('/')
-            .and_then(|(address, prefix)| {
-                Some((
-                    address.parse::<Ipv4Addr>().ok()?,
-                    prefix.parse::<u8>().ok()?,
-                ))
-            })
-            .is_some_and(|(_, prefix)| prefix <= 32);
-    if fine {
+    if value == "any" || super::networks::parse_range(value).is_some() {
         return Ok(());
     }
     Err(invalid(
@@ -807,10 +789,71 @@ fn a_range(path: &str, within: &Spanned<String>) -> Result<(), ConfigError> {
         at(within),
         "tests.dhcp",
         "not where an address is handed out",
-        "any, a range -- 192.168.10.100-192.168.10.200 -- or a network, 192.168.10.0/24",
+        "any, or a run of addresses, first and last: 192.168.10.100-192.168.10.200",
         format!("{value:?}"),
         "write where the address a client is handed is to be",
     ))
+}
+
+/// The run of addresses a network's range spans, first and last, as `dhcp`
+/// writes it: `192.168.10.0/24` is `192.168.10.0-192.168.10.255`, any host
+/// bit of what is written cleared. None for what is not a range.
+fn spanned_by(range: &str) -> Option<String> {
+    let (octets, prefix) = super::networks::parse_cidr(range)?;
+    let mask = super::networks::mask(prefix);
+    let first = u32::from_be_bytes(octets) & mask;
+    let last = first | !mask;
+    Some(format!(
+        "{}-{}",
+        std::net::Ipv4Addr::from(first),
+        std::net::Ipv4Addr::from(last)
+    ))
+}
+
+impl super::former::Spelled for Test {
+    fn read_former_spellings(
+        &mut self,
+        path: &str,
+        translated: &mut Vec<super::former::Translated>,
+    ) -> Result<(), ConfigError> {
+        // A test's `dhcp` named a network by its range as well as a run
+        // (Q-331): one field, one type -- the range is read as its run.
+        let former = self.dhcp.as_ref().and_then(|within| {
+            let run = spanned_by(&within.value)?;
+            Some(Spanned::new(
+                Ranged {
+                    written: within.value.clone(),
+                    run,
+                },
+                within.referenced,
+                within.defined,
+            ))
+        });
+        if former.is_some() {
+            self.dhcp = None;
+        }
+        super::former::read_as_successor(
+            path,
+            ("tests.dhcp", former),
+            ("tests.dhcp", &mut self.dhcp),
+            |range| range.run.clone(),
+            translated,
+        )
+    }
+}
+
+/// A network's range a test's `dhcp` was written with, and the run it spans.
+struct Ranged {
+    /// As written: `192.168.10.0/24`.
+    written: String,
+    /// What it is read as: `192.168.10.0-192.168.10.255`.
+    run: String,
+}
+
+impl super::former::Said for Ranged {
+    fn said(&self) -> String {
+        self.written.clone()
+    }
 }
 
 /// A page a test asks for: `http://` or `https://`, a host, a port where it

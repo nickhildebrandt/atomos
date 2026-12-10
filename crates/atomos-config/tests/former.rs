@@ -344,3 +344,162 @@ fn a_network_s_public_is_read_as_what_the_internet_is_to_it() {
         },
     );
 }
+
+/// A machine with a database, `connections` the lines that say how many may
+/// be connected to it at once, at two spaces.
+fn connected(connections: &str) -> String {
+    format!("name: t\npostgres:\n  databases:\n    - name: notes\n{connections}")
+}
+
+#[test]
+fn postgresql_s_bare_count_of_connections_is_read_as_its_concurrent() {
+    use atomos_config::schema::postgres::Concurrency;
+    // Q-331: how many may be connected at once is `concurrent`, in a map
+    // of connections, as a firewall group says it; the bare count it was
+    // written as is read as that.
+    let old = parse("test.yaml", &connected("  connections: 40\n"))
+        .unwrap_or_else(|error| panic!("{error}"));
+    let postgres = &old.postgres.as_ref().expect("postgres").value;
+    assert_eq!(postgres.connections(), 40);
+    assert_eq!(
+        postgres
+            .connections
+            .as_ref()
+            .map(|connections| (connections.value, connections.defined.line())),
+        Some((Concurrency::Concurrent(40), 5)),
+        "read as its successor, at the line it is written on"
+    );
+    assert_eq!(
+        former_spellings(&old),
+        [
+            "postgres.connections, line 5: `connections: 40` is a former spelling, read as \
+             `connections: {concurrent: 40}`; write that instead"
+        ]
+    );
+    for written in [
+        "  connections:\n    concurrent: 40\n",
+        "  connections: {concurrent: 40}\n",
+    ] {
+        let new = parse("test.yaml", &connected(written)).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(
+            new.postgres
+                .as_ref()
+                .map(|postgres| postgres.value.connections()),
+            Some(40),
+            "{written}"
+        );
+        assert_eq!(new.translated, [], "{written}");
+        assert_eq!(former_spellings(&new), Vec::<String>::new());
+    }
+    // Unwritten, PostgreSQL's own, and nothing said.
+    let unwritten = parse("test.yaml", &connected("")).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        unwritten
+            .postgres
+            .as_ref()
+            .map(|postgres| postgres.value.connections()),
+        Some(atomos_config::schema::postgres::CONNECTIONS)
+    );
+    assert_eq!(unwritten.translated, []);
+    // A key YAML holds once: the former count and the map cannot both be
+    // written, and the parser says so.
+    assert!(matches!(
+        parse(
+            "test.yaml",
+            &connected("  connections: 40\n  connections: {concurrent: 40}\n")
+        ),
+        Err(ConfigError::Parse { .. })
+    ));
+    // The count read is held to the bounds the map's is, and said as it.
+    let Err(ConfigError::Invalid(invalid)) =
+        parse("test.yaml", &connected("  connections: 10001\n"))
+    else {
+        panic!("more connections than a machine runs processes for");
+    };
+    assert_eq!(
+        (invalid.field.as_str(), invalid.location.line),
+        ("postgres.connections.concurrent", 5)
+    );
+}
+
+/// A router serving `lan`, `test` the lines of its one test of what it
+/// hands a client there, each at four spaces.
+fn leasing(test: &str) -> String {
+    format!(
+        "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+         internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+         192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\ntests:\n  - name: \
+         leases\n{test}    from: lan\n"
+    )
+}
+
+/// What the test of [`leasing`] claims an address is handed within.
+fn leased_within(config: &Config) -> String {
+    atomos_config::expectations::derive(config)
+        .into_iter()
+        .find_map(|claim| match claim.check {
+            atomos_config::expectations::Check::Leased { within, .. }
+                if claim.id == "tests:leases" =>
+            {
+                Some(within)
+            }
+            _ => None,
+        })
+        .expect("tests:leases is claimed")
+}
+
+#[test]
+fn a_test_s_dhcp_by_a_network_s_range_is_read_as_the_run_it_spans() {
+    // Q-331: a test's `dhcp` is `any` or a run of addresses, as a network's
+    // `dhcp` is written; a network's range, which it took as well, is read
+    // as the run it spans -- any host bit written cleared, as the prober
+    // cleared it.
+    for (range, run) in [
+        ("192.168.10.0/24", "192.168.10.0-192.168.10.255"),
+        ("192.168.10.77/25", "192.168.10.0-192.168.10.127"),
+        ("192.168.10.5/32", "192.168.10.5-192.168.10.5"),
+        ("0.0.0.0/0", "0.0.0.0-255.255.255.255"),
+    ] {
+        let old = parse("test.yaml", &leasing(&format!("    dhcp: {range}\n")))
+            .unwrap_or_else(|error| panic!("{range}: {error}"));
+        assert_eq!(
+            old.tests[0]
+                .dhcp
+                .as_ref()
+                .map(|within| (within.value.as_str(), within.defined.line())),
+            Some((run, 15)),
+            "{range}: read as its run, at the line it is written on"
+        );
+        assert_eq!(leased_within(&old), run, "{range}");
+        assert_eq!(
+            former_spellings(&old),
+            [format!(
+                "tests.dhcp, line 15: `dhcp: {range}` is a former spelling, read as `dhcp: \
+                 {run}`; write that instead"
+            )]
+        );
+        let new = parse("test.yaml", &leasing(&format!("    dhcp: {run}\n")))
+            .unwrap_or_else(|error| panic!("{run}: {error}"));
+        assert_eq!(leased_within(&new), run);
+        assert_eq!(new.translated, [], "{run}");
+    }
+    // `any` is no range, and stays what it is.
+    let any = parse("test.yaml", &leasing("    dhcp: any\n")).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(leased_within(&any), "any");
+    assert_eq!(any.translated, []);
+    // What is no range at all is not translated, and is refused as the
+    // field is: a run, or `any`.
+    let Err(ConfigError::Invalid(invalid)) =
+        parse("test.yaml", &leasing("    dhcp: 192.168.10.0/33\n"))
+    else {
+        panic!("a prefix past 32 refused");
+    };
+    assert_eq!(
+        (invalid.field.as_str(), invalid.location.line),
+        ("tests.dhcp", 15)
+    );
+    assert_eq!(
+        invalid.expected,
+        "any, or a run of addresses, first and last: 192.168.10.100-192.168.10.200"
+    );
+}

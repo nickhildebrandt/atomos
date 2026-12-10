@@ -1401,22 +1401,16 @@ fn said_of(ports: &[String]) -> String {
 /// takes it for nothing -- the namespace keeps the address it has.
 const HANDED_TO: &str = "#!/bin/sh\n[ \"$1\" = bound ] && echo \"handed $ip\"\nexit 0\n";
 
-/// Whether an address is within `within`: `any`, a range `first-last`, or
-/// a network `address/prefix` -- none for what is none of them.
+/// Whether an address is within `within`: `any`, or a run of addresses
+/// `first-last`, as a test's `dhcp` is read (Q-331) -- none for what is
+/// neither.
 fn range_of(within: &str) -> Option<Box<dyn Fn(Ipv4Addr) -> bool>> {
     if within == "any" {
         return Some(Box::new(|_| true));
     }
-    if let Some((first, last)) = within.split_once('-') {
-        let (first, last): (Ipv4Addr, Ipv4Addr) = (first.parse().ok()?, last.parse().ok()?);
-        return Some(Box::new(move |address| first <= address && address <= last));
-    }
-    let (network, prefix) = within.split_once('/')?;
-    let (network, prefix): (Ipv4Addr, u32) = (network.parse().ok()?, prefix.parse().ok()?);
-    let mask = u32::MAX.checked_shl(32 - prefix.min(32)).unwrap_or(0);
-    Some(Box::new(move |address| {
-        u32::from(address) & mask == u32::from(network) & mask
-    }))
+    let (first, last) = within.split_once('-')?;
+    let (first, last): (Ipv4Addr, Ipv4Addr) = (first.parse().ok()?, last.parse().ok()?);
+    Some(Box::new(move |address| first <= address && address <= last))
 }
 
 /// What curl printed of a page, as the prober asks it to: the page, and its
@@ -4850,17 +4844,17 @@ mod tests {
     }
 
     #[test]
-    fn an_address_handed_out_is_within_any_a_range_or_a_network() {
+    fn an_address_handed_out_is_within_any_or_a_run() {
         let at = |text: &str| text.parse::<std::net::Ipv4Addr>().expect("an address");
         let inside = |within: &str, address: &str| range_of(within).expect("a range")(at(address));
         assert!(inside("any", "10.0.0.1"));
         assert!(inside("192.168.10.100-192.168.10.200", "192.168.10.100"));
         assert!(inside("192.168.10.100-192.168.10.200", "192.168.10.200"));
         assert!(!inside("192.168.10.100-192.168.10.200", "192.168.10.99"));
-        assert!(inside("192.168.10.0/24", "192.168.10.250"));
-        assert!(!inside("192.168.10.0/24", "192.168.11.1"));
-        assert!(inside("0.0.0.0/0", "203.0.113.1"));
-        for none in ["some", "192.168.10.1-", "192.168.10.0/x"] {
+        assert!(!inside("192.168.10.100-192.168.10.200", "192.168.10.201"));
+        // A network's range is a test's former spelling, read as its run
+        // before a claim is made of it: none reaches the prober.
+        for none in ["some", "192.168.10.1-", "192.168.10.0/24", "192.168.10.0/x"] {
             assert!(range_of(none).is_none(), "{none}");
         }
     }

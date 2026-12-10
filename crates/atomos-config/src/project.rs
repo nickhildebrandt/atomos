@@ -287,9 +287,11 @@ pub fn read(path: &str, source: &str) -> Result<Project, ConfigError> {
 
 impl Project {
     /// Every former spelling the project file writes read as its successor
-    /// (Q-331): a network's `public`, and a test's `from` naming one of its
-    /// machines, which `machine` says.
+    /// (Q-331): a network's `public`, a test's `from` naming one of its
+    /// machines, which `machine` says, and what a test's own fields were
+    /// written as -- a `dhcp` by a network's range.
     fn read_former_spellings(&mut self, path: &str) -> Result<(), ConfigError> {
+        use crate::schema::former::Spelled as _;
         for network in &mut self.networks {
             crate::schema::networks::read_public(
                 path,
@@ -299,6 +301,7 @@ impl Project {
             )?;
         }
         for test in &mut self.tests {
+            test.read_former_spellings(path, &mut self.translated)?;
             let a_machine = test.from.take_if(|from| {
                 self.machines
                     .iter()

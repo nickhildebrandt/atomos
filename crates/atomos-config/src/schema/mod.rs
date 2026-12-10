@@ -302,6 +302,9 @@ impl<N> Config<N> {
         if let Some(postgres) = &mut self.postgres {
             postgres.value.read_former_spellings(path, translated)?;
         }
+        for test in &mut self.tests {
+            test.read_former_spellings(path, translated)?;
+        }
         Ok(())
     }
 }

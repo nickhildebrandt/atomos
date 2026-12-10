@@ -4108,13 +4108,14 @@ fn a_database_is_named_as_postgresql_takes_a_name_and_once() {
 #[test]
 fn postgresql_s_settings_are_what_a_database_can_work_with() {
     // Q-258: a size or a share of the machine's memory, a count of
-    // connections, a duration or no limit.
+    // connections at once, as a firewall group says it (Q-331), a duration
+    // or no limit.
     let block = |settings: &str| format!("postgres:\n  databases:\n    - name: wiki\n{settings}");
     for settings in [
-        "  memory: 512MiB\n  connections: 40\n  timeout: 30s\n  slow: 500ms\n",
+        "  memory: 512MiB\n  connections:\n    concurrent: 40\n  timeout: 30s\n  slow: 500ms\n",
         "  memory: 25%\n  timeout: unlimited\n  slow: unlimited\n",
-        "  memory: 16MiB\n  connections: 10000\n",
-        "  memory: 80%\n  connections: 1\n",
+        "  memory: 16MiB\n  connections: {concurrent: 10000}\n",
+        "  memory: 80%\n  connections:\n    concurrent: 1\n",
     ] {
         parse("test.yaml", &with_preamble(&block(settings)))
             .unwrap_or_else(|error| panic!("{settings}: {error}"));
@@ -4127,24 +4128,37 @@ fn postgresql_s_settings_are_what_a_database_can_work_with() {
             "room for anything else",
         ),
         (
-            "  connections: 0\n",
-            "postgres.connections",
+            "  connections:\n    concurrent: 0\n",
+            "postgres.connections.concurrent",
             "no connection",
         ),
         (
-            "  connections: 10001\n",
-            "postgres.connections",
+            "  connections:\n    concurrent: 10001\n",
+            "postgres.connections.concurrent",
             "more than",
+        ),
+        // The former bare count is held to the same bounds, read as it is.
+        (
+            "  connections: 0\n",
+            "postgres.connections.concurrent",
+            "no connection",
         ),
     ] {
         let refused = expect_invalid(&block(settings));
         assert_eq!(refused.field, field, "{settings}");
         assert!(refused.problem.contains(said), "{settings}: {refused:?}");
     }
-    // Not a size, not a share, not a duration: as each is written, said.
+    // Not a size, not a share, not a count of connections, not a duration:
+    // as each is written, said.
     for settings in [
         "  memory: 512MB\n",
         "  memory: half\n",
+        "  connections: {}\n",
+        "  connections:\n    concurrent: 40\n    new: 10/s\n",
+        "  connections:\n    concurrent: many\n",
+        "  connections: many\n",
+        "  connections: -1\n",
+        "  connections: 4294967296\n",
         "  timeout: 30\n",
         "  slow: 1h30min\n",
     ] {

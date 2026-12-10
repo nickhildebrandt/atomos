@@ -2756,6 +2756,46 @@ fn a_test_s_from_naming_a_machine_is_read_as_the_machine_that_asks_it() {
 }
 
 #[test]
+fn a_project_test_s_dhcp_by_a_network_s_range_is_read_as_the_run_it_spans() {
+    // Q-331: a test's `dhcp` is `any` or a run of addresses; a network's
+    // range, in a project's test as in a machine's, is read as its run and
+    // said on the machine it is a test of.
+    let files = [
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ];
+    let asked = |dhcp: &str| {
+        office_testing(
+            &format!("tests:\n  - name: t\n    on: gw\n    dhcp: {dhcp}\n    from: lan\n"),
+            &files,
+        )
+    };
+    let old = asked("192.168.10.0/24").expect("the former spelling");
+    let gw = old
+        .iter()
+        .find(|machine| machine.name.value == "gw")
+        .expect("the router");
+    assert_eq!(
+        gw.tests
+            .iter()
+            .map(|test| test.dhcp.as_ref().map(|within| within.value.as_str()))
+            .collect::<Vec<_>>(),
+        [Some("192.168.10.0-192.168.10.255")]
+    );
+    assert_eq!(
+        former_spellings(gw),
+        [
+            "tests.dhcp, line 26: `dhcp: 192.168.10.0/24` is a former spelling, read as `dhcp: \
+             192.168.10.0-192.168.10.255`; write that instead"
+        ]
+    );
+    let new = asked("192.168.10.100-192.168.10.200").expect("the spelling");
+    assert!(new.iter().all(|machine| machine.translated.is_empty()));
+}
+
+#[test]
 fn a_machine_and_a_network_of_one_name_are_refused_naming_both() {
     let Err(ConfigError::Contradiction(both)) = project::read(
         "atomos.project.yaml",

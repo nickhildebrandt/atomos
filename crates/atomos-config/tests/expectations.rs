@@ -5131,12 +5131,12 @@ fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
     );
     // Turned round, nothing here makes a clock answer that is not to.
     assert!(matches!(clock.breaker, Breaker::Unbreakable(..)));
-    let leased = claim("  - name: t\n    dhcp: 192.168.10.0/24\n    from: lan\n");
+    let leased = claim("  - name: t\n    dhcp: 192.168.10.100-192.168.10.200\n    from: lan\n");
     assert_eq!(
         leased.check,
         Check::Leased {
             network: "lan".to_owned(),
-            within: "192.168.10.0/24".to_owned(),
+            within: "192.168.10.100-192.168.10.200".to_owned(),
             answered: true
         }
     );
@@ -5638,7 +5638,9 @@ fn postgresql_s_settings_are_asked_of_the_running_server() {
         assert!(asked.contains(&format!("wanted={value};")), "{id}: {asked}");
         assert_eq!(line, None, "{id}");
     }
-    let given = declared("  memory: 512MiB\n  connections: 40\n  timeout: 30s\n  slow: 500ms\n");
+    let given = declared(
+        "  memory: 512MiB\n  connections: {concurrent: 40}\n  timeout: 30s\n  slow: 500ms\n",
+    );
     for (id, value, at) in [
         ("postgres:memory", "65536", 10),
         ("postgres:connections", "40", 11),

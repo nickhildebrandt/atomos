@@ -61,6 +61,8 @@ both lines.
 | `postgres.clients[].databases[].name: <database>` | `database: <database>` | Q-331 |
 | `networks[].name: <network>`, in a machine's file of a project | `network: <network>` | Q-331 |
 | `tests[].from: <machine>`, in a project file, naming one of its machines | `machine: <machine>` | Q-331 |
+| `postgres.connections: <count>` | `connections: {concurrent: <count>}`, as a firewall group's | Q-331 |
+| `tests[].dhcp: <address>/<prefix>`, a network's range | `dhcp: <first>-<last>`, the run it spans, any host bit cleared | Q-331 |
 
 ## The files
 
