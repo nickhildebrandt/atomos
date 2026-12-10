@@ -3051,29 +3051,9 @@ impl Prober {
         let mut argv = vec!["ip", "netns", "exec", &from.namespace];
         argv.extend(s_client_asking(&connect, name, &roots));
         let asked = format!("{name} on {connect} from {network}");
-        let ran = match output_within(&argv, PATIENCE) {
-            Ok(ran) => ran,
-            Err(why) => return Answer::Failed(why),
-        };
-        let refused = ran
-            .said
-            .lines()
-            .find(|line| line.contains("verify error:"))
-            .map(str::trim);
-        match (should, ran.worked, refused) {
-            (true, true, _) | (false, false, Some(_)) => Answer::Ok,
-            (true, false, Some(why)) => Answer::Failed(format!("{asked}: {why}")),
-            (false, true, _) => Answer::Failed(format!(
-                "{asked} is served with a certificate the roots trust for the name"
-            )),
-            (_, false, None) => Answer::Failed(format!(
-                "{asked} serves no certificate: {}",
-                ran.said
-                    .lines()
-                    .find(|line| line.contains("error") || line.contains("errno"))
-                    .unwrap_or("openssl's client failed")
-                    .trim()
-            )),
+        match output_within(&argv, PATIENCE) {
+            Ok(ran) => certificate_answer(should, ran.worked, &ran.said, &asked),
+            Err(why) => Answer::Failed(why),
         }
     }
 
@@ -4162,7 +4142,8 @@ fn postgres_connects(
 
 /// How OpenSSL's client is asked for a certificate: connected at `connect`,
 /// naming `name` as a browser does, held to that name and to `roots`, and
-/// failing where it does not hold.
+/// failing where it does not hold -- saying, briefly, the handshake it
+/// established, which [`certificate_answer`] reads.
 fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a str) -> Vec<&'a str> {
     vec![
         "openssl",
@@ -4176,7 +4157,41 @@ fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a str) -> Vec<&
         "-verify_return_error",
         "-CAfile",
         roots,
+        "-brief",
     ]
+}
+
+/// What a certificate `asked` answers, from whether OpenSSL's client, asked
+/// as [`s_client_asking`] asks it, `worked` and what it `said`: trusted by
+/// the roots for the name -- or, where not `should`, served and refused for
+/// one of them, as its verify error says. One not served at all is neither.
+///
+/// Trusted is a handshake OpenSSL says it established, whatever came after:
+/// held to the roots and the name, its client completes no handshake with a
+/// certificate they refuse. chrony's key exchange completes TLS 1.3 with a
+/// client that offers no `ntske/1` and closes at once, without `close_notify`,
+/// and whether the client sees that end of file before it quits on its own
+/// is a race it reports by its exit code, as [`spoke`] meets it too.
+fn certificate_answer(should: bool, worked: bool, said: &str, asked: &str) -> Answer {
+    let trusted = worked || said.contains("CONNECTION ESTABLISHED");
+    let refused = said
+        .lines()
+        .find(|line| line.contains("verify error:"))
+        .map(str::trim);
+    match (should, trusted, refused) {
+        (true, true, _) | (false, false, Some(_)) => Answer::Ok,
+        (true, false, Some(why)) => Answer::Failed(format!("{asked}: {why}")),
+        (false, true, _) => Answer::Failed(format!(
+            "{asked} is served with a certificate the roots trust for the name"
+        )),
+        (_, false, None) => Answer::Failed(format!(
+            "{asked} serves no certificate: {}",
+            said.lines()
+                .find(|line| line.contains("error") || line.contains("errno"))
+                .unwrap_or("openssl's client failed")
+                .trim()
+        )),
+    }
 }
 
 /// What an audit found, from what `ssh-audit --batch` said: every line it
@@ -4531,10 +4546,10 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        Address, Answer, HANDED_TO, Internet, Spoke, Stand, Wire, audit_answer, beside, checked,
-        curl_asking, devices, dug, findings, listen, networks, nmap_scanning, open_in, open_ports,
-        page_said, plan, port, range_of, replied, s_client_asking, s_client_speaking, settled,
-        spoke, tls_target, wires,
+        Address, Answer, HANDED_TO, Internet, Spoke, Stand, Wire, audit_answer, beside,
+        certificate_answer, checked, curl_asking, devices, dug, findings, listen, networks,
+        nmap_scanning, open_in, open_ports, page_said, plan, port, range_of, replied,
+        s_client_asking, s_client_speaking, settled, spoke, tls_target, wires,
     };
 
     #[test]
@@ -4959,6 +4974,134 @@ mod tests {
         for (worked, said) in [by_another, for_another] {
             assert!(!worked && said.contains("verify error:"), "{said}");
         }
+    }
+
+    #[test]
+    fn a_certificate_verified_in_a_handshake_holds_however_the_server_ends_the_connection() {
+        // What OpenSSL's client said when chrony's key exchange completed
+        // TLS 1.3 with it, the certificate verified for the name, and closed
+        // at once without close_notify -- as it closes on a client that
+        // offers no `ntske/1` -- before the client quit on its own: an end
+        // of file, and exit status 1 (QA, 2026-12-10: `time:nts/lab` after a
+        // reboot).
+        let asked = "clock.example on 10.88.0.1:4460 from lab";
+        let established_then_closed = "Connecting to 10.88.0.1\n\
+             CONNECTION ESTABLISHED\n\
+             Protocol version: TLSv1.3\n\
+             Ciphersuite: TLS_AES_256_GCM_SHA384\n\
+             Peer certificate: CN=clock\n\
+             Hash used: SHA256\n\
+             Signature type: ecdsa_secp256r1_sha256\n\
+             Verification: OK\n\
+             Verified peername: clock.example\n\
+             Peer Temp Key: X25519, 253 bits\n\
+             40E7:error:0A000126:SSL routines::unexpected eof while reading:../ssl/record/rec_layer_s3.c:698:\n";
+        assert_eq!(
+            certificate_answer(true, false, established_then_closed, asked),
+            Answer::Ok
+        );
+        assert_eq!(
+            certificate_answer(false, false, established_then_closed, asked),
+            Answer::Failed(format!(
+                "{asked} is served with a certificate the roots trust for the name"
+            ))
+        );
+        // The same end of file with no handshake before it: no certificate.
+        let closed = "Connecting to 10.88.0.1\n\
+             40E7:error:0A000126:SSL routines::unexpected eof while reading:../ssl/record/rec_layer_s3.c:698:\n";
+        for should in [true, false] {
+            assert_eq!(
+                certificate_answer(should, false, closed, asked),
+                Answer::Failed(format!(
+                    "{asked} serves no certificate: 40E7:error:0A000126:SSL routines::unexpected \
+                     eof while reading:../ssl/record/rec_layer_s3.c:698:"
+                ))
+            );
+        }
+        // Refused for its root: the verify error says why.
+        let refused = "Connecting to 10.88.0.1\n\
+             verify error:num=20:unable to get local issuer certificate\n\
+             40F7:error:0A000086:SSL routines:tls_post_process_server_certificate:certificate \
+             verify failed:../ssl/statem/statem_clnt.c:2124:\n";
+        assert_eq!(certificate_answer(false, false, refused, asked), Answer::Ok);
+        assert_eq!(
+            certificate_answer(true, false, refused, asked),
+            Answer::Failed(format!(
+                "{asked}: verify error:num=20:unable to get local issuer certificate"
+            ))
+        );
+        // And the client that quit first, as it did most of the time.
+        assert_eq!(certificate_answer(true, true, "", asked), Answer::Ok);
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs openssl's command, and the mechanism stage runs it"]
+    fn a_certificate_is_trusted_however_soon_the_server_closes_after_the_handshake() {
+        // The prober's own arguments and verdict, against a server that does
+        // what chrony's key exchange does to a client that offers no
+        // `ntske/1`: TLS 1.3 completed and the connection closed at once,
+        // without close_notify. Whether OpenSSL's client sees that end of
+        // file before it quits on its own is a race; asked this often, it
+        // is lost at least once, and the certificate holds every time.
+        const ASKED: usize = 20;
+        let at = std::env::temp_dir().join(format!("atomos-closing-{}", std::process::id()));
+        std::fs::create_dir_all(&at).expect("a directory");
+        let (certificate, key) = self_signed(&at);
+        let (port, server) = closing_after_the_handshake(&certificate, &key, ASKED);
+        let (connect, roots) = (
+            format!("127.0.0.1:{port}"),
+            certificate.display().to_string(),
+        );
+        let answers: Vec<Answer> = (0..ASKED)
+            .map(|_| {
+                let argv = s_client_asking(&connect, "site.example", &roots);
+                match crate::answer::output_within(&argv, std::time::Duration::from_secs(10)) {
+                    Ok(ran) => certificate_answer(true, ran.worked, &ran.said, "site.example"),
+                    Err(why) => Answer::Failed(why),
+                }
+            })
+            .collect();
+        server.join().expect("the closing server ends");
+        let _ = std::fs::remove_dir_all(&at);
+        let failed: Vec<&Answer> = answers
+            .iter()
+            .filter(|answer| **answer != Answer::Ok)
+            .collect();
+        assert!(failed.is_empty(), "{} of {ASKED}: {failed:?}", failed.len());
+    }
+
+    /// A TLS server that completes the handshake with each of `clients`,
+    /// with `certificate` and `key`, and drops the connection at once: no
+    /// ticket after it and no `close_notify`, as chrony's key exchange ends a
+    /// connection with a client that offers no `ntske/1`. Its port, and the
+    /// thread it ends in.
+    fn closing_after_the_handshake(
+        certificate: &Path,
+        key: &Path,
+        clients: usize,
+    ) -> (u16, std::thread::JoinHandle<()>) {
+        use openssl::ssl::{SslAcceptor, SslFiletype, SslMethod};
+        let mut acceptor =
+            SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("a TLS 1.3 server");
+        acceptor
+            .set_certificate_chain_file(certificate)
+            .expect("its certificate");
+        acceptor
+            .set_private_key_file(key, SslFiletype::PEM)
+            .expect("its key");
+        acceptor.set_num_tickets(0).expect("no tickets");
+        let acceptor = acceptor.build();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let thread = std::thread::spawn(move || {
+            for _ in 0..clients {
+                let (stream, _) = listener.accept().expect("a client");
+                // Dropped as soon as the client's Finished is read: the
+                // stream is freed, never shut down.
+                drop(acceptor.accept(stream));
+            }
+        });
+        (port, thread)
     }
 
     #[test]
