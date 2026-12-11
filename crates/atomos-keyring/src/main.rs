@@ -110,7 +110,7 @@ fn main() -> ExitCode {
     if let [command, entry, file] = arguments.as_slice()
         && command == "keep"
     {
-        return hand_over(entry, Path::new(file));
+        return hand_over(Path::new(keep::SOCKET), entry, Path::new(file));
     }
     let notify_socket = std::env::var("NOTIFY_SOCKET").ok();
     let runtime = arguments.get(1).map(PathBuf::from);
@@ -129,10 +129,10 @@ fn main() -> ExitCode {
     ExitCode::FAILURE
 }
 
-/// Hands `file` to the keyring to keep as `entry`, and takes it -- and its
-/// public half beside it, where there is one -- from where it was once it is
-/// kept: what a unit that makes something the vault keeps runs.
-fn hand_over(entry: &str, file: &Path) -> ExitCode {
+/// Hands `file` to the keyring at `socket` to keep as `entry`, and takes it
+/// -- and its public half beside it, where there is one -- from where it was
+/// once it is kept: what a unit that makes something the vault keeps runs.
+fn hand_over(socket: &Path, entry: &str, file: &Path) -> ExitCode {
     let secret = match std::fs::read(file) {
         Ok(secret) => zeroize::Zeroizing::new(secret),
         Err(error) => {
@@ -144,7 +144,7 @@ fn hand_over(entry: &str, file: &Path) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    match keep::hand_over(Path::new(keep::SOCKET), entry, &secret) {
+    match keep::hand_over(socket, entry, &secret) {
         Ok(Ok(())) => {
             let public = PathBuf::from(format!("{}.pub", file.display()));
             for taken in [file, public.as_path()] {
@@ -174,7 +174,7 @@ fn hand_over(entry: &str, file: &Path) -> ExitCode {
             say!(
                 Priority::Error,
                 "the keyring at {} did not answer: {error}",
-                keep::SOCKET
+                socket.display()
             );
             ExitCode::FAILURE
         }
@@ -234,27 +234,14 @@ fn answer(
     runtime: Option<&Path>,
     notify_socket: Option<&str>,
 ) -> Result<(Arc<Vault>, String), Failure> {
-    let place = match runtime {
-        // A machine with no pool keeps nothing, as it is meant to (Q-114).
-        None => Place::Memory,
-        Some(directory) if on_a_pool(directory) => Place::File(directory.join(runtime::FILE)),
-        Some(directory) => {
-            say!(
-                Priority::Warning,
-                "the runtime vault's pool is not mounted at {}: what this machine keeps -- its SSH \
-                 host key -- is kept in memory, and is gone when it stops",
-                directory.display()
-            );
-            Place::Memory
-        }
-    };
+    let place = place(runtime, on_a_pool);
     let kept = Kept::open(
         place,
         vault.runtime_key()?,
         &vault,
         Some(PathBuf::from(MARKS)),
     )?;
-    let table = tables()?;
+    let table = tables(Path::new(TABLES))?;
     let open = match kept.place() {
         Place::File(_) => format!(
             "The vault is open, {entries} entries, and {} kept on this machine",
@@ -317,17 +304,36 @@ fn answer(
     Ok((vault, open))
 }
 
+/// Where the runtime vault is kept: in `runtime`, where that is on a pool
+/// as `pooled` finds, else in memory.
+fn place(runtime: Option<&Path>, pooled: impl Fn(&Path) -> bool) -> Place {
+    match runtime {
+        // A machine with no pool keeps nothing, as it is meant to (Q-114).
+        None => Place::Memory,
+        Some(directory) if pooled(directory) => Place::File(directory.join(runtime::FILE)),
+        Some(directory) => {
+            say!(
+                Priority::Warning,
+                "the runtime vault's pool is not mounted at {}: what this machine keeps -- its SSH \
+                 host key -- is kept in memory, and is gone when it stops",
+                directory.display()
+            );
+            Place::Memory
+        }
+    }
+}
+
 /// Whether `directory` is on a pool -- a btrfs filesystem, which the image's
 /// own is not -- rather than the empty directory its mount would cover.
 fn on_a_pool(directory: &Path) -> bool {
     rustix::fs::statfs(directory).is_ok_and(|found| i128::from(found.f_type) == BTRFS)
 }
 
-/// The tables of credentials, every file at [`TABLES`] in the order of its
-/// name; none where there are none.
-fn tables() -> Result<credentials::Table, Failure> {
+/// The tables of credentials, every file in `directory` -- [`TABLES`] -- in
+/// the order of its name; none where there are none.
+fn tables(directory: &Path) -> Result<credentials::Table, Failure> {
     let mut table = credentials::Table::default();
-    let mut files: Vec<PathBuf> = match std::fs::read_dir(TABLES) {
+    let mut files: Vec<PathBuf> = match std::fs::read_dir(directory) {
         Ok(files) => files
             .map(|file| file.map(|file| file.path()))
             .collect::<Result<_, _>>()
@@ -382,5 +388,112 @@ fn hold(
             "the system bus: {error}; asked again in a second"
         );
         std::thread::sleep(std::time::Duration::from_secs(1));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::os::unix::net::UnixListener;
+    use std::path::{Path, PathBuf};
+    use std::process::ExitCode;
+
+    use atomos_keyring::runtime::{self, Place};
+
+    use super::{Failure, hand_over, place, tables};
+
+    fn directory() -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix("atomos-keyring-main-")
+            .tempdir()
+            .expect("a directory of the test's own")
+    }
+
+    /// A keyring at `socket` that answers one hand-over with `answer`, and
+    /// gives back what it was handed.
+    fn keyring(socket: &Path, answer: &'static str) -> std::thread::JoinHandle<Vec<u8>> {
+        let listener = UnixListener::bind(socket).expect("a socket");
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("a hand-over");
+            let mut handed = Vec::new();
+            stream.read_to_end(&mut handed).expect("read");
+            stream.write_all(answer.as_bytes()).expect("answered");
+            handed
+        })
+    }
+
+    /// A key and its public half, written where a unit made them.
+    fn made(at: &Path) -> (PathBuf, PathBuf) {
+        let (file, public) = (at.join("host_key"), at.join("host_key.pub"));
+        std::fs::write(&file, b"private").expect("written");
+        std::fs::write(&public, b"public").expect("written");
+        (file, public)
+    }
+
+    #[test]
+    fn a_kept_file_and_its_public_half_are_taken_from_where_they_were() {
+        let at = directory();
+        let socket = at.path().join("keep");
+        let answered = keyring(&socket, "kept\n");
+        let (file, public) = made(at.path());
+        assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::SUCCESS);
+        assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
+        assert!(!file.exists() && !public.exists());
+    }
+
+    #[test]
+    fn a_refused_file_stays_and_the_hand_over_fails() {
+        let at = directory();
+        let socket = at.path().join("keep");
+        let answered = keyring(&socket, "refused: no unit keeps it\n");
+        let (file, public) = made(at.path());
+        assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::FAILURE);
+        answered.join().expect("answered");
+        assert!(file.exists() && public.exists());
+    }
+
+    #[test]
+    fn nothing_is_handed_over_from_a_file_that_is_not_there_or_to_a_keyring_that_is_not() {
+        let at = directory();
+        let socket = at.path().join("keep");
+        let absent = at.path().join("absent");
+        assert_eq!(
+            hand_over(&socket, "ssh_host_key", &absent),
+            ExitCode::FAILURE
+        );
+        let (file, _) = made(at.path());
+        assert_eq!(hand_over(&socket, "ssh_host_key", &file), ExitCode::FAILURE);
+        assert!(file.exists());
+    }
+
+    #[test]
+    fn the_runtime_vault_is_kept_on_its_pool_and_in_memory_without_one() {
+        let at = Path::new("/var/lib/atomos/runtime");
+        assert_eq!(place(None, |_| true), Place::Memory);
+        assert_eq!(
+            place(Some(at), |_| true),
+            Place::File(at.join(runtime::FILE))
+        );
+        assert_eq!(place(Some(at), |_| false), Place::Memory);
+    }
+
+    #[test]
+    fn the_credential_tables_are_read_in_the_order_of_their_names_and_none_is_no_table() {
+        let at = directory();
+        assert!(tables(&at.path().join("absent")).expect("none").is_empty());
+        std::fs::write(at.path().join("10-comments"), "# nothing\n").expect("written");
+        assert!(tables(at.path()).expect("a table").is_empty());
+        std::fs::write(
+            at.path().join("20-wifi"),
+            "keep\tNetworkManager.service\twifi_home\n",
+        )
+        .expect("written");
+        let table = tables(at.path()).expect("a table");
+        assert!(table.keeps("NetworkManager.service", "wifi_home"));
+        std::fs::write(at.path().join("30-broken"), "nonsense\n").expect("written");
+        assert!(matches!(tables(at.path()), Err(Failure::Credentials(_))));
+        std::fs::create_dir(at.path().join("40-directory")).expect("made");
+        std::fs::remove_file(at.path().join("30-broken")).expect("removed");
+        assert!(matches!(tables(at.path()), Err(Failure::Tables(_))));
     }
 }
