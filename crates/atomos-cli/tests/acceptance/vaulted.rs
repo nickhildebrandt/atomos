@@ -17,10 +17,10 @@ use super::vm::in_its_project;
 
 /// A machine on a wire that joins a WLAN too, with a radio and a sound
 /// card: the drivers module's scenario.
-pub(crate) const RADIO_CONFIGURATION: &str = "tests/fixtures/radio.atomos.yaml";
+pub(crate) const RADIO_CONFIGURATION: &str = "data/machines/radio.atomos.yaml";
 
 /// A virtual machine that opens its vault from its hypervisor.
-const VAULTED_CONFIGURATION: &str = "tests/fixtures/vaulted/vaulted.atomos.yaml";
+const VAULTED_CONFIGURATION: &str = "data/machines/vaulted/vaulted.atomos.yaml";
 
 /// Its one card, in the slot its configuration names: on QEMU's own network
 /// where nothing is to answer it, as for a machine that halts before its

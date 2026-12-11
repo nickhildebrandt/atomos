@@ -197,7 +197,7 @@ fn every_variant_is_the_machine_of_the_project_it_splits_into() {
     // machine `atomos_testkit::project` makes of it. That project is the
     // same machine: it claims what the file claims, every claim asked alike.
     use atomos_config::project;
-    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-cli/tests/fixtures");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-cli/data/machines");
     let mut sources: Vec<(String, String)> = variants::rows()
         .into_iter()
         .map(|variant| (variant.levels.clone(), variant.source))

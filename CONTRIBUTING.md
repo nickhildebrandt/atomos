@@ -635,7 +635,8 @@ fails a table of dependencies out of the order of their names.
 source file without its `//!` (`check_module_docs`; a file another
 `include!`s, where rustc refuses an inner doc, says it in a plain comment), a
 non-Rust file under `src/`, and a path that reaches into another crate's
-`src/` or `tests/`.
+`src/` or `tests/` (`check_data_places`, against `ci/data-places.tsv`, which
+only shrinks: four files that read another crate's source as source).
 
 ### Modules and files
 
@@ -828,8 +829,10 @@ tests of its own, and a module or file named `tests` outside `#[cfg(test)]`;
 `check_test_names` a test named in fewer than three words; `check_test_gates`
 an `ignore` reason of neither form that `ci/ignore-reasons.tsv` does not name,
 a `*_oracle.rs`, and a `cfg(feature` below the first item of a file in
-`tests/`; `check_property_cases` a case count set as the struct's field or
-without its comment; and a `Duration` literal in a test outside the testkit's
+`tests/`; `check_data_places` a file of a crate's `tests/` that is no Rust
+and is in neither `tests/fixtures/<topic>/` nor `tests/golden/<id>/`, but for
+proptest's own `*.proptest-regressions`; `check_property_cases` a case count
+set as the struct's field or without its comment; and a `Duration` literal in a test outside the testkit's
 categories.
 
 ### The glossary

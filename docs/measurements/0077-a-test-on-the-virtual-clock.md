@@ -16,7 +16,7 @@ The prober keeps the real clock.
 
 ## Input
 
-The router of `crates/atomos-cli/tests/fixtures/neighbours`, built and
+The router of `crates/atomos-cli/data/machines/neighbours`, built and
 tested by `atomos test` at commit `b56ecb3` and the change to it this
 measurement belongs to, with `--leave-out disturbing --leave-out breaking`:
 138 claims, the prober on the one wire.

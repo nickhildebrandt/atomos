@@ -87,7 +87,8 @@ fn tree(unit: &str, drop_in: Option<&str>) -> tempfile::TempDir {
     let units = root.join("usr/lib/systemd/system");
     std::fs::create_dir_all(&units).expect("made");
     std::fs::copy(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/fixtures/{unit}")),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("tests/fixtures/units/{unit}")),
         units.join(unit),
     )
     .expect("Debian's unit");

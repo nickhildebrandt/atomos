@@ -77,11 +77,11 @@ pub(crate) fn then() -> SystemTime {
     moment(1_791_450_000)
 }
 
-/// One of the fixtures of a topic, `tests/<topic>/<name>`.
+/// One of the fixtures of a topic, `tests/fixtures/<topic>/<name>`.
 pub(crate) fn fixture(topic: &str, name: &str) -> Vec<u8> {
     std::fs::read(
         Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests")
+            .join("tests/fixtures")
             .join(topic)
             .join(name),
     )

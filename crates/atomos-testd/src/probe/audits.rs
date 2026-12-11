@@ -107,10 +107,20 @@ impl Prober {
 /// How many new SSH connections the machine's firewall lets one client start
 /// a minute, and how many at once: the firewall module's `SSH_PER_MINUTE` and
 /// `SSH_BURST`, which its rule says as `30/minute burst 5 packets`. The prober
-/// may not depend on the firewall module (CONTRIBUTING §5), so atomos-cli's
-/// `ssh_limit` test holds these two to that module's.
-const SSH_PER_MINUTE: u32 = 30;
-const SSH_BURST: u32 = 5;
+/// may not depend on the firewall module (CONTRIBUTING §5), so the two are
+/// data of its own, `data/ssh-per-minute` and `data/ssh-burst`, compiled in;
+/// atomos-cli's `ssh_limit` test holds them to that module's (§5d rule 7).
+const SSH_PER_MINUTE: u32 =
+    match u32::from_str_radix(include_str!("../../data/ssh-per-minute").trim_ascii(), 10) {
+        Ok(number) => number,
+        Err(_) => panic!("data/ssh-per-minute holds no number"),
+    };
+/// See [`SSH_PER_MINUTE`].
+const SSH_BURST: u32 =
+    match u32::from_str_radix(include_str!("../../data/ssh-burst").trim_ascii(), 10) {
+        Ok(number) => number,
+        Err(_) => panic!("data/ssh-burst holds no number"),
+    };
 
 /// How long a client waits after an audit before it asks port 22 again: until
 /// its bucket is full again, and two seconds more. A client's own claims are

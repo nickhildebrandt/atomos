@@ -17,7 +17,7 @@ machine serves, every one of the 173 held again.
 
 ## Input
 
-The router of `crates/atomos-cli/tests/fixtures/reached`: a site of the
+The router of `crates/atomos-cli/data/machines/reached`: a site of the
 instance's own CA behind Caddy, its intermediate issued by the keyring; its
 vault made and its CA's root issued as the fixture's test does. Tested by
 hand with `ATOMOS_TEST_CLOCK=virtual atomos test router.atomos.yaml`, every

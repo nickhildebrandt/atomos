@@ -17,7 +17,7 @@ controller of its own, where the acceptance test finds it watched.
 ## Input
 
 Debian 13's `smartmontools` 7.4-3: its `smartmontools.service` as the
-package ships it (`crates/atomos-modules/tests/fixtures/`), and the drop-in
+package ships it (`crates/atomos-modules/tests/fixtures/units/`), and the drop-in
 the `health` module lays over it -- the baseline, `CAP_SYS_RAWIO` and
 `CAP_SYS_ADMIN`, `DeviceAllow=block-sd r` and `char-nvme r` under the closed
 policy, `AF_UNIX` alone, nothing writable.

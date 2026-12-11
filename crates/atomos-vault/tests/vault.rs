@@ -515,8 +515,8 @@ fn a_vault_written_before_openssl_is_converted_as_it_was_written() {
     // from getrandom(2), every sealing XChaCha20-Poly1305's -- and read by
     // whatever derives the keys now (decision 0040). Opened, it says it is
     // in the form before Q-236; converted, every entry is as it was written.
-    let written = include_str!("fixtures/before-openssl.vault");
-    let kept_file = include_str!("fixtures/before-openssl.runtime");
+    let written = include_str!("../data/before-openssl.vault");
+    let kept_file = include_str!("fixtures/conversion/before-openssl.runtime");
     assert!(matches!(
         Vault::open(written, &phrase(PASSPHRASE)),
         Err(Error::Before)

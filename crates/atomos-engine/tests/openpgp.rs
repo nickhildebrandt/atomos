@@ -518,8 +518,8 @@ fn sqv(message: &[u8]) -> (bool, String) {
     let work = temporary.path();
     let (signed, out) = (work.join("InRelease"), work.join("out"));
     std::fs::write(&signed, message).expect("written");
-    let keyring =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/openpgp/debian-archive-keyring.pgp");
+    let keyring = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/openpgp/debian-archive-keyring.pgp");
     let status = std::process::Command::new("sqv")
         .arg("--keyring")
         .arg(&keyring)
@@ -537,8 +537,8 @@ fn sqv(message: &[u8]) -> (bool, String) {
 /// Whether `gpgv` says a message holds.
 fn gpgv(message: &[u8]) -> bool {
     use std::io::Write as _;
-    let keyring =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/openpgp/debian-archive-keyring.pgp");
+    let keyring = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/openpgp/debian-archive-keyring.pgp");
     let mut child = std::process::Command::new("gpgv")
         .arg("--keyring")
         .arg(&keyring)
@@ -562,8 +562,8 @@ fn detached_verdicts(data: &[u8], signature: &[u8]) -> (bool, bool) {
     let (file, signed) = (work.join("Release"), work.join("Release.gpg"));
     std::fs::write(&file, data).expect("written");
     std::fs::write(&signed, signature).expect("written");
-    let keyring =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/openpgp/debian-archive-keyring.pgp");
+    let keyring = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/openpgp/debian-archive-keyring.pgp");
     let holds = |program: &str| {
         std::process::Command::new(program)
             .arg("--keyring")

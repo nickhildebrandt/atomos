@@ -98,18 +98,21 @@ const DIFFERENCES: &[(&str, &str)] = &[
 
 /// The recorded files, by name.
 const CASES: &[(&str, &str)] = &[
-    ("syntax", include_str!("cases/syntax.jsonl")),
-    ("corners", include_str!("cases/corners.jsonl")),
-    ("undefined", include_str!("cases/undefined.jsonl")),
-    ("matrix", include_str!("cases/matrix.jsonl")),
-    ("tables", include_str!("cases/tables.jsonl")),
-    ("edges", include_str!("cases/edges.jsonl")),
-    ("newlines", include_str!("cases/newlines.jsonl")),
-    ("smoke", include_str!("cases/smoke.jsonl")),
-    ("printf", include_str!("cases/printf.jsonl")),
-    ("printf-floats", include_str!("cases/printf-floats.jsonl")),
-    ("floats", include_str!("cases/floats.jsonl")),
-    ("builtins", include_str!("cases/builtins.jsonl")),
+    ("syntax", include_str!("fixtures/jinja2/syntax.jsonl")),
+    ("corners", include_str!("fixtures/jinja2/corners.jsonl")),
+    ("undefined", include_str!("fixtures/jinja2/undefined.jsonl")),
+    ("matrix", include_str!("fixtures/jinja2/matrix.jsonl")),
+    ("tables", include_str!("fixtures/jinja2/tables.jsonl")),
+    ("edges", include_str!("fixtures/jinja2/edges.jsonl")),
+    ("newlines", include_str!("fixtures/jinja2/newlines.jsonl")),
+    ("smoke", include_str!("fixtures/jinja2/smoke.jsonl")),
+    ("printf", include_str!("fixtures/jinja2/printf.jsonl")),
+    (
+        "printf-floats",
+        include_str!("fixtures/jinja2/printf-floats.jsonl"),
+    ),
+    ("floats", include_str!("fixtures/jinja2/floats.jsonl")),
+    ("builtins", include_str!("fixtures/jinja2/builtins.jsonl")),
 ];
 
 /// One recorded case.
@@ -136,7 +139,7 @@ fn cases(name: &str, lines: &str) -> Vec<Case> {
         .lines()
         .enumerate()
         .map(|(index, line)| {
-            let at = format!("cases/{name}.jsonl:{}", index + 1);
+            let at = format!("fixtures/jinja2/{name}.jsonl:{}", index + 1);
             let case: serde_json::Value =
                 serde_json::from_str(line).unwrap_or_else(|error| panic!("{at}: {error}"));
             let template = text(&case, "t").unwrap_or_else(|| panic!("{at}: no template"));

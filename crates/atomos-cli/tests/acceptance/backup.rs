@@ -12,7 +12,7 @@ use super::booted::tail;
 use super::vaulted::{PASSPHRASE, atomos_typed};
 
 /// The machine that backs its pool up (V6).
-pub(crate) const BACKED_UP_CONFIGURATION: &str = "tests/fixtures/backup/keeper.atomos.yaml";
+pub(crate) const BACKED_UP_CONFIGURATION: &str = "data/machines/backup/keeper.atomos.yaml";
 
 /// Its card, on QEMU's own network, through which it reaches the host.
 pub(crate) const BACKED_UP_CARD: Card<'static> = Card {

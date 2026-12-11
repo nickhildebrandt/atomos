@@ -286,7 +286,7 @@ pub(crate) const KEPT_TESTS: &[&str] = &[
 ];
 
 /// A machine that dials its provider (Q-157).
-pub(crate) const DIALLING_CONFIGURATION: &str = "tests/fixtures/dialing.atomos.yaml";
+pub(crate) const DIALLING_CONFIGURATION: &str = "data/machines/dialing.atomos.yaml";
 
 /// Wait until the provider saw `step`, or fail with what it saw.
 pub(crate) fn provider_saw(provider: &Concentrator, step: &str, patience: Duration) {
@@ -302,7 +302,7 @@ pub(crate) fn provider_saw(provider: &Concentrator, step: &str, patience: Durati
 }
 
 /// A machine that serves its database to the office (Q-264).
-pub(crate) const DATABASE_CONFIGURATION: &str = "tests/fixtures/database.atomos.yaml";
+pub(crate) const DATABASE_CONFIGURATION: &str = "data/machines/database.atomos.yaml";
 
 /// What the database's machine is claimed to do and was answered as doing.
 pub(crate) const DATABASE_HELD: &[&str] = &[

@@ -650,7 +650,7 @@ mod tests {
 
     #[test]
     fn a_subkey_without_its_binding_signs_nothing() {
-        let signer = include_bytes!("../../tests/openpgp/test-signer.pgp");
+        let signer = include_bytes!("../../tests/fixtures/openpgp/test-signer.pgp");
         let mut unbound = Vec::new();
         let mut after_subkey = false;
         for read in packets(signer).expect("packets") {

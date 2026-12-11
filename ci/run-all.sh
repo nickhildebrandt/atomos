@@ -2813,6 +2813,104 @@ print(uses)
     note "$count re-exported path(s) in the crates' src/, $wrong of them a second path or another crate's"
 }
 
+check_data_places() {
+    # §5d rules 7 and 32 (finding S10): what a library compiles in is in its
+    # data/, a test's inputs are in tests/fixtures/<topic>/ and its goldens in
+    # tests/golden/<id>/, and nothing but Rust is under src/. A crate reads
+    # nothing from another crate's src/ or tests/: what two crates need sits
+    # in the data/ of the crate that owns it. So a file under a crate's src/
+    # that is not a .rs fails; a file under its tests/ that is no .rs and is
+    # in neither tests/fixtures/<topic>/ nor tests/golden/<id>/ fails, but
+    # for proptest's *.proptest-regressions, which proptest keeps beside the
+    # test; and a string literal in a crate's Rust -- an include_str!, an
+    # include_bytes!, a path joined -- that climbs (`..`) into
+    # atomos-<other>/src or atomos-<other>/tests fails, unless its file is on
+    # ci/data-places.tsv with its reason; an entry whose file names no such
+    # path, or is gone, fails, so that the list only shrinks. Comments are not
+    # read. fuzz/ is no crate of the workspace, and reads fixtures and corpora.
+    have_python "the data places" || return
+    local listed="$REPO_ROOT/ci/data-places.tsv"
+    local -A excepted=()
+    local files=() found entry reason
+    if [ -f "$listed" ]; then
+        while IFS=$'\t' read -r entry reason; do
+            case "$entry" in ''|'#'*) continue ;; esac
+            if [ -z "$reason" ]; then
+                fail "ci/data-places.tsv lists $entry without its reason (§5d rule 7)"
+                action "say, after a tab, why it reads another crate's source and what would end the exception"
+            fi
+            excepted["$entry"]=0
+        done <"$listed"
+    fi
+    mapfile -t files < <(tracked_files 'crates/*')
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)"
+                   r"|r(#*)\"(.*?)\"\2|b?\"((?:[^\"\\]|\\.)*)\""
+                   r"|b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27", re.S)
+climbing = re.compile(r"\.\./(?:.*/)?(atomos-[a-z0-9-]+)/(src|tests)(?:/|$)")
+read = 0
+for path in paths:
+    where = os.path.relpath(path, root)
+    m = re.match(r"crates/([^/]+)/(.*)$", where)
+    if not m:
+        continue
+    crate, inside = m.group(1), m.group(2)
+    if inside.startswith("src/") and not inside.endswith(".rs"):
+        print(f"SRC\t{where}")
+    if inside.startswith("tests/") and not inside.endswith(".rs"):
+        placed = re.match(r"tests/(fixtures|golden)/[^/]+/.", inside)
+        regressions = re.match(r"tests/[^/]+\.proptest-regressions$", inside)
+        if not placed and not regressions:
+            print(f"TESTS\t{where}")
+    if not where.endswith(".rs"):
+        continue
+    read += 1
+    text = open(path, encoding="utf-8").read()
+    for literal in token.finditer(text):
+        if literal.group(1):
+            continue
+        value = literal.group(3) if literal.group(3) is not None else (literal.group(4) or "")
+        for climbed in climbing.finditer(value):
+            if climbed.group(1) != crate:
+                line = text.count(chr(10), 0, literal.start()) + 1
+                print(f"CLIMBS\t{where}\t{line}\t{climbed.group(1)}/{climbed.group(2)}")
+print(read)
+' "$REPO_ROOT" "${files[@]}")"; then
+        fail "the data places could not be read (§5d rule 7)"
+        return
+    fi
+    local count="${found##*$'\n'}" kind path line what wrong=0 kept=0
+    while IFS=$'\t' read -r kind path line what; do
+        [ "$kind" = "$count" ] && continue
+        if [ "$kind" = CLIMBS ] && [ -n "${excepted[$path]+listed}" ]; then
+            [ "${excepted[$path]}" -eq 0 ] && kept=$((kept + 1))
+            excepted["$path"]=1
+            continue
+        fi
+        wrong=$((wrong + 1))
+        case "$kind" in
+            SRC)
+                fail "$path is data under src/ (§5d rule 7)"
+                action "what the crate compiles in goes to its data/, a test's input to tests/fixtures/<topic>/" ;;
+            TESTS)
+                fail "$path is in neither tests/fixtures/<topic>/ nor tests/golden/<id>/ (§5d rule 32)"
+                action "move it under the topic of the tests that read it, and follow every path that names it" ;;
+            CLIMBS)
+                fail "$path:$line reads $what, another crate's (§5d rule 7)"
+                action "what two crates need sits in the data/ of the crate that owns it; reach it through that crate's API or a path into its data/" ;;
+        esac
+    done <<<"$found"
+    for entry in "${!excepted[@]}"; do
+        [ "${excepted[$entry]}" -eq 1 ] && continue
+        fail "ci/data-places.tsv lists $entry, which names no path into another crate's src/ or tests/ now (§5d rule 7)"
+        action "take the line out: the list only shrinks"
+    done
+    note "$count Rust file(s) of the crates read for paths into another crate, $wrong file(s) or path(s) out of place, $kept file(s) on ci/data-places.tsv"
+}
+
 check_module_docs() {
     # §5d rule 5 and §8: every file of a crate's src/ opens with the SPDX
     # line and a `//!` saying what it holds -- after the SPDX line and the
@@ -3170,6 +3268,7 @@ stage_contract() {
     check_parser_names
     check_long_files
     check_public_surfaces
+    check_data_places
     check_module_docs
     check_item_docs
     check_attributes

@@ -11,11 +11,11 @@ use super::booted::{every_claim_it_makes_about_itself, reported, tail};
 
 /// A virtual machine that joins the host's network on one card and runs
 /// `private` on another.
-pub(crate) const ROUTER_CONFIGURATION: &str = "tests/fixtures/wired/router.atomos.yaml";
+pub(crate) const ROUTER_CONFIGURATION: &str = "data/machines/wired/router.atomos.yaml";
 
 /// One that joins its two networks and runs none: the other machine of the
 /// router's project (round 15).
-pub(crate) const CLIENT_CONFIGURATION: &str = "tests/fixtures/wired/client.atomos.yaml";
+pub(crate) const CLIENT_CONFIGURATION: &str = "data/machines/wired/client.atomos.yaml";
 
 /// The router's cards and the client's, by the addresses their settings bind:
 /// the router's way out, and two wires between the two machines, which each

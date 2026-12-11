@@ -731,7 +731,7 @@ fn every_configuration() -> Vec<(String, atomos_config::schema::Config)> {
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     for parent in [
         here.join("../../examples"),
-        here.join("../atomos-cli/tests/fixtures"),
+        here.join("../atomos-cli/data/machines"),
     ] {
         let mut entries: Vec<_> = std::fs::read_dir(&parent)
             .expect("a directory of configurations")

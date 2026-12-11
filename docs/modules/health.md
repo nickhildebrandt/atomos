@@ -156,8 +156,8 @@ an app called `smartmontools` is refused, since its unit would take the
 packaged one's place.
 
 **Oracle.** `systemd_analyze_scores_every_hardened_daemon_under_its_ceiling`
-scores Debian's unit, from `tests/fixtures/smartmontools.service`, alone and
-under the drop-in: over the ceiling bare, under it confined.
+scores Debian's unit, from `tests/fixtures/units/smartmontools.service`, alone
+and under the drop-in: over the ceiling bare, under it confined.
 
 **Derived claims**, on every image:
 

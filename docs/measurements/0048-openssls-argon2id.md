@@ -36,8 +36,8 @@ compiled for x86-64-v3, as everything this workspace compiles is.
 
 `a_vault_written_before_openssl_opens_as_it_was_written` opens a vault and a
 runtime vault written on the same day by the `argon2`, `hkdf` and `base64ct`
-crates (`crates/atomos-vault/tests/fixtures/`) with OpenSSL's Argon2id, HKDF
-and base64. A key derived differently opens neither.
+crates (`crates/atomos-vault/data/` and `tests/fixtures/conversion/`) with
+OpenSSL's Argon2id, HKDF and base64. A key derived differently opens neither.
 
 ## What it means
 

@@ -318,19 +318,19 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
 const SCHEMAS: [(&str, &str); 4] = [
     (
         "bom-1.7.schema.json",
-        include_str!("cyclonedx/bom-1.7.schema.json"),
+        include_str!("fixtures/cyclonedx/bom-1.7.schema.json"),
     ),
     (
         "spdx.schema.json",
-        include_str!("cyclonedx/spdx.schema.json"),
+        include_str!("fixtures/cyclonedx/spdx.schema.json"),
     ),
     (
         "jsf-0.82.schema.json",
-        include_str!("cyclonedx/jsf-0.82.schema.json"),
+        include_str!("fixtures/cyclonedx/jsf-0.82.schema.json"),
     ),
     (
         "cryptography-defs.schema.json",
-        include_str!("cyclonedx/cryptography-defs.schema.json"),
+        include_str!("fixtures/cyclonedx/cryptography-defs.schema.json"),
     ),
 ];
 
@@ -353,7 +353,7 @@ impl jsonschema::Retrieve for Vendored {
 
 /// The validator for a document of the version the writer says it writes.
 fn cyclonedx_schema() -> jsonschema::Validator {
-    let sums = include_str!("cyclonedx/SHA256SUMS");
+    let sums = include_str!("fixtures/cyclonedx/SHA256SUMS");
     for (name, text) in SCHEMAS {
         let line = sums
             .lines()

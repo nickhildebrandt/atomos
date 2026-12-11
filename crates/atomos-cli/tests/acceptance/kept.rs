@@ -14,7 +14,7 @@ use super::vaulted::{PASSPHRASE, atomos_typed};
 use super::vm::in_its_project;
 
 /// A virtual machine that keeps its SSH host key in its vault.
-const KEPT_CONFIGURATION: &str = "tests/fixtures/kept/kept.atomos.yaml";
+const KEPT_CONFIGURATION: &str = "data/machines/kept/kept.atomos.yaml";
 
 /// The kept machine's project, copied into `at` with the machine's file as
 /// `changed` makes it of the fixture's; and its vault made under

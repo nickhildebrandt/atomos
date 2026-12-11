@@ -11,10 +11,10 @@ use super::vm::{as_a_project, assembled};
 
 /// A gateway with three networks, each on a card of its own, the cards in the
 /// PCI slots its configuration names them by.
-pub(crate) const GATEWAY_CONFIGURATION: &str = "tests/fixtures/gateway.atomos.yaml";
+pub(crate) const GATEWAY_CONFIGURATION: &str = "data/machines/gateway.atomos.yaml";
 
 /// The machine at the other end of every wire (Q-144).
-pub(crate) const PROBER_CONFIGURATION: &str = "src/testing/prober.atomos.yaml";
+pub(crate) const PROBER_CONFIGURATION: &str = "data/prober.atomos.yaml";
 
 /// The gateway's networks, its cards on them, the slots those are in, and the
 /// prober's card at the other end of each wire.

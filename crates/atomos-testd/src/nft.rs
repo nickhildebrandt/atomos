@@ -375,7 +375,7 @@ mod tests {
     /// writes -- the web for everyone, SSH for the administrators, loose and
     /// bound -- with a limit and the drop it guards in front, which are not
     /// accepts.
-    const ANSWERED: &str = include_str!("nft_answered.json");
+    const ANSWERED: &str = include_str!("../tests/fixtures/nft/answered.json");
 
     fn asked<'a>(port: Option<&str>, exempt: &[&str], sets: &[&'a str]) -> Narrowing<'a> {
         Narrowing {

@@ -380,12 +380,12 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
     let at = project_of_gw("carried");
     std::fs::write(
         at.join("vaulted.atomos.yaml"),
-        include_str!("fixtures/vaulted/vaulted.atomos.yaml"),
+        include_str!("../data/machines/vaulted/vaulted.atomos.yaml"),
     )
     .expect("a configuration");
     std::fs::write(
         at.join("atomos.project.yaml"),
-        include_str!("fixtures/vaulted/atomos.project.yaml"),
+        include_str!("../data/machines/vaulted/atomos.project.yaml"),
     )
     .expect("its project");
     std::fs::write(at.join("program"), a_static_program()).expect("a program");
@@ -1383,7 +1383,7 @@ fn a_vault_sealed_before_q236_is_converted_by_check_and_only_by_it() {
     let phrase = "the passphrase of a vault written with RustCrypto";
     std::fs::write(
         at.join("atomos.project.vault"),
-        include_str!("../../atomos-vault/tests/fixtures/before-openssl.vault"),
+        include_str!("../../atomos-vault/data/before-openssl.vault"),
     )
     .expect("the old vault");
     let (ok, said) = run(&at, &["vault", "set", "token"], &[phrase, "a secret"]);

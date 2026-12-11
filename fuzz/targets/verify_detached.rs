@@ -13,11 +13,11 @@ use atomos_engine::openpgp::{Keyring, verify_detached};
 
 /// Debian's keyring, as the base image ships it.
 const DEBIAN: &[u8] =
-    include_bytes!("../../crates/atomos-engine/tests/openpgp/debian-archive-keyring.pgp");
+    include_bytes!("../../crates/atomos-engine/tests/fixtures/openpgp/debian-archive-keyring.pgp");
 
 /// What Debian signed, detached: trixie-updates' `Release`.
 const RELEASE: &[u8] =
-    include_bytes!("../../crates/atomos-engine/tests/openpgp/trixie-updates.Release");
+    include_bytes!("../../crates/atomos-engine/tests/fixtures/openpgp/trixie-updates.Release");
 
 /// One run: the signature, over the file, at a moment Debian's keys hold.
 fn exercise(data: &[u8]) {

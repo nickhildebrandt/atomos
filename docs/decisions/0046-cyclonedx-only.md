@@ -25,8 +25,8 @@ formats would be two ways to say one thing.
 - The SPDX writer, its tests and the `pyspdxtools` oracle are gone. The
   image's bill of materials is CycloneDX 1.7, `<image>.cdx.json`, held by a
   unit test to CycloneDX's own JSON schema, vendored with its checksums in
-  `crates/atomos-engine/tests/cyclonedx/`, so no tool outside the build is
-  needed to check it and no oracle is skipped where one is missing.
+  `crates/atomos-engine/tests/fixtures/cyclonedx/`, so no tool outside the build
+  is needed to check it and no oracle is skipped where one is missing.
 - The serial number is a UUID (RFC 9562, version 8) made from the image's
   hash: the same image is the same document, as 0025 had it for SPDX's
   namespace.

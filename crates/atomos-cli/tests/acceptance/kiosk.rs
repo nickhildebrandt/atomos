@@ -22,17 +22,17 @@ const KIOSK_CONFIGURATION: &str = "../../examples/lobby/kiosk.atomos.yaml";
 const KIOSK_PAGE: &str = "https://intranet.example.com/lobby";
 
 /// What the test serves instead: a page whose colour is the answer.
-pub(crate) const PAGE: &str = include_str!("../fixtures/kiosk.html");
+pub(crate) const PAGE: &str = include_str!("../fixtures/kiosk/kiosk.html");
 
 /// Where it goes, on an origin the kiosk is allowed to go to.
-pub(crate) const ELSEWHERE: &str = include_str!("../fixtures/kiosk-elsewhere.html");
+pub(crate) const ELSEWHERE: &str = include_str!("../fixtures/kiosk/kiosk-elsewhere.html");
 
 /// The colour of that page.
 const GONE_ELSEWHERE: [u8; 3] = [0x7a, 0x3c, 0xc2];
 
 /// And from there, an origin it is allowed to go to whose certificate nobody
 /// vouches for.
-pub(crate) const SECURE: &str = include_str!("../fixtures/kiosk-secure.html");
+pub(crate) const SECURE: &str = include_str!("../fixtures/kiosk/kiosk-secure.html");
 
 /// The colour of that page, which the screen must never show.
 const PAST_THE_WARNING: [u8; 3] = [0xa0, 0x00, 0x60];
@@ -52,7 +52,7 @@ pub(crate) const REFUSED_A_DEVICE: [u8; 3] = [0x00, 0x80, 0x80];
 /// white, with a little grey on it.
 const REFUSED_BY_POLICY: [u8; 3] = [0xff, 0xff, 0xff];
 
-/// The page's colours, as `fixtures/kiosk.html` paints them.
+/// The page's colours, as `fixtures/kiosk/kiosk.html` paints them.
 pub(crate) const IN_ITS_LANGUAGE: [u8; 3] = [0x00, 0x66, 0xcc];
 
 pub(crate) const ON_ITS_KEYBOARD: [u8; 3] = [0x00, 0xaa, 0x44];

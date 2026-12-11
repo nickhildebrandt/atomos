@@ -66,8 +66,9 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
         .expect("the crates are there")
         .flatten()
     {
-        configurations(&crate_directory.path().join("tests"), &mut found);
-        configurations(&crate_directory.path().join("src"), &mut found);
+        // What two crates' tests read is the data of the crate that owns
+        // it (§5d rule 7): atomos-cli's machines, and the prober's image.
+        configurations(&crate_directory.path().join("data"), &mut found);
     }
     found.sort();
     assert!(

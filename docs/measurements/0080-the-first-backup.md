@@ -15,7 +15,7 @@ in a second and a half.
 
 ## Input
 
-The acceptance test's machine (`crates/atomos-cli/tests/fixtures/backup`): a
+The acceptance test's machine (`crates/atomos-cli/data/machines/backup`): a
 virtual machine with a pool of 1 GiB, its subvolume `srv` and atomos's
 journal's on it, its vault opened at boot by its hypervisor, backing up to an
 SFTP server the test runs on the host as its own account, reached through

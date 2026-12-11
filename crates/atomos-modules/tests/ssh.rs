@@ -922,7 +922,7 @@ fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
         std::fs::create_dir_all(&units).expect("made");
         std::fs::copy(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("tests/fixtures/sshd-keygen.service"),
+                .join("tests/fixtures/units/sshd-keygen.service"),
             units.join("sshd-keygen.service"),
         )
         .expect("Debian's unit");

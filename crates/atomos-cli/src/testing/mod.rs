@@ -182,7 +182,7 @@ pub(crate) struct Neighbour {
 
 /// The prober's configuration, compiled into this program: the machine at
 /// the other end of every wire is the same wherever it is built.
-const PROBER: &str = include_str!("prober.atomos.yaml");
+const PROBER: &str = include_str!("../../data/prober.atomos.yaml");
 
 /// The slot of the prober's disk: the first, as no card of its is bound to
 /// one.
