@@ -266,6 +266,13 @@ impl Cache {
         }
     }
 
+    /// Whether a result is taken from it: not for a build told to be fresh,
+    /// nor one with no cache.
+    #[must_use]
+    pub fn serves(&self) -> bool {
+        self.serves
+    }
+
     /// The last checked answer about an outside, if there was one.
     ///
     /// A miss for anything that is not a whole, sealed record, like every other

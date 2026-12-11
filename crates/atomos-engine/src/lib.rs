@@ -22,6 +22,7 @@ pub mod keys;
 pub mod layer;
 pub mod manifest;
 pub mod material;
+pub mod miss;
 mod moment;
 pub mod openpgp;
 mod order;

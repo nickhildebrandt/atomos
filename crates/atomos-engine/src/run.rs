@@ -26,6 +26,7 @@ use atomos_modulekit::step::{Declared, Step};
 use atomos_modulekit::written::Written;
 
 use crate::index::Catalogue;
+use crate::miss::Miss;
 use crate::plan::{Plan, Planned};
 use crate::progress::{Ended, Progress, Silent};
 use crate::store::{Cache, Unstored};
@@ -214,6 +215,11 @@ pub struct Report {
     /// silently caches nothing looks exactly like one that is slow for a
     /// reason nobody can see (§6a).
     pub unstored: Vec<Unstored>,
+
+    /// For every step that ran, in the order of [`Self::ran`]: why, as far
+    /// as the run knows it (Q-312) -- [`crate::miss::explained`] says the
+    /// rest from the record of the build before.
+    pub missed: Vec<crate::miss::Miss>,
 }
 
 /// What a build gives its steps' programs in place of a network (§15.5): the
@@ -757,6 +763,15 @@ pub fn watched(
             continue;
         }
 
+        report.missed.push(if !cache.serves() {
+            Miss::Unasked
+        } else if installed_afresh {
+            Miss::AfterPackages
+        } else if stored.is_none() {
+            Miss::ArchiveUnknown
+        } else {
+            Miss::Absent
+        });
         let started = std::time::Instant::now();
         let (changed, by_module) = ran(
             implementation,

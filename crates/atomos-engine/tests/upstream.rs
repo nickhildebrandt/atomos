@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use atomos_engine::keys::Key;
+use atomos_engine::miss::Miss;
 use atomos_engine::store::{Cache, Remembered, Unstored};
 use atomos_engine::upstream::{self, Asked};
 use atomos_engine::{plan, run};
@@ -100,6 +101,9 @@ fn a_security_update_reruns_the_first_step_that_installs_and_everything_after() 
         ["write installs", "write after"],
         "the step that installs and everything built on it"
     );
+    // The run knows no more than that the cache held no result: the record
+    // of the build before says the archive moved (Q-312).
+    assert_eq!(updated.missed, [Miss::Absent, Miss::AfterPackages]);
 }
 
 #[test]
@@ -120,6 +124,11 @@ fn an_unknown_state_neither_serves_nor_keeps_what_depends_on_it() {
         .map(|unstored| unstored.summary.as_str())
         .collect();
     assert_eq!(unkept, ["write installs", "write after"]);
+    assert_eq!(
+        unknown.missed,
+        [Miss::ArchiveUnknown, Miss::AfterPackages],
+        "the step past the packages is kept under a state nobody knows"
+    );
     assert!(
         unknown.unstored[0].why.contains("state of the archive"),
         "{unknown:?}"
@@ -170,6 +179,16 @@ fn after_a_package_step_that_ran_again_nothing_comes_from_the_cache() {
     let again = build(&registry, &common::cache(workspace.path()));
     assert_eq!(again.reused, ["write before"], "before it, nothing moves");
     assert_eq!(again.ran, ["write installs", "write after"]);
+    assert_eq!(again.missed, [Miss::Absent, Miss::AfterPackages]);
+
+    // Told to be fresh, the cache is not asked at all.
+    let fresh = build(
+        &registry,
+        &Cache::fresh(workspace.path())
+            .expect("a usable cache")
+            .on("sha256:the-stand-in-base"),
+    );
+    assert_eq!(fresh.missed, [Miss::Unasked, Miss::Unasked, Miss::Unasked]);
 }
 
 /// Every entry in a directory's step store.

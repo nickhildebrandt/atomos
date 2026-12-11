@@ -90,6 +90,22 @@ is reached, the traffic of others it carries, the data it keeps -- each with
 its reason, and what it recommends, never requires ([the
 rule](schema/rules.md)).
 
+A build where any step ran rather than came from the cache says **why**, in a
+box of its own after the summary (Q-312): each run of steps with one reason
+is a row, its first step, how many more, and the reason. What the run knows
+itself -- `--fresh`, a step that installs packages ran before it, the
+archive's state not known -- is said as it is; a result the cache did not
+hold is explained by the record of the build before, beside the image:
+
+| Reason | When |
+| --- | --- |
+| no build here before | no record beside the image |
+| atomos changed, from 0.x | another atomos built the one before, whose modules' epochs are other ones |
+| the step changed | its key is another, and every key before it is the same: what the configuration says of it, what it reads, or its module |
+| built on "...", which changed | a step before it changed, and every key after a change is another |
+| the archive moved | the keys are the same, and the archive is in another state |
+| the same step, its result let go from the cache | the key is the same, and the result is gone: let go to keep the cache in its bounds, or removed |
+
 Every build's summary says the **memory** the machine needs to boot and run
 (Q-289): the boot image three times over -- the firmware's copy, the initrd
 the stub copies out of it, the root filesystem the kernel unpacks -- and a

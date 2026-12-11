@@ -88,7 +88,7 @@ pub struct Step {
 type Locked<'r> = ([u8; 32], &'r [ReleaseFile]);
 
 /// The atomos this is, which a record has to have been built by.
-const ATOMOS: &str = env!("CARGO_PKG_VERSION");
+pub(crate) const ATOMOS: &str = env!("CARGO_PKG_VERSION");
 
 impl Recorded {
     /// The record a build wrote, read: its inputs, if this atomos can build
@@ -111,6 +111,14 @@ impl Recorded {
         }
         recorded.state()?;
         Ok(recorded)
+    }
+
+    /// The record of the build before, read for what it says of the build
+    /// -- whichever atomos wrote it, unlike [`Self::read`]: none where it is
+    /// no record that this atomos can read at all.
+    #[must_use]
+    pub fn earlier(text: &str) -> Option<Self> {
+        serde_json::from_str(text).ok()
     }
 
     /// The base image as a build fetches it: by the digest the record names,
@@ -508,6 +516,16 @@ mod tests {
     }
 
     /// The record as JSON, after `change` changed it.
+    #[test]
+    fn the_build_before_is_read_whichever_atomos_wrote_it() {
+        let other = written(|value| value["atomos"] = "0.0.1".into());
+        assert!(Recorded::read(&other).is_err(), "no build from it");
+        let earlier = Recorded::earlier(&other).expect("read for what it says");
+        assert_eq!(earlier.atomos, "0.0.1");
+        assert_eq!(earlier.steps, recorded().steps[..1]);
+        assert_eq!(Recorded::earlier("{}"), None, "no record at all");
+    }
+
     fn written(change: impl FnOnce(&mut serde_json::Value)) -> String {
         let record = recorded();
         let mut value = serde_json::json!({

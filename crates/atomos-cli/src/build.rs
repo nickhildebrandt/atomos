@@ -428,13 +428,7 @@ pub(crate) fn build(
     } = ready(place, asked, inputs, wanted, (&route, asking))?;
     let config = &read.config;
 
-    let stages = prepared.stages(config);
-    let placed: Vec<usize> = stages
-        .names()
-        .iter()
-        .map(|name| route.add(name.as_str()))
-        .collect();
-    let first = placed.first().copied().unwrap_or_default();
+    let first = staged(&route, &prepared.stages(config));
     let keeping = (!wants.is_empty())
         .then(|| route.add(format!("Store key material in {}", kept_in.display())));
     let recording = route.add("Write build record and SBOM");
@@ -495,7 +489,7 @@ pub(crate) fn build(
         })?,
         None => Vec::new(),
     };
-    placed_with_record(
+    let earlier = placed_with_record(
         &route,
         (recording, placing_step),
         placing,
@@ -513,6 +507,7 @@ pub(crate) fn build(
                 kept_in: &kept_in,
                 signed: signer.is_some(),
                 written: &written,
+                why: ran_because(earlier.as_ref(), &built),
             },
             &route,
         );
@@ -583,20 +578,25 @@ struct Done<'a> {
     /// Whether the UKI was signed for Secure Boot.
     signed: bool,
     written: &'a [PathBuf],
+    /// Why the steps that ran did, when any did.
+    why: Option<Summary>,
 }
 
-/// Say what a build made: the summary and the material it kept. Its warnings
-/// are the command's to say, at the end of everything.
 /// The record and the bill of materials made from it, written whole before
 /// the images take their places and put beside them with them, so that
 /// nothing said afterwards -- into a closed pipe, onto a full disk -- can
-/// leave a new image beside the last one's record (§13, Q-084).
+/// leave a new image beside the last one's record (§13, Q-084). Answers the
+/// record it replaces, read before it is: the build before, which says why
+/// a step ran (Q-312).
 fn placed_with_record(
     route: &Route,
     (recording, placing_step): (usize, usize),
     mut placing: placing::Placing,
     (named, manifest): (&placing::Named, &atomos_engine::manifest::Manifest),
-) -> Result<()> {
+) -> Result<Option<atomos_engine::recorded::Recorded>> {
+    let earlier = std::fs::read_to_string(named.record())
+        .ok()
+        .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
     route.run(recording, || {
         placing.write(&named.record(), manifest.json().as_bytes())?;
         placing.write(
@@ -604,9 +604,22 @@ fn placed_with_record(
             atomos_engine::sbom::cyclonedx(manifest).as_bytes(),
         )
     })?;
-    route.run(placing_step, || placing.place())
+    route.run(placing_step, || placing.place())?;
+    Ok(earlier)
 }
 
+/// The engine's stages, each a step on the route; the first of them.
+fn staged(route: &Route, stages: &atomos_engine::progress::Stages) -> usize {
+    let placed: Vec<usize> = stages
+        .names()
+        .iter()
+        .map(|name| route.add(name.as_str()))
+        .collect();
+    placed.first().copied().unwrap_or_default()
+}
+
+/// Say what a build made: the summary, why its steps ran and the material it
+/// kept. Its warnings are the command's to say, at the end of everything.
 fn told(output: &Output, done: &Done<'_>, route: &Route) {
     let Done {
         path,
@@ -617,6 +630,7 @@ fn told(output: &Output, done: &Done<'_>, route: &Route) {
         kept_in,
         signed,
         written,
+        why,
     } = done;
     output.summary(&summary(
         display,
@@ -626,6 +640,9 @@ fn told(output: &Output, done: &Done<'_>, route: &Route) {
         (kept_in, *signed),
         route,
     ));
+    if let Some(why) = why {
+        output.summary(why);
+    }
     if !built.material.is_empty() {
         output.summary(&kept(kept_in, &built.material, written));
     }
@@ -715,6 +732,48 @@ fn opened(root: &Path, fresh: bool, size: Option<u64>) -> Result<Cache> {
         Cache::within(root, ceiling)
     }
     .context("opening the cache")
+}
+
+/// Why the steps of `built` that ran did, as the record of the build before,
+/// `earlier`, explains it (Q-312); none where every step came from the cache.
+fn ran_because(
+    earlier: Option<&atomos_engine::recorded::Recorded>,
+    built: &atomos_engine::build::Built,
+) -> Option<Summary> {
+    let archive = built.manifest.archive.as_ref();
+    why_ran(&atomos_engine::miss::explained(
+        &built.manifest.steps,
+        &built.report.missed,
+        archive.and_then(|archive| archive.state.as_deref()),
+        earlier,
+    ))
+}
+
+/// The steps that ran and why, each run of steps with one reason a row:
+/// the first of them, how many more, and the reason.
+fn why_ran(missed: &[(String, atomos_engine::miss::Miss)]) -> Option<Summary> {
+    let first = missed.first()?;
+    let mut summary = Summary::new("Why steps ran");
+    let mut run = (first, 0_usize);
+    for one in &missed[1..] {
+        if one.1 == run.0.1 {
+            run.1 += 1;
+        } else {
+            summary.row(said_run(run));
+            run = (one, 0);
+        }
+    }
+    summary.row(said_run(run));
+    Some(summary)
+}
+
+/// One run of steps with one reason, as a row.
+fn said_run(((step, why), more): (&(String, atomos_engine::miss::Miss), usize)) -> [String; 2] {
+    let steps = match more {
+        0 => step.clone(),
+        more => format!("{step}, and {more} more"),
+    };
+    [steps, why.to_string()]
 }
 
 /// A size as a person reads it, and as a script compares it.
@@ -851,9 +910,160 @@ fn kept(
 mod tests {
     use std::time::UNIX_EPOCH;
 
+    use atomos_engine::build::Built;
+    use atomos_engine::manifest;
+    use atomos_engine::material::Material;
+    use atomos_engine::miss::Miss;
+    use atomos_engine::recorded::Recorded;
+    use atomos_engine::run::Report;
+    use atomos_engine::store::Unstored;
     use atomos_engine::upstream::Asked;
+    use atomos_output::Summary;
 
-    use super::{archive_said, sized};
+    use super::{Made, archive_said, placing, ran_because, sized, why_ran};
+
+    #[test]
+    fn the_steps_that_ran_are_said_with_why_each_run_of_one_reason_a_row() {
+        let missed = |summary: &str, why: Miss| (summary.to_owned(), why);
+        assert_eq!(why_ran(&[]), None, "every step from the cache");
+        let changed = || Miss::BuiltOnChanged {
+            step: "Configure networks".to_owned(),
+        };
+        let mut expected = Summary::new("Why steps ran");
+        expected
+            .row(["Configure networks", "the step changed"])
+            .row([
+                "Write files, and 2 more",
+                "built on \"Configure networks\", which changed",
+            ])
+            .row(["Install packages", "the archive moved"])
+            .row([
+                "Seal, and 1 more",
+                "the same step, its result let go from the cache",
+            ]);
+        assert_eq!(
+            why_ran(&[
+                missed("Configure networks", Miss::StepChanged),
+                missed("Write files", changed()),
+                missed("Add users", changed()),
+                missed("Start units", changed()),
+                missed("Install packages", Miss::ArchiveMoved),
+                missed("Seal", Miss::LetGo),
+                missed("Sign", Miss::LetGo),
+            ]),
+            Some(expected)
+        );
+    }
+
+    /// A build of `gw` with two steps, the first from the cache and the
+    /// second run, whose result could not be kept.
+    fn built() -> Built {
+        let step = |summary: &str, key: &str, from_cache: bool| manifest::Step {
+            module: "files",
+            summary: summary.to_owned(),
+            key: key.to_owned(),
+            from_cache,
+        };
+        Built {
+            base: "sha256:base".to_owned(),
+            from_base: 3,
+            report: Report {
+                ran: vec!["Write files".to_owned()],
+                reused: vec!["Add users".to_owned()],
+                from_cache: vec![true, false],
+                unstored: vec![Unstored {
+                    summary: "Write files".to_owned(),
+                    why: "the disk is full".to_owned(),
+                }],
+                missed: vec![Miss::Absent],
+                ..Report::default()
+            },
+            upstream: Asked::Nothing,
+            warnings: Vec::new(),
+            release: "trixie".to_owned(),
+            entries: 2,
+            root: 2,
+            bytes: 1,
+            material: Material::default(),
+            manifest: manifest::Manifest {
+                atomos: "0.1.0",
+                configuration: "gw".to_owned(),
+                built: "2026-12-11T12:00:00Z".to_owned(),
+                image: manifest::Image {
+                    bytes: 1,
+                    sha256: "ab".repeat(32),
+                },
+                outputs: Vec::new(),
+                base: manifest::Base {
+                    reference: "docker.io/library/debian:stable",
+                    digest: "sha256:base".to_owned(),
+                    release: "trixie".to_owned(),
+                },
+                archive: None,
+                variables: Vec::new(),
+                steps: vec![
+                    step("Add users", "1", true),
+                    step("Write files", "2", false),
+                ],
+                packages: Vec::new(),
+                initramfs: Vec::new(),
+                warnings: Vec::new(),
+            },
+            outputs: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_build_says_why_its_steps_ran_from_the_build_before() {
+        let first = ran_because(None, &built()).expect("a step ran");
+        let mut expected = Summary::new("Why steps ran");
+        expected.row(["Write files", "no build here before"]);
+        assert_eq!(first, expected);
+
+        let earlier = Recorded::earlier(
+            &serde_json::json!({
+                "atomos": env!("CARGO_PKG_VERSION"),
+                "configuration": "gw",
+                "base": {"digest": "sha256:base"},
+                "variables": [],
+                "steps": [
+                    {"module": "files", "summary": "Add users", "key": "1"},
+                    {"module": "files", "summary": "Write files", "key": "9"},
+                ],
+                "packages": [],
+                "initramfs": [],
+            })
+            .to_string(),
+        )
+        .expect("a record");
+        let mut expected = Summary::new("Why steps ran");
+        expected.row(["Write files", "the step changed"]);
+        assert_eq!(ran_because(Some(&earlier), &built()), Some(expected));
+    }
+
+    #[test]
+    fn what_a_build_made_names_its_files_and_what_it_could_not_keep() {
+        let config = atomos_config::read("gw.yaml", "name: gw\noutputs: [uki, raw]\n")
+            .expect("a configuration");
+        let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
+        let made = Made::of(&config, &named, built());
+        assert_eq!(
+            made.first.as_deref(),
+            Some(std::path::Path::new("out/gw.efi"))
+        );
+        assert_eq!(made.written, ["uki", "raw"]);
+        assert_eq!(made.class, None);
+        assert!(made.vault.is_none());
+        let said: Vec<String> = made
+            .warnings
+            .iter()
+            .map(|said| format!("{}: {}", said.warning.entry.id, said.warning.text))
+            .collect();
+        assert_eq!(
+            said,
+            ["not-kept: \"Write files\" was built but not kept: the disk is full"]
+        );
+    }
 
     #[test]
     fn a_size_is_said_for_a_person_and_in_bytes_for_a_script() {
