@@ -192,8 +192,8 @@ Blocked items are interleaved while a block waits.
 | M7.9 | `atomos logs` | 1 | 0 | round 16 |
 | M7.10 | Kanidm security events as metrics | 1 | 0 | round 16 |
 | M7.11 | The journal outliving a full pool | 1.5 | 0 | Q-287 |
-| M7.12 | The owner's baseline in every dashboard where the machine has the area, nothing shown twice ([monitoring-baseline.md](monitoring-baseline.md)): BERT reports, power-on policy, BMC log, PPPoE reconnections, DNS cache and DHCP pool use, NTP clients, failed SSH logins, timers' next run, UPS battery age, end of security support, devices behind a port | 2 | 0 | owner, 2026-12-07 |
 | M7.12 | Timers' records across boots; pool room, kernel panic | 1 | 70 | V5, Q-293, Q-296 |
+| M7.13 | The owner's baseline in every dashboard where the machine has the area, nothing shown twice ([monitoring-baseline.md](monitoring-baseline.md)): BERT reports, power-on policy, BMC log, PPPoE reconnections, DNS cache and DHCP pool use, NTP clients, failed SSH logins, timers' next run, UPS battery age, end of security support, devices behind a port | 2 | 0 | owner, 2026-12-07 |
 
 ## M8 -- The installer
 
