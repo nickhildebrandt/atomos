@@ -252,10 +252,7 @@ fn a_build_that_cannot_install_the_firewall_fails_rather_than_shipping_without_o
     ) else {
         panic!("an image whose firewall could not be installed is not an image");
     };
-    assert!(
-        atomos_modulekit::said(&error).contains("nftables"),
-        "{error}"
-    );
+    assert!(atomos_journal::said(&error).contains("nftables"), "{error}");
     assert!(
         !image.exists("/etc/nftables.conf"),
         "and it did not write rules nothing will read"

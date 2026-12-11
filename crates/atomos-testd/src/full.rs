@@ -16,6 +16,8 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_mounts::Mount;
+
 /// What each place is filled with, a mebibyte at a time: read once from the
 /// kernel's randomness, which no compression makes smaller -- zstd's in a
 /// pool, zRAM's where the writable layer is swapped out.
@@ -35,30 +37,24 @@ const FILE: &str = ".atomos-full";
 /// writable layer, `upper`, at `/`, and each pool by its mount point --
 /// once each, by its device.
 pub(crate) fn places() -> Vec<(String, PathBuf)> {
-    let mounts = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
-    places_in(&mounts)
+    places_in(&atomos_mounts::table().unwrap_or_default())
 }
 
-/// [`places`], of a mount table as the kernel writes `mountinfo`.
-fn places_in(mounts: &str) -> Vec<(String, PathBuf)> {
+/// [`places`], of a mount table.
+fn places_in(mounts: &[Mount]) -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
     let mut devices: Vec<&str> = Vec::new();
-    for line in mounts.lines() {
-        // The fields before the dash: id, parent, device, root, mount point;
-        // after it the type and the source.
-        let Some((before, after)) = line.split_once(" - ") else {
-            continue;
-        };
-        let fields: Vec<&str> = before.split(' ').collect();
-        let (Some(device), Some(point)) = (fields.get(2), fields.get(4)) else {
-            continue;
-        };
-        let kind = after.split(' ').next().unwrap_or_default();
-        match kind {
-            "overlay" if *point == "/" => out.push(("upper".to_owned(), PathBuf::from("/"))),
-            "btrfs" if !devices.contains(device) => {
-                devices.push(device);
-                out.push((format!("pool at {point}"), PathBuf::from(point)));
+    for mount in mounts {
+        match mount.kind.as_str() {
+            "overlay" if mount.point == Path::new("/") => {
+                out.push(("upper".to_owned(), PathBuf::from("/")));
+            }
+            "btrfs" if !devices.contains(&mount.device.as_str()) => {
+                devices.push(&mount.device);
+                out.push((
+                    format!("pool at {}", mount.point.display()),
+                    mount.point.clone(),
+                ));
             }
             _ => {}
         }
@@ -127,15 +123,18 @@ mod tests {
 
     #[test]
     fn the_places_that_fill_are_the_root_s_overlay_and_each_pool_once() {
-        let mounts = "\
+        let mounts = atomos_mounts::read(
+            b"\
 22 1 0:21 / / rw,relatime - overlay overlay rw,lowerdir=/lower,upperdir=/upper/upper
 28 22 0:25 / /boot/efi rw - vfat /dev/vda1 rw
 30 22 0:40 /@data /srv/data rw - btrfs /dev/vdb rw
 31 22 0:40 /@home /srv/home rw - btrfs /dev/vdb rw
 32 22 0:41 / /srv/other rw - btrfs /dev/vdc rw
 33 22 0:22 / /tmp rw - tmpfs tmpfs rw
-";
-        let names: Vec<String> = places_in(mounts)
+",
+        )
+        .expect("a mount table");
+        let names: Vec<String> = places_in(&mounts)
             .into_iter()
             .map(|(name, at)| format!("{name}={}", at.display()))
             .collect();

@@ -800,8 +800,8 @@ pub fn recall(
     if found != *state {
         return Err(
             differs(&said.releases, recorded, &snapshot).unwrap_or_else(|| Error::OtherState {
-                found: crate::manifest::hex(&found),
-                recorded: crate::manifest::hex(state),
+                found: hex::encode(found),
+                recorded: hex::encode(state),
             }),
         );
     }

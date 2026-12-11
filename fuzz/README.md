@@ -23,6 +23,7 @@ parser boundary):
 | `read_image` | An image file as `atomos test` reads it: a UKI, a raw disk, a fixed VHD, a qcow2, a stream-optimised VMDK; then the GPT for the ESP, and FAT32 for the boot file. Its seeds are a small disk in the two formats that hold one in less than its size | Whoever hands `atomos test` an image |
 | `read_pppoe_frame` | What a PPPoE server sends a machine that dials out: an Ethernet frame, a discovery packet and its tags, a PPP control packet and its options, a PAP request | The provider's server, or anybody on the segment |
 | `read_https_head` | The head of the HTTP answer the test daemon's TLS checker reads | The server under test |
+| `read_mountinfo` | The kernel's mount table, `/proc/self/mountinfo`: each mount's device, place -- unescaped -- options and type | The kernel, writing paths anybody may name; `atomos write-image`, the build sandbox and the test daemon read it |
 | `read_vault` | A vault's file up to where a key is needed: the header, the Argon2id parameters and salt, the sealed master key, each entry, the seal | Whoever commits the project, or hands one over |
 
 The vault's file is read as far as no key is needed (`read_vault`, through `Vault::names`): a vault whose header parses goes on to derive a key with a gibibyte of memory, which no fuzzer can do millions of times an hour, and its sealed parts are held by property tests inside its own crate. So are the test daemon's readers

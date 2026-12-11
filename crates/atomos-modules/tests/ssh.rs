@@ -528,11 +528,8 @@ fn a_build_that_produced_no_key_for_a_generated_account_says_so() {
     ) else {
         panic!("an account whose key this build did not make is not something to build");
     };
-    assert!(atomos_modulekit::said(&error).contains("nick"), "{error}");
-    assert!(
-        atomos_modulekit::said(&error).contains("ssh-nick"),
-        "{error}"
-    );
+    assert!(atomos_journal::said(&error).contains("nick"), "{error}");
+    assert!(atomos_journal::said(&error).contains("ssh-nick"), "{error}");
 }
 
 #[test]

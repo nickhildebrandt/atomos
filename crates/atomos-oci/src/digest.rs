@@ -68,14 +68,8 @@ impl Digest {
         }
 
         let mut bytes = [0u8; 32];
-        for (index, pair) in hex.as_bytes().as_chunks::<2>().0.iter().enumerate() {
-            // Read as nibbles rather than through a string: `from_str_radix`
-            // would need the pair back as text, and the conversion that cannot
-            // fail is an arm nothing can test.
-            let (Some(high), Some(low)) = (nibble(pair[0]), nibble(pair[1])) else {
-                return refuse("something that is not hexadecimal");
-            };
-            bytes[index] = (high << 4) | low;
+        if hex::decode_to_slice(hex, &mut bytes).is_err() {
+            return refuse("something that is not hexadecimal");
         }
         // Lowercase, so that two spellings of one digest are one string and a
         // blob store cannot end up holding the same blob twice.
@@ -83,16 +77,6 @@ impl Digest {
             rendered: format!("sha256:{}", hex.to_ascii_lowercase()),
             bytes,
         })
-    }
-}
-
-/// One hexadecimal character.
-fn nibble(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
     }
 }
 

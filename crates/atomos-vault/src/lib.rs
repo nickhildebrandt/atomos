@@ -132,14 +132,10 @@ impl Cost {
 ///
 /// [`Error::Unusable`] if the machine cannot produce randomness.
 pub fn random_passphrase() -> Result<SecretBox<str>, Error> {
-    use std::fmt::Write as _;
     let bytes = SecretBox::new(Box::new(seal::random::<32>()?));
-    let mut hex = String::with_capacity(64);
-    for byte in bytes.expose_secret() {
-        // Into a string, which cannot fail to be written to.
-        let _ = write!(hex, "{byte:02x}");
-    }
-    Ok(SecretBox::new(hex.into_boxed_str()))
+    Ok(SecretBox::new(
+        hex::encode(bytes.expose_secret()).into_boxed_str(),
+    ))
 }
 
 /// The characters a generated secret is made of: letters and digits, which

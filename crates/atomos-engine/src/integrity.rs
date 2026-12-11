@@ -226,7 +226,7 @@ pub fn held_to_their_packages(
         let named = catalogue.and_then(|catalogue| catalogue.entry(&name, &version, &architecture));
         let path = archives.join(&file);
         let deb = match (std::fs::read(&path), named) {
-            (Ok(deb), Some(named)) if crate::index::sha256(&deb) == named.sha256 => deb,
+            (Ok(deb), Some(named)) if crate::manifest::digest(&deb) == named.sha256 => deb,
             (Ok(_), Some(_)) => return Err(Error::NotVerified { file }),
             (Err(error), _) if error.kind() != std::io::ErrorKind::NotFound => {
                 return Err(Error::Unreadable { path, why: error });
@@ -450,7 +450,8 @@ mod tests {
         unlike_their_packages,
     };
     use crate::deb::Shipped;
-    use crate::index::{Catalogue, sha256};
+    use crate::index::Catalogue;
+    use crate::manifest::digest;
 
     /// A symbolic link to `target`, root's.
     fn link(target: &str) -> Entry {
@@ -675,7 +676,7 @@ mod tests {
         Catalogue::of(
             &format!(
                 "old\t2:3.1-1\tall\t{}\tpool/main/o/old/old_3.1-1_all.deb\t{}\t0\t\n",
-                sha256(deb),
+                digest(deb),
                 deb.len()
             ),
             "http://archive/debian",

@@ -212,7 +212,7 @@ fn signed_with(
             "{} {} {TTL} {}",
             record.owner,
             record.kind,
-            crate::manifest::hex(&data)
+            hex::encode(&data)
         );
         let _ = writeln!(
             master,
@@ -443,7 +443,7 @@ fn anchored(dnskey: &[u8]) -> String {
     format!(
         "trust-anchor=.,{},{ALGORITHM},2,{}\n",
         key_tag(dnskey),
-        crate::manifest::hex(&digest)
+        hex::encode(digest)
     )
 }
 
@@ -739,7 +739,7 @@ pub fn provided(
             let line = format!(
                 "rfc2136\t{zone}\t{}\t{}\t{host}\n",
                 keeper.account.trim_end_matches('.').to_ascii_lowercase(),
-                crate::manifest::hex(&key)
+                hex::encode(&key)
             );
             serve("update", (host, port));
             line
@@ -1120,8 +1120,8 @@ mod tests {
         let pem = authority().expect("certified");
         assert_eq!(authority().expect("again"), pem);
         let certificate = openssl::x509::X509::from_pem(pem.as_bytes()).expect("a certificate");
-        let digest = crate::manifest::hex(
-            &certificate
+        let digest = hex::encode(
+            certificate
                 .digest(openssl::hash::MessageDigest::sha256())
                 .expect("its digest"),
         );
@@ -1318,8 +1318,8 @@ mod tests {
             world.zone
         );
         // Its NSEC's signature is the honest one, as it is in the zone file.
-        let honest_nsec = crate::manifest::hex(
-            &world
+        let honest_nsec = hex::encode(
+            world
                 .master
                 .lines()
                 .find(|line| line.starts_with(&format!("{BOGUS}.\t3600\tIN\tRRSIG\tNSEC ")))

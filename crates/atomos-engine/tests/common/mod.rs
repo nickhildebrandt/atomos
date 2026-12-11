@@ -2,7 +2,8 @@
 
 //! What the engine's tests share: a directory of a test's own, the cache on
 //! it, the configuration and the registry a plan is derived from, the moments
-//! the fixtures were current at, and the fixtures themselves.
+//! the fixtures were current at, the fixtures themselves, and a digest as an
+//! index names one.
 //!
 //! The stand-in modules a plan is made of are in [`modules`].
 
@@ -86,4 +87,9 @@ pub(crate) fn fixture(topic: &str, name: &str) -> Vec<u8> {
             .join(name),
     )
     .expect("a fixture")
+}
+
+/// The SHA-256 of `bytes`, in hex, as an index or a release file names one.
+pub(crate) fn sha256(bytes: &[u8]) -> String {
+    hex::encode(openssl::sha::sha256(bytes))
 }

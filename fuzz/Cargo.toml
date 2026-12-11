@@ -18,6 +18,7 @@ atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
 atomos-modulekit = { path = "../crates/atomos-modulekit" }
+atomos-mounts = { path = "../crates/atomos-mounts" }
 atomos-oci = { path = "../crates/atomos-oci" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-settings = { path = "../crates/atomos-settings" }
@@ -71,6 +72,10 @@ path = "targets/read_dns_answer.rs"
 [[bin]]
 name = "read_cmdline"
 path = "targets/read_cmdline.rs"
+
+[[bin]]
+name = "read_mountinfo"
+path = "targets/read_mountinfo.rs"
 
 [[bin]]
 name = "read_esp"

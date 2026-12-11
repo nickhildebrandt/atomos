@@ -215,7 +215,7 @@ pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) 
         &Nothing,
         &atomos_engine::store::Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{example}: {}", atomos_modulekit::said(&error)));
+    .unwrap_or_else(|error| panic!("{example}: {}", atomos_journal::said(&error)));
     (config, image)
 }
 
@@ -441,7 +441,7 @@ fn built_config(config: atomos_config::schema::Config, sources: &Sources) -> Bui
         &atomos_engine::store::Cache::none(),
         &atomos_engine::progress::Silent,
     )
-    .unwrap_or_else(|error| panic!("the case builds: {}", atomos_modulekit::said(&error)));
+    .unwrap_or_else(|error| panic!("the case builds: {}", atomos_journal::said(&error)));
     let asked = sandbox.commands();
     Built {
         config,
@@ -560,13 +560,7 @@ fn golden_entry(path: &str, entry: &Entry) -> String {
             out.push_str("\n(no newline at the end)\n");
         }
     } else {
-        let digest =
-            atomos_engine::keys::digest(bytes)
-                .iter()
-                .fold(String::new(), |mut hex, byte| {
-                    let _ = write!(hex, "{byte:02x}");
-                    hex
-                });
+        let digest = hex::encode(atomos_engine::keys::digest(bytes));
         let _ = writeln!(out, "({} bytes, not text, SHA-256 {digest})", bytes.len());
     }
     out

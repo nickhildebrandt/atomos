@@ -7,7 +7,6 @@
 
 mod common;
 
-use std::fmt::Write as _;
 use std::io::Write as _;
 
 use atomos_engine::images;
@@ -16,11 +15,7 @@ use atomos_oci::digest::Digest;
 
 /// A digest, as a registry writes one.
 fn digest(bytes: &[u8]) -> String {
-    let mut out = "sha256:".to_owned();
-    for byte in atomos_engine::keys::digest(bytes) {
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
+    format!("sha256:{}", hex::encode(atomos_engine::keys::digest(bytes)))
 }
 
 /// A layer holding these files, compressed as a registry serves one.

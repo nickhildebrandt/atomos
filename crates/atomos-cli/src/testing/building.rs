@@ -191,16 +191,9 @@ pub(super) fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Re
     let directory = root.join("tests");
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
-    let hex = |bytes: &[u8]| {
-        bytes.iter().fold(String::new(), |mut out, byte| {
-            use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
-            out
-        })
-    };
-    let digest = hex(&atomos_engine::keys::digest(shipped));
+    let digest = hex::encode(atomos_engine::keys::digest(shipped));
     // Named by the daemon too: a newer daemon is a different test image.
-    let daemon = hex(&atomos_engine::keys::digest(testd)[..8]);
+    let daemon = hex::encode(&atomos_engine::keys::digest(testd)[..8]);
     let path = directory.join(format!("{digest}-{daemon}.efi"));
     if let Ok(kept) = std::fs::read(&path) {
         return Ok(kept);

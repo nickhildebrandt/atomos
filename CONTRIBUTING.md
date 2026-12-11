@@ -267,13 +267,13 @@ vault's cipher, AES-256-GCM-SIV ([Q-236](docs/QUESTIONS.md#settled)) --
 
 ## §5 Workspace and dependency direction
 
-All twenty-three crates are created on day one, even while empty. Cutting a grown
+All twenty-six crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
 seventeen, then nineteen, then twenty, then twenty-one, then twenty-two, then
-twenty-three, each time deliberately and with the reason written down
+twenty-three, then twenty-six, each time deliberately and with the reason written down
 (`Q-015`, `Q-019`, `Q-054`,
 the owner's order of 2026-10-10 that put showing and asking each in a crate of
 its own, §6b, that of 2026-10-11 that made the template engine atomos's own,
@@ -282,7 +282,9 @@ which made the provider a test stands in front of an image a crate of its own,
 Q-237, which made one HTTPS client on OpenSSL a crate both sides ask over,
 and Q-339, whose §5d rules 3 and 28 made the hypervisor `atomos test` and the
 acceptance tests both start a machine on a crate the product holds and the
-harness uses).
+harness uses, and whose rules 8 and 28 made what both sides of this table
+need -- a journal line's priority, the kernel's mount table -- and what the
+build scripts share each a crate named for what it holds).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -322,6 +324,9 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
 | `atomos-https` | One HTTPS client on OpenSSL, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci` and `atomos-dyndns` ask over; and the handshake the test daemon's TLS checker offers on its own terms (Q-249) |
 | `atomos-qemu` | The hypervisor a machine under test runs on: QEMU and its firmware where Debian installs them, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
+| `atomos-journal` | A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it |
+| `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's device, place, options and type |
+| `atomos-epoch` | What the build scripts share to work out a cache epoch from source: the Rust files under a place, in a fixed order, and FNV-1a over their bytes |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -365,6 +370,15 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   installs them, and QMP, which a machine's buttons and cables are worked
   over -- and two sides start one: `atomos test` (§15.9) and the harness.
   The product holds it, and the harness uses it (§5d rule 3).
+- `atomos-journal` and `atomos-mounts` depend on nothing of this project.
+  Both sides need them and no crate both may reach holds what they hold (§5d
+  rule 28): the programs inside an image say their journal lines with the
+  one's priorities, and the build its errors as one line too; the other is
+  the one reader of the mount table that `atomos write-image`, the build
+  sandbox and the test daemon read.
+- `atomos-epoch` depends on nothing of this project, and is only ever a
+  build dependency: what `atomos-engine`'s and `atomos-modules`' build scripts
+  share to work out their cache epochs (§5d rule 8).
 - `atomos-testkit` is the exception that proves it, and the only one: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
@@ -634,9 +648,10 @@ fails a table of dependencies out of the order of their names.
 **Enforcement:** the `contract` stage fails a `src/bin/`, a crate README, a
 source file without its `//!` (`check_module_docs`; a file another
 `include!`s, where rustc refuses an inner doc, says it in a plain comment), a
-non-Rust file under `src/`, and a path that reaches into another crate's
+non-Rust file under `src/`, a path that reaches into another crate's
 `src/` or `tests/` (`check_data_places`, against `ci/data-places.tsv`, which
-only shrinks: four files that read another crate's source as source).
+only shrinks: four files that read another crate's source as source), and a
+`fn` or a `const` two build scripts both define (`check_shared_helpers`).
 
 ### Modules and files
 
@@ -776,8 +791,13 @@ the compiler alone knows, and review holds it.
 `Result<…, String>` or `Result<…, &'static str>` in non-test library code
 against `ci/string-errors.tsv`, which only shrinks, an error variant whose
 message prints its source, `#[non_exhaustive]`, `#[macro_use]` and an
-`unreachable!` without its message (`check_attributes`), and `eprintln!("<`
-outside the journal function. In `format`, `check_derive_order` fails a derive list
+`unreachable!` without its message (`check_attributes`), and in
+`check_shared_helpers` a journal priority written as the digits `<N>` at the
+start of a string, an `eprint!` of a program that writes the journal on its
+standard error outside its `say` (rule 27), bytes written as hexadecimal by
+hand -- a format of one byte as two digits and nothing else, a table of the
+sixteen -- and the kernel's mount table named outside `atomos-mounts` (rule
+28). In `format`, `check_derive_order` fails a derive list
 out of rule 24's order and `check_import_groups` an import out of rule 25's
 groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
 --fix` mend what they find: rustfmt leaves a derive list as written, and its

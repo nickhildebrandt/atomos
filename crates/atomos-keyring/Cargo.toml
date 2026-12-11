@@ -9,6 +9,7 @@ rust-version.workspace = true
 description = "The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access"
 
 [dependencies]
+atomos-journal = { workspace = true }
 atomos-vault = { workspace = true }
 # NetworkManager asks for a profile's secret over D-Bus (decision 0032),
 # answered through Debian's libdbus, synchronous, on the keyring's own thread

@@ -188,10 +188,10 @@ fn ipv4(payload: &[u8]) -> Option<&[u8]> {
 
 /// A hardware address as people write one.
 fn hardware(card: [u8; 6]) -> String {
-    card.iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<Vec<_>>()
-        .join(":")
+    format!(
+        "{:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
+        card[0], card[1], card[2], card[3], card[4], card[5]
+    )
 }
 
 #[cfg(test)]

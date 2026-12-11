@@ -19,8 +19,6 @@
 //! that key is not in the file, and a revocation nobody can check is no
 //! revocation (`gpgv` reads it the same way).
 
-use std::fmt::Write as _;
-
 use super::Error;
 use super::packet::{Reader, packets};
 use super::signature::{Kind, Signature};
@@ -151,14 +149,7 @@ impl Keyring {
             .certificates
             .iter()
             .map(|certificate| certificate.primary.fingerprint)
-            .find(|held| {
-                held.iter()
-                    .fold(String::new(), |mut out, byte| {
-                        let _ = write!(out, "{byte:02X}");
-                        out
-                    })
-                    .eq_ignore_ascii_case(fingerprint)
-            });
+            .find(|held| hex::encode_upper(held).eq_ignore_ascii_case(fingerprint));
         if let Some(held) = held {
             self.anchored.push(held);
         }
@@ -171,16 +162,7 @@ impl Keyring {
     pub fn fingerprints(&self) -> Vec<String> {
         self.certificates
             .iter()
-            .map(|certificate| {
-                certificate
-                    .primary
-                    .fingerprint
-                    .iter()
-                    .fold(String::new(), |mut out, byte| {
-                        let _ = write!(out, "{byte:02X}");
-                        out
-                    })
-            })
+            .map(|certificate| hex::encode_upper(certificate.primary.fingerprint))
             .collect()
     }
 

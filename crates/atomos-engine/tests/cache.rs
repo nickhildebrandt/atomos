@@ -302,12 +302,8 @@ fn a_layer_read_back_is_the_change_that_was_written() {
 
 /// The digest of some bytes, as a registry writes it.
 fn digest_of(bytes: &[u8]) -> atomos_oci::digest::Digest {
-    use std::fmt::Write as _;
-    let mut hex = String::new();
-    for byte in digest(bytes) {
-        let _ = write!(hex, "{byte:02x}");
-    }
-    atomos_oci::digest::Digest::read(&format!("sha256:{hex}")).expect("a digest")
+    atomos_oci::digest::Digest::read(&format!("sha256:{}", hex::encode(digest(bytes))))
+        .expect("a digest")
 }
 
 #[test]
@@ -828,7 +824,7 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
     );
     // Said once, as a whole chain is: as the error's cause it was said again
     // after the remedy.
-    let chain = atomos_modulekit::said(&error);
+    let chain = atomos_journal::said(&error);
     assert_eq!(chain.matches("write a file").count(), 1, "{chain}");
 }
 

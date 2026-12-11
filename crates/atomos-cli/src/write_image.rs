@@ -28,6 +28,7 @@ use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _, OpenOptionsExt as _}
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
+use atomos_mounts::Mount;
 use atomos_output::{Output, Route, Summary};
 
 /// How much is read and written at once.
@@ -331,10 +332,7 @@ fn the_device(source: &Path, device: &Path, size: u64) -> Result<(Out, String)> 
             device.display()
         );
     }
-    let used = in_use(
-        &sys,
-        &std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default(),
-    );
+    let used = in_use(&sys, &atomos_mounts::table().unwrap_or_default());
     if !used.is_empty() {
         anyhow::bail!(
             "{} is in use -- mounted at {} -- and nothing has been written: unmount it first",
@@ -417,9 +415,9 @@ fn said(sys: &Path, holds: u64) -> String {
     parts.join(", ")
 }
 
-/// Where the disk under `sys` or any of its partitions is mounted, as
-/// `/proc/self/mountinfo` says.
-fn in_use(sys: &Path, mountinfo: &str) -> Vec<String> {
+/// Where the disk under `sys` or any of its partitions is mounted, as the
+/// mount table says.
+fn in_use(sys: &Path, mounts: &[Mount]) -> Vec<String> {
     let mut numbers: Vec<String> =
         std::fs::read_to_string(sys.join("dev")).map_or_default(|dev| vec![dev.trim().to_owned()]);
     if let Ok(entries) = std::fs::read_dir(sys) {
@@ -431,21 +429,15 @@ fn in_use(sys: &Path, mountinfo: &str) -> Vec<String> {
             }
         }
     }
-    mounted(&numbers, mountinfo)
+    mounted(&numbers, mounts)
 }
 
-/// The mount points of these devices, by their numbers, in a mountinfo.
-fn mounted(numbers: &[String], mountinfo: &str) -> Vec<String> {
-    mountinfo
-        .lines()
-        .filter_map(|line| {
-            let fields: Vec<&str> = line.split(' ').collect();
-            let (number, point) = (fields.get(2)?, fields.get(4)?);
-            numbers
-                .iter()
-                .any(|wanted| wanted == number)
-                .then(|| (*point).to_owned())
-        })
+/// The mount points of these devices, by their numbers, in a mount table.
+fn mounted(numbers: &[String], mounts: &[Mount]) -> Vec<String> {
+    mounts
+        .iter()
+        .filter(|mount| numbers.contains(&mount.device))
+        .map(|mount| mount.point.display().to_string())
         .collect()
 }
 
@@ -780,13 +772,16 @@ mod tests {
 
     #[test]
     fn a_device_is_in_use_where_it_or_a_partition_of_it_is_mounted() {
-        let mountinfo = "22 1 259:2 / / rw,relatime shared:1 - btrfs /dev/nvme0n1p2 rw\n\
-                         30 22 8:17 / /media/stick rw - vfat /dev/sdb1 rw\n\
-                         31 22 0:5 / /dev rw - devtmpfs udev rw\n";
+        let mountinfo = atomos_mounts::read(
+            b"22 1 259:2 / / rw,relatime shared:1 - btrfs /dev/nvme0n1p2 rw\n\
+              30 22 8:17 / /media/stick rw - vfat /dev/sdb1 rw\n\
+              31 22 0:5 / /dev rw - devtmpfs udev rw\n",
+        )
+        .expect("a mount table");
         let numbers = ["8:16".to_owned(), "8:17".to_owned()];
-        assert_eq!(mounted(&numbers, mountinfo), ["/media/stick"]);
+        assert_eq!(mounted(&numbers, &mountinfo), ["/media/stick"]);
         assert_eq!(
-            mounted(&["8:32".to_owned()], mountinfo),
+            mounted(&["8:32".to_owned()], &mountinfo),
             Vec::<String>::new()
         );
     }

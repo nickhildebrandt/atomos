@@ -7,6 +7,9 @@ publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 description = "Planner, cache keys, execution, build sandbox and delivery"
+# cargo-machete reads a crate's targets but not its build script, the one
+# user of atomos-epoch (§4: an ignore says why).
+metadata.cargo-machete.ignored = ["atomos-epoch"]
 
 [[test]]
 # Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
@@ -18,12 +21,17 @@ name = "sandbox"
 atomos-cache = { workspace = true }
 atomos-config = { workspace = true }
 atomos-image = { workspace = true }
+atomos-journal = { workspace = true }
 atomos-modulekit = { workspace = true }
+atomos-mounts = { workspace = true }
 atomos-oci = { workspace = true }
 atomos-template = { workspace = true }
 # A runtime's release, where it is a zip (Q-168): inflated by Debian's zlib,
 # linked dynamically (decision 0039); the zip around it is read here.
 flate2 = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
+# (decision 0053).
+hex = { workspace = true }
 # The archive's package index is xz-compressed, and the security suite
 # offers no other form (decision 0025): unpacked by Debian's liblzma, linked
 # dynamically (decision 0039).
@@ -65,6 +73,9 @@ tar = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+
+[build-dependencies]
+atomos-epoch = { workspace = true }
 
 [features]
 # Building against a real registry, which is where the base image comes from.

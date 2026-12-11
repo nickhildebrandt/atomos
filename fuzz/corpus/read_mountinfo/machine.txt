@@ -1,0 +1,3 @@
+22 1 259:2 / / rw,relatime shared:1 - btrfs /dev/nvme0n1p2 rw,compress=zstd:3
+23 22 0:21 / /proc rw,nosuid,nodev,noexec,relatime shared:12 - proc proc rw
+30 22 8:17 / /media/a\040stick rw,nosuid,nodev master:2 - vfat /dev/sdb1 rw,fmask=0022

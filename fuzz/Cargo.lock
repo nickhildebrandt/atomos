@@ -69,6 +69,7 @@ name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
  "atomos-https",
+ "atomos-journal",
  "openssl",
  "rustix",
  "thiserror",
@@ -81,11 +82,15 @@ version = "0.1.0"
 dependencies = [
  "atomos-cache",
  "atomos-config",
+ "atomos-epoch",
  "atomos-image",
+ "atomos-journal",
  "atomos-modulekit",
+ "atomos-mounts",
  "atomos-oci",
  "atomos-template",
  "flate2",
+ "hex",
  "liblzma",
  "libseccomp",
  "nix",
@@ -96,6 +101,13 @@ dependencies = [
  "thiserror",
  "tracing",
  "zeroize",
+]
+
+[[package]]
+name = "atomos-epoch"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]
@@ -111,6 +123,7 @@ dependencies = [
  "atomos-init",
  "atomos-jinja",
  "atomos-modulekit",
+ "atomos-mounts",
  "atomos-oci",
  "atomos-pppoe",
  "atomos-settings",
@@ -140,12 +153,18 @@ dependencies = [
 name = "atomos-init"
 version = "0.1.0"
 dependencies = [
+ "atomos-journal",
+ "hex",
  "libc",
  "thiserror",
 ]
 
 [[package]]
 name = "atomos-jinja"
+version = "0.1.0"
+
+[[package]]
+name = "atomos-journal"
 version = "0.1.0"
 
 [[package]]
@@ -157,11 +176,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-mounts"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
  "atomos-https",
  "flate2",
+ "hex",
  "openssl",
  "serde",
  "serde_json",
@@ -182,6 +209,7 @@ dependencies = [
 name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "openssl",
  "serde",
  "serde-saphyr",
@@ -202,6 +230,7 @@ name = "atomos-vault"
 version = "0.1.0"
 dependencies = [
  "chacha20poly1305",
+ "hex",
  "openssl",
  "secrecy",
  "thiserror",
@@ -433,6 +462,12 @@ dependencies = [
  "arraydeque",
  "smallvec",
 ]
+
+[[package]]
+name = "hex"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "home"

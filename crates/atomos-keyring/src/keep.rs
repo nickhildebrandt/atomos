@@ -18,11 +18,13 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use atomos_journal::Priority;
 use atomos_vault::Vault;
 use secrecy::SecretBox;
 
 use crate::credentials::Table;
 use crate::runtime::Kept;
+use crate::say;
 
 /// Where a unit hands the keyring something to keep.
 pub const SOCKET: &str = "/run/atomos-keyring/keep";
@@ -60,11 +62,11 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper) {
         };
         let answer = match keep(&mut stream, keeper) {
             Ok(said) => {
-                eprintln!("<6>atomos-keyring: {said}");
+                say!(Priority::Info, "{said}");
                 "kept\n".to_owned()
             }
             Err(error) => {
-                eprintln!("<4>atomos-keyring: something was not kept: {error}");
+                say!(Priority::Warning, "something was not kept: {error}");
                 format!("refused: {error}\n")
             }
         };
@@ -137,7 +139,7 @@ enum Error {
         entry: String,
     },
     /// The runtime vault did not take it; said with every cause under it.
-    #[error("{}", crate::said(why))]
+    #[error("{}", atomos_journal::said(why))]
     Unkept {
         /// What the runtime vault said.
         why: crate::runtime::Failure,

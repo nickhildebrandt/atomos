@@ -13,6 +13,9 @@ description = "Secrets, keys and TPM sealing"
 # `atomos vault check` makes, and nothing else, until 1.0.
 # `zeroize`, so that the copy of the key a cipher holds is wiped when it goes.
 chacha20poly1305 = { workspace = true, features = ["alloc", "zeroize"] }
+# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
+# (decision 0053).
+hex = { workspace = true }
 # Argon2id, with the parameters read from the vault header rather than
 # compiled in (decision 0001); HKDF-SHA256, which derives the key a machine's
 # runtime vault is wrapped with from the build-time vault's master key (Q-128,

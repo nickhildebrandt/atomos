@@ -33,6 +33,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_init::boot;
+use atomos_journal::Priority;
 
 /// Where the read-only image is mounted.
 const LOWER: &str = "/mnt/lower";
@@ -163,15 +164,6 @@ fn report(problem: &Failure, rescue: bool) {
     ));
 }
 
-/// How much a line matters, as syslog and the journal count it.
-#[derive(Clone, Copy)]
-pub(crate) enum Priority {
-    /// Something did not work, and the boot goes on without it.
-    Warning = 4,
-    /// What was done.
-    Info = 6,
-}
-
 /// Say something on the console, at once, where nothing comes after it but
 /// a stopped machine or a shell: the reason a boot ends, and the rescue
 /// shell's lines. The kernel puts a line of its log on a console in its own
@@ -198,18 +190,18 @@ fn last_words(message: &str) {
 /// the kernel does not, the line goes to `/dev/console` -- and to standard
 /// error, which the kernel hands PID 1 as the console, where there is no
 /// `/dev` to open it in yet.
-pub(crate) fn said(message: &str, priority: Priority) {
+pub(crate) fn say(priority: Priority, message: &str) {
     let line = message.trim();
     let logged = !line.is_empty()
         && std::fs::OpenOptions::new()
             .write(true)
             .open("/dev/kmsg")
             // One write is one record; the number before it its priority.
-            .and_then(|mut log| log.write_all(format!("<{}>{line}", priority as u8).as_bytes()))
+            .and_then(|mut log| log.write_all(format!("{priority}{line}").as_bytes()))
             .is_ok();
     if logged
         && boot::echoed(
-            priority as u8,
+            priority.level(),
             &std::fs::read_to_string("/proc/sys/kernel/printk").unwrap_or_default(),
         )
     {
@@ -344,9 +336,9 @@ fn lay_over_a_test() -> Result<(), Failure> {
     }
     let laid = lay(layer, Path::new(MERGED))
         .map_err(|error| Failure::new("laying a test's parts over the root", error))?;
-    said(
-        &format!("atomos-init: a test's parts are laid over the root: {laid} of them\n"),
+    say(
         Priority::Info,
+        &format!("atomos-init: a test's parts are laid over the root: {laid} of them\n"),
     );
     Ok(())
 }
@@ -428,13 +420,13 @@ fn free_the_initramfs() {
             std::fs::remove_file(&path)
         };
         if let Err(error) = freed {
-            said(
+            say(
+                Priority::Warning,
                 &format!(
                     "atomos-init: {} could not be freed ({error}); the machine starts with \
                      that much less memory\n",
                     path.display()
                 ),
-                Priority::Warning,
             );
         }
     }

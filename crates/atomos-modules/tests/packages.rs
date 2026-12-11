@@ -370,7 +370,7 @@ fn a_build_with_no_sandbox_says_so_rather_than_installing_nothing() {
         panic!("a build with no sandbox cannot install packages");
     };
     // The first step that installs anything says it, whichever that is.
-    let rendered = atomos_modulekit::said(&error);
+    let rendered = atomos_journal::said(&error);
     assert!(rendered.contains("no sandbox"), "{rendered}");
     assert!(
         rendered.contains("/usr/bin/apt-get cannot be run"),

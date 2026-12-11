@@ -153,7 +153,7 @@ fn run_step(step: &Step, image: &mut Rootfs, sandbox: &dyn Sandbox) -> Result<()
                 written: &Written::default(),
             },
         )
-        .map_err(|error| atomos_modulekit::said(&error))
+        .map_err(|error| atomos_journal::said(&error))
 }
 
 /// The module's install step for `package`, as the planner writes it.

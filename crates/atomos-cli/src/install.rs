@@ -12,7 +12,6 @@
 //! Q-290's; one disk a pool until it is answered.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
@@ -490,10 +489,7 @@ fn fresh_machine_id() -> Result<String> {
         .context("the machine's ID: reading /dev/urandom")?;
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let mut id = bytes.iter().fold(String::new(), |mut id, byte| {
-        let _ = write!(id, "{byte:02x}");
-        id
-    });
+    let mut id = hex::encode(bytes);
     id.push('\n');
     Ok(id)
 }

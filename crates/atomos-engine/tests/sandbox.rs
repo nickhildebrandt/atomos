@@ -215,7 +215,7 @@ fn inside(arguments: &[String]) -> ExitCode {
     match sandbox::inside(&work, &arguments[3..]) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("{}", atomos_modulekit::said(&error));
+            eprintln!("{}", atomos_journal::said(&error));
             ExitCode::FAILURE
         }
     }
@@ -1348,7 +1348,7 @@ fn not_there(work: &Path) {
     ) else {
         panic!("a program that is not there cannot have run");
     };
-    let said = atomos_modulekit::said(&error);
+    let said = atomos_journal::said(&error);
     assert!(said.contains("/usr/bin/not-in-this-image"), "{said}");
     assert!(said.contains("could not be started"), "{said}");
     assert!(!said.contains("stopped before"), "{said}");

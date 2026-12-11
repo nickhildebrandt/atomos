@@ -134,6 +134,7 @@ dependencies = [
  "atomos-image",
  "atomos-modulekit",
  "atomos-modules",
+ "atomos-mounts",
  "atomos-output",
  "atomos-pppoe",
  "atomos-qemu",
@@ -143,6 +144,7 @@ dependencies = [
  "atomos-vault",
  "clap",
  "clap_complete",
+ "hex",
  "rustix",
  "secrecy",
  "serde_json",
@@ -168,6 +170,7 @@ name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
  "atomos-https",
+ "atomos-journal",
  "atomos-testkit",
  "openssl",
  "proptest",
@@ -183,12 +186,16 @@ version = "0.1.0"
 dependencies = [
  "atomos-cache",
  "atomos-config",
+ "atomos-epoch",
  "atomos-image",
+ "atomos-journal",
  "atomos-keyring",
  "atomos-modulekit",
+ "atomos-mounts",
  "atomos-oci",
  "atomos-template",
  "flate2",
+ "hex",
  "jsonschema",
  "liblzma",
  "libseccomp",
@@ -203,6 +210,14 @@ dependencies = [
  "thiserror",
  "tracing",
  "zeroize",
+]
+
+[[package]]
+name = "atomos-epoch"
+version = "0.1.0"
+dependencies = [
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -231,7 +246,9 @@ dependencies = [
 name = "atomos-init"
 version = "0.1.0"
 dependencies = [
+ "atomos-journal",
  "atomos-testkit",
+ "hex",
  "libc",
  "proptest",
  "tempfile",
@@ -254,10 +271,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-journal"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-keyring"
 version = "0.1.0"
 dependencies = [
  "atomos-config",
+ "atomos-journal",
  "atomos-testkit",
  "atomos-vault",
  "dbus",
@@ -286,11 +311,14 @@ dependencies = [
  "atomos-config",
  "atomos-dyndns",
  "atomos-engine",
+ "atomos-epoch",
+ "atomos-journal",
  "atomos-keyring",
  "atomos-modulekit",
  "atomos-oci",
  "atomos-template",
  "atomos-testkit",
+ "hex",
  "openssl",
  "serde-saphyr",
  "serde_json",
@@ -300,11 +328,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-mounts"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
  "atomos-https",
  "flate2",
+ "hex",
  "openssl",
  "proptest",
  "serde",
@@ -346,6 +383,7 @@ dependencies = [
 name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
+ "hex",
  "openssl",
  "serde",
  "serde-saphyr",
@@ -373,7 +411,9 @@ dependencies = [
  "atomos-dyndns",
  "atomos-engine",
  "atomos-https",
+ "atomos-mounts",
  "atomos-testkit",
+ "hex",
  "openssl",
  "proptest",
  "rustix",
@@ -406,6 +446,7 @@ name = "atomos-vault"
 version = "0.1.0"
 dependencies = [
  "chacha20poly1305",
+ "hex",
  "openssl",
  "proptest",
  "secrecy",
@@ -838,6 +879,12 @@ name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
+
+[[package]]
+name = "hex"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "http"

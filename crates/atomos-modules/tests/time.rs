@@ -334,7 +334,7 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
         panic!("a machine whose clock could not be installed is not a machine");
     };
     assert!(
-        atomos_modulekit::said(&error).contains("no sandbox"),
+        atomos_journal::said(&error).contains("no sandbox"),
         "{error}"
     );
 }

@@ -13,15 +13,7 @@ mod common;
 use atomos_engine::index::{self, Index};
 use atomos_engine::store::Cache;
 
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    openssl::sha::sha256(bytes)
-        .iter()
-        .fold(String::new(), |mut out, byte| {
-            let _ = write!(out, "{byte:02x}");
-            out
-        })
-}
+use common::sha256;
 
 /// The index as a verified release file would name it.
 fn named() -> Index {
@@ -33,9 +25,9 @@ fn named() -> Index {
         archive: "http://deb.debian.org/debian".to_owned(),
         dists: "http://deb.debian.org/debian/dists/trixie".to_owned(),
         path: "main/binary-amd64/Packages".to_owned(),
-        sha256: hex(&plain),
+        sha256: sha256(&plain),
         size: plain.len() as u64,
-        xz_sha256: hex(&xz),
+        xz_sha256: sha256(&xz),
         xz_size: xz.len() as u64,
     }
 }
@@ -359,12 +351,7 @@ fn cyclonedx_schema() -> jsonschema::Validator {
             .lines()
             .find(|line| line.ends_with(&format!("  {name}")))
             .unwrap_or_else(|| panic!("SHA256SUMS has no line for {name}"));
-        let digest = openssl::sha::sha256(text.as_bytes());
-        let hex = digest.iter().fold(String::new(), |mut hex, byte| {
-            use std::fmt::Write as _;
-            let _ = write!(hex, "{byte:02x}");
-            hex
-        });
+        let hex = sha256(text.as_bytes());
         assert!(
             line.starts_with(&hex),
             "{name} is not the file CycloneDX published"

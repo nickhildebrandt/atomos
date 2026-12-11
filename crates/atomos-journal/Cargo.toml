@@ -1,0 +1,15 @@
+[package]
+name = "atomos-journal"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A line for the journal: its priority, named as sd-daemon(3) names them, and an error said with every cause under it"
+
+[dev-dependencies]
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

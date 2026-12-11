@@ -248,7 +248,7 @@ fn digest(disk: &Disk<'_>, after: &[u8]) -> String {
         }
     }
     hasher.update(after);
-    manifest::hex(&hasher.finish())
+    hex::encode(hasher.finish())
 }
 
 /// How the disk is laid out: the UKI on the ESP, and for a virtual machine a
@@ -666,7 +666,7 @@ storage:
         whole.extend_from_slice(b"a footer");
         assert_eq!(
             digest(&disk, b"a footer"),
-            crate::manifest::hex(&openssl::sha::sha256(&whole))
+            hex::encode(openssl::sha::sha256(&whole))
         );
     }
 
@@ -726,7 +726,7 @@ storage:
                 matches!(&error, Error::Format { format: named, .. } if *named == artefact.word()),
                 "{error:?}"
             );
-            let said = atomos_modulekit::said(&error);
+            let said = atomos_journal::said(&error);
             assert!(
                 said.starts_with(&format!("writing the {format} image: ")),
                 "{said}"

@@ -35,7 +35,7 @@ fn main() -> ExitCode {
         return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("{}", atomos_modulekit::said(&error));
+                eprintln!("{}", atomos_journal::said(&error));
                 ExitCode::FAILURE
             }
         };

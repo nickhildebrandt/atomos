@@ -21,6 +21,9 @@ atomos-https = { workspace = true }
 # read by `src/tar.rs`, written here (Q-205), and held to the `tar` crate's
 # writer and to Python's `tarfile` in the tests.
 flate2 = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
+# (decision 0053).
+hex = { workspace = true }
 # Every blob is held to its SHA-256 digest: OpenSSL's (decision 0040).
 openssl = { workspace = true }
 serde = { workspace = true, features = ["derive"] }

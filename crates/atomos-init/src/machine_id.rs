@@ -153,7 +153,7 @@ enum Kept {
 /// Put the machine's ID into the new root, under `root`, and say what came of
 /// it.
 pub(crate) fn keep(lower: &Path, root: &Path) {
-    use crate::Priority::{Info, Warning};
+    use atomos_journal::Priority::{Info, Warning};
     let (said, priority) = match kept(lower, root) {
         Ok(Kept::Read { id, partition }) => (
             format!("atomos-init: the machine ID is {id}, kept on {partition}\n"),
@@ -176,7 +176,7 @@ pub(crate) fn keep(lower: &Path, root: &Path) {
             Warning,
         ),
     };
-    crate::said(&said, priority);
+    crate::say(priority, &said);
 }
 
 /// A class's device named from its ID (Q-273), under `root`: the `?` of the
@@ -185,19 +185,19 @@ pub(crate) fn keep(lower: &Path, root: &Path) {
 /// ID could not be kept is given one for this boot, so that its name and its
 /// ID agree. Nothing for a single machine, whose name is its own.
 pub(crate) fn name(root: &Path) {
-    use crate::Priority::{Info, Warning};
+    use atomos_journal::Priority::{Info, Warning};
     match named(root) {
-        Ok(Some(name)) => crate::said(
+        Ok(Some(name)) => crate::say(
+            Info,
             &format!(
                 "atomos-init: the host name is {name}: the class's, with the first digits of its \
                  ID\n"
             ),
-            Info,
         ),
         Ok(None) => {}
-        Err(error) => crate::said(
-            &format!("atomos-init: the host name is the class's, unfilled, because {error}\n"),
+        Err(error) => crate::say(
             Warning,
+            &format!("atomos-init: the host name is the class's, unfilled, because {error}\n"),
         ),
     }
 }

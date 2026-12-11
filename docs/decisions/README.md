@@ -94,3 +94,4 @@ write two sentences.
 | [0050](0050-owners-as-data.md) | A build keeps owners as data: one id mapped, seccomp user notification answers for root, no `newuidmap`; exception 4 withdrawn |
 | [0051](0051-every-step-has-a-time-limit.md) | Every step of a build has a time limit, its own: a type, no default, an hour or more only with its reason, enforced by a watchdog that names step, module, package and script |
 | [0052](0052-tempfile.md) | A test's directory is a `tempfile::TempDir`, under `CARGO_TARGET_TMPDIR` in an integration test, removed when it is dropped; `tempfile` a development dependency only, `std::env::temp_dir` refused by clippy |
+| [0053](0053-hex.md) | Bytes become hexadecimal, and hexadecimal bytes, through the `hex` crate on both sides of §5: `encode`, `encode_upper` for a fingerprint, `decode_to_slice`; a byte as `{:02x}` alone refused by the contract stage |

@@ -279,12 +279,7 @@ fn said(package: &Package) -> String {
 /// A SHA-256 written in hex, as bytes.
 fn unhex(text: &str) -> Option<[u8; 32]> {
     let mut bytes = [0u8; 32];
-    if text.len() != 64 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return None;
-    }
-    for (byte, pair) in bytes.iter_mut().zip(text.as_bytes().chunks(2)) {
-        *byte = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
-    }
+    hex::decode_to_slice(text, &mut bytes).ok()?;
     Some(bytes)
 }
 
@@ -473,7 +468,7 @@ mod tests {
             archive: Some(Archive {
                 source: "Debian's archive".to_owned(),
                 answered: true,
-                state: Some(crate::manifest::hex(&state_of(&releases))),
+                state: Some(hex::encode(state_of(&releases))),
                 as_of: None,
                 epoch: Some(1_795_252_544),
                 releases,

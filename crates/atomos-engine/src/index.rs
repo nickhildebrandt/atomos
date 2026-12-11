@@ -431,7 +431,7 @@ impl Index {
     /// names it.
     #[must_use]
     pub fn is_compressed(&self, bytes: &[u8]) -> bool {
-        bytes.len() as u64 == self.xz_size && sha256(bytes) == self.xz_sha256
+        bytes.len() as u64 == self.xz_size && crate::manifest::digest(bytes) == self.xz_sha256
     }
 }
 
@@ -453,7 +453,7 @@ fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, Error> {
     {
         return Err(Error::Unpacking { url, why: error });
     }
-    if unpacked.len() as u64 != index.size || sha256(&unpacked) != index.sha256 {
+    if unpacked.len() as u64 != index.size || crate::manifest::digest(&unpacked) != index.sha256 {
         return Err(Error::UnpacksOtherwise { url });
     }
     Ok(unpacked)
@@ -601,22 +601,12 @@ fn needed<'a>(fields: impl IntoIterator<Item = Option<&'a str>>) -> String {
     needs.join(",")
 }
 
-/// The SHA-256 of `bytes`, in hex.
-pub(crate) fn sha256(bytes: &[u8]) -> String {
-    crate::keys::digest(bytes)
-        .iter()
-        .fold(String::with_capacity(64), |mut out, byte| {
-            use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
-            out
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Catalogue, Index, LARGEST, Unknown, Weight, derived, needed, read, sha256};
+    use super::{Catalogue, Index, LARGEST, Unknown, Weight, derived, needed, read};
+    use crate::manifest::digest;
     use crate::store::Cache;
 
     #[test]
@@ -833,9 +823,9 @@ mod tests {
             archive: "http://x".to_owned(),
             dists: "http://x/dists/trixie".to_owned(),
             path: "main/binary-amd64/Packages".to_owned(),
-            sha256: sha256(b"the unpacked index"),
+            sha256: digest(b"the unpacked index"),
             size,
-            xz_sha256: sha256(compressed),
+            xz_sha256: digest(compressed),
             xz_size: compressed.len() as u64,
         }
     }
@@ -861,7 +851,7 @@ mod tests {
         std::io::Write::write_all(&mut longer, b"Package: b\n").expect("compressed");
         let longer = longer.finish().expect("compressed");
         let index = Index {
-            sha256: sha256(named_part),
+            sha256: digest(named_part),
             ..index_of(&longer, named_part.len() as u64)
         };
         let past = read(&[index], &Cache::none(), &|_: &str| Ok(longer.clone()));
@@ -877,7 +867,7 @@ mod tests {
         std::io::Write::write_all(&mut xz, unpacked).expect("compressed");
         let xz = xz.finish().expect("compressed");
         let index = Index {
-            sha256: sha256(unpacked),
+            sha256: digest(unpacked),
             ..index_of(&xz, unpacked.len() as u64)
         };
         let unread = read(&[index], &Cache::none(), &|_: &str| Ok(xz.clone()));

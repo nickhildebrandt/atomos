@@ -320,7 +320,7 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
             "is not the baseline's to lift",
         ),
     ] {
-        let said = atomos_modulekit::said(&harden(&mut common::image(), &refused).expect_err(why));
+        let said = atomos_journal::said(&harden(&mut common::image(), &refused).expect_err(why));
         assert!(said.contains(why), "{said}");
     }
 }

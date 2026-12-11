@@ -628,9 +628,7 @@ mod tests {
 
     fn bytes(hex: &str) -> [u8; 32] {
         let mut out = [0u8; 32];
-        for (index, byte) in out.iter_mut().enumerate() {
-            *byte = u8::from_str_radix(&hex[index * 2..index * 2 + 2], 16).expect("hex");
-        }
+        hex::decode_to_slice(hex, &mut out).expect("hex");
         out
     }
 

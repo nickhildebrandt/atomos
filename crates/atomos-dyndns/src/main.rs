@@ -34,6 +34,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::settings::{self, Keeping, Settings, Source};
 use atomos_dyndns::{address, tsig, update};
+use atomos_journal::Priority;
 
 /// How often the interface is asked again with nothing announced: what a
 /// missed announcement can cost at most.
@@ -116,7 +117,7 @@ enum Error {
     #[error(transparent)]
     Dyndns2(#[from] dyndns2::Error),
     /// An update that failed, said with every cause under it.
-    #[error("{}", atomos_dyndns::said(why))]
+    #[error("{}", atomos_journal::said(why))]
     Unkept {
         /// What the update said.
         why: update::Error,
@@ -126,11 +127,24 @@ enum Error {
     Unrandom,
 }
 
+/// Says `text` to the journal at `priority`, on standard error, which
+/// journald reads: the one place the program writes a line (§5d rule 27).
+fn say(priority: Priority, text: impl std::fmt::Display) {
+    eprintln!("{priority}atomos-dyndns: {text}");
+}
+
+/// [`say`], the words written as `format!` takes them.
+macro_rules! say {
+    ($priority:expr, $($words:tt)+) => {
+        say($priority, format_args!($($words)+))
+    };
+}
+
 fn main() -> ExitCode {
     match run() {
         Ok(never) => match never {},
         Err(error) => {
-            eprintln!("<3>atomos-dyndns: {error}");
+            say!(Priority::Error, "{error}");
             ExitCode::FAILURE
         }
     }
@@ -140,7 +154,7 @@ fn run() -> Result<Infallible, Error> {
     let written = std::fs::read_to_string(settings::FILE).map_err(|why| Error::Unread { why })?;
     let settings = settings::read(&written)?;
     let mut keeper = Keeper::new(&settings, &secret()?)?;
-    eprintln!("<6>atomos-dyndns: {}", settings.said());
+    say!(Priority::Info, "{}", settings.said());
     let watch = match &settings.source {
         Source::Interface(_) => {
             Some(address::Watch::new().map_err(|why| Error::Unwatched { why })?)
@@ -156,25 +170,27 @@ fn run() -> Result<Infallible, Error> {
             if record.seen != Some(now) {
                 match now {
                     Seen::Address(address) => {
-                        eprintln!("<6>atomos-dyndns: {}", settings.source.learned(address));
+                        say!(Priority::Info, "{}", settings.source.learned(address));
                     }
                     Seen::Nothing => {
-                        eprintln!("<6>atomos-dyndns: the public network has no address yet");
+                        say!(Priority::Info, "the public network has no address yet");
                     }
                 }
                 record.seen = Some(now);
             }
         }
         match learned {
-            Err(error) => eprintln!(
-                "<3>atomos-dyndns: the address could not be learned: {error}; the record stays {}",
+            Err(error) => say!(
+                Priority::Error,
+                "the address could not be learned: {error}; the record stays {}",
                 said(record.address)
             ),
             Ok(None) => {}
-            Ok(Some(address)) if address::private(address) => eprintln!(
-                "<4>atomos-dyndns: the public network's address {address} is a private one: this \
-                 machine is behind somebody else's NAT, and nothing outside can reach it there. \
-                 Say where to ask for the public address with address_from"
+            Ok(Some(address)) if address::private(address) => say!(
+                Priority::Warning,
+                "the public network's address {address} is a private one: this machine is behind \
+                 somebody else's NAT, and nothing outside can reach it there. Say where to ask for \
+                 the public address with address_from"
             ),
             Ok(Some(address)) if Some(address) == record.address => {}
             Ok(Some(address)) => record.learned(address, &mut keeper, &settings.domain, &agent),
@@ -235,18 +251,19 @@ impl Record {
     ) {
         let now = Instant::now();
         if let Some(why) = self.stopped {
-            eprintln!(
-                "<3>atomos-dyndns: the address is {address}, and the record is not kept any \
-                 more: {why}"
+            say!(
+                Priority::Error,
+                "the address is {address}, and the record is not kept any more: {why}"
             );
         } else if let Some(next) = self
             .updated
             .map(|at| at + SPACING)
             .filter(|next| now < *next && self.not_before.is_none())
         {
-            eprintln!(
-                "<6>atomos-dyndns: the address is {address}, kept {} seconds from now, a minute \
-                 after the last update",
+            say!(
+                Priority::Info,
+                "the address is {address}, kept {} seconds from now, a minute after the last \
+                 update",
                 next.saturating_duration_since(now).as_secs()
             );
             self.not_before = Some(next);
@@ -255,23 +272,25 @@ impl Record {
             self.updated = Some(now);
             match keeper.keep(domain, address, agent) {
                 Ok(Outcome::Kept | Outcome::Unchanged) => {
-                    eprintln!("<6>atomos-dyndns: {}", atomos_dyndns::kept(domain, address));
+                    say!(Priority::Info, "{}", atomos_dyndns::kept(domain, address));
                     self.address = Some(address);
                 }
                 Ok(Outcome::Stop(why)) => {
-                    eprintln!("<3>atomos-dyndns: stopped until it starts anew: {why}");
+                    say!(Priority::Error, "stopped until it starts anew: {why}");
                     self.stopped = Some(why);
                 }
                 Ok(Outcome::Later(wait, why)) => {
-                    eprintln!(
-                        "<4>atomos-dyndns: asked again in {} minutes: {why}",
+                    say!(
+                        Priority::Warning,
+                        "asked again in {} minutes: {why}",
                         wait.as_secs() / 60
                     );
                     self.not_before = Some(now + wait);
                 }
                 Err(error) => {
-                    eprintln!(
-                        "<4>atomos-dyndns: {error}; the record stays {}, asked again in a minute",
+                    say!(
+                        Priority::Warning,
+                        "{error}; the record stays {}, asked again in a minute",
                         said(self.address)
                     );
                     self.not_before = Some(now + RETRY);
@@ -377,7 +396,7 @@ impl Keeper {
                 } else {
                     let found = update::zone_of(server, domain, id()?)
                         .map_err(|why| Error::Unkept { why })?;
-                    eprintln!("<6>atomos-dyndns: {domain} is in the zone {found}");
+                    say!(Priority::Info, "{domain} is in the zone {found}");
                     zone.insert(found).clone()
                 };
                 match update::send(server, key, (&zone, domain), address, (id()?, now())) {

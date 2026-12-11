@@ -85,9 +85,6 @@ pub fn guid(text: &str) -> Option<[u8; 16]> {
     Some(out)
 }
 
-/// The digits of a machine ID, in the case `machine-id(5)` writes them.
-const HEX: &[u8; 16] = b"0123456789abcdef";
-
 /// Where a GPT's partition entries are, as its header says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Entries {
@@ -162,12 +159,8 @@ pub fn machine_id(content: &[u8]) -> Option<String> {
 pub fn fresh_machine_id(mut random: [u8; 16]) -> String {
     random[6] = (random[6] & 0x0F) | 0x40;
     random[8] = (random[8] & 0x3F) | 0x80;
-    let mut id = String::with_capacity(32);
-    for byte in random {
-        id.push(char::from(HEX[usize::from(byte >> 4)]));
-        id.push(char::from(HEX[usize::from(byte & 0x0F)]));
-    }
-    id
+    // In lower case, as `machine-id(5)` writes one.
+    hex::encode(random)
 }
 
 /// Whether a device, by its modalias, is one the ESP can be behind: what
@@ -369,15 +362,10 @@ mod tests {
         ) {
             // Written the way the specification writes one: the first three
             // groups as numbers, which a GPT stores backwards.
-            let hex = |bytes: &mut dyn Iterator<Item = &u8>| {
-                bytes.fold(String::new(), |mut out, byte| {
-                    use std::fmt::Write as _;
-                    let _ = write!(out, "{byte:02x}");
-                    out
-                })
+            let number = |range: std::ops::Range<usize>| {
+                hex::encode(bytes[range].iter().rev().copied().collect::<Vec<u8>>())
             };
-            let number = |range: std::ops::Range<usize>| hex(&mut bytes[range].iter().rev());
-            let rest = hex(&mut bytes[8..].iter());
+            let rest = hex::encode(&bytes[8..]);
             let text = format!(
                 "{}-{}-{}-{}-{}",
                 number(0..4),

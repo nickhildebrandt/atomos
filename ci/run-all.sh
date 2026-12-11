@@ -537,7 +537,7 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the twenty-three crates. The table lives here, in one
+    # §5: the direction between the twenty-six crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     #
     # atomos-testkit is on no line's right-hand side: the harness is only ever
@@ -551,11 +551,11 @@ check_dependency_direction() {
         # states is about what the target-side crates may depend on -- nothing
         # from the build side -- and that is unchanged: the edge points the
         # other way.
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts"
         "atomos-config:"
-        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template"
+        "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch"
         "atomos-modulekit: atomos-config"
-        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template"
+        "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch"
         "atomos-cache:"
         "atomos-oci: atomos-https"
         "atomos-image:"
@@ -564,15 +564,15 @@ check_dependency_direction() {
         # the other crate it boots, too; it links it not, and the edge is
         # added here when it does.
         "atomos-testkit: atomos-qemu atomos-image"
-        "atomos-init:"
+        "atomos-init: atomos-journal"
         # The TLS checker's handshake (Q-249): the basics in the HTTPS client,
         # the judging in the daemon.
-        "atomos-testd: atomos-https"
+        "atomos-testd: atomos-https atomos-mounts"
         "atomos-vault:"
         # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side.
-        "atomos-keyring: atomos-vault"
-        "atomos-dyndns: atomos-https"
+        "atomos-keyring: atomos-vault atomos-journal"
+        "atomos-dyndns: atomos-https atomos-journal"
         # One HTTPS client on OpenSSL (Q-237): both sides ask over it, so it
         # depends on nothing of this project.
         "atomos-https:"
@@ -605,6 +605,15 @@ check_dependency_direction() {
         # into what it shows.
         "atomos-output:"
         "atomos-tui:"
+        # What both sides of §5 need and no crate both may reach holds (§5d
+        # rule 28): a journal line's priority and an error said as one line,
+        # and the kernel's mount table, read. Leaves, depending on nothing of
+        # this project.
+        "atomos-journal:"
+        "atomos-mounts:"
+        # What the build scripts share (§5d rule 8): only ever a build
+        # dependency, of atomos-engine and atomos-modules.
+        "atomos-epoch:"
     )
     while IFS= read -r manifest; do
         local crate allowed found=0
@@ -3101,6 +3110,142 @@ print(checked)
     note "$count item(s) visible beyond their module, $missing without a ///"
 }
 
+check_shared_helpers() {
+    # §5d rules 8, 27 and 28 (findings S23, S31, S32, S33): a helper two
+    # places need is written once.
+    #
+    # - Bytes become hexadecimal through the `hex` crate (decision 0053):
+    #   a format string that is one byte as two hex digits and nothing else,
+    #   or a table of the sixteen digits, is a copy of it -- in tests too.
+    #   A byte inside a wider format (a hardware address, `%xx`, `\xNN`) is
+    #   that format, not a copy.
+    # - The kernel's mount table is read by atomos-mounts alone: its path as
+    #   a literal anywhere else is a fourth parser on its way.
+    # - A journal line's priority is atomos-journal's `Priority`, never a
+    #   literal `<N>` at the start of a string in code a build compiles; and
+    #   a program that writes to the journal on its standard error writes
+    #   through its one `say`, with no other `eprint!` -- atomos-keyring's
+    #   and atomos-dyndns's.
+    # - Code two build scripts share is in atomos-epoch: a `fn` or a `const`
+    #   defined at the top level of two build scripts fails (`main` aside).
+    have_python "the shared helpers" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs' 'fuzz/targets/*.rs')
+    if ! found="$(python3 -I -c '
+import collections, os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\"(.*?)\"\3|b?\"((?:[^\"\\]|\\.)*)\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+byte_as_hex = re.compile(r"\{[A-Za-z0-9_]*:02[xX]\}")
+digits = re.compile(r"0123456789(abcdef|ABCDEF)")
+mount_table = re.compile(r"/proc/(self|thread-self|[0-9]+)/(mountinfo|mounts)|/proc/mounts")
+priority = re.compile(r"<[0-7]>")
+journalling = ("crates/atomos-keyring/src/", "crates/atomos-dyndns/src/")
+printing = re.compile(r"\beprint(ln)?!")
+say = re.compile(r"\bfn\s+say\s*[(<]")
+top_level = re.compile(r"^(?:pub(?:\([^)]*\))?\s+)?(fn|const)\s+([A-Za-z0-9_]+)", re.M)
+
+def masked(text):
+    out, literals, last = [], [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        out.append(re.sub(r"[^\n]", " ", m.group(0)))
+        if m.group(2):
+            content = m.group(4) if m.group(4) is not None else m.group(5)
+            literals.append((m.start(), content))
+        last = m.end()
+    return "".join(out + [text[last:]]), literals
+
+def line_of(text, at):
+    return text.count("\n", 0, at) + 1
+
+def production_end(code):
+    # A file of src/ ends its production code where its test module, its
+    # last item (§5d rule 29), begins; a file that is test code whole has
+    # none.
+    if re.match(r"\s*#!\[cfg\(test\)\]", code):
+        return 0
+    m = re.search(r"#\[cfg\(test\)\]\s*mod\s+tests\b", code)
+    return m.start() if m else len(code)
+
+def body(code, start):
+    # The span of the braces that open after `start`.
+    at = code.index("{", start)
+    depth = 0
+    for index in range(at, len(code)):
+        if code[index] == "{":
+            depth += 1
+        elif code[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return at, index
+    return at, len(code)
+
+built = collections.defaultdict(list)
+for path in paths:
+    where = os.path.relpath(path, root)
+    text = open(path, encoding="utf-8").read()
+    code, literals = masked(text)
+    for at, content in literals:
+        if byte_as_hex.fullmatch(content) or digits.fullmatch(content):
+            print(f"HEX\t{where}\t{line_of(text, at)}\t{content}")
+    if not where.startswith("crates/atomos-mounts/src/"):
+        for at, content in literals:
+            if mount_table.fullmatch(content):
+                print(f"TABLE\t{where}\t{line_of(text, at)}\t{content}")
+    if re.fullmatch(r"crates/[^/]+/build\.rs", where):
+        for m in top_level.finditer(code):
+            if m.group(2) != "main":
+                built[(m.group(1), m.group(2))].append(where)
+    if not re.match(r"crates/[^/]+/src/", where) or where.startswith("crates/atomos-journal/"):
+        continue
+    end = production_end(code)
+    for at, content in literals:
+        if at < end and priority.match(content):
+            print(f"PRIORITY\t{where}\t{line_of(text, at)}\t{content[:3]}")
+    if where.startswith(journalling):
+        spans = [body(code, m.end()) for m in say.finditer(code, 0, end)]
+        for m in printing.finditer(code, 0, end):
+            if not any(start < m.start() < stop for start, stop in spans):
+                print(f"PRINT\t{where}\t{line_of(text, m.start())}\t{m.group(0)}")
+for (kind, name), scripts in sorted(built.items()):
+    if len(scripts) > 1:
+        joined = " and ".join(scripts)
+        print(f"BUILT\t{kind} {name}\t0\t{joined}")
+print(len(paths))
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the shared helpers could not be looked for (§5d rules 8, 27, 28)"
+        return
+    fi
+    local count="${found##*$'\n'}" kind path line what refused=0
+    while IFS=$'\t' read -r kind path line what; do
+        case "$kind" in
+            HEX)
+                refused=$((refused + 1))
+                fail "$path:$line writes bytes as hexadecimal by hand, \"$what\" (§5d rule 28)"
+                action "hex::encode, or hex::encode_upper: the hex crate is the one place (decision 0053)" ;;
+            TABLE)
+                refused=$((refused + 1))
+                fail "$path:$line names the kernel's mount table, $what, outside atomos-mounts (§5d rule 28)"
+                action "read it with atomos_mounts::table(), or a table in hand with atomos_mounts::read" ;;
+            PRIORITY)
+                refused=$((refused + 1))
+                fail "$path:$line writes a journal priority as the digits $what (§5d rule 27)"
+                action "name it: atomos_journal::Priority, said through the program's one say" ;;
+            PRINT)
+                refused=$((refused + 1))
+                fail "$path:$line writes to standard error with $what outside the program's say (§5d rule 27)"
+                action "say it through say(Priority, ...), the one function the program writes a journal line with" ;;
+            BUILT)
+                refused=$((refused + 1))
+                fail "$what both define $path (§5d rule 8)"
+                action "write it once, in atomos-epoch, the build scripts' build-dependency crate" ;;
+        esac
+    done <<<"$found"
+    note "$count source(s): bytes to hex, the mount table, journal priorities and the build scripts' code each in one place, $refused found elsewhere"
+}
+
 check_attributes() {
     # §5d rule 26 and finding S24: `#[non_exhaustive]` is not used inside the
     # workspace -- every crate that matches on an enum is the workspace's own,
@@ -3272,6 +3417,7 @@ stage_contract() {
     check_module_docs
     check_item_docs
     check_attributes
+    check_shared_helpers
     check_one_way_of_speaking
     check_no_configuration_from_code
     check_no_external_commands

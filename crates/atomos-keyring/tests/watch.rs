@@ -11,6 +11,7 @@ mod common;
 use std::sync::{Arc, RwLock, mpsc};
 use std::time::{Duration, SystemTime};
 
+use atomos_journal::Priority;
 use atomos_keyring::credentials::Table;
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::periods::Periods;
@@ -23,6 +24,13 @@ use dbus::message::MatchRule;
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use common::Bus;
+
+/// What the watch says, each line as the keyring writes it to the journal.
+fn lines(said: Vec<(Priority, String)>) -> Vec<String> {
+    said.into_iter()
+        .map(|(priority, text)| format!("{priority}atomos-keyring: {text}"))
+        .collect()
+}
 
 /// How long a restart is waited for.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -129,7 +137,7 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
     // At start, and through the year until thirty days before: nothing.
     for day in [0, 1, 300, 334] {
         assert_eq!(
-            watch.look(after(made, day)),
+            lines(watch.look(after(made, day))),
             Vec::<String>::new(),
             "day {day}"
         );
@@ -138,7 +146,7 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
 
     // Thirty days before, with no systemd on the bus: issued and given, and
     // the restart said not to have happened, as critical.
-    let said = watch.look(after(made, 336));
+    let said = lines(watch.look(after(made, 336)));
     assert_eq!(said.len(), 2, "{said:?}");
     assert!(
         said[0].starts_with("<5>atomos-keyring: issued the internal CA's servers' intermediate"),
@@ -173,7 +181,7 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
     // alone, which did not change.
     let (restarted, restarts) = mpsc::channel();
     systemd(&bus, restarted);
-    let said = watch.look(after(made, 337));
+    let said = lines(watch.look(after(made, 337)));
     assert_eq!(
         said,
         vec![
@@ -192,7 +200,7 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
     );
 
     // And then nothing, until the new one is thirty days from its end.
-    assert_eq!(watch.look(after(made, 338)), Vec::<String>::new());
+    assert_eq!(lines(watch.look(after(made, 338))), Vec::<String>::new());
     assert!(restarts.try_recv().is_err());
 }
 
@@ -218,7 +226,7 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
     );
     let mut watch = Watch::new(watched_table(), vault, issued, None);
     assert_eq!(
-        watch.look(after(made, ten_years - 61)),
+        lines(watch.look(after(made, ten_years - 61))),
         Vec::<String>::new()
     );
     for (day, says) in [
@@ -227,7 +235,7 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
         (ten_years - 10, "in 10 days"),
         (ten_years + 1, "ended on"),
     ] {
-        let said = watch.look(after(made, day));
+        let said = lines(watch.look(after(made, day)));
         assert_eq!(said.len(), 1, "day {day}: {said:?}");
         assert!(
             said[0].starts_with("<2>atomos-keyring: the internal CA's root"),
@@ -258,7 +266,7 @@ fn a_machine_given_nothing_of_the_ca_s_is_not_watched() {
         issue::issued(&table, &vault, made).expect("nothing to issue"),
     ));
     let mut watch = Watch::new(table, vault, issued, None);
-    assert_eq!(watch.look(after(made, 3_700)), Vec::<String>::new());
+    assert_eq!(lines(watch.look(after(made, 3_700))), Vec::<String>::new());
 }
 
 #[test]
@@ -287,18 +295,18 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
         Some(bus.address.clone()),
     )
     .keeping(Periods::SHORT);
-    assert_eq!(watch.look(minutes(10)), Vec::<String>::new());
+    assert_eq!(lines(watch.look(minutes(10))), Vec::<String>::new());
     let mut shipped = Watch::new(
         watched_table(),
         Arc::clone(&vault),
         lasting(&vault),
         Some(bus.address.clone()),
     );
-    let said = shipped.look(minutes(10));
+    let said = lines(shipped.look(minutes(10)));
     assert!(said[0].starts_with(again), "{said:?}");
 
     // Five minutes before it ends, the long run's issue again too.
-    let said = watch.look(minutes(56));
+    let said = lines(watch.look(minutes(56)));
     assert!(said[0].starts_with(again), "{said:?}");
     let second = issued.read().expect("read").ends().expect("ends");
     assert!(second.intermediate > first.intermediate);
@@ -316,7 +324,7 @@ fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let rootless = Arc::new(Vault::create(&passphrase, Cost::FLOOR).expect("a vault"));
     let mut watch = Watch::new(watched_table(), rootless, Arc::clone(&issued), None);
-    let said = watch.look(after(made, 336));
+    let said = lines(watch.look(after(made, 336)));
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(
         said[0].starts_with("<2>atomos-keyring: the internal CA's servers' intermediate ends on ")

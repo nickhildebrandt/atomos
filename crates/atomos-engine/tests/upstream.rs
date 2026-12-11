@@ -27,6 +27,7 @@ use atomos_modulekit::upstream::{Archive, Release, Upstream};
 use tempfile::TempDir;
 
 use common::modules::Writes;
+use common::sha256;
 
 /// Three steps, the middle one installing packages: what a security update
 /// should re-run is the middle one and the last, and not the first.
@@ -716,7 +717,7 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
     ) else {
         panic!("a build that installs packages with no sandbox cannot succeed");
     };
-    let said = atomos_modulekit::said(&error);
+    let said = atomos_journal::said(&error);
     assert!(said.contains("sandbox"), "{said}");
     assert!(said.contains("installs packages"), "{said}");
     assert!(
@@ -807,17 +808,6 @@ fn unfetched(url: &str, words: &str) -> upstream::Unfetched {
         why: words.to_owned(),
     }
     .into()
-}
-
-/// The SHA-256 of `bytes`, in hex.
-fn sha256(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    openssl::sha::sha256(bytes)
-        .iter()
-        .fold(String::with_capacity(64), |mut out, byte| {
-            let _ = write!(out, "{byte:02x}");
-            out
-        })
 }
 
 /// What a build established of the test archive serving `release`, with

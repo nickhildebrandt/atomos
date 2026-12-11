@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
 
+use atomos_journal::Priority;
 use atomos_vault::Vault;
 use atomos_vault::authority::{SERVERS_CERTIFICATE, SERVERS_KEY, written};
 use dbus::blocking::LocalConnection;
@@ -100,7 +101,7 @@ impl Watch {
 
     /// Looks once, at `now`: what there is to say, each line for the journal
     /// with its priority -- nothing where all is well.
-    pub fn look(&mut self, now: SystemTime) -> Vec<String> {
+    pub fn look(&mut self, now: SystemTime) -> Vec<(Priority, String)> {
         let Some(ends) = self
             .issued
             .read()
@@ -114,39 +115,54 @@ impl Watch {
             .ok()
             .and_then(|since| i64::try_from(since.as_secs()).ok())
             .unwrap_or_default();
-        let mut said: Vec<String> = root(ends.root, at).into_iter().collect();
+        let mut said: Vec<(Priority, String)> = root(ends.root, at)
+            .map(|line| (Priority::Critical, line))
+            .into_iter()
+            .collect();
         if due(ends, at, self.periods.renewed) {
             match issue::issued_lasting(&self.table, &self.vault, now, self.periods.lasts) {
                 Ok(again) => {
                     *self.issued.write().unwrap_or_else(PoisonError::into_inner) = again;
-                    said.push(format!(
-                        "<5>atomos-keyring: issued the internal CA's servers' intermediate again, \
-                         as the one before ends on {}",
-                        written(ends.intermediate)
+                    said.push((
+                        Priority::Notice,
+                        format!(
+                            "issued the internal CA's servers' intermediate again, as the one \
+                             before ends on {}",
+                            written(ends.intermediate)
+                        ),
                     ));
                     for unit in self.table.units_given(intermediate) {
                         self.unrestarted.insert(unit.to_owned(), ends.intermediate);
                     }
                 }
-                Err(why) => said.push(format!(
-                    "<2>atomos-keyring: the internal CA's servers' intermediate ends on {}, and \
-                     another could not be issued: {why}",
-                    written(ends.intermediate)
+                Err(why) => said.push((
+                    Priority::Critical,
+                    format!(
+                        "the internal CA's servers' intermediate ends on {}, and another could \
+                         not be issued: {why}",
+                        written(ends.intermediate)
+                    ),
                 )),
             }
         }
         for (unit, serving) in std::mem::take(&mut self.unrestarted) {
             match restart(self.bus.as_deref(), &unit) {
-                Ok(()) => said.push(format!(
-                    "<5>atomos-keyring: asked systemd to restart {unit}, which takes the new \
-                     intermediate as it starts"
+                Ok(()) => said.push((
+                    Priority::Notice,
+                    format!(
+                        "asked systemd to restart {unit}, which takes the new intermediate as it \
+                         starts"
+                    ),
                 )),
                 Err(error) => {
-                    said.push(format!(
-                        "<2>atomos-keyring: {unit} was not restarted to take the new \
-                         intermediate ({error}): it serves the one that ends on {} until it is, \
-                         and is asked for again tomorrow",
-                        written(serving)
+                    said.push((
+                        Priority::Critical,
+                        format!(
+                            "{unit} was not restarted to take the new intermediate ({error}): it \
+                             serves the one that ends on {} until it is, and is asked for again \
+                             tomorrow",
+                            written(serving)
+                        ),
                     ));
                     self.unrestarted.insert(unit, serving);
                 }
@@ -161,15 +177,15 @@ impl Watch {
 /// it sees in the journal.
 pub fn keep(mut watch: Watch) -> ! {
     loop {
-        for line in watch.look(SystemTime::now()) {
-            eprintln!("{line}");
+        for (priority, line) in watch.look(SystemTime::now()) {
+            crate::say(priority, line);
         }
         std::thread::sleep(watch.periods.every);
     }
 }
 
-/// What is said of a root that ends at `ends`, at `now`: nothing until
-/// [`WARNED`] days before.
+/// What is said of a root that ends at `ends`, at `now`, as critical:
+/// nothing until [`WARNED`] days before.
 fn root(ends: i64, now: i64) -> Option<String> {
     let left = ends - now;
     if left > WARNED * DAY {
@@ -179,8 +195,8 @@ fn root(ends: i64, now: i64) -> Option<String> {
                  built with it serves it, and every device that trusts this one is to be given it";
     Some(if left <= 0 {
         format!(
-            "<2>atomos-keyring: the internal CA's root ended on {}, and no device trusts what is \
-             served with it: {renew}",
+            "the internal CA's root ended on {}, and no device trusts what is served with it: \
+             {renew}",
             written(ends)
         )
     } else {
@@ -189,8 +205,7 @@ fn root(ends: i64, now: i64) -> Option<String> {
             days => format!("{days} days"),
         };
         format!(
-            "<2>atomos-keyring: the internal CA's root ends on {}, in {days}: {renew}, before \
-             then",
+            "the internal CA's root ends on {}, in {days}: {renew}, before then",
             written(ends)
         )
     })
@@ -237,7 +252,7 @@ mod tests {
         let ends = 2_118_132_000;
         assert_eq!(root(ends, ends - 61 * DAY), None);
         let said = root(ends, ends - 60 * DAY).expect("said");
-        assert!(said.starts_with("<2>"), "{said}");
+        assert!(said.starts_with("the internal CA's root ends on"), "{said}");
         assert!(
             said.contains("Feb 13 10:00:00 2037 GMT, in 60 days"),
             "{said}"

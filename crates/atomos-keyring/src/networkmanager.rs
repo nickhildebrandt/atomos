@@ -22,6 +22,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
+use atomos_journal::Priority;
 use atomos_vault::Vault;
 use dbus::Message;
 use dbus::arg::{PropMap, RefArg as _, Variant};
@@ -30,6 +31,7 @@ use dbus::channel::{MatchingReceiver as _, Sender as _};
 use dbus::message::MatchRule;
 use secrecy::ExposeSecret as _;
 
+use crate::say;
 use crate::secrets::Table;
 
 /// NetworkManager's name on the bus.
@@ -158,9 +160,11 @@ impl Agent {
         let text = String::from_utf8(held.expose_secret().clone()).map_err(|_| {
             Refusal::Failed(format!("the vault entry {} is not text", secret.entry))
         })?;
-        eprintln!(
-            "<6>atomos-keyring: NetworkManager was given the secret of {}, {setting_name}.{}",
-            secret.network, secret.key
+        say!(
+            Priority::Info,
+            "NetworkManager was given the secret of {}, {setting_name}.{}",
+            secret.network,
+            secret.key
         );
         let secrets: Secrets = HashMap::from([(
             setting_name,
@@ -259,8 +263,9 @@ pub fn answer(
                 Ok(()) => known(),
                 // It may be going again already; whoever holds the name next
                 // is asked as well.
-                Err(error) => eprintln!(
-                    "<3>atomos-keyring: NetworkManager did not take the keyring: {}",
+                Err(error) => say!(
+                    Priority::Error,
+                    "NetworkManager did not take the keyring: {}",
                     error.message().unwrap_or("no reason given")
                 ),
             }

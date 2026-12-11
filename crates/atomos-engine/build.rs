@@ -14,7 +14,7 @@
 //! **No semantics**: moving a comment folds the base image once more. That is
 //! a quarter of a second; a stale tree is a wrong image.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// The source that decides what the kept tree holds. Relative to this crate.
 const MAKES_THE_TREE: &[&str] = &[
@@ -83,14 +83,19 @@ fn main() {
 }
 
 /// The hash of every file under these sources, and of the package version.
+///
+/// A source that cannot be read stops the build (§13): read as nothing, it
+/// would keep its epoch while its contents changed, and what it makes would
+/// be served from before the change.
 fn epoch_of(sources: &[&str]) -> u64 {
-    sources
-        .iter()
-        .flat_map(|source| rust_files(Path::new(source)))
-        .fold(
-            hash(env!("CARGO_PKG_VERSION").as_bytes(), START),
-            |carried, file| hash(&read(&file), carried),
+    atomos_epoch::of(env!("CARGO_PKG_VERSION"), sources).unwrap_or_else(|error| {
+        panic!(
+            "{}: {}. The engine's cache epochs are computed from its source, and one that \
+             cannot be read is one whose changes would not reach the cache (§13)",
+            error.path.display(),
+            error.source
         )
+    })
 }
 
 /// An epoch as a Rust literal, grouped so that it reads.
@@ -101,61 +106,5 @@ fn literal(epoch: u64) -> String {
         (epoch >> 32) & 0xffff,
         (epoch >> 16) & 0xffff,
         epoch & 0xffff,
-    )
-}
-
-/// A file, or every `.rs` file under a directory, in a fixed order — a hash
-/// that depended on the order a directory was read in would differ between
-/// machines.
-fn rust_files(root: &Path) -> Vec<PathBuf> {
-    if root.is_file() {
-        return vec![root.to_path_buf()];
-    }
-    let mut found = Vec::new();
-    let mut left = vec![root.to_path_buf()];
-    while let Some(directory) = left.pop() {
-        let entries =
-            std::fs::read_dir(&directory).unwrap_or_else(|error| unreadable(&directory, &error));
-        for entry in entries.filter_map(Result::ok) {
-            let path = entry.path();
-            if path.is_dir() {
-                left.push(path);
-            } else if path.extension().is_some_and(|kind| kind == "rs") {
-                found.push(path);
-            }
-        }
-    }
-    found.sort();
-    found
-}
-
-/// Where the hash starts. FNV-1a's offset basis.
-const START: u64 = 0xcbf2_9ce4_8422_2325;
-
-/// FNV-1a, as the modules' epochs use it: a number that changes when the bytes
-/// do, going into a SHA-256 key, which is where the strength is.
-fn hash(bytes: &[u8], mut carried: u64) -> u64 {
-    for byte in bytes {
-        carried ^= u64::from(*byte);
-        carried = carried.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    carried
-}
-
-/// A file's bytes.
-///
-/// One that cannot be read stops the build (§13): read as nothing, it would
-/// keep its epoch while its contents changed, and what it makes would be
-/// served from before the change.
-fn read(path: &Path) -> Vec<u8> {
-    std::fs::read(path).unwrap_or_else(|error| unreadable(path, &error))
-}
-
-/// Stop the build over a source this script cannot read.
-fn unreadable(path: &Path, error: &std::io::Error) -> ! {
-    panic!(
-        "{}: {error}. The engine's cache epochs are computed from its source, and one that \
-         cannot be read is one whose changes would not reach the cache (§13)",
-        path.display()
     )
 }

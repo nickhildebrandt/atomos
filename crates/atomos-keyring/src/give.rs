@@ -21,11 +21,13 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
+use atomos_journal::Priority;
 use atomos_vault::Vault;
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::credentials::Table;
 use crate::runtime::Kept;
+use crate::say;
 
 /// Where systemd asks.
 pub const SOCKET: &str = "/run/atomos-keyring/give";
@@ -68,12 +70,12 @@ pub fn serve(listener: &UnixListener, giver: &Giver) {
             Ok(stream)
         }) {
             Ok(mut stream) => match give(&mut stream, giver) {
-                Ok(said) => eprintln!("<6>atomos-keyring: {said}"),
+                Ok(said) => say!(Priority::Info, "{said}"),
                 // Closed with nothing written: the unit's credential is
                 // empty, never somebody else's.
-                Err(why) => eprintln!("<4>atomos-keyring: a credential was not given: {why}"),
+                Err(why) => say!(Priority::Warning, "a credential was not given: {why}"),
             },
-            Err(error) => eprintln!("<4>atomos-keyring: a connection for a credential: {error}"),
+            Err(error) => say!(Priority::Warning, "a connection for a credential: {error}"),
         }
     }
 }

@@ -198,7 +198,7 @@ impl Archive {
             } => Some(Self {
                 source: source.clone(),
                 answered: true,
-                state: Some(hex(state)),
+                state: Some(hex::encode(state)),
                 as_of: None,
                 epoch: asked.epoch(),
                 releases: releases.clone(),
@@ -212,7 +212,7 @@ impl Archive {
             } => Some(Self {
                 source: source.clone(),
                 answered: false,
-                state: Some(hex(state)),
+                state: Some(hex::encode(state)),
                 as_of: Some(crate::moment::recorded(*since)),
                 epoch: asked.epoch(),
                 releases: releases.clone(),
@@ -296,7 +296,7 @@ impl<'w, W: Write> Hashing<'w, W> {
 
     /// The SHA-256 of everything written, as hexadecimal.
     pub(crate) fn sha256(self) -> String {
-        hex(&self.hasher.finish())
+        hex::encode(self.hasher.finish())
     }
 }
 
@@ -333,28 +333,17 @@ impl<W: Write> Write for Hashing<'_, W> {
     }
 }
 
-/// The SHA-256 of these bytes, as hexadecimal.
+/// The SHA-256 of these bytes, as lower-case hexadecimal: how the manifest,
+/// and every sum the build writes down or compares, spells a digest.
 pub(crate) fn digest(bytes: &[u8]) -> String {
-    hex(&openssl::sha::sha256(bytes))
-}
-
-/// Bytes as lower-case hex: how the manifest, and every sum the build writes
-/// down or compares, spells a digest.
-pub(crate) fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes
-        .iter()
-        .fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {
-            let _ = write!(out, "{byte:02x}");
-            out
-        })
+    hex::encode(openssl::sha::sha256(bytes))
 }
 
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
 
-    use super::{Hashing, TOGETHER, digest, hex, now};
+    use super::{Hashing, TOGETHER, digest, now};
 
     #[test]
     fn the_digest_is_of_everything_written_in_order_however_it_was_written() {
@@ -369,7 +358,7 @@ mod tests {
         hashing.flush().expect("flushed");
         let hashed = hashing.sha256();
 
-        assert_eq!(hashed, hex(&openssl::sha::sha256(&out)));
+        assert_eq!(hashed, hex::encode(openssl::sha::sha256(&out)));
         assert_eq!(hashed, digest(&out));
         assert_eq!(out.len(), 8 + large.len() + 6);
     }

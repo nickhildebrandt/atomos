@@ -109,11 +109,7 @@ fn configuration(point: &Point) -> Result<String, String> {
             point.network
         ));
     }
-    let ssid = point.ssid.bytes().fold(String::new(), |mut hex, byte| {
-        use std::fmt::Write as _;
-        let _ = write!(hex, "{byte:02x}");
-        hex
-    });
+    let ssid = hex::encode(&point.ssid);
     Ok(format!(
         "network={{\n\tssid={ssid}\n\tmode=2\n\tfrequency=2412\n\tkey_mgmt=WPA-PSK\n\t\
          proto=RSN\n\tpairwise=CCMP\n\tgroup=CCMP\n\tpsk=\"{}\"\n}}\n",

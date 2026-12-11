@@ -13,6 +13,10 @@ description = "Assertion daemon running inside the guest"
 # HTTPS client; and OpenSSL's names for what was met. libssl3t64, which it
 # links, is in every image: systemd depends on it.
 atomos-https = { workspace = true }
+atomos-mounts = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
+# (decision 0053).
+hex = { workspace = true }
 openssl = { workspace = true }
 # A path's access control list, read, and taken away and put back by a
 # breaker: extended attributes, which the standard library does not reach.

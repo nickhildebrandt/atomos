@@ -45,11 +45,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, RwLock};
 
+use atomos_journal::Priority;
 use atomos_keyring::credentials::{self, TABLES};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::runtime::{self, Kept, MARKS, Place};
 use atomos_keyring::secrets::{self, TABLE};
-use atomos_keyring::{VAULT, give, issue, keep, networkmanager, peer, watch};
+use atomos_keyring::{VAULT, give, issue, keep, networkmanager, peer, say, watch};
 use atomos_vault::Vault;
 
 /// Where the answer to a question for the passphrase comes to: the keyring's
@@ -124,7 +125,7 @@ fn main() -> ExitCode {
     let Err(failure) = held;
     // To the console as well as the journal, as the unit sets it up: this is
     // the reason the machine stops, and the journal has it as critical.
-    eprintln!("<2>atomos-keyring: {}", atomos_keyring::said(&failure));
+    say!(Priority::Critical, "{}", atomos_journal::said(&failure));
     ExitCode::FAILURE
 }
 
@@ -135,8 +136,9 @@ fn hand_over(entry: &str, file: &Path) -> ExitCode {
     let secret = match std::fs::read(file) {
         Ok(secret) => zeroize::Zeroizing::new(secret),
         Err(error) => {
-            eprintln!(
-                "<3>atomos-keyring: {} cannot be read: {error}",
+            say!(
+                Priority::Error,
+                "{} cannot be read: {error}",
                 file.display()
             );
             return ExitCode::FAILURE;
@@ -149,26 +151,29 @@ fn hand_over(entry: &str, file: &Path) -> ExitCode {
                 if let Err(error) = std::fs::remove_file(taken)
                     && error.kind() != std::io::ErrorKind::NotFound
                 {
-                    eprintln!(
-                        "<3>atomos-keyring: {entry} was kept, and {} could not be taken away: {error}",
+                    say!(
+                        Priority::Error,
+                        "{entry} was kept, and {} could not be taken away: {error}",
                         taken.display()
                     );
                     return ExitCode::FAILURE;
                 }
             }
-            eprintln!(
-                "<6>atomos-keyring: {entry} is kept, and taken from {}",
+            say!(
+                Priority::Info,
+                "{entry} is kept, and taken from {}",
                 file.display()
             );
             ExitCode::SUCCESS
         }
         Ok(Err(error)) => {
-            eprintln!("<3>atomos-keyring: {entry} was not kept: {error}");
+            say!(Priority::Error, "{entry} was not kept: {error}");
             ExitCode::FAILURE
         }
         Err(error) => {
-            eprintln!(
-                "<3>atomos-keyring: the keyring at {} did not answer: {error}",
+            say!(
+                Priority::Error,
+                "the keyring at {} did not answer: {error}",
                 keep::SOCKET
             );
             ExitCode::FAILURE
@@ -206,8 +211,9 @@ fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, usize)
             match Vault::open(&written, &passphrase) {
                 Ok(vault) => break vault,
                 Err(atomos_vault::Error::Passphrase) => {
-                    eprintln!(
-                        "<4>atomos-keyring: that passphrase does not open the vault; asked again"
+                    say!(
+                        Priority::Warning,
+                        "that passphrase does not open the vault; asked again"
                     );
                 }
                 Err(other) => return Err(Failure::Vault(other)),
@@ -233,9 +239,10 @@ fn answer(
         None => Place::Memory,
         Some(directory) if on_a_pool(directory) => Place::File(directory.join(runtime::FILE)),
         Some(directory) => {
-            eprintln!(
-                "<4>atomos-keyring: the runtime vault's pool is not mounted at {}: what this machine \
-                 keeps -- its SSH host key -- is kept in memory, and is gone when it stops",
+            say!(
+                Priority::Warning,
+                "the runtime vault's pool is not mounted at {}: what this machine keeps -- its SSH \
+                 host key -- is kept in memory, and is gone when it stops",
                 directory.display()
             );
             Place::Memory
@@ -266,26 +273,22 @@ fn answer(
     // and the rest is answered as ever. For as long as the periods the
     // environment says -- short only in the long run (Q-266).
     let periods = Periods::running();
-    let issued = match issue::issued_lasting(
-        &table,
-        &vault,
-        std::time::SystemTime::now(),
-        periods.lasts,
-    ) {
-        Ok(issued) => {
-            if !issued.is_empty() {
-                eprintln!(
-                    "<6>atomos-keyring: issued the internal CA's servers' intermediate for this \
-                     boot"
-                );
+    let issued =
+        match issue::issued_lasting(&table, &vault, std::time::SystemTime::now(), periods.lasts) {
+            Ok(issued) => {
+                if !issued.is_empty() {
+                    say!(
+                        Priority::Info,
+                        "issued the internal CA's servers' intermediate for this boot"
+                    );
+                }
+                issued
             }
-            issued
-        }
-        Err(error) => {
-            eprintln!("<3>atomos-keyring: {error}");
-            issue::Issued::default()
-        }
-    };
+            Err(error) => {
+                say!(Priority::Error, "{error}");
+                issue::Issued::default()
+            }
+        };
     let watching = !issued.is_empty();
     let issued = Arc::new(RwLock::new(issued));
     let giver = give::Giver {
@@ -374,7 +377,10 @@ fn hold(
         // The system bus is there from early on and stays; if it goes, it
         // is asked for again, and NetworkManager with it.
         let Err(error) = networkmanager::answer(None, Arc::clone(vault), table.clone(), &known);
-        eprintln!("<4>atomos-keyring: the system bus: {error}; asked again in a second");
+        say!(
+            Priority::Warning,
+            "the system bus: {error}; asked again in a second"
+        );
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
 }

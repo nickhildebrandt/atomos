@@ -67,7 +67,7 @@ fn declared_and_asked(
         &sandbox,
         &atomos_engine::store::Cache::none(),
     )
-    .unwrap_or_else(|error| panic!("{name}: {}", atomos_modulekit::said(&error)));
+    .unwrap_or_else(|error| panic!("{name}: {}", atomos_journal::said(&error)));
 
     // As apt is asked for them: sorted, each once.
     let declared = plan

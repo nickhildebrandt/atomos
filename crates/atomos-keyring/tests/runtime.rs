@@ -162,7 +162,7 @@ fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
     )
     .expect_err("refused");
     assert!(
-        atomos_keyring::said(&refused).contains("another vault made it"),
+        atomos_journal::said(&refused).contains("another vault made it"),
         "{refused}"
     );
 }

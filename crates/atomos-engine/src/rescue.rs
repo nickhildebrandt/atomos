@@ -126,7 +126,7 @@ pub fn shell(
         return Ok((Shell { program, package }, None));
     }
     let deb = fetch(&entry.url)?;
-    if crate::manifest::hex(&openssl::sha::sha256(&deb)) != entry.sha256 {
+    if hex::encode(openssl::sha::sha256(&deb)) != entry.sha256 {
         return Err(Error::NotNamed {
             url: entry.url.clone(),
         });
@@ -279,7 +279,7 @@ mod tests {
         Catalogue::of(
             &format!(
                 "busybox-static\t1:1.37.0-6\tamd64\t{}\t{FILE}\t{}\t0\t\n",
-                crate::manifest::hex(&openssl::sha::sha256(deb)),
+                hex::encode(openssl::sha::sha256(deb)),
                 deb.len()
             ),
             ARCHIVE,

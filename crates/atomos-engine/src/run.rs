@@ -389,7 +389,8 @@ impl Sandbox for Supplied<'_> {
                 ))
             })?;
             let target = archives.join(&one.file);
-            if std::fs::read(&target).is_ok_and(|kept| crate::index::sha256(&kept) == entry.sha256)
+            if std::fs::read(&target)
+                .is_ok_and(|kept| crate::manifest::digest(&kept) == entry.sha256)
             {
                 // Used now, so the last of them to go when the cache is full
                 // (Q-213); a package that cannot be marked is still there.
@@ -399,7 +400,7 @@ impl Sandbox for Supplied<'_> {
             }
             let bytes =
                 (supplies.fetch)(&url, one.size).map_err(|error| refused(error.to_string()))?;
-            if bytes.len() as u64 != one.size || crate::index::sha256(&bytes) != entry.sha256 {
+            if bytes.len() as u64 != one.size || crate::manifest::digest(&bytes) != entry.sha256 {
                 return Err(refused(format!(
                     "{url} is not the file the index this build verified names"
                 )));
@@ -805,7 +806,8 @@ mod tests {
     use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
 
     use super::{SOURCE_DATE_EPOCH, Supplied, Supplies, Watched, unquoted};
-    use crate::index::{Catalogue, sha256};
+    use crate::index::Catalogue;
+    use crate::manifest::digest;
 
     /// A sandbox that answers every question with the question, and keeps
     /// the programs it was asked to run.
@@ -984,7 +986,7 @@ mod tests {
         Catalogue::of(
             &format!(
                 "libc6\t2.41-12+deb13u4\tamd64\t{}\tpool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb\t0\t0\t\n",
-                sha256(DEB)
+                digest(DEB)
             ),
             "http://archive/debian",
         )

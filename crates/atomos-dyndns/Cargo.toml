@@ -12,6 +12,7 @@ description = "Determines the public address and keeps the record current"
 # dyndns2 and `address_from` over HTTPS, as atomos-oci asks registries:
 # OpenSSL with the machine's own trust store (Q-237).
 atomos-https = { workspace = true }
+atomos-journal = { workspace = true }
 # HMAC-SHA256 for TSIG, the randomness of a message's id, and base64:
 # OpenSSL, Debian's (decision 0040).
 openssl = { workspace = true }

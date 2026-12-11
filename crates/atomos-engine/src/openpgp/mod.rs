@@ -136,7 +136,7 @@ fn judged(
         if !signature.made_by(&key.public, &[signed]) {
             return Err(Error::Forged(issuer(signature)));
         }
-        good.push(hex(&key.fingerprint));
+        good.push(hex::encode_upper(key.fingerprint));
     }
     if good.is_empty() {
         return Err(Error::Unsigned(why.join("; ")));
@@ -147,18 +147,10 @@ fn judged(
 /// Who a signature says made it, in hex.
 fn issuer(signature: &Signature) -> String {
     match (signature.issuer_fingerprint, signature.issuer_id) {
-        (Some(fingerprint), _) => hex(&fingerprint),
-        (None, Some(id)) => hex(&id),
+        (Some(fingerprint), _) => hex::encode_upper(fingerprint),
+        (None, Some(id)) => hex::encode_upper(id),
         (None, None) => "a signature that does not say who made it".to_owned(),
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut out, byte| {
-        let _ = write!(out, "{byte:02X}");
-        out
-    })
 }
 
 /// The largest key file this reads: Debian's keyring is fifty-six kilobytes.

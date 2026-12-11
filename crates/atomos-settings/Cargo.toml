@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "The settings file: the machine's own bindings, with a parser and a writer"
 
 [dependencies]
+# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
+# (decision 0053).
+hex = { workspace = true }
 # A network profile's uuid, derived rather than drawn (§13): SHA-256,
 # OpenSSL's, the one cryptography library (decision 0040).
 openssl = { workspace = true }

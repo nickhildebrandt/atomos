@@ -14,7 +14,7 @@ crates/atomos-cli/src/reading.rs	13
 crates/atomos-cli/src/testing/disturbing.rs	228
 crates/atomos-cli/src/testing/booting.rs	587
 crates/atomos-cli/src/testing/breaking.rs	220
-crates/atomos-cli/src/testing/building.rs	119
+crates/atomos-cli/src/testing/building.rs	113
 crates/atomos-cli/src/testing/handing.rs	241
 crates/atomos-cli/src/testing/mod.rs	285
 crates/atomos-cli/src/testing/running.rs	206
@@ -26,14 +26,14 @@ crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/traffic.rs	19
 crates/atomos-cli/src/validate.rs	9
 crates/atomos-cli/src/vault.rs	94
-crates/atomos-cli/src/write_image.rs	136
+crates/atomos-cli/src/write_image.rs	133
 crates/atomos-config/src/coherence/postgres.rs	7
 crates/atomos-config/src/expectations/wire.rs	26
 crates/atomos-config/src/project/links.rs	5
 crates/atomos-config/src/project/mod.rs	27
 crates/atomos-config/src/schema/units.rs	35
 crates/atomos-dyndns/src/address.rs	9
-crates/atomos-dyndns/src/main.rs	162
+crates/atomos-dyndns/src/main.rs	170
 crates/atomos-dyndns/src/settings.rs	1
 crates/atomos-dyndns/src/tsig.rs	2
 crates/atomos-dyndns/src/update.rs	6
@@ -51,7 +51,7 @@ crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/progress.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
-crates/atomos-engine/src/sandbox/mod.rs	269
+crates/atomos-engine/src/sandbox/mod.rs	264
 crates/atomos-engine/src/sandbox/owners/answering.rs	149
 crates/atomos-engine/src/sandbox/owners/asked.rs	32
 crates/atomos-engine/src/sandbox/owners/changing.rs	13
@@ -94,8 +94,8 @@ crates/atomos-jinja/src/vm/mod.rs	5
 crates/atomos-jinja/src/vm/state.rs	7
 crates/atomos-keyring/src/give.rs	2
 crates/atomos-keyring/src/keep.rs	1
-crates/atomos-keyring/src/main.rs	189
-crates/atomos-keyring/src/networkmanager.rs	4
+crates/atomos-keyring/src/main.rs	192
+crates/atomos-keyring/src/networkmanager.rs	5
 crates/atomos-keyring/src/runtime.rs	9
 crates/atomos-keyring/src/watch.rs	5
 crates/atomos-modulekit/src/build.rs	7
@@ -124,7 +124,7 @@ crates/atomos-testd/src/breaking.rs	63
 crates/atomos-testd/src/claim.rs	6
 crates/atomos-testd/src/dhcp.rs	23
 crates/atomos-testd/src/dns.rs	19
-crates/atomos-testd/src/full.rs	38
+crates/atomos-testd/src/full.rs	35
 crates/atomos-testd/src/json.rs	5
 crates/atomos-testd/src/main.rs	232
 crates/atomos-testd/src/nft.rs	13

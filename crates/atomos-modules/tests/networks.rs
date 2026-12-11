@@ -562,7 +562,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
         panic!("a resolver that could not be installed is not a resolver");
     };
     assert!(
-        atomos_modulekit::said(&error).contains("no sandbox"),
+        atomos_journal::said(&error).contains("no sandbox"),
         "{error}"
     );
     assert!(
@@ -605,7 +605,7 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
             panic!("a directory where {path} goes is not that file");
         };
         assert!(
-            atomos_modulekit::said(&error).contains(path),
+            atomos_journal::said(&error).contains(path),
             "{path}: {error}"
         );
     }
@@ -1089,7 +1089,7 @@ fn a_binding_step_the_planner_did_not_make_is_refused_naming_the_file() {
                     written: &atomos_modulekit::written::Written::default(),
                 },
             )
-            .map_err(|error| atomos_modulekit::said(&error))
+            .map_err(|error| atomos_journal::said(&error))
     };
     let said = run("profile:etc/x.link", "no mode here").expect_err("no mode");
     assert!(said.contains("etc/x.link"), "{said}");

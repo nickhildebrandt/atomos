@@ -24,15 +24,18 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-config | yes | yes | yes | yes |
 | atomos-dyndns | yes | yes | yes | yes |
 | atomos-engine | yes | yes | yes | yes |
+| atomos-epoch | yes | no -- three functions, held by its unit tests and by the two build scripts that use them | no -- reads files it lists, and hashes them with a published function | no -- reads only the workspace's own source |
 | atomos-https | yes | no -- one function of its own reads; the rest is ureq and OpenSSL, asked by its callers' tests | yes | yes |
 | atomos-qemu | yes | no -- its QMP client is held against a QMP of the test's own in atomos-testkit's `tests/monitor.rs`, beside the screen's keys that share it | no -- reads only whether QEMU's answer says `return` or `error` | no -- reads only whether QEMU's answer says `return` or `error` |
 | atomos-image | yes | yes | yes | yes |
 | atomos-init | yes | yes | yes | yes |
 | atomos-installer | no -- not built yet (V4): it says so and fails | yes | no -- not built yet | no -- not built yet |
 | atomos-jinja | yes | yes | yes | yes |
+| atomos-journal | yes | no -- a type and a function, held by their unit tests and by the programs that say lines with them | no -- reads nothing | no -- reads nothing |
 | atomos-keyring | yes | yes | yes | no -- its readers are held by property tests, the vault's format by the vault's |
 | atomos-modulekit | yes | yes | no -- what it reads is the step store's, fuzzed as `apply_layer` | yes |
 | atomos-modules | yes | yes | no -- writers, held to golden cases and each one's oracle | no -- reads nothing from outside |
+| atomos-mounts | yes | no -- one parser and the file it reads, held by its unit tests and its callers' | yes | yes |
 | atomos-oci | yes | yes | yes | yes |
 | atomos-output | yes | no -- what it prints is read in the command line's transcripts | no -- reads nothing | no -- reads nothing |
 | atomos-pppoe | yes | yes | yes | yes |

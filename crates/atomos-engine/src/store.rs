@@ -102,7 +102,7 @@ pub struct Remembered {
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The store refused the entry; said with every cause under it.
-    #[error("{}", atomos_modulekit::said(why))]
+    #[error("{}", atomos_journal::said(why))]
     Unkept {
         /// What the store said.
         why: atomos_cache::Error,
@@ -856,14 +856,7 @@ fn named(fields: &[&[u8]]) -> String {
         hasher.update(&(field.len() as u64).to_le_bytes());
         hasher.update(field);
     }
-    hasher
-        .finish()
-        .iter()
-        .fold(String::with_capacity(64), |mut out, byte| {
-            use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
-            out
-        })
+    hex::encode(hasher.finish())
 }
 
 /// A digest as the store spells a key: hexadecimal, without the algorithm.

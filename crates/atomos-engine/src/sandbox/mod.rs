@@ -1959,21 +1959,16 @@ fn read_only_all_the_way_down(place: &Path) -> Result<(), Error> {
             "/sys in the tree could not be found again: {error}"
         ))
     })?;
-    let place = place.to_string_lossy().into_owned();
-    let table = std::fs::read_to_string("/proc/self/mountinfo")
-        .map_err(|error| unavailable(format!("the mount table could not be read: {error}")))?;
-    for line in table.lines() {
-        let fields: Vec<&str> = line.split(' ').collect();
-        let (Some(point), Some(options)) = (fields.get(4), fields.get(5)) else {
-            continue;
-        };
-        let point = unescaped(point);
-        if point != place && !point.starts_with(&format!("{place}/")) {
-            continue;
-        }
+    let table = atomos_mounts::table().map_err(|error| {
+        unavailable(format!(
+            "the mount table could not be read: {}",
+            atomos_journal::said(&error)
+        ))
+    })?;
+    for mount in table.iter().filter(|mount| mount.point.starts_with(&place)) {
         let mut flags = rustix::mount::MountFlags::BIND | rustix::mount::MountFlags::RDONLY;
-        for option in options.split(',') {
-            flags |= match option {
+        for option in &mount.options {
+            flags |= match option.as_str() {
                 "nosuid" => rustix::mount::MountFlags::NOSUID,
                 "nodev" => rustix::mount::MountFlags::NODEV,
                 "noexec" => rustix::mount::MountFlags::NOEXEC,
@@ -1984,35 +1979,14 @@ fn read_only_all_the_way_down(place: &Path) -> Result<(), Error> {
                 _ => rustix::mount::MountFlags::empty(),
             };
         }
-        rustix::mount::mount_remount(point.as_str(), flags, "").map_err(|error| {
+        rustix::mount::mount_remount(&mount.point, flags, "").map_err(|error| {
             unavailable(format!(
-                "{point} could not be made read-only in the tree: {error}"
+                "{} could not be made read-only in the tree: {error}",
+                mount.point.display()
             ))
         })?;
     }
     Ok(())
-}
-
-/// A path as the mount table writes it: a space, a tab, a newline and a
-/// backslash as three octal digits after a backslash.
-fn unescaped(written: &str) -> String {
-    let mut out = String::with_capacity(written.len());
-    let mut rest = written;
-    while let Some(at) = rest.find('\\') {
-        out.push_str(&rest[..at]);
-        let code = rest
-            .get(at + 1..at + 4)
-            .and_then(|octal| u8::from_str_radix(octal, 8).ok());
-        if let Some(byte) = code {
-            out.push(char::from(byte));
-            rest = &rest[at + 4..];
-        } else {
-            out.push('\\');
-            rest = &rest[at + 1..];
-        }
-    }
-    out.push_str(rest);
-    out
 }
 
 /// Lay the tree kept on disk under a fresh upper layer, and answer where the
@@ -2321,7 +2295,7 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
             image.len()
         );
         let ran = Self::run(self, image, commands, environment)
-            .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error)));
+            .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_journal::said(&error)));
         tracing::debug!(
             "the sandbox {} in {:.1?}",
             if ran.is_ok() {
@@ -2353,7 +2327,7 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
     ) -> Result<Vec<u8>, atomos_modulekit::sandbox::Refusal> {
         tracing::debug!("asked in the sandbox: {}", command.join(" "));
         Self::ask(self, image, command, environment)
-            .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error)))
+            .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_journal::said(&error)))
     }
 
     /// What can be checked without starting anything: a kernel that hands a
@@ -2363,7 +2337,7 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
     /// first package step fails on a new build machine.
     fn ready(&self) -> Result<(), atomos_modulekit::sandbox::Refusal> {
         let refused =
-            |error: Error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error));
+            |error: Error| atomos_modulekit::sandbox::Refusal(atomos_journal::said(&error));
         // One id and the owners kept as data (owners.rs) -- no
         // range of ids, no helper to map one.
         owners::ready().map_err(|error| refused(Error::Unready(error)))?;

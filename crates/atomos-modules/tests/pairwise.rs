@@ -88,7 +88,7 @@ fn tried(source: &str) -> Result<Outcome, String> {
         &atomos_engine::store::Cache::none(),
         &atomos_engine::progress::Silent,
     )
-    .map_err(|error| format!("the build: {}", atomos_modulekit::said(&error)))?;
+    .map_err(|error| format!("the build: {}", atomos_journal::said(&error)))?;
     let claims = atomos_config::expectations::derive(&config);
     if claims != atomos_config::expectations::derive(&config) {
         return Err("its claims are not the same twice".to_owned());

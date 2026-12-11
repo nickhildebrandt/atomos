@@ -46,30 +46,22 @@ fn ours(bytes: &[u8]) -> Vec<Listed> {
             .iter()
             .filter_map(|(key, value)| {
                 key.strip_prefix("SCHILY.xattr.")
-                    .map(|name| (name.to_owned(), hex(value)))
+                    .map(|name| (name.to_owned(), hex::encode(value)))
             })
             .collect();
         out.push(vec![
-            hex(&name),
+            hex::encode(&name),
             kind.to_string(),
             member.size.to_string(),
             format!("{:o}", member.mode & 0o7777),
             member.uid.to_string(),
             member.gid.to_string(),
-            hex(&member.link),
-            hex(&contents),
+            hex::encode(&member.link),
+            hex::encode(&contents),
             format!("{xattrs:?}"),
         ]);
     }
     out
-}
-
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut out, byte| {
-        let _ = write!(out, "{byte:02x}");
-        out
-    })
 }
 
 /// Python's `tarfile`, reading the archive at `path`, listed as [`ours`]

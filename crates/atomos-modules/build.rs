@@ -31,6 +31,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_epoch::{START, hash};
+
 /// The crates whose source can change what any module produces.
 ///
 /// Relative to this crate. Over-inclusion costs a rebuild; under-inclusion
@@ -51,14 +53,9 @@ fn main() {
         println!("cargo:rerun-if-changed={root}");
     }
 
-    let sources = rust_files(modules);
-    let foundation = FOUNDATION
-        .iter()
-        .flat_map(|root| rust_files(Path::new(root)))
-        .fold(
-            hash(env!("CARGO_PKG_VERSION").as_bytes(), START),
-            |carried, file| hash(&read(&file), carried),
-        );
+    let sources = atomos_epoch::rust_files(modules).unwrap_or_else(|error| unreadable(&error));
+    let foundation = atomos_epoch::of(env!("CARGO_PKG_VERSION"), FOUNDATION)
+        .unwrap_or_else(|error| unreadable(&error));
 
     // What each module's own source hashes to, and which other modules it
     // reaches. `crate::x`, alone or in a `use crate::{x, y}` group, is how one
@@ -72,7 +69,8 @@ fn main() {
         let Some(stem) = file.file_stem().and_then(|stem| stem.to_str()) else {
             continue;
         };
-        let text = String::from_utf8_lossy(&read(file)).into_owned();
+        let bytes = atomos_epoch::read(file).unwrap_or_else(|error| unreadable(&error));
+        let text = String::from_utf8_lossy(&bytes).into_owned();
         own.insert(stem.to_owned(), hash(text.as_bytes(), START));
         reaches.insert(stem.to_owned(), reached_in(&text));
         if let Some(id) = declared_id(&text) {
@@ -142,45 +140,16 @@ fn main() {
     std::fs::write(out.join("epochs.rs"), generated).expect("a writable output directory");
 }
 
-/// Every `.rs` file under a directory, in a fixed order.
-///
-/// Sorted, because a hash that depended on the order a directory happened to
-/// be read in would differ between machines — which is exactly what §13 is
-/// about.
-fn rust_files(root: &Path) -> Vec<PathBuf> {
-    let mut found = Vec::new();
-    let mut left = vec![root.to_path_buf()];
-    while let Some(directory) = left.pop() {
-        let entries =
-            std::fs::read_dir(&directory).unwrap_or_else(|error| unreadable(&directory, &error));
-        for entry in entries.filter_map(Result::ok) {
-            let path = entry.path();
-            if path.is_dir() {
-                left.push(path);
-            } else if path.extension().is_some_and(|kind| kind == "rs") {
-                found.push(path);
-            }
-        }
-    }
-    found.sort();
-    found
-}
-
-/// A file's bytes.
-///
-/// One that cannot be read stops the build (§13): read as nothing, it would
-/// keep its number while its contents changed, and every result of the
-/// modules that reach it would be served from before the change.
-fn read(path: &Path) -> Vec<u8> {
-    std::fs::read(path).unwrap_or_else(|error| unreadable(path, &error))
-}
-
-/// Stop the build over a source this script cannot read.
-fn unreadable(path: &Path, error: &std::io::Error) -> ! {
+/// Stop the build over a source this script cannot read (§13): read as
+/// nothing, it would keep its number while its contents changed, and every
+/// result of the modules that reach it would be served from before the
+/// change.
+fn unreadable(error: &atomos_epoch::Error) -> ! {
     panic!(
-        "{}: {error}. The modules' cache epochs are computed from their source, and one that \
+        "{}: {}. The modules' cache epochs are computed from their source, and one that \
          cannot be read is one whose changes would not reach the cache (§13)",
-        path.display()
+        error.path.display(),
+        error.source
     )
 }
 
@@ -243,21 +212,4 @@ fn separated(value: u64) -> String {
         out.push(*digit);
     }
     out
-}
-
-/// Where the hash starts. FNV-1a's offset basis.
-const START: u64 = 0xcbf2_9ce4_8422_2325;
-
-/// FNV-1a over some bytes, continuing from what came before.
-///
-/// Written here rather than taken from a crate because a build script with a
-/// dependency is a second dependency graph, and what this needs is a number
-/// that changes when the bytes change — not a cryptographic one. The result
-/// goes into a SHA-256 cache key, which is where the strength is.
-fn hash(bytes: &[u8], mut carried: u64) -> u64 {
-    for byte in bytes {
-        carried ^= u64::from(*byte);
-        carried = carried.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    carried
 }

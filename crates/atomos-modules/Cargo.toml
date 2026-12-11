@@ -7,6 +7,9 @@ publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
 description = "The module standard library"
+# cargo-machete reads a crate's targets but not its build script, the one
+# user of atomos-epoch (§4: an ignore says why).
+metadata.cargo-machete.ignored = ["atomos-epoch"]
 
 [[test]]
 # Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
@@ -36,6 +39,8 @@ tracing = { workspace = true }
 # module writes: the two are held together without the build linking it.
 atomos-dyndns = { workspace = true }
 atomos-engine = { workspace = true }
+# An error said with every cause under it, as a build says one.
+atomos-journal = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }
@@ -46,6 +51,9 @@ atomos-oci = { workspace = true }
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations).
 atomos-testkit = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
+# (decision 0053).
+hex = { workspace = true }
 # The servers a machine's `tls` test is asked of by its oracle, which end a
 # connection as no command-line server does: straight after the handshake,
 # without close_notify, as chrony's key exchange ends one.
@@ -61,6 +69,9 @@ syn = { workspace = true, features = ["full", "parsing", "visit"] }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+
+[build-dependencies]
+atomos-epoch = { workspace = true }
 
 [features]
 # Installing a package for real, which needs a Debian mirror. Off by default so

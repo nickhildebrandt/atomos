@@ -26,6 +26,7 @@ atomos-engine = { workspace = true }
 atomos-image = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
+atomos-mounts = { workspace = true }
 atomos-output = { workspace = true }
 # The provider `atomos test` stands in front of an image that dials one
 # (Q-157).
@@ -38,6 +39,9 @@ clap = { workspace = true, features = ["derive"] }
 # Completion scripts for bash, zsh, fish, elvish and PowerShell, from the
 # parser itself: decision 0023.
 clap_complete = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
+# (decision 0053).
+hex = { workspace = true }
 rustix = { workspace = true, features = ["fs", "process"] }
 secrecy = { workspace = true }
 zeroize = { workspace = true }

@@ -696,12 +696,7 @@ fn detail_of(body: &[u8]) -> String {
 
 /// A digest as registries write it.
 fn render(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    let mut out = String::from("sha256:");
-    for byte in bytes {
-        let _ = write!(out, "{byte:02x}");
-    }
-    out
+    format!("sha256:{}", hex::encode(bytes))
 }
 
 #[cfg(test)]

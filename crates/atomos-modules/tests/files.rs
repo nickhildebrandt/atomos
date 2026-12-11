@@ -523,7 +523,7 @@ fn a_copy_onto_a_file_a_module_writes_stops_the_build() {
     else {
         panic!("two writers for one file is not a build");
     };
-    let said = atomos_modulekit::said(&error);
+    let said = atomos_journal::said(&error);
     assert!(said.contains("/etc/atomos/target"), "{said}");
     assert!(
         said.contains("files") && said.contains("identity"),
@@ -573,7 +573,7 @@ fn copied_over(written: &str, step: &atomos_modulekit::step::Step) -> Result<Roo
             },
         )
         .map(|()| image)
-        .map_err(|error| atomos_modulekit::said(&error))
+        .map_err(|error| atomos_journal::said(&error))
 }
 
 #[test]

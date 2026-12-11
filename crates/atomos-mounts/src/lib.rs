@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The kernel's mount table, `/proc/self/mountinfo` (`proc_pid_mountinfo(5)`),
+//! read by one pure parser: each mount's device, where it is mounted, its
+//! options and its file system's type.
+//!
+//! ## Why it is a crate of its own
+//!
+//! Both sides of §5 read the table: `atomos write-image` to refuse a disk that
+//! is mounted, the build sandbox to make every mount under a place read-only,
+//! and the test daemon inside an image to find the places it fills. Three
+//! parsers with three rules -- one unescaped a path, one split at the dash,
+//! one did neither -- were one too many, and no crate both sides may reach
+//! held the responsibility (§5d rule 28). It depends on nothing of this
+//! project.
+//!
+//! A path is bytes, and the kernel escapes only a space, a tab, a newline and
+//! a backslash in it, as three octal digits after a backslash: so the table is
+//! read as bytes, and a place is a [`PathBuf`] made of them, unescaped.
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+use std::os::unix::ffi::OsStringExt as _;
+use std::path::{Path, PathBuf};
+
+/// Where the kernel writes the calling process's mount table.
+const MOUNTINFO: &str = "/proc/self/mountinfo";
+
+/// One mount, as a line of the table says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mount {
+    /// Its device's numbers, `major:minor`, as the kernel writes them here
+    /// and in `/sys/dev/block/*/dev`.
+    pub device: String,
+    /// Where it is mounted, unescaped.
+    pub point: PathBuf,
+    /// Its own options, the mount's rather than its file system's: `rw`,
+    /// `nosuid`, `relatime`.
+    pub options: Vec<String>,
+    /// Its file system's type: `btrfs`, `overlay`, `vfat`.
+    pub kind: String,
+}
+
+/// Why the mount table was not read.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The file could not be read.
+    #[error("{} cannot be read", path.display())]
+    Unreadable {
+        /// The file.
+        path: PathBuf,
+        /// Why not.
+        source: std::io::Error,
+    },
+
+    /// A line that is not a mount as `proc_pid_mountinfo(5)` writes one.
+    #[error("line {line} of the mount table is not a mount: {why}")]
+    Malformed {
+        /// Its number, from one.
+        line: usize,
+        /// What is wrong with it.
+        why: &'static str,
+    },
+}
+
+/// The mount table of the calling process, as the kernel says it now.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] where there is no `/proc` to read it from, and
+/// [`Error::Malformed`] where the kernel wrote what no kernel writes.
+pub fn table() -> Result<Vec<Mount>, Error> {
+    table_at(Path::new(MOUNTINFO))
+}
+
+/// [`table`], read from `path`.
+fn table_at(path: &Path) -> Result<Vec<Mount>, Error> {
+    let written = std::fs::read(path).map_err(|source| Error::Unreadable {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    read(&written)
+}
+
+/// Reads a mount table as the kernel writes `mountinfo`: one mount a line,
+/// an empty line passed over.
+///
+/// # Errors
+///
+/// [`Error::Malformed`], naming the first line that is not a mount.
+pub fn read(written: &[u8]) -> Result<Vec<Mount>, Error> {
+    written
+        .split(|byte| *byte == b'\n')
+        .enumerate()
+        .filter(|(_, line)| !line.is_empty())
+        .map(|(at, line)| mount(line, at + 1))
+        .collect()
+}
+
+/// Line `number`: the mount's id, its parent's, its device, the root within
+/// its file system, its mount point and its options; optional fields up to a
+/// dash; then its file system's type, its source and the file system's own
+/// options.
+fn mount(line: &[u8], number: usize) -> Result<Mount, Error> {
+    let malformed = |why| Error::Malformed { line: number, why };
+    let text = |field: &[u8], why| String::from_utf8(field.to_vec()).map_err(|_| malformed(why));
+    let mut fields = line.split(|byte| *byte == b' ');
+    let mut field = |what| fields.next().ok_or_else(|| malformed(what));
+    let _id = field("it ends before its device")?;
+    let _parent = field("it ends before its device")?;
+    let device = text(
+        field("it ends before its device")?,
+        "its device is not text",
+    )?;
+    let _root = field("it ends before its mount point")?;
+    let point = PathBuf::from(std::ffi::OsString::from_vec(unescaped(field(
+        "it ends before its mount point",
+    )?)));
+    let options = text(
+        field("it ends before its options")?,
+        "its options are not text",
+    )?;
+    while field("it has no dash before its file system's type")? != b"-" {}
+    let kind = text(
+        &unescaped(field("it ends before its file system's type")?),
+        "its file system's type is not text",
+    )?;
+    if device.is_empty() || point.as_os_str().is_empty() || kind.is_empty() {
+        return Err(malformed("a field the kernel always fills is empty"));
+    }
+    Ok(Mount {
+        device,
+        point,
+        options: options.split(',').map(str::to_owned).collect(),
+        kind,
+    })
+}
+
+/// A field as the kernel writes it: a space, a tab, a newline and a
+/// backslash as three octal digits after a backslash. A backslash before
+/// anything else is itself.
+fn unescaped(written: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(written.len());
+    let mut at = 0;
+    while let Some(&byte) = written.get(at) {
+        if byte == b'\\'
+            && let Some(code) = octal(written.get(at + 1..at + 4))
+        {
+            out.push(code);
+            at += 4;
+        } else {
+            out.push(byte);
+            at += 1;
+        }
+    }
+    out
+}
+
+/// Three octal digits as the byte they say, if they are three and say one.
+fn octal(digits: Option<&[u8]>) -> Option<u8> {
+    let value = digits?.iter().try_fold(0_u32, |value, digit| {
+        matches!(digit, b'0'..=b'7').then(|| value * 8 + u32::from(digit - b'0'))
+    })?;
+    u8::try_from(value).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::ffi::OsStrExt as _;
+    use std::path::{Path, PathBuf};
+
+    use proptest::prelude::{any, prop_assert_eq, proptest};
+
+    use super::{Error, Mount, read, table, table_at};
+
+    #[test]
+    fn a_table_is_read_mount_by_mount_with_its_optional_fields_passed_over() {
+        let written = b"22 1 259:2 / / rw,relatime shared:1 - btrfs /dev/nvme0n1p2 rw\n\
+                        \n\
+                        30 22 8:17 / /media/stick rw,nosuid master:2 propagate_from:1 - vfat /dev/sdb1 rw\n";
+        assert_eq!(
+            read(written).expect("a table"),
+            [
+                Mount {
+                    device: "259:2".to_owned(),
+                    point: PathBuf::from("/"),
+                    options: vec!["rw".to_owned(), "relatime".to_owned()],
+                    kind: "btrfs".to_owned(),
+                },
+                Mount {
+                    device: "8:17".to_owned(),
+                    point: PathBuf::from("/media/stick"),
+                    options: vec!["rw".to_owned(), "nosuid".to_owned()],
+                    kind: "vfat".to_owned(),
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn a_place_is_unescaped_and_a_backslash_before_anything_else_kept() {
+        let written =
+            b"31 22 0:5 / /srv/a\\040b\\011c\\134d\\x\\9\\777\\04 rw - fuse\\040x src rw\n";
+        let mounts = read(written).expect("a table");
+        assert_eq!(
+            mounts[0].point.as_os_str().as_bytes(),
+            b"/srv/a b\tc\\d\\x\\9\\777\\04"
+        );
+        assert_eq!(mounts[0].kind, "fuse x");
+    }
+
+    #[test]
+    fn a_line_that_is_no_mount_is_refused_with_its_number() {
+        let refusals: [(&[u8], &str); 7] = [
+            (b"22 1", "it ends before its device"),
+            (b"22 1 0:5 /", "it ends before its mount point"),
+            (b"22 1 0:5 / /", "it ends before its options"),
+            (b"22 1 0:5 / / rw shared:1", "it has no dash"),
+            (
+                b"22 1 0:5 / / rw -",
+                "it ends before its file system's type",
+            ),
+            (b"22 1 \xff / / rw - btrfs x rw", "its device is not text"),
+            (
+                b"22 1  / / rw - btrfs x rw",
+                "a field the kernel always fills is empty",
+            ),
+        ];
+        for (line, why) in refusals {
+            let written = [b"22 1 0:5 / / rw - btrfs x rw\n".as_slice(), line].concat();
+            let refused = read(&written).expect_err("not a mount");
+            assert!(
+                matches!(refused, Error::Malformed { line: 2, .. }),
+                "{refused:?}"
+            );
+            assert!(refused.to_string().contains(why), "{refused}");
+        }
+        for (line, why) in [
+            (
+                b"22 1 0:5 / / \xff - btrfs x rw".as_slice(),
+                "its options are not text",
+            ),
+            (
+                b"22 1 0:5 / / rw - \xff x rw",
+                "its file system's type is not text",
+            ),
+        ] {
+            assert!(read(line).expect_err("not text").to_string().contains(why));
+        }
+    }
+
+    #[test]
+    fn the_table_of_this_process_holds_its_root() {
+        let mounts = table().expect("the mount table");
+        assert!(mounts.iter().any(|mount| mount.point == Path::new("/")));
+    }
+
+    #[test]
+    fn a_table_that_cannot_be_read_says_where_it_was_looked_for() {
+        let refused = table_at(Path::new("/proc/self/no-such-table")).expect_err("unreadable");
+        assert!(matches!(refused, Error::Unreadable { .. }), "{refused:?}");
+        assert_eq!(
+            refused.to_string(),
+            "/proc/self/no-such-table cannot be read"
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn a_place_escaped_as_the_kernel_escapes_it_reads_back_whole(
+            place in proptest::collection::vec(any::<u8>(), 1..64),
+        ) {
+            let mut escaped = Vec::new();
+            for byte in &place {
+                match byte {
+                    b' ' | b'\t' | b'\n' | b'\\' => escaped.extend(format!("\\{byte:03o}").bytes()),
+                    other => escaped.push(*other),
+                }
+            }
+            let line = [b"22 1 0:5 / ".as_slice(), &escaped, b" rw - btrfs x rw\n"].concat();
+            let mounts = read(&line).expect("a table");
+            prop_assert_eq!(mounts[0].point.as_os_str().as_bytes(), place.as_slice());
+        }
+    }
+}
