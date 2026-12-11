@@ -1357,8 +1357,8 @@ fn a_wireguard_access_is_reached_from_the_public_network_alone() {
         // everything its tunnel carries ride the one it started.
         "iifname \"external\" udp dport 51821 ct state new add @wireguard.vpn { ip saddr limit \
          rate over 30/minute } drop",
-        "iifname \"external\" udp dport 51821 ip saddr @wireguard.vpn accept\t# WireGuard into vpn",
-        "iifname \"external\" udp dport 51821 ip6 saddr and ffff:ffff:ffff:ffff:: @wireguard.vpn.6 accept",
+        // Accepted whether its set is full or not: see below.
+        "iifname \"external\" udp dport 51821 accept\t# WireGuard into vpn",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -1546,7 +1546,9 @@ fn a_limit_counts_per_client_rather_than_for_everybody_together() {
     };
     // And an opening is accepted only from a sender its ceiling's set holds:
     // a full set takes no new sender, and its ceiling then matches nothing,
-    // so an accept of its own would let every new sender past uncounted.
+    // so an accept of its own would let every new sender past uncounted --
+    // except from the internet, where forged senders would fill the set
+    // and a refusing one would take every public service away.
     let input = baseline
         .split("chain forward")
         .next()
@@ -1555,7 +1557,12 @@ fn a_limit_counts_per_client_rather_than_for_everybody_together() {
         .lines()
         .filter(|line| line.contains("dport") && line.contains(" accept"))
     {
-        assert!(accept.contains(" @"), "accepted uncounted: {accept}");
+        let from_the_internet = accept.contains("iifname \"wan\"");
+        assert_eq!(
+            accept.contains(" @"),
+            !from_the_internet,
+            "a full set refuses on a network of one's own and never from the internet: {accept}"
+        );
     }
     let (by_address, by_ipv6_address, by_prefix) = (
         port_guards("ip saddr"),
@@ -1761,7 +1768,7 @@ fn a_link_s_networks_cross_it_both_ways_and_its_other_end_asks_whether_it_carrie
     let written = rules(&common::built_assembled(common::linked_router()).image);
     for line in [
         // Its port, from its public network, counted as an access's is.
-        "iifname \"uplink-ber\" udp dport 51820 ip saddr @link.ber-ham accept\t# WireGuard link ber-ham to \
+        "iifname \"uplink-ber\" udp dport 51820 accept\t# WireGuard link ber-ham to \
          gw-hamburg",
         // Its network and the other site's, both ways, by address.
         "iifname \"lan-ber\" oifname \"ber-ham\" ip daddr { 192.168.20.0/24 } accept",

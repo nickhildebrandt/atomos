@@ -33,10 +33,14 @@ the network shares one /64, and counting by it would let one client use up
 every other's allowance. From the internet a sender is counted by the /64 it
 is in, the least network an IPv6 sender has (RFC 6177): counted by the
 address alone, one sender would be as many clients as the addresses it
-takes. A ceiling's set holds 65535 senders; an opening is accepted only
-from a sender its set holds, so a full set refuses the senders it has no
-room for until the ones it holds have been quiet for ten minutes, and never
-lets one through uncounted.
+takes. A ceiling's set holds 65535 senders. On a network of one's own an opening
+is accepted only from a sender its set holds, so a full set refuses the
+senders it has no room for until the ones it holds have been quiet for ten
+minutes, and never lets one through uncounted. From the internet it does
+not: a sender is counted from its first packet, before any handshake, and
+one who forges source addresses fills a set in under a second -- a set that
+refused would then take every public service away for as long as the
+forging went on. There a full set stops counting, and the service goes on.
 
 The ruleset is one file with one writer
 ([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)), so the

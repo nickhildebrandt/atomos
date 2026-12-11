@@ -29,7 +29,7 @@
 //! | `iif lo accept` | The machine talking to itself, which is most of what a service does |
 //! | `ip saddr 127.0.0.0/8 drop`, after it | The loopback's addresses from anywhere else: CIS's anti-spoofing rule, which holds whatever sets `route_localnet` |
 //! | `icmp type echo-request accept`, on a network this machine serves | An echo, which is how a client asks whether the machine that gave it its address is there; counted per client, and never on a network the internet is behind (Q-255). On an end of a link between sites, the other end's echo through it (Q-274) |
-//! | `ip saddr @<set>`, `ip6 saddr @<set>.6` in an opening, after its port | Accepted only from a sender its ceiling's set holds: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted |
+//! | `ip saddr @<set>`, `ip6 saddr @<set>.6` in an opening, after its port | Accepted only from a sender its ceiling's set holds: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted. Not on the network the internet reaches into, where forged senders would fill the set and a refusing one would take every public service away |
 //! | `ip saddr <subnet>` and `ip6 saddr fe80::/10` in an opening, on a network the internet is behind and does not reach into | An inward service there is accepted from the network's own IPv4 subnet and its link's IPv6 neighbours alone (Q-330): behind a router that translates addresses, IPv4 is shielded and IPv6 often is not, and a machine never relies on somebody else's firewall alone |
 //! | *no other ICMP rule* | Any other ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already covered by `related`, which is why this is an absence rather than a rule |
 //!
@@ -892,6 +892,15 @@ fn written(config: &Config, openings: &[Opening]) -> String {
         // room for, until the ones it holds have been quiet for `IDLE`, and
         // never lets one through uncounted. The set is named after the port,
         // where a claim's needle ends (`firewall:within`).
+        //
+        // Not on the network the internet reaches into: there a sender is
+        // added on its first packet, before any handshake, and one who
+        // forges source addresses fills a set in under a second -- a full
+        // set that refused would take every public service away for as
+        // long as the forging went on. There a full set stops counting and
+        // the service goes on; on any other network a forger is local, and
+        // the set refuses.
+        let exposed = is_exposed(config, &opening.from);
         let set = &opening.flood.set;
         let (ipv4, ipv6) = match opening.flood.by {
             Who::Address => (
@@ -905,6 +914,14 @@ fn written(config: &Config, openings: &[Opening]) -> String {
         };
         for device in reached_over(config, opening) {
             let (protocol, port) = (opening.protocol.word(), opening.port);
+            if exposed {
+                let _ = writeln!(
+                    out,
+                    "\t\tiifname \"{device}\" {protocol} dport {port} accept\t# {}",
+                    opening.because
+                );
+                continue;
+            }
             let (from_ipv4, from_ipv6) = match &within {
                 Some(subnet) => (
                     format!(" ip saddr {subnet}"),
@@ -1144,10 +1161,7 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
 /// address: there every client of the network shares one /64, and a count
 /// by it would let one client use up every other's allowance.
 fn ipv6_sender(config: &Config, network: &str) -> (String, &'static str) {
-    if config
-        .exposed_network()
-        .is_some_and(|exposed| exposed.name.value == network)
-    {
+    if is_exposed(config, network) {
         (
             format!("ip6 saddr and {PREFIX_64}"),
             "/64, the least a sender has",
@@ -1158,6 +1172,13 @@ fn ipv6_sender(config: &Config, network: &str) -> (String, &'static str) {
             "address, the network's clients sharing one /64",
         )
     }
+}
+
+/// Whether `network` is the one the internet reaches into.
+fn is_exposed(config: &Config, network: &str) -> bool {
+    config
+        .exposed_network()
+        .is_some_and(|exposed| exposed.name.value == network)
 }
 
 /// What an IPv6 per-sender set's name ends in: the set beside its IPv4 one.
