@@ -27,9 +27,16 @@ reading a running machine's ruleset finds out *why* a port is open rather than
 only that it is. And every opening has a per-client ceiling above it that
 nobody had to switch on, and every client a ceiling on the connections it has
 forwarded, in a connection table the image sizes itself. A client counted by
-its address is counted by its IPv4 address and, over IPv6, by the /64 it is
-in: that is the least network an IPv6 sender has (RFC 6177), and counted by
-the address alone one sender would be as many clients as addresses it takes.
+its address is counted by its IPv4 address, and over IPv6 by its address on
+every network but the one the internet reaches into: there every client of
+the network shares one /64, and counting by it would let one client use up
+every other's allowance. From the internet a sender is counted by the /64 it
+is in, the least network an IPv6 sender has (RFC 6177): counted by the
+address alone, one sender would be as many clients as the addresses it
+takes. A ceiling's set holds 65535 senders; an opening is accepted only
+from a sender its set holds, so a full set refuses the senders it has no
+room for until the ones it holds have been quiet for ten minutes, and never
+lets one through uncounted.
 
 The ruleset is one file with one writer
 ([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)), so the
@@ -328,7 +335,7 @@ one, and organised by what can go wrong quietly:
 | Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`, and the loopback's addresses dropped from anywhere else after it; no `icmp` but an echo on a network the machine serves, counted per client, and through a route that names no port; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
 | Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; PostgreSQL opens 5432 on its clients' networks alone, counted by address; two orderings of one configuration give the same ruleset |
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @group.<group>.bound` |
-| Limits | Every opening has a per-client ceiling, DHCP's by hardware, one by address by the IPv4 address and by the IPv6 /64; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have their ceilings, and a group that says its own has those instead, its clients left out of everyone's; the connection table is sized at boot |
+| Limits | Every opening has a per-client ceiling, DHCP's by hardware, one by address by the IPv4 address, and by the IPv6 address -- from the internet by its /64; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have their ceilings, and a group that says its own has those instead, its clients left out of everyone's; the connection table is sized at boot |
 | Translation | A route to a network the internet is behind masquerades on that interface only, reaching in or not; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
 | Refusals | A step missing one of its ten template slots is refused by name, and so is one that does not say what brings the networks up; a directory where the ruleset goes is refused naming the file |
 

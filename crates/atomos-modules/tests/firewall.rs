@@ -406,8 +406,8 @@ fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
         // own sets: a peer is one more client of it.
         "iifname \"private-wg\" udp dport 53 add @served.dns.private { ip saddr limit rate over \
          200/second burst 100 packets } drop",
-        "iifname \"private-wg\" udp dport 53 accept",
-        "iifname \"private-wg\" udp dport 123 accept",
+        "iifname \"private-wg\" udp dport 53 ",
+        "iifname \"private-wg\" udp dport 123 ",
         // The network's routes, narrowed to its groups by address, and
         // counted in the same named limits as the wire's.
         "iifname \"private-wg\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } \
@@ -723,7 +723,7 @@ fn a_route_that_names_no_port_carries_tcp_and_udp_and_an_echo_and_nothing_else()
         forward
             .lines()
             .filter(|line| line.contains("icmp"))
-            .all(|line| line.contains("icmp type echo-request accept")),
+            .all(|line| line.contains("icmp type echo-request ") && line.ends_with("accept")),
         "{forward}"
     );
 }
@@ -741,7 +741,7 @@ fn the_machine_answers_an_echo_on_what_it_serves_counted_per_client_and_never_pu
         .expect("an input chain");
 
     assert!(
-        input.contains("iifname \"private\" icmp type echo-request accept"),
+        input.contains("iifname \"private\" icmp type echo-request ip saddr @echo.private accept"),
         "{input}"
     );
     assert!(
@@ -1219,15 +1219,19 @@ fn ssh_behind_somebody_else_s_router_is_accepted_from_its_subnet_alone() {
         &sandbox,
     ));
     assert!(
-        baseline.contains("iifname \"home\" ip saddr 192.168.1.0/24 tcp dport 22 accept\t# ssh"),
+        baseline.contains(
+            "iifname \"home\" ip saddr 192.168.1.0/24 tcp dport 22 ip saddr @ssh.home accept\t# ssh"
+        ),
         "{baseline}"
     );
     assert!(
-        baseline.contains("iifname \"home\" ip6 saddr fe80::/10 tcp dport 22 accept\t# the same"),
+        baseline.contains(
+            "iifname \"home\" ip6 saddr fe80::/10 tcp dport 22 ip6 saddr @ssh.home.6 accept\t# the same"
+        ),
         "{baseline}"
     );
     assert!(
-        !baseline.contains("iifname \"home\" tcp dport 22 accept"),
+        !baseline.contains("iifname \"home\" tcp dport 22 ip"),
         "{baseline}"
     );
 }
@@ -1285,10 +1289,10 @@ fn a_network_this_machine_serves_can_reach_what_it_serves() {
     ));
 
     for rule in [
-        "iifname \"private\" udp dport 53 accept",
-        "iifname \"private\" tcp dport 53 accept",
-        "iifname \"private\" udp dport 67 accept",
-        "iifname \"private\" udp dport 123 accept",
+        "iifname \"private\" udp dport 53 ",
+        "iifname \"private\" tcp dport 53 ",
+        "iifname \"private\" udp dport 67 ",
+        "iifname \"private\" udp dport 123 ",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -1308,8 +1312,8 @@ fn a_network_served_without_a_pool_is_not_offered_addresses() {
     assert!(!baseline.contains("dport 67"), "{baseline}");
     assert!(!baseline.contains("served.dhcp.private"), "{baseline}");
     for rule in [
-        "iifname \"private\" udp dport 53 accept",
-        "iifname \"private\" udp dport 123 accept",
+        "iifname \"private\" udp dport 53 ",
+        "iifname \"private\" udp dport 123 ",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -1353,18 +1357,21 @@ fn a_wireguard_access_is_reached_from_the_public_network_alone() {
         // everything its tunnel carries ride the one it started.
         "iifname \"external\" udp dport 51821 ct state new add @wireguard.vpn { ip saddr limit \
          rate over 30/minute } drop",
-        "iifname \"external\" udp dport 51821 accept\t# WireGuard into vpn",
+        "iifname \"external\" udp dport 51821 ip saddr @wireguard.vpn accept\t# WireGuard into vpn",
+        "iifname \"external\" udp dport 51821 ip6 saddr and ffff:ffff:ffff:ffff:: @wireguard.vpn.6 accept",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
-    assert_eq!(
-        baseline.matches("dport 51821 accept").count(),
-        1,
+    assert!(
+        baseline
+            .lines()
+            .filter(|line| line.contains("dport 51821 "))
+            .all(|line| line.contains("iifname \"external\"")),
         "from the public network and nowhere else:\n{baseline}"
     );
     // The tunnel is a network this machine runs, served as any other is.
     assert!(
-        baseline.contains("iifname \"vpn\" udp dport 53 accept"),
+        baseline.contains("iifname \"vpn\" udp dport 53 "),
         "{baseline}"
     );
 }
@@ -1522,25 +1529,54 @@ fn a_limit_counts_per_client_rather_than_for_everybody_together() {
             guard.contains("add @")
                 && (guard.contains("ip saddr")
                     || guard.contains("ether saddr")
-                    || guard.contains("ip6 saddr and ffff:ffff:ffff:ffff::")),
+                    || guard.contains("ip6 saddr")),
             "a ceiling one machine can exhaust: {guard}"
         );
     }
-    // And every limit by address over IPv4 has its twin over IPv6, counted
-    // by the /64 a sender has at the least: an address alone would let one
-    // sender be as many as the addresses it takes.
-    let by_address = baseline
+    // And every limit by address over IPv4 has its twin over IPv6: from the
+    // internet counted by the /64 a sender has at the least, an address
+    // alone letting one sender be as many as the addresses it takes; on any
+    // other network by the address, its clients sharing one /64.
+    let port_guards = |key: &str| {
+        baseline
+            .lines()
+            .filter(|line| line.contains("dport") && line.contains(&format!("{{ {key} limit rate")))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    // And an opening is accepted only from a sender its ceiling's set holds:
+    // a full set takes no new sender, and its ceiling then matches nothing,
+    // so an accept of its own would let every new sender past uncounted.
+    let input = baseline
+        .split("chain forward")
+        .next()
+        .expect("an input chain");
+    for accept in input
         .lines()
-        .filter(|line| line.contains("dport") && line.contains("{ ip saddr limit rate"))
-        .count();
-    let by_prefix = baseline
-        .lines()
-        .filter(|line| {
-            line.contains("dport")
-                && line.contains("{ ip6 saddr and ffff:ffff:ffff:ffff:: limit rate")
-        })
-        .count();
-    assert!(by_address > 0 && by_address == by_prefix, "{baseline}");
+        .filter(|line| line.contains("dport") && line.contains(" accept"))
+    {
+        assert!(accept.contains(" @"), "accepted uncounted: {accept}");
+    }
+    let (by_address, by_ipv6_address, by_prefix) = (
+        port_guards("ip saddr"),
+        port_guards("ip6 saddr"),
+        port_guards("ip6 saddr and ffff:ffff:ffff:ffff::"),
+    );
+    assert!(!by_address.is_empty(), "{baseline}");
+    assert_eq!(
+        by_address.len(),
+        by_ipv6_address.len() + by_prefix.len(),
+        "{baseline}"
+    );
+    assert!(
+        by_prefix
+            .iter()
+            .all(|line| line.contains("iifname \"wan\""))
+            && by_ipv6_address
+                .iter()
+                .all(|line| !line.contains("iifname \"wan\"")),
+        "{baseline}"
+    );
 }
 
 #[test]
@@ -1725,7 +1761,8 @@ fn a_link_s_networks_cross_it_both_ways_and_its_other_end_asks_whether_it_carrie
     let written = rules(&common::built_assembled(common::linked_router()).image);
     for line in [
         // Its port, from its public network, counted as an access's is.
-        "iifname \"uplink-ber\" udp dport 51820 accept\t# WireGuard link ber-ham to gw-hamburg",
+        "iifname \"uplink-ber\" udp dport 51820 ip saddr @link.ber-ham accept\t# WireGuard link ber-ham to \
+         gw-hamburg",
         // Its network and the other site's, both ways, by address.
         "iifname \"lan-ber\" oifname \"ber-ham\" ip daddr { 192.168.20.0/24 } accept",
         "iifname \"ber-ham\" oifname \"lan-ber\" ip saddr { 192.168.20.0/24 } accept",

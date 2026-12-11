@@ -343,7 +343,7 @@ fn the_port_is_open_where_the_block_said_and_nowhere_else() {
     let rules = text(&build(GRANTED, &sandbox), "/etc/nftables.conf");
 
     assert!(
-        rules.contains("iifname \"private\" tcp dport 22 accept"),
+        rules.contains("iifname \"private\" tcp dport 22 "),
         "{rules}"
     );
     assert!(

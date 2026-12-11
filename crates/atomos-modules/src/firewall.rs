@@ -29,6 +29,7 @@
 //! | `iif lo accept` | The machine talking to itself, which is most of what a service does |
 //! | `ip saddr 127.0.0.0/8 drop`, after it | The loopback's addresses from anywhere else: CIS's anti-spoofing rule, which holds whatever sets `route_localnet` |
 //! | `icmp type echo-request accept`, on a network this machine serves | An echo, which is how a client asks whether the machine that gave it its address is there; counted per client, and never on a network the internet is behind (Q-255). On an end of a link between sites, the other end's echo through it (Q-274) |
+//! | `ip saddr @<set>`, `ip6 saddr @<set>.6` in an opening, after its port | Accepted only from a sender its ceiling's set holds: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted |
 //! | `ip saddr <subnet>` and `ip6 saddr fe80::/10` in an opening, on a network the internet is behind and does not reach into | An inward service there is accepted from the network's own IPv4 subnet and its link's IPv6 neighbours alone (Q-330): behind a router that translates addresses, IPv4 is shielded and IPv6 often is not, and a machine never relies on somebody else's firewall alone |
 //! | *no other ICMP rule* | Any other ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already covered by `related`, which is why this is an absence rather than a rule |
 //!
@@ -864,10 +865,12 @@ fn written(config: &Config, openings: &[Opening]) -> String {
     for network in atomos_config::openings::echoed(config) {
         let _ = writeln!(out, "\n\t\t# An echo, from what {network} is.");
         for device in devices(config, network) {
+            // From a sender the echo's set holds, as an opening is.
             let _ = writeln!(
                 out,
-                "\t\tiifname \"{}\" icmp type echo-request accept",
-                device.name
+                "\t\tiifname \"{}\" icmp type echo-request ip saddr @{} accept",
+                device.name,
+                echo_set(network)
             );
         }
     }
@@ -882,25 +885,55 @@ fn written(config: &Config, openings: &[Opening]) -> String {
             );
         }
         let within = atomos_config::openings::within(config, &opening.from);
+        // Accepted only from a sender its ceiling's set holds: a set that
+        // is full takes no new sender, and the ceiling's rule then matches
+        // nothing -- without this, a full set would let every new sender
+        // past every ceiling. So a full set refuses the senders it has no
+        // room for, until the ones it holds have been quiet for `IDLE`, and
+        // never lets one through uncounted. The set is named after the port,
+        // where a claim's needle ends (`firewall:within`).
+        let set = &opening.flood.set;
+        let (ipv4, ipv6) = match opening.flood.by {
+            Who::Address => (
+                format!("ip saddr @{set}"),
+                Some(format!(
+                    "{} @{set}{SIXTY_FOUR}",
+                    ipv6_sender(config, &opening.from).0
+                )),
+            ),
+            Who::Hardware => (format!("ether saddr @{set}"), None),
+        };
         for device in reached_over(config, opening) {
             let (protocol, port) = (opening.protocol.word(), opening.port);
-            let Some(subnet) = &within else {
-                let _ = writeln!(
-                    out,
-                    "\t\tiifname \"{device}\" {protocol} dport {port} accept\t# {}",
-                    opening.because
-                );
-                continue;
+            let (from_ipv4, from_ipv6) = match &within {
+                Some(subnet) => (
+                    format!(" ip saddr {subnet}"),
+                    format!(" ip6 saddr {}", atomos_config::openings::LINK_LOCAL),
+                ),
+                None => (String::new(), String::new()),
             };
             let _ = writeln!(
                 out,
-                "\t\tiifname \"{device}\" ip saddr {subnet} {protocol} dport {port} accept\t# {}, \
-                 from the network's own subnet\n\
-                 \t\tiifname \"{device}\" ip6 saddr {} {protocol} dport {port} accept\t# the same, \
-                 from its link's IPv6 neighbours",
+                "\t\tiifname \"{device}\"{from_ipv4} {protocol} dport {port} {ipv4} accept\t# {}{}",
                 opening.because,
-                atomos_config::openings::LINK_LOCAL
+                if within.is_some() {
+                    ", from the network's own subnet"
+                } else {
+                    ""
+                }
             );
+            if let Some(ipv6) = &ipv6 {
+                let _ = writeln!(
+                    out,
+                    "\t\tiifname \"{device}\"{from_ipv6} {protocol} dport {port} {ipv6} accept\t# the \
+                     same, over IPv6{}",
+                    if within.is_some() {
+                        ", from its link's neighbours"
+                    } else {
+                        ""
+                    }
+                );
+            }
         }
     }
     out
@@ -1089,48 +1122,7 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
     // are written rather than declared by anybody: §12 says every service is
     // rate limited and that nobody has to switch it on.
     for opening in openings {
-        let _ = writeln!(
-            out,
-            "\t# On {}: {}, counted per {} at {}.",
-            opening.from,
-            opening.flood.because,
-            match opening.flood.counting {
-                Counting::EveryPacket => "packet",
-                Counting::NewConnection => "new connection",
-            },
-            opening.flood.rate
-        );
-        let _ = writeln!(out, "\tset {} {{", opening.flood.set);
-        let _ = writeln!(
-            out,
-            "\t\ttype {}",
-            match opening.flood.by {
-                Who::Address => "ipv4_addr",
-                Who::Hardware => "ether_addr",
-            }
-        );
-        // As many clients as a network can hold, and no memory until one of
-        // them turns up: a smaller ceiling would be a set that fills up under
-        // exactly the attack it is there for, and a full set matches nothing.
-        let _ = writeln!(out, "\t\tsize 65535");
-        let _ = writeln!(out, "\t\tflags dynamic,timeout");
-        // Longer than the longest window a limit uses, because the entry *is*
-        // the count: one that expired mid-window would hand the client a fresh
-        // allowance.
-        let _ = writeln!(out, "\t\ttimeout {IDLE}");
-        let _ = writeln!(out, "\t}}\n");
-        // An address's count is an IPv4 address's; an IPv6 sender has a
-        // network of its own, a /64 at the least (RFC 6177), and is counted
-        // by it -- or one client would be as many as the addresses it takes.
-        if opening.flood.by == Who::Address {
-            let _ = writeln!(
-                out,
-                "\t# The same over IPv6, counted per /64, the least a sender has.\n\
-                 \tset {}{SIXTY_FOUR} {{\n\t\ttype ipv6_addr\n\t\tsize 65535\n\
-                 \t\tflags dynamic,timeout\n\t\ttimeout {IDLE}\n\t}}\n",
-                opening.flood.set
-            );
-        }
+        out.push_str(&sender_sets(config, opening));
     }
     for network in atomos_config::openings::echoed(config) {
         let _ = writeln!(
@@ -1144,12 +1136,83 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
     out
 }
 
+/// How an IPv6 sender on `network` is counted, and what that is called.
+///
+/// From the internet, by the /64 it is in: the least network an IPv6 sender
+/// has (RFC 6177), and counted by its address alone one sender would be as
+/// many clients as the addresses it takes. On any other network, by its
+/// address: there every client of the network shares one /64, and a count
+/// by it would let one client use up every other's allowance.
+fn ipv6_sender(config: &Config, network: &str) -> (String, &'static str) {
+    if config
+        .exposed_network()
+        .is_some_and(|exposed| exposed.name.value == network)
+    {
+        (
+            format!("ip6 saddr and {PREFIX_64}"),
+            "/64, the least a sender has",
+        )
+    } else {
+        (
+            "ip6 saddr".to_owned(),
+            "address, the network's clients sharing one /64",
+        )
+    }
+}
+
 /// What an IPv6 per-sender set's name ends in: the set beside its IPv4 one.
 const SIXTY_FOUR: &str = ".6";
 
 /// The mask of a /64, the least network an IPv6 sender has (RFC 6177): what
 /// a sender is counted by over IPv6.
 const PREFIX_64: &str = "ffff:ffff:ffff:ffff::";
+
+/// The sets one opening's ceilings keep their counts in.
+fn sender_sets(config: &Config, opening: &Opening) -> String {
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "\t# On {}: {}, counted per {} at {}.",
+        opening.from,
+        opening.flood.because,
+        match opening.flood.counting {
+            Counting::EveryPacket => "packet",
+            Counting::NewConnection => "new connection",
+        },
+        opening.flood.rate
+    );
+    let _ = writeln!(out, "\tset {} {{", opening.flood.set);
+    let _ = writeln!(
+        out,
+        "\t\ttype {}",
+        match opening.flood.by {
+            Who::Address => "ipv4_addr",
+            Who::Hardware => "ether_addr",
+        }
+    );
+    // As many clients as a network can hold, and no memory until one of
+    // them turns up: a smaller ceiling would be a set that fills up under
+    // exactly the attack it is there for, and a full set matches nothing.
+    let _ = writeln!(out, "\t\tsize 65535");
+    let _ = writeln!(out, "\t\tflags dynamic,timeout");
+    // Longer than the longest window a limit uses, because the entry *is*
+    // the count: one that expired mid-window would hand the client a fresh
+    // allowance.
+    let _ = writeln!(out, "\t\ttimeout {IDLE}");
+    let _ = writeln!(out, "\t}}\n");
+    // The same over IPv6, in a set of its own: see `ipv6_sender`.
+    if opening.flood.by == Who::Address {
+        let _ = writeln!(
+            out,
+            "\t# The same over IPv6, counted per {}.\n\
+             \tset {}{SIXTY_FOUR} {{\n\t\ttype ipv6_addr\n\t\tsize 65535\n\
+             \t\tflags dynamic,timeout\n\t\ttimeout {IDLE}\n\t}}\n",
+            ipv6_sender(config, &opening.from).1,
+            opening.flood.set
+        );
+    }
+    out
+}
 
 /// How long a client is remembered after it stops asking.
 const IDLE: &str = "10m";
@@ -1203,10 +1266,11 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
                 opening.flood.because
             );
             if opening.flood.by == Who::Address {
+                let (key, per) = ipv6_sender(config, &opening.from);
                 let _ = writeln!(
                     out,
-                    "\t\tiifname \"{device}\" {} dport {}{new} add @{}{SIXTY_FOUR} {{ ip6 saddr and \
-                     {PREFIX_64} limit rate over {} }} drop\t# the same over IPv6, per /64",
+                    "\t\tiifname \"{device}\" {} dport {}{new} add @{}{SIXTY_FOUR} {{ {key} limit \
+                     rate over {} }} drop\t# the same over IPv6, per {per}",
                     opening.protocol.word(),
                     opening.port,
                     opening.flood.set,

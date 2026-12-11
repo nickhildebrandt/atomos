@@ -378,11 +378,11 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
     for (id, needle) in [
         (
             "firewall:within/home/tcp/22",
-            "iifname \"home\" ip saddr 192.168.1.0/24 tcp dport 22 accept",
+            "iifname \"home\" ip saddr 192.168.1.0/24 tcp dport 22 ",
         ),
         (
             "firewall:within_link/home/tcp/22",
-            "iifname \"home\" ip6 saddr fe80::/10 tcp dport 22 accept",
+            "iifname \"home\" ip6 saddr fe80::/10 tcp dport 22 ",
         ),
     ] {
         let within = claim(id);
@@ -404,7 +404,7 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
         assert!(breaks.contains("nft flush ruleset"), "{breaks}");
     }
     let beyond = claim("firewall:not_beyond/home/tcp/22");
-    let everywhere = "iifname \"home\" tcp dport 22 accept";
+    let everywhere = "iifname \"home\" tcp dport 22 ip saddr @";
     assert_eq!(
         beyond.check,
         Check::CommandOutputExcludes {
@@ -420,7 +420,9 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
         panic!("the absence broken by a command");
     };
     assert!(
-        breaks.ends_with(&format!("nft add rule inet atomos input {everywhere}")),
+        breaks.ends_with(&format!(
+            "nft add rule inet atomos input {everywhere}broken accept"
+        )),
         "{breaks}"
     );
     assert!(mends.contains("nft -f"), "{mends}");
