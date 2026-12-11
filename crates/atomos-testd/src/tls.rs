@@ -552,7 +552,8 @@ mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
     use std::path::Path;
     use std::process::{Child, Command, Stdio};
-    use std::time::Duration;
+
+    use atomos_testkit::timeout::Timeout;
 
     use super::{findings, named, strict};
 
@@ -625,7 +626,7 @@ mod tests {
                 }
             });
             let port = heard
-                .recv_timeout(Duration::from_secs(30))
+                .recv_timeout(Timeout::Start.duration())
                 .ok()
                 .and_then(|address| address.rsplit_once(':')?.1.parse().ok())
                 .expect("s_server says where it listens within thirty seconds");

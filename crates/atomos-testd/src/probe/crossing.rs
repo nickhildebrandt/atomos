@@ -202,6 +202,8 @@ fn replied(printed: &str) -> Option<String> {
 mod tests {
     use std::net::Ipv4Addr;
 
+    use atomos_testkit::timeout::Timeout;
+
     use super::{listen, replied};
 
     #[test]
@@ -222,7 +224,7 @@ mod tests {
 
     #[test]
     fn a_listener_takes_a_connection_and_sends_a_datagram_back() {
-        use std::time::{Duration, Instant};
+        use std::time::Instant;
         // Ports the loopback has free, given back for the listener to take --
         // and taken by another test meanwhile, now and then, the tests of
         // this binary running side by side. A listener that could not take
@@ -230,7 +232,7 @@ mod tests {
         let started = Instant::now();
         let answer = loop {
             assert!(
-                started.elapsed() < Duration::from_secs(30),
+                started.elapsed() < Timeout::Start.duration(),
                 "no listener answered"
             );
             let tcp = std::net::TcpListener::bind("127.0.0.1:0")

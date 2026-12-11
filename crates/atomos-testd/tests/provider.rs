@@ -22,6 +22,7 @@ use atomos_config::expectations::wire::Keeper;
 use atomos_config::schema::dyndns::Protocol;
 use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::{address, tsig, update};
+use atomos_testkit::timeout::Timeout;
 
 /// The daemon, as cargo built it for this test.
 const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");
@@ -262,7 +263,7 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
     let authority = atomos_engine::world::authority().expect("the world's authority");
     let agent = atomos_https::agent_trusting_only(
         ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(20)))
+            .timeout_global(Some(Timeout::Answer.duration()))
             .build(),
         &authority,
     )

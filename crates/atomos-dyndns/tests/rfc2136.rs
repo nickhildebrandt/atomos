@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 use atomos_dyndns::tsig::{self, ALGORITHM, FUDGE, Key, Unbelieved};
 use atomos_dyndns::update::{self, Error, Server};
 use atomos_dyndns::wire::{self, CLASS_ANY, CLASS_IN, Record, TYPE_A, TYPE_SOA, TYPE_TSIG};
+use atomos_testkit::timeout::Timeout;
 
 const KEY_NAME: &str = "office-update.example.net";
 const SECRET: &[u8; 32] = b"0123456789abcdef0123456789abcdef";
@@ -46,7 +47,7 @@ fn serve_dns(
     let port = listener.local_addr().expect("its address").port();
     listener.set_nonblocking(true).expect("not blocking");
     let handle = std::thread::spawn(move || {
-        let deadline = Instant::now() + Duration::from_secs(20);
+        let deadline = Instant::now() + Timeout::Answer.duration();
         let mut stream = loop {
             match listener.accept() {
                 Ok((stream, _)) => break stream,
@@ -59,7 +60,7 @@ fn serve_dns(
         };
         stream.set_nonblocking(false).expect("blocking");
         stream
-            .set_read_timeout(Some(Duration::from_secs(20)))
+            .set_read_timeout(Some(Timeout::Answer.duration()))
             .expect("a timeout");
         let request = read_message(&mut stream);
         let answered = answer(&request);

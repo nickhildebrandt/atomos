@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use atomos_keyring::networkmanager::{self, IDENTIFIER};
 use atomos_keyring::secrets::{self, Table};
+use atomos_testkit::timeout::Timeout;
 use atomos_vault::{Cost, Vault};
 use dbus::Message;
 use dbus::arg::{RefArg, Variant};
@@ -41,7 +42,7 @@ const AGENT: &str = "/org/freedesktop/NetworkManager/SecretAgent";
 const AGENT_INTERFACE: &str = "org.freedesktop.NetworkManager.SecretAgent";
 
 /// How long anything here is waited for.
-const PATIENCE: Duration = Duration::from_secs(10);
+const PATIENCE: Duration = Timeout::Answer.duration();
 
 /// A NetworkManager on `bus`: the name held, and the agent manager as much
 /// as an agent meets of it -- who registered, under which name.

@@ -5,9 +5,9 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 use atomos_testkit::qemu::{Beside, Firmware, Machine, plain};
+use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::broke_as_it_should;
 use super::booted::tail;
@@ -195,7 +195,7 @@ pub(crate) fn broken_again(file: &Path, beside: &[Beside<'_>], at: &Path) {
     let machine =
         Machine::boot_disk_on_a_bench(&Firmware::find(), tested(file, &breaking), beside, at, 2048);
     broke_as_it_should(&plain(
-        &machine.until(&["TESTD broken summary"], Duration::from_mins(15)),
+        &machine.until(&["TESTD broken summary"], Timeout::Scenario.duration()),
     ));
 }
 

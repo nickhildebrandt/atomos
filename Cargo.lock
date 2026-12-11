@@ -194,6 +194,7 @@ dependencies = [
  "atomos-mounts",
  "atomos-oci",
  "atomos-template",
+ "atomos-testkit",
  "flate2",
  "hex",
  "jsonschema",
@@ -224,6 +225,7 @@ dependencies = [
 name = "atomos-https"
 version = "0.1.0"
 dependencies = [
+ "atomos-testkit",
  "openssl",
  "proptest",
  "tempfile",
@@ -340,6 +342,7 @@ name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
  "atomos-https",
+ "atomos-testkit",
  "flate2",
  "hex",
  "openssl",
@@ -366,6 +369,7 @@ dependencies = [
 name = "atomos-pppoe"
 version = "0.1.0"
 dependencies = [
+ "atomos-testkit",
  "openssl",
  "proptest",
  "secrecy",
@@ -395,6 +399,7 @@ name = "atomos-template"
 version = "0.1.0"
 dependencies = [
  "atomos-jinja",
+ "atomos-testkit",
  "granit-parser",
  "proptest",
  "serde",

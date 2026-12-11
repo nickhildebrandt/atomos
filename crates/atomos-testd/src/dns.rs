@@ -365,6 +365,8 @@ pub(crate) fn serve(address: Ipv4Addr, zone: &str) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::timeout::Timeout;
+
     use super::{Zone, answer};
 
     /// The world as `atomos test` signs it.
@@ -714,7 +716,7 @@ mod tests {
                 .expect("a free port")
                 .port();
             let mut dnsmasq = validating(port, upstream, anchor);
-            let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            let until = std::time::Instant::now() + Timeout::Start.duration();
             loop {
                 if let Ok(Some(status)) = dnsmasq.try_wait() {
                     tries.push(format!("port {port}, {status}: {}", said(&mut dnsmasq)));
@@ -770,7 +772,7 @@ mod tests {
         for (anchor, trusted) in [(&world.anchor, true), (&other.anchor, false)] {
             let (mut dnsmasq, port) = started(upstream, anchor);
             let asked = |name: &str| -> String {
-                let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                let until = std::time::Instant::now() + Timeout::Start.duration();
                 loop {
                     let said = dig(port, name);
                     if said.contains("status:") || std::time::Instant::now() > until {

@@ -18,6 +18,8 @@ granit-parser = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# How long a test waits before it fails: the harness's categories (§7).
+atomos-testkit = { workspace = true }
 # The oracle for what a configuration renders to: the parser it is read with
 # (Q-101). Both already in the build through atomos-config.
 proptest = { workspace = true }

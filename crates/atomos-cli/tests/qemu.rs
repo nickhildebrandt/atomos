@@ -26,6 +26,7 @@ use atomos_testkit::qemu::{
     SNAKEOIL_KEY, SNAKEOIL_PASSPHRASE, plain, workspace,
 };
 use atomos_testkit::served::Served;
+use atomos_testkit::timeout::Timeout;
 
 use acceptance::atomos_test::{
     DATABASE_CONFIGURATION, DATABASE_HELD, DIALLING_CONFIGURATION, FIREWALL_ANSWERS, KEPT_TESTS,
@@ -98,7 +99,7 @@ fn a_configuration_becomes_a_machine_that_starts() {
     // test about a terminal.
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Duration::from_secs(180),
+        Timeout::Boot.duration(),
     ));
 
     it_handed_over(&said);
@@ -198,7 +199,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Duration::from_secs(180),
+        Timeout::Boot.duration(),
     ));
 
     it_handed_over(&said);
@@ -228,7 +229,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // its power button, the machine has written to it -- a generation past
     // the one it was made in -- and `btrfs check` finds it whole (Q-118).
     machine
-        .power_off(Duration::from_secs(120))
+        .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
     let left = the_pool_on(&file, &at);
     assert!(
@@ -303,7 +304,7 @@ fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
     let machine = Machine::boot_network(&Firmware::find(), &served.url("kiosk.efi"), &at, MEMORY);
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Duration::from_secs(180),
+        Timeout::Boot.duration(),
     ));
 
     assert!(
@@ -421,7 +422,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     );
     let router_said = plain(&router.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Duration::from_secs(180),
+        Timeout::Boot.duration(),
     ));
     // The client once the router answers, so that what it is handed is the
     // router's and not a timeout's.
@@ -446,7 +447,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     );
     let client_said = plain(&client.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Duration::from_secs(180),
+        Timeout::Boot.duration(),
     ));
 
     for said in [&router_said, &client_said] {
@@ -661,7 +662,7 @@ fn a_virtual_machine_backs_its_pool_up_to_an_sftp_target() {
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Duration::from_secs(300),
+        Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
     // Its timer waits for its date: the backup ran when its claim asked for
@@ -743,7 +744,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Duration::from_secs(240),
+        Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
     for claim in VAULTED_CLAIMS {
@@ -774,7 +775,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         "the provider let nobody in: {seen:?}"
     );
     machine
-        .power_off(Duration::from_secs(120))
+        .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
 
     // The same disk, and a credential that is not the passphrase.
@@ -793,7 +794,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
             "atomos-keyring: the vault does not open",
             "reboot: System halted",
         ],
-        Duration::from_secs(240),
+        Timeout::Boot.duration(),
     ));
     assert!(
         !said.contains("TESTD summary"),
@@ -860,7 +861,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         );
         let said = plain(&machine.until(
             &["TESTD summary", "Reached target multi-user.target"],
-            Duration::from_secs(240),
+            Timeout::Boot.duration(),
         ));
         it_handed_over(&said);
         for claim in KEPT_CLAIMS {
@@ -873,11 +874,11 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
             );
         }
         every_claim_it_makes_about_itself(&said, &[], 20);
-        let keys = host_keys_at(port, "ed25519", Duration::from_secs(120));
+        let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
         // And no key of another kind: the machine has the one.
-        let others = host_keys_at(port, "rsa,ecdsa", Duration::from_secs(30));
+        let others = host_keys_at(port, "rsa,ecdsa", Timeout::Boot.duration());
         machine
-            .power_off(Duration::from_secs(120))
+            .power_off(Timeout::Boot.duration())
             .unwrap_or_else(|why| panic!("{why}"));
         assert_eq!(keys.len(), 1, "one Ed25519 host key: {keys:?}");
         assert!(keys[0].starts_with("ssh-ed25519 "), "{keys:?}");
@@ -957,11 +958,11 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // Typed once the console's password agent reads: it lets go of what was
     // typed before it began, as a person would see by waiting for it.
     let asking = "Starting password query on /dev/ttyS0";
-    let said = said_times(&machine, asking, 1, Duration::from_secs(180));
+    let said = said_times(&machine, asking, 1, Timeout::Boot.duration());
     assert!(said.contains(question), "it did not ask:\n{}", tail(&said));
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line("not the passphrase");
-    let said = said_times(&machine, asking, 2, Duration::from_secs(60));
+    let said = said_times(&machine, asking, 2, Timeout::Boot.duration());
     assert!(
         said.contains("that passphrase does not open the vault; asked again")
             && said.matches(question).count() >= 2,
@@ -972,7 +973,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     machine.type_line(&own);
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Duration::from_secs(240),
+        Timeout::Boot.duration(),
     ));
     for claim in [
         "vault:held_open/passphrase",
@@ -1067,7 +1068,7 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
         after.split_whitespace().all(|used| used == "0"),
         "what the login that was killed wrote is still there: {after}"
     );
-    let again = plain(&machine.ask_again(Duration::from_mins(3)));
+    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);
 }
@@ -1148,7 +1149,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             ),
         ],
     );
-    let standing = prober.until(&["TESTD probing"], Duration::from_mins(5));
+    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wires:\n{}",
@@ -1173,8 +1174,8 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         &gateway_cards,
         &[("atomos.vault", own.as_str())],
     );
-    let gateway_said = gateway.until(&["TESTD summary"], Duration::from_mins(5));
-    let prober_said = prober.until(&["TESTD probed summary"], Duration::from_mins(15));
+    let gateway_said = gateway.until(&["TESTD summary"], Timeout::Boot.duration());
+    let prober_said = prober.until(&["TESTD probed summary"], Timeout::Scenario.duration());
 
     every_claim_it_makes_about_itself(&gateway_said, &[], 40);
     every_claim_it_makes_about_itself(&prober_said, &[], 10);
@@ -1227,7 +1228,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     );
     let said = plain(&machine.until(
         &["Reached target multi-user.target"],
-        Duration::from_secs(240),
+        Timeout::Boot.duration(),
     ));
     assert!(
         said.contains("Secure boot enabled") && said.contains("Reached target multi-user.target"),
@@ -1267,7 +1268,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         &tested_at,
         2048,
     );
-    let said = plain(&machine.until(&["TESTD summary"], Duration::from_secs(240)));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     assert!(
         said.contains("Secure boot enabled"),
         "the kernel did not find Secure Boot on:\n{}",
@@ -1293,7 +1294,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     let machine = Machine::with_memory(&Firmware::snakeoil(), &esp, &changed_at, 2048);
     let said = plain(&machine.until_any(
         &["Linux version", "Access Denied"],
-        Duration::from_secs(120),
+        Timeout::Boot.duration(),
     ));
     assert!(
         said.contains("Access Denied") && !said.contains("Linux version"),
@@ -1765,7 +1766,11 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
         &[("atomos.vault", own.as_str())],
     );
     let session = |address: &str| format!("IPCP up, the machine at {address}");
-    provider_saw(&provider, &session("203.0.113.2"), Duration::from_mins(4));
+    provider_saw(
+        &provider,
+        &session("203.0.113.2"),
+        Timeout::Scenario.duration(),
+    );
     assert!(
         provider.seen().contains(&"CHAP accepted".to_owned()),
         "it proved who it is by CHAP: {:?}",
@@ -1774,15 +1779,23 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
 
     // Hung up: dialled again at once, and handed the next address.
     provider.hang_up();
-    provider_saw(&provider, &session("203.0.113.3"), Duration::from_mins(2));
+    provider_saw(
+        &provider,
+        &session("203.0.113.3"),
+        Timeout::Scenario.duration(),
+    );
 
     // A dead line: noticed by the machine within its keepalive's half a
     // minute -- without one it never was -- which goes looking for a
     // provider again, and once the line is back, dials it.
     provider.go_silent();
-    provider_saw(&provider, "unanswered: PADI", Duration::from_mins(2));
+    provider_saw(&provider, "unanswered: PADI", Timeout::Scenario.duration());
     provider.speak_again();
-    provider_saw(&provider, &session("203.0.113.4"), Duration::from_mins(2));
+    provider_saw(
+        &provider,
+        &session("203.0.113.4"),
+        Timeout::Scenario.duration(),
+    );
 }
 
 #[test]
@@ -1927,7 +1940,7 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
     std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), &fitted).expect("a writable ESP");
     let machine = Machine::boot(&Firmware::find(), &at.join("esp"), &at);
-    let said = plain(&machine.until(&["TESTD broken summary"], Duration::from_mins(15)));
+    let said = plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration()));
     broke_as_it_should(&said);
 }
 

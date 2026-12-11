@@ -6,6 +6,7 @@
 use std::time::Duration;
 
 use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, reported, tail};
 
@@ -96,7 +97,7 @@ pub(crate) fn settings_binding(
 /// cables out, the network over them is down; put back, and after a reset,
 /// every claim holds again.
 pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
-    let settled = plain(&router.ask_again(Duration::from_mins(3)));
+    let settled = plain(&router.ask_again(Timeout::Scenario.duration()));
     every_claim_it_makes_about_itself(&settled, IN_THE_REAL_WORLD, 30);
 
     for card in [1, 2] {
@@ -104,7 +105,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, false)
             .unwrap_or_else(|why| panic!("pulling the cable of card {card}: {why}"));
     }
-    let pulled = plain(&router.ask_again(Duration::from_mins(3)));
+    let pulled = plain(&router.ask_again(Timeout::Scenario.duration()));
     assert!(
         reported(&pulled)
             .iter()
@@ -117,7 +118,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, true)
             .unwrap_or_else(|why| panic!("plugging the cable of card {card} in: {why}"));
     }
-    let back = plain(&router.ask_again(Duration::from_mins(3)));
+    let back = plain(&router.ask_again(Timeout::Scenario.duration()));
     every_claim_it_makes_about_itself(&back, IN_THE_REAL_WORLD, 30);
 
     // Reset: the machine starts again, nothing shut down, and its daemon
@@ -136,7 +137,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             break plain(since);
         }
         assert!(
-            started.elapsed() < Duration::from_mins(4),
+            started.elapsed() < Timeout::Scenario.duration(),
             "it did not answer again after its reset:\n{}",
             tail(since)
         );

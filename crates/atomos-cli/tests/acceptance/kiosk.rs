@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::served::Served;
+use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::vm::in_its_project;
@@ -229,7 +230,7 @@ impl Secure {
             .spawn()
             .expect("openssl runs");
         // Listening before the page that goes there is shown.
-        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let deadline = std::time::Instant::now() + Timeout::Start.duration();
         while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
             assert!(
                 std::time::Instant::now() < deadline,
@@ -256,7 +257,7 @@ impl Drop for Secure {
 /// Wait until most of the screen is this colour, and fail naming what it
 /// showed instead.
 pub(crate) fn on_the_screen(machine: &Machine, colour: [u8; 3], what: &str, said: &str) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(120);
+    let deadline = std::time::Instant::now() + Timeout::Boot.duration();
     loop {
         let picture = machine.screen();
         if let Ok(picture) = &picture

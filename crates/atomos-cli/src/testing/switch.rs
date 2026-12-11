@@ -183,6 +183,8 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
+    use atomos_testkit::timeout::Timeout;
+
     use super::Switch;
 
     /// A card on a port, as QEMU's end of it is: bound where the switch
@@ -219,7 +221,7 @@ mod tests {
         /// A frame that is to arrive: waited for long enough that a loaded
         /// machine is not taken for a switch that lost it.
         fn heard(&self) -> Option<Vec<u8>> {
-            self.within(Duration::from_secs(2))
+            self.within(Timeout::Answer.duration())
         }
 
         /// Whether nothing arrives for a while: what a frame not sent here

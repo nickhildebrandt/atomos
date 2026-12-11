@@ -7,6 +7,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use atomos_testkit::qemu::{Card, Firmware, Machine, plain};
+use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
 use super::building::{build_from, started_from, tested};
@@ -115,7 +116,7 @@ pub(crate) fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
             slot: Some(0x10),
         }],
     );
-    let said = plain(&machine.until(&["TESTD summary"], Duration::from_secs(240)));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);
     for claim in [
         "memory:logins/session",
@@ -136,7 +137,7 @@ pub(crate) fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
     }
     every_claim_it_makes_about_itself(&said, &[], 20);
 
-    let until = std::time::Instant::now() + Duration::from_secs(120);
+    let until = std::time::Instant::now() + Timeout::Boot.duration();
     while !logged_in(port, &key, "true").0 {
         assert!(
             std::time::Instant::now() < until,

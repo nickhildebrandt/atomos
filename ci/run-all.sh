@@ -3110,6 +3110,97 @@ print(checked)
     note "$count item(s) visible beyond their module, $missing without a ///"
 }
 
+check_test_durations() {
+    # §7 and §5d rule 35 (finding R7): a timeout is a category -- one of
+    # atomos-testkit's `Timeout`, named for what a test waits for -- never a
+    # literal. A literal `Duration` in test code -- a file of `tests/`, the
+    # `#[cfg(test)]` module of a file of `src/` -- is one of three things: a
+    # pause the test makes, `sleep(...)`, passed over; a timeout, a bound
+    # whose end fails the test, which fails here; or the test's subject -- a
+    # duration handed to the code under test, a time computed with, a window
+    # whose end is what the test expects, a bound asserted on what the code
+    # took -- on ci/test-durations.tsv with why, by file and literal. A row
+    # that covers nothing fails, so that the list only shrinks. Comments are
+    # masked first, so that a duration a comment names is not one.
+    have_python "the test durations" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*.rs')
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, listed, paths = sys.argv[1], sys.argv[2], sys.argv[3:]
+comment = re.compile(r"//[^\n]*|/\*.*?\*/", re.S)
+call = re.compile(
+    r"(?:(?:std|core)::time::)?(Duration::from_(?:nanos|micros|millis|secs|mins|hours|days|weeks|secs_f32|secs_f64)"
+    r"\(\s*[0-9][0-9_]*(?:\.[0-9_]+)?(?:\s*[-+*]\s*[0-9][0-9_]*)*\s*\))")
+pause = re.compile(r"sleep\(\s*$")
+categories = "crates/atomos-testkit/src/timeout.rs"
+
+def blanked(m):
+    return re.sub(r"[^\n]", " ", m.group(0))
+
+rows = {}
+for number, row in enumerate(open(listed, encoding="utf-8"), 1):
+    row = row.rstrip("\n")
+    if not row or row.startswith("#"):
+        continue
+    fields = row.split("\t")
+    if len(fields) != 3 or not fields[2].strip():
+        print(f"ROW\t{number}\t{row}")
+        continue
+    rows[(fields[0], fields[1])] = 0
+
+inspected = 0
+for path in paths:
+    where = os.path.relpath(path, root)
+    if where == categories or not re.match(r"crates/[^/]+/(src|tests)/", where):
+        continue
+    text = open(path, encoding="utf-8").read()
+    code = comment.sub(blanked, text)
+    if "/tests/" in where or re.match(r"\s*#!\[cfg\(test\)\]", code):
+        start = 0
+    else:
+        m = re.search(r"#\[cfg\(test\)\]\s*mod\s+tests\b", code)
+        if not m:
+            continue
+        start = m.start()
+    inspected += 1
+    for m in call.finditer(code, start):
+        if pause.search(code[max(0, m.start() - 40):m.start()]):
+            continue
+        literal = re.sub(r"\s+", " ", m.group(1))
+        if (where, literal) in rows:
+            rows[(where, literal)] += 1
+            continue
+        print(f"LITERAL\t{where}:{code.count(chr(10), 0, m.start()) + 1}\t{literal}")
+for (where, literal), seen in sorted(rows.items()):
+    if not seen:
+        print(f"STALE\t{where}\t{literal}")
+print(inspected)
+' "$REPO_ROOT" "$REPO_ROOT/ci/test-durations.tsv" "${sources[@]}")"; then
+        fail "the durations in tests could not be read (§7, §5d rule 35)"
+        return
+    fi
+    local count="${found##*$'\n'}" kind where what refused=0
+    while IFS=$'\t' read -r kind where what; do
+        case "$kind" in
+            LITERAL)
+                refused=$((refused + 1))
+                fail "$where waits $what, a literal, where a timeout is a category (§7, §5d rule 35)"
+                action "atomos_testkit::timeout::Timeout, named for what is waited for; a duration that is the test's subject goes on ci/test-durations.tsv with why" ;;
+            STALE)
+                refused=$((refused + 1))
+                fail "ci/test-durations.tsv lists $what in $where, which is written there no more (§5d rule 35)"
+                action "take the row out: the list only shrinks" ;;
+            ROW)
+                refused=$((refused + 1))
+                fail "ci/test-durations.tsv line $where is not a path, a literal and why: $what"
+                action "write it as three columns, separated by tabs" ;;
+        esac
+    done <<<"$found"
+    note "$count file(s) of tests: every timeout a category, $refused literal(s) or row(s) found otherwise"
+}
+
 check_shared_helpers() {
     # §5d rules 8, 27 and 28 (findings S23, S31, S32, S33): a helper two
     # places need is written once.
@@ -3407,6 +3498,7 @@ stage_contract() {
     check_test_names
     check_test_gates
     check_property_cases
+    check_test_durations
     check_text_methods
     check_identifier_words
     check_module_names

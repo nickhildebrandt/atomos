@@ -803,8 +803,8 @@ mod tests {
         use std::sync::atomic::{AtomicBool, Ordering};
         use std::sync::{Arc, Mutex};
         use std::thread::JoinHandle;
-        use std::time::Duration;
 
+        use atomos_testkit::timeout::Timeout;
         use openssl::ssl::{SslAcceptor, SslMethod};
 
         use crate::client::{Client, Error, render};
@@ -858,7 +858,7 @@ mod tests {
                                 break;
                             }
                             let Ok(stream) = stream else { continue };
-                            let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+                            let _ = stream.set_read_timeout(Some(Timeout::Answer.duration()));
                             let Ok(mut tls) = acceptor.accept(stream) else {
                                 continue;
                             };
@@ -1237,7 +1237,7 @@ mod tests {
             let serving = std::thread::spawn(move || {
                 for stream in listener.incoming().take(2) {
                     let mut stream = stream.expect("a connection");
-                    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+                    let _ = stream.set_read_timeout(Some(Timeout::Answer.duration()));
                     let _ = heard_from(&mut stream);
                     let _ = stream.write_all(
                         b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",

@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_pppoe::{BEYOND, Concentrator, MACHINE, PROVIDER, Proof, Terms};
+use atomos_testkit::timeout::Timeout;
 use secrecy::SecretBox;
 
 const CARD: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x03, 0x01];
@@ -31,7 +32,7 @@ impl Card {
         };
         let socket = UnixDatagram::bind(field("local.path=")).expect("the card's end");
         socket
-            .set_read_timeout(Some(Duration::from_secs(5)))
+            .set_read_timeout(Some(Timeout::Answer.duration()))
             .expect("a timeout");
         Self {
             socket,
@@ -305,7 +306,7 @@ fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_
     concentrator.speak_again();
     machine
         .socket
-        .set_read_timeout(Some(Duration::from_secs(5)))
+        .set_read_timeout(Some(Timeout::Answer.duration()))
         .expect("a timeout");
     machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &[])));
     let offered = machine.until(|frame| frame[12..14] == [0x88, 0x63]);

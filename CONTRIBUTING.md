@@ -852,8 +852,11 @@ a `*_oracle.rs`, and a `cfg(feature` below the first item of a file in
 `tests/`; `check_data_places` a file of a crate's `tests/` that is no Rust
 and is in neither `tests/fixtures/<topic>/` nor `tests/golden/<id>/`, but for
 proptest's own `*.proptest-regressions`; `check_property_cases` a case count
-set as the struct's field or without its comment; and a `Duration` literal in a test outside the testkit's
-categories.
+set as the struct's field or without its comment; and `check_test_durations`
+a `Duration` literal in a test outside the testkit's categories,
+`atomos_testkit::timeout::Timeout` -- a pause, `sleep(...)`, passed over, and
+a duration that is the test's subject rather than its timeout on
+`ci/test-durations.tsv` with why, a list that only shrinks.
 
 ### The glossary
 
@@ -1288,7 +1291,15 @@ Two rules govern them, and the second is the one that gets forgotten:
   long something takes rather than in what it does.
 - **Timeouts are assigned in categories**, not as one number. A unit test gets
   seconds; `apt-get` and `mksquashfs` legitimately run for minutes. A test
-  without a category gets the strictest one.
+  without a category gets the strictest one. The categories are the
+  testkit's `Timeout`, named for what is waited for: `Answer`, something
+  already running here answers (half a minute, the strictest); `Start`, a
+  program or server started here comes up or runs through (a minute);
+  `Boot`, a machine under QEMU boots to where it says so or powers off (five
+  minutes); `Scenario`, a machine through a scenario after its boot (a
+  quarter of an hour). A timeout is a bound whose end fails the test; a
+  duration whose end the test expects, or hands to the code under test, is
+  its subject and stays a literal.
 
 ### Unit test your operating system
 

@@ -1,0 +1,65 @@
+# The literal durations in tests that are no timeout (§7, §5d rule 35): each
+# a test's subject, kept where it is. A timeout -- a bound whose end fails the
+# test -- is one of atomos-testkit's categories, `Timeout`; a pause the test
+# makes with `sleep` is passed over. A row covers each time its literal is
+# written in its file, with why it is no timeout; a row that covers nothing
+# fails, so that the list only shrinks.
+# path	the literal	why it is no timeout
+crates/atomos-cache/tests/store.rs	Duration::from_hours(48)	a file's age, set as its modification time
+crates/atomos-cli/src/testing/building.rs	Duration::from_millis(300)	a window: the second is not to take the lock within it
+crates/atomos-cli/src/testing/report.rs	Duration::from_millis(61_250)	how long a run took, which the report says
+crates/atomos-cli/src/testing/report.rs	Duration::from_secs(3)	how long a run took, which the report says
+crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	a window: no frame is to arrive within it
+crates/atomos-cli/src/write_image.rs	Duration::from_secs(1)	the time a progress line is said for
+crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	a window: the screen is never to show the colour within it
+crates/atomos-cli/tests/acceptance/reproducible.rs	Duration::from_mins(1)	the claim: a build whose every step is kept takes less
+crates/atomos-config/src/advisories.rs	Duration::from_secs(3)	the claim: silence runs out within it
+crates/atomos-dyndns/src/settings.rs	Duration::from_secs(300)	a value the settings are read as
+crates/atomos-dyndns/tests/announced.rs	Duration::from_secs(59)	the claim: an update a minute after the last, and not before
+crates/atomos-dyndns/tests/announced.rs	Duration::from_secs(65)	the claim: an update a minute after the last, and not much after
+crates/atomos-dyndns/tests/https.rs	Duration::from_millis(200)	the patience handed to the watch under test
+crates/atomos-dyndns/tests/https.rs	Duration::from_secs(10)	the claim: the watch returns when its patience is spent
+crates/atomos-engine/src/openpgp/mod.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
+crates/atomos-engine/src/progress.rs	Duration::from_secs(30)	a limit handed to the code under test
+crates/atomos-engine/src/variables.rs	Duration::from_millis(200)	a limit handed to the code under test
+crates/atomos-engine/src/variables.rs	Duration::from_millis(300)	a limit handed to the code under test
+crates/atomos-engine/src/variables.rs	Duration::from_secs(10)	a limit handed to the code under test, and the claim that a command past its own is stopped within it
+crates/atomos-engine/src/variables.rs	Duration::from_secs(30)	a limit handed to the code under test
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(1500)	the claim: the watchdog waited at least this
+crates/atomos-engine/src/watchdog.rs	Duration::from_millis(259_000 + 657_600)	a value the code under test answers
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(1)	a limit handed to the code under test, and the claim that it was waited
+crates/atomos-engine/src/watchdog.rs	Duration::from_secs(20)	the claim: an overrun is stopped within it
+crates/atomos-engine/tests/manifest.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
+crates/atomos-engine/tests/sandbox.rs	Duration::from_secs(60)	the claim: a run past its limit ends within it
+crates/atomos-engine/tests/upstream.rs	Duration::from_hours(474_780)	a time computed with: the moment a record is from
+crates/atomos-engine/tests/upstream.rs	Duration::from_secs(5)	the claim: a refusal takes no registry's time
+crates/atomos-engine/tests/variables.rs	Duration::from_secs(60)	the claim: a command past its bound is stopped, not waited for
+crates/atomos-keyring/tests/networkmanager.rs	Duration::from_millis(100)	a look's length within a wait that has its own timeout
+crates/atomos-keyring/tests/runtime.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
+crates/atomos-keyring/tests/watch.rs	Duration::from_millis(100)	a look's length, for as long as the bus is there
+crates/atomos-modulekit/src/limit.rs	Duration::from_secs(120)	a value the code under test adds or answers
+crates/atomos-modulekit/src/limit.rs	Duration::from_secs(30)	a value the code under test adds or answers
+crates/atomos-modulekit/src/limit.rs	Duration::from_secs(60)	a value the code under test adds or answers
+crates/atomos-modulekit/src/limit.rs	Duration::from_secs(90)	a value the code under test adds or answers
+crates/atomos-modules/tests/kiosk.rs	Duration::from_secs(2)	a read that ends at it when a TLS handshake comes in place of a request
+crates/atomos-oci/src/client/mod.rs	Duration::from_secs(240)	a value the code under test answers
+crates/atomos-oci/src/client/mod.rs	Duration::from_secs(30)	a value the code under test answers
+crates/atomos-oci/src/client/mod.rs	Duration::from_secs(32)	a value the code under test answers
+crates/atomos-output/src/look.rs	Duration::from_millis(40)	a value the code under test writes
+crates/atomos-output/src/look.rs	Duration::from_millis(4_250)	a value the code under test writes
+crates/atomos-output/src/look.rs	Duration::from_millis(59_940)	a value the code under test writes
+crates/atomos-output/src/look.rs	Duration::from_secs(187)	a value the code under test writes
+crates/atomos-pppoe/tests/concentrator.rs	Duration::from_millis(300)	a window: nothing is to come back within it
+crates/atomos-testd/src/answer.rs	Duration::from_secs(1)	a limit handed to the code under test
+crates/atomos-testd/src/answer.rs	Duration::from_secs(10)	the claim: a command past its limit is stopped within it
+crates/atomos-testd/src/answer.rs	Duration::from_secs(130)	a value the code under test answers
+crates/atomos-testd/src/answer.rs	Duration::from_secs(310)	a value the code under test answers
+crates/atomos-testd/src/breaking.rs	Duration::from_millis(100)	a time handed to the code under test
+crates/atomos-testd/src/probe/audits.rs	Duration::from_millis(20)	a pause between looks
+crates/atomos-testd/src/probe/crossing.rs	Duration::from_millis(200)	a look's length within a window of its own
+crates/atomos-testd/src/probe/crossing.rs	Duration::from_secs(5)	a window: a listener that does not answer within it is none
+crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(1)	a limit handed to the code under test
+crates/atomos-testd/src/probe/pages.rs	Duration::from_secs(10)	the claim: a page that does not answer is given up on within it
+crates/atomos-testkit/tests/monitor.rs	Duration::from_millis(200)	a window: QEMU is quiet within it
+crates/atomos-vault/tests/authority.rs	Duration::from_mins(30)	a time computed with: when a certificate is made
+crates/atomos-vault/tests/vault.rs	Duration::from_secs(5)	the claim: a vault too costly to open is refused within it

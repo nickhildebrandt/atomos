@@ -242,6 +242,8 @@ fn certificate_answer(should: bool, said: &str, asked: &str) -> Answer {
 mod tests {
     use std::path::Path;
 
+    use atomos_testkit::timeout::Timeout;
+
     use super::{Spoke, certificate_answer, s_client_asking, s_client_speaking, spoke};
     use crate::answer::Answer;
     use crate::probe::ports::{nmap_scanning, open_ports};
@@ -508,7 +510,7 @@ mod tests {
         let connect = format!("127.0.0.1:{port}");
         let asked = |name: &str, roots: &std::path::Path| {
             let roots = roots.display().to_string();
-            let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            let until = std::time::Instant::now() + Timeout::Start.duration();
             loop {
                 let argv = s_client_asking(&connect, name, &roots);
                 let out = std::process::Command::new(argv[0])
@@ -644,7 +646,7 @@ mod tests {
         let answers: Vec<Answer> = (0..ASKED)
             .map(|_| {
                 let argv = s_client_asking(&connect, "site.example", &roots);
-                match crate::answer::output_within(&argv, std::time::Duration::from_secs(10)) {
+                match crate::answer::output_within(&argv, Timeout::Start.duration()) {
                     Ok(ran) => certificate_answer(true, &ran.said, "site.example"),
                     Err(why) => Answer::Failed(why),
                 }

@@ -16,6 +16,7 @@ use atomos_keyring::credentials::Table;
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::watch::Watch;
+use atomos_testkit::timeout::Timeout;
 use atomos_vault::authority::{ENTRY, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
 use atomos_vault::{Cost, Vault};
 use dbus::Message;
@@ -33,7 +34,7 @@ fn lines(said: Vec<(Priority, String)>) -> Vec<String> {
 }
 
 /// How long a restart is waited for.
-const PATIENCE: Duration = Duration::from_secs(10);
+const PATIENCE: Duration = Timeout::Answer.duration();
 
 /// A day.
 const DAY: u64 = 24 * 60 * 60;

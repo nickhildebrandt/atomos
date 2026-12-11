@@ -222,6 +222,8 @@ pub(super) fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Re
 mod tests {
     use std::time::Duration;
 
+    use atomos_testkit::timeout::Timeout;
+
     use super::{taken, whole, workspace};
 
     #[test]
@@ -290,7 +292,7 @@ mod tests {
         );
         drop(first);
         heard
-            .recv_timeout(Duration::from_secs(10))
+            .recv_timeout(Timeout::Answer.duration())
             .expect("the second took it once the first let go");
         assert!(
             second.join().expect("joined"),

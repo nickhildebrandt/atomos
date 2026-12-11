@@ -34,6 +34,8 @@ tracing = { workspace = true }
 ureq = { workspace = true }
 
 [dev-dependencies]
+# How long a test waits before it fails: the harness's categories (§7).
+atomos-testkit = { workspace = true }
 # Property tests of the tar reader (§7: every parser boundary).
 proptest = { workspace = true }
 # The layers the tests read, written by a tar implementation that is not the

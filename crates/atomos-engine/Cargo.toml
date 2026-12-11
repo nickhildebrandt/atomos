@@ -60,6 +60,8 @@ zeroize = { workspace = true }
 # build writes into the image's units. §5 permits the edge in this direction
 # alone: the build knows what runs on the target, never the other way round.
 atomos-keyring = { workspace = true }
+# How long a test waits before it fails: the harness's categories (§7).
+atomos-testkit = { workspace = true }
 # The bill of materials held to CycloneDX's own JSON schema, vendored with
 # its checksum (decision 0046): no network, no file loading, no TLS.
 jsonschema = { workspace = true }

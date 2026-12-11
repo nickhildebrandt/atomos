@@ -8,6 +8,7 @@
 //! reaching the filesystem through an include.
 
 use atomos_template::{Context, Error, Value, render};
+use atomos_testkit::timeout::Timeout;
 
 fn rendered(template: &str, context: &Context) -> String {
     render("a.j2", template, context).unwrap_or_else(|error| panic!("{error}"))
@@ -338,7 +339,7 @@ fn within_half_a_minute(template: &'static str) -> Result<String, String> {
         );
     });
     heard
-        .recv_timeout(std::time::Duration::from_secs(30))
+        .recv_timeout(Timeout::Answer.duration())
         .unwrap_or_else(|_| panic!("{template} is still rendering after half a minute"))
 }
 

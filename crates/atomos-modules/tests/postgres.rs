@@ -10,6 +10,8 @@ mod common;
 
 use std::path::Path;
 
+use atomos_testkit::timeout::Timeout;
+
 /// A machine with two databases.
 const DECLARED: &str = "name: gw\npostgres:\n  databases:\n    - name: wiki\n    - name: shop\n";
 
@@ -151,7 +153,7 @@ fn postgresql_reads_what_the_build_writes_and_declares_each_database() {
             ],
         )
     };
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let until = std::time::Instant::now() + Timeout::Start.duration();
     while !asked("select 1").0 && std::time::Instant::now() < until {
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
@@ -361,7 +363,7 @@ fn each_client_works_in_its_database_as_it_is_given() {
             ],
         )
     };
-    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let until = std::time::Instant::now() + Timeout::Start.duration();
     while !as_role(&whoami(), "postgres", "select 1").0 && std::time::Instant::now() < until {
         std::thread::sleep(std::time::Duration::from_millis(200));
     }

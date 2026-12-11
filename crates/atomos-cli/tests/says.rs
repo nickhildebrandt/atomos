@@ -16,6 +16,8 @@ use std::os::unix::process::CommandExt as _;
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_testkit::timeout::Timeout;
+
 use common::Workspace;
 
 const EXAMPLE: &str = "../../examples/office/gateway.atomos.yaml";
@@ -204,7 +206,7 @@ fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String
         if let Some(status) = child.try_wait().expect("waitable") {
             break Some(status.success());
         }
-        if started.elapsed() > Duration::from_secs(60) {
+        if started.elapsed() > Timeout::Start.duration() {
             let _ = child.kill();
             let _ = child.wait();
             break None;

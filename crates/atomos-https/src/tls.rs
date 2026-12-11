@@ -253,8 +253,8 @@ pub fn head(read: &[u8]) -> Result<String, Error> {
 #[cfg(test)]
 mod tests {
     use std::net::TcpStream;
-    use std::time::Duration;
 
+    use atomos_testkit::timeout::Timeout;
     use openssl::ssl::SslVersion;
 
     use super::{Offer, handshake, headers};
@@ -264,7 +264,7 @@ mod tests {
     fn connected(port: u16) -> TcpStream {
         let stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
         stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
+            .set_read_timeout(Some(Timeout::Answer.duration()))
             .expect("a timeout");
         stream
     }

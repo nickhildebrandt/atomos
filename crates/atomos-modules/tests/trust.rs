@@ -6,6 +6,7 @@ mod common;
 
 use atomos_config::expectations::{Breaker, Check, derive};
 use atomos_config::project::Trust;
+use atomos_testkit::timeout::Timeout;
 
 /// A directory of the test's own, gone when the test is.
 fn directory(name: &str) -> tempfile::TempDir {
@@ -312,7 +313,7 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
     let mut seen = std::collections::BTreeMap::new();
     for _ in 0..2 + RACED + 1 + 2 {
         let by = connections
-            .recv_timeout(std::time::Duration::from_secs(10))
+            .recv_timeout(Timeout::Answer.duration())
             .expect("every connection served");
         *seen.entry(by).or_insert(0_usize) += 1;
     }

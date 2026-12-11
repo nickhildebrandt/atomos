@@ -19,4 +19,5 @@ pub mod project;
 pub mod qemu;
 pub mod screen;
 pub mod served;
+pub mod timeout;
 pub mod variants;

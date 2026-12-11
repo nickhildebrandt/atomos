@@ -18,6 +18,7 @@ use std::sync::Mutex;
 
 use atomos_engine::sandbox::{self, Sandbox};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+use atomos_testkit::timeout::Timeout;
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -1227,7 +1228,7 @@ fn waits_and_says_so(work: &Path) {
     let started = packages.join("archives/started");
     std::thread::scope(|scope| {
         let first = scope.spawn(|| run("touch /var/cache/apt/archives/started && sleep 2"));
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let deadline = std::time::Instant::now() + Timeout::Start.duration();
         while !started.exists() {
             assert!(
                 std::time::Instant::now() < deadline,

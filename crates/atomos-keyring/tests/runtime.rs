@@ -17,6 +17,7 @@ use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::keep::{self, Keeper};
 use atomos_keyring::runtime::{self, Kept, Place};
+use atomos_testkit::timeout::Timeout;
 use atomos_vault::{Cost, Runtime, Vault};
 use secrecy::{ExposeSecret as _, SecretBox};
 
@@ -264,7 +265,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     let answered = |socket: &Path, request: &[u8]| {
         let mut stream = UnixStream::connect(socket).expect("connected");
         stream
-            .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .set_read_timeout(Some(Timeout::Answer.duration()))
             .expect("a timeout");
         stream.write_all(request).expect("written");
         stream
@@ -488,7 +489,7 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
     // refused once the keyring's patience is spent.
     let silent = UnixStream::connect(&socket).expect("connected");
     silent
-        .set_read_timeout(Some(std::time::Duration::from_secs(30)))
+        .set_read_timeout(Some(Timeout::Answer.duration()))
         .expect("a timeout");
     let mut answer = String::new();
     std::io::Read::read_to_string(&mut &silent, &mut answer).expect("answered");

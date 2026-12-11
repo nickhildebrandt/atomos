@@ -662,6 +662,7 @@ fn said_last(said: &str, label: &str) -> String {
 mod tests {
     use std::path::{Path, PathBuf};
 
+    use atomos_testkit::timeout::Timeout;
     use secrecy::SecretBox;
 
     use super::{ASKED, Card, Machine, Opened, Running, Start, Typing, said_last};
@@ -976,7 +977,7 @@ mod tests {
             clock: super::Clock::Real,
         };
         let answer = running
-            .told("break a:b", std::time::Duration::from_secs(10), |line| {
+            .told("break a:b", Timeout::Answer.duration(), |line| {
                 line.contains("TESTD broke a:b")
             })
             .expect("answered");

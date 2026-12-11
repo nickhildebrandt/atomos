@@ -16,6 +16,8 @@ openssl = { workspace = true }
 secrecy = { workspace = true }
 
 [dev-dependencies]
+# How long a test waits before it fails: the harness's categories (§7).
+atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

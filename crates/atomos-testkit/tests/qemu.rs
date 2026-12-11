@@ -38,6 +38,7 @@ use atomos_image::squashfs::{
 };
 use atomos_image::uki::{self, Payload, Section};
 use atomos_testkit::qemu::{Beside, Disk, Firmware, Machine, plain, workspace};
+use atomos_testkit::timeout::Timeout;
 
 /// What the host has to provide.
 struct Host {
@@ -320,7 +321,7 @@ fn boot(host: &Host, at: &Path) -> String {
     let mut machine = Machine::with_memory(&host.firmware(), &at.join("esp"), at, 2048);
     // This guest powers itself off when its script is done, so what is waited
     // for is the machine stopping rather than a line in the log.
-    let said = plain(&machine.finished(std::time::Duration::from_secs(120)));
+    let said = plain(&machine.finished(Timeout::Boot.duration()));
     assert!(
         said.contains("PROBE done"),
         "the guest did not reach the end of its script:\n{said}"
@@ -660,7 +661,7 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     let said = plain(&machine.until_asked(
         SHELL_PROMPT,
         &["no shell to start", "Kernel panic"],
-        std::time::Duration::from_secs(60),
+        Timeout::Boot.duration(),
     ));
     assert!(
         said.contains("A rescue shell was asked for"),
@@ -711,7 +712,7 @@ fn boot_expecting_failure(host: &Host, at: &Path, until: &[&str]) -> String {
     let machine = Machine::with_memory(&host.firmware(), &at.join("esp"), at, 1024);
     // Long enough for firmware, kernel and a failing init; short enough that a
     // hang is a failed test rather than a stopped pipeline.
-    plain(&machine.until_any(until, std::time::Duration::from_secs(60)))
+    plain(&machine.until_any(until, Timeout::Boot.duration()))
 }
 
 // --- the vm target -------------------------------------------------------
@@ -768,7 +769,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
     );
 
     let mut machine = Machine::boot_disk(&host.firmware(), Disk::of(&disk), &at, 1024);
-    let said = plain(&machine.finished(std::time::Duration::from_secs(120)));
+    let said = plain(&machine.finished(Timeout::Boot.duration()));
     let probe = reported(&said);
 
     assert!(
@@ -934,7 +935,7 @@ fn atomos_write_image_puts_every_byte_onto_a_device_holes_as_zeroes_and_nothing_
         &at,
         1024,
     );
-    let said = plain(&machine.finished(std::time::Duration::from_secs(120)));
+    let said = plain(&machine.finished(Timeout::Boot.duration()));
     // Stopped before the device is read: the bytes are the ones a machine
     // that is no longer there left.
     drop(machine);

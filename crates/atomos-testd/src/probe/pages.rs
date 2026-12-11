@@ -122,6 +122,8 @@ impl Prober {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::timeout::Timeout;
+
     use super::{curl_asking, page_said};
     use crate::probe::tls::s_client_asking;
 
@@ -158,7 +160,7 @@ mod tests {
             .expect("busybox's httpd runs");
         let resolve = format!("wiki.example:{port}:127.0.0.1");
         let asked = |url: &str| {
-            let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            let until = std::time::Instant::now() + Timeout::Start.duration();
             loop {
                 let argv = curl_asking(&resolve, "5", None, url);
                 let out = std::process::Command::new(argv[0])
@@ -197,7 +199,7 @@ mod tests {
         let started = std::time::Instant::now();
         let paged = crate::answer::output_within(
             &curl_asking(&resolve, "1", None, &url),
-            std::time::Duration::from_secs(20),
+            Timeout::Start.duration(),
         );
         assert!(
             paged.as_ref().is_ok_and(|ran| !ran.worked),

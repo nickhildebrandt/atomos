@@ -5,10 +5,11 @@
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_testkit::timeout::Timeout;
 use dbus::blocking::LocalConnection;
 
 /// How long the bus is waited for.
-const PATIENCE: Duration = Duration::from_secs(10);
+const PATIENCE: Duration = Timeout::Start.duration();
 
 /// A bus of the test's own, gone when the test is.
 pub(crate) struct Bus {
