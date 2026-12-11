@@ -816,14 +816,11 @@ pub(crate) fn resolved(
 
 /// Every warning a command raised, said together at the end of what it says
 /// (decision 0042): each by its identifier, or, where the configuration
-/// acknowledged it, as acknowledged and why.
+/// acknowledged it, grey, as acknowledged and why (round 16).
 pub(crate) fn warned(output: &Output, warnings: &[Said]) {
     for said in warnings {
         match &said.because {
-            Some(because) => output.note(&format!(
-                "warning[{}] is acknowledged: {because}",
-                said.warning.id()
-            )),
+            Some(because) => output.acknowledged(said.warning.id(), because),
             None => warn(output, &said.warning),
         }
     }

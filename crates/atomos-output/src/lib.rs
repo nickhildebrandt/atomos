@@ -178,6 +178,25 @@ impl Output {
         self.labelled(&self.shared.look.warn(&format!("warning[{id}]:")), text);
     }
 
+    /// A warning the configuration acknowledged, with the reason it gave:
+    /// still said, so that what is deliberate stays visible, and grey, so
+    /// that it does not stand where what is not stands (round 16).
+    pub fn acknowledged(&self, id: &str, because: &str) {
+        let label = format!("warning[{id}] acknowledged:");
+        let indent = look::width(&label) + 1;
+        let look = self.shared.look;
+        let text: Vec<String> = self
+            .lines(because, indent)
+            .iter()
+            .map(|line| look.dim(line))
+            .collect();
+        self.emit(&format!(
+            "{} {}",
+            look.dim(&label),
+            text.join(&format!("\n{}", " ".repeat(indent)))
+        ));
+    }
+
     /// One thing a command checked, said as soon as it is known -- a test's
     /// claim as its answer arrives: its mark, what it is, and why where it did
     /// not hold. Above whatever is drawn, under the step that asked it; on a
@@ -229,13 +248,20 @@ impl Output {
     /// terminal ends.
     fn labelled(&self, label: &str, text: &str) {
         let indent = look::width(label) + 1;
-        let lines = if self.shared.drawn {
+        let text = self
+            .lines(text, indent)
+            .join(&format!("\n{}", " ".repeat(indent)));
+        self.emit(&format!("{label} {text}"));
+    }
+
+    /// `text` in the lines it is said in after a label `indent` wide: wrapped
+    /// where it is drawn, as it is where not.
+    fn lines(&self, text: &str, indent: usize) -> Vec<String> {
+        if self.shared.drawn {
             look::wrap(text, self.width().saturating_sub(indent))
         } else {
             text.split('\n').map(str::to_owned).collect()
-        };
-        let text = lines.join(&format!("\n{}", " ".repeat(indent)));
-        self.emit(&format!("{label} {text}"));
+        }
     }
 
     /// A line of status, above whatever is drawn.
@@ -646,6 +672,17 @@ mod tests {
         // Red from the reason on, the claim itself as it is.
         let text = String::from_utf8_lossy(&drawn);
         assert!(text.contains("services:ntp/dmz\u{1b}["), "{text:?}");
+    }
+
+    #[test]
+    fn an_acknowledged_warning_is_said_with_its_reason_under_its_label() {
+        let (output, kept) = Output::kept(false);
+        output.acknowledged("root-over-ssh", "the console\nis remote");
+        assert_eq!(
+            said(&kept),
+            "warning[root-over-ssh] acknowledged: the console\n\
+             \x20                                    is remote\n"
+        );
     }
 
     #[test]

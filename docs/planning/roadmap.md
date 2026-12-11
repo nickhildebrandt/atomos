@@ -91,7 +91,7 @@ Blocked items are interleaved while a block waits.
 | M3.3 | `atomos init` interactive, domain asked, project layout, git | 2 | 0 | Q-271, Q-278 |
 | M3.4 | Commands: render gone, settings check into validate, scan/failover names, vault verbs | 1.5 | 0 | round 16 |
 | M3.5 | Keys derived by the build (CA, WireGuard), rotation verb | 1.5 | 0 | round 16 |
-| M3.6 | Three finding tiers; the 37 warnings audited, merged, one tier each | 3 | 0 | round 16 |
+| M3.6 | Three finding tiers; the 37 warnings audited, merged, one tier each. Done: acknowledged findings said grey with their reason | 3 | 10 | round 16 |
 | M3.7 | Rulebook: services never programs, uniform structure rules, checked | 2 | 0 | round 16 |
 | M3.8 | Reference configuration with every field; multi-machine example | 2 | 0 | V1 |
 | M3.9 | Class rule 4 (nothing unique in a class image); rule 5 | 2 | 50 | V2 |

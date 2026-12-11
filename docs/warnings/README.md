@@ -39,8 +39,10 @@ acknowledge:
 `because` is required, and is a sentence -- three words at the least; an
 acknowledgement without one is refused, and so is one of a warning that
 cannot be acknowledged, or of an identifier that is no warning at all. An
-acknowledged warning is not said as a warning any more: the command says that
-it was acknowledged, and why, and the record keeps both. One that nothing
+acknowledged warning is not said as a warning any more: the command says it
+grey, as acknowledged, with its reason -- `warning[<id>] acknowledged:
+<because>` -- so that what is deliberate stays in sight without standing where
+what is not stands, and the record keeps both. One that nothing
 raises is a warning of its own,
 [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md). An error is
 never a warning, and cannot be acknowledged.
