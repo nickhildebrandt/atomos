@@ -293,7 +293,16 @@ acknowledge:
   (Q-338), never a blanket rule: the same setting is harmless on one machine
   and critical on another, weighed by the machine's role and purpose, its
   services, how it is reached and the data it holds. Every warning says why
-  it appears in this case.
+  it appears in this case. The analysis (M5.16) gives each machine a level
+  -- low, elevated, high, critical, never a number that would claim a
+  precision nobody has -- from three factors, each said with its reason:
+  how it is reached (a service the internet reaches weighs two, WireGuard
+  alone one), whether it carries other machines' traffic (a network it
+  serves, a route through it), and whether it keeps data (a database, a
+  pool). None makes low, one or two lesser ones elevated, a public service
+  and one more high, all of them critical. It recommends -- a backup where
+  data has none, a second disk where a pool has one -- and never requires;
+  `atomos validate` shows it as its own section.
 - **A setting that weakens security where the analysis finds it critical is
   a build error until it is acknowledged** (rule 3.1) — the warning's
   identifier and `because`, a sentence. Acknowledged, it is said as a warning

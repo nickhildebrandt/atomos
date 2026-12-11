@@ -84,6 +84,12 @@ Create vault ./atomos.project.vault · 2 steps
 
 Reads a configuration, checks it, and says what it describes. Builds nothing.
 
+Each machine's summary has a **Risk** section: the level the analysis gives
+it (low, elevated, high, critical), the three factors it is made of -- how it
+is reached, the traffic of others it carries, the data it keeps -- each with
+its reason, and what it recommends, never requires ([the
+rule](schema/rules.md)).
+
 Validating a project's machines together ends with one more box, **what the
 internet reaches, across the project**: each machine with a network the
 internet reaches into, and what it reaches there, service by service -- its
@@ -244,9 +250,9 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   bus        1eeeaae64627  2 min  Install the system bus (dbus)
-│ 2.   firewall   5bec189ff3a9  2 min  Configure firewall (nftables): deny everything
-│ 3.   health     339912804616  2 min  Watch the hardware's health (smartmontools)
+│ 1.   bus        4e4d6db28414  2 min  Install the system bus (dbus)
+│ 2.   firewall   60f3f3af82d6  2 min  Configure firewall (nftables): deny everything
+│ 3.   health     5f306e0d6c93  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 

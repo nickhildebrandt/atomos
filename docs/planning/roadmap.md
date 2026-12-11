@@ -154,7 +154,7 @@ Blocked items are interleaved while a block waits.
 | M5.13 | NetworkPolicies from the firewall; Multus into atomos networks | 3 | 0 | round 16 |
 | M5.14 | Quorum and the witness image | 3 | 0 | round 16 |
 | M5.15 | UPS: every NUT model, wiring in the YAML, shutdown order, simulated | 4 | 0 | round 16 |
-| M5.16 | Risk score per machine, recommendations | 2 | 0 | round 16 |
+| M5.16 | Risk score per machine, recommendations. Built: `atomos_config::risk`, a level from reach, traffic and data with each reason, backup and redundancy recommended, shown by `atomos validate`; `atomos failover` and the build report follow with their items | 2 | 100 | round 16 |
 | M5.17 | `atomos failover`: single points of failure, real failover tests, JSON; failure of several machines simulated whole -- a cluster, clusters at several sites of one project (Q-335) | 4 | 0 | round 16 |
 | M5.18 | Tuning to our environment, measured (pgbench, fio) | 3 | 0 | round 16 |
 | M5.19 | Upgrade paths: k3s, Ceph, PostgreSQL majors, Kanidm; tested | 5 | 0 | analysis point 4, V12 |

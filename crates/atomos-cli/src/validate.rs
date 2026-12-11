@@ -114,6 +114,7 @@ pub(crate) fn validate(
     // steps builds nothing, and that is worth seeing without asking for it.
     summary.row(["Build steps", &plan.len().to_string()]);
     read.told(&mut summary);
+    risk(&mut summary, config);
 
     if show_plan {
         summary.section("Build plan");
@@ -185,6 +186,23 @@ pub(crate) fn validate(
         .into_iter()
         .find(|decision| decision.about == "exposure")
         .map(|decision| (config.name.value.clone(), decision.decided)))
+}
+
+/// What the machine risks (M5.16): its level, why, and what it recommends
+/// -- never requires.
+fn risk(summary: &mut Summary, config: &atomos_config::schema::Config) {
+    let assessment = atomos_config::risk::assess(config);
+    summary.section("Risk");
+    summary.row(["level", assessment.level.word()]);
+    for factor in &assessment.factors {
+        summary.row([factor.about, factor.why.as_str()]);
+    }
+    for recommended in &assessment.recommendations {
+        summary.row([
+            "recommended".to_owned(),
+            format!("{}: {}", recommended.what, recommended.why),
+        ]);
+    }
 }
 
 /// What the internet reaches across a project's machines (Q-336): one list,
