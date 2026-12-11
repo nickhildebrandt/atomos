@@ -4590,6 +4590,9 @@ oracle_tests() {
         # By full path, as the test calls it: /usr/sbin is not on every PATH,
         # and a check skipped for that reason is one nobody notices losing.
         "atomos-modules:/usr/sbin/nft unshare"
+        # And what a packet meets in a ruleset: a client's question and echo
+        # through it, between two namespaces of the test's own.
+        "atomos-modules:/usr/sbin/nft /usr/sbin/ip unshare nsenter python3 ping:a_client_of_a_served_network_is_answered"
         "atomos-modules:apt-cache:every_package_a_category_names"
         # By its full path: modprobe lives in /usr/sbin, which a user's PATH
         # need not carry, and the test calls it the same way.

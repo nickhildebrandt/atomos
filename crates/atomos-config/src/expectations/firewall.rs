@@ -971,16 +971,16 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
                 },
             });
             // From any source at all: what the ruleset would say if the
-            // opening were not narrowed -- every opening is accepted from a
-            // sender its ceiling's set holds, named after the port -- added
-            // beside it, with a set of its own.
-            let unnarrowed = format!("iifname \"{name}\" {protocol} dport {port} ip saddr @");
+            // opening were not narrowed -- every opening is accepted by
+            // recording its sender, after the port -- added beside it, with
+            // a set of its own.
+            let unnarrowed = format!("iifname \"{name}\" {protocol} dport {port} update @");
             out.push(Expectation {
                 breaker: Breaker::Commands {
                     breaks: format!(
                         "nft list ruleset > {SAVED} && nft add set inet atomos broken \
-                         '{{ type ipv4_addr; }}' && nft add rule inet atomos input \
-                         {unnarrowed}broken accept"
+                         '{{ type ipv4_addr; flags dynamic,timeout; timeout 10m; }}' && nft add \
+                         rule inet atomos input {unnarrowed}broken '{{ ip saddr }}' accept"
                     ),
                     mends: format!("nft flush ruleset && nft -f {SAVED}"),
                 },

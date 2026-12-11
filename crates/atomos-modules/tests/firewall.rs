@@ -741,7 +741,7 @@ fn the_machine_answers_an_echo_on_what_it_serves_counted_per_client_and_never_pu
         .expect("an input chain");
 
     assert!(
-        input.contains("iifname \"private\" icmp type echo-request ip saddr @echo.private accept"),
+        input.contains("iifname \"private\" icmp type echo-request update @echo.private.seen { ip saddr } accept"),
         "{input}"
     );
     assert!(
@@ -1220,18 +1220,18 @@ fn ssh_behind_somebody_else_s_router_is_accepted_from_its_subnet_alone() {
     ));
     assert!(
         baseline.contains(
-            "iifname \"home\" ip saddr 192.168.1.0/24 tcp dport 22 ip saddr @ssh.home accept\t# ssh"
+            "iifname \"home\" ip saddr 192.168.1.0/24 tcp dport 22 update @ssh.home.seen { ip saddr } accept\t# ssh"
         ),
         "{baseline}"
     );
     assert!(
         baseline.contains(
-            "iifname \"home\" ip6 saddr fe80::/10 tcp dport 22 ip6 saddr @ssh.home.6 accept\t# the same"
+            "iifname \"home\" ip6 saddr fe80::/10 tcp dport 22 update @ssh.home.6.seen { ip6 saddr } accept\t# the same"
         ),
         "{baseline}"
     );
     assert!(
-        !baseline.contains("iifname \"home\" tcp dport 22 ip"),
+        !baseline.contains("iifname \"home\" tcp dport 22 update"),
         "{baseline}"
     );
 }
@@ -1821,6 +1821,63 @@ fn nftables_accepts(what: &str, written: &str) {
         asked.status.success(),
         "nftables refused the ruleset for {what}:\n{}\n--- the ruleset ---\n{written}",
         String::from_utf8_lossy(&asked.stderr)
+    );
+}
+
+/// Whether nftables accepts a ruleset says nothing of what a packet meets
+/// in it: an accept that names a set nothing can match loads cleanly and
+/// refuses everything. This one sends a client's question to the resolver
+/// and an echo through the router's ruleset, between two network
+/// namespaces of a user namespace of the test's own, and asks for the
+/// answers.
+#[test]
+#[ignore = "an oracle: needs nftables, ip, python3 and ping, and the mechanism stage runs it"]
+fn a_client_of_a_served_network_is_answered_through_the_ruleset() {
+    let sandbox = Recording::default();
+    let written = rules(&build(ROUTER, &sandbox));
+    let asked = |ruleset: &str, mode: &str| {
+        let temporary = tempfile::Builder::new()
+            .suffix(".conf")
+            .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a file of the test's own");
+        std::fs::write(temporary.path(), ruleset).expect("a writable temporary directory");
+        let script = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/firewall/behaviour.sh"
+        );
+        let asked = std::process::Command::new("timeout")
+            .args(["60", "unshare", "--map-root-user", "--net", "sh", script])
+            .arg(temporary.path())
+            .arg(mode)
+            .output()
+            .expect("timeout, unshare and sh are installed");
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&asked.stdout),
+            String::from_utf8_lossy(&asked.stderr)
+        )
+    };
+    let said = asked(&written, "");
+    assert!(
+        said.contains("first udp/53: b'answer'") && said.contains("echo: answered"),
+        "{said}\n--- the ruleset ---\n{written}"
+    );
+
+    // Full of somebody else, the set of senders accepted refuses -- for as
+    // long as its entry lasts, and no longer: here two seconds of the ten
+    // minutes, and a question after them is answered.
+    let declared = "set served.dns.private.seen {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\t\
+                    flags dynamic,timeout\n\t\ttimeout 10m\n\t}";
+    assert!(written.contains(declared), "{written}");
+    let full = written.replace(
+        declared,
+        "set served.dns.private.seen {\n\t\ttype ipv4_addr\n\t\tsize 1\n\t\t\
+         flags dynamic,timeout\n\t\ttimeout 2s\n\t\telements = { 10.9.9.9 }\n\t}",
+    );
+    let said = asked(&full, "expiring");
+    assert!(
+        said.contains("full udp/53: no answer") && said.contains("expired udp/53: b'answer'"),
+        "{said}"
     );
 }
 

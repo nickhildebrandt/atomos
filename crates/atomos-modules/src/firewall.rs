@@ -29,7 +29,7 @@
 //! | `iif lo accept` | The machine talking to itself, which is most of what a service does |
 //! | `ip saddr 127.0.0.0/8 drop`, after it | The loopback's addresses from anywhere else: CIS's anti-spoofing rule, which holds whatever sets `route_localnet` |
 //! | `icmp type echo-request accept`, on a network this machine serves | An echo, which is how a client asks whether the machine that gave it its address is there; counted per client, and never on a network the internet is behind (Q-255). On an end of a link between sites, the other end's echo through it (Q-274) |
-//! | `ip saddr @<set>`, `ip6 saddr @<set>.6` in an opening, after its port | Accepted only from a sender its ceiling's set holds: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted. Not on the network the internet reaches into, where forged senders would fill the set and a refusing one would take every public service away |
+//! | `update @<set>.seen { ip saddr }`, and over IPv6 `@<set>.6.seen`, in an opening, after its port | Accepted by recording the sender in a plain set beside its ceiling's: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted. Not on the network the internet reaches into, where forged senders would fill the set and a refusing one would take every public service away |
 //! | `ip saddr <subnet>` and `ip6 saddr fe80::/10` in an opening, on a network the internet is behind and does not reach into | An inward service there is accepted from the network's own IPv4 subnet and its link's IPv6 neighbours alone (Q-330): behind a router that translates addresses, IPv4 is shielded and IPv6 often is not, and a machine never relies on somebody else's firewall alone |
 //! | *no other ICMP rule* | Any other ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already covered by `related`, which is why this is an absence rather than a rule |
 //!
@@ -868,7 +868,7 @@ fn written(config: &Config, openings: &[Opening]) -> String {
             // From a sender the echo's set holds, as an opening is.
             let _ = writeln!(
                 out,
-                "\t\tiifname \"{}\" icmp type echo-request ip saddr @{} accept",
+                "\t\tiifname \"{}\" icmp type echo-request update @{}{SEEN} {{ ip saddr }} accept",
                 device.name,
                 echo_set(network)
             );
@@ -885,13 +885,17 @@ fn written(config: &Config, openings: &[Opening]) -> String {
             );
         }
         let within = atomos_config::openings::within(config, &opening.from);
-        // Accepted only from a sender its ceiling's set holds: a set that
-        // is full takes no new sender, and the ceiling's rule then matches
-        // nothing -- without this, a full set would let every new sender
-        // past every ceiling. So a full set refuses the senders it has no
-        // room for, until the ones it holds have been quiet for `IDLE`, and
-        // never lets one through uncounted. The set is named after the port,
-        // where a claim's needle ends (`firewall:within`).
+        // Accepted by recording the sender in a plain set beside the
+        // ceiling's (`seen_set`): a ceiling's set that is full takes no new
+        // sender, and its rule then matches nothing -- an accept of its own
+        // would let every new sender past uncounted. A full plain set fails
+        // the update, and the accept with it, so a full set refuses the
+        // senders it has no room for until the ones it holds have been quiet
+        // for `IDLE`. Not a lookup in the ceiling's set: one whose elements
+        // carry a limit matches nothing at all (the behaviour oracle,
+        // `a_client_of_a_served_network_is_answered_through_the_ruleset`).
+        // The update stands after the port, where a claim's needle ends
+        // (`firewall:within`).
         //
         // Not on the network the internet reaches into: there a sender is
         // added on its first packet, before any handshake, and one who
@@ -904,13 +908,13 @@ fn written(config: &Config, openings: &[Opening]) -> String {
         let set = &opening.flood.set;
         let (ipv4, ipv6) = match opening.flood.by {
             Who::Address => (
-                format!("ip saddr @{set}"),
+                format!("update @{set}{SEEN} {{ ip saddr }}"),
                 Some(format!(
-                    "{} @{set}{SIXTY_FOUR}",
+                    "update @{set}{SIXTY_FOUR}{SEEN} {{ {} }}",
                     ipv6_sender(config, &opening.from).0
                 )),
             ),
-            Who::Hardware => (format!("ether saddr @{set}"), None),
+            Who::Hardware => (format!("update @{set}{SEEN} {{ ether saddr }}"), None),
         };
         for device in reached_over(config, opening) {
             let (protocol, port) = (opening.protocol.word(), opening.port);
@@ -1149,6 +1153,7 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
              \t\ttimeout {IDLE}\n\t}}\n",
             echo_set(network)
         );
+        let _ = writeln!(out, "{}", seen_set(&echo_set(network), "ipv4_addr"));
     }
     out
 }
@@ -1232,7 +1237,37 @@ fn sender_sets(config: &Config, opening: &Opening) -> String {
             opening.flood.set
         );
     }
+    // Where a full set refuses, the senders accepted: a plain set beside
+    // each one the ceiling counts in -- a lookup in a set whose elements
+    // carry a limit matches nothing, and an update into a full plain set
+    // fails, so the accept that makes it refuses.
+    if !is_exposed(config, &opening.from) {
+        let (ipv4, ipv6) = match opening.flood.by {
+            Who::Address => ("ipv4_addr", true),
+            Who::Hardware => ("ether_addr", false),
+        };
+        let _ = writeln!(out, "{}", seen_set(&opening.flood.set, ipv4));
+        if ipv6 {
+            let _ = writeln!(
+                out,
+                "{}",
+                seen_set(&format!("{}{SIXTY_FOUR}", opening.flood.set), "ipv6_addr")
+            );
+        }
+    }
     out
+}
+
+/// What a set of the senders accepted is named after its ceiling's set.
+const SEEN: &str = ".seen";
+
+/// The plain set of the senders accepted beside the ceiling's set `of`.
+fn seen_set(of: &str, kind: &str) -> String {
+    format!(
+        "\t# The senders accepted beside {of}: full, it refuses.\n\
+         \tset {of}{SEEN} {{\n\t\ttype {kind}\n\t\tsize 65535\n\t\tflags dynamic,timeout\n\
+         \t\ttimeout {IDLE}\n\t}}\n"
+    )
 }
 
 /// How long a client is remembered after it stops asking.

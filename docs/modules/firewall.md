@@ -34,7 +34,9 @@ every other's allowance. From the internet a sender is counted by the /64 it
 is in, the least network an IPv6 sender has (RFC 6177): counted by the
 address alone, one sender would be as many clients as the addresses it
 takes. A ceiling's set holds 65535 senders. On a network of one's own an opening
-is accepted only from a sender its set holds, so a full set refuses the
+is accepted by recording its sender in a plain set of the same size beside
+the ceiling's -- a lookup in the ceiling's own set, whose elements carry a
+limit, matches nothing -- and a full set fails the record, so it refuses the
 senders it has no room for until the ones it holds have been quiet for ten
 minutes, and never lets one through uncounted. From the internet it does
 not: a sender is counted from its first packet, before any handshake, and

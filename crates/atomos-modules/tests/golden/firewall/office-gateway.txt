@@ -30,6 +30,22 @@ table inet atomos {
 		timeout 10m
 	}
 
+	# The senders accepted beside ssh.private: full, it refuses.
+	set ssh.private.seen {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
+	# The senders accepted beside ssh.private.6: full, it refuses.
+	set ssh.private.6.seen {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
 	# On private: the same, over TCP, counted per new connection at 200/second burst 100 packets.
 	set served.dns_tcp.private {
 		type ipv4_addr
@@ -40,6 +56,22 @@ table inet atomos {
 
 	# The same over IPv6, counted per address, the network's clients sharing one /64.
 	set served.dns_tcp.private.6 {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
+	# The senders accepted beside served.dns_tcp.private: full, it refuses.
+	set served.dns_tcp.private.seen {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
+	# The senders accepted beside served.dns_tcp.private.6: full, it refuses.
+	set served.dns_tcp.private.6.seen {
 		type ipv6_addr
 		size 65535
 		flags dynamic,timeout
@@ -62,8 +94,32 @@ table inet atomos {
 		timeout 10m
 	}
 
+	# The senders accepted beside served.dns.private: full, it refuses.
+	set served.dns.private.seen {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
+	# The senders accepted beside served.dns.private.6: full, it refuses.
+	set served.dns.private.6.seen {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
 	# On private: requests from one piece of hardware, which is what a client has before it has an address, counted per packet at 60/minute.
 	set served.dhcp.private {
+		type ether_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
+	# The senders accepted beside served.dhcp.private: full, it refuses.
+	set served.dhcp.private.seen {
 		type ether_addr
 		size 65535
 		flags dynamic,timeout
@@ -86,8 +142,32 @@ table inet atomos {
 		timeout 10m
 	}
 
+	# The senders accepted beside served.ntp.private: full, it refuses.
+	set served.ntp.private.seen {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
+	# The senders accepted beside served.ntp.private.6: full, it refuses.
+	set served.ntp.private.6.seen {
+		type ipv6_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
 	# On private: echoes from one client, counted per packet at 10/second burst 20 packets.
 	set echo.private {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
+	# The senders accepted beside echo.private: full, it refuses.
+	set echo.private.seen {
 		type ipv4_addr
 		size 65535
 		flags dynamic,timeout
@@ -154,18 +234,18 @@ table inet atomos {
 		# covered above.
 
 		# An echo, from what private is.
-		iifname "private" icmp type echo-request ip saddr @echo.private accept
+		iifname "private" icmp type echo-request update @echo.private.seen { ip saddr } accept
 
 		# What may be reached from private, and nothing else.
-		iifname "private" tcp dport 22 ip saddr @ssh.private accept	# ssh, which this file asked for
-		iifname "private" tcp dport 22 ip6 saddr @ssh.private.6 accept	# the same, over IPv6
-		iifname "private" tcp dport 53 ip saddr @served.dns_tcp.private accept	# the same, for an answer too long for one packet
-		iifname "private" tcp dport 53 ip6 saddr @served.dns_tcp.private.6 accept	# the same, over IPv6
-		iifname "private" udp dport 53 ip saddr @served.dns.private accept	# the resolver this machine runs
-		iifname "private" udp dport 53 ip6 saddr @served.dns.private.6 accept	# the same, over IPv6
-		iifname "private" udp dport 67 ether saddr @served.dhcp.private accept	# the addresses this machine hands out
-		iifname "private" udp dport 123 ip saddr @served.ntp.private accept	# the clock this machine keeps
-		iifname "private" udp dport 123 ip6 saddr @served.ntp.private.6 accept	# the same, over IPv6
+		iifname "private" tcp dport 22 update @ssh.private.seen { ip saddr } accept	# ssh, which this file asked for
+		iifname "private" tcp dport 22 update @ssh.private.6.seen { ip6 saddr } accept	# the same, over IPv6
+		iifname "private" tcp dport 53 update @served.dns_tcp.private.seen { ip saddr } accept	# the same, for an answer too long for one packet
+		iifname "private" tcp dport 53 update @served.dns_tcp.private.6.seen { ip6 saddr } accept	# the same, over IPv6
+		iifname "private" udp dport 53 update @served.dns.private.seen { ip saddr } accept	# the resolver this machine runs
+		iifname "private" udp dport 53 update @served.dns.private.6.seen { ip6 saddr } accept	# the same, over IPv6
+		iifname "private" udp dport 67 update @served.dhcp.private.seen { ether saddr } accept	# the addresses this machine hands out
+		iifname "private" udp dport 123 update @served.ntp.private.seen { ip saddr } accept	# the clock this machine keeps
+		iifname "private" udp dport 123 update @served.ntp.private.6.seen { ip6 saddr } accept	# the same, over IPv6
 	}
 
 	chain forward {
