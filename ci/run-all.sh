@@ -4158,8 +4158,57 @@ check_warnings_catalogue() {
     note "$entries warning(s) in the catalogue, each with its page and raised by code"
 }
 
+# A row's id is what the dashboard and every message name it by: a roadmap
+# row's `M<n>.<m>` and an answer's `Q-<n>`, each the first cell of its table
+# row. Two rows with one id are two things under one name; one of them goes
+# missing on the dashboard and in every reference to it. The roadmap's table
+# of what was dropped or changed names an id again on purpose, so the
+# milestones' tables are read up to its heading.
+check_unique_ids() {
+    have_python "unique ids" || return
+    local said
+    if ! said="$(python3 -I - "$REPO_ROOT" <<'PYEOF'
+import collections, re, sys
+
+root = sys.argv[1]
+for path, pattern, stop in (
+    ("docs/planning/roadmap.md", r"\|\s*(M\d+\.\d+)\s*\|", "## Dropped or changed"),
+    ("docs/QUESTIONS.md", r"\|\s*(Q-\d+)\s*\|", None),
+):
+    try:
+        lines = open(f"{root}/{path}", encoding="utf-8").read().splitlines()
+    except OSError:
+        continue
+    seen = collections.defaultdict(list)
+    for number, line in enumerate(lines, 1):
+        if stop and line.startswith(stop):
+            break
+        row = re.match(pattern, line)
+        if row:
+            seen[row.group(1)].append(number)
+    for name, where in sorted(seen.items()):
+        if len(where) > 1:
+            print(f"FAIL\t{path}: {name} is the id of {len(where)} rows, lines {', '.join(map(str, where))}")
+    shared = sum(len(where) > 1 for where in seen.values())
+    print(f"NOTE\t{path}: {len(seen)} id(s), {shared} of them on more than one row")
+PYEOF
+)"; then
+        fail "unique ids: the documents could not be read"
+        return
+    fi
+    local line wrong=0
+    while IFS= read -r line; do
+        case "$line" in
+            FAIL$'\t'*) fail "${line#FAIL$'\t'}"; wrong=1 ;;
+            NOTE$'\t'*) note "${line#NOTE$'\t'}" ;;
+        esac
+    done <<<"$said"
+    [ "$wrong" -eq 0 ] || action "give the newer row the next free id of its milestone, and name it so wherever it is referred to"
+}
+
 stage_docs() {
     check_warnings_catalogue
+    check_unique_ids
 
     # §8: every module has a page of its own, docs/modules/<id>.md, with the
     # nine sections the index names, and the index links to it. Every YAML block
