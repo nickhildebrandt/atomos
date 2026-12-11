@@ -289,10 +289,12 @@ mod tests {
     fn nothing_listening_is_no_answer() {
         assert!(!answers(listening(None)));
 
-        let nobody = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let at = nobody.local_addr().expect("its address");
-        drop(nobody);
-        assert!(!answers(at));
+        // The local end of a connection the test holds: nothing listens on
+        // it, and nothing else can take it while the connection lasts.
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let held = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
+            .expect("a connection");
+        assert!(!answers(held.local_addr().expect("its end")));
     }
 
     #[test]

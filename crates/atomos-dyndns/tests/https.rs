@@ -184,9 +184,14 @@ fn an_answer_longer_than_any_is_refused_and_where_it_came_from_said() {
 
 #[test]
 fn a_server_that_is_not_there_is_said_by_its_address() {
+    // The local end of a connection the test holds: nothing listens on its
+    // port, so asking it is refused, and nothing else can take the port
+    // while the connection lasts -- one bound and let go is free for a test
+    // beside this one to take at once, which then answers.
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-    let base = format!("http://{}", listener.local_addr().expect("its address"));
-    drop(listener);
+    let held = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
+        .expect("a connection");
+    let base = format!("http://{}", held.local_addr().expect("its end"));
     let why = address::asked(&agent(), &base)
         .expect_err("nobody there")
         .to_string();

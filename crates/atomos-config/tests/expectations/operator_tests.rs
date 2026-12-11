@@ -465,7 +465,11 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
     let port = listener.local_addr().expect("its address").port();
     both(&format!("  - name: t\n    listening: tcp/{port}\n"), true);
-    drop(listener);
+    // Not listening: the local end of a connection the test holds, whose
+    // port nothing listens on and nothing else can take while it lasts -- a
+    // port let go is free for a test beside this one to listen on at once.
+    let held = std::net::TcpStream::connect(("127.0.0.1", port)).expect("a connection");
+    let port = held.local_addr().expect("its end").port();
     both(&format!("  - name: t\n    listening: tcp/{port}\n"), false);
     let socket = std::net::UdpSocket::bind(("127.0.0.1", 0)).expect("a port");
     let port = socket.local_addr().expect("its address").port();
