@@ -834,7 +834,10 @@ groups, both by `ci/source-order.py`, whose `derives --fix` and `imports
     256); a test sets its own only with `ProptestConfig::with_cases` and a
     comment on the line above saying why.
 35. **A timeout is a category**, one of the testkit's named durations, never
-    a literal; a test without one gets the strictest (§7).
+    a literal; a test without one gets the strictest (§7). A category's value
+    is never shorter than a bound a test of it had: a test that passes is
+    not slowed, and one that fails may take up to its category's value to
+    say so.
 
 **Enforcement:** `disallowed-methods` in `clippy.toml` for `std::env::temp_dir`
 everywhere -- a unit test makes its directory with `tempfile` too, and code

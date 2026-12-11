@@ -6,8 +6,11 @@
 //!
 //! A timeout is a bound whose end fails the test: a test that passes never
 //! reaches it, so a category's value is the longest any test of it was given
-//! when the categories came in, and a test waits no longer for being in one.
-//! A test without a category gets the strictest, [`Timeout::default`].
+//! when the categories came in, and no test's bound is shorter than it was.
+//! A test given less before waits up to its category's value now before it
+//! fails -- a wait of five seconds moved onto [`Timeout::Answer`] fails after
+//! thirty -- which makes no failing test pass, only a failure slower to say
+//! so. A test without a category gets the strictest, [`Timeout::default`].
 //!
 //! What is not a timeout stays a literal where it is: a pause the test makes
 //! (`sleep`), a duration handed to the code under test, a time computed with,
