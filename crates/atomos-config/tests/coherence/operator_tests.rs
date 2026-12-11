@@ -21,7 +21,7 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
     };
     accepts(&with(
         "  - name: out\n    route: uplink\n    from: lan\n  - name: ssh\n    port: tcp/22\n    \
-         network: lan\n    from: uplink\n    not: true\n",
+         network: lan\n    from: uplink\n    holds: false\n",
     ));
     for (tests, field, said) in [
         (
@@ -40,7 +40,7 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
             "not declared",
         ),
         (
-            "  - name: x\n    ping: vpn\n    from: lan\n    not: true\n",
+            "  - name: x\n    ping: vpn\n    from: lan\n    holds: false\n",
             "tests.ping",
             "no wire carries",
         ),

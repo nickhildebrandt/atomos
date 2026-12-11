@@ -79,7 +79,7 @@ accident — which is how ports get left open.
 | `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket -- and by `clients` over a network, each a `name`, `reachable_from` and `databases` -- each a `database` it uses -- by a certificate alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the `ports` it answers on with the networks that reach them, `reachable_from`, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
-| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `target`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `exposed`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `not`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
+| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, `group`, `package` (with `version`), `link` (with `target`), `listening`, `memory`, `disk` (with `free`), and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `exposed`, `encrypted`, `audit`, `latency` (with `within`) (each with `network`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `holds: false`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
 | `vm` | map | `pools`: each pool's partition on a virtual machine's disk, a `pool` by its name and its `size`. Only with `target: vm` |
 | `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
@@ -1467,7 +1467,7 @@ tests:
     contains: ok
   - name: telnet-gone
     file: /usr/sbin/telnetd
-    not: true
+    holds: false
   - name: data-there
     directory: /srv
   - name: forwarding-off
@@ -1530,23 +1530,23 @@ tests:
   - name: no-telnet
     port: tcp/23
     from: private
-    not: true
+    holds: false
   - name: resolver-not-at-private-from-guests
     port: udp/53
     network: private
     from: guests
-    not: true
+    holds: false
   - name: private-goes-out
     route: uplink
     from: private
   - name: guests-stay-in
     route: uplink
     from: guests
-    not: true
+    holds: false
   - name: no-echo-out
     ping: uplink
     from: private
-    not: true
+    holds: false
   - name: the-wiki-is-found
     resolves: wiki.example.org
     dnssec: true
@@ -1555,7 +1555,7 @@ tests:
     resolves: intranet.example.org
     address: 192.168.50.5
     from: private
-    not: true
+    holds: false
   - name: the-wiki-is-up
     http: https://wiki.office.example/health
     contains: ok
@@ -1570,7 +1570,7 @@ tests:
   - name: guests-are-not-told-the-time
     ntp: private
     from: guests
-    not: true
+    holds: false
   - name: private-clients-get-addresses
     dhcp: 192.168.10.100-192.168.10.200
     from: private
@@ -1580,7 +1580,7 @@ tests:
   - name: no-remote-desktop
     exposed: [tcp/3389, tcp/5900]
     from: private
-    not: true
+    holds: false
   - name: the-clock-keys-are-encrypted
     encrypted: tcp/4460
     from: private
@@ -1620,7 +1620,7 @@ resolver refuses, as it refuses it from the internet, and so is one at an
 address of the documentation's networks (192.0.2.0/24, 198.51.100.0/24,
 203.0.113.0/24), which dnsmasq counts among them.
 
-`not: true` turns any kind round: the file not there, the unit not active, the
+`holds: false` turns any kind round: the file not there, the unit not active, the
 command failing -- but not running out of time, which is no answer. Each test
 is a claim, `tests:<name>`, the image carries beside the ones its
 configuration implies; it is asked **once** and never again until it holds,

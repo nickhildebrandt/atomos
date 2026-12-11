@@ -29,4 +29,4 @@ tests:
     on: router
     port: tcp/23
     from: lan
-    not: true
+    holds: false

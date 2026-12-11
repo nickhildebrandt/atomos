@@ -14,7 +14,7 @@ fn every_kind_of_test_is_written_as_the_page_writes_it() {
         "test.yaml",
         &with_preamble(&tests(
             "  - name: backup-made\n    file: /srv/backup/last\n    contains: ok\n\
-             \x20 - name: telnet-gone\n    file: /usr/sbin/telnetd\n    not: true\n\
+             \x20 - name: telnet-gone\n    file: /usr/sbin/telnetd\n    holds: false\n\
              \x20 - name: data\n    directory: /srv\n\
              \x20 - name: kept\n    mount: /srv\n\
              \x20 - name: wiki\n    unit: wiki.service\n\
@@ -198,7 +198,7 @@ fn a_test_from_outside_is_asked_from_somewhere_and_of_somewhere_else() {
             "another kind",
         ),
         (
-            "  - name: x\n    resolves: bogus.example\n    dnssec: true\n    not: true\n    \
+            "  - name: x\n    resolves: bogus.example\n    dnssec: true\n    holds: false\n    \
              from: lan\n",
             "tests.dnssec",
             "not to resolve",
@@ -318,7 +318,7 @@ fn what_answers_what_speaks_tls_and_what_an_auditor_finds_are_asked_as_written()
             "not a port",
         ),
         (
-            "  - name: x\n    exposed: []\n    from: lan\n    not: true\n",
+            "  - name: x\n    exposed: []\n    from: lan\n    holds: false\n",
             "tests.exposed",
             "no port, turned round",
         ),
@@ -361,4 +361,66 @@ fn what_answers_what_speaks_tls_and_what_an_auditor_finds_are_asked_as_written()
         )),
     )
     .expect("an audit of the clock's key exchange");
+}
+
+#[test]
+fn not_is_read_as_the_former_spelling_of_holds() {
+    // Q-337: a test said whether its claim holds, turned round, as `not`;
+    // `not: true` is `holds: false`, and `not: false` `holds: true`.
+    for (written, holds) in [("true", false), ("false", true)] {
+        let config = read(
+            "test.yaml",
+            &with_preamble(&format!(
+                "tests:\n  - name: gone\n    file: /usr/sbin/telnetd\n    not: {written}\n"
+            )),
+        )
+        .expect("the former spelling");
+        let test = &config.tests[0];
+        assert_eq!(test.negated(), !holds, "{written}");
+        assert!(test.not.is_none(), "read, and taken out");
+        assert_eq!(
+            test.holds
+                .as_ref()
+                .map(|said| (said.value, said.defined.line())),
+            Some((holds, 5)),
+            "at the line it was written on"
+        );
+        let said: Vec<String> = atomos_config::caveats::derive(&config)
+            .iter()
+            .filter(|warning| warning.id() == "former-spelling")
+            .map(|warning| warning.text.clone())
+            .collect();
+        assert_eq!(
+            said,
+            [format!(
+                "tests.not, line 5: `not: {written}` is a former spelling, read as `holds: \
+                 {holds}`; write that instead"
+            )]
+        );
+    }
+    let config = read(
+        "test.yaml",
+        &with_preamble("tests:\n  - name: gone\n    file: /usr/sbin/telnetd\n    holds: false\n"),
+    )
+    .expect("the spelling it is read as");
+    assert!(config.tests[0].negated());
+    assert_eq!(config.translated, []);
+    let Err(Error::Contradiction(both)) = read(
+        "test.yaml",
+        &with_preamble(
+            "tests:\n  - name: gone\n    file: /usr/sbin/telnetd\n    not: true\n    holds: false\n",
+        ),
+    ) else {
+        panic!("both spellings refused");
+    };
+    assert_eq!(
+        (
+            (both.primary.field.as_str(), both.primary.location.line),
+            (
+                both.related[0].field.as_str(),
+                both.related[0].location.line
+            )
+        ),
+        (("tests.not", 5), ("tests.holds", 6))
+    );
 }

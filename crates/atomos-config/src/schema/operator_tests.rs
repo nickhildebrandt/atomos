@@ -191,7 +191,12 @@ pub struct Test {
     /// The status a page is answered with: 200 unless written.
     #[serde(default)]
     pub status: Option<Spanned<u16>>,
-    /// The kind turned round: the file not there, the unit not active.
+    /// Whether the claim holds: `false` turns the kind round -- the file not
+    /// there, the unit not active. Unwritten, it holds.
+    #[serde(default)]
+    pub holds: Option<Spanned<bool>>,
+    /// The former spelling of `holds` (Q-337): `not: true` is read as
+    /// `holds: false`, `not: false` as `holds: true`.
     #[serde(default)]
     pub not: Option<Spanned<bool>>,
     /// A command's or a page's time limit: `30s`, `2min`.
@@ -354,7 +359,7 @@ impl Test {
         spans.extend(self.exposed.as_ref().map(at));
         spans.extend(self.dnssec.as_ref().map(at));
         spans.extend(self.status.as_ref().map(at));
-        spans.extend(self.not.as_ref().map(at));
+        spans.extend(self.holds.as_ref().map(at));
         spans.extend(self.timeout.as_ref().map(at));
         spans
     }
@@ -441,10 +446,10 @@ impl Test {
         self.dnssec.as_ref().is_some_and(|dnssec| dnssec.value)
     }
 
-    /// Whether it is turned round.
+    /// Whether it is turned round: `holds: false`.
     #[must_use]
     pub fn negated(&self) -> bool {
-        self.not.as_ref().is_some_and(|not| not.value)
+        self.holds.as_ref().is_some_and(|holds| !holds.value)
     }
 
     /// Its time limit, in seconds.
@@ -837,6 +842,15 @@ impl super::former::Spelled for Test {
             ("tests.dhcp", former),
             ("tests.dhcp", &mut self.dhcp),
             |range| range.run.clone(),
+            translated,
+        )?;
+        // A test was turned round by `not: true` (Q-337): what a claim is
+        // asked is whether it holds, and the field says so.
+        super::former::read_as_successor(
+            path,
+            ("tests.not", self.not.take()),
+            ("tests.holds", &mut self.holds),
+            |not| !not,
             translated,
         )
     }

@@ -95,14 +95,14 @@ tests:
   - name: no-telnet-from-private
     port: tcp/23
     from: private
-    not: true
+    holds: false
   # The private network's address, asked from the DMZ: what answers on one
   # network answers at no other network's address.
   - name: no-ssh-at-private-from-dmz
     port: tcp/22
     network: private
     from: dmz
-    not: true
+    holds: false
   - name: private-goes-out
     route: uplink
     from: private
@@ -113,7 +113,7 @@ tests:
   - name: dmz-stays-out-of-private
     route: private
     from: dmz
-    not: true
+    holds: false
   # A route that names no port carries an echo beside TCP and UDP; none
   # crosses where there is no route (Q-255).
   - name: private-pings-out
@@ -122,7 +122,7 @@ tests:
   - name: voice-pings-nothing-out
     ping: uplink
     from: voice
-    not: true
+    holds: false
   # Names of the world's, asked of the resolver the private network is
   # given: found and authenticated, found at the address the world has for
   # it -- and one the world gives a private network's address, which the
@@ -139,7 +139,7 @@ tests:
     resolves: intranet.example.org
     address: 192.168.50.5
     from: private
-    not: true
+    holds: false
   # The time and an address, as a client asks for them: told on the private
   # network and not from the DMZ, an address within the range on one and
   # none on the other.
@@ -149,14 +149,14 @@ tests:
   - name: the-dmz-is-not-told-the-time
     ntp: private
     from: dmz
-    not: true
+    holds: false
   - name: private-clients-get-addresses
     dhcp: 192.168.10.100-192.168.10.200
     from: private
   - name: the-dmz-hands-out-none
     dhcp: any
     from: dmz
-    not: true
+    holds: false
   # What a stranger finds: from the internet nothing at all, from the
   # private network no remote desktop, and an SSH server an auditor finds
   # nothing weak in.
@@ -166,7 +166,7 @@ tests:
   - name: no-remote-desktop
     exposed: [tcp/3389, tcp/5900]
     from: private
-    not: true
+    holds: false
   - name: ssh-holds-up
     audit: ssh
     from: private

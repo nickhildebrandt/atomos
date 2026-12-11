@@ -8,8 +8,8 @@ use super::{DESK, KIOSK, ROUTER, SERVER, office, office_testing};
 #[test]
 fn a_project_s_test_is_its_machine_s_said_of_the_project_file() {
     let machines = office_testing(
-        "tests:\n  - name: no-telnet\n    on: gw\n    port: tcp/23\n    from: lan\n    not: \
-         true\n",
+        "tests:\n  - name: no-telnet\n    on: gw\n    port: tcp/23\n    from: lan\n    holds: \
+         false\n",
         &[
             ("gw", ROUTER),
             ("files", SERVER),
@@ -178,11 +178,11 @@ fn a_project_s_test_turned_round_is_asked_so_and_broken_as_it_can_be() {
     use atomos_config::expectations::{Breaker, Check};
 
     let machines = office_testing(
-        "tests:\n  - name: no-telnet\n    on: gw\n    port: tcp/23\n    machine: desk\n    not: \
-         true\n  - name: no-files\n    resolves: files.office.example.com\n    machine: desk\n    \
-         not: true\n  - name: not-there\n    resolves: files.office.example.com\n    address: \
-         192.168.10.9\n    machine: desk\n    not: true\n  - name: untrusted\n    tls: \
-         wiki.office.example.com\n    machine: desk\n    not: true\n  - name: queried\n    http: \
+        "tests:\n  - name: no-telnet\n    on: gw\n    port: tcp/23\n    machine: desk\n    holds: \
+         false\n  - name: no-files\n    resolves: files.office.example.com\n    machine: desk\n    \
+         holds: false\n  - name: not-there\n    resolves: files.office.example.com\n    address: \
+         192.168.10.9\n    machine: desk\n    holds: false\n  - name: untrusted\n    tls: \
+         wiki.office.example.com\n    machine: desk\n    holds: false\n  - name: queried\n    http: \
          https://wiki.office.example.com?full\n    machine: desk\n",
         &[
             ("gw", ROUTER),

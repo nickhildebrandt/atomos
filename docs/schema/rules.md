@@ -63,6 +63,8 @@ both lines.
 | `tests[].from: <machine>`, in a project file, naming one of its machines | `machine: <machine>` | Q-331 |
 | `postgres.connections: <count>` | `connections: {concurrent: <count>}`, as a firewall group's | Q-331 |
 | `tests[].dhcp: <address>/<prefix>`, a network's range | `dhcp: <first>-<last>`, the run it spans, any host bit cleared | Q-331 |
+| `tests[].not: true` | `holds: false` | Q-337 |
+| `tests[].not: false` | `holds: true`, the default | Q-337 |
 
 ## The files
 

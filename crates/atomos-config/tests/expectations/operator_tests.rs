@@ -44,7 +44,7 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
     assert_eq!(backup.origin.field, "tests.file");
     assert_eq!(backup.breaker, Breaker::OfItsKind);
     let not_there = test_claim(
-        "  - name: gone\n    file: /usr/sbin/telnetd\n    not: true\n",
+        "  - name: gone\n    file: /usr/sbin/telnetd\n    holds: false\n",
         "gone",
     );
     assert_eq!(
@@ -64,7 +64,7 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
         }
     );
     let quiet = test_claim(
-        "  - name: quiet\n    file: /etc/motd\n    contains: Debian\n    not: true\n",
+        "  - name: quiet\n    file: /etc/motd\n    contains: Debian\n    holds: false\n",
         "quiet",
     );
     let Breaker::Commands { breaks, .. } = &quiet.breaker else {
@@ -75,7 +75,7 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
         "{breaks}"
     );
     let running = test_claim(
-        "  - name: running\n    unit: telnet.socket\n    not: true\n",
+        "  - name: running\n    unit: telnet.socket\n    holds: false\n",
         "running",
     );
     assert!(
@@ -95,7 +95,7 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
         )
     );
     let stopped = test_claim(
-        "  - name: wiki\n    unit: wiki.service\n    not: true\n",
+        "  - name: wiki\n    unit: wiki.service\n    holds: false\n",
         "wiki",
     );
     assert!(
@@ -147,7 +147,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         ("tests.port", Level::Three, &Breaker::OfItsKind)
     );
     let elsewhere = outside_claim(
-        "  - name: ssh\n    port: tcp/22\n    network: lan\n    from: dmz\n    not: true\n",
+        "  - name: ssh\n    port: tcp/22\n    network: lan\n    from: dmz\n    holds: false\n",
         "ssh",
     );
     assert_eq!(
@@ -177,7 +177,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         }
     );
     assert_eq!(
-        route("  - name: r\n    route: lan\n    port: udp/53\n    from: dmz\n    not: true\n"),
+        route("  - name: r\n    route: lan\n    port: udp/53\n    from: dmz\n    holds: false\n"),
         Check::DoesNotRouteFrom {
             from: "dmz".to_owned(),
             to: "lan".to_owned(),
@@ -185,14 +185,14 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         }
     );
     assert_eq!(
-        route("  - name: r\n    route: lan\n    from: dmz\n    not: true\n"),
+        route("  - name: r\n    route: lan\n    from: dmz\n    holds: false\n"),
         Check::DoesNotRouteFrom {
             from: "dmz".to_owned(),
             to: "lan".to_owned(),
             port: None
         }
     );
-    for (not, answered) in [("", true), ("    not: true\n", false)] {
+    for (not, answered) in [("", true), ("    holds: false\n", false)] {
         let echo = outside_claim(
             &format!("  - name: e\n    ping: uplink\n    from: lan\n{not}"),
             "e",
@@ -240,7 +240,7 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
     );
     let refused = outside_claim(
         "  - name: n\n    resolves: intranet.example.org\n    address: 192.168.50.5\n    \
-         from: lan\n    not: true\n",
+         from: lan\n    holds: false\n",
         "n",
     );
     assert!(
@@ -283,7 +283,7 @@ fn an_operators_page_is_asked_as_a_browser_asks_it() {
     // Turned round, nothing here can make the machine answer it so.
     let otherwise = outside_claim(
         "  - name: p\n    http: http://wiki.example.org/admin\n    status: 200\n    \
-         from: lan\n    not: true\n",
+         from: lan\n    holds: false\n",
         "p",
     );
     assert!(
@@ -316,7 +316,7 @@ fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
         claim("  - name: t\n    tls: wiki.example.org\n    from: lan\n").check,
         Check::Certified(atomos_config::expectations::CertFrom { port: 443, .. })
     ));
-    let clock = claim("  - name: t\n    ntp: lan\n    from: dmz\n    not: true\n");
+    let clock = claim("  - name: t\n    ntp: lan\n    from: dmz\n    holds: false\n");
     assert_eq!(
         clock.check,
         Check::Clocked {
@@ -364,7 +364,7 @@ fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
         claim("  - name: t\n    exposed: []\n    from: uplink\n").check,
         Check::Exposed { ref ports, answered: true, .. } if ports.is_empty()
     ));
-    let clear = claim("  - name: t\n    encrypted: tcp/8080\n    from: lan\n    not: true\n");
+    let clear = claim("  - name: t\n    encrypted: tcp/8080\n    from: lan\n    holds: false\n");
     assert_eq!(
         clear.check,
         Check::Encrypted {
@@ -403,16 +403,18 @@ fn an_operators_command_runs_as_written_and_runs_out_of_time_failing_either_way(
     assert!(ran("  - name: check\n    command: [/bin/true]\n"));
     assert!(!ran("  - name: check\n    command: [/bin/false]\n"));
     assert!(ran(
-        "  - name: check\n    command: [/bin/false]\n    not: true\n"
+        "  - name: check\n    command: [/bin/false]\n    holds: false\n"
     ));
     assert!(!ran(
-        "  - name: check\n    command: [/bin/true]\n    not: true\n"
+        "  - name: check\n    command: [/bin/true]\n    holds: false\n"
     ));
     assert!(!ran(
         "  - name: check\n    command: [/bin/sleep, \"5\"]\n    timeout: 1s\n"
     ));
     assert!(
-        !ran("  - name: check\n    command: [/bin/sleep, \"5\"]\n    timeout: 1s\n    not: true\n"),
+        !ran(
+            "  - name: check\n    command: [/bin/sleep, \"5\"]\n    timeout: 1s\n    holds: false\n"
+        ),
         "out of time is no failure to turn round"
     );
     // A word a shell would read is handed over as it is.
@@ -433,7 +435,7 @@ fn the_ready_kinds_of_q_254_and_q_256_hold_here_as_they_hold_on_the_machine() {
     let both = |block: &str, holds: bool| {
         assert_eq!(ran(block), holds, "{block}");
         assert_eq!(
-            ran(&format!("{block}    not: true\n")),
+            ran(&format!("{block}    holds: false\n")),
             !holds,
             "turned round: {block}"
         );
@@ -513,7 +515,7 @@ fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
     );
     assert_eq!(claim.breaker, Breaker::OfItsKind);
     assert_eq!(claim.origin.field, "tests.latency");
-    let turned = derive(&config(&source("    not: true\n")))
+    let turned = derive(&config(&source("    holds: false\n")))
         .into_iter()
         .find(|claim| claim.id == "tests:t")
         .expect("claimed");
@@ -606,10 +608,10 @@ fn an_operators_process_is_found_by_the_name_the_kernel_keeps() {
         .expect("sleep runs");
     let ran = |block: &str| holds_here(&test_claim(block, "p").check);
     assert!(ran("  - name: p\n    process: sleep\n"));
-    assert!(!ran("  - name: p\n    process: sleep\n    not: true\n"));
+    assert!(!ran("  - name: p\n    process: sleep\n    holds: false\n"));
     assert!(!ran("  - name: p\n    process: no-such-thing\n"));
     assert!(ran(
-        "  - name: p\n    process: no-such-thing\n    not: true\n"
+        "  - name: p\n    process: no-such-thing\n    holds: false\n"
     ));
     // A name that is only part of another's is none.
     assert!(!ran("  - name: p\n    process: slee\n"));
@@ -640,7 +642,7 @@ fn an_operators_query_is_asked_as_the_server_s_superuser_in_its_database() {
     assert!(matches!(truth.breaker, Breaker::Unbreakable(..)));
     let held = claim(
         "  - name: q\n    postgres: select current_database()\n    database: notes\n    \
-         contains: notes\n    not: true\n",
+         contains: notes\n    holds: false\n",
     );
     assert!(
         matches!(&held.check, Check::CommandOutputExcludes { needle, .. } if needle == "notes"),

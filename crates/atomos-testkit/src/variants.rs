@@ -507,7 +507,7 @@ const FACTORS: &[Factor] = &[
             ("none", nothing),
             ("a port", |d| {
                 d.top.push(
-                    "tests:\n  - name: no-telnet\n    port: tcp/23\n    not: true\n    from: \
+                    "tests:\n  - name: no-telnet\n    port: tcp/23\n    holds: false\n    from: \
                      lan\n"
                         .into(),
                 );

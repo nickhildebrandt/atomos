@@ -46,7 +46,7 @@ tests:
     contains: kept
   - name: no-telnet
     file: /usr/sbin/telnetd
-    not: true
+    holds: false
   # Not a mount point, which could not be moved aside to break the test.
   - name: ssh-configured
     directory: /etc/ssh

@@ -1446,7 +1446,7 @@ mod tests {
              tests:\n  - name: status\n    http: https://status.example.net/health?full=1#top\n    \
              contains: all well\n    from: lan\n  - name: wiki\n    http: \
              https://wiki.example.org:8443\n    status: 302\n    from: lan\n  - name: gone\n    \
-             http: https://gone.example.org/\n    not: true\n    from: lan\n  - name: ssh\n    \
+             http: https://gone.example.org/\n    holds: false\n    from: lan\n  - name: ssh\n    \
              port: tcp/22\n    from: lan\n  - name: plain\n    http: http://plain.example.org/\n    \
              from: lan\n",
         )

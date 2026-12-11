@@ -155,7 +155,7 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
          wiki-answers\n    http: https://wiki.office.example.com/\n    contains: s_server\n    \
          machine: desk\n  - name: wiki-named\n    resolves: wiki.office.example.com\n    \
          address: 127.0.0.1\n    machine: desk\n  - name: no-board\n    resolves: \
-         board.office.example.com\n    not: true\n    machine: desk\n",
+         board.office.example.com\n    holds: false\n    machine: desk\n",
     );
     let claims = derive(&desk);
     let mut asked = String::new();
@@ -298,7 +298,7 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
     let tests: String = ports
         .iter()
         .flat_map(|(server, port)| {
-            [("", ""), ("-not", "\n    not: true")].map(|(suffix, turned)| {
+            [("", ""), ("-not", "\n    holds: false")].map(|(suffix, turned)| {
                 format!(
                     "  - name: {server}{suffix}\n    tls: {site}:{port}{turned}\n    machine: desk\n"
                 )
