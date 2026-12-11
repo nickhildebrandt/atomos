@@ -40,7 +40,15 @@ minutes, and never lets one through uncounted. From the internet it does
 not: a sender is counted from its first packet, before any handshake, and
 one who forges source addresses fills a set in under a second -- a set that
 refused would then take every public service away for as long as the
-forging went on. There a full set stops counting, and the service goes on.
+forging went on. There a full set stops counting, and the service goes on. On a network of one's own the
+same is bounded rather than prevented: a client that takes address after
+address in its network's /64 -- or hardware address after hardware address,
+which nothing on the wire verifies -- fills an opening's IPv6 set, and new
+IPv6 senders to that opening are refused for ten minutes. It is one client
+of one's own network, its hardware address is in the machine's neighbour
+table, and the IPv4 sets are its own: keyed by hardware address instead,
+the count would be of devices that do not lie about themselves, and the
+same bound would hold.
 
 The ruleset is one file with one writer
 ([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)), so the
