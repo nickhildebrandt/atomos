@@ -194,16 +194,16 @@ table inet atomos {
 		# reached at all is decided below. A ceiling one machine can exhaust
 		# would take the service away from everybody else, so each is counted
 		# per client (§12).
-		iifname "private" tcp dport 22 ct state new add @ssh.private { ip saddr limit rate over 30/minute burst 5 packets } drop	# attempts from one client
-		iifname "private" tcp dport 22 ct state new add @ssh.private.6 { ip6 saddr limit rate over 30/minute burst 5 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
-		iifname "private" tcp dport 53 ct state new add @served.dns_tcp.private { ip saddr limit rate over 200/second burst 100 packets } drop	# the same, over TCP
-		iifname "private" tcp dport 53 ct state new add @served.dns_tcp.private.6 { ip6 saddr limit rate over 200/second burst 100 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
-		iifname "private" udp dport 53 add @served.dns.private { ip saddr limit rate over 200/second burst 100 packets } drop	# queries from one client
-		iifname "private" udp dport 53 add @served.dns.private.6 { ip6 saddr limit rate over 200/second burst 100 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
-		iifname "private" udp dport 67 add @served.dhcp.private { ether saddr limit rate over 60/minute } drop	# requests from one piece of hardware, which is what a client has before it has an address
-		iifname "private" udp dport 123 add @served.ntp.private { ip saddr limit rate over 60/minute burst 8 packets } drop	# questions about the time from one client
-		iifname "private" udp dport 123 add @served.ntp.private.6 { ip6 saddr limit rate over 60/minute burst 8 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
-		iifname "private" icmp type echo-request add @echo.private { ip saddr limit rate over 10/second burst 20 packets } drop	# echoes from one client
+		iifname "private" tcp dport 22 ct state new update @ssh.private { ip saddr limit rate over 30/minute burst 5 packets } drop	# attempts from one client
+		iifname "private" tcp dport 22 ct state new update @ssh.private.6 { ip6 saddr limit rate over 30/minute burst 5 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
+		iifname "private" tcp dport 53 ct state new update @served.dns_tcp.private { ip saddr limit rate over 200/second burst 100 packets } drop	# the same, over TCP
+		iifname "private" tcp dport 53 ct state new update @served.dns_tcp.private.6 { ip6 saddr limit rate over 200/second burst 100 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
+		iifname "private" udp dport 53 update @served.dns.private { ip saddr limit rate over 200/second burst 100 packets } drop	# queries from one client
+		iifname "private" udp dport 53 update @served.dns.private.6 { ip6 saddr limit rate over 200/second burst 100 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
+		iifname "private" udp dport 67 update @served.dhcp.private { ether saddr limit rate over 60/minute } drop	# requests from one piece of hardware, which is what a client has before it has an address
+		iifname "private" udp dport 123 update @served.ntp.private { ip saddr limit rate over 60/minute burst 8 packets } drop	# questions about the time from one client
+		iifname "private" udp dport 123 update @served.ntp.private.6 { ip6 saddr limit rate over 60/minute burst 8 packets } drop	# the same over IPv6, per address, the network's clients sharing one /64
+		iifname "private" icmp type echo-request update @echo.private { ip saddr limit rate over 10/second burst 20 packets } drop	# echoes from one client
 
 		# A reply to something this machine asked for. nftables has to be
 		# told this; systems that do it invisibly are systems where nobody

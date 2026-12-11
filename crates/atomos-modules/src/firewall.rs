@@ -1302,6 +1302,11 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
          \t\t# would take the service away from everybody else, so each is counted\n\
          \t\t# per client (§12)."
     );
+    // By `update`, which keeps a sender's entry while it asks, as the set of
+    // the senders accepted beside it does (`seen_set`): an entry made by
+    // `add` lapses ten minutes after its first packet however busy the
+    // sender, and an accepted sender could outlive its count -- uncounted,
+    // where the ceiling's set had meanwhile filled.
     for opening in openings {
         let new = match opening.flood.counting {
             Counting::EveryPacket => "",
@@ -1314,7 +1319,7 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
         for device in reached_over(config, opening) {
             let _ = writeln!(
                 out,
-                "\t\tiifname \"{device}\" {} dport {}{new} add @{} {{ {key} limit rate over {} }} drop\t# {}",
+                "\t\tiifname \"{device}\" {} dport {}{new} update @{} {{ {key} limit rate over {} }} drop\t# {}",
                 opening.protocol.word(),
                 opening.port,
                 opening.flood.set,
@@ -1325,7 +1330,7 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
                 let (key, per) = ipv6_sender(config, &opening.from);
                 let _ = writeln!(
                     out,
-                    "\t\tiifname \"{device}\" {} dport {}{new} add @{}{SIXTY_FOUR} {{ {key} limit \
+                    "\t\tiifname \"{device}\" {} dport {}{new} update @{}{SIXTY_FOUR} {{ {key} limit \
                      rate over {} }} drop\t# the same over IPv6, per {per}",
                     opening.protocol.word(),
                     opening.port,
@@ -1341,7 +1346,7 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
         for device in devices(config, network) {
             let _ = writeln!(
                 out,
-                "\t\tiifname \"{}\" icmp type echo-request add @{} {{ ip saddr limit rate over \
+                "\t\tiifname \"{}\" icmp type echo-request update @{} {{ ip saddr limit rate over \
                  {ECHO_RATE} }} drop\t# echoes from one client",
                 device.name,
                 echo_set(network)

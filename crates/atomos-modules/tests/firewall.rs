@@ -404,7 +404,7 @@ fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
          192.168.10.1 drop",
         // What the machine serves the network, counted in the network's
         // own sets: a peer is one more client of it.
-        "iifname \"private-wg\" udp dport 53 add @served.dns.private { ip saddr limit rate over \
+        "iifname \"private-wg\" udp dport 53 update @served.dns.private { ip saddr limit rate over \
          200/second burst 100 packets } drop",
         "iifname \"private-wg\" udp dport 53 ",
         "iifname \"private-wg\" udp dport 123 ",
@@ -746,7 +746,7 @@ fn the_machine_answers_an_echo_on_what_it_serves_counted_per_client_and_never_pu
     );
     assert!(
         input.contains(
-            "iifname \"private\" icmp type echo-request add @echo.private { ip saddr limit rate \
+            "iifname \"private\" icmp type echo-request update @echo.private { ip saddr limit rate \
              over 10/second burst 20 packets } drop"
         ),
         "{input}"
@@ -757,7 +757,7 @@ fn the_machine_answers_an_echo_on_what_it_serves_counted_per_client_and_never_pu
     let (above, _) = input
         .split_once("ct state established,related accept")
         .expect("the state check");
-    assert!(above.contains("add @echo.private"), "{above}");
+    assert!(above.contains("update @echo.private"), "{above}");
     assert!(baseline.contains("set echo.private {"), "{baseline}");
 }
 
@@ -1355,7 +1355,7 @@ fn a_wireguard_access_is_reached_from_the_public_network_alone() {
     for rule in [
         // Counted by the flows one address starts: a peer's handshakes and
         // everything its tunnel carries ride the one it started.
-        "iifname \"external\" udp dport 51821 ct state new add @wireguard.vpn { ip saddr limit \
+        "iifname \"external\" udp dport 51821 ct state new update @wireguard.vpn { ip saddr limit \
          rate over 30/minute } drop",
         // Accepted whether its set is full or not: see below.
         "iifname \"external\" udp dport 51821 accept\t# WireGuard into vpn",
@@ -1451,11 +1451,11 @@ fn every_service_this_machine_offers_has_a_ceiling() {
     ));
 
     for rule in [
-        "iifname \"private\" udp dport 53 add @served.dns.private { ip saddr limit rate over 200/second burst 100 packets } drop",
+        "iifname \"private\" udp dport 53 update @served.dns.private { ip saddr limit rate over 200/second burst 100 packets } drop",
         // Over TCP by new conversation, as every TCP ceiling: a question is
         // a handshake and several packets.
-        "iifname \"private\" tcp dport 53 ct state new add @served.dns_tcp.private { ip saddr limit rate over 200/second burst 100 packets } drop",
-        "iifname \"private\" udp dport 123 add @served.ntp.private { ip saddr limit rate over 60/minute burst 8 packets } drop",
+        "iifname \"private\" tcp dport 53 ct state new update @served.dns_tcp.private { ip saddr limit rate over 200/second burst 100 packets } drop",
+        "iifname \"private\" udp dport 123 update @served.ntp.private { ip saddr limit rate over 60/minute burst 8 packets } drop",
     ] {
         assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
     }
@@ -1476,7 +1476,7 @@ fn postgresql_is_opened_for_its_clients_networks_and_counted_by_address() {
     ));
     assert!(
         baseline.contains(
-            "iifname \"private\" tcp dport 5432 ct state new add @postgres.private { ip saddr \
+            "iifname \"private\" tcp dport 5432 ct state new update @postgres.private { ip saddr \
              limit rate over"
         ),
         "{baseline}"
@@ -1502,7 +1502,7 @@ fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
 
     assert!(
         baseline.contains(
-            "udp dport 67 add @served.dhcp.private { ether saddr limit rate over 60/minute } drop"
+            "udp dport 67 update @served.dhcp.private { ether saddr limit rate over 60/minute } drop"
         ),
         "{baseline}"
     );
@@ -1526,7 +1526,7 @@ fn a_limit_counts_per_client_rather_than_for_everybody_together() {
     assert!(!guards.is_empty(), "{baseline}");
     for guard in guards {
         assert!(
-            guard.contains("add @")
+            guard.contains("update @")
                 && (guard.contains("ip saddr")
                     || guard.contains("ether saddr")
                     || guard.contains("ip6 saddr")),
@@ -1623,12 +1623,12 @@ fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
     // TCP: what a flood looks like is connections, and counting packets would
     // put a ceiling on a transfer somebody wanted.
     assert!(
-        baseline.contains("tcp dport 22 ct state new add @ssh.private"),
+        baseline.contains("tcp dport 22 ct state new update @ssh.private"),
         "{baseline}"
     );
     // UDP: a packet is a request, and there is no connection to count.
     assert!(
-        baseline.contains("udp dport 123 add @served.ntp.private"),
+        baseline.contains("udp dport 123 update @served.ntp.private"),
         "{baseline}"
     );
     assert!(
