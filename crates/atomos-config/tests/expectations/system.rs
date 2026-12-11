@@ -292,7 +292,7 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
           pools:
             - name: data
               disks: 1
-              enforce_integrity: false
+              mirrored: false
               subvolumes: [{ name: work, path: /srv/work }]
         vm:
           pools:

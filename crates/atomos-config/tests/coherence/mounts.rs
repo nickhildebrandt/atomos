@@ -54,7 +54,7 @@ fn one_path_is_one_mount_whatever_mounts_it() {
           pools:
             - name: data
               disks: 1
-              enforce_integrity: false
+              mirrored: false
               subvolumes:
                 - name: srv
                   path: /srv

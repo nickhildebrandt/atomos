@@ -104,7 +104,7 @@ fn a_machine_that_only_joins_takes_what_it_is_given_and_does_not_route() {
 
 /// An installation with one pool, which is what makes it persistent.
 const WITH_A_POOL: &str = "name: gw\nstorage:\n  pools:\n    - name: data\n      \
-                           disks: 1\n      enforce_integrity: false\n      subvolumes:\n        \
+                           disks: 1\n      mirrored: false\n      subvolumes:\n        \
                            - name: srv\n          path: /srv\n";
 
 #[test]
@@ -292,7 +292,7 @@ fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
           pools:
             - name: data
               disks: 1
-              enforce_integrity: false
+              mirrored: false
               subvolumes:
                 - name: work
                   path: /srv/work

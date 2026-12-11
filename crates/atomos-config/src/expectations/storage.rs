@@ -2,7 +2,7 @@
 
 //! Expectations derived from the `storage` block.
 //!
-//! The interesting claim is the one `enforce_integrity` makes, and it has two
+//! The interesting claim is the one `mirrored` makes, and it has two
 //! halves. On: the data profile must be a mirrored one, because that is what
 //! makes a checksum error repairable. Off: it must **not** be — a pool that
 //! quietly ended up mirrored when the file said it would not be is a surprise
@@ -54,13 +54,10 @@ fn integrity(pool: &Pool, first: Option<&str>) -> Option<Expectation> {
     let name = &pool.name.value;
     // Integrity, from whichever side was asked for. A mirrored profile reports
     // as RAID1 or RAID10; an unmirrored one as single or DUP.
-    let integrity_origin = if pool.enforce_integrity.defined.line() > 0 {
-        Origin::declared(
-            "storage.pools.enforce_integrity",
-            pool.enforce_integrity.defined.line(),
-        )
+    let integrity_origin = if pool.mirrored.defined.line() > 0 {
+        Origin::declared("storage.pools.mirrored", pool.mirrored.defined.line())
     } else {
-        Origin::defaulted("storage.pools.enforce_integrity")
+        Origin::defaulted("storage.pools.mirrored")
     };
     // `btrfs filesystem df` needs a mount point rather than a label, so the
     // pool's first mounted subvolume stands in for the pool -- and the check
@@ -83,7 +80,7 @@ fn integrity(pool: &Pool, first: Option<&str>) -> Option<Expectation> {
                 argv: ["btrfs", "filesystem", "df", first]
                     .map(str::to_owned)
                     .to_vec(),
-                needle: if pool.enforce_integrity.value {
+                needle: if pool.mirrored.value {
                     "Data, RAID1"
                 } else {
                     "Data, single"

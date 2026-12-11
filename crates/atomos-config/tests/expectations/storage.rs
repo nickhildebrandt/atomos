@@ -40,7 +40,7 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
           pools:
             - name: data
               disks: 1
-              enforce_integrity: false
+              mirrored: false
               subvolumes:
                 - name: srv
                   path: /srv
@@ -241,7 +241,7 @@ fn an_installation_s_pool_is_the_installer_s_to_make_and_its_claims_say_so() {
           pools:
             - name: data
               disks: 1
-              enforce_integrity: false
+              mirrored: false
               subvolumes:
                 - name: srv
                   path: /srv

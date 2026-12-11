@@ -137,7 +137,7 @@ fn backed_up(every: &str) -> Result<Config, Error> {
     let file = entry.file();
     let source = format!(
         "vault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-         enforce_integrity: false\n      subvolumes:\n        - name: srv\n          path: \
+         mirrored: false\n      subvolumes:\n        - name: srv\n          path: \
          /srv\nbackup:\n  to: nas\n  key: vault:backup-ssh\n  repository: \
          vault:backup-repository\n{every}"
     );

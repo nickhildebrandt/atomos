@@ -60,7 +60,7 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
     for (integrity, profile) in [(true, "Data, RAID1"), (false, "Data, single")] {
         let expectations = derive(&config(&format!(
             "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
-             enforce_integrity: {integrity}\n      subvolumes:\n        - name: srv\n          \
+             mirrored: {integrity}\n      subvolumes:\n        - name: srv\n          \
              path: /srv\n"
         )));
         assert_eq!(

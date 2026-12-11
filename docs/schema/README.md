@@ -61,7 +61,7 @@ accident — which is how ports get left open.
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`, `groups`, `shell` (default `/bin/bash`), `service` |
-| `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` — each a `name` and the `path` it is mounted at |
+| `storage` | map | `pools`, each with `disks`, `mirrored` (default **true**), `encrypted`, `subvolumes` — each a `name` and the `path` it is mounted at |
 | `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
 | `journal` | map | `keep`, days an entry is kept (default `90d`), and `size`, how much of the pool it may take — only where there is a pool. Where the journal is kept is not a field: on the first pool, or in memory at most 64 MiB ([the journal](#everything-logs-to-the-journal)) |
 | `time` | map | `servers`: the time servers every machine keeps time from **in place of** PTB's and Netnod's, names or IPv4 addresses, each asked over NTS -- never over plain NTP, which has no field (Q-243) ([the time module](../modules/time.md)) |
@@ -325,7 +325,7 @@ storage:
   pools:
     - name: data
       disks: 1
-      enforce_integrity: false
+      mirrored: false
       subvolumes:
         - name: work
           path: /srv/work
@@ -694,7 +694,7 @@ storage:
   pools:
     - name: data
       disks: 1
-      enforce_integrity: false
+      mirrored: false
       subvolumes:
         - name: srv
           path: /srv
@@ -813,7 +813,7 @@ A pool declares what it needs. Which disks those are is decided by the
 installer against the machine in front of it and recorded in the settings file
 on disk, so the same configuration describes a fleet rather than one box.
 
-`enforce_integrity` **defaults to true**, and that is a §12 decision rather than
+`mirrored` **defaults to true**, and that is a §12 decision rather than
 a convenience. btrfs can detect a checksum error on a single disk and cannot
 repair it — repair needs a second good copy. So a single-disk pool has to turn
 integrity off *by name*, which puts the trade-off in the file where a reader
@@ -823,7 +823,7 @@ will see it:
 error: gw.yaml:6:14: pool "data" must repair checksum errors and has one disk to do it from
   line 6: storage.pools.disks: one disk: an error can be detected and not repaired
   integrity enforcement is on by default, because detection without repair is not
-  integrity. Give the pool two disks, or set enforce_integrity: false to say in the
+  integrity. Give the pool two disks, or set mirrored: false to say in the
   file that errors will be found and not fixed
 ```
 

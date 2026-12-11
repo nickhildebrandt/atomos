@@ -209,7 +209,7 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
             "a whole number from 0 to 65535",
         ),
         (
-            "name: gw\nstorage:\n  pools:\n    - name: data\n      enforce_integrity: maybe\n",
+            "name: gw\nstorage:\n  pools:\n    - name: data\n      mirrored: maybe\n",
             "expected true or false here",
         ),
         ("name:\n", "expected a value here, and found none"),

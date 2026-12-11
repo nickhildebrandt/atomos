@@ -23,7 +23,7 @@ const PROJECT: &str = "name: office\nsites:\n  - name: here\n    timezone: UTC\n
 fn source(unlock: &str) -> String {
     format!(
         "vault:\n  unlock: {unlock}\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-         enforce_integrity: false\n      subvolumes:\n        - name: srv\n          path: \
+         mirrored: false\n      subvolumes:\n        - name: srv\n          path: \
          /srv\nbackup:\n  to: nas\n  key: vault:backup-ssh\n  repository: \
          vault:backup-repository\n  every: 7d\n"
     )

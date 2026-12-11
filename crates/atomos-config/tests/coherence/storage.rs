@@ -33,7 +33,7 @@ fn opting_out_of_integrity_explicitly_is_accepted() {
     accepts(&pool(indoc! {"
             - name: data
               disks: 1
-              enforce_integrity: false
+              mirrored: false
               subvolumes:
                 - name: srv
                   path: /srv
@@ -45,13 +45,13 @@ fn integrity_declared_against_one_disk_names_both_lines() {
     let c = expect_contradiction(&pool(indoc! {"
             - name: data
               disks: 1
-              enforce_integrity: true
+              mirrored: true
               subvolumes:
                 - name: srv
                   path: /srv
     "}));
     assert_eq!(c.related.len(), 1, "the declaration has a line to point at");
-    assert_eq!(c.related[0].field, "storage.pools.enforce_integrity");
+    assert_eq!(c.related[0].field, "storage.pools.mirrored");
     assert!(c.remedy.contains("two disks"), "{}", c.remedy);
 }
 
@@ -59,15 +59,11 @@ fn integrity_declared_against_one_disk_names_both_lines() {
 fn integrity_on_a_virtual_machine_is_not_told_to_add_a_disk() {
     // A virtual machine refuses a pool on two disks, so that remedy would lead
     // straight into the next refusal.
-    for integrity in ["      enforce_integrity: true\n", ""] {
-        let c = expect_contradiction(&VM.replace("      enforce_integrity: false\n", integrity));
+    for integrity in ["      mirrored: true\n", ""] {
+        let c = expect_contradiction(&VM.replace("      mirrored: false\n", integrity));
         assert_eq!(c.primary.field, "storage.pools.disks");
         assert!(!c.remedy.contains("two disks"), "{}", c.remedy);
-        assert!(
-            c.remedy.contains("enforce_integrity: false"),
-            "{}",
-            c.remedy
-        );
+        assert!(c.remedy.contains("mirrored: false"), "{}", c.remedy);
     }
 }
 

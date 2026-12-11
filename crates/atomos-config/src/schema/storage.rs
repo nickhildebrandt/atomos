@@ -37,14 +37,20 @@ pub struct Pool {
     /// with fewer.
     pub disks: Spanned<u32>,
 
-    /// Whether a checksum error must be *repairable*, not merely detectable.
+    /// Whether every block is kept twice, on two disks, so that a checksum
+    /// error is *repaired* from the other copy, not merely found.
     ///
-    /// Defaults to **true**, which is why a single-disk pool has to turn it
-    /// off by name: btrfs can only heal from a second good copy, so one disk
-    /// means errors are found and not fixed. §12 says the safe setting is the
-    /// default and the unsafe one is explicit.
-    #[serde(default = "default_enforce_integrity")]
-    pub enforce_integrity: Spanned<bool>,
+    /// Defaults to **true**, which is why a single-disk pool has to say
+    /// `mirrored: false` by name: btrfs can only heal from a second good
+    /// copy, so one disk means errors are found and not fixed. §12 says the
+    /// safe setting is the default and the unsafe one is explicit.
+    #[serde(default = "default_mirrored")]
+    pub mirrored: Spanned<bool>,
+
+    /// The former spelling of `mirrored` (Q-337), read as it: what was
+    /// asked for is a second copy, and the field says so.
+    #[serde(default)]
+    pub enforce_integrity: Option<Spanned<bool>>,
 
     /// Encryption, below btrfs so that checksums and self-healing survive.
     /// Off unless asked for. Kept with where it was written, so that a claim
@@ -93,6 +99,18 @@ impl super::former::Spelled for Storage {
         path: &str,
         translated: &mut Vec<super::former::Translated>,
     ) -> Result<(), Error> {
+        for pool in &mut self.pools {
+            super::former::read_as_successor(
+                path,
+                (
+                    "storage.pools.enforce_integrity",
+                    pool.enforce_integrity.take(),
+                ),
+                ("storage.pools.mirrored", &mut pool.mirrored),
+                bool::clone,
+                translated,
+            )?;
+        }
         for subvolume in self.pools.iter_mut().flat_map(|pool| &mut pool.subvolumes) {
             super::former::read_as_successor(
                 path,
@@ -146,7 +164,7 @@ impl Storage {
 /// `Location::UNKNOWN` reports line 0, which is how everything downstream
 /// tells a default apart from something the file actually says — and why a
 /// failure derived from a default says so instead of pointing at a line.
-fn default_enforce_integrity() -> Spanned<bool> {
+fn default_mirrored() -> Spanned<bool> {
     Spanned::new(
         true,
         serde_saphyr::Location::UNKNOWN,

@@ -30,13 +30,13 @@ storage:
   pools:
     - name: system
       disks: 1
-      enforce_integrity: false
+      mirrored: false
       subvolumes:
         - name: srv
           path: /srv
     - name: backup
       disks: 1
-      enforce_integrity: false
+      mirrored: false
       subvolumes:
         - name: copies
           path: /var/lib/copies

@@ -591,7 +591,7 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
 fn keeping() -> String {
     format!(
         "{GRANTED}storage:\n  pools:\n    - name: data\n      disks: 1\n      \
-         enforce_integrity: false\n      subvolumes:\n        - name: home\n          \
+         mirrored: false\n      subvolumes:\n        - name: home\n          \
          path: /srv/home\nvault:\n  unlock: passphrase\n"
     )
 }

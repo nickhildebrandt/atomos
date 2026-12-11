@@ -472,7 +472,7 @@ fn sshd_answers_with_one_ed25519_host_key_where_the_machine_keeps_it() {
         (
             machine(
                 "target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\nstorage:\n  pools:\n    \
-                 - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+                 - name: data\n      disks: 1\n      mirrored: false\n      \
                  subvolumes:\n        - name: home\n          path: /srv/home\n\
                  vault:\n  unlock: hypervisor\n",
             ),

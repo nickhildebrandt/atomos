@@ -6,7 +6,7 @@ security · Acknowledgeable: Yes, with a reason, and a build error until it is
 
 ## What it says
 
-A pool says `enforce_integrity: false`: btrfs checks every block it reads
+A pool says `mirrored: false`: btrfs checks every block it reads
 against its checksum, and a pool with one copy of each finds a block that
 rotted on its disk and cannot repair it.
 
@@ -25,7 +25,7 @@ disk, whose redundancy is the hypervisor's storage to give.
 
 ## What to do
 
-Give the pool a second disk and drop `enforce_integrity: false`. Where the
+Give the pool a second disk and drop `mirrored: false`. Where the
 pool is one disk on purpose — a virtual machine on redundant storage, a
 machine whose data is all in a backup — acknowledge the warning with that
 reason:

@@ -52,6 +52,7 @@ never excused by another one that happens to share its last name.
 | `networks.wifi` | A container, not a setting. Its two fields carry the claims: the SSID the connection joins, and — the one that matters — that the passphrase never became a literal anywhere in the image. |
 | `networks.wlan`, `networks.wlan.ssid`, `networks.wlan.passphrase` | The former spelling of `networks.wifi` (Q-337), read as it while the file is parsed and empty after: what it says is claimed under `networks.wifi`, at the line its `ssid` was written on. |
 | `storage` | A container, not a setting. It holds only `pools`, and every claim comes from the pools and their subvolumes. |
+| `storage.pools.enforce_integrity` | The former spelling of `storage.pools.mirrored` (Q-337), read as it while the file is parsed and empty after: what it says is claimed under `storage.pools.mirrored`, at the line it was written on. |
 | `storage.pools` | A container, as above: the list carries no value of its own. |
 | `storage.pools.subvolumes` | A container, as above. |
 | `storage.pools.subvolumes.mount` | The former spelling of `storage.pools.subvolumes.path` (Q-331), read as it while the file is parsed and empty after: what it says is claimed under `storage.pools.subvolumes.path`, at the line it was written on. |

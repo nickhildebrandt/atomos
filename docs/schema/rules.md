@@ -68,6 +68,7 @@ both lines.
 | `wlan: {ssid, passphrase}`, on a network | `wifi: {ssid, passphrase}`, the word `drivers` names the card with | Q-337 |
 | `dyndns.protocol: dyndns2` with `server: <url>` | `dyndns2: <url>`, the kind as the field's name | Q-337 |
 | `dyndns.protocol: rfc2136` with `server: <server>` | `rfc2136: <server>` | Q-337 |
+| `enforce_integrity: <yes or no>`, on a pool | `mirrored: <the same>`: every block kept twice, so that an error is repaired | Q-337 |
 
 ## The files
 

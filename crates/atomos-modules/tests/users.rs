@@ -44,7 +44,7 @@ storage:
   pools:
     - name: data
       disks: 1
-      enforce_integrity: false
+      mirrored: false
       subvolumes:
         - name: nightly
           path: /srv/nightly

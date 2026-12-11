@@ -752,22 +752,22 @@ fn pools_are_named_once(path: &str, config: &Config) -> Result<(), Error> {
 /// cannot satisfy, and it is worth refusing rather than silently downgrading.
 fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(), Error> {
     for pool in config.storage.iter().flat_map(|s| &s.pools) {
-        if !pool.enforce_integrity.value || pool.disks.value >= 2 {
+        if !pool.mirrored.value || pool.disks.value >= 2 {
             continue;
         }
-        let declared = pool.enforce_integrity.defined.line() > 0;
+        let declared = pool.mirrored.defined.line() > 0;
         // A second disk is no remedy on a virtual machine, which refuses it:
         // two copies on one virtual disk fail together.
         let remedy = if config.target_or_default() == Target::Vm {
             "a pool on a virtual machine is one partition on one virtual disk, where a second \
-             copy would fail together with the first. Set enforce_integrity: false, to say in \
+             copy would fail together with the first. Set mirrored: false, to say in \
              the file that errors will be found and not fixed"
         } else if declared {
             "give the pool two disks, or accept detection without repair by setting \
-             enforce_integrity: false"
+             mirrored: false"
         } else {
             "integrity enforcement is on by default, because detection without repair is not \
-             integrity. Give the pool two disks, or set enforce_integrity: false to say in the \
+             integrity. Give the pool two disks, or set mirrored: false to say in the \
              file that errors will be found and not fixed"
         };
         return Err(Contradiction {
@@ -783,8 +783,8 @@ fn integrity_has_something_to_heal_from(path: &str, config: &Config) -> Result<(
             },
             related: if declared {
                 vec![Anchor {
-                    location: location(&pool.enforce_integrity),
-                    field: "storage.pools.enforce_integrity".to_owned(),
+                    location: location(&pool.mirrored),
+                    field: "storage.pools.mirrored".to_owned(),
                     note: "integrity enforcement is on".to_owned(),
                 }]
             } else {
@@ -1606,7 +1606,7 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
                     note: format!("{} disks", pool.disks.value),
                 },
                 related: target_anchor(config, "vm: one disk, one partition per pool"),
-                remedy: "write `disks: 1`, and `enforce_integrity: false` with it: a second \
+                remedy: "write `disks: 1`, and `mirrored: false` with it: a second \
                          copy on the same virtual disk would fail together with the first"
                     .to_owned(),
             }

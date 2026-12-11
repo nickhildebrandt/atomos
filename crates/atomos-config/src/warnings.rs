@@ -138,7 +138,7 @@ entries! {
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
     ROOT_OVER_SSH = "root-over-ssh", Security, true, true,
         "Root may log in over SSH, by key";
-    /// `enforce_integrity: false`: a pool's checksum errors found and not
+    /// `mirrored: false`: a pool's checksum errors found and not
     /// repaired (§12, round 15's rule 3.1).
     POOL_WITHOUT_INTEGRITY = "pool-without-integrity", Security, true, true,
         "A pool finds its checksum errors and does not repair them";

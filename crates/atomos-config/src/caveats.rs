@@ -146,22 +146,19 @@ fn pools_without_integrity(config: &Config) -> Vec<Warning> {
         .storage
         .iter()
         .flat_map(|storage| &storage.pools)
-        .filter(|pool| !pool.enforce_integrity.value)
+        .filter(|pool| !pool.mirrored.value)
         .map(|pool| {
             Warning::new(
                 &warnings::POOL_WITHOUT_INTEGRITY,
                 format!(
                     "the pool {:?} finds its checksum errors and does not repair them \
-                     (storage.pools.enforce_integrity, line {}): a block that rots on its disk \
+                     (storage.pools.mirrored, line {}): a block that rots on its disk \
                      is read as an error, and what it held is gone unless a backup has it",
                     pool.name.value,
-                    pool.enforce_integrity.defined.line()
+                    pool.mirrored.defined.line()
                 ),
             )
-            .at(
-                "storage.pools.enforce_integrity",
-                crate::schema::at(&pool.enforce_integrity),
-            )
+            .at("storage.pools.mirrored", crate::schema::at(&pool.mirrored))
         })
         .collect()
 }

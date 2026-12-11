@@ -306,7 +306,7 @@ const FACTORS: &[Factor] = &[
             ("one disk", |d| {
                 d.top.push(
                     "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
-                     enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
+                     mirrored: false\n      subvolumes:\n        - name: srv\n          \
                      path: /srv\n"
                         .into(),
                 );

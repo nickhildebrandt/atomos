@@ -824,7 +824,7 @@ mod tests {
         let persistent = atomos_config::read(
             "gw.yaml",
             "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
-             storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: \
+             storage:\n  pools:\n    - name: data\n      disks: 1\n      mirrored: \
              false\n      subvolumes:\n        - name: srv\n          path: /srv\n",
         )
         .expect("parses");

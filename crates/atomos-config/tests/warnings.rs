@@ -148,7 +148,7 @@ fn databases_are_warned_of_where_no_pool_keeps_them() {
     );
     let pooled = format!(
         "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-         enforce_integrity: false\n      subvolumes:\n        - name: srv\n          path: \
+         mirrored: false\n      subvolumes:\n        - name: srv\n          path: \
          /srv\n{postgres}"
     );
     assert_eq!(warned(&pooled), Vec::<String>::new());
@@ -164,10 +164,10 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
     for (id, body, field, line) in [
         (
             "pool-without-integrity",
-            "storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: \
+            "storage:\n  pools:\n    - name: data\n      disks: 1\n      mirrored: \
              false\n      subvolumes:\n        - name: srv\n          path: /srv\n"
                 .to_owned(),
-            "storage.pools.enforce_integrity",
+            "storage.pools.mirrored",
             6,
         ),
         (

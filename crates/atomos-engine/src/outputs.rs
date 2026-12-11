@@ -447,11 +447,11 @@ storage:
   pools:
     - name: data
       disks: 1
-      enforce_integrity: false
+      mirrored: false
       subvolumes: [{ name: work, path: /srv/work }]
     - name: cache
       disks: 1
-      enforce_integrity: false
+      mirrored: false
       subvolumes: [{ name: cache, path: /var/cache/runner }]
 vm:
   pools:
@@ -468,7 +468,7 @@ storage:
   pools:
     - name: data
       disks: 1
-      enforce_integrity: false
+      mirrored: false
       subvolumes: [{ name: work, path: /srv/work }]
 ";
 

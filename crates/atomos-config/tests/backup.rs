@@ -32,7 +32,7 @@ backups:
 fn files(written: &str) -> String {
     format!(
         "vault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-         enforce_integrity: false\n      subvolumes:\n        - name: srv\n          path: /srv\n\
+         mirrored: false\n      subvolumes:\n        - name: srv\n          path: /srv\n\
          {written}"
     )
 }

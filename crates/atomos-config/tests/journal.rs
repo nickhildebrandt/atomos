@@ -15,7 +15,7 @@ use common::claims::{claim, claims};
 /// which the build makes on its disk -- an installation's is the
 /// installer's, and its claims say they are not built.
 const WITH_A_POOL: &str = "name: gw\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\nstorage:\n  pools:\n    \
-                           - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+                           - name: data\n      disks: 1\n      mirrored: false\n      \
                            subvolumes:\n        - name: srv\n          path: /srv\n";
 
 /// What a claim on journald's configuration asks of the value in effect --

@@ -104,7 +104,7 @@ storage:
   pools:
     - name: data
       disks: 1
-      enforce_integrity: false
+      mirrored: false
       subvolumes:
         - name: srv
           path: /srv
@@ -331,7 +331,7 @@ storage:
   pools:
     - name: data
       disks: 1
-      enforce_integrity: false
+      mirrored: false
       subvolumes:
         - name: srv
           path: /srv

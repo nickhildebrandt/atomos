@@ -46,7 +46,7 @@ fn keeping(rest: &str) -> String {
          dhcp\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
          ada\n      keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse \
          ada@laptop\nstorage:\n  pools:\n    - name: data\n      disks: \
-         1\n      enforce_integrity: false\n\x20     subvolumes:\n        - name: \
+         1\n      mirrored: false\n\x20     subvolumes:\n        - name: \
          home\n          path: /srv/home\n{rest}"
     )
 }
@@ -81,7 +81,7 @@ fn the_runtime_vault_s_subvolume_is_one_no_configuration_can_declare() {
     // with -- and every other subvolume of atomos's own begins with it too.
     let name = atomos_config::schema::vault::RUNTIME_SUBVOLUME;
     let refused = expect_invalid(&pool(&format!(
-        "- name: data\n  disks: 1\n  enforce_integrity: false\n  subvolumes:\n    \
+        "- name: data\n  disks: 1\n  mirrored: false\n  subvolumes:\n    \
          - name: {name}\n      path: /srv/a\n"
     )));
     assert_eq!(refused.field, "storage.pools.subvolumes.name");
@@ -113,7 +113,7 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
     let machine = |count: usize, vault: &str| {
         format!(
             "name: runner\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\nstorage:\n  pools:\n    \
-             - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+             - name: data\n      disks: 1\n      mirrored: false\n      \
              subvolumes:\n{}{vault}",
             subvolumes(count)
         )
@@ -139,8 +139,8 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
         format!(
             "name: runner\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n    - pool: more\n      size: 1GiB\n\
              storage:\n  pools:\n    - name: data\n      disks: 1\n      \
-             enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
-             path: /srv\n    - name: more\n      disks: 1\n      enforce_integrity: false\n      \
+             mirrored: false\n      subvolumes:\n        - name: srv\n          \
+             path: /srv\n    - name: more\n      disks: 1\n      mirrored: false\n      \
              subvolumes:\n{}",
             subvolumes(count).replace("/srv/", "/var/lib/")
         )

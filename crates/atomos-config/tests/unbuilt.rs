@@ -48,7 +48,7 @@ fn what_is_missing_of_storage_is_said_for_the_target_it_is_missing_on() {
     // An installation's pools wait for the installer; a virtual machine's are
     // made by the build (Q-114, Q-118), and nothing is missing of them.
     let pool = "storage:\n  pools:\n    - name: data\n      disks: 1\n      \
-                enforce_integrity: false\n      subvolumes:\n        - name: work\n          \
+                mirrored: false\n      subvolumes:\n        - name: work\n          \
                 path: /srv/work\n";
     let said = |rest: &str| {
         derive(&read("gw.yaml", &format!("name: gw\n{pool}{rest}")).expect("parses"))
@@ -94,7 +94,7 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
              dhcp\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \
              ada\n      keys:\n        - ssh-ed25519 \
              AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\nstorage:\n  pools:\n    - \
-             name: data\n      disks: 1\n      enforce_integrity: \
+             name: data\n      disks: 1\n      mirrored: \
              false\n      subvolumes:\n        - name: home\n          path: \
              /srv/home\n{machine}"
         ))

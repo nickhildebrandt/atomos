@@ -90,7 +90,7 @@ fn backup_writes_its_goldens() {
                    sftp://restic@nas.example.com/srv/restic\n    host_key: ssh-ed25519 \
                    AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll\n";
     let keeper = "vault:\n  unlock: passphrase\nstorage:\n  pools:\n    - name: data\n      \
-                  disks: 1\n      enforce_integrity: false\n      subvolumes:\n        - name: \
+                  disks: 1\n      mirrored: false\n      subvolumes:\n        - name: \
                   srv\n          path: /srv\nbackup:\n  to: nas\n  key: vault:backup-ssh\n  \
                   repository: vault:backup-repository\n";
     built_assembled(common::of_a_project(project, keeper)).golden("backup", "backup/sftp");
@@ -105,7 +105,7 @@ fn postgres_writes_its_goldens() {
                     bench, which begins empty\n";
     built(declared).golden("postgres", "postgres/in-memory");
     let kept = "name: gw\ntarget: vm\npostgres:\n  databases:\n    - name: wiki\nstorage:\n  \
-                pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+                pools:\n    - name: data\n      disks: 1\n      mirrored: false\n      \
                 subvolumes:\n        - name: srv\n          path: /srv\nvm:\n  pools:\n    \
                 - pool: data\n      size: 1GiB\n";
     built(kept).golden("postgres", "postgres/kept");

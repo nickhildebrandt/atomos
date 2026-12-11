@@ -2,14 +2,14 @@
 
 //! The pools a file declares: disks, mount points and names.
 
-use super::expect_invalid_body;
+use super::{expect_invalid_body, with_preamble};
 
 #[test]
 fn a_pool_has_one_disk_at_least_and_not_more_than_a_machine_has() {
     let pool = |disks: u32| {
         expect_invalid_body(&format!(
             "storage:\n  pools:\n    - name: data\n      disks: {disks}\n      \
-             enforce_integrity: false\n"
+             mirrored: false\n"
         ))
     };
     assert_eq!(pool(0).problem, "a pool with no disks");
@@ -59,4 +59,42 @@ fn pool_and_subvolume_names_must_be_identifiers() {
         "storage:\n  pools:\n    - name: data\n      disks: 2\n      subvolumes:\n        - name: Srv\n          path: /srv\n",
     );
     assert_eq!(invalid.field, "storage.pools.subvolumes.name");
+}
+
+#[test]
+fn enforce_integrity_is_read_as_the_former_spelling_of_mirrored() {
+    // Q-337: what a pool was asked for is a second copy of every block, and
+    // the field says so; `enforce_integrity` is read as `mirrored`.
+    let pool = |field: &str| {
+        with_preamble(&format!(
+            "storage:\n  pools:\n    - name: data\n      disks: 1\n      {field}: false\n      \
+             subvolumes:\n        - name: srv\n          path: /srv\n"
+        ))
+    };
+    let config =
+        atomos_config::read("test.yaml", &pool("enforce_integrity")).expect("the former spelling");
+    let read = &config.storage.as_ref().expect("storage").pools[0];
+    assert!(read.enforce_integrity.is_none(), "read, and taken out");
+    assert_eq!(
+        (read.mirrored.value, read.mirrored.defined.line()),
+        (false, 6)
+    );
+    assert_eq!(
+        config
+            .translated
+            .iter()
+            .map(|translated| (translated.field, translated.read_as.as_str()))
+            .collect::<Vec<_>>(),
+        [("storage.pools.enforce_integrity", "mirrored: false")]
+    );
+    let config = atomos_config::read("test.yaml", &pool("mirrored")).expect("the spelling");
+    assert_eq!(config.translated, []);
+    let both = with_preamble(
+        "storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+         mirrored: false\n",
+    );
+    assert!(matches!(
+        atomos_config::read("test.yaml", &both),
+        Err(atomos_config::error::Error::Contradiction(_))
+    ));
 }
