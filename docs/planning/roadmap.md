@@ -294,12 +294,12 @@ Blocked items are interleaved while a block waits.
 | M15.11 | Every build's upper layer a tmpfs bounded by the kernel, with a bound per step worked out as the timeouts are, a step without one an error (Q-308); Linux 6.6 for a build machine; the RAM and swap the bounds need documented and checked | 2 | 0 | Q-303, Q-308 |
 | M15.12 | EROFS against squashfs, measured on real images (size, speed, memory, build time, verity, a writer in Rust): a recommendation (F3) | 3 | 0 | owner 2026-12-06 |
 | M15.13 | Every download from one content-addressed cache, verified on every read, `--fresh` included (Q-307); Debian's packages in it under its bound; the uncached path tested on its own; every future source through it; `atomos cache clean` | 1.5 | 0 | owner, 2026-12-07; Q-307 |
-| M15.14 | The step cache bounded as the downloads are: the steps least recently used go once it passes its bound, and `atomos cache clean` takes them too (QA, 2026-12-10: the acceptance prober's cache grew by 257 steps, 15 GB, in a day of commits) | 1 | 0 | QA finding, 2026-12-10 |
 | M15.14 | Who a process was at `connect`, `listen` and `socketpair`, answered for `SO_PEERCRED`, `SO_PEERGROUPS` and `SCM_CREDENTIALS` (Q-306); cost at connection setup only, measured; a switch of ids after connecting tested | 2 | 0 | Q-306 |
 | M15.15 | The package audit from the verified .debs of the step's plan, dependencies included (Q-310): file lists cached per version, dpkg's database held to the plan, every dpkg special case handled and tested, breakers both ways over every package of the example images, the report listing every deviation, statoverride and diversion | 3 | 0 | Q-310, Q-311 |
 | M15.16 | Integrity checks while building, each with a breaker and a measured cost: package files' contents against their .debs, a step changing only what it declared, setuid only from packages or the configuration, links that resolve, ELF dependencies found, each service's account, caches in step with the contents, no build leftovers, every file a package's or a step's | 4 | 0 | Q-317 |
 | M15.17 | Dearer integrity checks measured first: the programs' own checks of their configurations at build time, `systemd-analyze verify` over the enabled units | 1.5 | 0 | Q-317 |
 | M15.18 | The build engine as good as it can be (Q-317): order, parallelism and caching optimal; cold and warm build time, cache hit rate and utilisation measured, reported and held by CI | 6 | 0 | Q-317 |
+| M15.19 | The step cache bounded as the downloads are: the steps least recently used go once it passes its bound, and `atomos cache clean` takes them too (QA, 2026-12-10: the acceptance prober's cache grew by 257 steps, 15 GB, in a day of commits) | 1 | 0 | QA finding, 2026-12-10 |
 
 ## M17 -- Fleet (Q-319)
 
