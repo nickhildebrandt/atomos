@@ -10,7 +10,8 @@ use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{Capability, Daemon, harden};
 
 use common::build;

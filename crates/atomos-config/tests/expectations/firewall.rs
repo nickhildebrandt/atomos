@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{Breaker, Check, Level, Member, derive};
-use atomos_config::schema::{Port, Protocol};
+use atomos_config::schema::firewall::{Port, Protocol};
 use indoc::indoc;
 
 use super::config;

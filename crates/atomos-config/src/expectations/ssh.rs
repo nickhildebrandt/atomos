@@ -13,7 +13,8 @@
 //! same key on every machine made from this file.
 
 use super::{Breaker, Check, Expectation, Level, Origin};
-use crate::schema::{Config, Port, SECURITY_KEY};
+use crate::schema::firewall::Port;
+use crate::schema::{Config, SECURITY_KEY};
 
 /// The key exchange the machine's `sshd` offers: post-quantum hybrids alone
 /// (the `ssh` module's page says why). One list for the module that writes it

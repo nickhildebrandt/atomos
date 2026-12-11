@@ -9,11 +9,15 @@
 
 mod common;
 
-use atomos_config::Config;
+use atomos_config::schema::Config;
 use atomos_engine::keys::{Key, digest};
 use atomos_engine::plan::{self, Auxiliary, Error};
-use atomos_modulekit::module::Error as ModuleError;
-use atomos_modulekit::{Build, Generated, Module, Need, Registry, Step};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error as ModuleError, Module};
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::sources::Need;
+use atomos_modulekit::step::Step;
 
 use common::modules::Reads;
 
@@ -41,7 +45,7 @@ impl Module for Users {
                 let step = Step::new(
                     "users",
                     format!("create {}", user.name.value),
-                    atomos_modulekit::Limit::minutes(1),
+                    atomos_modulekit::limit::Limit::minutes(1),
                 )
                 .with("name", &user.name.value)
                 .with("shell", user.shell_or_default());
@@ -82,7 +86,7 @@ impl Module for Always {
             Step::new(
                 "always",
                 "do the one thing",
-                atomos_modulekit::Limit::minutes(1),
+                atomos_modulekit::limit::Limit::minutes(1),
             )
             .with("id", self.id),
         ])
@@ -362,13 +366,13 @@ fn a_module_asking_for_the_same_work_twice_is_refused() {
                 Step::new(
                     "twice",
                     "the one thing",
-                    atomos_modulekit::Limit::minutes(1),
+                    atomos_modulekit::limit::Limit::minutes(1),
                 )
                 .with("to", "/etc/motd"),
                 Step::new(
                     "twice",
                     "the one thing again",
-                    atomos_modulekit::Limit::minutes(1),
+                    atomos_modulekit::limit::Limit::minutes(1),
                 )
                 .with("to", "/etc/motd"),
             ])
@@ -457,7 +461,7 @@ fn the_steps_one_module_contributed_can_be_asked_for() {
     assert_eq!(plan::steps_of(&plan, "users").len(), 2);
     assert_eq!(
         plan::steps_of(&plan, "apt"),
-        Vec::<&atomos_engine::Planned>::new()
+        Vec::<&atomos_engine::plan::Planned>::new()
     );
 }
 
@@ -470,7 +474,7 @@ fn the_same_inputs_from_two_modules_are_two_keys() {
         let step = Step::new(
             module,
             "do the one thing",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("name", "gw");
         atomos_engine::keys::derive(Key::root(), 1, &step, &[])
@@ -510,14 +514,14 @@ impl Module for Touching {
         let step = Step::new(
             self.id,
             format!("touch for {}", self.id),
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .reads_nothing();
         let step = self.reads.iter().fold(step, |step, path| {
-            step.reads(atomos_modulekit::Place::path(path))
+            step.reads(atomos_modulekit::effects::Place::path(path))
         });
         Ok(vec![self.writes.iter().fold(step, |step, path| {
-            step.writes(atomos_modulekit::Place::path(path))
+            step.writes(atomos_modulekit::effects::Place::path(path))
         })])
     }
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {

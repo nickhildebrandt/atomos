@@ -10,7 +10,7 @@
 mod common;
 
 use atomos_config::read;
-use atomos_modulekit::Sources;
+use atomos_modulekit::sources::Sources;
 
 use common::build;
 use common::files::text;
@@ -196,7 +196,9 @@ fn the_unit_runs_the_compositor_as_the_account_and_the_browser_in_it() {
 
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let sandbox = Recording::default();
     let mut image = common::image();
@@ -204,10 +206,14 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
-        written: &atomos_modulekit::Written::default(),
+        written: &atomos_modulekit::written::Written::default(),
     };
     let Err(error) = atomos_modules::kiosk::Kiosk.run(
-        &Step::new("kiosk", "show nothing", atomos_modulekit::Limit::minutes(1)),
+        &Step::new(
+            "kiosk",
+            "show nothing",
+            atomos_modulekit::limit::Limit::minutes(1),
+        ),
         &mut build,
     ) else {
         panic!("a step that does not say what to show should be refused");

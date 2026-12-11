@@ -10,7 +10,7 @@
 
 mod common;
 
-use atomos_modulekit::Module as _;
+use atomos_modulekit::module::Module as _;
 use atomos_modulekit::rootfs::Entry;
 use atomos_modules::apt::Apt;
 
@@ -65,7 +65,7 @@ fn an_image_that_cannot_say_what_to_trust_or_which_release_it_is_asks_nothing() 
 
     // No release: the archive, unnamed, and why.
     let upstream = Apt
-        .upstream(&atomos_modulekit::Rootfs::new())
+        .upstream(&atomos_modulekit::rootfs::Rootfs::new())
         .expect("described");
     assert_eq!(upstream.source, "Debian's archive");
     let why = upstream.asking.expect_err("no release");
@@ -74,7 +74,7 @@ fn an_image_that_cannot_say_what_to_trust_or_which_release_it_is_asks_nothing() 
     // Nor one whose release is no name a suite has: empty, or not as Debian
     // writes its codenames.
     for said in ["VERSION_CODENAME=\n", "VERSION_CODENAME=\"Trixie\"\n"] {
-        let mut image = atomos_modulekit::Rootfs::new();
+        let mut image = atomos_modulekit::rootfs::Rootfs::new();
         image
             .write("/usr/lib/os-release", said.as_bytes(), 0o644)
             .expect("written");

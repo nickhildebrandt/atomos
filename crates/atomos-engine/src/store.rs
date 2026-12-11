@@ -31,16 +31,12 @@ use std::collections::BTreeSet;
 
 use atomos_cache::Store;
 use atomos_image::squashfs::{Compressor, Uncompressed};
-use atomos_modulekit::Rootfs;
-use atomos_oci::Digest;
-use atomos_oci::digest;
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_oci::digest::{self, Digest};
 use openssl::sha::Sha256;
 
 use crate::keys::{self, Key};
 use crate::layer;
-
-/// How much a cache may keep where nothing says otherwise (Q-213).
-pub use atomos_cache::CEILING;
 
 /// Where a build looks first and leaves its results.
 ///
@@ -333,7 +329,7 @@ impl Cache {
     }
 
     /// Where a registry last handed out tokens for a repository, for the next
-    /// conversation to ask first ([`atomos_oci::Client::tokens_from`]).
+    /// conversation to ask first ([`atomos_oci::client::Client::tokens_from`]).
     ///
     /// An address the registry gives anybody who asks, not a token: a wrong
     /// one costs the conversation the round trip it was kept to save, and

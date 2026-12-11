@@ -32,7 +32,7 @@ pub struct Build<'a> {
     /// What a module that runs somebody else's software compares against, so
     /// that a package replacing one of our files is a build that stops rather
     /// than an image nobody looks at (§12).
-    pub written: &'a crate::Written,
+    pub written: &'a crate::written::Written,
 }
 
 impl std::fmt::Debug for Build<'_> {

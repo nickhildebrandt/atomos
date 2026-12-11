@@ -26,7 +26,7 @@
 //! version (`atomos-modules/build.rs`) — and the `contract` stage refuses a
 //! module that answers with anything else.
 
-use atomos_modulekit::Step;
+use atomos_modulekit::step::Step;
 use openssl::sha::Sha256;
 
 /// The name a step's result is stored under.

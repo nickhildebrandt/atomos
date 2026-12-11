@@ -20,10 +20,11 @@
 
 use std::collections::BTreeMap;
 
-use atomos_config::Config;
+use atomos_config::schema::Config;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::registry::Registry;
 use atomos_modulekit::sources::{self, Kind, Need, Source, Sources};
-use atomos_modulekit::step::Declared;
-use atomos_modulekit::{Generated, Registry, Step};
+use atomos_modulekit::step::{Declared, Step};
 
 use crate::keys::{AuxInput, Key};
 use crate::order::Node;
@@ -330,7 +331,7 @@ fn fold(out: &mut Vec<u8>, name: &str, source: &Source) {
 ///
 /// [`Error`], naming the module involved.
 pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<Plan, Error> {
-    let mut candidates: Vec<(&dyn atomos_modulekit::Module, usize, Step)> = Vec::new();
+    let mut candidates: Vec<(&dyn atomos_modulekit::module::Module, usize, Step)> = Vec::new();
     let mut seen: BTreeMap<&'static str, Vec<Vec<u8>>> = BTreeMap::new();
     // In the registry's order, which checks every `after` list names a module
     // that is there and that the lists have no circle in them.
@@ -405,7 +406,7 @@ pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<P
             installs: module.installs_packages(),
         });
     }
-    let everything = &atomos_modulekit::Places::Everything;
+    let everything = &atomos_modulekit::effects::Places::Everything;
     let programs = steps
         .iter()
         .filter(|planned| planned.step.write_set() == everything)

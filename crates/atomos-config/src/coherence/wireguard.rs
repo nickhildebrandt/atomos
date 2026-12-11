@@ -5,9 +5,9 @@
 //! where it is reached from.
 
 use super::{Anchor, Contradiction, Error, Location, location};
-use crate::schema::networks::{mask, parse_cidr, parse_octets, parse_range};
+use crate::schema::Config;
+use crate::schema::networks::{Network, Role, mask, parse_cidr, parse_octets, parse_range};
 use crate::schema::wireguard::{Tunnel, WireGuard};
-use crate::schema::{Config, Network, Role};
 
 /// Check every access against the rest of the file.
 ///

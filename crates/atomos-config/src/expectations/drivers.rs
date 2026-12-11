@@ -20,7 +20,7 @@
 use serde_saphyr::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin};
-use crate::schema::Driver;
+use crate::schema::drivers::Driver;
 
 /// What a category cannot work without, and would therefore be a lie without.
 fn keystone(driver: Driver) -> &'static str {

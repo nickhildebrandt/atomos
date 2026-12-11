@@ -34,7 +34,7 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
-use atomos_modulekit::Places;
+use atomos_modulekit::effects::Places;
 
 /// What the order needs to know about one step.
 #[derive(Debug, Clone)]
@@ -300,7 +300,7 @@ fn contradiction(nodes: &[Node<'_>], before: &[Vec<(usize, Because)>]) -> Contra
 mod tests {
     use std::collections::BTreeSet;
 
-    use atomos_modulekit::{Place, Places};
+    use atomos_modulekit::effects::{Place, Places};
 
     use super::{Because, Node, order};
 
@@ -531,7 +531,7 @@ mod tests {
     mod properties {
         use std::collections::BTreeSet;
 
-        use atomos_modulekit::{Place, Places};
+        use atomos_modulekit::effects::{Place, Places};
         use proptest::prelude::*;
 
         use crate::order::{Node, edges, order};

@@ -7,7 +7,7 @@
 
 mod common;
 
-use atomos_config::Error;
+use atomos_config::error::Error;
 use atomos_config::project;
 use atomos_config::schema::backup::sftp_parts;
 
@@ -37,7 +37,7 @@ fn files(written: &str) -> String {
     )
 }
 
-fn refused_field(result: Result<atomos_config::Config, Error>) -> String {
+fn refused_field(result: Result<atomos_config::schema::Config, Error>) -> String {
     match result {
         Err(Error::Invalid(invalid)) => invalid.field,
         Err(Error::Contradiction(contradiction)) => contradiction.primary.field,

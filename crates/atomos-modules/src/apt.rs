@@ -46,11 +46,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_config::Config;
-use atomos_modulekit::rootfs::{Content, Entry};
+use atomos_config::schema::Config;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::sandbox::Wanted;
-use atomos_modulekit::upstream::{Archive, Release};
-use atomos_modulekit::{Build, Error, Generated, Module, Place, Rootfs, Step, Upstream};
+use atomos_modulekit::step::Step;
+use atomos_modulekit::upstream::{Archive, Release, Upstream};
 
 use crate::systemfile::{self, SystemFile};
 
@@ -549,7 +553,9 @@ fn logs_no_package_ships(image: &mut Rootfs) -> Result<(), Error> {
 
 /// Take out every SSH host key a maintainer script made in the sandbox,
 /// both halves.
-fn forget_the_sandbox_s_host_keys(image: &mut atomos_modulekit::Rootfs) -> Result<(), Error> {
+fn forget_the_sandbox_s_host_keys(
+    image: &mut atomos_modulekit::rootfs::Rootfs,
+) -> Result<(), Error> {
     let made: Vec<String> = image
         .entries()
         .keys()
@@ -987,7 +993,7 @@ impl Module for Apt {
 
 #[cfg(test)]
 mod tests {
-    use atomos_modulekit::Rootfs;
+    use atomos_modulekit::rootfs::Rootfs;
 
     #[test]
     fn a_log_file_no_package_ships_is_taken_out_and_the_rest_stays() {

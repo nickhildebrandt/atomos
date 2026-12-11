@@ -40,30 +40,22 @@ pub mod wireguard;
 
 use serde::Deserialize;
 
+use crate::Spanned;
 use crate::error::{Error, Location};
+use dns::Dns;
+use firewall::Firewall;
+use kiosk::Kiosk;
+use mounts::Mount;
+use networks::{Network, Role};
+use storage::Storage;
 
 pub use delivery::{Artefact, DEFAULT_OUTPUT, DEFAULT_VM_OUTPUT, Target, artefacts};
-pub use dns::{Dns, RESILIENT};
-pub use drivers::Driver;
 pub use files::{FileCopy, parse_mode};
-pub use firewall::{
-    Client, Firewall, Group, Port, Protocol, Rated, Route, Way, bound_set, client_limit,
-    group_limit, group_set, nft_named_limit, parse_port, route_limit,
-};
-pub use kiosk::Kiosk;
-pub use mounts::Mount;
-pub use networks::{Authentication, Clients, Dhcp, Internet, Network, Pppoe, Role, Wlan};
-/// A value with where it is written. The parser's own type, named here
-/// because every field of the schema is one, and a caller that hands a field
-/// on has to be able to say so without depending on the parser.
-pub use serde_saphyr::Spanned;
 pub use ssh::{GENERATE, Ssh, SshUser};
-pub use storage::{Mounted, Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, Sleep, System};
 pub(crate) use users::SECURITY_KEY;
 pub use users::SHORTEST_RSA;
 pub use users::{DEFAULT_SHELL, User};
-pub use variables::Variable;
 pub use vault_ref::VaultRef;
 
 /// A complete system description: one machine, as everything after the
@@ -245,7 +237,7 @@ pub struct Config<N = Network> {
     /// the assembled machine's own fields are checked -- a field's own check
     /// says more of an empty list it requires.
     #[serde(skip)]
-    pub written_empty: Option<Box<crate::Error>>,
+    pub written_empty: Option<Box<crate::error::Error>>,
 
     /// Every former spelling the file was read with, translated (Q-331): said
     /// as a warning, never in a file.

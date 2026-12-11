@@ -64,7 +64,7 @@ mod epochs {
     include!(concat!(env!("OUT_DIR"), "/epochs.rs"));
 }
 
-use atomos_modulekit::Registry;
+use atomos_modulekit::registry::Registry;
 
 /// Every module, ready to build with.
 ///
@@ -145,7 +145,7 @@ mod tests {
             .ordered()
             .expect("an order")
             .into_iter()
-            .map(atomos_modulekit::Module::id)
+            .map(atomos_modulekit::module::Module::id)
             .collect();
         assert_eq!(order, ROUNDS.concat());
     }

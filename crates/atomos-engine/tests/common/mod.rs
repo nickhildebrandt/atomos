@@ -16,9 +16,10 @@ pub(crate) mod modules;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use atomos_config::Config;
+use atomos_config::schema::Config;
 use atomos_engine::store::Cache;
-use atomos_modulekit::{Module, Registry};
+use atomos_modulekit::module::Module;
+use atomos_modulekit::registry::Registry;
 
 /// A directory of the test's own, under the target's directory for tests and
 /// gone when the test is.

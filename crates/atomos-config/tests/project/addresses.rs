@@ -3,7 +3,7 @@
 //! A single machine's address, derived from its name in the range outside
 //! the run its provider hands out.
 
-use atomos_config::Error;
+use atomos_config::error::Error;
 
 use super::{KIOSK, ROUTER, SERVER, TUNNEL_END, TUNNELLED, assembled, office, on_lan, refused};
 
@@ -27,7 +27,9 @@ dns:
 /// out .100 to .200 -- beside `lab`, which nobody in it provides, and the
 /// single machines `machines` after it, each with its file: entered from
 /// line 18 on, two lines each.
-fn on_a_provided_lan(machines: &[(&str, &str)]) -> Result<Vec<atomos_config::Config>, Error> {
+fn on_a_provided_lan(
+    machines: &[(&str, &str)],
+) -> Result<Vec<atomos_config::schema::Config>, Error> {
     let source = "\
 name: office
 sites:
@@ -63,7 +65,10 @@ fn single_machines<'a>(names: impl Iterator<Item = &'a str>) -> String {
 }
 
 /// The machine `name` of `machines`.
-fn named<'a>(machines: &'a [atomos_config::Config], name: &str) -> &'a atomos_config::Config {
+fn named<'a>(
+    machines: &'a [atomos_config::schema::Config],
+    name: &str,
+) -> &'a atomos_config::schema::Config {
     machines
         .iter()
         .find(|machine| machine.name.value == name)
@@ -71,7 +76,7 @@ fn named<'a>(machines: &'a [atomos_config::Config], name: &str) -> &'a atomos_co
 }
 
 /// Its address on `lan`, as assembled.
-fn on_lan_at(machine: &atomos_config::Config) -> &str {
+fn on_lan_at(machine: &atomos_config::schema::Config) -> &str {
     machine
         .networks
         .iter()
@@ -81,7 +86,7 @@ fn on_lan_at(machine: &atomos_config::Config) -> &str {
 }
 
 /// The decision of `machine` about its address from its name.
-fn address_decided(machine: &atomos_config::Config) -> atomos_config::decisions::Decision {
+fn address_decided(machine: &atomos_config::schema::Config) -> atomos_config::decisions::Decision {
     atomos_config::decisions::derive(machine)
         .into_iter()
         .find(|decision| decision.about == "address")

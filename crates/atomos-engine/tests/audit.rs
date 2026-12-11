@@ -8,8 +8,7 @@
 //! the real key in it ships.
 
 use atomos_engine::audit;
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::{Entry, Owner};
+use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
 
 /// A tree with one file in it.
 fn holding(path: &str, contents: &str) -> Rootfs {
@@ -285,7 +284,11 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
     // other way round: there it asks which module a package overwrote, here it
     // asks which packaged unit a module wrote.
     use atomos_engine::{plan, run};
-    use atomos_modulekit::{Build, Module, Registry, Sources, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module;
+    use atomos_modulekit::registry::Registry;
+    use atomos_modulekit::sources::Sources;
+    use atomos_modulekit::step::Step;
 
     #[derive(Debug)]
     struct Impatient;
@@ -302,22 +305,26 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
         }
         fn steps(
             &self,
-            _: &atomos_config::Config,
-            _: &atomos_modulekit::Generated,
-        ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+            _: &atomos_config::schema::Config,
+            _: &atomos_modulekit::material::Generated,
+        ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
             Ok(vec![
                 Step::new(
                     "impatient",
                     "fix somebody else's unit",
-                    atomos_modulekit::Limit::minutes(1),
+                    atomos_modulekit::limit::Limit::minutes(1),
                 )
                 .reads_nothing()
-                .writes(atomos_modulekit::Place::path(
+                .writes(atomos_modulekit::effects::Place::path(
                     "/usr/lib/systemd/system/ssh.service",
                 )),
             ])
         }
-        fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+        fn run(
+            &self,
+            _: &Step,
+            build: &mut Build<'_>,
+        ) -> Result<(), atomos_modulekit::module::Error> {
             build
                 .image
                 .write(
@@ -326,7 +333,7 @@ fn a_module_that_writes_a_packaged_unit_stops_the_build() {
                     0o644,
                 )
                 .map_err(|source| {
-                    atomos_modulekit::Error::tree("impatient", "editing a unit", source)
+                    atomos_modulekit::module::Error::tree("impatient", "editing a unit", source)
                 })
         }
     }

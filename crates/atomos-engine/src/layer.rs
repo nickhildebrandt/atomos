@@ -25,8 +25,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::{Content, Entry, Owner};
+use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
 /// What the bytes start with, so that something else is refused rather than
 /// decoded into an image. The second version marks which paths a module wrote.
@@ -316,7 +315,7 @@ pub(crate) type Record = (Vec<String>, Vec<(String, Entry)>);
 
 /// What a layer says was taken away and what it left, read from `from` as it
 /// arrives, without putting it anywhere: for what the sandbox hands back, which
-/// the image [undergoes](atomos_modulekit::Rootfs::undergo) rather than has
+/// the image [undergoes](atomos_modulekit::rootfs::Rootfs::undergo) rather than has
 /// restored.
 ///
 /// # Errors

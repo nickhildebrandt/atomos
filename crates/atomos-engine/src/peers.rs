@@ -22,7 +22,7 @@
 //! somebody else's NAT is still reachable from the network when it has said
 //! nothing for a while.
 
-use atomos_config::Config;
+use atomos_config::schema::Config;
 use atomos_config::schema::networks::subnet;
 use atomos_config::schema::wireguard::{Peer, WireGuard};
 

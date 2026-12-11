@@ -15,7 +15,7 @@
 //! through `tracing`.
 
 use atomos_config::schema::Artefact;
-use atomos_modulekit::Limit;
+use atomos_modulekit::limit::Limit;
 
 use crate::plan::Plan;
 use crate::watchdog::Bound;
@@ -27,7 +27,7 @@ use crate::watchdog::Bound;
 ///
 /// [measurement 0082]: ../../../../docs/measurements/0082-how-long-a-step-takes.md
 mod limits {
-    use atomos_modulekit::Limit;
+    use atomos_modulekit::limit::Limit;
 
     /// One sandbox started and asked a question: under a second.
     pub(super) const SANDBOX: Limit = Limit::seconds(30);

@@ -69,8 +69,7 @@
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
 
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::{Content, Owner};
+use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
 /// What the beginning of a private key looks like, whoever wrote it.
 ///

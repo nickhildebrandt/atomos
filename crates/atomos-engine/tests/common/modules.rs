@@ -3,8 +3,14 @@
 //! The stand-in modules a test's plan is made of: one that reads what it is
 //! told to, and one that writes a file of its own name.
 
-use atomos_config::Config;
-use atomos_modulekit::{Build, Error, Generated, Limit, Module, Need, Place, Step};
+use atomos_config::schema::Config;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::limit::Limit;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::sources::Need;
+use atomos_modulekit::step::Step;
 
 /// A module whose one step reads whatever the test told it to, in that order,
 /// and changes nothing.

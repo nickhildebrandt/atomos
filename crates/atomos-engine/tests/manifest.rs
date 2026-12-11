@@ -12,7 +12,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use atomos_engine::index::Catalogue;
 use atomos_engine::manifest::{self, Archive, Package};
 use atomos_engine::upstream::{Asked, Named, ReleaseFile};
-use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Rootfs;
 
 /// A `dpkg` database the way dpkg writes one: one paragraph per package,
 /// continuation lines indented, and packages that are not installed any more

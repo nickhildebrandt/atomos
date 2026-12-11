@@ -15,7 +15,8 @@
 
 use super::operator_tests::answered_otherwise;
 use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, dropped_on_the_way_out};
-use crate::schema::{Config, Role};
+use crate::schema::Config;
+use crate::schema::networks::Role;
 
 /// What a network this machine runs answers of the project's other machines:
 /// each one's name as its address, each one's own name asked of itself, and

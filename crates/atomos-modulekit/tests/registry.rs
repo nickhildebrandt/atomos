@@ -5,10 +5,11 @@
 //! The registry knows nothing about what a module does, so the fixtures here
 //! do nothing: what is being tested is the order, and the refusals.
 
-use atomos_config::Config;
-use atomos_modulekit::module::Error as ModuleError;
-use atomos_modulekit::registry::Error;
-use atomos_modulekit::{Build, Module, Registry, Step};
+use atomos_config::schema::Config;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::module::{Error as ModuleError, Module};
+use atomos_modulekit::registry::{Error, Registry};
+use atomos_modulekit::step::Step;
 
 /// A module that does nothing, so the order is the only thing under test.
 struct Fixture {
@@ -29,7 +30,11 @@ impl Module for Fixture {
     fn after(&self) -> &'static [&'static str] {
         self.after
     }
-    fn steps(&self, _: &Config, _: &atomos_modulekit::Generated) -> Result<Vec<Step>, ModuleError> {
+    fn steps(
+        &self,
+        _: &Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, ModuleError> {
         Ok(Vec::new())
     }
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {

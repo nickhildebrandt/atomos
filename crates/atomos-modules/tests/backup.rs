@@ -7,7 +7,7 @@
 
 mod common;
 
-use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Rootfs;
 
 use common::files::text;
 use common::sandboxes::Nothing;

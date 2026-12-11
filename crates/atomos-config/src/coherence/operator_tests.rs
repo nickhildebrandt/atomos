@@ -6,8 +6,9 @@
 //! joins only as a device.
 
 use super::Anchor;
+use crate::Spanned;
 use crate::error::{Contradiction, Error};
-use crate::schema::{Config, Spanned, at as location};
+use crate::schema::{Config, at as location};
 
 /// Every check about the tests.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {

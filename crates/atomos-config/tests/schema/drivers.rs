@@ -8,8 +8,7 @@ use super::expect_invalid_body;
 
 #[test]
 fn every_hardware_category_is_accepted_and_settled_into_one_order() {
-    use atomos_config::schema::Driver;
-    use atomos_config::schema::drivers::chosen;
+    use atomos_config::schema::drivers::{Driver, chosen};
 
     let config = read(
         "gw.yaml",
@@ -61,7 +60,7 @@ fn something_that_is_not_a_hardware_category_is_not_silently_ignored() {
 
 #[test]
 fn the_three_graphics_vendors_and_nothing_else_need_a_graphics_stack() {
-    use atomos_config::schema::Driver;
+    use atomos_config::schema::drivers::Driver;
     for (driver, graphics) in [
         (Driver::AmdGraphics, true),
         (Driver::IntelGraphics, true),

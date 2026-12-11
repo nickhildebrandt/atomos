@@ -3,7 +3,8 @@
 //! The networks a machine joins or runs: names, addresses, VLANs,
 //! subdomains, ranges and pppoe.
 
-use atomos_config::{Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
 
 use super::{expect_invalid_body, invalid_field, with_preamble};
 
@@ -157,7 +158,7 @@ fn a_fixed_address_behind_somebody_else_s_router_names_it_too() {
 
 #[test]
 fn what_the_internet_is_to_a_network_is_one_of_three_and_absent_none() {
-    use atomos_config::schema::Internet;
+    use atomos_config::schema::networks::Internet;
     let configured = |internet: &str| {
         read(
             "test.yaml",
@@ -199,7 +200,7 @@ fn what_the_internet_is_to_a_network_is_one_of_three_and_absent_none() {
 
 #[test]
 fn public_is_read_as_the_old_spelling_of_internet() {
-    use atomos_config::schema::Internet;
+    use atomos_config::schema::networks::Internet;
     // Q-330: `public: true` is `internet: exposed`, and `false` `none` --
     // said of `internet` from then on, at the line `public` is written on.
     for (written, internet) in [("true", Internet::Exposed), ("false", Internet::None)] {

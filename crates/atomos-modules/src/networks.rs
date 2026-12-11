@@ -16,9 +16,13 @@
 //!
 //! [§5b]: ../../../CONTRIBUTING.md
 
-use atomos_config::Config;
-use atomos_config::schema::{Network, Role, at};
-use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
+use atomos_config::schema::networks::{Network, Role};
+use atomos_config::schema::{Config, at};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::step::Step;
 
 use crate::dnsmasq::{self, Neighbour, Reservation, Served, Upstream};
 use crate::systemfile::{self, SystemFile, SystemLink};
@@ -182,7 +186,7 @@ fn serves_a_network(config: &Config) -> bool {
 
 /// The step that says where this machine asks about names it does not
 /// serve, and what it checks of the answers before it passes them on.
-fn forwarding(block: &atomos_config::schema::Spanned<atomos_config::schema::Dns>) -> Step {
+fn forwarding(block: &atomos_config::Spanned<atomos_config::schema::dns::Dns>) -> Step {
     let resolvers: Vec<&str> = block
         .value
         .upstream

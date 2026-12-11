@@ -50,10 +50,13 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::Config;
+use atomos_config::schema::Config;
+use atomos_config::schema::networks::{Role, subnet};
 use atomos_config::schema::time::SERVERS;
-use atomos_config::schema::{Role, networks::subnet};
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 use crate::systemd;
@@ -292,7 +295,7 @@ const GNUTLS_OVERRIDES: &str = "# Written by atomos: the groups chrony's NTS por
 /// chronyd reads them as, once it has dropped root. And the keyring's table
 /// lets it; and chrony's `GnuTLS` refuses the one group under 128 bits it
 /// would take.
-fn served_over_nts(image: &mut atomos_modulekit::Rootfs, names: &str) -> Result<(), Error> {
+fn served_over_nts(image: &mut atomos_modulekit::rootfs::Rootfs, names: &str) -> Result<(), Error> {
     use atomos_config::schema::vault::GIVE;
     let table = format!(
         "# Written by atomos: chrony is issued a certificate for this machine's names, and\n\

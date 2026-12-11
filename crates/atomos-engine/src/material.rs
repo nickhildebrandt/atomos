@@ -29,8 +29,8 @@
 
 use std::collections::BTreeMap;
 
-use atomos_config::Config;
-use atomos_modulekit::Generated;
+use atomos_config::schema::Config;
+use atomos_modulekit::material::Generated;
 use zeroize::Zeroizing;
 
 /// What the material of one thing is called.

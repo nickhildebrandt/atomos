@@ -41,10 +41,13 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::Config;
 use atomos_config::accounts::{PEOPLE, SERVICES, derived, first_free};
-use atomos_modulekit::rootfs::{Content, Entry, Owner};
-use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
+use atomos_config::schema::Config;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+use atomos_modulekit::step::Step;
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "account";

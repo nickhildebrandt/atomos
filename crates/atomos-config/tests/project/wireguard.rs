@@ -2,7 +2,7 @@
 
 //! A tunnel on a project's network, and the machine that ends it.
 
-use atomos_config::Error;
+use atomos_config::error::Error;
 
 use super::{TUNNEL_END, TUNNELLED, assembled, origin, project_file};
 

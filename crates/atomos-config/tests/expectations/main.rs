@@ -32,7 +32,7 @@ use atomos_config::expectations::Check;
 use atomos_config::read;
 use indoc::indoc;
 
-fn config(source: &str) -> atomos_config::Config {
+fn config(source: &str) -> atomos_config::schema::Config {
     read("test.yaml", source).expect("fixture must parse")
 }
 

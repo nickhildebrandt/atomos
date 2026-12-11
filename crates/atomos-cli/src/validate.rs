@@ -14,7 +14,7 @@ use crate::reading::{self, Place, Reading};
 /// is added to its limit when it is built, from the archive's index, which
 /// validating does not read: these are the limits the modules declare.
 fn long_limits<'a>(
-    steps: impl Iterator<Item = (&'a str, &'a str, atomos_modulekit::Limit)>,
+    steps: impl Iterator<Item = (&'a str, &'a str, atomos_modulekit::limit::Limit)>,
 ) -> Vec<[String; 4]> {
     steps
         .enumerate()
@@ -66,7 +66,7 @@ pub(crate) fn validate(
     // generated key is therefore absent from this plan and present in the
     // build's, which is why the modules are told which of the two they are
     // planning for (`Generated::unknown`).
-    let nothing_generated = atomos_modulekit::Generated::unknown();
+    let nothing_generated = atomos_modulekit::material::Generated::unknown();
     let aux = route.run(gathering, || {
         atomos_engine::plan::gather(config, &registry, &sources, &nothing_generated)
             .with_context(|| format!("{display}: reading what the build would read"))
@@ -164,7 +164,7 @@ pub(crate) fn validate(
 
 #[cfg(test)]
 mod tests {
-    use atomos_modulekit::Limit;
+    use atomos_modulekit::limit::Limit;
 
     use super::long_limits;
 

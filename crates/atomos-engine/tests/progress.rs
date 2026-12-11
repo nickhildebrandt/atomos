@@ -10,7 +10,12 @@ use std::sync::Mutex;
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::store::Cache;
 use atomos_engine::{plan, run};
-use atomos_modulekit::{Build, Module, Registry, Rootfs, Sources, Step};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::module::Module;
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::sources::Sources;
+use atomos_modulekit::step::Step;
 
 use common::modules::Writes;
 
@@ -100,19 +105,19 @@ impl Module for Installs {
     }
     fn steps(
         &self,
-        _: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             Step::new(
                 "installs",
                 "install something",
-                atomos_modulekit::Limit::minutes(1),
+                atomos_modulekit::limit::Limit::minutes(1),
             )
             .writes_anything(),
         ])
     }
-    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         Ok(())
     }
 }

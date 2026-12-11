@@ -10,8 +10,11 @@
 use std::collections::BTreeMap;
 
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
+use atomos_oci::client::Client;
+use atomos_oci::digest::Digest;
 use atomos_oci::layer::{self, Kind, Present};
-use atomos_oci::{Client, Digest, Document, Manifest, Reference, Version, manifest};
+use atomos_oci::manifest::{self, Document, Manifest};
+use atomos_oci::reference::{Reference, Version};
 
 use crate::store::{Cache, Unstored};
 

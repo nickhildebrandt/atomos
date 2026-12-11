@@ -9,7 +9,9 @@
 
 mod common;
 
-use atomos_config::{Config, Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
+use atomos_config::schema::Config;
 
 use common::caveats::former_spellings;
 
@@ -343,7 +345,7 @@ fn a_network_s_public_is_read_as_what_the_internet_is_to_it() {
         |config| {
             assert_eq!(
                 config.networks[0].internet(),
-                atomos_config::schema::Internet::Exposed
+                atomos_config::schema::networks::Internet::Exposed
             );
         },
     );

@@ -15,10 +15,10 @@
 //! of it. A network is bound in one place: the configuration or the file.
 
 use anyhow::{Context as _, Result};
-use atomos_config::Config;
 use atomos_config::error::{Anchor, Contradiction, Error, Location};
 use atomos_config::machine::{Bonded, Machine, Profile};
-use atomos_config::schema::{Role, at};
+use atomos_config::schema::networks::Role;
+use atomos_config::schema::{Config, at};
 use atomos_settings::{Address, Bond, Declared, Mode, Peer, Settings, Tunnel, Wiring, Wlan};
 
 /// The settings an image is built with: what the configuration binds itself,
@@ -238,7 +238,7 @@ pub(crate) fn every_network_is_bound(
         return Ok(());
     }
     // A WireGuard network of its own is on no socket by what it is.
-    let unbound: Vec<&atomos_config::schema::Network> = config
+    let unbound: Vec<&atomos_config::schema::networks::Network> = config
         .networks
         .iter()
         .filter(|network| !config.is_tunnel(network))
@@ -409,7 +409,7 @@ fn declared(config: &Config) -> Vec<Declared> {
 /// does -- a server behind somebody else's router. None on a network the
 /// machine runs, which asks its own resolver, nor where it is handed an
 /// address, which says them.
-fn told(config: &Config, network: &atomos_config::schema::Network) -> Vec<String> {
+fn told(config: &Config, network: &atomos_config::schema::networks::Network) -> Vec<String> {
     if network.role.value == Role::Provider
         || matches!(network.address.value.as_str(), "dhcp" | "pppoe")
         || tunnel_of(config, network).is_some()
@@ -460,7 +460,10 @@ fn linked(link: &atomos_config::project::LinkEnd) -> Declared {
 /// A `WireGuard` network of its own, as the profiles need it: the access that
 /// makes it one, with its key the vault's `wireguard_<network>` (Q-132).
 /// None for any other network.
-fn tunnel_of(config: &Config, network: &atomos_config::schema::Network) -> Option<Tunnel> {
+fn tunnel_of(
+    config: &Config,
+    network: &atomos_config::schema::networks::Network,
+) -> Option<Tunnel> {
     if !config.is_tunnel(network) {
         return None;
     }
@@ -475,7 +478,7 @@ fn tunnel_of(config: &Config, network: &atomos_config::schema::Network) -> Optio
 /// The tunnel beside a network with a wire that an access joins: an
 /// interface of its own, with the machine's address on the network and no
 /// more -- the network's prefix is the wire's. None for any other network.
-fn beside(config: &Config, network: &atomos_config::schema::Network) -> Option<Tunnel> {
+fn beside(config: &Config, network: &atomos_config::schema::networks::Network) -> Option<Tunnel> {
     let interface = config.beside(network)?;
     let address = network.address.value.split('/').next()?;
     access(config, network, interface, &format!("{address}/32"))
@@ -484,7 +487,7 @@ fn beside(config: &Config, network: &atomos_config::schema::Network) -> Option<T
 /// The access to `network`, as the profiles need it, on `interface`.
 fn access(
     config: &Config,
-    network: &atomos_config::schema::Network,
+    network: &atomos_config::schema::networks::Network,
     interface: String,
     address: &str,
 ) -> Option<Tunnel> {
@@ -590,7 +593,7 @@ mod tests {
     use super::{bind, declared, every_network_is_bound, settings_for};
 
     /// A network this machine joins, bound as the lines say.
-    fn joining(rest: &str) -> atomos_config::Config {
+    fn joining(rest: &str) -> atomos_config::schema::Config {
         atomos_config::read(
             "gw.yaml",
             &format!(
@@ -618,7 +621,7 @@ mod tests {
 
     /// A gateway whose uplink is a PPPoE session tagged with VLAN 7 on the
     /// modem's socket, bound here, and what `rest` adds to the session.
-    fn dialling(address: &str, rest: &str) -> atomos_config::Config {
+    fn dialling(address: &str, rest: &str) -> atomos_config::schema::Config {
         let pppoe = if address == "pppoe" {
             "    pppoe:\n      username: isp\n      password: vault:isp\n"
         } else {

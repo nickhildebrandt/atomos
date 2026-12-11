@@ -19,7 +19,7 @@
 use std::io::Write;
 use std::time::SystemTime;
 
-use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Rootfs;
 use openssl::sha::Sha256;
 use serde::{Deserialize, Serialize};
 

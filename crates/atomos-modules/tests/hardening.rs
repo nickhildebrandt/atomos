@@ -10,8 +10,8 @@ mod common;
 
 use atomos_config::{expectations, read};
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_modulekit::Build;
-use atomos_modulekit::Rootfs;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::rootfs::Rootfs;
 
 use common::build;
 use common::files::text;
@@ -318,20 +318,21 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
 
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
-    use atomos_modulekit::{Module as _, Step};
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let Err(error) = atomos_modules::hardening::Hardening.run(
         &Step::new(
             "hardening",
             "harden the kernel",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut Build {
             image: &mut image,
             sources: &common::nothing_to_read(),
             sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("a step with no forwarding answer should be refused");
@@ -341,7 +342,8 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
 #[test]
 fn a_tree_that_refuses_the_write_says_which_file() {
-    use atomos_modulekit::{Module as _, Step};
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut blocked = Rootfs::new();
     blocked.link("/etc", "usr/etc").expect("a link");
@@ -350,14 +352,14 @@ fn a_tree_that_refuses_the_write_says_which_file() {
         &Step::new(
             "hardening",
             "harden the kernel",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("forwards", "false"),
         &mut Build {
             image: &mut blocked,
             sources: &common::nothing_to_read(),
             sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("nothing can be written through a link");

@@ -23,7 +23,7 @@ const A_SECRET: &str = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=";
 /// built, so the machine has none of its networks' secrets -- a provider's
 /// password, an access point's passphrase, a `WireGuard` network's key -- and
 /// the test stands for nothing it could reach without them anyway.
-fn unbootable(config: &atomos_config::Config) -> Option<&'static str> {
+fn unbootable(config: &atomos_config::schema::Config) -> Option<&'static str> {
     let sealed = config
         .vault
         .as_ref()

@@ -24,11 +24,14 @@
 //! ships for the target, beside the keyring, and the build puts it into
 //! the image with the vault it needs.
 
-use atomos_config::Config;
-use atomos_config::schema::at;
 use atomos_config::schema::dyndns::{CREDENTIAL, PROGRAM, Protocol, SETTINGS, UNIT};
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
-use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
+use atomos_config::schema::{Config, at};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, Kind, Network, Service};

@@ -9,12 +9,13 @@
 
 mod common;
 
-use atomos_config::{Config, read};
+use atomos_config::read;
+use atomos_config::schema::Config;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::Build;
-use atomos_modulekit::Rootfs;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::rootfs::Rootfs;
 
 /// An image of its own per test.
 ///
@@ -54,7 +55,7 @@ fn config(source: &str) -> Config {
     read("gw.yaml", source).expect("the fixture must parse")
 }
 
-fn build(workspace: &mut Tree, source: &str) -> atomos_engine::Report {
+fn build(workspace: &mut Tree, source: &str) -> atomos_engine::run::Report {
     let registry = atomos_modules::registry().expect("the standard library registers");
     let plan = plan::derive(&config(source), &registry, &Auxiliary::new()).expect("a plan");
     run::run(
@@ -183,7 +184,7 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
         &config,
         &registry,
         &sources,
-        &atomos_modulekit::Generated::default(),
+        &atomos_modulekit::material::Generated::default(),
     )
     .expect("what the steps read");
     let derived =
@@ -196,7 +197,7 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
             (
                 planned.module,
                 planned.step.summary.as_str(),
-                planned.step.write_set() == &atomos_modulekit::Places::Everything,
+                planned.step.write_set() == &atomos_modulekit::effects::Places::Everything,
             )
         })
         .collect();
@@ -241,11 +242,11 @@ fn the_base_module_contributes_nothing_on_its_own() {
     let plan = plan::derive(&config("name: gw\n"), &registry, &Auxiliary::new()).expect("a plan");
     assert_eq!(
         plan::steps_of(&plan, "system-file"),
-        Vec::<&atomos_engine::Planned>::new()
+        Vec::<&atomos_engine::plan::Planned>::new()
     );
     assert_eq!(
         plan::steps_of(&plan, "account"),
-        Vec::<&atomos_engine::Planned>::new()
+        Vec::<&atomos_engine::plan::Planned>::new()
     );
     // What a configuration with nothing in it still asks for: the four
     // settings every machine has, each defaulted and each from its own module,
@@ -266,7 +267,8 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     // Nothing produces one. A step arriving here would mean the plan and the
     // module disagree about what the module does, and doing nothing quietly
     // would leave that undiscovered (§6a).
-    use atomos_modulekit::{Module as _, Step};
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut workspace = Tree::new();
     let module = atomos_modules::systemfile::SystemFileModule;
@@ -274,13 +276,13 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         &Step::new(
             "system-file",
             "write something",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut Build {
             image: workspace.rootfs(),
             sources: &common::nothing_to_read(),
             sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("a step for a module with no steps should be refused");
@@ -292,7 +294,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
 #[test]
 fn a_link_the_tree_refuses_says_which_link() {
     // `/etc` as a file, where the link would go below it: refused, named.
-    let mut rootfs = atomos_modulekit::Rootfs::new();
+    let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
     rootfs
         .write("/etc", b"not a directory", 0o644)
         .expect("a file");
@@ -327,7 +329,8 @@ fn a_link_the_tree_refuses_says_which_link() {
 
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
-    use atomos_modulekit::{Module as _, Step};
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut workspace = Tree::new();
     let module = atomos_modules::hostname::Hostname;
@@ -335,13 +338,13 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         &Step::new(
             "hostname",
             "call the machine something",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut Build {
             image: workspace.rootfs(),
             sources: &common::nothing_to_read(),
             sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("a step with no hostname in it should be refused");
@@ -354,26 +357,26 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
 /// What `module` makes of `step` alone, in `image`.
 fn run_alone(
-    module: &dyn atomos_modulekit::Module,
-    step: &atomos_modulekit::Step,
+    module: &dyn atomos_modulekit::module::Module,
+    step: &atomos_modulekit::step::Step,
     image: &mut Rootfs,
-) -> Result<(), atomos_modulekit::Error> {
+) -> Result<(), atomos_modulekit::module::Error> {
     module.run(
         step,
         &mut Build {
             image,
             sources: &common::nothing_to_read(),
             sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     )
 }
 
 #[test]
 fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
-    use atomos_modulekit::Step;
+    use atomos_modulekit::step::Step;
 
-    let modules: Vec<(&str, Box<dyn atomos_modulekit::Module>)> = vec![
+    let modules: Vec<(&str, Box<dyn atomos_modulekit::module::Module>)> = vec![
         ("files", Box::new(atomos_modules::files::Files)),
         ("backup", Box::new(atomos_modules::backup::Backup)),
         ("identity", Box::new(atomos_modules::identity::Identity)),
@@ -386,7 +389,11 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
     ];
     let mut workspace = Tree::new();
     for (id, module) in &modules {
-        let step = Step::new(id, "do the thing", atomos_modulekit::Limit::minutes(1));
+        let step = Step::new(
+            id,
+            "do the thing",
+            atomos_modulekit::limit::Limit::minutes(1),
+        );
         let Err(error) = run_alone(module.as_ref(), &step, workspace.rootfs()) else {
             panic!("{id} took a step with nothing in it");
         };
@@ -402,11 +409,16 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
     }
     // What a step needs past its first input: identity's target after its
     // name, and wireguard's wires and packages after its tunnels.
-    let partly =
-        |id: &'static str| Step::new(id, "do the thing", atomos_modulekit::Limit::minutes(1));
+    let partly = |id: &'static str| {
+        Step::new(
+            id,
+            "do the thing",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+    };
     for (module, step, missing) in [
         (
-            &atomos_modules::identity::Identity as &dyn atomos_modulekit::Module,
+            &atomos_modules::identity::Identity as &dyn atomos_modulekit::module::Module,
             partly("identity").with("name", "gw"),
             "no target",
         ),
@@ -436,7 +448,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
     let step = Step::new(
         "backup",
         "check the target",
-        atomos_modulekit::Limit::minutes(1),
+        atomos_modulekit::limit::Limit::minutes(1),
     )
     .with("machine", "gw")
     .with("to", "rest:https://backup.example.com/gw")
@@ -452,14 +464,18 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
 
 #[test]
 fn postgresql_s_settings_spoilt_are_refused_by_their_name() {
-    use atomos_modulekit::Step;
+    use atomos_modulekit::step::Step;
 
     let mut workspace = Tree::new();
     // PostgreSQL's settings as the planner writes them, each spoilt in turn:
     // refused by the setting's name, before anything is installed.
     let database = || {
-        Step::new("postgres", "serve", atomos_modulekit::Limit::minutes(1))
-            .with("databases", "notes")
+        Step::new(
+            "postgres",
+            "serve",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("databases", "notes")
     };
     for (step, spoilt) in [
         (database(), "memory"),
@@ -555,7 +571,7 @@ fn a_module_that_fails_says_which_step_of_how_many() {
 fn a_plan_and_a_registry_that_do_not_match_say_so() {
     // Only possible if they came from different places, which is worth saying
     // rather than treating as impossible.
-    use atomos_modulekit::Registry;
+    use atomos_modulekit::registry::Registry;
 
     let mut workspace = Tree::new();
     let plan = plan::derive(
@@ -747,7 +763,8 @@ fn two_users_are_two_accounts_with_two_ids() {
 
 #[test]
 fn a_user_step_without_what_it_needs_is_refused() {
-    use atomos_modulekit::{Module as _, Step};
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut workspace = Tree::new();
     // An account's step without its name, its shell or its id, and a keys
@@ -761,7 +778,7 @@ fn a_user_step_without_what_it_needs_is_refused() {
         let mut step = Step::new(
             "users",
             "create the account ada",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("name", "ada")
         .with("shell", "/bin/bash")
@@ -777,7 +794,7 @@ fn a_user_step_without_what_it_needs_is_refused() {
                 image: workspace.rootfs(),
                 sources: &common::nothing_to_read(),
                 sandbox: &common::sandboxes::Nothing,
-                written: &atomos_modulekit::Written::default(),
+                written: &atomos_modulekit::written::Written::default(),
             },
         ) else {
             panic!("a step with no {missing} should be refused");

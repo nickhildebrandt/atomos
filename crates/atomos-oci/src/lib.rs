@@ -17,11 +17,6 @@ pub mod manifest;
 pub mod reference;
 pub mod tar;
 
-pub use client::Client;
-pub use digest::Digest;
-pub use manifest::{Document, Index, Manifest};
-pub use reference::{Reference, Version};
-
 /// Text a registry wrote, as a terminal may be shown it: every control
 /// character escaped, everything else as it came.
 ///

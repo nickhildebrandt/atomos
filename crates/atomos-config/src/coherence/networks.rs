@@ -8,9 +8,10 @@ use serde_saphyr::Spanned;
 
 use super::{Anchor, Contradiction, location};
 use crate::error::{Error, Location};
-use crate::schema::{
-    Config, Internet, Network, Role, drivers::Driver, networks::mask, networks::parse_cidr,
-    networks::parse_range, networks::pppoe_port, networks::pppoe_vlan,
+use crate::schema::Config;
+use crate::schema::drivers::Driver;
+use crate::schema::networks::{
+    Internet, Network, Role, mask, parse_cidr, parse_range, pppoe_port, pppoe_vlan,
 };
 
 /// Every network check, in the order a reader would ask the questions.
@@ -702,8 +703,8 @@ fn wlan_needs_a_wireless_card(path: &str, config: &Config) -> Result<(), Error> 
 /// guarding inside each loop keeps that from becoming a branch nothing can
 /// reach.
 type Serving<'a> = (
-    &'a crate::schema::Network,
-    &'a crate::schema::Dhcp,
+    &'a crate::schema::networks::Network,
+    &'a crate::schema::networks::Dhcp,
     ([u8; 4], u8),
     (u32, u32),
 );

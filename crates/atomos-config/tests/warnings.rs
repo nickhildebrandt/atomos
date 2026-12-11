@@ -7,8 +7,9 @@
 
 mod common;
 
+use atomos_config::error::Error;
+use atomos_config::read;
 use atomos_config::warnings::{self, Warning};
-use atomos_config::{Error, read};
 
 use common::refusals::expect_contradiction;
 

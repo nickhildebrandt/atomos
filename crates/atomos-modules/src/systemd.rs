@@ -36,14 +36,17 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use atomos_config::Config;
-use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
+use atomos_config::schema::Config;
+// The name systemd insists a unit for this path has: the schema's, which
+// refuses a mount point it cannot name a unit after before anything is built.
+use atomos_config::schema::mounts::escaped_path;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::step::Step;
 
 use crate::systemfile::{self, SystemFile};
-
-/// The name systemd insists a unit for this path has: the schema's, which
-/// refuses a mount point it cannot name a unit after before anything is built.
-pub use atomos_config::schema::mounts::escaped_path;
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "systemd-unit";

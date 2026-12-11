@@ -16,8 +16,7 @@
 use std::collections::BTreeMap;
 
 use atomos_image::squashfs::{self, Attribute, Node};
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::Content;
+use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_oci::layer::{self, Present};
 
 use crate::images;
@@ -222,8 +221,7 @@ mod tests {
     use std::collections::BTreeMap;
 
     use atomos_image::squashfs::{self, Attribute, Node};
-    use atomos_modulekit::Rootfs;
-    use atomos_modulekit::rootfs::{Content, Entry, Owner};
+    use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
     use atomos_oci::layer::{Kind, Present};
 
     use super::{Error, tree, tree_of};

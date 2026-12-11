@@ -2,8 +2,8 @@
 
 //! A whole file refused, and what it is refused for.
 
-use atomos_config::error::{Contradiction, Invalid};
-use atomos_config::{Error, read};
+use atomos_config::error::{Contradiction, Error, Invalid};
+use atomos_config::read;
 
 /// A whole file refused for one field it has.
 pub(crate) fn expect_invalid(source: &str) -> Invalid {

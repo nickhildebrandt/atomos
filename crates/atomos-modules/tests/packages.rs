@@ -20,9 +20,9 @@ use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::rootfs::{Content, Entry};
+use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::sources::Sources;
 
 use common::build;
 
@@ -281,11 +281,11 @@ fn a_tree_that_will_not_take_that_decision_says_so() {
 
     let sandbox = Producing::default();
     let Err(error) = atomos_modules::apt::install(
-        &mut atomos_modulekit::Build {
+        &mut atomos_modulekit::build::Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
             sandbox: &sandbox,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
         &atomos_modules::apt::Request {
             packages: vec!["tcpdump".to_owned()],
@@ -398,28 +398,30 @@ fn a_configuration_with_no_packages_asks_for_none_of_its_own() {
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     assert_eq!(
         plan::steps_of(&plan, "packages"),
-        Vec::<&atomos_engine::Planned>::new()
+        Vec::<&atomos_engine::plan::Planned>::new()
     );
 }
 
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
     use atomos_modulekit::sandbox::Refusing;
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
-        written: &atomos_modulekit::Written::default(),
+        written: &atomos_modulekit::written::Written::default(),
     };
 
     let Err(error) = atomos_modules::packages::Packages.run(
         &Step::new(
             "packages",
             "install things",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut build,
     ) else {
@@ -432,22 +434,24 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     // Nothing produces one: the packages block asks for software, and that
     // module calls this one (§5a).
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
     use atomos_modulekit::sandbox::Refusing;
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
-        written: &atomos_modulekit::Written::default(),
+        written: &atomos_modulekit::written::Written::default(),
     };
 
     let Err(error) = atomos_modules::apt::Apt.run(
         &Step::new(
             "apt",
             "install something",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut build,
     ) else {
@@ -461,7 +465,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
 fn asking_for_nothing_installs_nothing_and_writes_nothing() {
     // The interface's own answer to an empty request, which the block cannot
     // produce but a module calling it can.
-    use atomos_modulekit::Build;
+    use atomos_modulekit::build::Build;
 
     let sandbox = Producing::default();
     let mut image = common::image();
@@ -469,7 +473,7 @@ fn asking_for_nothing_installs_nothing_and_writes_nothing() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
-        written: &atomos_modulekit::Written::default(),
+        written: &atomos_modulekit::written::Written::default(),
     };
 
     atomos_modules::apt::install(&mut build, &atomos_modules::apt::Request::default())
@@ -486,8 +490,9 @@ fn asking_for_nothing_installs_nothing_and_writes_nothing() {
 
 #[test]
 fn a_tree_that_refuses_the_sources_file_says_which_file() {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::rootfs::Rootfs as Tree;
     use atomos_modulekit::sandbox::Refusing;
-    use atomos_modulekit::{Build, Rootfs as Tree};
 
     let mut image = Tree::new();
     image
@@ -498,7 +503,7 @@ fn a_tree_that_refuses_the_sources_file_says_which_file() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
-        written: &atomos_modulekit::Written::default(),
+        written: &atomos_modulekit::written::Written::default(),
     };
 
     let Err(error) = atomos_modules::apt::install(
@@ -531,11 +536,11 @@ fn the_sources_name_the_release_the_image_actually_is() {
 
     let sandbox = Producing::default();
     atomos_modules::apt::install(
-        &mut atomos_modulekit::Build {
+        &mut atomos_modulekit::build::Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
             sandbox: &sandbox,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
         &atomos_modules::apt::Request {
             packages: vec!["tcpdump".to_owned()],
@@ -567,11 +572,11 @@ fn an_image_that_does_not_say_what_it_is_gets_no_packages() {
         .expect("an image with no codename in it");
 
     let Err(error) = atomos_modules::apt::install(
-        &mut atomos_modulekit::Build {
+        &mut atomos_modulekit::build::Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
             sandbox: &Producing::default(),
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
         &atomos_modules::apt::Request {
             packages: vec!["tcpdump".to_owned()],
@@ -633,11 +638,11 @@ impl Sandbox for Answering {
 }
 
 /// Install `vim` through `sandbox`.
-fn install_vim(sandbox: &dyn Sandbox) -> Result<(), atomos_modulekit::Error> {
+fn install_vim(sandbox: &dyn Sandbox) -> Result<(), atomos_modulekit::module::Error> {
     let mut image = common::image();
-    let written = atomos_modulekit::Written::default();
+    let written = atomos_modulekit::written::Written::default();
     let sources = Sources::new("/nonexistent");
-    let mut build = atomos_modulekit::Build {
+    let mut build = atomos_modulekit::build::Build {
         image: &mut image,
         sources: &sources,
         sandbox,

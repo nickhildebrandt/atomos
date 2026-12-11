@@ -3,7 +3,8 @@
 //! Sockets named in the configuration (Q-119): a port, a slot, a wireless
 //! radio, a bond.
 
-use atomos_config::{Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
 
 use super::{expect_invalid_body, with_preamble};
 

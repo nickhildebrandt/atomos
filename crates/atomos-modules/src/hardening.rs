@@ -48,9 +48,13 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::Config;
-use atomos_config::schema::Role;
-use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
+use atomos_config::schema::Config;
+use atomos_config::schema::networks::Role;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::step::Step;
 
 use crate::systemfile::{self, SystemFile};
 

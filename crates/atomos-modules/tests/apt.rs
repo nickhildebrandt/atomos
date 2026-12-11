@@ -52,7 +52,7 @@ fn main() -> ExitCode {
 /// a list of claims is the part of a test that should be readable straight
 /// through.
 fn what_the_package_left(
-    image: &atomos_modulekit::Rootfs,
+    image: &atomos_modulekit::rootfs::Rootfs,
     base: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
 ) -> Vec<(&'static str, bool)> {
     vec![
@@ -183,7 +183,7 @@ fn what_the_package_left(
 /// What installing left under `/var/log`: nothing of anybody's own, as
 /// everything logs to the journal.
 fn what_it_logged(
-    image: &atomos_modulekit::Rootfs,
+    image: &atomos_modulekit::rootfs::Rootfs,
     base: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
 ) -> Vec<(&'static str, bool)> {
     vec![
@@ -232,7 +232,10 @@ struct Archive {
 }
 
 impl Archive {
-    fn asked(base: &atomos_modulekit::Rootfs, fetch: atomos_engine::upstream::Fetch<'_>) -> Self {
+    fn asked(
+        base: &atomos_modulekit::rootfs::Rootfs,
+        fetch: atomos_engine::upstream::Fetch<'_>,
+    ) -> Self {
         let registry = atomos_modules::registry().expect("it registers");
         let cache = atomos_engine::store::Cache::none();
         let heard = atomos_engine::upstream::ask(
@@ -257,7 +260,7 @@ impl Archive {
     /// before its first step.
     fn given_to(
         &self,
-        sandbox: &dyn atomos_modulekit::Sandbox,
+        sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
         fetch: atomos_engine::upstream::Fetch<'_>,
     ) {
         let lists = sandbox
@@ -273,18 +276,20 @@ impl Archive {
 /// One request, on a tree of its own.
 fn install_of(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    sandbox: &dyn atomos_modulekit::Sandbox,
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
     packages: &[&str],
-) -> Result<atomos_modulekit::Rootfs, atomos_modulekit::Error> {
-    use atomos_modulekit::{Build, Sources};
+) -> Result<atomos_modulekit::rootfs::Rootfs, atomos_modulekit::module::Error> {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::sources::Sources;
 
-    let mut image = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
+    let mut image =
+        atomos_modulekit::rootfs::Rootfs::seeded(entries).expect("a tree the image can hold");
     atomos_modules::apt::install(
         &mut Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
             sandbox,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
         &atomos_modules::apt::Request {
             packages: packages.iter().map(|name| (*name).to_owned()).collect(),
@@ -316,8 +321,8 @@ fn why(error: &dyn std::error::Error) -> String {
 /// can see.
 fn install_again(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    sandbox: &dyn atomos_modulekit::Sandbox,
-) -> Result<atomos_modulekit::Rootfs, atomos_modulekit::Error> {
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
+) -> Result<atomos_modulekit::rootfs::Rootfs, atomos_modulekit::module::Error> {
     install_of(entries, sandbox, PACKAGES)
 }
 
@@ -326,7 +331,7 @@ fn install_again(
 fn what_scripts_decide(
     for_identity: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     for_user_units: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    sandbox: &dyn atomos_modulekit::Sandbox,
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
 ) -> Vec<(String, bool)> {
     let mut claims = Vec::new();
     // A package whose maintainer script gives the thing it was installed into an
@@ -640,9 +645,10 @@ if ($sibling == 0) {
 /// another, is told apart from it or the run refused, and what was found.
 fn siblings_kept(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    sandbox: &dyn atomos_modulekit::Sandbox,
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
 ) -> (bool, String) {
-    let mut tree = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
+    let mut tree =
+        atomos_modulekit::rootfs::Rootfs::seeded(entries).expect("a tree the image can hold");
     let ran = sandbox.run(
         &mut tree,
         &[vec![
@@ -673,9 +679,10 @@ fn siblings_kept(
 /// parent's, or the run is refused, and what was found.
 fn provenance_kept(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    sandbox: &dyn atomos_modulekit::Sandbox,
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
 ) -> (bool, String) {
-    let mut crashed = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
+    let mut crashed =
+        atomos_modulekit::rootfs::Rootfs::seeded(entries).expect("a tree the image can hold");
     let ran = sandbox.run(
         &mut crashed,
         &[vec![
@@ -720,11 +727,12 @@ fn provenance_kept(
 ///   answered `EOPNOTSUPP`, as squashfs, which has no place for one, would.
 fn who_the_answers_say(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    sandbox: &dyn atomos_modulekit::Sandbox,
+    sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
 ) -> Vec<(String, bool)> {
     let orphan = provenance_kept(entries.clone(), sandbox);
     let siblings = siblings_kept(entries.clone(), sandbox);
-    let mut image = atomos_modulekit::Rootfs::seeded(entries).expect("a tree the image can hold");
+    let mut image =
+        atomos_modulekit::rootfs::Rootfs::seeded(entries).expect("a tree the image can hold");
     let commands = vec![vec![
         "/usr/bin/perl".to_owned(),
         "-e".to_owned(),
@@ -919,11 +927,11 @@ const ANSWERS: &[(&str, &str, &str)] = &[
 /// verified give it, and a package passed over only if the base image had
 /// it -- `given`, at the same version.
 fn as_their_packages_say(
-    tree: &atomos_modulekit::Rootfs,
+    tree: &atomos_modulekit::rootfs::Rootfs,
     supplied: &atomos_engine::run::Supplied<'_>,
     given: &atomos_engine::integrity::Installed,
 ) -> (String, bool) {
-    use atomos_modulekit::Sandbox as _;
+    use atomos_modulekit::sandbox::Sandbox as _;
     let (Some(packages), Some(indexes)) = (supplied.kept_packages(), supplied.supplies) else {
         return (
             "a sandbox that keeps packages, and indexes".to_owned(),
@@ -985,10 +993,10 @@ fn what_owners_debian_gives(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     supplied: &atomos_engine::run::Supplied<'_>,
 ) -> Vec<(String, bool)> {
-    let sandbox: &dyn atomos_modulekit::Sandbox = supplied;
+    let sandbox: &dyn atomos_modulekit::sandbox::Sandbox = supplied;
     // What the base image had, which the build was given rather than
     // fetched as packages.
-    let given = atomos_modulekit::Rootfs::seeded(entries.clone())
+    let given = atomos_modulekit::rootfs::Rootfs::seeded(entries.clone())
         .map_or_default(|base| atomos_engine::integrity::installed(&base));
     let tree = match install_of(entries, sandbox, &["dbus", "chrony", "man-db", "fping"]) {
         Ok(tree) => tree,
@@ -1079,7 +1087,7 @@ fn what_owners_debian_gives(
 
 /// The real base image, because the question is whether apt is content with a
 /// root filesystem this project produced.
-fn the_base_image() -> atomos_modulekit::Rootfs {
+fn the_base_image() -> atomos_modulekit::rootfs::Rootfs {
     atomos_engine::bootstrap::fetch(
         atomos_engine::bootstrap::BASE_IMAGE,
         &atomos_engine::store::Cache::none(),
@@ -1094,7 +1102,7 @@ fn the_base_image() -> atomos_modulekit::Rootfs {
 /// copied into every image, makes a fleet of machines that agree about
 /// something they should each have decided for themselves (master prompt
 /// section 25).
-fn an_identity_in(image: &atomos_modulekit::Rootfs) -> Option<String> {
+fn an_identity_in(image: &atomos_modulekit::rootfs::Rootfs) -> Option<String> {
     for path in ["/etc/machine-id", "/var/lib/dbus/machine-id"] {
         if image
             .read(path)
@@ -1110,7 +1118,10 @@ fn an_identity_in(image: &atomos_modulekit::Rootfs) -> Option<String> {
 ///
 /// The first difference, not all of them: a list of four thousand paths is a
 /// list nobody reads, and the first one is nearly always the reason.
-fn differ(one: &atomos_modulekit::Rootfs, other: &atomos_modulekit::Rootfs) -> Option<String> {
+fn differ(
+    one: &atomos_modulekit::rootfs::Rootfs,
+    other: &atomos_modulekit::rootfs::Rootfs,
+) -> Option<String> {
     for (path, entry) in one.entries() {
         match other.entries().get(path) {
             None => return Some(format!("{path:?} is in the first tree and not the second")),
@@ -1234,7 +1245,7 @@ fn through_the_cache(
 }
 
 /// Whether anything but a directory lies beneath `directory`.
-fn holds_files(image: &atomos_modulekit::Rootfs, directory: &str) -> bool {
+fn holds_files(image: &atomos_modulekit::rootfs::Rootfs, directory: &str) -> bool {
     let within = format!("{}/", directory.trim_start_matches('/'));
     image.entries().iter().any(|(path, entry)| {
         path.starts_with(&within) && entry.content != atomos_modulekit::rootfs::Content::Directory
@@ -1283,7 +1294,7 @@ fn owned_by_the_builder(directory: &std::path::Path, me: u32) -> bool {
 /// their bits; `None` when it had none, which would make the question empty.
 fn privileged_lost(
     base: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    image: &atomos_modulekit::Rootfs,
+    image: &atomos_modulekit::rootfs::Rootfs,
 ) -> Option<Vec<String>> {
     let privileged: Vec<(&String, u32)> = base
         .iter()

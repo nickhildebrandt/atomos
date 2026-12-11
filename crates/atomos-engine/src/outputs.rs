@@ -12,17 +12,13 @@
 
 use std::io::Write as _;
 
-use atomos_config::Config;
-use atomos_config::schema::{Artefact, Target};
+use atomos_config::schema::{Artefact, Config, Target};
 use atomos_image::disk;
-use atomos_image::sparse::{Disk, Stretch};
+use atomos_image::sparse::{Disk, Sink, Stretch};
 use openssl::sha::Sha256;
 
 use crate::manifest;
 use crate::progress::{self, Progress};
-
-/// What a file is to the formats written with holes in them.
-pub use atomos_image::sparse::Sink;
 
 /// Where a build writes what it made.
 pub trait Outputs {
@@ -440,7 +436,7 @@ mod tests {
 
     use super::{Error, Identity, digest, installed_disk, layout, one};
 
-    fn config(source: &str) -> atomos_config::Config {
+    fn config(source: &str) -> atomos_config::schema::Config {
         atomos_config::read("vm.yaml", source).expect("the fixture parses")
     }
 

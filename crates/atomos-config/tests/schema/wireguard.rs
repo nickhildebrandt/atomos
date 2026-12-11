@@ -2,7 +2,8 @@
 
 //! `WireGuard`: peers, addresses, keys and the access's port.
 
-use atomos_config::{Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
 
 use super::{expect_invalid_body, with_preamble};
 
@@ -111,7 +112,7 @@ fn a_wireguard_access_has_peers_a_port_and_each_peer_once() {
         peer_with("address", "10.99.0.3")
     ));
     let doubled = match atomos_config::read("test.yaml", &doubled) {
-        Err(atomos_config::Error::Invalid(invalid)) => *invalid,
+        Err(atomos_config::error::Error::Invalid(invalid)) => *invalid,
         other => panic!("expected the network twice to be refused: {other:?}"),
     };
     assert_eq!(doubled.field, "wireguard.network");

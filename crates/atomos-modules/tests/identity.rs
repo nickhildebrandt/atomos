@@ -8,8 +8,8 @@ use atomos_config::{expectations, read};
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::rootfs::Entry;
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::rootfs::{Entry, Rootfs};
+use atomos_modulekit::sources::Sources;
 
 use common::files::text;
 
@@ -130,7 +130,9 @@ fn every_claim_about_identity_is_a_line_something_writes() {
 #[test]
 fn a_base_image_that_says_nothing_still_produces_a_file() {
     // Nothing to keep is not a failure: what matters is what comes out.
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     atomos_modules::identity::Identity
@@ -138,7 +140,7 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
             &Step::new(
                 "identity",
                 "say what this is",
-                atomos_modulekit::Limit::minutes(1),
+                atomos_modulekit::limit::Limit::minutes(1),
             )
             .with("name", "gw")
             .with("target", "installation"),
@@ -146,7 +148,7 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
                 image: &mut image,
                 sources: &common::nothing_to_read(),
                 sandbox: &common::sandboxes::Nothing,
-                written: &atomos_modulekit::Written::default(),
+                written: &atomos_modulekit::written::Written::default(),
             },
         )
         .expect("a file of its own");
@@ -197,7 +199,7 @@ fn a_package_that_made_one_in_the_sandbox_does_not_get_to_keep_it() {
     // apt's business and not only this module's.
     use std::collections::BTreeMap;
 
-    use atomos_modulekit::Build;
+    use atomos_modulekit::build::Build;
 
     struct Generating;
     impl atomos_modulekit::sandbox::Sandbox for Generating {
@@ -225,7 +227,7 @@ fn a_package_that_made_one_in_the_sandbox_does_not_get_to_keep_it() {
             image: &mut image,
             sources: &common::nothing_to_read(),
             sandbox: &Generating,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
         &atomos_modules::apt::Request {
             packages: vec!["anything".to_owned()],
@@ -243,7 +245,7 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
     // and that is apt's own correction rather than a package's decision.
     use std::collections::{BTreeMap, BTreeSet};
 
-    use atomos_modulekit::Build;
+    use atomos_modulekit::build::Build;
 
     struct Generating;
     impl atomos_modulekit::sandbox::Sandbox for Generating {
@@ -267,7 +269,7 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
 
     let mut image = common::image();
     atomos_modules::identity::forget_the_machine(&mut image).expect("forgotten");
-    let mut written = atomos_modulekit::Written::default();
+    let mut written = atomos_modulekit::written::Written::default();
     written.wrote(
         atomos_modules::identity::ID,
         &BTreeSet::from(["etc/machine-id".to_owned()]),
@@ -289,20 +291,22 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
 
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let Err(error) = atomos_modules::identity::Identity.run(
         &Step::new(
             "identity",
             "say what this is",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut Build {
             image: &mut image,
             sources: &common::nothing_to_read(),
             sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("a step with no name should be refused");

@@ -14,9 +14,8 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
-use atomos_config::Config;
-use atomos_config::schema::Artefact;
-use atomos_engine::outputs::Sink;
+use atomos_config::schema::{Artefact, Config};
+use atomos_image::sparse::Sink;
 
 /// The files of one build, named after one stem.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -212,7 +211,7 @@ mod tests {
 
     use super::{Named, Opening, Placing};
 
-    fn config(source: &str) -> atomos_config::Config {
+    fn config(source: &str) -> atomos_config::schema::Config {
         atomos_config::read("gw.yaml", source).expect("a configuration")
     }
 

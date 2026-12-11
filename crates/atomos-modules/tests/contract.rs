@@ -718,8 +718,8 @@ fn strings_in(mut cursor: syn::buffer::Cursor<'_>, found: &mut Vec<String>) {
 /// Every configuration there is to derive claims from, by where it is
 /// from: the pairwise variants, the single machines the CLI's tests
 /// build, and every machine of each example and fixture project.
-fn every_configuration() -> Vec<(String, atomos_config::Config)> {
-    let mut found: Vec<(String, atomos_config::Config)> = atomos_testkit::variants::rows()
+fn every_configuration() -> Vec<(String, atomos_config::schema::Config)> {
+    let mut found: Vec<(String, atomos_config::schema::Config)> = atomos_testkit::variants::rows()
         .into_iter()
         .map(|variant| {
             let config = atomos_config::read("variant.yaml", &variant.source)
@@ -762,7 +762,7 @@ fn every_configuration() -> Vec<(String, atomos_config::Config)> {
 }
 
 /// Every machine of a project, assembled as `atomos validate` assembles it.
-fn machines_of(directory: &Path) -> Vec<(String, atomos_config::Config)> {
+fn machines_of(directory: &Path) -> Vec<(String, atomos_config::schema::Config)> {
     use atomos_config::project;
     let read = |path: &Path| std::fs::read_to_string(path).expect("readable");
     let shown = format!("{}/{}", directory.display(), project::FILE);

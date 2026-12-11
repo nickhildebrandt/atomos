@@ -13,8 +13,8 @@ use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::rootfs::Content;
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_modulekit::sources::Sources;
 
 use common::build;
 use common::sandboxes::Recording;
@@ -264,7 +264,8 @@ fn a_build_that_cannot_install_the_firewall_fails_rather_than_shipping_without_o
 
 #[test]
 fn a_tree_that_refuses_the_rules_says_which_file() {
-    use atomos_modulekit::{Build, Module as _};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
 
     // A directory where the rules go: a module that turned one into a file
     // would have misunderstood what is there, so it is refused -- and the
@@ -278,7 +279,7 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
-        written: &atomos_modulekit::Written::default(),
+        written: &atomos_modulekit::written::Written::default(),
     };
 
     let Err(error) = atomos_modules::firewall::Firewall.run(&closing(), &mut build) else {
@@ -292,11 +293,11 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
 /// Each one *present* and empty, which is the distinction the module now insists
 /// on — an absent slot is a planner that changed, and an empty one is a machine
 /// with nothing open.
-fn closing() -> atomos_modulekit::Step {
-    atomos_modulekit::Step::new(
+fn closing() -> atomos_modulekit::step::Step {
+    atomos_modulekit::step::Step::new(
         "firewall",
         "close everything",
-        atomos_modulekit::Limit::minutes(1),
+        atomos_modulekit::limit::Limit::minutes(1),
     )
     .with("openings", "")
     .with("named_limits", "")
@@ -316,7 +317,9 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
     // (decision 0014): a slot nothing fills used to leave the word `{sets}` in
     // the ruleset, and nftables would have read it as a rule. Now it stops the
     // build, and says which slot.
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let sandbox = Recording::default();
@@ -324,14 +327,14 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
         &Step::new(
             "firewall",
             "close everything",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("openings", ""),
         &mut Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
             sandbox: &sandbox,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("a step that fills one slot of eight");
@@ -343,7 +346,8 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
 fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
     // Every slot filled, and nothing said about the network: not even that
     // there is none, which is what the planner says for a machine without one.
-    use atomos_modulekit::{Build, Module as _};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
 
     let mut image = common::image();
     let sandbox = Recording::default();
@@ -353,7 +357,7 @@ fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
             sandbox: &sandbox,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("a step that does not say what brings the networks up");
@@ -1403,7 +1407,9 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     // "No openings" and "nothing said about openings" are different things,
     // and closing everything because a step arrived empty would be a firewall
     // built on a misunderstanding.
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let sandbox = Recording::default();
     let mut image = common::image();
@@ -1411,14 +1417,14 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
-        written: &atomos_modulekit::Written::default(),
+        written: &atomos_modulekit::written::Written::default(),
     };
 
     let Err(error) = atomos_modules::firewall::Firewall.run(
         &Step::new(
             "firewall",
             "close everything",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut build,
     ) else {
@@ -1865,7 +1871,7 @@ fn with_admins(source: &str) -> String {
 /// second reading of it, independent of the daemon's, so that the two are held
 /// to one specification rather than to each other (Q-095).
 fn narrowing_holds(answer: &str, check: &atomos_config::expectations::Check) -> Result<(), String> {
-    use atomos_config::schema::Port;
+    use atomos_config::schema::firewall::Port;
     use serde_json::Value;
 
     let atomos_config::expectations::Check::NarrowedTo {
@@ -1924,7 +1930,7 @@ fn narrowing_holds(answer: &str, check: &atomos_config::expectations::Check) -> 
                         .collect(),
                 };
                 ports.extend(numbers.into_iter().filter_map(|number| {
-                    atomos_config::schema::parse_port(&format!("{protocol}/{number}"))
+                    atomos_config::schema::firewall::parse_port(&format!("{protocol}/{number}"))
                 }));
             } else if m["left"]["meta"]["key"] == "l4proto" {
                 restricted = true;

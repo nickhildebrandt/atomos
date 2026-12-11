@@ -15,9 +15,10 @@ use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::rootfs::{Content, Entry, Owner};
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Generated, Rootfs, Sources};
+use atomos_modulekit::sources::Sources;
 
 use common::build;
 use common::files::text;
@@ -120,7 +121,7 @@ fn a_machine_that_did_not_ask_for_ssh_does_not_get_it() {
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
     assert_eq!(
         plan::steps_of(&plan, "ssh"),
-        Vec::<&atomos_engine::Planned>::new()
+        Vec::<&atomos_engine::plan::Planned>::new()
     );
 }
 
@@ -555,7 +556,9 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
     // Who may log in is the other step's, so that changing it does not
     // install the server again (Q-106): the step that installs names nobody,
     // and writes nothing that would let anybody in.
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let sandbox = OpensshPackaging::default();
     let mut image = common::image();
@@ -564,13 +567,13 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
             &Step::new(
                 "ssh",
                 "install the ssh server",
-                atomos_modulekit::Limit::minutes(1),
+                atomos_modulekit::limit::Limit::minutes(1),
             ),
             &mut Build {
                 image: &mut image,
                 sources: &common::nothing_to_read(),
                 sandbox: &sandbox,
-                written: &atomos_modulekit::Written::default(),
+                written: &atomos_modulekit::written::Written::default(),
             },
         )
         .unwrap_or_else(|error| panic!("{error}"));

@@ -18,8 +18,10 @@ use super::{
     BROKEN_DNSMASQ, Breaker, CertFrom, Check, Expectation, Level, NameFrom, Origin, PageFrom,
     PathKind, Why,
 };
+use crate::Spanned;
+use crate::schema::Config;
+use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};
-use crate::schema::{Config, Spanned, firewall::parse_port};
 
 /// Why a command's test has no breaker: the operator's, which says what is
 /// asked of the machine and not how to make it untrue.

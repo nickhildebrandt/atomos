@@ -2,7 +2,7 @@
 
 //! What the warnings say of a file.
 
-use atomos_config::Config;
+use atomos_config::schema::Config;
 
 /// What a file says of its former spellings, as the warnings say it.
 pub(crate) fn former_spellings(config: &Config) -> Vec<String> {

@@ -12,10 +12,12 @@ mod common;
 use std::fs;
 
 use atomos_config::read;
-use atomos_engine::plan::{self};
+use atomos_engine::plan;
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::{Generated, Rootfs, Sources};
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::sources::Sources;
 
 /// A cache directory of its own per test.
 struct CacheDir(tempfile::TempDir);
@@ -162,7 +164,7 @@ fn a_second_configuration_reuses_what_the_first_one_did() {
     )
     .expect("a plan");
     for planned in &plan.steps {
-        let program = planned.step.write_set() == &atomos_modulekit::Places::Everything;
+        let program = planned.step.write_set() == &atomos_modulekit::effects::Places::Everything;
         let summary = &planned.step.summary;
         assert!(
             !program || report.reused.contains(summary),

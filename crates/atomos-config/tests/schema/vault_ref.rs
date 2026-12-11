@@ -2,7 +2,8 @@
 
 //! A secret: a vault reference, and a passphrase written out refused.
 
-use atomos_config::{Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
 use indoc::indoc;
 
 use super::with_preamble;

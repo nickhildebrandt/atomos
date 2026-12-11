@@ -15,8 +15,7 @@ use atomos_cache::Store;
 use atomos_engine::keys::{Key, digest};
 use atomos_engine::layer;
 use atomos_engine::store::Cache;
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::{Content, Entry};
+use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use tempfile::TempDir;
 
 /// Whether a step's result was put back. Every result in these tests either
@@ -45,11 +44,11 @@ fn key() -> Key {
 }
 
 fn crate_key(seed: &[u8]) -> Key {
-    use atomos_modulekit::Step;
+    use atomos_modulekit::step::Step;
     atomos_engine::keys::derive(
         Key::root(),
         1,
-        &Step::new("thing", "do it", atomos_modulekit::Limit::minutes(1))
+        &Step::new("thing", "do it", atomos_modulekit::limit::Limit::minutes(1))
             .with("seed", String::from_utf8_lossy(seed)),
         &[atomos_engine::keys::AuxInput {
             name: "seed".to_owned(),
@@ -302,13 +301,13 @@ fn a_layer_read_back_is_the_change_that_was_written() {
 // --- what the registry served ------------------------------------------
 
 /// The digest of some bytes, as a registry writes it.
-fn digest_of(bytes: &[u8]) -> atomos_oci::Digest {
+fn digest_of(bytes: &[u8]) -> atomos_oci::digest::Digest {
     use std::fmt::Write as _;
     let mut hex = String::new();
     for byte in digest(bytes) {
         let _ = write!(hex, "{byte:02x}");
     }
-    atomos_oci::Digest::read(&format!("sha256:{hex}")).expect("a digest")
+    atomos_oci::digest::Digest::read(&format!("sha256:{hex}")).expect("a digest")
 }
 
 #[test]
@@ -365,7 +364,7 @@ fn steps_and_blobs_do_not_share_a_key_space() {
         .keep(&key(), &image, &changed, &changed)
         .expect("kept");
 
-    let collided = atomos_oci::Digest::read(&format!("sha256:{}", key()))
+    let collided = atomos_oci::digest::Digest::read(&format!("sha256:{}", key()))
         .expect("a step key is the same shape as a digest");
     assert_eq!(
         cache.blob(&collided),
@@ -755,7 +754,7 @@ fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
 /// reads or writes.
 struct Undeclared;
 
-impl atomos_modulekit::Module for Undeclared {
+impl atomos_modulekit::module::Module for Undeclared {
     fn id(&self) -> &'static str {
         "writes"
     }
@@ -767,24 +766,24 @@ impl atomos_modulekit::Module for Undeclared {
     }
     fn steps(
         &self,
-        _: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<atomos_modulekit::Step>, atomos_modulekit::Error> {
-        Ok(vec![atomos_modulekit::Step::new(
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
+        Ok(vec![atomos_modulekit::step::Step::new(
             "writes",
             "write a file",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )])
     }
     fn run(
         &self,
-        _: &atomos_modulekit::Step,
-        build: &mut atomos_modulekit::Build<'_>,
-    ) -> Result<(), atomos_modulekit::Error> {
+        _: &atomos_modulekit::step::Step,
+        build: &mut atomos_modulekit::build::Build<'_>,
+    ) -> Result<(), atomos_modulekit::module::Error> {
         build
             .image
             .write("/etc/written", b"x", 0o644)
-            .map_err(|source| atomos_modulekit::Error::tree("writes", "writing", source))
+            .map_err(|source| atomos_modulekit::module::Error::tree("writes", "writing", source))
     }
 }
 
@@ -794,7 +793,7 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
 
     let workspace = common::directory("midway-build");
     let cache = on_base(&workspace);
-    let mut registry = atomos_modulekit::Registry::new();
+    let mut registry = atomos_modulekit::registry::Registry::new();
     registry.add(Box::new(Undeclared)).expect("registers");
     let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
     let plan = plan::derive(&config, &registry, &plan::Auxiliary::new()).expect("a plan");
@@ -816,7 +815,7 @@ fn a_build_whose_cached_step_cannot_go_back_stops_and_says_which_step() {
         &plan,
         &registry,
         &mut image,
-        &atomos_modulekit::Sources::new("/nonexistent"),
+        &atomos_modulekit::sources::Sources::new("/nonexistent"),
         &atomos_modulekit::sandbox::Refusing,
         &cache,
     )

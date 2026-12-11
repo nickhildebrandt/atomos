@@ -3,7 +3,7 @@
 //! A link between sites, each end carrying its half and claiming its
 //! tunnel.
 
-use atomos_config::Error;
+use atomos_config::error::Error;
 
 use super::{LINKED, origin, project_file, router, two_sites_and};
 
@@ -13,7 +13,7 @@ fn two_sites(
     links: &str,
     berlin: &str,
     hamburg: &str,
-) -> Result<Vec<atomos_config::Config>, Error> {
+) -> Result<Vec<atomos_config::schema::Config>, Error> {
     two_sites_and("", links, berlin, hamburg)
 }
 

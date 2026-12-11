@@ -75,8 +75,7 @@ use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::Mark;
+use atomos_modulekit::rootfs::{Mark, Rootfs};
 
 use tree::empty;
 
@@ -2306,7 +2305,7 @@ impl Heard {
     }
 }
 
-impl atomos_modulekit::Sandbox for Sandbox {
+impl atomos_modulekit::sandbox::Sandbox for Sandbox {
     fn run(
         &self,
         image: &mut Rootfs,

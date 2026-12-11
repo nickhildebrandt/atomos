@@ -98,12 +98,13 @@ fn a_class_s_device_claims_to_be_told_apart_from_another_of_its_class() {
         ("kiosk", KIOSK),
     ])
     .expect("the office assembles");
-    let apart = |machine: &atomos_config::Config| -> Vec<atomos_config::expectations::Expectation> {
-        atomos_config::expectations::derive(machine)
-            .into_iter()
-            .filter(|claim| claim.id.starts_with("networks:apart/"))
-            .collect()
-    };
+    let apart =
+        |machine: &atomos_config::schema::Config| -> Vec<atomos_config::expectations::Expectation> {
+            atomos_config::expectations::derive(machine)
+                .into_iter()
+                .filter(|claim| claim.id.starts_with("networks:apart/"))
+                .collect()
+        };
     // On the network the router runs, asked from it, said of the line that
     // makes the kiosk a class.
     let kiosk = apart(&machines[3]);

@@ -28,7 +28,7 @@ fn one(at: &std::path::Path, name: &str, text: &str) -> std::path::PathBuf {
 }
 
 /// The pipeline's runner, assembled from its project as `validate` does.
-fn runner() -> atomos_config::Config {
+fn runner() -> atomos_config::schema::Config {
     use atomos_config::project;
     let at = |file: &str| format!("../../examples/ci/{file}");
     let read = |file: &str| std::fs::read_to_string(at(file)).expect("the example");
@@ -203,8 +203,8 @@ fn the_plan_shows_the_beginning_of_each_key() {
     let aux = atomos_engine::plan::gather(
         &config,
         &registry,
-        &atomos_modulekit::Sources::new("../../examples/ci"),
-        &atomos_modulekit::Generated::unknown(),
+        &atomos_modulekit::sources::Sources::new("../../examples/ci"),
+        &atomos_modulekit::material::Generated::unknown(),
     )
     .expect("gathered");
     let plan = atomos_engine::plan::derive(&config, &registry, &aux).expect("a plan");

@@ -78,7 +78,7 @@ impl Dns {
 #[must_use]
 pub fn reached(config: &super::Config, address: &str) -> bool {
     use super::networks::{mask, parse_cidr, parse_octets};
-    let on = |network: &super::Network| {
+    let on = |network: &super::networks::Network| {
         let (Some((own, prefix)), Some(asked)) =
             (parse_cidr(&network.address.value), parse_octets(address))
         else {

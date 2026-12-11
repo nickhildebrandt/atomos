@@ -11,7 +11,7 @@ mod common;
 
 use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_modulekit::Sources;
+use atomos_modulekit::sources::Sources;
 
 use common::build;
 use common::files::line;
@@ -138,14 +138,16 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
     // An account is a person's or a service's, and a step saying something else
     // did not come from the planner. Refused rather than treated as a person,
     // which would be six decisions taken by a fallback.
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let Err(error) = atomos_modules::users::Users.run(
         &Step::new(
             "users",
             "create something",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("name", "nobody")
         .with("kind", "cat")
@@ -157,7 +159,7 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
             sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("an account is a person's or a service's");

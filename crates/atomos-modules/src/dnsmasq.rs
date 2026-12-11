@@ -45,8 +45,11 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::Config;
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_config::schema::Config;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 use crate::systemd;
@@ -188,7 +191,7 @@ pub struct Upstream {
     pub resolvers: Vec<String>,
     /// Whether an answer naming an address of a private network is refused:
     /// where every resolver is on the internet, which never answers with one
-    /// honestly (`atomos_config::schema::Dns::asks_only_the_internet`).
+    /// honestly (`atomos_config::schema::dns::Dns::asks_only_the_internet`).
     pub refuse_rebinding: bool,
     /// Whether every answer's signatures are checked before it is passed on:
     /// unless `dns.dnssec: false` says otherwise (Q-151).

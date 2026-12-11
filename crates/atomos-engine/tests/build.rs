@@ -18,12 +18,16 @@
 
 use std::io::Cursor;
 
-use atomos_config::Config;
-use atomos_engine::build;
-use atomos_engine::material;
+use atomos_config::schema::Config;
 use atomos_engine::store::Cache;
+use atomos_engine::{build, material};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error as ModuleError, Module};
+use atomos_modulekit::registry::Registry;
 use atomos_modulekit::sandbox::Refusing;
-use atomos_modulekit::{Build, Error as ModuleError, Generated, Module, Registry, Sources, Step};
+use atomos_modulekit::sources::Sources;
+use atomos_modulekit::step::Step;
 
 /// The magic at the front of every squashfs image: `hsqs`, little-endian.
 const MAGIC: [u8; 4] = [0x68, 0x73, 0x71, 0x73];
@@ -49,10 +53,12 @@ impl Module for Sentinel {
             Step::new(
                 "sentinel",
                 format!("mark the image {}", config.name.value),
-                atomos_modulekit::Limit::minutes(1),
+                atomos_modulekit::limit::Limit::minutes(1),
             )
             .reads_nothing()
-            .writes(atomos_modulekit::Place::path("/etc/atomos-built-by"))
+            .writes(atomos_modulekit::effects::Place::path(
+                "/etc/atomos-built-by",
+            ))
             .with("name", &config.name.value),
         ])
     }

@@ -10,9 +10,8 @@
 
 mod common;
 
-use atomos_modulekit::Build;
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::{Content, Entry, Owner};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modules::account::{self, Account, Ids};
 
@@ -517,20 +516,21 @@ fn a_tree_that_refuses_the_write_says_which_file() {
 fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     // Nothing produces one: the users block asks for accounts, and that module
     // calls this one (§5a).
-    use atomos_modulekit::{Module as _, Step};
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut rootfs = common::image();
     let Err(error) = account::AccountModule.run(
         &Step::new(
             "account",
             "create somebody",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut Build {
             image: &mut rootfs,
             sources: &common::nothing_to_read(),
             sandbox: &Refusing,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("a step for a module with no steps should be refused");

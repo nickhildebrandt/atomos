@@ -11,12 +11,13 @@ mod common;
 use std::fs;
 
 use atomos_config::read;
-use atomos_engine::plan::{self};
+use atomos_engine::plan;
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::Build;
-use atomos_modulekit::rootfs::{Content, Owner};
-use atomos_modulekit::{Generated, Rootfs, Sources};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
+use atomos_modulekit::sources::Sources;
 
 /// A directory beside a configuration, with the files it ships.
 struct Shipped(tempfile::TempDir);
@@ -170,7 +171,9 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
     // name it -- coherence refuses an owner no `users` block declares -- but
     // the module's own interface can, and that is the face other modules use
     // (§5b).
-    use atomos_modulekit::{Module as _, Need, Step};
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::sources::Need;
+    use atomos_modulekit::step::Step;
 
     let shipped = Shipped::new("owner-image");
     shipped.file("thing", b"x\n", 0o644);
@@ -178,7 +181,7 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
     let step = Step::new(
         "files",
         "copy thing to /var/lib/thing",
-        atomos_modulekit::Limit::minutes(1),
+        atomos_modulekit::limit::Limit::minutes(1),
     )
     .with("from", "thing")
     .with("to", "/var/lib/thing")
@@ -196,7 +199,7 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
                 image: &mut image,
                 sources: &Sources::new(shipped.path()),
                 sandbox: &common::sandboxes::Nothing,
-                written: &atomos_modulekit::Written::default(),
+                written: &atomos_modulekit::written::Written::default(),
             },
         )
         .unwrap_or_else(|error| panic!("{error}"));
@@ -403,7 +406,9 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     // this belongs. What is checked here is the other side of the same rule:
     // a module calling the interface directly gets the same answer rather than
     // a copy owned by nobody.
-    use atomos_modulekit::{Module as _, Need, Step};
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::sources::Need;
+    use atomos_modulekit::step::Step;
 
     let shipped = Shipped::new("owner-missing");
     shipped.file("thing", b"x\n", 0o644);
@@ -411,7 +416,7 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
     let step = Step::new(
         "files",
         "copy thing to /srv/thing",
-        atomos_modulekit::Limit::minutes(1),
+        atomos_modulekit::limit::Limit::minutes(1),
     )
     .with("from", "thing")
     .with("to", "/srv/thing")
@@ -428,7 +433,7 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
             image: &mut image,
             sources: &Sources::new(shipped.path()),
             sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("an owner the image has never heard of is not an owner");
@@ -439,14 +444,16 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
 
 #[test]
 fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
-    use atomos_modulekit::{Module as _, Need, Step};
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::sources::Need;
+    use atomos_modulekit::step::Step;
 
     let shipped = Shipped::new("owner-packaged");
     shipped.file("thing", b"x\n", 0o644);
     let step = Step::new(
         "files",
         "copy thing to /srv/thing",
-        atomos_modulekit::Limit::minutes(1),
+        atomos_modulekit::limit::Limit::minutes(1),
     )
     .with("from", "thing")
     .with("to", "/srv/thing")
@@ -463,7 +470,7 @@ fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
             image: &mut image,
             sources: &Sources::new(shipped.path()),
             sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("postgres is not in an image nothing installed PostgreSQL into");
@@ -526,11 +533,11 @@ fn a_copy_onto_a_file_a_module_writes_stops_the_build() {
 
 /// A copy step over `to`, the way the planner makes one, saying or not saying
 /// that it replaces what atomos writes there.
-fn a_copy_over(to: &str, replaces: bool) -> atomos_modulekit::Step {
-    let step = atomos_modulekit::Step::new(
+fn a_copy_over(to: &str, replaces: bool) -> atomos_modulekit::step::Step {
+    let step = atomos_modulekit::step::Step::new(
         "files",
         format!("copy thing to {to}"),
-        atomos_modulekit::Limit::minutes(1),
+        atomos_modulekit::limit::Limit::minutes(1),
     )
     .with("from", "thing")
     .with("to", to)
@@ -538,7 +545,7 @@ fn a_copy_over(to: &str, replaces: bool) -> atomos_modulekit::Step {
     .with("group", "root")
     .with("mode", "from the source")
     .with("recursive", "false")
-    .reading(atomos_modulekit::Need::file("thing"));
+    .reading(atomos_modulekit::sources::Need::file("thing"));
     if replaces {
         step.with("replaces atomos", "true").taking_over(to)
     } else {
@@ -547,12 +554,12 @@ fn a_copy_over(to: &str, replaces: bool) -> atomos_modulekit::Step {
 }
 
 /// Run one copy step on an image in which the apt module wrote `written`.
-fn copied_over(written: &str, step: &atomos_modulekit::Step) -> Result<Rootfs, String> {
-    use atomos_modulekit::Module as _;
+fn copied_over(written: &str, step: &atomos_modulekit::step::Step) -> Result<Rootfs, String> {
+    use atomos_modulekit::module::Module as _;
 
     let shipped = Shipped::new("replaces");
     shipped.file("thing", b"ours\n", 0o644);
-    let mut record = atomos_modulekit::Written::default();
+    let mut record = atomos_modulekit::written::Written::default();
     record.wrote("apt", &[written.trim_start_matches('/').to_owned()].into());
     let mut image = common::image();
     atomos_modules::files::Files

@@ -22,8 +22,8 @@
 //! that it follows one.
 
 use super::{Breaker, CertFrom, Check, Expectation, Level, Origin, Speaks, TlsFrom};
-use crate::schema::networks::parse_cidr;
-use crate::schema::{Config, Role};
+use crate::schema::Config;
+use crate::schema::networks::{Role, parse_cidr};
 
 /// What chrony says it may select from, a source a line, comma-separated:
 /// its state (`*` for the one the clock follows), its address, whether it is
@@ -113,7 +113,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
     if served_names(config).is_none() {
         return Vec::new();
     }
-    let runs: Vec<&crate::schema::Network> = config
+    let runs: Vec<&crate::schema::networks::Network> = config
         .networks
         .iter()
         .filter(|network| network.role.value == Role::Provider)

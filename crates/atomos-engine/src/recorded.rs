@@ -27,7 +27,8 @@
 
 use std::time::SystemTime;
 
-use atomos_modulekit::{Registry, Rootfs};
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::rootfs::Rootfs;
 use serde::Deserialize;
 
 use crate::manifest::{Archive, Package, Variable};
@@ -426,7 +427,8 @@ impl crate::build::Prepared {
 
 #[cfg(test)]
 mod tests {
-    use atomos_modulekit::{Limit, Step as Planned};
+    use atomos_modulekit::limit::Limit;
+    use atomos_modulekit::step::Step as Planned;
 
     use super::{ATOMOS, Origin, Recorded, Refusal, Step, packages, unhex};
     use crate::keys::Key;
@@ -717,7 +719,7 @@ mod tests {
             "http://deb.debian.org/debian",
         )
         .expect("a catalogue");
-        let mut tree = atomos_modulekit::Rootfs::new();
+        let mut tree = atomos_modulekit::rootfs::Rootfs::new();
         assert_eq!(super::held(None, &tree, &catalogue, None), Ok(()));
         tree.write(
             "/var/lib/dpkg/status",
@@ -737,7 +739,7 @@ mod tests {
         assert!(
             super::held(
                 Some(&recorded()),
-                &atomos_modulekit::Rootfs::new(),
+                &atomos_modulekit::rootfs::Rootfs::new(),
                 &catalogue,
                 Some(&shell)
             )

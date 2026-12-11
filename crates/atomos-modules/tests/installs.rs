@@ -16,8 +16,10 @@ mod common;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Generated, Rootfs, Sources};
+use atomos_modulekit::sources::Sources;
 
 /// A sandbox that runs nothing and writes down what each install asked for.
 #[derive(Default)]
@@ -49,7 +51,7 @@ impl Sandbox for Installs {
 /// asked apt for.
 fn declared_and_asked(
     name: &str,
-    config: &atomos_config::Config,
+    config: &atomos_config::schema::Config,
     sources: &Sources,
 ) -> [Vec<Vec<String>>; 2] {
     let registry = atomos_modules::registry().expect("it registers");

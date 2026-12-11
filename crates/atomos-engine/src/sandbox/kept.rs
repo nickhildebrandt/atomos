@@ -15,8 +15,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::Content;
+use atomos_modulekit::rootfs::{Content, Rootfs};
 
 use super::tree::{
     Changes, Leaf, Manifest, at, belong, belongs, carried, kept, on_every_core, write_leaves,

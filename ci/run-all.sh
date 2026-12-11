@@ -2601,6 +2601,218 @@ check_long_files() {
     note "$inspected Rust source(s), $kept of them over $limit lines and on ci/long-files.tsv"
 }
 
+check_public_surfaces() {
+    # §5d rule 11 (finding S7): an item has one public path. A library's
+    # module is `pub`, and its path is part of the item's name, or private,
+    # and its items are re-exported from the module above it -- never both
+    # for one item. So a `pub use` in a module a caller can reach, of an item
+    # whose own module a caller can reach too, fails: the item would have two
+    # names. A crate does not re-export another workspace crate's items -- a
+    # caller depends on the crate that owns them -- so a `pub use atomos_*`
+    # anywhere in a crate's src/ fails. A foreign type in a public signature
+    # is re-exported once, at the crate root, with a comment saying why: a
+    # `pub use` of another crate outside the root fails, and one at the root
+    # without a comment directly above it. The modules are walked from each
+    # lib.rs as rustc walks them -- `mod name;` to name.rs or name/mod.rs,
+    # inline modules in place, #[cfg(test)] ones not at all -- after comments
+    # and literals are masked.
+    have_python "the public surfaces" || return
+    local sources=() found
+    mapfile -t sources < <(tracked_files 'crates/*/src/*.rs')
+    if ! found="$(python3 -I -c '
+import os, re, sys
+
+root, paths = sys.argv[1], sys.argv[2:]
+token = re.compile(r"(//[^\n]*|/\*.*?\*/)"
+                   r"|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
+                   r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
+item = re.compile(r"((?:#\[[^\]]*\]\s*)*)(pub(?:\s*\([^)]*\))?\s+)?"
+                  r"(?:(mod)\s+(\w+)\s*([;{])|(use)\s+([^;]*);)")
+WORKSPACE = {os.path.basename(os.path.dirname(os.path.dirname(p))).replace("-", "_")
+             for p in paths if re.search(r"/src/(lib|main)\.rs$", p)}
+
+def masked(text):
+    out, last = [], 0
+    for m in token.finditer(text):
+        out.append(text[last:m.start()])
+        out.append(re.sub(r"[^\n]", " ", m.group(0)))
+        last = m.end()
+    return "".join(out + [text[last:]])
+
+def leaves(prefix, text):
+    depth, start, parts = 0, 0, []
+    for index, character in enumerate(text):
+        if character == "{":
+            depth += 1
+        elif character == "}":
+            depth -= 1
+        elif character == "," and depth == 0:
+            parts.append(text[start:index])
+            start = index + 1
+    parts.append(text[start:])
+    out = []
+    for part in (one.strip() for one in parts):
+        if not part:
+            continue
+        if part.endswith("}") and "{" in part:
+            head, inner = part.split("{", 1)
+            out.extend(leaves(prefix + [s for s in head.strip().split("::") if s], inner[:-1]))
+        else:
+            part = re.sub(r"\s+as\s+\w+$", "", part)
+            out.append(prefix + [s.strip() for s in part.split("::") if s.strip()])
+    return out
+
+class Module:
+    def __init__(self, path, public):
+        self.path, self.public, self.children, self.uses = path, public, {}, []
+
+def body_end(code, opening):
+    depth = 0
+    for index in range(opening, len(code)):
+        if code[index] == "{":
+            depth += 1
+        elif code[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+    return len(code)
+
+def walk(module, file, code, start, end, directory):
+    index, depth = start, 0
+    while index < end:
+        character = code[index]
+        if character in "{}":
+            depth += 1 if character == "{" else -1
+            index += 1
+            continue
+        boundary = index == 0 or not re.match(r"\w", code[index - 1])
+        m = item.match(code, index) if depth == 0 and boundary and character in "#pmu" else None
+        if not m:
+            index += 1
+            continue
+        testing = "cfg(test)" in re.sub(r"\s", "", m.group(1))
+        visibility = re.sub(r"\s", "", m.group(2) or "")
+        line = code.count("\n", 0, m.start(2) if m.group(2) else (m.start(3) if m.group(3) else m.start(6))) + 1
+        if m.group(3):
+            name = m.group(4)
+            child = Module(module.path + [name], module.public and visibility == "pub")
+            if m.group(5) == ";":
+                if not testing:
+                    module.children[name] = child
+                    for candidate in (os.path.join(directory, name + ".rs"),
+                                      os.path.join(directory, name, "mod.rs")):
+                        if os.path.isfile(candidate):
+                            text = masked(open(candidate, encoding="utf-8").read())
+                            walk(child, candidate, text, 0, len(text),
+                                 os.path.join(directory, name))
+                            break
+                index = m.end()
+                continue
+            closing = body_end(code, m.end() - 1)
+            if not testing:
+                module.children[name] = child
+                walk(child, file, code, m.end(), closing, os.path.join(directory, name))
+            index = closing + 1
+            continue
+        if not testing and visibility == "pub":
+            tree = re.sub(r"\s+", " ", m.group(7)).strip()
+            module.uses.append((file, line, leaves([], tree)))
+        index = m.end()
+
+def commented(file, line):
+    lines = open(file, encoding="utf-8").read().split("\n")
+    at = line - 2
+    while at >= 0 and lines[at].strip().startswith("#["):
+        at -= 1
+    return at >= 0 and lines[at].strip().startswith("//")
+
+def report(kind, at, line, *named):
+    print("\t".join([kind, at, str(line)] + ["::".join(path) for path in named]))
+
+def find(top, segments):
+    node = top
+    for segment in segments:
+        node = node.children.get(segment)
+        if node is None:
+            return None
+    return node
+
+def modules(node):
+    yield node
+    for child in node.children.values():
+        yield from modules(child)
+
+uses = 0
+for path in sorted(paths):
+    where = os.path.relpath(path, root)
+    m = re.match(r"crates/([^/]+)/src/(lib|main)\.rs$", where)
+    if not m:
+        continue
+    library = m.group(2) == "lib"
+    top = Module([], library)
+    text = masked(open(path, encoding="utf-8").read())
+    walk(top, path, text, 0, len(text), os.path.dirname(path))
+    for module in modules(top):
+        for file, line, found in module.uses:
+            at = os.path.relpath(file, root)
+            for leaf in found:
+                uses += 1
+                first = leaf[0]
+                if first == "crate":
+                    absolute = leaf[1:]
+                elif first == "self":
+                    absolute = module.path + leaf[1:]
+                elif first == "super":
+                    absolute, rest = list(module.path), list(leaf)
+                    while rest and rest[0] == "super":
+                        absolute, rest = absolute[:-1], rest[1:]
+                    absolute += rest
+                elif first in module.children:
+                    absolute = module.path + leaf
+                elif first in WORKSPACE:
+                    report("WORKSPACE", at, line, leaf)
+                    continue
+                elif first in ("std", "core", "alloc"):
+                    continue
+                else:
+                    if module.path:
+                        report("FOREIGN", at, line, leaf)
+                    elif not commented(file, line):
+                        report("UNSAID", at, line, leaf)
+                    continue
+                if not library or not module.public:
+                    continue
+                owner = find(top, absolute[:-1])
+                if owner is not None and owner.public and owner.path != module.path:
+                    crate = m.group(1).replace("-", "_")
+                    report("TWICE", at, line, leaf, [crate] + absolute)
+print(uses)
+' "$REPO_ROOT" "${sources[@]}")"; then
+        fail "the public surfaces could not be read (§5d rule 11)"
+        return
+    fi
+    local count="${found##*$'\n'}" kind path line what where wrong=0
+    while IFS=$'\t' read -r kind path line what where; do
+        [ "$kind" = "$count" ] && continue
+        wrong=$((wrong + 1))
+        case "$kind" in
+            TWICE)
+                fail "$path:$line re-exports $what, which is public as $where too (§5d rule 11)"
+                action "an item has one public path: drop the re-export and call it by its module, or make the module private" ;;
+            WORKSPACE)
+                fail "$path:$line re-exports $what, another workspace crate's item (§5d rule 11)"
+                action "a caller depends on the crate that owns it and names it there" ;;
+            FOREIGN)
+                fail "$path:$line re-exports $what below the crate root (§5d rule 11)"
+                action "a foreign type in a public signature is re-exported once, at the crate root, with a comment saying why" ;;
+            UNSAID)
+                fail "$path:$line re-exports $what at the root with no comment saying why (§5d rule 11)"
+                action "say above it why a caller needs the foreign type through this crate" ;;
+        esac
+    done <<<"$found"
+    note "$count re-exported path(s) in the crates' src/, $wrong of them a second path or another crate's"
+}
+
 check_module_docs() {
     # §5d rule 5 and §8: every file of a crate's src/ opens with the SPDX
     # line and a `//!` saying what it holds -- after the SPDX line and the
@@ -2957,6 +3169,7 @@ stage_contract() {
     check_module_names
     check_parser_names
     check_long_files
+    check_public_surfaces
     check_module_docs
     check_item_docs
     check_attributes

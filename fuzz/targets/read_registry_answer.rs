@@ -8,8 +8,7 @@
 //! rest is the body. An index is then asked for this machine's entry, because
 //! that is the next thing a pull does with one.
 
-use atomos_oci::Document;
-use atomos_oci::manifest;
+use atomos_oci::manifest::{self, Document};
 
 /// What an answer can claim to be: the four a pull accepts, and one it does not.
 const MEDIA_TYPES: &[&str] = &[

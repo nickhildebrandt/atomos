@@ -18,7 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 
-use atomos_modulekit::Step;
+use atomos_modulekit::step::Step;
 
 use crate::store::{Cache, Unstored};
 use crate::upstream::{Fetch, Unfetched};

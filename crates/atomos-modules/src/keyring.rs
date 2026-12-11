@@ -12,9 +12,11 @@
 //! counting on a package somebody else asked for to bring it along (§6a:
 //! nothing in the shadow).
 
-use atomos_config::Config;
-use atomos_config::schema::at;
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_config::schema::{Config, at};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 

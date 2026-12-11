@@ -11,8 +11,8 @@ mod common;
 
 use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_modulekit::Sources;
 use atomos_modulekit::rootfs::Content;
+use atomos_modulekit::sources::Sources;
 
 use common::build;
 use common::files::text;
@@ -232,7 +232,7 @@ fn the_step_says_which_of_the_two_it_is() {
 fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
     // Q-243: by its name on the network, which its certificate is for, and
     // preferred; the servers every machine has behind it.
-    let asked = |config: atomos_config::Config| {
+    let asked = |config: atomos_config::schema::Config| {
         let built = common::built_assembled(config);
         String::from_utf8(built.image.read(CONFIGURATION).expect("the file").to_vec())
             .expect("text")
@@ -266,7 +266,9 @@ fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
 
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let sandbox = Recording::default();
     let mut image = common::image();
@@ -274,25 +276,25 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
-        written: &atomos_modulekit::Written::default(),
+        written: &atomos_modulekit::written::Written::default(),
     };
 
     for step in [
         Step::new(
             "time",
             "keep the clock",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         Step::new(
             "time",
             "keep the clock",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("served", ""),
         Step::new(
             "time",
             "keep the clock",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("servers", "ptbtime1.ptb.de"),
     ] {
@@ -305,22 +307,24 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
 #[test]
 fn a_clock_that_cannot_be_installed_is_not_a_clock() {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
     use atomos_modulekit::sandbox::Refusing;
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
-        written: &atomos_modulekit::Written::default(),
+        written: &atomos_modulekit::written::Written::default(),
     };
 
     let Err(error) = atomos_modules::time::Time.run(
         &Step::new(
             "time",
             "keep the clock",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("served", "")
         .with("servers", "ptbtime1.ptb.de")

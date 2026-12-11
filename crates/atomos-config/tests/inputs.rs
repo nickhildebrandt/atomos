@@ -9,7 +9,8 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use atomos_config::{Error, inputs, read};
+use atomos_config::error::Error;
+use atomos_config::{inputs, read};
 
 /// A directory of its own per test, so they can run in parallel.
 struct Workspace(tempfile::TempDir);

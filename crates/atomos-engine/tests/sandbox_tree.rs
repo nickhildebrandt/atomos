@@ -18,8 +18,7 @@ use std::path::PathBuf;
 use atomos_engine::sandbox::{
     Manifest, Staged, fold, materialise, read_upper, stage, sync, take_ownership,
 };
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::{Content, Entry, Owner};
+use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
 /// A directory read back as an overlay's upper layer with nothing below it:
 /// every entry in it is what it holds.

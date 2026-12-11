@@ -18,8 +18,7 @@ use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::{Content, Entry, Owner};
+use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
 /// What the builder could not put on the files it wrote.
 ///

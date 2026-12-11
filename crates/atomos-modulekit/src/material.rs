@@ -13,7 +13,7 @@
 //! rather than a matter of care: there is no private half in this type, so
 //! there is nothing a module could write into the image by mistake.
 //!
-//! The material reaches a module through [`crate::Module::steps`], which means
+//! The material reaches a module through [`crate::module::Module::steps`], which means
 //! it reaches the *step*, which means it reaches the cache key. That is the
 //! point of the route. A module that read a generated key at run time would
 //! produce steps that look identical for two different keys, and a build whose

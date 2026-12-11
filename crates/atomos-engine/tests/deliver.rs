@@ -9,7 +9,7 @@
 
 use atomos_engine::deliver::{self, Kernel};
 use atomos_image::uki::{Section, carried};
-use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Rootfs;
 
 /// A kernel configuration with everything this system needs in it.
 const CAPABLE: &str = "CONFIG_BLK_DEV_LOOP=m\n\

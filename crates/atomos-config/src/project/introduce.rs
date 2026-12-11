@@ -10,7 +10,8 @@
 
 use super::{Entry, Instances};
 use crate::error::{Error, Location};
-use crate::schema::{Config, Role, at};
+use crate::schema::networks::Role;
+use crate::schema::{Config, at};
 
 /// A machine of the project on a network this machine runs, as its resolver
 /// answers it.
@@ -244,7 +245,7 @@ fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), Error> {
         let (entered, outbound) = (
             at(name),
             serde_saphyr::Spanned::new(
-                crate::schema::Internet::Outbound,
+                crate::schema::networks::Internet::Outbound,
                 name.referenced,
                 name.defined,
             ),
@@ -281,8 +282,8 @@ fn routed_out(machines: &[(&Entry, String, Config)], network: &str) -> bool {
 /// network the internet is behind, which is the machine's own.
 fn said_twice(
     path: &str,
-    written: &crate::schema::Network,
-    known: &crate::schema::Network,
+    written: &crate::schema::networks::Network,
+    known: &crate::schema::networks::Network,
 ) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),

@@ -22,12 +22,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Anchor, Contradiction, location};
+use crate::Spanned;
 use crate::error::{Error, Location};
+use crate::schema::Config;
+use crate::schema::firewall::{Port, Rated, Route, Way, parse_port};
+use crate::schema::networks::{Role, mask, parse_cidr, parse_octets, parse_range};
 use crate::schema::units::Rate;
-use crate::schema::{
-    Config, Port, Rated, Role, Route, Spanned, Way, networks::mask, networks::parse_cidr,
-    networks::parse_octets, networks::parse_range, parse_port,
-};
 
 /// Every firewall check.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {

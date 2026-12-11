@@ -14,7 +14,7 @@
 //! it ([§12](../../../CONTRIBUTING.md)).
 //!
 //! **Some replacements are expected**, and they are declared in the module that
-//! wrote the file — [`crate::Module::replaceable`] — because that is where
+//! wrote the file — [`crate::module::Module::replaceable`] — because that is where
 //! somebody reading the code asks why this path is special.
 
 use std::collections::{BTreeMap, BTreeSet};

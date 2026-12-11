@@ -409,7 +409,7 @@ pub(crate) fn where_the_hardening_lives(path: &str) -> Option<&'static Hardening
 /// The refusal for a copy that would land where the hardening lives.
 pub(crate) fn out_of_the_hardening(
     path: &str,
-    location: crate::Location,
+    location: crate::error::Location,
     field: &str,
     found: String,
     place: &HardeningPlace,

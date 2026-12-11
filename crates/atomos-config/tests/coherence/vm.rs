@@ -63,7 +63,7 @@ fn a_target_nobody_wrote_is_said_rather_than_pointed_at() {
 fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
     use std::fmt::Write as _;
 
-    use atomos_config::Error;
+    use atomos_config::error::Error;
 
     // Sixteen more beside the one there is.
     let seventeen = (0..16).fold("      subvolumes:\n".to_owned(), |mut out, i| {
@@ -122,7 +122,7 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
 
 #[test]
 fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() {
-    use atomos_config::Error;
+    use atomos_config::error::Error;
     use atomos_config::schema::vm::MINIMUM_POOL;
 
     let Err(Error::Parse { message, .. }) =
@@ -182,7 +182,7 @@ fn the_smallest_pool_is_one_btrfs_can_use() {
 
 #[test]
 fn a_size_on_a_virtual_machine_with_no_pools_says_there_are_none() {
-    use atomos_config::Error;
+    use atomos_config::error::Error;
 
     let Err(Error::Invalid(invalid)) = atomos_config::read(
         "vm.yaml",

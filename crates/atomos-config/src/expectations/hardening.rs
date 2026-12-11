@@ -26,7 +26,8 @@
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted, reassigned,
 };
-use crate::schema::{Config, Role};
+use crate::schema::Config;
+use crate::schema::networks::Role;
 
 /// Settings that hold on every image, whatever it is for.
 ///
@@ -417,14 +418,14 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     if config
         .drivers
         .iter()
-        .any(|driver| driver.value == crate::schema::Driver::Wifi)
+        .any(|driver| driver.value == crate::schema::drivers::Driver::Wifi)
     {
         daemons.push(("wpa_supplicant.service".to_owned(), SUPPLICANT_EXPOSURE));
     }
     if config
         .networks
         .iter()
-        .any(|network| network.role.value == crate::schema::Role::Provider)
+        .any(|network| network.role.value == crate::schema::networks::Role::Provider)
     {
         daemons.push(("dnsmasq.service".to_owned(), RESOLVER_EXPOSURE));
     }

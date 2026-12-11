@@ -176,7 +176,7 @@ pub(crate) fn install(
 /// Each of `targets` laid out, every one held to what it must hold before
 /// any is written.
 fn laid_out<'a>(
-    config: &atomos_config::Config,
+    config: &atomos_config::schema::Config,
     (uki, beside): (&'a [u8], &'a [atomos_image::fat::File<'a>]),
     targets: &[Target],
     hostname: &str,

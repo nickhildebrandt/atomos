@@ -3,8 +3,9 @@
 //! What a step declares it reads and writes, and what a tree says was read
 //! (Q-106).
 
-use atomos_modulekit::rootfs::Looked;
-use atomos_modulekit::{Place, Places, Rootfs, Step};
+use atomos_modulekit::effects::{Place, Places};
+use atomos_modulekit::rootfs::{Looked, Rootfs};
+use atomos_modulekit::step::Step;
 
 fn these(places: &[Place]) -> Places {
     places.iter().cloned().fold(Places::nothing(), Places::and)
@@ -99,11 +100,11 @@ fn a_write_covers_the_directories_on_the_way_to_it() {
 
 #[test]
 fn a_step_that_declares_nothing_touches_everything_and_one_that_declares_says_exactly_that() {
-    let silent = Step::new("m", "do it", atomos_modulekit::Limit::minutes(1));
+    let silent = Step::new("m", "do it", atomos_modulekit::limit::Limit::minutes(1));
     assert_eq!(silent.read_set(), &Places::Everything);
     assert_eq!(silent.write_set(), &Places::Everything);
 
-    let file = Step::new("m", "write it", atomos_modulekit::Limit::minutes(1))
+    let file = Step::new("m", "write it", atomos_modulekit::limit::Limit::minutes(1))
         .reads_nothing()
         .writes(Place::path("etc/one"))
         .writes(Place::path("etc/two"));
@@ -113,16 +114,20 @@ fn a_step_that_declares_nothing_touches_everything_and_one_that_declares_says_ex
         &these(&[Place::path("etc/one"), Place::path("etc/two")])
     );
 
-    let program = Step::new("m", "install it", atomos_modulekit::Limit::minutes(1))
-        .reads(Place::path("etc/passwd"))
-        .writes_anything();
+    let program = Step::new(
+        "m",
+        "install it",
+        atomos_modulekit::limit::Limit::minutes(1),
+    )
+    .reads(Place::path("etc/passwd"))
+    .writes_anything();
     assert_eq!(program.read_set(), &these(&[Place::path("etc/passwd")]));
     assert_eq!(program.write_set(), &Places::Everything);
     // What a step touches decides where it runs, not what it does: the key
     // is the same either way.
     assert_eq!(
         file.canonical(),
-        Step::new("m", "write it", atomos_modulekit::Limit::minutes(1)).canonical()
+        Step::new("m", "write it", atomos_modulekit::limit::Limit::minutes(1)).canonical()
     );
 }
 

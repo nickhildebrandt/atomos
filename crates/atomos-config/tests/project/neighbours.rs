@@ -169,7 +169,7 @@ fn every_machine_of_a_project_trusts_its_root_where_a_clock_is_of_the_internal_c
         "{}",
         warned[0]
     );
-    let claimed = |config: &atomos_config::Config| -> Vec<String> {
+    let claimed = |config: &atomos_config::schema::Config| -> Vec<String> {
         atomos_config::expectations::derive(config)
             .into_iter()
             .filter(|claim| claim.id.starts_with("trust:"))
@@ -177,7 +177,7 @@ fn every_machine_of_a_project_trusts_its_root_where_a_clock_is_of_the_internal_c
             .collect()
     };
     assert_eq!(claimed(desk), Vec::<String>::new());
-    let decided = |config: &atomos_config::Config| {
+    let decided = |config: &atomos_config::schema::Config| {
         atomos_config::decisions::derive(config)
             .into_iter()
             .find(|decision| decision.about == "trust")

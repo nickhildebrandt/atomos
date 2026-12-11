@@ -55,7 +55,7 @@ use std::collections::BTreeMap;
 use atomos_config::expectations::KERNEL_COMMAND_LINE;
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Section};
-use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Rootfs;
 
 /// Where the kernel and its configuration live in the image.
 const BOOT: &str = "boot/";

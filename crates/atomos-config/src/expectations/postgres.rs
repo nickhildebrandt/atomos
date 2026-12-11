@@ -13,9 +13,10 @@
 //! wrote says it should be.
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind, Speaks, TlsFrom, Why, quoted};
-use crate::schema::postgres::UsedDatabase;
+use crate::schema::Config;
+use crate::schema::firewall::Port;
+use crate::schema::postgres::{self, UsedDatabase};
 use crate::schema::units::Memory;
-use crate::schema::{Config, Port, postgres};
 
 /// The major the machine runs: Debian 13's (Q-141). The module reads it out
 /// of the release, and this claim holds the image's programs to it.
@@ -243,7 +244,7 @@ fn clients_claims(
                 .networks
                 .iter()
                 .find(|declared| declared.name.value == on)
-                .filter(|declared| declared.role.value == crate::schema::Role::Provider)
+                .filter(|declared| declared.role.value == crate::schema::networks::Role::Provider)
                 .and_then(|declared| declared.subdomain.as_ref())
                 .zip(instance.split_once('.'))
                 .map_or_else(

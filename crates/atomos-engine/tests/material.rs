@@ -259,7 +259,7 @@ fn nothing_generated_is_not_the_same_answer_as_a_build_that_generated_nothing() 
     // The difference a module acts on: `atomos validate` makes no key and is
     // not a defect; a build that produced no key for an account that needs one
     // is.
-    let unknown = atomos_modulekit::Generated::unknown();
+    let unknown = atomos_modulekit::material::Generated::unknown();
     assert!(!unknown.produced());
     assert!(
         Material::produced(&[], &Given::new())

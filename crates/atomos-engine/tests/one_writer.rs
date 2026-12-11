@@ -9,8 +9,13 @@
 
 use atomos_engine::store::Cache;
 use atomos_engine::{plan, run};
-use atomos_modulekit::rootfs::Entry;
-use atomos_modulekit::{Build, Module, Place, Registry, Rootfs, Sources, Step};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::module::Module;
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::rootfs::{Entry, Rootfs};
+use atomos_modulekit::sources::Sources;
+use atomos_modulekit::step::Step;
 
 /// What a test module does with its one path.
 #[derive(Clone, Copy)]
@@ -45,26 +50,29 @@ impl Module for Touches {
     }
     fn steps(
         &self,
-        _: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         // Declared as a field of its own name, so a refusal can be seen to
         // say where the step that was refused was asked for.
         let step = Step::new(
             self.id,
             format!("touch {}", self.path),
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .reads_nothing()
         .writes(Place::path(self.path))
-        .declared(self.id, atomos_config::Location { line: 3, column: 5 });
+        .declared(
+            self.id,
+            atomos_config::error::Location { line: 3, column: 5 },
+        );
         Ok(vec![if matches!(self.does, Touch::TakeOver) {
             step.taking_over(self.path)
         } else {
             step
         }])
     }
-    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         let done = match self.does {
             Touch::Write | Touch::TakeOver => {
                 build.image.write(self.path, self.id.as_bytes(), 0o644)
@@ -76,7 +84,7 @@ impl Module for Touches {
                     .directory(self.path, 0o755, atomos_modulekit::rootfs::Owner::ROOT)
             }
         };
-        done.map_err(|source| atomos_modulekit::Error::tree(self.id, "touching", source))
+        done.map_err(|source| atomos_modulekit::module::Error::tree(self.id, "touching", source))
     }
 }
 
@@ -168,24 +176,24 @@ impl Module for Yields {
     }
     fn steps(
         &self,
-        _: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             Step::new(
                 "yields",
                 "write /etc/one",
-                atomos_modulekit::Limit::minutes(1),
+                atomos_modulekit::limit::Limit::minutes(1),
             )
             .reads_nothing()
             .writes(Place::path("/etc/one")),
         ])
     }
-    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         build
             .image
             .write("/etc/one", b"yields", 0o644)
-            .map_err(|source| atomos_modulekit::Error::tree("yields", "writing", source))
+            .map_err(|source| atomos_modulekit::module::Error::tree("yields", "writing", source))
     }
 }
 
@@ -235,28 +243,36 @@ impl Module for Twice {
     }
     fn steps(
         &self,
-        _: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         Ok(vec![
-            Step::new("twice", "write it", atomos_modulekit::Limit::minutes(1))
-                .writes(Place::path("/etc/one"))
-                .with("round", "1"),
+            Step::new(
+                "twice",
+                "write it",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .writes(Place::path("/etc/one"))
+            .with("round", "1"),
             Step::new(
                 "twice",
                 "write it again",
-                atomos_modulekit::Limit::minutes(1),
+                atomos_modulekit::limit::Limit::minutes(1),
             )
             .writes(Place::path("/etc/one"))
             .with("round", "2"),
         ])
     }
-    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+    fn run(
+        &self,
+        step: &Step,
+        build: &mut Build<'_>,
+    ) -> Result<(), atomos_modulekit::module::Error> {
         let round = step.inputs.get("round").map_or("", String::as_str);
         build
             .image
             .write("/etc/one", round.as_bytes(), 0o644)
-            .map_err(|source| atomos_modulekit::Error::tree("twice", "writing", source))
+            .map_err(|source| atomos_modulekit::module::Error::tree("twice", "writing", source))
     }
 }
 
@@ -348,22 +364,22 @@ impl Module for InstallsAndWrites {
     }
     fn steps(
         &self,
-        _: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             Step::new(
                 "installs",
                 "install, and write its own",
-                atomos_modulekit::Limit::minutes(1),
+                atomos_modulekit::limit::Limit::minutes(1),
             )
             .reads_nothing()
             .writes(Place::path("/etc/from-a-package"))
             .writes(Place::path("/etc/ours")),
         ])
     }
-    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
-        let tree = |source| atomos_modulekit::Error::tree("installs", "writing", source);
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
+        let tree = |source| atomos_modulekit::module::Error::tree("installs", "writing", source);
         build.image.undergo(&[], from_a_package()).map_err(tree)?;
         build
             .image
@@ -507,21 +523,21 @@ impl Module for MakesItADirectory {
     }
     fn steps(
         &self,
-        _: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         Ok(vec![
             Step::new(
                 "second",
                 "make it a directory",
-                atomos_modulekit::Limit::minutes(1),
+                atomos_modulekit::limit::Limit::minutes(1),
             )
             .reads_nothing()
             .writes(Place::path("/etc/one")),
         ])
     }
-    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
-        let tree = |source| atomos_modulekit::Error::tree("second", "replacing", source);
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
+        let tree = |source| atomos_modulekit::module::Error::tree("second", "replacing", source);
         build.image.remove("/etc/one").map_err(tree)?;
         build
             .image

@@ -7,10 +7,11 @@
 //! services — and the **baseline is not reachable from it**: whatever a caller
 //! asks for, the §12 directives are there and say what they say.
 
-use atomos_modulekit::Build;
-use atomos_modulekit::rootfs::Content;
+use atomos_config::schema::mounts::escaped_path;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sandbox::Refusing;
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{
     self, Bounded, Capability, Changed, Conditions, Device, Directories, Exception, Kind, Limits,
     Mount, Network, Restart, Service, Session, Timer, User,
@@ -440,7 +441,7 @@ fn an_enabling_link_the_tree_refuses_says_which_unit_and_where() {
         }
         rootfs
     };
-    let said = |error: atomos_modulekit::Error| error.to_string();
+    let said = |error: atomos_modulekit::module::Error| error.to_string();
     let error = systemd::install(
         &mut blocked(),
         &Service {
@@ -470,20 +471,21 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
     // Nothing produces one. A step arriving would mean the plan and the module
     // disagree about what the module does, and doing nothing quietly would
     // leave that undiscovered (§6a).
-    use atomos_modulekit::{Module as _, Step};
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut rootfs = Rootfs::new();
     let Err(error) = systemd::SystemdUnit.run(
         &Step::new(
             "systemd-unit",
             "write a unit",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut Build {
             image: &mut rootfs,
             sources: &Sources::new("/nonexistent"),
             sandbox: &Refusing,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("a step for a module with no steps should be refused");
@@ -2224,7 +2226,7 @@ fn a_mount_is_named_as_systemd_names_its_path_and_where_matches_it() {
         ("/srv//data/./", "srv-data", "/srv/data"),
         ("/srv/caf\u{e9}", "srv-caf\\xc3\\xa9", "/srv/caf\u{e9}"),
     ] {
-        assert_eq!(systemd::escaped_path(path), name, "{path}");
+        assert_eq!(escaped_path(path), name, "{path}");
         let mut rootfs = Rootfs::new();
         systemd::mount(&mut rootfs, &mount_at(path)).unwrap_or_else(|error| panic!("{error}"));
         let unit = String::from_utf8(
@@ -2236,7 +2238,7 @@ fn a_mount_is_named_as_systemd_names_its_path_and_where_matches_it() {
         .expect("text");
         assert!(unit.contains(&format!("\nWhere={normal}\n")), "{unit}");
     }
-    assert_eq!(systemd::escaped_path("/"), "-");
+    assert_eq!(escaped_path("/"), "-");
 }
 
 #[test]
@@ -2344,11 +2346,7 @@ fn systemd_verifies_every_mount_under_the_name_it_insists_on() {
             .expect("text")
             .trim()
             .to_owned();
-        assert_eq!(
-            format!("{}.mount", systemd::escaped_path(path)),
-            name,
-            "{path}"
-        );
+        assert_eq!(format!("{}.mount", escaped_path(path)), name, "{path}");
 
         // `systemd-analyze verify` cannot process a file whose name holds a
         // colon at all, which a unit's name may; the name is held to

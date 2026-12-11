@@ -8,7 +8,7 @@ use indoc::indoc;
 use super::{check_of, config};
 
 /// A machine with one secret in its vault, opened `unlock` on `target`.
-fn vaulted(target: &str, unlock: &str) -> atomos_config::Config {
+fn vaulted(target: &str, unlock: &str) -> atomos_config::schema::Config {
     config(&format!(
         "name: gw\ntarget: {target}\nnetworks:\n  - name: wan\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: u\n      password: vault:isp\n\

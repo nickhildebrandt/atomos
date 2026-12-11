@@ -4,9 +4,10 @@
 //! its fields go together, and whom it runs as.
 
 use super::Anchor;
+use crate::Spanned;
 use crate::error::{Contradiction, Error, Location};
 use crate::schema::kiosk::{Display, Kiosk, Rules};
-use crate::schema::{Config, Spanned, at as location};
+use crate::schema::{Config, at as location};
 
 /// Every check about the kiosk.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {

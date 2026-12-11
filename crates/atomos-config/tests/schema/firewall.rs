@@ -3,7 +3,8 @@
 //! The firewall: groups, clients, ceilings, ports and rates as nftables
 //! lists them.
 
-use atomos_config::{Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
 
 use super::{SERVING, expect_invalid_body, invalid_field, with_preamble};
 
@@ -11,7 +12,7 @@ use super::{SERVING, expect_invalid_body, invalid_field, with_preamble};
 fn a_rate_is_spelled_the_way_nftables_lists_it() {
     // Confirmed against nftables by the module's oracle; written down here so
     // that every spelling is held on every machine.
-    use atomos_config::schema::nft_named_limit;
+    use atomos_config::schema::firewall::nft_named_limit;
     use atomos_config::schema::units::Rate;
     for (written, listed) in [
         ("100/min", "rate over 100/minute"),
@@ -191,7 +192,7 @@ fn rated(rate: &str) -> String {
 
 #[test]
 fn a_rate_is_one_for_both_ways_or_the_two_apart() {
-    use atomos_config::schema::Way;
+    use atomos_config::schema::firewall::Way;
     let read = |limits: &str| {
         let config = read("t.yaml", &with_preamble(&limited_body(limits))).expect("accepted");
         let rated = config.firewall.routes[0].rated().expect("a rate");

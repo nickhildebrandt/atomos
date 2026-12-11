@@ -2,7 +2,7 @@
 
 //! The files a build wrote, read back as text.
 
-use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Rootfs;
 
 /// The file at `path` in `image`, as text.
 pub(crate) fn text(image: &Rootfs, path: &str) -> String {

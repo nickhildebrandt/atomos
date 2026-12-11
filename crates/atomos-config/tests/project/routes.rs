@@ -3,14 +3,14 @@
 //! A machine's way out, derived where there is one and said where there
 //! are several.
 
-use atomos_config::Error;
-use atomos_config::schema::Internet;
+use atomos_config::error::Error;
+use atomos_config::schema::networks::Internet;
 
 use super::routed;
 
 #[test]
 fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_several() {
-    let way_out = |machine: &atomos_config::Config| {
+    let way_out = |machine: &atomos_config::schema::Config| {
         machine
             .networks
             .iter()

@@ -288,8 +288,8 @@ pub fn entry(id: &str) -> Option<&'static Entry> {
 ///
 /// # Errors
 ///
-/// [`crate::Error::Invalid`] at the first such setting.
-pub fn weakening(path: &str, config: &crate::schema::Config) -> Result<(), crate::Error> {
+/// [`crate::error::Error::Invalid`] at the first such setting.
+pub fn weakening(path: &str, config: &crate::schema::Config) -> Result<(), crate::error::Error> {
     let acknowledged = |id: &str| {
         config
             .acknowledge

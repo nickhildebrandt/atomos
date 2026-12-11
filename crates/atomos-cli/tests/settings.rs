@@ -108,10 +108,10 @@ fn a_file_that_is_not_there_says_which_one() {
 /// snippet leaves out: a network with no `dns` block is a contradiction of its
 /// own, and not one this is asking about.
 fn refuses_the_name(
-    parsed: &Result<atomos_config::Config, atomos_config::Error>,
+    parsed: &Result<atomos_config::schema::Config, atomos_config::error::Error>,
     field: &str,
 ) -> bool {
-    matches!(parsed, Err(atomos_config::Error::Invalid(invalid)) if invalid.field == field)
+    matches!(parsed, Err(atomos_config::error::Error::Invalid(invalid)) if invalid.field == field)
 }
 
 #[test]

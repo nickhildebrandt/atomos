@@ -12,7 +12,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use atomos_config::schema::{Spanned, Variable};
+use atomos_config::Spanned;
+use atomos_config::schema::variables::Variable;
 use atomos_engine::variables::{self, Resolved};
 use atomos_template::Value;
 
@@ -502,7 +503,7 @@ description: \"{{ who }}\"
 /// is whether a value that reached a field reaches the key of a step made from it.
 struct Says;
 
-impl atomos_modulekit::Module for Says {
+impl atomos_modulekit::module::Module for Says {
     fn id(&self) -> &'static str {
         "says"
     }
@@ -514,14 +515,14 @@ impl atomos_modulekit::Module for Says {
     }
     fn steps(
         &self,
-        config: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<atomos_modulekit::Step>, atomos_modulekit::module::Error> {
+        config: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
         Ok(vec![
-            atomos_modulekit::Step::new(
+            atomos_modulekit::step::Step::new(
                 "says",
                 "say what this is",
-                atomos_modulekit::Limit::minutes(1),
+                atomos_modulekit::limit::Limit::minutes(1),
             )
             .with(
                 "description",
@@ -534,8 +535,8 @@ impl atomos_modulekit::Module for Says {
     }
     fn run(
         &self,
-        _: &atomos_modulekit::Step,
-        _: &mut atomos_modulekit::Build<'_>,
+        _: &atomos_modulekit::step::Step,
+        _: &mut atomos_modulekit::build::Build<'_>,
     ) -> Result<(), atomos_modulekit::module::Error> {
         Ok(())
     }
@@ -561,7 +562,7 @@ description: \"{{{{ who }}}}\"
         let resolved = resolve(&source, &directory);
         let rendered = variables::rendered("gw.yaml", &source, &resolved).expect("it renders");
         let config = atomos_config::read("gw.yaml", &rendered).expect("it parses");
-        let mut registry = atomos_modulekit::Registry::new();
+        let mut registry = atomos_modulekit::registry::Registry::new();
         registry.add(Box::new(Says)).expect("one module");
         let plan =
             atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())

@@ -13,7 +13,7 @@
 //! sandbox, and a step that is cached is a step whose module is never asked to
 //! run at all.
 
-use atomos_config::Config;
+use atomos_config::schema::Config;
 
 use crate::build::Build;
 use crate::material::Generated;
@@ -163,7 +163,7 @@ pub trait Module: Sync {
     /// the keys it trusts. Nothing for almost every module; the one that
     /// talks to the archive says which signed files to fetch, and the engine
     /// fetches and checks them.
-    fn upstream(&self, base: &Rootfs) -> Option<crate::Upstream> {
+    fn upstream(&self, base: &Rootfs) -> Option<crate::upstream::Upstream> {
         let _ = base;
         None
     }
@@ -191,8 +191,8 @@ pub trait Module: Sync {
     /// says why in a comment beside it, because an order nothing explains is
     /// an order nobody can change.
     ///
-    /// [`Step::reads`]: crate::Step::reads
-    /// [`Step::writes`]: crate::Step::writes
+    /// [`Step::reads`]: crate::step::Step::reads
+    /// [`Step::writes`]: crate::step::Step::writes
     fn after(&self) -> &'static [&'static str] {
         &[]
     }

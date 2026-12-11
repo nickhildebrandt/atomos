@@ -45,11 +45,14 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::Config;
+use atomos_config::schema::Config;
 use atomos_config::schema::postgres::{self, DECLARING};
 use atomos_config::schema::units::Memory;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, Directories, Kind, Network, Restart, Service, Stopped, User};
@@ -426,7 +429,7 @@ fn clients(config: &Config, block: &postgres::Postgres) -> String {
                     .iter()
                     .find(|network| network.name.value == wanted.value)
             })
-            .filter_map(atomos_config::schema::Network::inward_subnet)
+            .filter_map(atomos_config::schema::networks::Network::inward_subnet)
             .collect();
         for used in &client.databases {
             lines.push(format!(
@@ -1017,7 +1020,7 @@ mod tests {
 
     #[test]
     fn what_the_package_made_in_the_sandbox_is_taken_out_and_nothing_else() {
-        let mut image = atomos_modulekit::Rootfs::new();
+        let mut image = atomos_modulekit::rootfs::Rootfs::new();
         for path in [
             "/etc/postgresql/17/main/postgresql.conf",
             "/var/lib/postgresql/17/main/PG_VERSION",
@@ -1063,14 +1066,14 @@ mod tests {
 
     #[test]
     fn a_size_the_planner_writes_is_the_size_the_module_reads() {
-        use atomos_modulekit::Module as _;
+        use atomos_modulekit::module::Module as _;
 
-        let config: atomos_config::Config = serde_saphyr::from_str(
+        let config: atomos_config::schema::Config = serde_saphyr::from_str(
             "name: gw\npostgres:\n  memory: 512MiB\n  databases:\n    - name: notes\n",
         )
         .expect("a configuration");
         let steps = super::Postgres
-            .steps(&config, &atomos_modulekit::Generated::default())
+            .steps(&config, &atomos_modulekit::material::Generated::default())
             .expect("planned");
         let step = steps
             .iter()

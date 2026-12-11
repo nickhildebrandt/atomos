@@ -34,11 +34,10 @@ mod wireguard;
 use std::collections::BTreeMap;
 
 use crate::error::{Anchor, Contradiction, Error, Location};
-use crate::schema::{
-    Artefact, Config, Mounted, RESILIENT, Role, Target, at as location,
-    networks::{mask, parse_cidr, parse_octets},
-    storage::hides_the_system,
-};
+use crate::schema::dns::RESILIENT;
+use crate::schema::networks::{Role, mask, parse_cidr, parse_octets};
+use crate::schema::storage::{Mounted, hides_the_system};
+use crate::schema::{Artefact, Config, Target, at as location};
 
 /// Check the configuration as a whole.
 ///
@@ -201,7 +200,7 @@ fn nothing_asks_upstream_when_nothing_serves_dns(path: &str, config: &Config) ->
 
 /// Whether the machine holds a fixed address on `network` and joins it:
 /// what no DHCP server tells a resolver to.
-fn fixed(config: &Config, network: &crate::schema::Network) -> bool {
+fn fixed(config: &Config, network: &crate::schema::networks::Network) -> bool {
     network.role.value == Role::Consumer
         && !matches!(network.address.value.as_str(), "dhcp" | "pppoe")
         && !config.is_tunnel(network)
@@ -495,7 +494,7 @@ fn inward_services_know_their_subnet(path: &str, config: &Config) -> Result<(), 
         let Some(internet) = network
             .internet
             .as_ref()
-            .filter(|internet| internet.value == crate::schema::Internet::Outbound)
+            .filter(|internet| internet.value == crate::schema::networks::Internet::Outbound)
         else {
             continue;
         };
@@ -1406,7 +1405,7 @@ fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Resul
         // The first pool holds atomos's own beside them: the journal's
         // (Q-136), and the runtime vault's where the vault opens at boot
         // (Q-128).
-        let first = |kept: Option<&crate::schema::Pool>| {
+        let first = |kept: Option<&crate::schema::storage::Pool>| {
             kept.is_some_and(|first| std::ptr::eq(first, pool))
         };
         let ours: Vec<&str> = [
@@ -1588,7 +1587,7 @@ fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), Error> 
 /// One partition per pool, each with a size, and no size without a pool.
 fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(), Error> {
     let sizes = config.vm.as_ref().map(|vm| &vm.value.pools);
-    let pools: Vec<&crate::schema::Pool> = config
+    let pools: Vec<&crate::schema::storage::Pool> = config
         .storage
         .iter()
         .flat_map(|storage| &storage.pools)

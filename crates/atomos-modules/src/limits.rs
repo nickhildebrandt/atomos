@@ -9,7 +9,7 @@
 //! has read the archive's index (`atomos_engine::watchdog::allowance`) --
 //! these are what it needs besides.
 
-use atomos_modulekit::Limit;
+use atomos_modulekit::limit::Limit;
 
 /// Configuration written in the build's own process: measured under a
 /// millisecond, the floor of 30 seconds.

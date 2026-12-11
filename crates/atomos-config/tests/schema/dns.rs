@@ -2,7 +2,8 @@
 
 //! Where a machine asks: its resolvers, and the answers it checks.
 
-use atomos_config::{Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
 
 use super::{SERVING, with_preamble};
 

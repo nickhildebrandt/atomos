@@ -49,7 +49,7 @@ pub(crate) fn as_a_project(at: &Path, single: &str) -> PathBuf {
 
 /// The machine whose file is `machine`, assembled with the project beside
 /// it as a build assembles it.
-pub(crate) fn assembled(machine: &Path) -> atomos_config::Config {
+pub(crate) fn assembled(machine: &Path) -> atomos_config::schema::Config {
     use atomos_config::project;
     let at = machine.with_file_name(project::FILE);
     let read = project::read(

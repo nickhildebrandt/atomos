@@ -16,7 +16,8 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,
     started,
 };
-use crate::schema::{Config, Mounted, Pool};
+use crate::schema::Config;
+use crate::schema::storage::{Mounted, Pool};
 
 /// Why a pool's label is not broken: what is mounted from its disks is
 /// mounted by it, and systemd takes a mount away with its device.
@@ -400,7 +401,7 @@ mod tests {
     fn a_pool_nothing_is_mounted_from_claims_no_health_and_no_room() {
         // Read without the check step, which refuses such a pool: its health
         // is asked through where it is mounted, and there is nowhere.
-        let config: crate::Config = serde_saphyr::from_str(
+        let config: crate::schema::Config = serde_saphyr::from_str(
             "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
              subvolumes: []\n",
         )

@@ -17,8 +17,7 @@ use std::process::ExitCode;
 use std::sync::Mutex;
 
 use atomos_engine::sandbox::{self, Sandbox};
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::{Content, Entry, Owner};
+use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -991,7 +990,8 @@ fn answers(work: &Path) {
 /// and none of it is in the image; it goes when the build does.
 fn its_own_packages_last_the_build(work: &Path) {
     let sandbox = sandbox_in(work);
-    let kept = atomos_modulekit::Sandbox::kept_packages(&sandbox).expect("a directory of its own");
+    let kept = atomos_modulekit::sandbox::Sandbox::kept_packages(&sandbox)
+        .expect("a directory of its own");
     let first = sandbox
         .ran(
             with_a_shell(),
@@ -1058,7 +1058,7 @@ impl Ran for Sandbox {
 /// it as the sandbox itself does and says a failure as a module's refusal.
 fn as_a_module_runs_it(work: &Path) {
     let sandbox = sandbox_in(work);
-    let asked: &dyn atomos_modulekit::Sandbox = &sandbox;
+    let asked: &dyn atomos_modulekit::sandbox::Sandbox = &sandbox;
     let mut tree = with_a_shell();
     asked
         .run(&mut tree, &shell("echo made > /made"), &path_only())
@@ -1357,7 +1357,7 @@ fn not_there(work: &Path) {
 /// This machine runs the sandbox (the harness skips otherwise), so it says it
 /// is ready -- and the sandbox a build has when it has none says it is not.
 fn ready(work: &Path) {
-    use atomos_modulekit::Sandbox as _;
+    use atomos_modulekit::sandbox::Sandbox as _;
     sandbox_in(work)
         .ready()
         .unwrap_or_else(|refusal| panic!("{refusal}"));
@@ -1709,7 +1709,7 @@ fn ended_past_its_limit(work: &Path) {
     let mut image = with_a_shell();
     let bounds = [Bound {
         what: "step \"Install demo\" (module demo)".to_owned(),
-        limit: atomos_modulekit::Limit::seconds(3),
+        limit: atomos_modulekit::limit::Limit::seconds(3),
     }];
     let started = std::time::Instant::now();
     let (ran, overran) = watchdog::within(&bounds, (&Silent, &sandbox), None, |progress| {

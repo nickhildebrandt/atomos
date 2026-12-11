@@ -50,7 +50,8 @@ pub mod wire;
 mod wireguard;
 pub mod world;
 
-use crate::schema::{Config, Port};
+use crate::schema::Config;
+use crate::schema::firewall::Port;
 
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, CLOCK_EXPOSURE, DATABASE_EXPOSURE,

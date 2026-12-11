@@ -15,8 +15,12 @@ use atomos_engine::manifest::{Archive, Package};
 use atomos_engine::recorded::{self, Origin, Recorded, Refusal};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{self, Asked, ReleaseFile};
-use atomos_modulekit::upstream::Release;
-use atomos_modulekit::{Build, Module, Registry, Rootfs, Step, Upstream};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::module::Module;
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::step::Step;
+use atomos_modulekit::upstream::{Release, Upstream};
 
 /// Where the fixtures' release files are, in Debian's archives.
 const TRIXIE: &str = "http://deb.debian.org/debian/dists/trixie/InRelease";
@@ -43,12 +47,12 @@ impl Module for Debian {
     }
     fn steps(
         &self,
-        _: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         Ok(Vec::new())
     }
-    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         Ok(())
     }
     fn upstream(&self, _: &Rootfs) -> Option<Upstream> {
@@ -431,7 +435,7 @@ fn not_found(url: &str) -> upstream::Unfetched {
 #[test]
 fn a_prepared_build_is_the_record_s_only_with_the_same_plan() {
     let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
-    let sources = atomos_modulekit::Sources::new("/nonexistent");
+    let sources = atomos_modulekit::sources::Sources::new("/nonexistent");
     let prepared = || {
         atomos_engine::build::prepare(
             &config,

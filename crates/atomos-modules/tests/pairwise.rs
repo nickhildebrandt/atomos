@@ -49,14 +49,14 @@ impl std::fmt::Display for Outcome {
 fn tried(source: &str) -> Result<Outcome, String> {
     let config = match atomos_config::read("variant.yaml", source) {
         Ok(config) => config,
-        Err(atomos_config::Error::Invalid(invalid)) => {
+        Err(atomos_config::error::Error::Invalid(invalid)) => {
             return Ok(Outcome::Refused(
                 invalid.field.clone(),
                 invalid.problem.clone(),
             ));
         }
         // Two declarations that disagree, refused at the first.
-        Err(atomos_config::Error::Contradiction(contradiction)) => {
+        Err(atomos_config::error::Error::Contradiction(contradiction)) => {
             return Ok(Outcome::Refused(
                 contradiction.primary.field.clone(),
                 contradiction.problem.clone(),
@@ -72,7 +72,7 @@ fn tried(source: &str) -> Result<Outcome, String> {
         &config,
         &registry,
         &sources,
-        &atomos_modulekit::Generated::default(),
+        &atomos_modulekit::material::Generated::default(),
     )
     .map_err(|error| format!("what the steps read: {error}"))?;
     let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary)
@@ -175,7 +175,7 @@ fn every_variant_builds() {
 /// broken -- not where it was written, which a project's two files say
 /// apart. But for what only a machine of a project claims: a vault of its
 /// own, which holds what its configuration names and nothing else.
-fn claimed(config: &atomos_config::Config) -> Vec<String> {
+fn claimed(config: &atomos_config::schema::Config) -> Vec<String> {
     let mut claims: Vec<String> = atomos_config::expectations::derive(config)
         .into_iter()
         .filter(|claim| claim.id != "vault:holds_only")

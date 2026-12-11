@@ -2,7 +2,8 @@
 
 //! The operator's tests (Q-186, Q-254): each kind and what it takes.
 
-use atomos_config::{Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
 
 use super::{expect_invalid_body, expect_unreadable, with_preamble};
 

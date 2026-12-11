@@ -20,10 +20,13 @@
 //! A machine that may sleep, the default, gets neither file: it behaves as
 //! the system it is built from does, and nothing of atomos's says otherwise.
 
-use atomos_config::Config;
 use atomos_config::expectations::{SLEEP_CONFIGURATION, SLEEP_LOGIND};
-use atomos_config::schema::{Sleep, System, at};
-use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
+use atomos_config::schema::{Config, Sleep, System, at};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::step::Step;
 
 use crate::systemfile::{self, SystemFile};
 

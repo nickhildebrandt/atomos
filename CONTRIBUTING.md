@@ -646,9 +646,18 @@ non-Rust file under `src/`, and a path that reaches into another crate's
     only shrinks.
 11. **An item has one public path.** A library declares its surface in
     `lib.rs`: a module is `pub`, and its path is part of the item's name, or it
-    is private and its items are re-exported from the root — never both for one
-    item. A crate does not re-export another workspace crate's items; a caller
-    depends on the crate that owns them.
+    is private and its items are re-exported from the module that declares it
+    -- the root, for a module of `lib.rs` -- never both for one item. A crate
+    does not re-export another workspace crate's items; a caller depends on the
+    crate that owns them. A foreign type in a public signature is re-exported
+    once, at the root, with a comment saying why (`atomos_config::Spanned`).
+    A crate whose modules are its vocabulary has `pub` modules and at its root
+    only what `lib.rs` defines: config, dyndns, engine, image, init, keyring,
+    modulekit, modules, oci, qemu, testkit. A crate with a small surface keeps
+    its modules private behind the root: jinja, output, settings, template. A
+    crate may have a module of each kind -- https's `tls`, pppoe's `frame` and
+    vault's `authority` are `pub` beside a private rest -- and cache and tui
+    are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (`pub`, `pub(crate)`,
@@ -656,8 +665,10 @@ non-Rust file under `src/`, and a path that reaches into another crate's
 
 **Enforcement:** `clippy::self_named_module_files` and
 `clippy::partial_pub_fields` at `deny` in `[workspace.lints.clippy]`;
-`contract` counts lines against the list, fails a `pub use` of an item whose
-module is `pub`, a `pub use atomos_*` outside a crate root, and an
+`contract` counts lines against the list; `check_public_surfaces` fails a
+`pub use`, in a module a caller can reach, of an item whose own module a
+caller can reach too, any `pub use atomos_*`, and a foreign re-export below a
+crate's root or without its comment; `contract` fails an
 undocumented item visible beyond its module (`check_item_docs`: a field is no
 item, and `missing_docs` holds those a crate exports).
 

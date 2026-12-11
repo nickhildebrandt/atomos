@@ -60,7 +60,7 @@ pub fn served_names(config: &super::Config) -> Option<Vec<String>> {
                 .networks
                 .iter()
                 .find(|network| network.name.value == wanted.value)
-                .filter(|network| network.role.value == super::Role::Provider)
+                .filter(|network| network.role.value == super::networks::Role::Provider)
                 .and_then(|network| network.subdomain.as_ref())
             else {
                 continue;

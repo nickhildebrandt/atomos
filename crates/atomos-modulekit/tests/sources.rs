@@ -9,8 +9,7 @@
 use std::fs;
 use std::path::Path;
 
-use atomos_modulekit::Sources;
-use atomos_modulekit::sources::{Error, Source};
+use atomos_modulekit::sources::{Error, Source, Sources};
 
 /// A directory of its own per test, cleaned up afterwards.
 struct Workspace(tempfile::TempDir);

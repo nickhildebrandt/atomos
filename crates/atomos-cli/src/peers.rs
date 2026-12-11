@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow};
-use atomos_config::Config;
+use atomos_config::schema::Config;
 use atomos_engine::material::{Material, named_for_a_peer};
 
 /// A device the build made a pair for: its network and its name.

@@ -2,7 +2,9 @@
 
 //! A machine of a project, assembled as `atomos validate` assembles it.
 
-use atomos_config::{Config, Error, project};
+use atomos_config::error::Error;
+use atomos_config::project;
+use atomos_config::schema::Config;
 
 /// The machine `name` of the project `project_source`, read from its file's
 /// text `source` and assembled with the project's blocks it is on.

@@ -35,8 +35,13 @@ pub mod warnings;
 
 use std::borrow::Cow;
 
-pub use error::{Error, Location};
-pub use schema::Config;
+use crate::error::{Error, Location};
+use crate::schema::Config;
+
+/// A value with where it is written. The parser's own type, re-exported here
+/// because every field of the schema is one, and a caller that hands a field
+/// on has to be able to say so without depending on the parser.
+pub use serde_saphyr::Spanned;
 
 /// What the parser said, for the person who wrote the file: the position
 /// stated once, and in the file's terms ([`InTheFileSTerms`]).

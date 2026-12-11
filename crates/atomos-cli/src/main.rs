@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use atomos_modulekit::Sources;
+use atomos_modulekit::sources::Sources;
 use atomos_output::{Output, say};
 use clap::{Parser, Subcommand};
 
@@ -908,7 +908,7 @@ fn ceiling_from(said: Option<u64>, variable: Option<std::ffi::OsString>) -> Resu
             let text = variable.to_string_lossy();
             a_cache_size(&text).map_err(|why| anyhow::anyhow!("ATOMOS_CACHE_SIZE={text}: {why}"))
         }
-        (None, None) => Ok(atomos_engine::store::CEILING),
+        (None, None) => Ok(atomos_cache::CEILING),
     }
 }
 

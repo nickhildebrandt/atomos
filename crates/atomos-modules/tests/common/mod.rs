@@ -26,9 +26,9 @@ pub(crate) mod sandboxes;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use atomos_modulekit::rootfs::{Content, Entry, Owner};
+use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sandbox::Sandbox;
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::sources::Sources;
 
 use sandboxes::{Nothing, Recording};
 
@@ -150,7 +150,7 @@ pub(crate) const RELEASE_PAGE: &str = "name: laptop\nnetworks:\n  - name: home\n
 /// A machine of one of the example projects -- `office/gateway.atomos.yaml`
 /// -- assembled as `atomos validate` assembles it, and what it copies, read
 /// from its project's directory.
-pub(crate) fn assembled(example: &str) -> (atomos_config::Config, Sources) {
+pub(crate) fn assembled(example: &str) -> (atomos_config::schema::Config, Sources) {
     use atomos_config::project;
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples")
@@ -181,7 +181,7 @@ pub(crate) fn assembled(example: &str) -> (atomos_config::Config, Sources) {
 /// The first machine a project file lists, assembled from `project` and its
 /// own file, `machine`: a case whose configuration reaches into the project
 /// -- a backup's target, say -- written as the two files it is.
-pub(crate) fn of_a_project(project: &str, machine: &str) -> atomos_config::Config {
+pub(crate) fn of_a_project(project: &str, machine: &str) -> atomos_config::schema::Config {
     use atomos_config::project;
     let read = project::read(project::FILE, project)
         .unwrap_or_else(|error| panic!("the project reads: {error}"));
@@ -195,14 +195,14 @@ pub(crate) fn of_a_project(project: &str, machine: &str) -> atomos_config::Confi
 
 /// One of the examples, built in process: what the modules write, without
 /// what packages bring.
-pub(crate) fn example(example: &str) -> (atomos_config::Config, Rootfs) {
+pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) {
     let (config, sources) = assembled(example);
     let registry = atomos_modules::registry().expect("it registers");
     let auxiliary = atomos_engine::plan::gather(
         &config,
         &registry,
         &sources,
-        &atomos_modulekit::Generated::default(),
+        &atomos_modulekit::material::Generated::default(),
     )
     .expect("what the steps read");
     let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
@@ -228,7 +228,10 @@ pub(crate) fn build(source: &str, sandbox: &dyn Sandbox) -> Rootfs {
 
 /// A configuration already read -- a machine of a project, say -- built as
 /// [`build`] builds one.
-pub(crate) fn build_config(config: &atomos_config::Config, sandbox: &dyn Sandbox) -> Rootfs {
+pub(crate) fn build_config(
+    config: &atomos_config::schema::Config,
+    sandbox: &dyn Sandbox,
+) -> Rootfs {
     let mut image = image();
     build_into(&mut image, config, sandbox);
     image
@@ -238,7 +241,7 @@ pub(crate) fn build_config(config: &atomos_config::Config, sandbox: &dyn Sandbox
 /// [`build`] does on the stand-in image as it is.
 pub(crate) fn build_into(
     image: &mut Rootfs,
-    config: &atomos_config::Config,
+    config: &atomos_config::schema::Config,
     sandbox: &dyn Sandbox,
 ) {
     let registry = atomos_modules::registry().expect("it registers");
@@ -260,7 +263,7 @@ pub(crate) fn build_into(
 /// tree the modules wrote, what each step's module wrote itself, and what the
 /// sandbox was asked to run.
 pub(crate) struct Built {
-    pub(crate) config: atomos_config::Config,
+    pub(crate) config: atomos_config::schema::Config,
     pub(crate) plan: atomos_engine::plan::Plan,
     pub(crate) report: atomos_engine::run::Report,
     pub(crate) image: Rootfs,
@@ -283,25 +286,25 @@ pub(crate) fn built_example(example: &str) -> Built {
 /// The router of a project of three, `lan`'s provider, told of the other
 /// two: `files` at an address of its own, and `desk`, which takes its
 /// address by DHCP.
-pub(crate) fn neighbouring_router() -> atomos_config::Config {
+pub(crate) fn neighbouring_router() -> atomos_config::schema::Config {
     router_of(true)
 }
 
 /// The router of [`neighbouring_router`]'s project -- or, not `named`, of
 /// one with no domain and no subdomain.
-pub(crate) fn router_of(named: bool) -> atomos_config::Config {
+pub(crate) fn router_of(named: bool) -> atomos_config::schema::Config {
     office(named).swap_remove(0)
 }
 
 /// `files` of [`neighbouring_router`]'s project: on `lan` at an address of
 /// its own, which the router runs.
-pub(crate) fn the_router_s_neighbour() -> atomos_config::Config {
+pub(crate) fn the_router_s_neighbour() -> atomos_config::schema::Config {
     office(true).swap_remove(1)
 }
 
 /// `desk` of [`neighbouring_router`]'s project, whose project file ends in
 /// `tests`: those it asks of the others among them.
-pub(crate) fn the_desk_testing(tests: &str) -> atomos_config::Config {
+pub(crate) fn the_desk_testing(tests: &str) -> atomos_config::schema::Config {
     office_testing(true, tests).swap_remove(2)
 }
 
@@ -309,7 +312,7 @@ pub(crate) fn the_desk_testing(tests: &str) -> atomos_config::Config {
 /// it runs `lan-ber`, goes out by `uplink-ber` with an address its provider
 /// hands it, and dials Hamburg's router at its fixed address, `lan-ham`
 /// behind it.
-pub(crate) fn linked_router() -> atomos_config::Config {
+pub(crate) fn linked_router() -> atomos_config::schema::Config {
     use atomos_config::project;
     let source = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n\
                   networks:\n  - name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    \
@@ -353,12 +356,12 @@ pub(crate) fn linked_router() -> atomos_config::Config {
 
 /// The machines of [`router_of`]'s project, assembled: the router, `files`
 /// and `desk`.
-fn office(named: bool) -> Vec<atomos_config::Config> {
+fn office(named: bool) -> Vec<atomos_config::schema::Config> {
     office_testing(named, "")
 }
 
 /// [`office`], its project file ending in `tests`.
-fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::Config> {
+fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::schema::Config> {
     use atomos_config::project;
     let source = format!(
         "name: office\n{}sites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
@@ -407,7 +410,7 @@ fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::Config> {
 
 /// A configuration already read -- a machine of a project, assembled --
 /// built as [`built`] builds a case.
-pub(crate) fn built_assembled(config: atomos_config::Config) -> Built {
+pub(crate) fn built_assembled(config: atomos_config::schema::Config) -> Built {
     built_config(config, &nothing_to_read())
 }
 
@@ -417,13 +420,13 @@ fn built_from(source: &str, sources: &Sources) -> Built {
     built_config(config, sources)
 }
 
-fn built_config(config: atomos_config::Config, sources: &Sources) -> Built {
+fn built_config(config: atomos_config::schema::Config, sources: &Sources) -> Built {
     let registry = atomos_modules::registry().expect("it registers");
     let auxiliary = atomos_engine::plan::gather(
         &config,
         &registry,
         sources,
-        &atomos_modulekit::Generated::default(),
+        &atomos_modulekit::material::Generated::default(),
     )
     .expect("what the steps read");
     let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");

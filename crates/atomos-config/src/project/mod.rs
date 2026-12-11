@@ -20,11 +20,11 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use crate::error::{Error, Location};
+use crate::schema::acknowledge::Acknowledgement;
+use crate::schema::networks::{Clients, Dhcp, Internet, Network, Pppoe, Role, Wlan};
 use crate::schema::units::{self, NAME, NETWORK_NAME};
-use crate::schema::{
-    Clients, Config, Dhcp, Internet, Network, Pppoe, Role, Wlan, acknowledge::Acknowledgement, at,
-    variables::Variable,
-};
+use crate::schema::variables::Variable;
+use crate::schema::{Config, at};
 
 pub use introduce::{NamedBy, Neighbour, Trust};
 pub use links::{Link, LinkEnd, LinkPeer};

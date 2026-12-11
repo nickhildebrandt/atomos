@@ -26,8 +26,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::{Content, Entry};
+use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_oci::tar::Kind;
 
 use crate::deb::Shipped;
@@ -443,8 +442,7 @@ fn diversions(image: &Rootfs) -> BTreeMap<String, (String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_modulekit::Rootfs;
-    use atomos_modulekit::rootfs::{Content, Entry, Owner};
+    use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
     use atomos_oci::tar::Kind;
 
     use super::{

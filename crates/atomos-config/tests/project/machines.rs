@@ -3,9 +3,9 @@
 //! A machine assembled from its entry, its file and the project's blocks
 //! it is on, and what the project and a machine's file may each say.
 
-use atomos_config::Error;
+use atomos_config::error::Error;
 use atomos_config::project::{self, Instances};
-use atomos_config::schema::{Internet, Role};
+use atomos_config::schema::networks::{Internet, Role};
 
 use super::{PROJECT, ROUTER, origin, project_file, read, refused};
 use crate::common::projects::machine;

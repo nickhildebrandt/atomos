@@ -3,15 +3,16 @@
 //! A file read as a whole: the examples that parse, missing, unknown and
 //! mistyped fields, and how an error is said.
 
+use atomos_config::error::Error;
+use atomos_config::read;
 use atomos_config::schema::Target;
-use atomos_config::{Error, read};
 use indoc::indoc;
 
 use super::{expect_invalid_body, with_preamble};
 use crate::common;
 
 /// A machine of an example project, as `atomos validate` assembles it.
-fn example(at: &str) -> atomos_config::Config {
+fn example(at: &str) -> atomos_config::schema::Config {
     common::configurations()
         .into_iter()
         .find_map(|(found, config)| (found == at).then_some(config))

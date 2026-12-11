@@ -15,8 +15,10 @@ use super::{
     BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints,
     quoted, unreachable,
 };
-use crate::schema::networks::{mask, parse_cidr, pppoe_port, pppoe_vlan};
-use crate::schema::{Authentication, Config, Network, Role};
+use crate::schema::Config;
+use crate::schema::networks::{
+    Authentication, Network, Role, mask, parse_cidr, pppoe_port, pppoe_vlan,
+};
 
 /// Everything the network block claims.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {

@@ -3,7 +3,7 @@
 //! The ssh block: who may log in, from where, and with which key.
 
 use atomos_config::expectations::{Breaker, Check, Level, derive};
-use atomos_config::schema::{Port, Protocol};
+use atomos_config::schema::firewall::{Port, Protocol};
 use indoc::indoc;
 
 use super::{COHERENT, check_of, config, decides};

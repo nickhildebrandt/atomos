@@ -8,7 +8,9 @@
 //! address on a network, asked from that network, is this and nothing else.
 //! Two writers of one list would be two lists.
 
-use crate::schema::{Config, Internet, Network, Protocol, Role};
+use crate::schema::Config;
+use crate::schema::firewall::Protocol;
+use crate::schema::networks::{Internet, Network, Role};
 
 /// What an opening is for.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

@@ -139,7 +139,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         Check::PortReachableFrom {
             network: "lan".to_owned(),
             on: "lan".to_owned(),
-            port: atomos_config::schema::Port::tcp(22)
+            port: atomos_config::schema::firewall::Port::tcp(22)
         }
     );
     assert_eq!(
@@ -155,7 +155,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         Check::PortNotReachableFrom {
             network: "dmz".to_owned(),
             on: "lan".to_owned(),
-            port: atomos_config::schema::Port::tcp(22)
+            port: atomos_config::schema::firewall::Port::tcp(22)
         }
     );
     let route = |block: &str| outside_claim(block, "r").check;
@@ -172,7 +172,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         Check::ForwardsPort {
             from: "lan".to_owned(),
             to: "dmz".to_owned(),
-            port: atomos_config::schema::Port::tcp(443),
+            port: atomos_config::schema::firewall::Port::tcp(443),
             member: None
         }
     );
@@ -181,7 +181,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         Check::DoesNotRouteFrom {
             from: "dmz".to_owned(),
             to: "lan".to_owned(),
-            port: Some(atomos_config::schema::Port::udp(53))
+            port: Some(atomos_config::schema::firewall::Port::udp(53))
         }
     );
     assert_eq!(
@@ -344,7 +344,7 @@ fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
 
 #[test]
 fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
-    use atomos_config::schema::Port;
+    use atomos_config::schema::firewall::Port;
     let claim = |block: &str| outside_claim(block, "t");
     let exposed = claim("  - name: t\n    exposed: [tcp/443, udp/51820]\n    from: uplink\n");
     assert_eq!(
@@ -506,7 +506,7 @@ fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
         Check::Latency {
             network: "lan".to_owned(),
             on: "lan".to_owned(),
-            port: atomos_config::schema::Port::tcp(22),
+            port: atomos_config::schema::firewall::Port::tcp(22),
             within: 5,
             answered: true,
         }
@@ -550,7 +550,7 @@ fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
                  address: 192.168.10.1/24\ntests:\n{block}"
             ),
         );
-        let Err(atomos_config::Error::Invalid(refused)) = &parsed else {
+        let Err(atomos_config::error::Error::Invalid(refused)) = &parsed else {
             panic!("{block}: {parsed:?}");
         };
         assert_eq!(refused.field, field, "{block}");
@@ -579,7 +579,7 @@ fn a_ready_kind_is_held_to_what_it_takes() {
         ),
     ] {
         let parsed = atomos_config::read("gw.yaml", &format!("name: gw\ntests:\n{block}"));
-        let Err(atomos_config::Error::Invalid(refused)) = &parsed else {
+        let Err(atomos_config::error::Error::Invalid(refused)) = &parsed else {
             panic!("{block}: {parsed:?}");
         };
         assert_eq!(refused.field, field, "{block}");
@@ -591,7 +591,7 @@ fn a_ready_kind_is_held_to_what_it_takes() {
     ] {
         let parsed = atomos_config::read("gw.yaml", &format!("name: gw\ntests:\n{block}"));
         assert!(
-            matches!(&parsed, Err(atomos_config::Error::Parse { message, .. })
+            matches!(&parsed, Err(atomos_config::error::Error::Parse { message, .. })
                 if message.starts_with("expected a size")),
             "{block}: {parsed:?}"
         );

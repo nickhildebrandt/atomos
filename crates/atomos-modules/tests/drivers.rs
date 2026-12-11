@@ -14,7 +14,7 @@ mod common;
 
 use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Rootfs;
 
 use common::sandboxes::Recording;
 
@@ -177,21 +177,23 @@ fn the_same_categories_in_a_different_order_are_the_same_step() {
 
 #[test]
 fn a_step_that_names_something_that_is_not_a_category_is_refused() {
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let Err(error) = atomos_modules::drivers::Drivers.run(
         &Step::new(
             "drivers",
             "install and configure the drivers for gpu",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("categories", "gpu"),
         &mut Build {
             image: &mut image,
             sources: &common::nothing_to_read(),
             sandbox: &Recording::default(),
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("a category the configuration cannot say should be refused");
@@ -201,20 +203,22 @@ fn a_step_that_names_something_that_is_not_a_category_is_refused() {
 
 #[test]
 fn a_step_with_nothing_in_it_says_so() {
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let Err(error) = atomos_modules::drivers::Drivers.run(
         &Step::new(
             "drivers",
             "install and configure the drivers for nothing",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut Build {
             image: &mut image,
             sources: &common::nothing_to_read(),
             sandbox: &Recording::default(),
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("a step with no categories should be refused");
@@ -227,7 +231,7 @@ fn asking_for_nothing_directly_is_not_an_error() {
     // The interface other modules call, given an empty list: nothing to do is
     // not a failure, and a caller that has to check first is a caller that
     // forgets to.
-    use atomos_modulekit::Build;
+    use atomos_modulekit::build::Build;
 
     let mut image = common::image();
     atomos_modules::drivers::support(
@@ -235,7 +239,7 @@ fn asking_for_nothing_directly_is_not_an_error() {
             image: &mut image,
             sources: &common::nothing_to_read(),
             sandbox: &Recording::default(),
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
         &[],
         "DE",
@@ -261,7 +265,7 @@ fn asking_for_nothing_directly_is_not_an_error() {
 #[test]
 #[ignore = "an oracle: needs apt-cache and a package index, and the mechanism stage runs it"]
 fn every_package_a_category_names_is_a_package_debian_has() {
-    use atomos_config::schema::Driver;
+    use atomos_config::schema::drivers::Driver;
 
     let os_release = std::fs::read_to_string("/usr/lib/os-release")
         .or_else(|_| std::fs::read_to_string("/etc/os-release"))
@@ -340,7 +344,7 @@ fn a_tree_that_will_not_take_the_country_says_which_file() {
     // The packages in, and the country refused where a link would put it
     // somewhere else: said, naming the file, rather than a radio left in the
     // world domain and its supplicant unconfined.
-    use atomos_modulekit::Build;
+    use atomos_modulekit::build::Build;
 
     let mut image = Rootfs::new();
     image
@@ -355,9 +359,9 @@ fn a_tree_that_will_not_take_the_country_says_which_file() {
             image: &mut image,
             sources: &common::nothing_to_read(),
             sandbox: &Recording::default(),
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
-        &[atomos_config::schema::Driver::Wifi],
+        &[atomos_config::schema::drivers::Driver::Wifi],
         "DE",
     ) else {
         panic!("nothing can be written through a link");
@@ -379,7 +383,7 @@ fn a_tree_that_will_not_take_the_packages_says_so() {
     // `/etc` as a link is the way a base image makes a write land somewhere
     // else, which is what the package module refuses -- and the drivers module
     // says so rather than carrying on.
-    use atomos_modulekit::Build;
+    use atomos_modulekit::build::Build;
 
     let mut image = Rootfs::new();
     image
@@ -392,9 +396,9 @@ fn a_tree_that_will_not_take_the_packages_says_so() {
             image: &mut image,
             sources: &common::nothing_to_read(),
             sandbox: &Recording::default(),
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
-        &[atomos_config::schema::Driver::AmdGraphics],
+        &[atomos_config::schema::drivers::Driver::AmdGraphics],
         "DE",
     ) else {
         panic!("nothing can be written through a link");
@@ -458,7 +462,9 @@ fn a_step_that_lost_its_country_falls_back_to_the_world_domain() {
     // The planner always gives a wireless step its country. A step without one
     // is refused nothing: the world domain is legal everywhere, which is the
     // one safe answer to "nobody said".
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     atomos_modules::drivers::Drivers
@@ -466,14 +472,14 @@ fn a_step_that_lost_its_country_falls_back_to_the_world_domain() {
             &Step::new(
                 "drivers",
                 "install and configure the drivers for wifi",
-                atomos_modulekit::Limit::minutes(1),
+                atomos_modulekit::limit::Limit::minutes(1),
             )
             .with("categories", "wifi"),
             &mut Build {
                 image: &mut image,
                 sources: &common::nothing_to_read(),
                 sandbox: &Recording::default(),
-                written: &atomos_modulekit::Written::default(),
+                written: &atomos_modulekit::written::Written::default(),
             },
         )
         .expect("it installs");

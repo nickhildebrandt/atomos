@@ -8,11 +8,12 @@
 
 mod common;
 
-use atomos_config::error::Contradiction;
+use atomos_config::error::{Contradiction, Error};
 use atomos_config::expectations::{Breaker, Check, Level, derive};
 use atomos_config::openings::{Of, openings};
-use atomos_config::schema::{Port, Protocol};
-use atomos_config::{Config, Error, project, read};
+use atomos_config::schema::Config;
+use atomos_config::schema::firewall::{Port, Protocol};
+use atomos_config::{project, read};
 
 use common::claims::{claim, claims};
 

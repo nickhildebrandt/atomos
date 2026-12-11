@@ -30,8 +30,9 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use atomos_config::warnings::{self, Warning};
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::upstream::{Archive, Release};
-use atomos_modulekit::{Registry, Rootfs};
 use openssl::sha::Sha256;
 use serde::{Deserialize, Serialize};
 

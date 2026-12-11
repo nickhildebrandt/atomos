@@ -12,8 +12,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::{Content, Entry, Error, Owner};
+use atomos_modulekit::rootfs::{Content, Entry, Error, Owner, Rootfs};
 
 /// The entry at a path, or a panic naming it.
 fn at<'a>(rootfs: &'a Rootfs, path: &str) -> &'a Entry {

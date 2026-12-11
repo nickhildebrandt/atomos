@@ -19,7 +19,7 @@ mod operator_tests;
 mod routes;
 mod wireguard;
 
-use atomos_config::Error;
+use atomos_config::error::Error;
 use atomos_config::project;
 
 /// A project of two sites' worth: a router that runs `lan`, a server on it,
@@ -96,7 +96,7 @@ fn project_file(field: &str, line: Option<u64>) -> (String, String, Option<u64>)
 
 /// A project of a router, a file server with a wiki, a desk and a class of
 /// kiosks, each machine's file by its name.
-fn office(files: &[(&str, &str)]) -> Result<Vec<atomos_config::Config>, Error> {
+fn office(files: &[(&str, &str)]) -> Result<Vec<atomos_config::schema::Config>, Error> {
     office_testing("", files)
 }
 
@@ -104,7 +104,7 @@ fn office(files: &[(&str, &str)]) -> Result<Vec<atomos_config::Config>, Error> {
 fn office_testing(
     tests: &str,
     files: &[(&str, &str)],
-) -> Result<Vec<atomos_config::Config>, Error> {
+) -> Result<Vec<atomos_config::schema::Config>, Error> {
     let source = "\
 name: office
 domain: office.example.com
@@ -203,7 +203,7 @@ vault:
 /// Every machine of the project `source`, each read from its text in
 /// `files` in the order the project lists them, and assembled together as
 /// `atomos validate` assembles them.
-fn assembled(source: &str, files: &[&str]) -> Result<Vec<atomos_config::Config>, Error> {
+fn assembled(source: &str, files: &[&str]) -> Result<Vec<atomos_config::schema::Config>, Error> {
     let project = project::read("atomos.project.yaml", source)?;
     let read = project
         .machines
@@ -224,7 +224,7 @@ fn assembled(source: &str, files: &[&str]) -> Result<Vec<atomos_config::Config>,
 
 /// A router that routes `lan` and `guests` to `uplink`, and a desk on what
 /// `desk` says (Q-272).
-fn routed(desk: &str) -> Result<Vec<atomos_config::Config>, Error> {
+fn routed(desk: &str) -> Result<Vec<atomos_config::schema::Config>, Error> {
     let source = "\
 name: office
 sites:
@@ -290,7 +290,7 @@ fn two_sites_and(
     links: &str,
     berlin: &str,
     hamburg: &str,
-) -> Result<Vec<atomos_config::Config>, Error> {
+) -> Result<Vec<atomos_config::schema::Config>, Error> {
     let source = format!(
         "\
 name: office

@@ -48,7 +48,7 @@ impl Reading {
 /// why a machine says `v2.1.3` gets the command that said so.
 pub(crate) struct Read {
     /// The configuration itself, rendered and checked.
-    pub(crate) config: atomos_config::Config,
+    pub(crate) config: atomos_config::schema::Config,
     /// Every variable, and where its value came from.
     pub(crate) variables: atomos_engine::variables::Resolved,
     /// What there is to say about the secrets it names.
@@ -290,7 +290,7 @@ fn no_project_here() -> String {
 pub(crate) fn assembled(
     project: &Path,
     name: &str,
-) -> Result<(atomos_config::Config, BTreeSet<String>)> {
+) -> Result<(atomos_config::schema::Config, BTreeSet<String>)> {
     let project_display = project.display().to_string();
     let source = hand_written(project)?;
     let (_, rendered) = resolved(project, &project_display, &source)?;
@@ -394,9 +394,9 @@ pub(crate) fn checked(place: &Place, route: &Route, reading: &Reading) -> Result
 /// written.
 fn sound(
     display: &str,
-    config: atomos_config::Config,
+    config: atomos_config::schema::Config,
     lines: &Lines,
-) -> Result<atomos_config::Config> {
+) -> Result<atomos_config::schema::Config> {
     // A setting that weakens the machine builds only acknowledged, with a
     // reason (round 15, rule 3.1).
     atomos_config::warnings::weakening(display, &config).map_err(|error| lines.of(error))?;
@@ -420,7 +420,7 @@ fn sound(
 /// A vault that **is** there and does not hold a name is an error: that is a
 /// reference to something that does not exist, which is the same kind of
 /// mistake as a network nobody declared.
-fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result<Secrets> {
+fn secrets(display: &str, config: &atomos_config::schema::Config, path: &Path) -> Result<Secrets> {
     let references = config.references();
     if references.is_empty() {
         return Ok(Secrets::None);
@@ -593,7 +593,7 @@ impl Read {
 /// # Errors
 ///
 /// A file there that cannot be read, or is not one certificate.
-pub(crate) fn trusting(config: &mut atomos_config::Config, keys: &[&Path]) -> Result<()> {
+pub(crate) fn trusting(config: &mut atomos_config::schema::Config, keys: &[&Path]) -> Result<()> {
     let Some(trust) = config.trust.as_mut() else {
         return Ok(());
     };
@@ -634,7 +634,7 @@ pub(crate) fn trusting(config: &mut atomos_config::Config, keys: &[&Path]) -> Re
 /// command that makes it, or one that is no key.
 pub(crate) fn linking(
     display: &str,
-    config: &mut atomos_config::Config,
+    config: &mut atomos_config::schema::Config,
     keys: &[&Path],
 ) -> Result<()> {
     for link in &mut config.links {

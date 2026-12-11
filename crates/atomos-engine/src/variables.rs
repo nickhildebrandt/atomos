@@ -61,9 +61,10 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_config::Spanned;
 use atomos_config::error::Location;
-use atomos_config::schema::variables::{Datum, From as Source};
-use atomos_config::schema::{Spanned, Variable, at};
+use atomos_config::schema::at;
+use atomos_config::schema::variables::{Datum, From as Source, Variable};
 use atomos_template::Value;
 
 /// The environment every command runs in.

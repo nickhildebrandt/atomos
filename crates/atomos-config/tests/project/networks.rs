@@ -3,7 +3,7 @@
 //! The networks across a project: ranges, addresses, VLANs and names that
 //! two machines or two networks cannot share.
 
-use atomos_config::Error;
+use atomos_config::error::Error;
 use atomos_config::project;
 
 use super::{
@@ -308,7 +308,7 @@ fn a_machine_at_a_tunnel_s_peer_s_address_is_refused_naming_both() {
 /// Two sites, each on a line of a provider that asks for VLAN 7 and with a
 /// network on VLAN 10 that its router runs; and `lab`, a machine at Berlin
 /// that runs `lab-ber` on `lab_vlan`.
-fn two_sites_on_vlans(lab_vlan: u16) -> Result<Vec<atomos_config::Config>, Error> {
+fn two_sites_on_vlans(lab_vlan: u16) -> Result<Vec<atomos_config::schema::Config>, Error> {
     let source = format!(
         "\
 name: office
@@ -512,7 +512,7 @@ fn a_test_s_from_naming_a_machine_is_read_as_the_machine_that_asks_it() {
         ("kiosk", KIOSK),
     ];
     let asked = |test: &str| office_testing(&format!("tests:\n  - name: t\n{test}"), &files);
-    let desk_of = |machines: &[atomos_config::Config]| {
+    let desk_of = |machines: &[atomos_config::schema::Config]| {
         machines
             .iter()
             .position(|machine| machine.name.value == "desk")

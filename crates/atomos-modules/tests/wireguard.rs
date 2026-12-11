@@ -9,7 +9,7 @@
 
 mod common;
 
-use atomos_modulekit::Sources;
+use atomos_modulekit::sources::Sources;
 
 use common::build;
 use common::sandboxes::Recording;
@@ -74,7 +74,9 @@ fn a_machine_with_no_access_has_none_of_it() {
 
 #[test]
 fn a_step_that_does_not_say_its_tunnels_is_refused() {
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let sandbox = Recording::default();
@@ -82,13 +84,13 @@ fn a_step_that_does_not_say_its_tunnels_is_refused() {
         &Step::new(
             "wireguard",
             "configure it",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
             sandbox: &sandbox,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("a step with no tunnels in it");

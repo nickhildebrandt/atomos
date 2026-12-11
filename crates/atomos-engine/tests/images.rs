@@ -12,7 +12,7 @@ use std::io::Write as _;
 
 use atomos_engine::images;
 use atomos_engine::store::Cache;
-use atomos_oci::Digest;
+use atomos_oci::digest::Digest;
 
 /// A digest, as a registry writes one.
 fn digest(bytes: &[u8]) -> String {

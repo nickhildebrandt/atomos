@@ -90,17 +90,20 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::Config;
+use atomos_config::Spanned;
 use atomos_config::openings::Of;
+use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{
-    AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND,
+    AT_ONCE, CONCURRENT, CONNECTION_TABLE, Client, Connections, Group, PER_SECOND, Protocol, Rated,
+    Route, Way, bound_set, client_limit, group_limit, group_set, nft_named_limit, parse_port,
+    route_limit,
 };
+use atomos_config::schema::networks::{Clients, Role};
 use atomos_config::schema::units::Rate;
-use atomos_config::schema::{
-    Client, Clients, Group, Protocol, Rated, Role, Route, Spanned, Way, bound_set, client_limit,
-    group_limit, group_set, nft_named_limit, parse_port, route_limit,
-};
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 use crate::networkmanager;

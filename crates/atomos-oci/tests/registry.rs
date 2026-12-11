@@ -14,10 +14,10 @@
 
 #![cfg(feature = "network")]
 
+use atomos_oci::client::Client;
 use atomos_oci::digest::Digest;
 use atomos_oci::manifest::Document;
-use atomos_oci::reference::Version;
-use atomos_oci::{Client, Reference};
+use atomos_oci::reference::{Reference, Version};
 
 /// The base image atomos builds on. Not configurable (§11b): which
 /// distribution the image is built from is a decision the project made, and a
@@ -30,7 +30,7 @@ const BASE: &str = "debian:trixie-slim";
 /// callers -- every manifest it serves counts, a `HEAD` does not -- and a test
 /// suite that asks the same questions separately spends that quota on
 /// repetition. Two manifests are fetched here.
-fn walk(client: &mut Client, reference: &Reference) -> atomos_oci::Manifest {
+fn walk(client: &mut Client, reference: &Reference) -> atomos_oci::manifest::Manifest {
     let Version::Tag(tag) = &reference.version else {
         panic!("the base image is named by a tag");
     };

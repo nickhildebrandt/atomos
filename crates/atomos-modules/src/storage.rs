@@ -43,9 +43,13 @@
 //! [Q-114]: ../../../docs/QUESTIONS.md
 //! [health]: ../../../docs/planning/health.md
 
-use atomos_config::Config;
-use atomos_config::schema::{Target, at, journal};
-use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
+use atomos_config::schema::mounts::escaped_path;
+use atomos_config::schema::{Config, Target, at, journal};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, Mount};
@@ -190,7 +194,7 @@ fn found(config: &Config) -> Option<Step> {
         let Some(device) = mount.device() else {
             continue;
         };
-        let unit = format!("{}.mount", systemd::escaped_path(&mount.path.value));
+        let unit = format!("{}.mount", escaped_path(&mount.path.value));
         step = step
             .writes(Place::path(format!("{}/{unit}", systemd::DIRECTORY)))
             .writes(Place::path(format!(
@@ -200,7 +204,7 @@ fn found(config: &Config) -> Option<Step> {
             .writes(Place::path(format!(
                 "{}/{}.device.d/10-atomos-patience.conf",
                 systemd::DIRECTORY,
-                systemd::escaped_path(&device)
+                escaped_path(&device)
             )))
             .with(
                 format!("{FOUND}{}", mount.path.value),
@@ -340,7 +344,11 @@ fn mount_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
 /// needs, and so may a balance, which rewrites what it moves; the check reads
 /// alone. The scrub runs in the idle I/O class, and yields to everything
 /// else.
-fn looked_after(image: &mut atomos_modulekit::Rootfs, pool: &str, path: &str) -> Result<(), Error> {
+fn looked_after(
+    image: &mut atomos_modulekit::rootfs::Rootfs,
+    pool: &str,
+    path: &str,
+) -> Result<(), Error> {
     use systemd::{Capability, Kind, Network, Restart, Service, Timer};
 
     let scrub = format!("atomos-scrub-{pool}");
@@ -419,7 +427,7 @@ fn looked_after(image: &mut atomos_modulekit::Rootfs, pool: &str, path: &str) ->
 /// mounted by the directories above it -- a service's state under
 /// `/var/lib/private` -- and below the top level nothing but its own mode
 /// would guard it.
-fn top_level(image: &mut atomos_modulekit::Rootfs, pool: &str) -> Result<(), Error> {
+fn top_level(image: &mut atomos_modulekit::rootfs::Rootfs, pool: &str) -> Result<(), Error> {
     systemd::mount_privately(
         image,
         &Mount {
@@ -442,7 +450,11 @@ pub const FULL: u32 = 90;
 /// as its profile spends it, against what its devices hold -- and the check
 /// failed, said at the journal's warning level, once nine tenths is used. A
 /// pool fills slowly, and refuses writes when it is full.
-fn room_watched(image: &mut atomos_modulekit::Rootfs, pool: &str, path: &str) -> Result<(), Error> {
+fn room_watched(
+    image: &mut atomos_modulekit::rootfs::Rootfs,
+    pool: &str,
+    path: &str,
+) -> Result<(), Error> {
     use systemd::{Capability, Kind, Restart, Service, Timer};
 
     let name = format!("atomos-pool-room-{pool}");

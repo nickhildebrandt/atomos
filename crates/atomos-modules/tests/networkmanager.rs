@@ -9,7 +9,8 @@
 
 mod common;
 
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::sources::Sources;
 
 use common::build;
 use common::sandboxes::Recording;
@@ -226,20 +227,22 @@ fn the_settings_win_over_what_the_distribution_shipped() {
 
 #[test]
 fn a_step_that_is_not_ours_is_refused_rather_than_guessed_at() {
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let Err(error) = atomos_modules::networkmanager::NetworkManager.run(
         &Step::new(
             "networkmanager",
             "bring up something",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut Build {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
             sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("this module contributes no steps, so a step arriving is a defect");

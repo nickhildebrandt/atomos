@@ -16,10 +16,14 @@ use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use atomos_modulekit::rootfs::Looked;
-use atomos_modulekit::sandbox::{Refusal, Wanted};
-use atomos_modulekit::step::Declared;
-use atomos_modulekit::{Build, Places, Registry, Rootfs, Sandbox, Sources, Step, Written};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Places;
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::rootfs::{Looked, Rootfs};
+use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
+use atomos_modulekit::sources::Sources;
+use atomos_modulekit::step::{Declared, Step};
+use atomos_modulekit::written::Written;
 
 use crate::index::Catalogue;
 use crate::plan::{Plan, Planned};
@@ -510,7 +514,7 @@ fn who_writes_what(registry: &Registry) -> Written {
 /// Run one step's module against the image, and hold the step to every rule
 /// once it has: what it changed, and what its module wrote itself.
 fn ran(
-    implementation: &dyn atomos_modulekit::Module,
+    implementation: &dyn atomos_modulekit::module::Module,
     planned: &Planned,
     (position, total): (usize, usize),
     image: &mut Rootfs,
@@ -797,8 +801,8 @@ mod tests {
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use atomos_modulekit::sandbox::{Refusal, Wanted};
-    use atomos_modulekit::{Rootfs, Sandbox};
+    use atomos_modulekit::rootfs::Rootfs;
+    use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
 
     use super::{SOURCE_DATE_EPOCH, Supplied, Supplies, Watched, unquoted};
     use crate::index::{Catalogue, sha256};

@@ -15,8 +15,7 @@ use std::sync::Mutex;
 
 use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::Entry;
+use atomos_modulekit::rootfs::{Entry, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
 
 use common::build;

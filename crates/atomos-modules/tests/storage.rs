@@ -9,8 +9,8 @@
 
 mod common;
 
-use atomos_modulekit::Sources;
 use atomos_modulekit::rootfs::Content;
+use atomos_modulekit::sources::Sources;
 
 use common::build;
 use common::files::text;
@@ -195,7 +195,9 @@ fn a_machine_without_pools_mounts_nothing() {
 
 #[test]
 fn a_step_with_nothing_to_mount_is_refused_rather_than_guessed_at() {
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let sandbox = Recording::default();
     let mut image = common::image();
@@ -203,13 +205,13 @@ fn a_step_with_nothing_to_mount_is_refused_rather_than_guessed_at() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
-        written: &atomos_modulekit::Written::default(),
+        written: &atomos_modulekit::written::Written::default(),
     };
     let Err(error) = atomos_modules::storage::Storage.run(
         &Step::new(
             "storage",
             "mount nothing",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut build,
     ) else {

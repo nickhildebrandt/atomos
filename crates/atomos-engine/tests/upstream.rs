@@ -17,8 +17,13 @@ use atomos_engine::keys::Key;
 use atomos_engine::store::{Cache, Remembered, Unstored};
 use atomos_engine::upstream::{self, Asked};
 use atomos_engine::{plan, run};
-use atomos_modulekit::upstream::{Archive, Release};
-use atomos_modulekit::{Build, Module, Registry, Rootfs, Sources, Step, Upstream};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::module::Module;
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::sources::Sources;
+use atomos_modulekit::step::Step;
+use atomos_modulekit::upstream::{Archive, Release, Upstream};
 use tempfile::TempDir;
 
 use common::modules::Writes;
@@ -207,12 +212,12 @@ impl Module for &'static TestArchive {
     }
     fn steps(
         &self,
-        _: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         Ok(Vec::new())
     }
-    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         Ok(())
     }
     fn upstream(&self, _: &Rootfs) -> Option<Upstream> {

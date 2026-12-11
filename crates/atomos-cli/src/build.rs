@@ -31,7 +31,7 @@ struct Ready {
     /// The keyring and the vault it opens, for a vault that opens at boot.
     vaulted: Option<Carried>,
     named: placing::Named,
-    registry: atomos_modulekit::Registry,
+    registry: atomos_modulekit::registry::Registry,
     store: Cache,
     sandbox: atomos_engine::sandbox::Sandbox,
     kept_in: PathBuf,
@@ -43,7 +43,7 @@ struct Ready {
     /// one's server, for the files they are handed.
     handed: Vec<peers::Handed>,
     servers: std::collections::BTreeMap<String, String>,
-    sources: atomos_modulekit::Sources,
+    sources: atomos_modulekit::sources::Sources,
     prepared: atomos_engine::build::Prepared,
 }
 
@@ -87,7 +87,10 @@ impl Carried {
     /// keyring, and the program that keeps the domain pointing at the
     /// machine where it has one -- read before anybody is asked for a
     /// passphrase: one that is not there is said first, asking nothing.
-    fn programs(config: &atomos_config::Config, asked: &Where<'_>) -> Result<Option<Programs>> {
+    fn programs(
+        config: &atomos_config::schema::Config,
+        asked: &Where<'_>,
+    ) -> Result<Option<Programs>> {
         if !config
             .vault
             .as_ref()
@@ -150,7 +153,7 @@ fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<()> {
 /// project's, whose passphrase is asked before anything takes minutes.
 fn own_vault(
     place: &Place,
-    config: &atomos_config::Config,
+    config: &atomos_config::schema::Config,
     kept_in: &Path,
     (route, asking): (&Route, &crate::vault::Asking),
 ) -> Result<(
@@ -530,9 +533,9 @@ impl Made {
 
     /// What a build placed, named as `named` names the files of `config`.
     fn of(
-        config: &atomos_config::Config,
+        config: &atomos_config::schema::Config,
         named: &placing::Named,
-        built: atomos_engine::Built,
+        built: atomos_engine::build::Built,
     ) -> Self {
         let written: Vec<Artefact> = config
             .artefacts()
@@ -575,7 +578,7 @@ struct Done<'a> {
     display: &'a str,
     named: &'a placing::Named,
     read: &'a Read,
-    built: &'a atomos_engine::Built,
+    built: &'a atomos_engine::build::Built,
     kept_in: &'a Path,
     /// Whether the UKI was signed for Secure Boot.
     signed: bool,
@@ -725,7 +728,7 @@ fn summary(
     display: &str,
     named: &placing::Named,
     read: &Read,
-    built: &atomos_engine::Built,
+    built: &atomos_engine::build::Built,
     (kept_in, signed): (&Path, bool),
     route: &Route,
 ) -> Summary {

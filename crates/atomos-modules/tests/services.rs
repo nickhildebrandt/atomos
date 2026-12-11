@@ -12,9 +12,13 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use atomos_modulekit::rootfs::{Content, Entry, Owner};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::limit::Limit;
+use atomos_modulekit::module::Module as _;
+use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Build, Limit, Module as _, Rootfs, Step, Written};
+use atomos_modulekit::step::Step;
+use atomos_modulekit::written::Written;
 use atomos_modules::services::Services;
 
 /// Where the release page's unit is written.

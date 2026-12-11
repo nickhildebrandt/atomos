@@ -15,7 +15,8 @@ use super::{
     BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Origin, dropped_on_the_way_out,
     dropped_on_the_way_out_and, world,
 };
-use crate::schema::{Config, Role};
+use crate::schema::Config;
+use crate::schema::networks::Role;
 
 /// The names the world answers, by what each is for.
 const REACHED: &str = world::REACHED.0;
@@ -112,7 +113,7 @@ fn alone(config: &Config) -> Vec<Expectation> {
     let serves = config
         .networks
         .iter()
-        .any(|network| network.role.value == crate::schema::Role::Provider);
+        .any(|network| network.role.value == crate::schema::networks::Role::Provider);
     if !serves
         || config
             .networks
@@ -177,7 +178,7 @@ fn alone(config: &Config) -> Vec<Expectation> {
 /// What the resolver does with the world, asked of it: a name nobody here
 /// serves answered, an address of a private network not passed on where it
 /// asks only the internet, and the answers' signatures checked.
-fn of_the_world(dns: &crate::schema::Dns, block: Origin) -> Vec<Expectation> {
+fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation> {
     let mut out = Vec::new();
     // What it does not pass on: where every resolver is on the internet, an
     // answer naming an address of a private network is refused (the dnsmasq
@@ -251,7 +252,7 @@ fn of_the_world(dns: &crate::schema::Dns, block: Origin) -> Vec<Expectation> {
 /// many words (Q-151): where `dns.dnssec` says it does, the claims point
 /// there; where it says not, nothing is claimed of the answers' signatures,
 /// and the build says what that costs (the warning `dns-without-dnssec`).
-fn checked(dns: &crate::schema::Dns, block: Origin) -> Vec<Expectation> {
+fn checked(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation> {
     match &dns.dnssec {
         Some(dnssec) if !dnssec.value => Vec::new(),
         Some(dnssec) => validated(Origin::declared("dns.dnssec", dnssec.defined.line())),

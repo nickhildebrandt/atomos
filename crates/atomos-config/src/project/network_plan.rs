@@ -29,8 +29,8 @@ use serde_saphyr::Spanned;
 
 use super::{Attachment, Entry, Instances, Project, ProjectNetwork};
 use crate::error::{Anchor, Contradiction, Error, Location};
-use crate::schema::networks::{mask, parse_cidr, parse_octets, parse_range};
-use crate::schema::{Config, Role, at};
+use crate::schema::networks::{Role, mask, parse_cidr, parse_octets, parse_range};
+use crate::schema::{Config, at};
 
 /// Two of the project's networks whose ranges share an address: one holds
 /// the other, or they are one.

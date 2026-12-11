@@ -650,7 +650,7 @@ mod tests {
 
     /// A gateway whose lab is a network of its own, with a camera whose key
     /// is `camera`'s public half -- and the claims its image carries.
-    fn a_lab(camera: &str) -> (atomos_config::Config, String) {
+    fn a_lab(camera: &str) -> (atomos_config::schema::Config, String) {
         let config = atomos_config::read(
             "gw.yaml",
             &format!(

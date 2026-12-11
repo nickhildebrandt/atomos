@@ -15,13 +15,14 @@
 //! the cache, which keeps what the steps did. The caller hands in something to
 //! write the image to, and that is the only output.
 
-use atomos_config::Config;
 use atomos_config::expectations;
-use atomos_config::schema::{Artefact, Target};
+use atomos_config::schema::{Artefact, Config, Target};
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_image::squashfs::{self, Zstd};
-use atomos_modulekit::rootfs;
-use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::rootfs::{self, Rootfs};
+use atomos_modulekit::sandbox::Sandbox;
+use atomos_modulekit::sources::Sources;
 
 use crate::manifest::{self, Manifest};
 use crate::material::{self, Material};
@@ -1552,7 +1553,7 @@ mod tests {
         //! configuration keeps its domain.
 
         use atomos_config::schema::dyndns::PROGRAM;
-        use atomos_modulekit::Rootfs;
+        use atomos_modulekit::rootfs::Rootfs;
 
         use crate::build::{Error, deliver, fit_the_vault};
 
@@ -1618,7 +1619,7 @@ mod tests {
     mod unchecked {
         //! What a build says when a package step came from the cache unchecked.
 
-        use atomos_modulekit::Step;
+        use atomos_modulekit::step::Step;
 
         use crate::build::unchecked;
         use crate::keys::Key;
@@ -1631,7 +1632,7 @@ mod tests {
                 steps: installs
                     .iter()
                     .map(|installs| Planned {
-                        step: Step::new("m", "a step", atomos_modulekit::Limit::minutes(1)),
+                        step: Step::new("m", "a step", atomos_modulekit::limit::Limit::minutes(1)),
                         module: "m",
                         key: Key::root(),
                         installs: *installs,
@@ -1747,7 +1748,7 @@ mod tests {
 
         #[test]
         fn the_debian_an_image_is_is_read_from_its_own_os_release() {
-            use atomos_modulekit::Rootfs;
+            use atomos_modulekit::rootfs::Rootfs;
             let image = |text: Option<&str>| {
                 let mut rootfs = Rootfs::new();
                 if let Some(text) = text {
@@ -1775,8 +1776,7 @@ mod tests {
 
         #[test]
         fn an_account_moved_by_one_the_image_had_is_said_and_one_in_place_is_not() {
-            use atomos_modulekit::Rootfs;
-            use atomos_modulekit::rootfs::Entry;
+            use atomos_modulekit::rootfs::{Entry, Rootfs};
             let config = atomos_config::read(
                 "u.yaml",
                 "name: gw\nusers:\n  - name: ada\n  - name: grace\n",

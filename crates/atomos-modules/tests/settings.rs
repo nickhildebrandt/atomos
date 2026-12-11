@@ -15,9 +15,8 @@ use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::Build;
-use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::Content;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::rootfs::{Content, Rootfs};
 
 use common::build;
 use common::files::text;
@@ -194,7 +193,7 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
     // lists, from its own maintainer script -- the one way a program runs in
     // the sandbox here (Q-031).
     struct Recording(std::sync::Mutex<Vec<String>>);
-    impl atomos_modulekit::Sandbox for Recording {
+    impl atomos_modulekit::sandbox::Sandbox for Recording {
         fn run(
             &self,
             _: &mut Rootfs,
@@ -244,10 +243,10 @@ fn the_locale_that_is_built_into_the_c_library_is_not_asked_for() {
 
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
-    use atomos_modulekit::Step;
+    use atomos_modulekit::step::Step;
 
     let mut rootfs = common::image();
-    let modules: Vec<(&str, Box<dyn atomos_modulekit::Module>)> = vec![
+    let modules: Vec<(&str, Box<dyn atomos_modulekit::module::Module>)> = vec![
         ("timezone", Box::new(atomos_modules::timezone::Timezone)),
         ("keyboard", Box::new(atomos_modules::keyboard::Keyboard)),
         ("locale", Box::new(atomos_modules::locale::Locale)),
@@ -255,12 +254,16 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
     for (id, module) in modules {
         let Err(error) = module.run(
-            &Step::new(id, "do the thing", atomos_modulekit::Limit::minutes(1)),
+            &Step::new(
+                id,
+                "do the thing",
+                atomos_modulekit::limit::Limit::minutes(1),
+            ),
             &mut Build {
                 image: &mut rootfs,
                 sources: &common::nothing_to_read(),
                 sandbox: &common::sandboxes::Nothing,
-                written: &atomos_modulekit::Written::default(),
+                written: &atomos_modulekit::written::Written::default(),
             },
         ) else {
             panic!("{id} took a step with nothing in it");
@@ -324,7 +327,9 @@ fn a_tree_that_refuses_the_hostname_says_which_file() {
     // `/etc` as a link is how a base image would make a write land somewhere
     // else, and it is refused rather than followed -- with the file named, so
     // the failure says which of the machine's names could not be written.
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut image = Rootfs::new();
     image.link("/etc", "usr/etc").expect("a link");
@@ -332,14 +337,14 @@ fn a_tree_that_refuses_the_hostname_says_which_file() {
         &Step::new(
             "hostname",
             "call the machine gw",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("hostname", "gw"),
         &mut Build {
             image: &mut image,
             sources: &common::nothing_to_read(),
             sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         },
     ) else {
         panic!("nothing can be written through a link");

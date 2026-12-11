@@ -16,8 +16,9 @@ use std::collections::BTreeMap;
 
 use atomos_engine::build::{self, Error};
 use atomos_engine::store::Cache;
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::sources::Sources;
 
 /// A sandbox that is ready, and that no step may reach.
 struct Unreached;

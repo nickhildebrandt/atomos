@@ -6,7 +6,7 @@
 //! not, and it must be a refusal rather than a crash or a path outside the
 //! image.
 
-use atomos_modulekit::Rootfs;
+use atomos_modulekit::rootfs::Rootfs;
 
 /// One run: put the layer into an empty image.
 fn exercise(data: &[u8]) {

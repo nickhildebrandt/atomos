@@ -7,7 +7,9 @@ use std::collections::BTreeMap;
 
 use super::{Anchor, mounted};
 use crate::error::{Contradiction, Error, Location};
-use crate::schema::{Config, Mount, at as location, mounts::Found, storage::hides_the_system};
+use crate::schema::mounts::{Found, Mount};
+use crate::schema::storage::hides_the_system;
+use crate::schema::{Config, at as location};
 
 /// Every check about a mount by identity.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
@@ -144,7 +146,7 @@ fn a_mount_hides_no_copied_file(path: &str, config: &Config) -> Result<(), Error
 #[cfg(test)]
 mod tests {
     use super::what;
-    use crate::schema::Mount;
+    use crate::schema::mounts::Mount;
 
     #[test]
     fn a_mount_is_said_by_what_finds_it_and_its_subvolume() {

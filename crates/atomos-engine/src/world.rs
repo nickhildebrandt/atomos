@@ -32,10 +32,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// Where the world stands the time servers every machine keeps time from by
 /// default: where they stand in the real one.
 use atomos_config::expectations::world::CLOCKS;
-
 /// The names the claims ask about, and what the world answers each with:
 /// the claims' own, so that what they ask and what answers are one list.
-pub use atomos_config::expectations::world::NAMES;
+use atomos_config::expectations::world::NAMES;
 
 /// The name served with its signature broken.
 pub const BOGUS: &str = atomos_config::expectations::world::FORGED.0;

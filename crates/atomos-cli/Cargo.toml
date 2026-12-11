@@ -14,6 +14,8 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = { workspace = true }
+# How much a cache may keep where nothing says otherwise (Q-213).
+atomos-cache = { workspace = true }
 atomos-config = { workspace = true }
 atomos-engine = { workspace = true }
 # Where `atomos test` finds QEMU and its firmware, and what it does to a

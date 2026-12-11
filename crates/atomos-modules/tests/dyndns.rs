@@ -11,7 +11,7 @@ mod common;
 use atomos_config::expectations::{self, Breaker, Check};
 use atomos_config::schema::dyndns::{CREDENTIAL, PROGRAM, SETTINGS, UNIT};
 use atomos_config::schema::vault::GIVE;
-use atomos_modulekit::Sources;
+use atomos_modulekit::sources::Sources;
 
 use common::build;
 use common::files::text;
@@ -275,7 +275,7 @@ fn under_a_vault_a_tpm_opens_none_of_it_is_written_and_it_is_said_to_be_not_buil
             claim.id
         );
     }
-    let provider = |config: &atomos_config::Config| {
+    let provider = |config: &atomos_config::schema::Config| {
         expectations::wire::world(config)
             .lines()
             .any(|line| line.starts_with("dyndns"))
@@ -289,10 +289,12 @@ fn under_a_vault_a_tpm_opens_none_of_it_is_written_and_it_is_said_to_be_not_buil
 
 #[test]
 fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
     let sandbox = Recording::default();
     let mut image = common::image();
-    let written = atomos_modulekit::Written::default();
+    let written = atomos_modulekit::written::Written::default();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
@@ -302,7 +304,7 @@ fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
     let step = Step::new(
         atomos_modules::dyndns::ID,
         "Keep a domain",
-        atomos_modulekit::Limit::minutes(1),
+        atomos_modulekit::limit::Limit::minutes(1),
     )
     .with("protocol", "rfc2136")
     .with("server", "ns1.example.net")

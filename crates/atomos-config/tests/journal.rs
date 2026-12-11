@@ -5,8 +5,9 @@
 
 mod common;
 
+use atomos_config::error::Error;
 use atomos_config::expectations::{Check, Expectation, Level};
-use atomos_config::{Error, read};
+use atomos_config::read;
 
 use common::claims::{claim, claims};
 

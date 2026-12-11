@@ -8,7 +8,8 @@
 //! The first byte says which; the rest is the text.
 
 use atomos_oci::challenge::Challenge;
-use atomos_oci::{Digest, Reference, Version};
+use atomos_oci::digest::Digest;
+use atomos_oci::reference::{Reference, Version};
 
 /// One run: parse the text as what the first byte says it is.
 fn exercise(data: &[u8]) {

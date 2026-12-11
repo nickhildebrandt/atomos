@@ -12,10 +12,14 @@ mod common;
 
 use std::fs;
 
-use atomos_config::Config;
+use atomos_config::schema::Config;
 use atomos_engine::plan;
-use atomos_modulekit::module::Error as ModuleError;
-use atomos_modulekit::{Build, Generated, Module, Need, Registry, Sources, Step};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error as ModuleError, Module};
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::sources::{Need, Sources};
+use atomos_modulekit::step::Step;
 use tempfile::TempDir;
 
 use common::modules::Reads;
@@ -245,7 +249,7 @@ impl Module for AlsoReads {
             Step::new(
                 "also-reads",
                 "place it again, differently",
-                atomos_modulekit::Limit::minutes(1),
+                atomos_modulekit::limit::Limit::minutes(1),
             )
             .reading(self.0.clone()),
         ])

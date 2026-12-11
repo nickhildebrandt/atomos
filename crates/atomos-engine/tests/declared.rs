@@ -12,9 +12,14 @@ use std::collections::BTreeMap;
 
 use atomos_engine::store::Cache;
 use atomos_engine::{plan, run};
-use atomos_modulekit::rootfs::Entry;
-use atomos_modulekit::sandbox::Refusal;
-use atomos_modulekit::{Build, Module, Place, Registry, Rootfs, Sandbox, Sources, Step};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::module::Module;
+use atomos_modulekit::registry::Registry;
+use atomos_modulekit::rootfs::{Entry, Rootfs};
+use atomos_modulekit::sandbox::{Refusal, Sandbox};
+use atomos_modulekit::sources::Sources;
+use atomos_modulekit::step::Step;
 
 /// What the test module does when its step runs.
 #[derive(Clone, Copy)]
@@ -55,13 +60,13 @@ impl Module for Declares {
     }
     fn steps(
         &self,
-        _: &atomos_config::Config,
-        _: &atomos_modulekit::Generated,
-    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
         let step = Step::new(
             "declares",
             "do what it says",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         );
         Ok(vec![if self.silent {
             step
@@ -70,8 +75,8 @@ impl Module for Declares {
                 .writes(Place::path("/etc/deep/declared"))
         }])
     }
-    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
-        let tree = |source| atomos_modulekit::Error::tree("declares", "writing", source);
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
+        let tree = |source| atomos_modulekit::module::Error::tree("declares", "writing", source);
         if matches!(self.does, Does::ReadsBeforeWriting) {
             let _ = build.image.read("/etc/deep/declared");
         }

@@ -8,7 +8,8 @@
 //! does. Each case here is one a person could get wrong by reasoning about it.
 
 use atomos_config::country::{self, WORLD};
-use atomos_config::{Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
 
 fn of(system: &str) -> country::Country {
     let source = format!("name: gw\nsystem:\n{system}");

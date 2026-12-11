@@ -29,11 +29,15 @@
 //! thousand, and both dot-file answers are wrong often enough that neither can
 //! be the quiet one. The schema refuses one without the other.
 
-use atomos_config::Config;
-use atomos_config::schema::at;
-use atomos_modulekit::rootfs::{Entry, Owner};
-use atomos_modulekit::sources::{Kind, Source};
-use atomos_modulekit::{Build, Error, Generated, Module, Need, Place, Rootfs, Step, Written};
+use atomos_config::schema::{Config, at};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::effects::Place;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
+use atomos_modulekit::sources::{Kind, Need, Source};
+use atomos_modulekit::step::Step;
+use atomos_modulekit::written::Written;
 
 use crate::account;
 

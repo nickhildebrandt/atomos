@@ -12,7 +12,8 @@ use atomos_config::read;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::{Rootfs, Sources};
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::sources::Sources;
 
 use common::build;
 use common::files::text;
@@ -237,21 +238,23 @@ fn every_served_network_is_a_step_of_its_own() {
 
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &common::sandboxes::Nothing,
-        written: &atomos_modulekit::Written::default(),
+        written: &atomos_modulekit::written::Written::default(),
     };
 
     let Err(error) = atomos_modules::networks::Networks.run(
         &Step::new(
             "networks",
             "serve something",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut build,
     ) else {
@@ -262,7 +265,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         &Step::new(
             "networks",
             "serve something",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("network", "lan"),
         &mut build,
@@ -278,7 +281,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         &Step::new(
             "networks",
             "let NetworkManager own the interfaces",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("backend", "networkmanager"),
         &mut build,
@@ -292,7 +295,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         &Step::new(
             "networks",
             "let NetworkManager own the interfaces",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("backend", "networkmanager")
         .with("resolution", "whoever answers"),
@@ -308,7 +311,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         &Step::new(
             "networks",
             "let NetworkManager own the interfaces",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("backend", "networkmanager")
         .with("resolution", "whoever answers")
@@ -326,7 +329,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         &Step::new(
             "networks",
             "let NetworkManager own the interfaces",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("backend", "networkmanager")
         .with("resolution", "whoever answers")
@@ -341,21 +344,23 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
 #[test]
 fn the_base_module_says_so_if_a_step_ever_reaches_it() {
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
 
     let mut image = common::image();
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &common::sandboxes::Nothing,
-        written: &atomos_modulekit::Written::default(),
+        written: &atomos_modulekit::written::Written::default(),
     };
 
     let Err(error) = atomos_modules::dnsmasq::Dnsmasq.run(
         &Step::new(
             "dnsmasq",
             "serve something",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         ),
         &mut build,
     ) else {
@@ -535,7 +540,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
     // A configuration file for a program that is not there is a file nothing
     // reads, and a served network whose resolver was never installed is a
     // network whose clients are told to ask a machine that answers nothing.
-    use atomos_modulekit::Build;
+    use atomos_modulekit::build::Build;
     use atomos_modulekit::sandbox::Refusing;
 
     let mut image = common::image();
@@ -543,7 +548,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
         sandbox: &Refusing,
-        written: &atomos_modulekit::Written::default(),
+        written: &atomos_modulekit::written::Written::default(),
     };
 
     let Err(error) = atomos_modules::dnsmasq::ask(
@@ -570,7 +575,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
 fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
     // Each file the resolver needs, refused where something else stands:
     // a resolver written down in part is one that does what nobody decided.
-    use atomos_modulekit::Build;
+    use atomos_modulekit::build::Build;
     use atomos_modulekit::rootfs::Owner;
 
     for path in [
@@ -587,7 +592,7 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
             image: &mut image,
             sources: &Sources::new("/nonexistent"),
             sandbox: &sandbox,
-            written: &atomos_modulekit::Written::default(),
+            written: &atomos_modulekit::written::Written::default(),
         };
         let Err(error) = atomos_modules::dnsmasq::ask(
             &mut build,
@@ -1063,13 +1068,15 @@ fn an_image_for_no_machine_in_particular_binds_nothing() {
 
 #[test]
 fn a_binding_step_the_planner_did_not_make_is_refused_naming_the_file() {
-    use atomos_modulekit::{Build, Module as _, Step};
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
     let run = |key: &str, value: &str| {
         let mut image = common::image();
         let step = Step::new(
             "networks",
             "bind the networks",
-            atomos_modulekit::Limit::minutes(1),
+            atomos_modulekit::limit::Limit::minutes(1),
         )
         .with(key, value);
         atomos_modules::networks::Networks
@@ -1079,7 +1086,7 @@ fn a_binding_step_the_planner_did_not_make_is_refused_naming_the_file() {
                     image: &mut image,
                     sources: &Sources::new("/nonexistent"),
                     sandbox: &common::sandboxes::Nothing,
-                    written: &atomos_modulekit::Written::default(),
+                    written: &atomos_modulekit::written::Written::default(),
                 },
             )
             .map_err(|error| atomos_modulekit::said(&error))

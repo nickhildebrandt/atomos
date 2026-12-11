@@ -21,7 +21,7 @@ updates runs unattended. The owner decided (Q-303):
 
 ## Decision
 
-**A limit is part of what a step is.** `atomos_modulekit::Step::new` takes
+**A limit is part of what a step is.** `atomos_modulekit::step::Step::new` takes
 one, so a module cannot make a step without it, and the compiler is the
 check for the modules built in. A plugin's manifest (decision 0049) names
 one for each step it declares; a manifest without is refused when the

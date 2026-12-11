@@ -2,7 +2,8 @@
 
 //! The packages a file declares, named as Debian names them.
 
-use atomos_config::{Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
 use indoc::indoc;
 
 use super::{expect_invalid_body, with_preamble};

@@ -14,7 +14,9 @@
 //! agrees with itself.
 
 use super::{Breaker, Check, Expectation, Level, Member};
-use crate::schema::{Config, Internet, Port, Role};
+use crate::schema::Config;
+use crate::schema::firewall::Port;
+use crate::schema::networks::{Internet, Role};
 
 /// Every claim, as the file the daemon reads.
 #[must_use]
@@ -697,7 +699,7 @@ fn kept_with(out: &mut String, config: &Config) {
 /// address leaves through, the provider it dials, or the access point of the
 /// WLAN it joins -- each with the vault entry the secret is in, never the
 /// secret.
-fn in_front(out: &mut String, network: &crate::schema::Network) {
+fn in_front(out: &mut String, network: &crate::schema::networks::Network) {
     let name = network.name.value.as_str();
     // The provider's router beside a fixed public address (Q-275), which the
     // world stands as on the network.
@@ -1121,7 +1123,7 @@ mod tests {
         let written = write(&[claim(Check::PortNotReachableFrom {
             network: "guests".to_owned(),
             on: "private".to_owned(),
-            port: crate::schema::Port::udp(123),
+            port: crate::schema::firewall::Port::udp(123),
         })]);
         assert!(
             written.contains("\tport-closed\tguests\tudp/123\tprivate"),
@@ -1693,7 +1695,7 @@ mod tests {
         let written = write(&[claim(Check::ForwardsPort {
             from: "private".to_owned(),
             to: "external".to_owned(),
-            port: crate::schema::Port::tcp(443),
+            port: crate::schema::firewall::Port::tcp(443),
             member: None,
         })]);
         assert!(
@@ -1735,7 +1737,7 @@ mod tests {
             claim(Check::ForwardsPort {
                 from: "private".to_owned(),
                 to: "external".to_owned(),
-                port: crate::schema::Port::tcp(443),
+                port: crate::schema::firewall::Port::tcp(443),
                 member: Some(printer.clone()),
             }),
             claim(Check::RoutesFrom {
@@ -1749,7 +1751,7 @@ mod tests {
             claim(Check::DoesNotRouteFrom {
                 from: "private".to_owned(),
                 to: "external".to_owned(),
-                port: Some(crate::schema::Port::tcp(443)),
+                port: Some(crate::schema::firewall::Port::tcp(443)),
             }),
         ]);
         let lines: Vec<&str> = written.lines().collect();
@@ -1897,14 +1899,14 @@ mod tests {
             Check::Latency {
                 network: String::new(),
                 on: String::new(),
-                port: crate::schema::Port::tcp(22),
+                port: crate::schema::firewall::Port::tcp(22),
                 within: 5,
                 answered: true,
             },
             Check::Latency {
                 network: String::new(),
                 on: String::new(),
-                port: crate::schema::Port::tcp(22),
+                port: crate::schema::firewall::Port::tcp(22),
                 within: 5,
                 answered: false,
             },
@@ -1926,12 +1928,12 @@ mod tests {
             Check::PortReachableFrom {
                 network: String::new(),
                 on: String::new(),
-                port: crate::schema::Port::tcp(0),
+                port: crate::schema::firewall::Port::tcp(0),
             },
             Check::PortNotReachableFrom {
                 network: String::new(),
                 on: String::new(),
-                port: crate::schema::Port::tcp(0),
+                port: crate::schema::firewall::Port::tcp(0),
             },
             Check::EchoAnswered {
                 network: String::new(),
@@ -1949,7 +1951,7 @@ mod tests {
             Check::ForwardsPort {
                 from: String::new(),
                 to: String::new(),
-                port: crate::schema::Port::tcp(0),
+                port: crate::schema::firewall::Port::tcp(0),
                 member: None,
             },
             Check::DoesNotRouteFrom {
@@ -2066,7 +2068,7 @@ mod tests {
                     Check::Encrypted {
                         network: String::new(),
                         on: String::new(),
-                        port: crate::schema::Port::tcp(443),
+                        port: crate::schema::firewall::Port::tcp(443),
                         answered,
                     },
                     Check::Audited {

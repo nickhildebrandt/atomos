@@ -64,7 +64,7 @@ pub fn served_names(config: &super::Config) -> Option<Vec<String>> {
     let host = config.hostname_or_default();
     let mut names = Vec::new();
     for network in &config.networks {
-        if network.role.value != super::Role::Provider {
+        if network.role.value != super::networks::Role::Provider {
             continue;
         }
         let name = match &network.subdomain {
@@ -99,7 +99,7 @@ pub fn routers(config: &super::Config) -> Vec<&str> {
 /// The name this machine is asked for NTS under from `network`, one it runs:
 /// under the network's subdomain where it has one.
 #[must_use]
-pub fn served_name(config: &super::Config, network: &super::Network) -> Option<String> {
+pub fn served_name(config: &super::Config, network: &super::networks::Network) -> Option<String> {
     let domain = &config.domain.as_ref()?.value;
     let host = config.hostname_or_default();
     Some(match &network.subdomain {
@@ -258,7 +258,7 @@ mod tests {
         .expect("parses");
         let named = |clock: Option<&str>| crate::project::NamedBy {
             resolver: "10.0.0.1".to_owned(),
-            entered: crate::Location { line: 1, column: 1 },
+            entered: crate::error::Location { line: 1, column: 1 },
             also: Vec::new(),
             clock: clock.map(str::to_owned),
         };

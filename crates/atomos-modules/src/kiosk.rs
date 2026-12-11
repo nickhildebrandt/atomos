@@ -47,10 +47,12 @@
 
 use std::collections::BTreeMap;
 
-use atomos_config::Config;
-use atomos_config::schema::at;
 use atomos_config::schema::kiosk::{Display, Listed, UNIT};
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_config::schema::{Config, at};
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, Device, Exception, Kind, Network, Restart, Service, Session, User};
@@ -203,7 +205,7 @@ impl Module for Kiosk {
             });
         let graphics = atomos_config::schema::drivers::chosen(&config.drivers)
             .into_iter()
-            .any(atomos_config::schema::Driver::is_graphics);
+            .any(atomos_config::schema::drivers::Driver::is_graphics);
         let locale = config
             .system
             .as_ref()

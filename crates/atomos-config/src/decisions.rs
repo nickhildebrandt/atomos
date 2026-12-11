@@ -14,7 +14,8 @@
 //! Each one says what was decided and what it was decided from, in the words a
 //! person reading a build log would want.
 
-use crate::schema::{Config, Role, Target};
+use crate::schema::networks::Role;
+use crate::schema::{Config, Target};
 
 /// One decision the configuration implies.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,7 +73,7 @@ fn wireless_country(config: &Config) -> Option<Decision> {
     let wifi = config
         .drivers
         .iter()
-        .any(|driver| driver.value == crate::schema::Driver::Wifi);
+        .any(|driver| driver.value == crate::schema::drivers::Driver::Wifi);
     if !wifi {
         return None;
     }

@@ -152,7 +152,7 @@ fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
 /// A build's record of an image holding these two packages, one the index
 /// names and one it does not.
 fn record() -> atomos_engine::manifest::Manifest {
-    let mut image = atomos_modulekit::Rootfs::new();
+    let mut image = atomos_modulekit::rootfs::Rootfs::new();
     image
         .write(
             "/var/lib/dpkg/status",
@@ -413,8 +413,8 @@ fn the_sbom_is_valid_cyclonedx() {
 
 #[test]
 fn every_name_the_index_does_not_have_is_found_at_once_with_what_was_meant() {
-    use atomos_config::Location;
-    use atomos_modulekit::Step;
+    use atomos_config::error::Location;
+    use atomos_modulekit::step::Step;
 
     let catalogue = index::read(&[named()], &Cache::none(), &served)
         .expect("read")
@@ -422,14 +422,14 @@ fn every_name_the_index_does_not_have_is_found_at_once_with_what_was_meant() {
     let listed = Step::new(
         "packages",
         "install base-file, nothing-like-it, zlib1, zlib1g",
-        atomos_modulekit::Limit::minutes(1),
+        atomos_modulekit::limit::Limit::minutes(1),
     )
     .installs(["zlib1g", "zlib1", "base-file", "nothing-like-it"])
     .declared("packages", Location { line: 7, column: 5 });
     let default = Step::new(
         "ssh",
         "install the ssh server",
-        atomos_modulekit::Limit::minutes(1),
+        atomos_modulekit::limit::Limit::minutes(1),
     )
     .installs(["zlib1", "openssh"]);
 
@@ -450,7 +450,7 @@ fn every_name_the_index_does_not_have_is_found_at_once_with_what_was_meant() {
         catalogue.unknown([&Step::new(
             "packages",
             "install zlib1g",
-            atomos_modulekit::Limit::minutes(1)
+            atomos_modulekit::limit::Limit::minutes(1)
         )
         .installs(["zlib1g"])]),
         []

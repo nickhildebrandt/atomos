@@ -12,9 +12,10 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use atomos_modulekit::rootfs::Entry;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::rootfs::{Entry, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
-use atomos_modulekit::{Build, Rootfs, Written};
+use atomos_modulekit::written::Written;
 use atomos_modules::apt::{self, Request};
 
 /// A sandbox that writes over one path, the way a maintainer script would.
@@ -187,7 +188,7 @@ fn a_path_the_module_that_wrote_it_expects_to_lose_is_left_alone() {
     // The account files are a registry rather than a configuration file: a
     // package's maintainer script adds the system account its service runs as
     // -- as the account module says of each of the four.
-    use atomos_modulekit::Module as _;
+    use atomos_modulekit::module::Module as _;
     let account = atomos_modules::account::AccountModule;
     for path in ["etc/passwd", "etc/group", "etc/shadow", "etc/gshadow"] {
         let mut written = Written::expecting(

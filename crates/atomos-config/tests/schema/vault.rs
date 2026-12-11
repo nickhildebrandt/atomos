@@ -2,7 +2,8 @@
 
 //! The vault: the one way it opens.
 
-use atomos_config::{Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
 
 use super::with_preamble;
 

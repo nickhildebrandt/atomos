@@ -3,7 +3,8 @@
 //! A kiosk: the address it shows, what it allows and denies, and the
 //! program it runs.
 
-use atomos_config::{Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
 
 use super::{expect_invalid_body, expect_unreadable, with_preamble};
 

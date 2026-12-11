@@ -18,7 +18,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     // (Q-199): the switch between them is nobody's configuration here.
     for network in &config.networks {
         if let Some(clients) = &network.clients
-            && clients.value == crate::schema::Clients::Isolated
+            && clients.value == crate::schema::networks::Clients::Isolated
             && !config.is_tunnel(network)
         {
             out.push(Warning::new(

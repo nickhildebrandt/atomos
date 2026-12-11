@@ -25,10 +25,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 
 use super::{BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Member, Origin, Why};
-use crate::schema::{
-    Config, Group, Port, Protocol, Rated, Role, Route, Way, bound_set, client_limit,
-    firewall::parse_port, group_limit, group_set, nft_named_limit, route_limit,
+use crate::schema::Config;
+use crate::schema::firewall::{
+    Group, Port, Protocol, Rated, Route, Way, bound_set, client_limit, group_limit, group_set,
+    nft_named_limit, parse_port, route_limit,
 };
+use crate::schema::networks::Role;
 
 /// The services atomos runs on a network it provides.
 ///
@@ -997,7 +999,7 @@ fn clients(config: &Config) -> Vec<Expectation> {
     config
         .networks
         .iter()
-        .filter(|network| network.role.value == crate::schema::Role::Provider)
+        .filter(|network| network.role.value == crate::schema::networks::Role::Provider)
         .map(|network| {
             let name = &network.name.value;
             let needle = format!("iifname \"{name}\" oifname \"{name}\" accept");
@@ -1006,8 +1008,8 @@ fn clients(config: &Config) -> Vec<Expectation> {
                 // Together: the accept taken away with the ruleset. Isolated:
                 // one added to it.
                 breaker: match network.clients_or_default() {
-                    crate::schema::Clients::Together => flushed(),
-                    crate::schema::Clients::Isolated => Breaker::Commands {
+                    crate::schema::networks::Clients::Together => flushed(),
+                    crate::schema::networks::Clients::Isolated => Breaker::Commands {
                         breaks: format!(
                             "nft list ruleset > {SAVED} && nft add rule inet atomos forward {needle}"
                         ),
@@ -1023,10 +1025,10 @@ fn clients(config: &Config) -> Vec<Expectation> {
                     |clients| Origin::declared("networks.clients", clients.defined.line()),
                 ),
                 check: match network.clients_or_default() {
-                    crate::schema::Clients::Together => {
+                    crate::schema::networks::Clients::Together => {
                         Check::CommandOutputContains { argv, needle }
                     }
-                    crate::schema::Clients::Isolated => {
+                    crate::schema::networks::Clients::Isolated => {
                         Check::CommandOutputExcludes { argv, needle }
                     }
                 },

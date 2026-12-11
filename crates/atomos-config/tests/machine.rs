@@ -332,7 +332,7 @@ fn a_session_bound_by_its_settings_is_claimed_over_what_they_bound_it_to() {
                   pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
                   internet: exposed\n    vlan: 7\nvault:\n  unlock: passphrase\n";
     let mut config = atomos_config::read("gw.yaml", source).expect("parses");
-    let over = |config: &atomos_config::Config| {
+    let over = |config: &atomos_config::schema::Config| {
         atomos_config::expectations::derive(config)
             .into_iter()
             .find(|claim| claim.id == "networks:pppoe_runs_over/external")

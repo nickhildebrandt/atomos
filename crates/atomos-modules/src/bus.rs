@@ -8,8 +8,11 @@
 //! else is, which is a dependency made in the shadow. Debian's own `dbus`,
 //! the reference daemon, on every image: one bus, one way.
 
-use atomos_config::Config;
-use atomos_modulekit::{Build, Error, Generated, Module, Step};
+use atomos_config::schema::Config;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
 

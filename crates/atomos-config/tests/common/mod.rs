@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 /// Every configuration there is to read: each example, each the acceptance
 /// tests boot, the prober's, and each block a module's page shows.
-pub(crate) fn configurations() -> Vec<(String, atomos_config::Config)> {
+pub(crate) fn configurations() -> Vec<(String, atomos_config::schema::Config)> {
     // Each by its path, which ci/affected.py reads to test this crate
     // again when one of them changes (M0.27).
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -92,7 +92,7 @@ fn documentation() -> &'static atomos_config::project::Project {
 pub(crate) fn documented(
     at: &str,
     text: &str,
-) -> Result<atomos_config::Config, atomos_config::Error> {
+) -> Result<atomos_config::schema::Config, atomos_config::error::Error> {
     use atomos_config::project;
     let Some(name) = text
         .lines()
@@ -118,7 +118,7 @@ pub(crate) fn documented(
 /// the acceptance tests' fixtures -- assembled as `atomos validate` assembles
 /// it, each called by its project's directory and its file:
 /// `office/gateway.atomos.yaml`.
-fn projects(root: &Path) -> Vec<(String, atomos_config::Config)> {
+fn projects(root: &Path) -> Vec<(String, atomos_config::schema::Config)> {
     use atomos_config::project;
     let mut directories: Vec<PathBuf> = std::fs::read_dir(root)
         .expect("a directory of projects")

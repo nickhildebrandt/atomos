@@ -21,7 +21,8 @@ use std::collections::BTreeMap;
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use atomos_modulekit::{Limit, Sandbox};
+use atomos_modulekit::limit::Limit;
+use atomos_modulekit::sandbox::Sandbox;
 
 use crate::progress::{Ended, Progress};
 
@@ -416,8 +417,9 @@ mod tests {
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
-    use atomos_modulekit::sandbox::Refusal;
-    use atomos_modulekit::{Limit, Rootfs, Sandbox};
+    use atomos_modulekit::limit::Limit;
+    use atomos_modulekit::rootfs::Rootfs;
+    use atomos_modulekit::sandbox::{Refusal, Sandbox};
 
     use super::{Bound, Overran, Running, script, within};
     use crate::progress::{Ended, Progress, Silent};

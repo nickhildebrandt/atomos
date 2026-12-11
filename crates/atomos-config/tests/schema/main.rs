@@ -34,7 +34,8 @@ mod vault;
 mod vault_ref;
 mod wireguard;
 
-use atomos_config::{Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
 
 use common::refusals::expect_invalid;
 

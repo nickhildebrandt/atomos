@@ -22,9 +22,9 @@ fn exercise(data: &[u8]) {
     let Ok(block) = atomos_config::schema::variables::block_of("fuzz.yaml", source) else {
         return;
     };
-    let literal = |variable: &atomos_config::schema::Spanned<_>| {
+    let literal = |variable: &atomos_config::Spanned<_>| {
         matches!(
-            atomos_config::schema::Variable::from(&variable.value),
+            atomos_config::schema::variables::Variable::from(&variable.value),
             Some(From::Literal(_))
         )
     };

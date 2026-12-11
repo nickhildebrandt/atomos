@@ -3,7 +3,8 @@
 //! The build name, the domain and the system block: description, hostname,
 //! timezone, sleep, keyboard, locale and release.
 
-use atomos_config::{Error, read};
+use atomos_config::error::Error;
+use atomos_config::read;
 
 use super::{expect_invalid_body, expect_unreadable, with_preamble};
 
