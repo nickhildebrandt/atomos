@@ -19,7 +19,7 @@ networks:
     role: consumer
     address: dhcp
     port: 3c:22:fb:5a:10:01
-    wlan:
+    wifi:
       ssid: Shop Floor
       passphrase: vault:shop-wifi
 

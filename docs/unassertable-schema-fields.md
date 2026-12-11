@@ -49,7 +49,8 @@ never excused by another one that happens to share its last name.
 | `firewall.groups.clients` | A container, not a setting. Every claim comes from the clients in it — each address, and each hardware address where one is given. |
 | `networks.public` | The old spelling of `networks.internet` (Q-330), read as it while the file is parsed -- `true` as `exposed`, `false` as `none` -- and empty after: what it says is claimed under `networks.internet`, at the line it was written on. |
 | `networks.pppoe` | A container, not a setting. Its fields carry the claims: the user name the connection logs in with, that the password is asked of the keyring rather than stored, and the authentication it insists on. |
-| `networks.wlan` | A container, not a setting. Its two fields carry the claims: the SSID the connection joins, and — the one that matters — that the passphrase never became a literal anywhere in the image. |
+| `networks.wifi` | A container, not a setting. Its two fields carry the claims: the SSID the connection joins, and — the one that matters — that the passphrase never became a literal anywhere in the image. |
+| `networks.wlan`, `networks.wlan.ssid`, `networks.wlan.passphrase` | The former spelling of `networks.wifi` (Q-337), read as it while the file is parsed and empty after: what it says is claimed under `networks.wifi`, at the line its `ssid` was written on. |
 | `storage` | A container, not a setting. It holds only `pools`, and every claim comes from the pools and their subvolumes. |
 | `storage.pools` | A container, as above: the list carries no value of its own. |
 | `storage.pools.subvolumes` | A container, as above. |

@@ -279,7 +279,7 @@ const FACTORS: &[Factor] = &[
             ("joined", |d| {
                 d.networks.push(
                     "  - name: shop\n    role: consumer\n    address: dhcp\n    port: \
-                     3c:22:fb:5a:10:01\n    wlan:\n      ssid: Shop Floor\n      passphrase: \
+                     3c:22:fb:5a:10:01\n    wifi:\n      ssid: Shop Floor\n      passphrase: \
                      vault:wifi\n"
                         .into(),
                 );

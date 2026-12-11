@@ -90,9 +90,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let secret = config
         .networks
         .iter()
-        .find_map(|network| match (&network.pppoe, &network.wlan) {
+        .find_map(|network| match (&network.pppoe, &network.wifi) {
             (Some(pppoe), _) => Some(("networks.pppoe.password", pppoe.password.defined.line())),
-            (_, Some(wlan)) => Some(("networks.wlan.passphrase", wlan.passphrase.defined.line())),
+            (_, Some(wifi)) => Some(("networks.wifi.passphrase", wifi.passphrase.defined.line())),
             _ => None,
         });
     // What the machine keeps is kept on its first pool (Q-128): the keyring

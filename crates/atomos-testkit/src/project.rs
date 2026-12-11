@@ -168,7 +168,7 @@ fn halves(network: &[String], tunnels: &[Vec<String>]) -> (String, String) {
             "vlan" | "internet" | "range" | "subdomain" | "clients" => {
                 let _ = writeln!(declared, "    {field}");
             }
-            "wlan" => {
+            "wifi" => {
                 let _ = writeln!(declared, "    {field}");
                 for line in nested {
                     declared.push_str(line);

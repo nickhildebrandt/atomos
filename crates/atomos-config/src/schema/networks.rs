@@ -90,7 +90,12 @@ pub struct Network {
 
     /// A wireless network to join. Only for a network somebody else runs.
     #[serde(default)]
-    pub wlan: Option<Wlan>,
+    pub wifi: Option<Wifi>,
+
+    /// The former spelling of `wifi` (Q-337), read as it: one word for a
+    /// wireless network, the one `drivers` names its card with.
+    #[serde(default)]
+    pub wlan: Option<Wifi>,
 
     /// What a `PPPoE` session needs to log in. Only, and always, for
     /// `address: pppoe`.
@@ -257,7 +262,39 @@ impl super::former::Spelled for Network {
         path: &str,
         translated: &mut Vec<super::former::Translated>,
     ) -> Result<(), Error> {
-        read_public(path, &mut self.public, &mut self.internet, translated)
+        read_public(path, &mut self.public, &mut self.internet, translated)?;
+        read_wlan(path, &mut self.wlan, &mut self.wifi, translated)
+    }
+}
+
+/// The former spelling `wlan:` read as `wifi:` (Q-337), on a machine's
+/// network or a project's, at the line of its `ssid`.
+///
+/// # Errors
+///
+/// [`Error::Contradiction`] where both are written, naming both lines.
+pub(crate) fn read_wlan(
+    path: &str,
+    wlan: &mut Option<Wifi>,
+    wifi: &mut Option<Wifi>,
+    translated: &mut Vec<super::former::Translated>,
+) -> Result<(), Error> {
+    super::former::read_block_as_successor(
+        path,
+        ("networks.wlan", wlan.take()),
+        ("networks.wifi", wifi),
+        |block| at(&block.ssid),
+        translated,
+    )
+}
+
+impl super::former::Said for Wifi {
+    fn said(&self) -> String {
+        format!(
+            "{{ssid: {}, passphrase: vault:{}}}",
+            self.ssid.value,
+            self.passphrase.value.entry()
+        )
     }
 }
 
@@ -301,9 +338,9 @@ pub fn a_range(value: &str) -> bool {
 
 /// What a `PPPoE` session logs in with.
 ///
-/// A block rather than two fields on the network, like `dhcp` and `wlan`: the
+/// A block rather than two fields on the network, like `dhcp` and `wifi`: the
 /// two only mean anything together, and one of them is a secret — which is the
-/// same shape `wlan` already has for its passphrase.
+/// same shape `wifi` already has for its passphrase.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pppoe {
@@ -395,7 +432,7 @@ pub struct Dhcp {
 /// A wireless network to join.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Wlan {
+pub struct Wifi {
     /// The network name as it is broadcast.
     pub ssid: Spanned<String>,
 
@@ -416,8 +453,8 @@ pub struct Wlan {
 /// The first [`Error::Invalid`], naming the field and never the value.
 pub(super) fn secrets(path: &str, networks: &[Network]) -> Result<(), Error> {
     for network in networks {
-        if let Some(wlan) = &network.wlan {
-            super::vault_ref::validate(path, "networks.wlan.passphrase", &wlan.passphrase)?;
+        if let Some(wifi) = &network.wifi {
+            super::vault_ref::validate(path, "networks.wifi.passphrase", &wifi.passphrase)?;
         }
         if let Some(pppoe) = &network.pppoe {
             super::vault_ref::validate(path, "networks.pppoe.password", &pppoe.password)?;
@@ -456,8 +493,8 @@ pub(super) fn validate(
         if let Some(dhcp) = &network.dhcp {
             validate_range(path, &dhcp.range)?;
         }
-        if let Some(wlan) = &network.wlan {
-            validate_ssid(path, &wlan.ssid)?;
+        if let Some(wifi) = &network.wifi {
+            validate_ssid(path, &wifi.ssid)?;
         }
         if let Some(pppoe) = &network.pppoe {
             validate_pppoe_username(path, &pppoe.username)?;
@@ -514,7 +551,7 @@ fn validate_port(path: &str, network: &Network, bonds: &[super::bonds::Bond]) ->
             }
             .at()
         };
-    if network.wlan.is_some() {
+    if network.wifi.is_some() {
         if let Some(tagged) = network.tagged.as_ref().filter(|tagged| tagged.value) {
             return Err(refused(
                 at(tagged),
@@ -909,7 +946,7 @@ pub(crate) fn validate_ssid(path: &str, ssid: &Spanned<String>) -> Result<(), Er
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(ssid),
-        field: "networks.wlan.ssid".to_owned(),
+        field: "networks.wifi.ssid".to_owned(),
         problem: "not a usable SSID".to_owned(),
         expected: "1 to 32 bytes, printable".to_owned(),
         found: format!("{value:?}"),

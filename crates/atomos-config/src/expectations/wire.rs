@@ -717,14 +717,14 @@ fn in_front(out: &mut String, network: &crate::schema::networks::Network) {
             ],
         );
     }
-    if let Some(wlan) = &network.wlan {
+    if let Some(wifi) = &network.wifi {
         line(
             out,
             &[
                 "radio",
                 name,
-                &wlan.ssid.value,
-                wlan.passphrase.value.entry(),
+                &wifi.ssid.value,
+                wifi.passphrase.value.entry(),
             ],
         );
     }
@@ -1345,7 +1345,7 @@ mod tests {
         let config = crate::read(
             "kiosk.yaml",
             "name: kiosk\ntarget: vm\nnetworks:\n  - name: shop\n    role: consumer\n    \
-             address: dhcp\n    wlan:\n      ssid: 'Cafe\\Guest'\n      passphrase: \
+             address: dhcp\n    wifi:\n      ssid: 'Cafe\\Guest'\n      passphrase: \
              vault:wifi\ndrivers: [wifi]\nvault:\n  unlock: hypervisor\n",
         )
         .expect("parses");

@@ -403,7 +403,7 @@ fn dhcp_ranges_that_are_not_ranges_are_rejected() {
 fn an_ssid_has_to_be_something_an_access_point_could_broadcast() {
     for bad in ["", &"a".repeat(33)] {
         let source = with_preamble(&format!(
-            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: {bad:?}\n      passphrase: vault:wifi\n"
+            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wifi:\n      ssid: {bad:?}\n      passphrase: vault:wifi\n"
         ));
         let error = read("t.yaml", &source).expect_err("rejected");
         assert!(error.to_string().contains("SSID"), "for {bad:?}: {error}");
@@ -505,4 +505,54 @@ fn a_network_s_own_and_broadcast_address_are_no_host_s_down_to_a_slash_30() {
     ] {
         assert_ne!(invalid_field(&addressed(host)), field, "{host}");
     }
+}
+
+#[test]
+fn wlan_is_read_as_the_former_spelling_of_wifi() {
+    // Q-337: a wireless network to join is `wifi`, the word `drivers` names
+    // the card with; `wlan` is read as it, said at its `ssid`'s line.
+    let block = |key: &str| {
+        format!(
+            "networks:\n  - name: home\n    role: consumer\n    address: dhcp\n    {key}:\n      \
+             ssid: Home\n      passphrase: vault:home\ndrivers: [wifi]\nvault:\n  unlock: passphrase\n"
+        )
+    };
+    let config = read("test.yaml", &with_preamble(&block("wlan"))).expect("the former spelling");
+    let network = &config.networks[0];
+    assert!(network.wlan.is_none(), "read, and taken out");
+    assert_eq!(
+        network.wifi.as_ref().map(|wifi| wifi.ssid.value.as_str()),
+        Some("Home")
+    );
+    let said: Vec<String> = atomos_config::caveats::derive(&config)
+        .iter()
+        .filter(|warning| warning.id() == "former-spelling")
+        .map(|warning| warning.text.clone())
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "networks.wlan, line 7: `wlan: {ssid: Home, passphrase: vault:home}` is a former \
+          spelling, read as `wifi: {ssid: Home, passphrase: vault:home}`; write that instead"
+        ]
+    );
+    let config = read("test.yaml", &with_preamble(&block("wifi"))).expect("the spelling");
+    assert_eq!(config.translated, []);
+    let both = with_preamble(&block("wifi").replace(
+        "drivers:",
+        "    wlan:\n      ssid: Away\n      passphrase: vault:away\ndrivers:",
+    ));
+    let Err(Error::Contradiction(twice)) = read("test.yaml", &both) else {
+        panic!("both spellings refused");
+    };
+    assert_eq!(
+        (
+            (twice.primary.field.as_str(), twice.primary.location.line),
+            (
+                twice.related[0].field.as_str(),
+                twice.related[0].location.line
+            )
+        ),
+        (("networks.wlan", 10), ("networks.wifi", 7))
+    );
 }

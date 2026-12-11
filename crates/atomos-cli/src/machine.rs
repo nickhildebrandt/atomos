@@ -393,9 +393,9 @@ fn declared(config: &Config) -> Vec<Declared> {
                 .as_ref()
                 .map(|gateway| gateway.value.clone()),
             resolvers: told(config, network),
-            wlan: network.wlan.as_ref().map(|wlan| Wlan {
-                ssid: wlan.ssid.value.clone(),
-                entry: wlan.passphrase.value.entry().to_owned(),
+            wlan: network.wifi.as_ref().map(|wifi| Wlan {
+                ssid: wifi.ssid.value.clone(),
+                entry: wifi.passphrase.value.entry().to_owned(),
             }),
             joined: beside(config, network),
         })
@@ -968,7 +968,7 @@ mod tests {
              10\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
              address: pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
              internet: exposed\n  - name: office\n    role: consumer\n    address: dhcp\n    \
-             wlan:\n      ssid: Office\n      passphrase: vault:wifi\ndrivers: [wifi]\ndns:\n  \
+             wifi:\n      ssid: Office\n      passphrase: vault:wifi\ndrivers: [wifi]\ndns:\n  \
              upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
         )
         .expect("parses");

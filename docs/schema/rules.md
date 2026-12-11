@@ -65,6 +65,7 @@ both lines.
 | `tests[].dhcp: <address>/<prefix>`, a network's range | `dhcp: <first>-<last>`, the run it spans, any host bit cleared | Q-331 |
 | `tests[].not: true` | `holds: false` | Q-337 |
 | `tests[].not: false` | `holds: true`, the default | Q-337 |
+| `wlan: {ssid, passphrase}`, on a network | `wifi: {ssid, passphrase}`, the word `drivers` names the card with | Q-337 |
 
 ## The files
 
@@ -84,7 +85,7 @@ both lines.
 - **Keys are English words in `snake_case`**: `reachable_from`,
   `working_directory`. A key is a whole word, never an abbreviation, but for
   the abbreviations that are the thing's own name: `dns`, `dhcp`, `vlan`,
-  `mac`, `ssh`, `tls`, `url`, `vm`, `nts`, `uki`, `pppoe`, `wlan`,
+  `mac`, `ssh`, `tls`, `url`, `vm`, `nts`, `uki`, `pppoe`,
   `ssid`.
 - **One word for one thing, everywhere.** An address is `address` — a
   client's in a firewall group as much as a machine's on a network; a network

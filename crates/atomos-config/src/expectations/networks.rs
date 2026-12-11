@@ -85,7 +85,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(vlan(config, network));
         out.extend(bonded(config, network));
         out.extend(way_out(config, network));
-        out.extend(wlan(network));
+        out.extend(wifi(network));
         out.extend(pppoe(config, network));
         out.extend(secret_from_vault(config, network));
     }
@@ -104,15 +104,15 @@ fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> 
     if !opens {
         return None;
     }
-    let (field, line, setting) = match (&network.pppoe, &network.wlan) {
+    let (field, line, setting) = match (&network.pppoe, &network.wifi) {
         (Some(pppoe), _) => (
             "networks.pppoe.password",
             pppoe.password.defined.line(),
             "pppoe.password",
         ),
-        (_, Some(wlan)) => (
-            "networks.wlan.passphrase",
-            wlan.passphrase.defined.line(),
+        (_, Some(wifi)) => (
+            "networks.wifi.passphrase",
+            wifi.passphrase.defined.line(),
             "802-11-wireless-security.psk",
         ),
         _ => return None,
@@ -208,7 +208,7 @@ fn connection(network: &Network) -> Vec<Expectation> {
     // gone, as the profile writer writes it: given up after four tries
     // otherwise, and five minutes of nothing (measurement 0059). That the
     // machine then takes one again is the disturbed world's to show.
-    if network.address.value == "dhcp" && network.wlan.is_none() {
+    if network.address.value == "dhcp" && network.wifi.is_none() {
         claims.push(Expectation {
             breaker: modified(name, "connection.autoconnect-retries 4"),
             id: format!("networks:asks_again/{name}"),
@@ -332,7 +332,7 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
     vec![Expectation {
         // A card answers to another address for a moment; the slot it sits
         // in is the machine's, and nothing that runs moves it.
-        breaker: if network.wlan.is_some() {
+        breaker: if network.wifi.is_some() {
             // A radio takes another address only while it is down, and
             // joins its network again once it is up.
             Breaker::Commands {
@@ -816,13 +816,13 @@ fn nobodys(config: &Config) -> String {
     format!("{a}.{b}.{c}.{d}")
 }
 
-fn wlan(network: &Network) -> Vec<Expectation> {
-    let Some(wlan) = &network.wlan else {
+fn wifi(network: &Network) -> Vec<Expectation> {
+    let Some(wifi) = &network.wifi else {
         return Vec::new();
     };
     // Another name in the profile, for a moment: what is asked is the
     // profile's, whatever the radio is joined to.
-    let another = if wlan.ssid.value == BROKEN_SSID {
+    let another = if wifi.ssid.value == BROKEN_SSID {
         "atomos-broken-2"
     } else {
         BROKEN_SSID
@@ -835,7 +835,7 @@ fn wlan(network: &Network) -> Vec<Expectation> {
             ),
             id: format!("networks:wlan/{}", network.name.value),
             level: Level::Two,
-            origin: Origin::declared("networks.wlan.ssid", wlan.ssid.defined.line()),
+            origin: Origin::declared("networks.wifi.ssid", wifi.ssid.defined.line()),
             // The whole answer, as `nmcli` prints a value: with `:` and `\`
             // escaped -- so that `home` cannot pass on `home-guest`, and
             // `Cafe:Guest` passes on itself.
@@ -844,7 +844,7 @@ fn wlan(network: &Network) -> Vec<Expectation> {
                     "nmcli -g 802-11-wireless.ssid connection show {}",
                     quoted(&network.name.value)
                 ),
-                &as_nmcli_prints(&wlan.ssid.value),
+                &as_nmcli_prints(&wifi.ssid.value),
             ),
         },
         // The negative that matters: the passphrase is a reference in the
@@ -860,7 +860,7 @@ fn wlan(network: &Network) -> Vec<Expectation> {
             },
             id: format!("networks:wlan_secret_not_in_image/{}", network.name.value),
             level: Level::One,
-            origin: Origin::declared("networks.wlan.passphrase", wlan.passphrase.defined.line()),
+            origin: Origin::declared("networks.wifi.passphrase", wifi.passphrase.defined.line()),
             // The keyfiles themselves, which is where a secret would be written
             // down -- every one of them, not one by a name somebody may write
             // differently: `nmcli` never prints a secret without

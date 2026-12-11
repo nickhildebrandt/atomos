@@ -129,7 +129,7 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
           - name: office
             role: consumer
             address: dhcp
-            wlan:
+            wifi:
               ssid: Office
               passphrase: vault:office-wifi
         vault:

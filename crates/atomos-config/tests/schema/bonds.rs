@@ -80,10 +80,10 @@ fn a_port_and_whether_it_is_tagged_come_together() {
 
 #[test]
 fn a_wlan_is_on_its_radio_and_carries_no_tag() {
-    let wlan = |binding: &str| {
+    let wifi = |binding: &str| {
         format!(
             "networks:\n  - name: shop\n    role: consumer\n    address: dhcp\n{binding}    \
-             wlan:\n      ssid: shop\n      passphrase: vault:wifi\ndrivers: [wifi]\nvault:\n  \
+             wifi:\n      ssid: shop\n      passphrase: vault:wifi\ndrivers: [wifi]\nvault:\n  \
              unlock: passphrase\n"
         )
     };
@@ -95,7 +95,7 @@ fn a_wlan_is_on_its_radio_and_carries_no_tag() {
         "    port: pci-0000:03:00.0\n",
         "    port: a4:bb:6d:00:1f:01\n    tagged: false\n",
     ] {
-        read("test.yaml", &with_preamble(&wlan(binding)))
+        read("test.yaml", &with_preamble(&wifi(binding)))
             .unwrap_or_else(|error| panic!("{binding:?}: {error}"));
     }
     for (binding, field, why) in [
@@ -112,7 +112,7 @@ fn a_wlan_is_on_its_radio_and_carries_no_tag() {
             "not a radio's socket",
         ),
     ] {
-        let invalid = expect_invalid_body(&wlan(binding));
+        let invalid = expect_invalid_body(&wifi(binding));
         assert_eq!(invalid.field, field, "{binding}");
         assert!(
             invalid.problem.contains(why),

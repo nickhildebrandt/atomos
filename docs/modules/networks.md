@@ -56,8 +56,8 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below the project's `domain`, by its provider. Only with a `domain`, and one network's among the project's | Yes |
 | `dhcp` | `first-last`, two IPv4 addresses | none | no | The addresses its provider hands out. Inside the `range`, and only beside one; not containing the provider's address, the network's own or its broadcast address, nor any machine's fixed address or WireGuard peer's on the network | Yes |
 | `clients` | `together` \| `isolated` | `together` | no | Whether the clients of the network reach each other through its provider — WireGuard's peers among them (Q-199). What passes through the provider is all it can keep apart: on a wire, isolation is the switch's job too, and the build says so ([firewall](firewall.md)) | Yes |
-| `wlan.ssid` | string, 1–32 bytes, no control characters | — | with `wlan` | The wireless network machines join, as it is broadcast. Joined, never provided: being the access point is refused | Bound |
-| `wlan.passphrase` | `vault:<entry>` | — | with `wlan` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it, and the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)) | Bound: the entry's name, for the keyring, never the secret |
+| `wifi.ssid` | string, 1–32 bytes, no control characters | — | with `wifi` | The wireless network machines join, as it is broadcast. Joined, never provided: being the access point is refused | Bound |
+| `wifi.passphrase` | `vault:<entry>` | — | with `wifi` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it, and the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)) | Bound: the entry's name, for the keyring, never the secret |
 | `wireguard` | block | none | no | The devices that reach the network through a tunnel, its provider their end ([wireguard](wireguard.md)) | Yes |
 
 **The machine's**, in its file under `networks`:
@@ -421,7 +421,7 @@ networks:
     internet: exposed
     vlan: 7
   - name: fallback
-    wlan:
+    wifi:
       ssid: Shop Floor 5GHz
       passphrase: vault:shop-wifi
 machines:
@@ -484,7 +484,7 @@ The plan for it has four `networks` steps: the backend with the resolver on
 this machine, `Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112`,
 `Configure DHCP and DNS for network private` and `Configure DHCP and DNS for
 network visitors`. `uplink` and
-`fallback` are not served; `vlan`, `internet`, `pppoe` and `wlan` become claims,
+`fallback` are not served; `vlan`, `internet`, `pppoe` and `wifi` become claims,
 and keyfiles where the machine's wiring is known — built with `--settings`, or
 installed.
 

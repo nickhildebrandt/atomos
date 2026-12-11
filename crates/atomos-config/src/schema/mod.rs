@@ -751,7 +751,7 @@ pub(crate) fn once<T: PartialEq + std::fmt::Debug>(
 /// every secret in a system is one of these.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reference<'a> {
-    /// The field path, as the file writes it: `networks.wlan.passphrase`.
+    /// The field path, as the file writes it: `networks.wifi.passphrase`.
     pub field: &'static str,
     /// Where it is written, line and column like every other place an error
     /// points at (§6).
@@ -799,11 +799,11 @@ impl Config {
     pub fn references(&self) -> Vec<Reference<'_>> {
         let mut out = Vec::new();
         for network in &self.networks {
-            if let Some(wlan) = &network.wlan {
+            if let Some(wifi) = &network.wifi {
                 out.push(Reference {
-                    field: "networks.wlan.passphrase",
-                    at: at(&wlan.passphrase),
-                    entry: wlan.passphrase.value.entry().into(),
+                    field: "networks.wifi.passphrase",
+                    at: at(&wifi.passphrase),
+                    entry: wifi.passphrase.value.entry().into(),
                 });
             }
             if let Some(pppoe) = &network.pppoe {

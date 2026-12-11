@@ -157,7 +157,7 @@ fn no_radio_is_its_own_where_no_network_is_a_wlan() {
     // One with a WLAN manages its radio, or it could not join the network.
     let wireless = backend_settings(&build(
         "name: laptop\ndrivers: [wifi]\nnetworks:\n  - name: home\n    role: consumer\n    \
-         address: dhcp\n    wlan:\n      ssid: home\n      passphrase: vault:home\n\
+         address: dhcp\n    wifi:\n      ssid: home\n      passphrase: vault:home\n\
          vault:\n  unlock: passphrase\n",
         &Recording::default(),
     ));
@@ -176,7 +176,7 @@ fn a_written_address_stays_while_the_cable_is_out_and_an_asked_one_is_asked_agai
         &format!(
             "{MACHINE}  - name: lab\n    role: consumer\n    address: 10.1.2.3/24\n  \
              - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n  \
-             - name: away\n    role: consumer\n    address: 172.16.5.2/24\n    wlan:\n      \
+             - name: away\n    role: consumer\n    address: 172.16.5.2/24\n    wifi:\n      \
              ssid: away\n      passphrase: vault:away\ndrivers: [wifi]\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n"
         ),

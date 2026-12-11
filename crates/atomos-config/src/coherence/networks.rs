@@ -35,8 +35,8 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     clients_belong_to_networks_we_serve(path, config)?;
     dhcp_ranges_sit_inside_their_network(path, config)?;
     dhcp_ranges_do_not_include_us(path, config)?;
-    wlan_belongs_to_networks_we_join(path, config)?;
-    wlan_needs_a_wireless_card(path, config)?;
+    wifi_belongs_to_networks_we_join(path, config)?;
+    wifi_needs_a_wireless_card(path, config)?;
     Ok(())
 }
 
@@ -612,9 +612,9 @@ fn dhcp_ranges_do_not_include_us(path: &str, config: &Config) -> Result<(), Erro
 
 /// Joining a wireless network is supported. Being the access point is not, and
 /// saying so is better than accepting the field and ignoring it.
-fn wlan_belongs_to_networks_we_join(path: &str, config: &Config) -> Result<(), Error> {
+fn wifi_belongs_to_networks_we_join(path: &str, config: &Config) -> Result<(), Error> {
     for network in &config.networks {
-        let Some(wlan) = &network.wlan else { continue };
+        let Some(wifi) = &network.wifi else { continue };
         if network.role.value == Role::Consumer {
             continue;
         }
@@ -625,9 +625,9 @@ fn wlan_belongs_to_networks_we_join(path: &str, config: &Config) -> Result<(), E
                 network.name.value
             ),
             primary: Anchor {
-                location: location(&wlan.ssid),
-                field: "networks.wlan.ssid".to_owned(),
-                note: format!("joining {:?}", wlan.ssid.value),
+                location: location(&wifi.ssid),
+                field: "networks.wifi.ssid".to_owned(),
+                note: format!("joining {:?}", wifi.ssid.value),
             },
             related: vec![Anchor {
                 location: location(&network.role),
@@ -648,7 +648,7 @@ fn wlan_belongs_to_networks_we_join(path: &str, config: &Config) -> Result<(), E
 /// module works out from another block (Q-096). Without `wifi` nothing
 /// installs what authenticates, the firmware, or the table of where a card may
 /// transmit, and no wireless country is derived.
-fn wlan_needs_a_wireless_card(path: &str, config: &Config) -> Result<(), Error> {
+fn wifi_needs_a_wireless_card(path: &str, config: &Config) -> Result<(), Error> {
     if config
         .drivers
         .iter()
@@ -656,10 +656,10 @@ fn wlan_needs_a_wireless_card(path: &str, config: &Config) -> Result<(), Error> 
     {
         return Ok(());
     }
-    let Some((network, wlan)) = config
+    let Some((network, wifi)) = config
         .networks
         .iter()
-        .find_map(|network| network.wlan.as_ref().map(|wlan| (network, wlan)))
+        .find_map(|network| network.wifi.as_ref().map(|wifi| (network, wifi)))
     else {
         return Ok(());
     };
@@ -671,9 +671,9 @@ fn wlan_needs_a_wireless_card(path: &str, config: &Config) -> Result<(), Error> 
             network.name.value
         ),
         primary: Anchor {
-            location: location(&wlan.ssid),
-            field: "networks.wlan.ssid".to_owned(),
-            note: format!("joining {:?}", wlan.ssid.value),
+            location: location(&wifi.ssid),
+            field: "networks.wifi.ssid".to_owned(),
+            note: format!("joining {:?}", wifi.ssid.value),
         },
         // Where `drivers` is written, the line that would say it; where it is
         // not, there is no line to point at.

@@ -32,7 +32,7 @@ fn unbootable(config: &atomos_config::schema::Config) -> Option<&'static str> {
         || config
             .networks
             .iter()
-            .any(|network| network.pppoe.is_some() || network.wlan.is_some());
+            .any(|network| network.pppoe.is_some() || network.wifi.is_some());
     (sealed && secret).then_some(
         "its networks' secrets are in a vault a TPM opens, which the installer seals and is \
          not built",

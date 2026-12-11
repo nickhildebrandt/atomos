@@ -64,7 +64,7 @@ networks:
 
   # A wireless network machines join when their wire is gone.
   - name: fallback
-    wlan:
+    wifi:
       ssid: Shop Floor 5GHz
       passphrase: vault:shop-wifi
 

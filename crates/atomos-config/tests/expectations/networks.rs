@@ -165,7 +165,7 @@ fn a_wired_network_that_asks_for_its_address_is_claimed_to_ask_again_for_ever() 
           - name: away
             role: consumer
             address: dhcp
-            wlan:
+            wifi:
               ssid: away
               passphrase: vault:away
         vault:
@@ -354,7 +354,7 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
           - name: office
             role: consumer
             address: dhcp
-            wlan:
+            wifi:
               ssid: 'Cafe:Gu\\est'
               passphrase: vault:office-wifi
         vault:
@@ -385,7 +385,7 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
         ),
         "{argv:?}"
     );
-    assert_eq!(secret.origin.field, "networks.wlan.passphrase");
+    assert_eq!(secret.origin.field, "networks.wifi.passphrase");
 
     // Broken by another name in the profile, and by a passphrase written down
     // where the profiles are -- each mended again.
@@ -421,7 +421,7 @@ fn a_wlan_named_as_the_breaker_names_one_is_broken_by_another_name() {
           - name: office
             role: consumer
             address: dhcp
-            wlan:
+            wifi:
               ssid: atomos-broken
               passphrase: vault:office-wifi
         vault:

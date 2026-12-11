@@ -21,7 +21,7 @@ use serde_saphyr::Spanned;
 
 use crate::error::{Error, Location};
 use crate::schema::acknowledge::Acknowledgement;
-use crate::schema::networks::{Clients, Dhcp, Internet, Network, Pppoe, Role, Wlan};
+use crate::schema::networks::{Clients, Dhcp, Internet, Network, Pppoe, Role, Wifi};
 use crate::schema::units::{self, NAME, NETWORK_NAME};
 use crate::schema::variables::Variable;
 use crate::schema::{Config, at};
@@ -123,7 +123,10 @@ pub struct ProjectNetwork {
     pub dhcp: Option<Spanned<String>>,
     /// A wireless network machines join.
     #[serde(default)]
-    pub wlan: Option<Wlan>,
+    pub wifi: Option<Wifi>,
+    /// The former spelling of `wifi` (Q-337), read as it.
+    #[serde(default)]
+    pub wlan: Option<Wifi>,
     /// The devices that reach it through a tunnel, whose end is its
     /// provider; said at the tunnel's first line, the one below
     /// `wireguard:`.
@@ -289,7 +292,7 @@ impl Project {
     /// Every former spelling the project file writes read as its successor
     /// (Q-331): a network's `public`, a test's `from` naming one of its
     /// machines, which `machine` says, and what a test's own fields were
-    /// written as -- a `dhcp` by a network's range.
+    /// written as -- a `dhcp` by a network's range; a network's `wlan`.
     fn read_former_spellings(&mut self, path: &str) -> Result<(), Error> {
         use crate::schema::former::Spelled as _;
         for network in &mut self.networks {
@@ -297,6 +300,12 @@ impl Project {
                 path,
                 &mut network.public,
                 &mut network.internet,
+                &mut self.translated,
+            )?;
+            crate::schema::networks::read_wlan(
+                path,
+                &mut network.wlan,
+                &mut network.wifi,
                 &mut self.translated,
             )?;
         }
@@ -545,8 +554,8 @@ impl Project {
                 crate::schema::networks::validate_label(path, subdomain, "networks.subdomain")?;
                 self.below_the_domain(path, subdomain)?;
             }
-            if let Some(wlan) = &network.wlan {
-                crate::schema::networks::validate_ssid(path, &wlan.ssid)?;
+            if let Some(wifi) = &network.wifi {
+                crate::schema::networks::validate_ssid(path, &wifi.ssid)?;
             }
             if let Some(dhcp) = &network.dhcp {
                 crate::schema::networks::validate_range(path, dhcp)?;
@@ -1213,12 +1222,12 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         if let Some(clients) = &network.clients {
             take(at(clients), "networks.clients", "networks.clients");
         }
-        if let Some(wlan) = &network.wlan {
-            take(at(&wlan.ssid), "networks.wlan.ssid", "networks.wlan.ssid");
+        if let Some(wifi) = &network.wifi {
+            take(at(&wifi.ssid), "networks.wifi.ssid", "networks.wifi.ssid");
             take(
-                at(&wlan.passphrase),
-                "networks.wlan.passphrase",
-                "networks.wlan.passphrase",
+                at(&wifi.passphrase),
+                "networks.wifi.passphrase",
+                "networks.wifi.passphrase",
             );
         }
     }
@@ -1357,7 +1366,8 @@ fn network(
             .clone()
             .filter(|_| runs)
             .map(|range| Dhcp { range }),
-        wlan: declared.wlan.clone(),
+        wifi: declared.wifi.clone(),
+        wlan: None,
         pppoe: attachment.pppoe,
         gateway: attachment.gateway,
         port: attachment.port,

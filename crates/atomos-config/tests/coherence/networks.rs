@@ -421,7 +421,7 @@ fn being_a_wireless_access_point_is_refused_rather_than_ignored() {
             role: provider
             vlan: 240
             address: 192.168.10.1/24
-            wlan:
+            wifi:
               ssid: OfficeNet
               passphrase: vault:office-wifi
           - name: wan
@@ -444,7 +444,7 @@ fn joining_a_wireless_network_is_accepted() {
           - name: office
             role: consumer
             address: dhcp
-            wlan:
+            wifi:
               ssid: OfficeNet
               passphrase: vault:office-wifi
         vault:
@@ -457,12 +457,12 @@ fn a_wireless_network_needs_the_machine_to_say_it_has_a_wireless_card() {
     // Q-096: the hardware a machine has is something the configuration says.
     // Without `wifi` nothing installs the firmware, what authenticates, or the
     // table of where a card may transmit.
-    let wlan = indoc! {"
+    let wifi = indoc! {"
         networks:
           - name: office
             role: consumer
             address: dhcp
-            wlan:
+            wifi:
               ssid: OfficeNet
               passphrase: vault:office-wifi
         vault:
@@ -470,8 +470,8 @@ fn a_wireless_network_needs_the_machine_to_say_it_has_a_wireless_card() {
     "};
 
     // With other hardware named, that line is pointed at as the one to add to.
-    let refused = expect_contradiction(&nets(&format!("drivers: [audio]\n{wlan}")));
-    assert_eq!(refused.primary.field, "networks.wlan.ssid");
+    let refused = expect_contradiction(&nets(&format!("drivers: [audio]\n{wifi}")));
+    assert_eq!(refused.primary.field, "networks.wifi.ssid");
     assert_eq!(refused.primary.location.line, 8);
     assert!(
         refused.problem.contains("\"office\""),
@@ -484,8 +484,8 @@ fn a_wireless_network_needs_the_machine_to_say_it_has_a_wireless_card() {
     assert_eq!(refused.related[0].location.line, 2);
 
     // With no `drivers` at all, there is no line to point at but the network.
-    let refused = expect_contradiction(&nets(wlan));
-    assert_eq!(refused.primary.field, "networks.wlan.ssid");
+    let refused = expect_contradiction(&nets(wifi));
+    assert_eq!(refused.primary.field, "networks.wifi.ssid");
     assert_eq!(refused.related, []);
 }
 

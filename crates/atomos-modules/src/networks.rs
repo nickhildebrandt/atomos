@@ -108,7 +108,7 @@ fn backend(config: &Config) -> Step {
     .with("dials", if dials { "pppoe" } else { "nothing" })
     .with(
         "wireless",
-        if config.networks.iter().any(|network| network.wlan.is_some()) {
+        if config.networks.iter().any(|network| network.wifi.is_some()) {
             "declared"
         } else {
             "none"
@@ -126,7 +126,7 @@ fn backend(config: &Config) -> Step {
         let written: Vec<&str> = config
             .networks
             .iter()
-            .filter(|network| network.written_address() && network.wlan.is_none())
+            .filter(|network| network.written_address() && network.wifi.is_none())
             .map(|network| network.name.value.as_str())
             .collect();
         if written.is_empty() {

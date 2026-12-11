@@ -18,7 +18,7 @@ fn a_passphrase_written_out_is_said_before_any_other_mistake() {
           - name: office
             role: consumer
             address: dhcp
-            wlan:
+            wifi:
               ssid: x
               passphrase: hunter2
     "};
@@ -27,7 +27,7 @@ fn a_passphrase_written_out_is_said_before_any_other_mistake() {
         other => panic!("refused as invalid: {other:?}"),
     };
     assert_eq!(
-        invalid.field, "networks.wlan.passphrase",
+        invalid.field, "networks.wifi.passphrase",
         "not the name, first"
     );
 }
@@ -42,7 +42,7 @@ fn a_passphrase_written_out_is_refused_and_never_repeated() {
           - name: office
             role: consumer
             address: dhcp
-            wlan:
+            wifi:
               ssid: OfficeNet
               passphrase: hunter2
         drivers: [wifi]
@@ -50,7 +50,7 @@ fn a_passphrase_written_out_is_refused_and_never_repeated() {
     let Error::Invalid(invalid) = read("t.yaml", &source).expect_err("rejected") else {
         panic!("expected a validation error, which quotes no source line");
     };
-    assert_eq!(invalid.field, "networks.wlan.passphrase");
+    assert_eq!(invalid.field, "networks.wifi.passphrase");
     assert_eq!(invalid.location.line, 8);
     let rendered = invalid.to_string();
     assert!(
@@ -65,9 +65,9 @@ fn a_passphrase_written_out_is_refused_and_never_repeated() {
     );
     let config = read("t.yaml", &lenient).expect("a reference is fine");
     let passphrase = &config.networks[0]
-        .wlan
+        .wifi
         .as_ref()
-        .expect("wlan")
+        .expect("wifi")
         .passphrase
         .value;
     assert_eq!(format!("{passphrase:?}"), "VaultRef(\"vault:office-wifi\")");
@@ -79,14 +79,14 @@ fn a_mistake_beside_a_passphrase_does_not_show_the_passphrase() {
     // where a reference belongs could be one of them in any of the shapes
     // YAML allows: under a misspelled key, in a flow mapping, as a block
     // scalar, with its key in quotes.
-    for wlan in [
-        "    wlan:\n      ssid: OfficeNet\n      passphrse: hunter2secret\n",
-        "    wlan: {ssid: OfficeNet, passphrase: hunter2secret, bogus: 1}\n",
-        "    wlan:\n      ssid: OfficeNet\n      passphrase: |\n        hunter2secret\n      sid: x\n",
-        "    wlan:\n      ssid: OfficeNet\n      \"passphrase\": hunter2secret\n      sid: x\n",
+    for wifi in [
+        "    wifi:\n      ssid: OfficeNet\n      passphrse: hunter2secret\n",
+        "    wifi: {ssid: OfficeNet, passphrase: hunter2secret, bogus: 1}\n",
+        "    wifi:\n      ssid: OfficeNet\n      passphrase: |\n        hunter2secret\n      sid: x\n",
+        "    wifi:\n      ssid: OfficeNet\n      \"passphrase\": hunter2secret\n      sid: x\n",
     ] {
         let source = with_preamble(&format!(
-            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n{wlan}"
+            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n{wifi}"
         ));
         let error = read("t.yaml", &source).expect_err("a mistake beside the secret");
         let rendered = error.to_string();
@@ -113,7 +113,7 @@ fn a_vault_reference_names_what_the_vault_can_keep() {
         &format!("vault:{}", "a".repeat(65)),
     ] {
         let source = with_preamble(&format!(
-            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: Net\n      passphrase: {bad:?}\n"
+            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wifi:\n      ssid: Net\n      passphrase: {bad:?}\n"
         ));
         let Error::Invalid(invalid) =
             read("t.yaml", &source).expect_err(&format!("{bad:?} should be rejected"))
@@ -128,7 +128,7 @@ fn a_vault_reference_names_what_the_vault_can_keep() {
     }
     for good in ["vault:wifi-psk", "vault:wifi-psk2"] {
         let source = with_preamble(&format!(
-            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: Net\n      passphrase: {good:?}\ndrivers: [wifi]\nvault:\n  unlock: passphrase\n"
+            "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wifi:\n      ssid: Net\n      passphrase: {good:?}\ndrivers: [wifi]\nvault:\n  unlock: passphrase\n"
         ));
         read("t.yaml", &source).unwrap_or_else(|error| panic!("{good}: {error}"));
     }
@@ -141,7 +141,7 @@ fn a_vault_reference_keeps_its_entry_name() {
           - name: office
             role: consumer
             address: dhcp
-            wlan:
+            wifi:
               ssid: OfficeNet
               passphrase: vault:office-wifi
         drivers: [wifi]
@@ -149,9 +149,9 @@ fn a_vault_reference_keeps_its_entry_name() {
           unlock: passphrase
     "});
     let config = read("t.yaml", &source).expect("should parse");
-    let wlan = config.networks[0].wlan.as_ref().expect("wlan");
-    assert_eq!(wlan.passphrase.value.entry(), "office-wifi");
-    assert_eq!(wlan.passphrase.value.to_string(), "vault:office-wifi");
+    let wifi = config.networks[0].wifi.as_ref().expect("wifi");
+    assert_eq!(wifi.passphrase.value.entry(), "office-wifi");
+    assert_eq!(wifi.passphrase.value.to_string(), "vault:office-wifi");
 }
 
 #[test]
@@ -162,7 +162,7 @@ fn every_secret_a_configuration_names_is_collected_in_one_place() {
         "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
          pppoe:\n      username: ISP-user\n      password: vault:pppoe-isp\n  \
          - name: office\n    role: consumer\n    address: dhcp\n    \
-         wlan:\n      ssid: Office 5GHz\n      passphrase: vault:office-wifi\n\
+         wifi:\n      ssid: Office 5GHz\n      passphrase: vault:office-wifi\n\
          drivers: [wifi]\nvault:\n  unlock: passphrase\n",
     );
     let config = read("t.yaml", &source).expect("it parses");
@@ -176,7 +176,7 @@ fn every_secret_a_configuration_names_is_collected_in_one_place() {
         named,
         [
             ("networks.pppoe.password", "pppoe-isp"),
-            ("networks.wlan.passphrase", "office-wifi"),
+            ("networks.wifi.passphrase", "office-wifi"),
         ]
     );
     assert!(

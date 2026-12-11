@@ -138,26 +138,12 @@ pub(crate) fn read_as_successor<T: Said, U: Said>(
     let written = format!("{old_key}: {}", old.value.said());
     let read_as = format!("{new_key}: {}", read.said());
     if let Some(new) = successor.written() {
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "`{new_key}` said twice: once more in its former spelling `{old_key}`"
-            ),
-            primary: Anchor {
-                location: at(&old),
-                field: former_field.to_owned(),
-                note: format!("{written}, the former spelling"),
-            },
-            related: vec![Anchor {
-                location: at(new),
-                field: field.to_owned(),
-                note: format!("{new_key}: {}", new.value.said()),
-            }],
-            remedy: format!(
-                "keep `{new_key}` and take `{old_key}` out: `{written}` is read as `{read_as}`"
-            ),
-        }
-        .at());
+        return Err(twice(
+            path,
+            (former_field, at(&old), &written),
+            (field, at(new), &format!("{new_key}: {}", new.value.said())),
+            &read_as,
+        ));
     }
     translated.push(Translated {
         field: former_field,
@@ -167,6 +153,74 @@ pub(crate) fn read_as_successor<T: Said, U: Said>(
     });
     successor.hold(Spanned::new(read, old.referenced, old.defined));
     Ok(())
+}
+
+/// Read a block written in a former spelling as its successor (Q-337): as
+/// [`read_as_successor`] does a value, for a block -- which carries no line
+/// of its own, so `anchor` says the line it is at: its first field's.
+///
+/// # Errors
+///
+/// [`Error::Contradiction`] where the successor is written too, naming
+/// both blocks' lines.
+pub(crate) fn read_block_as_successor<T: Said>(
+    path: &str,
+    (former_field, former): (&'static str, Option<T>),
+    (field, successor): (&'static str, &mut Option<T>),
+    anchor: impl Fn(&T) -> Location,
+    translated: &mut Vec<Translated>,
+) -> Result<(), Error> {
+    let Some(old) = former else {
+        return Ok(());
+    };
+    let (old_key, new_key) = (key(former_field), key(field));
+    let written = format!("{old_key}: {}", old.said());
+    let read_as = format!("{new_key}: {}", old.said());
+    if let Some(new) = successor.as_ref() {
+        return Err(twice(
+            path,
+            (former_field, anchor(&old), &written),
+            (field, anchor(new), &format!("{new_key}: {}", new.said())),
+            &read_as,
+        ));
+    }
+    translated.push(Translated {
+        field: former_field,
+        line: anchor(&old).line,
+        written,
+        read_as,
+    });
+    *successor = Some(old);
+    Ok(())
+}
+
+/// A field said twice, once in its former spelling: refused, naming both
+/// lines, keeping the successor.
+fn twice(
+    path: &str,
+    (former_field, old_at, written): (&'static str, Location, &str),
+    (field, new_at, new_said): (&'static str, Location, &str),
+    read_as: &str,
+) -> Error {
+    let (old_key, new_key) = (key(former_field), key(field));
+    Contradiction {
+        path: path.to_owned(),
+        problem: format!("`{new_key}` said twice: once more in its former spelling `{old_key}`"),
+        primary: Anchor {
+            location: old_at,
+            field: former_field.to_owned(),
+            note: format!("{written}, the former spelling"),
+        },
+        related: vec![Anchor {
+            location: new_at,
+            field: field.to_owned(),
+            note: new_said.to_owned(),
+        }],
+        remedy: format!(
+            "keep `{new_key}` and take `{old_key}` out: `{written}` is read as `{read_as}`"
+        ),
+    }
+    .at()
 }
 
 /// A required field, written or read from its former spelling: refused where
