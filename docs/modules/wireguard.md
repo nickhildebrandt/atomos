@@ -32,9 +32,11 @@ given the access as if its own file had a `wireguard` block naming the
 network, and a machine's file may not declare one. Every line of it is the
 project file's, and a refusal or a claim says so
 (`atomos.project.yaml: networks.wireguard.peers.address:14`). The server's key
-is the project's secret, `wireguard_<network>`, which `atomos vault wireguard`
-makes into the project's vault and whose public half it writes beside the
-project, `atomos.project.keys/wireguard-<network>.pub`; the provider's own
+is the project's secret, `wireguard_<network>`, which the provider's build
+makes into the project's vault where it lacks it, and whose public half it
+writes beside the project, `atomos.project.keys/wireguard-<network>.pub`
+([the CLI](../cli.md#atomos-build-config)); `atomos vault rotate <network>`
+makes it anew. The provider's own
 vault holds it, and no other machine's. A tunnel no machine ends is refused:
 a network with `wireguard` that no machine of the project provides is a
 contradiction at the tunnel's first line, below `wireguard:` -- its peers
@@ -46,7 +48,8 @@ provider, or take `wireguard` out
 project's too, `links:` with its name and its two ends, each the router of
 its site: a tunnel of its own on each end, whose one peer is the other end
 ([how a link is built](../planning/projects.md#how-a-link-is-built-in-order)).
-`atomos vault wireguard <project> <link>` makes a pair for each end at once:
+The build of either end makes a pair for each end at once, where the
+project's vault lacks them, and `atomos vault rotate <link>` makes both anew:
 the private halves into the project's vault as `wireguard_<link>_<end>`, of
 which each end's own vault holds its own, and the public halves beside the
 project as `wireguard-<link>-<end>.pub`, where the other end's build reads
@@ -109,11 +112,11 @@ refused, as a tunnel the project's network does not say.
 | `networks.wireguard.peers.tunnel` | `split` \| `full` | `split` | What the device sends through the tunnel: what its network reaches through the machine, or everything, the machine its way out (Q-197) -- which needs a route from its network to the public one it is let along, or is refused. For a device whose key is written, its own file is the device's to write; the machine's side is the route |
 
 The server's key is not a field. It is the project vault's entry
-`wireguard_<network>`, made once by [`atomos vault wireguard`](../cli.md) — the
-private half into the vault, the public half beside the project as
-`atomos.project.keys/wireguard-<network>.pub`, where a peer configured by hand
-finds it. A build whose vault has no such entry
-stops, naming the command.
+`wireguard_<network>`, made once by [the build](../cli.md#atomos-build-config)
+where the vault lacks it — the private half into the vault, the public half
+beside the project as `atomos.project.keys/wireguard-<network>.pub`, where a
+peer configured by hand finds it — and made anew by `atomos vault rotate
+<network>`.
 
 ### A device whose key is `generate`
 
@@ -162,9 +165,9 @@ PersistentKeepalive = 25
   fifteen characters, which a network's name always fits; the device's
   directory keeps two networks' files apart.
 - **The machine's public half** is read from `wireguard-<network>.pub` in the
-  keys directory, or beside the configuration where `atomos vault wireguard`
-  writes it; a build without it stops before anything is built, naming the
-  command.
+  keys directory, or beside the configuration where the build that made the
+  key wrote it; a build without it, whose vault holds the key, stops before
+  anything is built, naming `atomos vault rotate`.
 
 Decided here and not offered:
 
@@ -317,8 +320,8 @@ them, broken and mended, by
 | `links:carries/<link>` | L4 | The other end answers an echo through the tunnel, from this end's address there to its own: the tunnel carries both ways. Broken by dropping what leaves through the tunnel |
 
 **Where they stand today.** The QEMU acceptance test that boots a vaulted
-machine (`a_virtual_machine_opens_its_vault_from_its_hypervisor`) makes the
-server's keys with `atomos vault wireguard`, builds a network of its own and an
+machine (`a_virtual_machine_opens_its_vault_from_its_hypervisor`) has its
+build make the server's keys, builds a network of its own and an
 office network joined beside its wire, each with a peer, and answers every
 claim above it can from inside on the running machine. The prober's gateway
 (`a_prober_asks_a_gateway_what_only_its_networks_can_answer`) has an access
@@ -331,8 +334,8 @@ one the claims ask nobody answers for -- and a test image lets the device in,
 its key made from the network's name, the same at every run; the test daemon
 keeps it in the tunnel while it runs, as NetworkManager, bringing the profile
 up again, sets the peers the profile names and no others. The machine's
-public key comes from the keys directory, where `atomos vault wireguard`
-writes it. The image that ships has no such device. In the acceptance test,
+public key comes from the keys directory, where the build that made the key
+wrote it. The image that ships has no such device. In the acceptance test,
 the vaulted machine's lab, whose camera's key is its own, is asked from as it.
 
 **A device's own file**, handed to `atomos test` with `--peer
@@ -414,7 +417,8 @@ vault:
   unlock: passphrase
 ```
 
-Before the build, in the project's directory: `atomos vault wireguard . vpn`.
+The build makes the server's key, `wireguard_vpn`, into the project's vault
+the first time.
 
 A branch office's router joining the staff's network beside its wire, as one
 of its clients:

@@ -43,7 +43,7 @@ pub const KEPT: &str = "/run/atomos-keyring/kept";
 pub const CREDENTIAL_TABLES: &str = "/etc/atomos/credentials.d";
 
 /// The internal CA's root in the vault (Q-201): its certificate and key, as
-/// `atomos vault ca` makes them.
+/// the build makes them where the vault lacks them (M3.5).
 pub const CA_ROOT: &str = "ca_root";
 
 /// The `vault` block.

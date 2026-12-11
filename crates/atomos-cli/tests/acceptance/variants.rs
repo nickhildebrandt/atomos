@@ -110,25 +110,17 @@ pub(crate) fn booted(
             .iter()
             .map(|reference| reference.entry.to_string())
             .collect();
-        for entry in &entries {
-            if entry == atomos_config::schema::vault::CA_ROOT {
-                atomos_typed(&["vault".as_ref(), "ca".as_ref(), named], &[PASSPHRASE]);
-            } else if let Some(network) = entry.strip_prefix("wireguard_") {
-                atomos_typed(
-                    &[
-                        "vault".as_ref(),
-                        "wireguard".as_ref(),
-                        named,
-                        network.as_ref(),
-                    ],
-                    &[PASSPHRASE],
-                );
-            } else {
-                atomos_typed(
-                    &["vault".as_ref(), "set".as_ref(), named, entry.as_ref()],
-                    &[PASSPHRASE, A_SECRET],
-                );
-            }
+        // The internal CA's root and each `WireGuard` key are the build's to
+        // make; the rest an operator puts in.
+        for entry in entries
+            .iter()
+            .filter(|entry| *entry != atomos_config::schema::vault::CA_ROOT)
+            .filter(|entry| !entry.starts_with("wireguard_"))
+        {
+            atomos_typed(
+                &["vault".as_ref(), "set".as_ref(), named, entry.as_ref()],
+                &[PASSPHRASE, A_SECRET],
+            );
         }
     }
     let (said, passed) = atomos_test_told(

@@ -679,7 +679,10 @@ fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
     let why = issue::issued(&asking, &vault, std::time::SystemTime::now())
         .expect_err("no root to issue from")
         .to_string();
-    assert!(why.contains("`atomos vault ca`"), "{why}");
+    assert!(
+        why.contains("the build of a machine that needs one makes it"),
+        "{why}"
+    );
     assert!(issue::issues(SERVERS_KEY) && !issue::issues("api_token"));
     // A root, and a clock before 1970: no time to issue from, said so.
     let mut rooted = a_vault();

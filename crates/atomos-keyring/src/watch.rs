@@ -4,11 +4,12 @@
 //! intermediate the keyring issued from it, looked at when the keyring starts
 //! and every day after -- on a machine whose units are given them.
 //!
-//! The root lasts ten years and is renewed by hand: `atomos vault ca --renew`
-//! where the configuration is, an image built with the vault it changed, and
-//! the new root given to every device that trusts the old one. From
-//! [`WARNED`] days before it ends, the watch says so every day, as critical,
-//! which the keyring's unit puts on the console as well as in the journal.
+//! The root lasts ten years and is renewed by hand: `atomos vault rotate
+//! ca_root` where the configuration is, an image built with the vault it
+//! changed, and the new root given to every device that trusts the old one.
+//! From [`WARNED`] days before it ends, the watch says so every day, as
+//! critical, which the keyring's unit puts on the console as well as in the
+//! journal.
 //!
 //! The intermediate lasts a year from the start it was issued at, and a
 //! machine up for longer is not left serving one that has ended: [`RENEWED`]
@@ -191,7 +192,7 @@ fn root(ends: i64, now: i64) -> Option<String> {
     if left > WARNED * DAY {
         return None;
     }
-    let renew = "`atomos vault ca --renew` makes another where the configuration is, an image \
+    let renew = "`atomos vault rotate ca_root` makes another where the configuration is, an image \
                  built with it serves it, and every device that trusts this one is to be given it";
     Some(if left <= 0 {
         format!(
@@ -257,7 +258,7 @@ mod tests {
             said.contains("Feb 13 10:00:00 2037 GMT, in 60 days"),
             "{said}"
         );
-        assert!(said.contains("`atomos vault ca --renew`"), "{said}");
+        assert!(said.contains("`atomos vault rotate ca_root`"), "{said}");
         let said = root(ends, ends - DAY / 2).expect("said");
         assert!(said.contains("in a day:"), "{said}");
         let said = root(ends, ends + DAY).expect("said");

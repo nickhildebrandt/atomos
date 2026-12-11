@@ -23,9 +23,10 @@ of the CA's names — `ca_root_certificate`, `ca_servers_certificate`,
 it starts and issues the servers' intermediate from it afresh: a year at most
 and never past the root, a new key at every start, nothing stored and nothing
 renewed by hand. A vault with no root is said in the journal, at error level,
-naming `atomos vault ca`, and the unit asking for those names is given nothing;
-everything else is answered as ever. The code that issues is the vault crate's
-(`atomos_vault::authority`), which `atomos vault ca` makes the root with too.
+naming the build that makes it, and the unit asking for those names is given
+nothing; everything else is answered as ever. The code that issues is the
+vault crate's (`atomos_vault::authority`), which the build makes the root with
+too ([the CLI](../cli.md#atomos-build-config)).
 
 And where a table says `issue` — a unit, the credential its certificate is,
 the credential its key is, and the names it is for, apart by commas — the
@@ -50,8 +51,8 @@ server checks what a client shows against ([`postgres`](../modules/postgres.md#a
 Where it issues, the keyring watches what it issued for as long as it runs
 (Q-162, Q-202): at start, and every day after.
 
-- **The root** lasts ten years and is renewed by hand: `atomos vault ca
-  --renew` where the configuration is, an image built with the vault it
+- **The root** lasts ten years and is renewed by hand: `atomos vault rotate
+  ca_root` where the configuration is, an image built with the vault it
   changed, and the new root given to every device that trusts the old one.
   From sixty days before it ends, the keyring says so every day as critical,
   which its unit puts on the console as well as in the journal — the date it

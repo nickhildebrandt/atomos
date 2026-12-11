@@ -243,7 +243,10 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
             "{said:?}"
         );
         assert!(said[0].contains(says), "{says}: {said:?}");
-        assert!(said[0].contains("`atomos vault ca --renew`"), "{said:?}");
+        assert!(
+            said[0].contains("`atomos vault rotate ca_root`"),
+            "{said:?}"
+        );
     }
 }
 
@@ -330,7 +333,7 @@ fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
     assert!(
         said[0].starts_with("<2>atomos-keyring: the internal CA's servers' intermediate ends on ")
             && said[0].contains("another could not be issued")
-            && said[0].contains("`atomos vault ca`"),
+            && said[0].contains("the build of a machine that needs one makes it"),
         "{said:?}"
     );
     // The one there is is given on, unchanged.

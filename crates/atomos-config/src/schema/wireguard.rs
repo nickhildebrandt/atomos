@@ -9,7 +9,7 @@
 //! no pool and no socket, which an access naming it makes a tunnel. Either way
 //! the network's routes and limits are the peers' own.
 //!
-//! The server's key is the vault's, made by `atomos vault wireguard`. A peer is
+//! The server's key is the vault's, made by the build where it lacks it. A peer is
 //! a device or a site -- a sensor, a camera, a branch office's router -- and
 //! never a person (Q-183): its key is written here as its public half, or
 //! `generate` for a pair the build makes once and hands over (decision 0013).

@@ -90,7 +90,7 @@ Blocked items are interleaved while a block waits.
 | M3.2 | JSON Schema of the configuration, published | 2 | 0 | Q-270 |
 | M3.3 | `atomos init` interactive, domain asked, project layout, git | 2 | 0 | Q-271, Q-278 |
 | M3.4 | Commands: render gone, settings check into validate, scan/failover names, vault verbs | 1.5 | 0 | round 16 |
-| M3.5 | Keys derived by the build (CA, WireGuard), rotation verb | 1.5 | 0 | round 16 |
+| M3.5 | Keys derived by the build (CA, WireGuard), rotation verb. Done: the build makes what the machine needs and the project's vault lacks -- the internal CA's root, each access's server key, both ends' keys of a link -- once, a step of the route and a row each under "Made by this build"; `atomos test` builds the same way; `vault ca` and `vault wireguard` gone, `atomos vault rotate <entry>` makes a derived entry anew, names the machines to build again and refuses an entry a person put in. Left: `vault postgres`, which the decision also takes away, stays until the owner says how a client outside the project gets its certificate | 1.5 | 90 | round 16 |
 | M3.6 | Three finding tiers; the 37 warnings audited, merged, one tier each. Done: acknowledged findings said grey with their reason; the three tiers written in the warnings overview; the catalogue, 29 entries now, audited (2026-12-11) -- overlaps removed with the services and apps and by M3.28, the look-alikes answering exclusive situations | 3 | 100 | round 16 |
 | M3.7 | Rulebook: services never programs, uniform structure rules, checked | 2 | 0 | round 16 |
 | M3.8 | Reference configuration with every field; multi-machine example | 2 | 0 | V1 |

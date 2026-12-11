@@ -349,7 +349,7 @@ pub(crate) fn linked_router() -> atomos_config::schema::Config {
         .expect("assembled")
         .swap_remove(0)
         .2;
-    // As the build reads it, from where `atomos vault wireguard` wrote it.
+    // As the build reads it, from where the build that made the key wrote it.
     berlin.links[0].peer.key = Some("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned());
     berlin
 }

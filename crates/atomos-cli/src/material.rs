@@ -248,8 +248,8 @@ pub(crate) fn keep(directory: &Path, material: &Material) -> Result<Vec<PathBuf>
 
 /// The public half of each server whose network has a peer the build makes a
 /// pair for, by network: what the peer's file names (Q-158) -- from the keys
-/// directory the build keeps its material in, or else from where `atomos
-/// vault wireguard` writes it, beside the configuration.
+/// directory the build keeps its material in, or else from beside the
+/// configuration, where the build that makes the key writes it.
 ///
 /// # Errors
 ///
@@ -270,8 +270,8 @@ pub(crate) fn servers_of_peers(
                 anyhow::anyhow!(
                     "{}: the access to {network:?} hands its devices a file that names this \
                      machine's public key, and {file} is neither in {} nor beside the \
-                     configuration: `atomos vault wireguard {} {network}` makes the key and \
-                     writes it there",
+                     configuration, though the vault holds the key: `atomos vault rotate {} \
+                     {network}` makes it anew and writes it there",
                     configuration.display(),
                     directory.display(),
                     configuration.display()
@@ -305,22 +305,6 @@ pub(crate) fn ready(directory: &Path, wanted: &[Want]) -> Result<()> {
     std::fs::remove_file(&probe).with_context(|| format!("removing {}", probe.display()))
 }
 
-/// A public half on its own, `<name>.pub` at 0644: one whose private half is
-/// kept elsewhere — a `WireGuard` server's, in the vault. Never over one that
-/// is there: answers whether it was written.
-///
-/// # Errors
-///
-/// If the directory or the file cannot be made.
-pub(crate) fn keep_public(directory: &Path, name: &str, public: &str) -> Result<bool> {
-    make(directory)?;
-    write(
-        &directory.join(format!("{name}.pub")),
-        format!("{public}\n").as_bytes(),
-        0o644,
-    )
-}
-
 /// One file of `contents` at `mode`, never over one that is there: the
 /// internal CA's certificates and the keys that stay with the operator.
 /// Answers whether it was written.
@@ -334,8 +318,8 @@ pub(crate) fn keep_file(directory: &Path, file: &str, contents: &str, mode: u32)
 }
 
 /// One file of `contents` at `mode`, in place of the one that is there: the
-/// internal CA's root certificate when it is renewed. Whole or not at all --
-/// written beside it and renamed over it.
+/// public part of what the project derives, made or made anew (M3.5). Whole
+/// or not at all -- written beside it and renamed over it.
 ///
 /// # Errors
 ///

@@ -212,12 +212,12 @@ pub(super) fn aired(carried: &Carried, shadow: Option<&Shadow>) -> Result<Vec<Se
         .collect()
 }
 
-/// The instance's root, as `atomos vault ca` keeps it in the keys directory
+/// The instance's root, as the build that makes it keeps it in the keys directory
 /// `keys` -- what the operator gives the devices, and what the prober asks a
 /// site of the internal CA's by (Q-198). None where there is no directory
 /// or no root in it: what is asked by it is then not asked, and said so.
 pub(super) fn instance_root(keys: Option<&Path>) -> Result<Option<String>> {
-    let Some(file) = keys.map(|keys| keys.join(crate::vault::CA_ROOT_FILE)) else {
+    let Some(file) = keys.map(|keys| keys.join(crate::derived::CA_ROOT_FILE)) else {
         return Ok(None);
     };
     match std::fs::read_to_string(&file) {

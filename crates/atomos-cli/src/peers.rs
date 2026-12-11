@@ -172,9 +172,9 @@ mod tests {
         servers_read_from_the_keys_or_beside_the_configuration(directory, &devices, server);
     }
 
-    /// The server's public half, as `atomos vault wireguard` writes it: in
-    /// the keys directory, or beside the configuration -- and where it is in
-    /// neither, the command that makes it.
+    /// The server's public half, as the build that makes the key writes it:
+    /// in the keys directory, or beside the configuration -- and where it is
+    /// in neither, the command that makes it anew.
     fn servers_read_from_the_keys_or_beside_the_configuration(
         directory: &std::path::Path,
         devices: &[super::Handed],
@@ -191,8 +191,8 @@ mod tests {
         );
         assert!(
             said.contains("wireguard-office.pub")
-                && said.contains("`atomos vault wireguard")
-                && said.contains(" office` makes the key"),
+                && said.contains("`atomos vault rotate")
+                && said.contains(" office` makes it anew"),
             "{said}"
         );
         let beside = crate::material::beside(&configuration);

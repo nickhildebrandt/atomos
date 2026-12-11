@@ -272,9 +272,9 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   bus        5d38f9869d87  2 min  Install the system bus (dbus)
-│ 2.   firewall   c56510fd1e9c  2 min  Configure firewall (nftables): deny everything
-│ 3.   health     5d636809b4aa  2 min  Watch the hardware's health (smartmontools)
+│ 1.   bus        dc47f36c268b  2 min  Install the system bus (dbus)
+│ 2.   firewall   cb1c029cda85  2 min  Configure firewall (nftables): deny everything
+│ 3.   health     db53fde42715  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -348,8 +348,7 @@ secret has been typed too, rather than in the middle of a route.
 | `passphrase` | Change the passphrase: the old one, the new one twice, held to what `init` holds it to; every entry sealed again under it, and the key a machine's runtime vault is wrapped with as it was |
 | `check` | Open the vault and each entry in it, and say so -- or which does not open. A vault sealed with the cipher a vault had before 2026-10-28 (XChaCha20-Poly1305), which every other verb refuses saying so, is sealed again with AES-256-GCM-SIV and written back -- every entry, the key and the passphrase as they were (Q-236) |
 | `show <entry> --reveal` | Print one secret on standard output, as it was put in and nothing added -- in base64, said beside it, where it is no text. Without `--reveal` it is refused before anything is asked |
-| `wireguard <network>` | Make the server key of the WireGuard access to `network` (Q-132): its private half into the vault as `wireguard_<network>`, its public half — shown, and no secret — into the configuration's keys directory as `wireguard-<network>.pub`, where a peer configured by hand finds it. Once: every peer trusts it, so a second one is refused, saying how to start again |
-| `ca` | Make the internal CA's root (Q-134, as Q-201 changed it): ECDSA over P-384, ten years, for names under the instance's `domain` and no others. Its certificate and key into the vault as one entry, `ca_root`, from which [the keyring](boot/atomos-keyring.md) issues the intermediates at every boot; its certificate into the project's keys directory, `atomos.project.keys/`, as `ca-root.crt`, which every machine of the project built from then on trusts ([trust](modules/trust.md)) and a device outside it is given to trust. Once: a second is refused, as every device trusts the first — `--renew` makes one in its place before the old one ends, which a machine that serves with it says every day from sixty days before ([the expiry watch](boot/atomos-keyring.md#the-expiry-watch)), and every device has to trust the new one then. Names beginning `ca_` are the CA's, and `vault set` refuses them |
+| `rotate <entry>` | Make anew what the project derives, in place of what the vault holds (M3.5): the internal CA's root or a WireGuard key, named by its entry -- `ca_root`, `wireguard_<network>`, `wireguard_<link>_<end>` -- or by the network its access is to, or by the link it is an end of, both ends' keys at once. Its entry into the vault and its public part into the project's keys directory, over the one there; the summary names the machines to build again, each of which trusts or carries the old one until it is, and a device or a peer given the public part by hand is given the new one. The keyring's [expiry watch](boot/atomos-keyring.md#the-expiry-watch) says every day from sixty days before the root ends that it is time. An entry the project does not derive is refused before anything is asked: what a person put in, `set` replaces. What is missing is not rotated but made, by the build |
 | `postgres <client>` | Issue a client of a machine's PostgreSQL its certificate (Q-264): a client `postgres.clients` declares on a machine of the project -- or on the one named -- by the authority the server trusts its clients' certificates of, whose key is derived from `ca_root` for that alone ([Q-285](QUESTIONS.md#settled)), for `--days`, 365 unless said, 1 to 3650 and never past the root. Written with its key and the instance's root into `--into <directory>`, made where it is not there -- one named as the client, in the working directory, unless said -- as libpq looks for them in `~/.postgresql/`: `postgresql.crt`, `postgresql.key` at 0600, `root.crt`; never over a file that is there. The vault is read, not written: a certificate issued again is another, as good as the first. The summary says how to connect: `host=<the machine's name> user=<client> sslmode=verify-full sslnegotiation=direct` |
 
 **A secret is printed only when it is asked for by name** (Q-224): a command
@@ -370,7 +369,9 @@ that would have been read from it.
 
 `validate` resolves every `vault:` reference against the vault, and needs no
 passphrase to do it. A reference the vault does not hold is an **error**, with
-the line it is written on. A vault that is not there at all is a **note**: a
+the line it is written on -- but for what the project derives, which the
+build makes (below), and which the summary's `Secrets` row names with the
+field that wants it. A vault that is not there at all is a **note**: a
 configuration is often read on a machine that is not the one holding its
 secrets, and refusing there would make `validate` useless. What needs the
 secret is the machine: `build` refuses a configuration whose vault opens at
@@ -543,6 +544,35 @@ its own on the route ([the disks](output/disks.md)).
 It checks the configuration first, exactly as `validate` does — a build that
 checked less than the check step would be a build that succeeds on a
 configuration the check refuses.
+
+**What the project derives, the build makes** (M3.5): the internal CA's root,
+where the machine's clock or database is certified by it (Q-263, Q-264), or
+where the machine trusts it and its vault opens at boot -- a machine with no
+secret of its own is not asked for the passphrase, and trusts the root once
+it is built after a machine that made it -- the server key of each WireGuard
+access it serves,
+and both ends' keys of each link it is an end of. Where the project's vault
+lacks one, the build asks the vault's passphrase -- once for the command --
+and makes it before it reads anything of it, as `rotate` makes one: its
+entry into the vault, `ca_root`, `wireguard_<network>` or
+`wireguard_<link>_<end>`, and its public part into the project's keys
+directory, `ca-root.crt` or `wireguard-<network>.pub` and
+`wireguard-<link>-<end>.pub`, where every machine of the project built after
+it, and a device or a peer configured by hand, finds it. It is a step of the
+route, `Make <entries> in <vault>`, and a row each under **Made by this
+build** in the summary; the next build finds them and makes nothing. A
+public part there whose entry the vault lacks is refused rather than made
+over -- something trusts it still -- and `rotate` is named. A vault that
+cannot be written fails the build, naming the entries it was to keep.
+
+What is made is made under the vault's lock, `vault.lock` in the project's
+keys directory: the vault is read again once the lock is held, and only what
+is still missing is made, so that two builds at once never make two roots --
+the second finds the first's. A lock held longer than two minutes is said,
+naming its file. A command that builds several machines of a project --
+`atomos build` of the project, `atomos test` of it -- makes what all of them
+need first, as a route and a summary of its own, and builds the first machine
+after it: no machine is built before the root it trusts is there.
 
 **A machine of a project whose vault opens at boot carries a vault of its
 own**, not the project's: the build asks the project's vault's passphrase —

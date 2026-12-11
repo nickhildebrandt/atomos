@@ -59,7 +59,7 @@ use acceptance::prober::{
     GATEWAY_WIRES, PROBER_CONFIGURATION, gateway_as_it_ships, gateway_with_wireguard,
     handed_to_the_prober, the_prober_asked_every_one,
 };
-use acceptance::projects::{BEHIND, INSTALLED, LINKED, NEIGHBOURS, SAMPLED, with_its_root};
+use acceptance::projects::{BEHIND, INSTALLED, LINKED, NEIGHBOURS, SAMPLED, with_its_vault};
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::reproducible::{
     archive_state, every_account_was_made_on_the_archive_s_day, record_of,
@@ -1880,8 +1880,8 @@ fn a_machine_serves_its_database_to_the_office_by_a_certificate_alone() {
         &["vault".as_ref(), "init".as_ref(), named],
         &[PASSPHRASE, PASSPHRASE],
     );
-    // The internal CA's root, which the database's certificate is of.
-    atomos_typed(&["vault".as_ref(), "ca".as_ref(), named], &[PASSPHRASE]);
+    // The internal CA's root, which the database's certificate is of, is
+    // the build's to make.
     // The microcode's claims, which the machine answers itself and every
     // other test asks: left out of what its own daemon asks.
     let (said, passed) = atomos_test_told(
@@ -2000,7 +2000,7 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     // network among them, and every disturbance passes.
     let at = workspace("atomos-test-project");
     // The router's clock is served over NTS from the instance's CA (Q-263).
-    let project = with_its_root(
+    let project = with_its_vault(
         NEIGHBOURS,
         &[
             "atomos.project.yaml",
@@ -2018,6 +2018,13 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(said.matches("Test passed").count(), 2, "{said}");
     assert_eq!(said.matches("Disturbing passed").count(), 2, "{said}");
+    // The root both trust, made by the first of the two builds into the
+    // project's vault and said in its summary; found by the second (M3.5).
+    assert_eq!(said.matches("Made by this build").count(), 1, "{said}");
+    assert!(
+        said.contains("the internal CA's root, made now: in"),
+        "{said}"
+    );
     for (claim, times) in [
         // Asked of each from the network, by the prober across the switch.
         ("ssh:closed/lan", 2),
@@ -2062,13 +2069,13 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
     ] {
         std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
     }
-    // The router's clock is served over NTS from the instance's CA (Q-263).
+    // The router's clock is served over NTS from the instance's CA (Q-263),
+    // whose root the build makes into the vault.
     let vault = project.as_os_str();
     atomos_typed(
         &["vault".as_ref(), "init".as_ref(), vault],
         &[PASSPHRASE, PASSPHRASE],
     );
-    atomos_typed(&["vault".as_ref(), "ca".as_ref(), vault], &[PASSPHRASE]);
     let (said, passed) = atomos_test_told(
         &project,
         &at,
@@ -2209,7 +2216,6 @@ fn a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds() 
         &["vault".as_ref(), "init".as_ref(), vault],
         &[PASSPHRASE, PASSPHRASE],
     );
-    atomos_typed(&["vault".as_ref(), "ca".as_ref(), vault], &[PASSPHRASE]);
     // Time alone: every other disturbance and the breaking run are the
     // other tests', on the real clock.
     let mut arguments = vec!["--yes", "--leave-out", "breaking"];
@@ -2235,7 +2241,8 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
     // A link between sites, its two ends booted: Berlin's router tested,
     // Hamburg's beside it, the prober each one's provider and the internet
     // between them. Both ends' keys are made into the project's vault at
-    // once; Berlin dials Hamburg at its fixed address, beside the router its
+    // once, by the first build of either end, with the root both routers'
+    // clocks are served over NTS from (Q-263); Berlin dials Hamburg at its fixed address, beside the router its
     // provider named, keeps the way open, and the link carries both ways --
     // Hamburg answers Berlin's echo through it, from Berlin's address there.
     // A merge leaves out what is done to the machine once its claims held,
@@ -2256,17 +2263,6 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
         &["vault".as_ref(), "init".as_ref(), vault],
         &[PASSPHRASE, PASSPHRASE],
     );
-    atomos_typed(
-        &[
-            "vault".as_ref(),
-            "wireguard".as_ref(),
-            vault,
-            "ber-ham".as_ref(),
-        ],
-        &[PASSPHRASE],
-    );
-    // And the root both routers' clocks are served over NTS from (Q-263).
-    atomos_typed(&["vault".as_ref(), "ca".as_ref(), vault], &[PASSPHRASE]);
     let (said, passed) = atomos_test_told(
         &project.join("gw-berlin.atomos.yaml"),
         &at,
@@ -2308,7 +2304,7 @@ fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
     // address would be answered by none, whichever asked first.
     let at = workspace("atomos-test-sampled");
     // The router's clock is served over NTS from the instance's CA (Q-263).
-    let project = with_its_root(
+    let project = with_its_vault(
         SAMPLED,
         &[
             "atomos.project.yaml",

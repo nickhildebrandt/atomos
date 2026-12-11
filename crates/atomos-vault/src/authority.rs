@@ -6,7 +6,7 @@
 //!
 //! The root signs intermediates and nothing else, and its key lives in the
 //! vault on the machine, as one entry, [`ENTRY`], with its certificate and the
-//! domain it is for: what `atomos vault ca` makes, and what `atomos-keyring`
+//! domain it is for: what the build makes, and what `atomos-keyring`
 //! reads when the vault opens. From it the keyring issues the **servers'**
 //! intermediate afresh at every boot -- no stored state, nothing renewed by
 //! hand -- which signs what the machine's TLS servers show: its time

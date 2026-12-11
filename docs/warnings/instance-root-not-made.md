@@ -10,8 +10,10 @@ internal CA ([`time`](../modules/time.md)), so every machine of the project is
 to trust the CA's root -- derived, nobody writes it
 ([projects](../planning/projects.md#derivation)). The root is read from the
 project's keys, `atomos.project.keys/ca-root.crt` beside the project file, or
-from the directory `--keys` names, and it is not there. Said for each machine
-built, naming the clocks the root is for.
+from the directory `--keys` names, and it is not there. Said by `validate`
+before a machine of the project has made it, and by the build of a machine
+that does not make it itself -- one with no vault of its own, or of a
+project with no vault yet -- naming the clocks the root is for.
 
 ## Why it warns
 
@@ -22,7 +24,8 @@ than not at all, so that a project can be built before its CA is made.
 
 ## What to do
 
-Make the root, once for the project: `atomos vault ca`
-([the CLI](../cli.md)) writes it into the project's vault and its certificate
-into `atomos.project.keys/`. Then build again: every machine's image trusts
-it.
+Build the machine whose clock is certified by the root: its build makes the
+root where the project's vault lacks it ([the CLI](../cli.md#atomos-build-config)),
+into the vault and its certificate into `atomos.project.keys/`, and the image
+it builds trusts it. A project without a vault makes one first, `atomos vault init`. Then
+build the others again: every machine's image trusts it.

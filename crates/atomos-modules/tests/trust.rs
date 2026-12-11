@@ -61,7 +61,7 @@ fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_clai
     for directory in ["certs", "local", "hooks"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
     }
-    // A root as `atomos vault ca` makes one: ECDSA over P-384, self-signed.
+    // A root as the build makes one: ECDSA over P-384, self-signed.
     let made = std::process::Command::new("openssl")
         .args([
             "req",

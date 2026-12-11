@@ -6,7 +6,7 @@ The instance's own root among a machine's authorities (round 15). Where a
 machine of a [project](../planning/projects.md) serves its clock over NTS with a
 certificate of the internal CA, every machine of the project is to ask it as a
 device that was given the root does — derived, nobody writes it. This module
-puts the root, as `atomos vault ca` made it, where Debian's `ca-certificates`
+puts the root, as the build that made it wrote it, where Debian's `ca-certificates`
 takes a local authority from, `/usr/local/share/ca-certificates/atomos-instance.crt`,
 and Debian's own `update-ca-certificates` puts it in the bundle every client
 reads, `/etc/ssl/certs/ca-certificates.crt`: curl, OpenSSL, GnuTLS and the
@@ -20,7 +20,7 @@ a machine of a project does not choose to trust the project. What decides it:
 | What | Where | What it does here |
 | --- | --- | --- |
 | A clock served over NTS | any single machine of the project that serves a network, where the instance has a domain and the machine's vault opens at boot: its certificate is the internal CA's (Q-263), and every machine on a network it runs asks it first (Q-243, [time](time.md)) | Every machine of the project trusts the root, a class's devices among them |
-| The root's certificate | `atomos.project.keys/ca-root.crt` beside the project file, or the directory `--keys` names — where `atomos vault ca` writes it ([the CLI](../cli.md)) | Read by `validate` and `build`; not there, the image trusts nothing of the instance's and [`instance-root-not-made`](../warnings/instance-root-not-made.md) says so |
+| The root's certificate | `atomos.project.keys/ca-root.crt` beside the project file, or the directory `--keys` names — where the build that makes the root writes it ([the CLI](../cli.md#atomos-build-config)) | Read by `validate` and `build`; not there, the image trusts nothing of the instance's and [`instance-root-not-made`](../warnings/instance-root-not-made.md) says so |
 
 `validate` and `build` say it under `trust`: the instance's root, or nothing
 of the instance's yet, with the clocks it is for.
@@ -75,8 +75,11 @@ project's test that the certificate the router shows on 4460 is trusted.
 ## Pitfalls
 
 **A root made after the build is not in the image.** The root is read when
-the machine is built: `atomos vault ca` first, then the build — the warning
-says so until then.
+the machine is built, after the build has made it where the project's vault
+lacks it: the build of the machine whose clock is certified by it makes it,
+and so does that of any machine whose vault opens at boot. A machine with no
+vault of its own built before then trusts nothing of the instance's -- the
+warning says so -- until it is built again.
 
 **Chromium does not read the bundle.** A kiosk's browser keeps its own
 authorities; it is given the root with the browser's own settings, round 15's
@@ -89,7 +92,6 @@ and the router's vault opening from its hypervisor, so that the desk beside it
 trusts the root (the `behind` fixture of the acceptance tests):
 
 ```text
-$ atomos vault ca behind
 $ atomos build behind/desk.atomos.yaml
 ...
 │ trust        the instance's root, among the  because the clock of router is served with

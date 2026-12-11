@@ -26,11 +26,11 @@ pub(crate) const INSTALLED: &str = "data/machines/installed";
 pub(crate) const SAMPLED: &str = "data/machines/sampled";
 
 /// The project `fixture`, its `files` copied into `at`, with its vault made
-/// -- under [`PASSPHRASE`] -- and the internal CA's root in it: a project
-/// one of whose machines serves a network, whose clock is served over NTS
-/// with a certificate of that root (Q-263, Q-278), as an operator makes it
-/// before the first build. The project's directory.
-pub(crate) fn with_its_root(fixture: &str, files: &[&str], at: &Path) -> PathBuf {
+/// -- under [`PASSPHRASE`] -- and nothing in it: a project one of whose
+/// machines serves a network, whose clock is served over NTS with a
+/// certificate of the internal CA (Q-263, Q-278), whose root the first build
+/// makes into the vault (M3.5). The project's directory.
+pub(crate) fn with_its_vault(fixture: &str, files: &[&str], at: &Path) -> PathBuf {
     std::fs::create_dir_all(at).expect("a directory for the project");
     for file in files {
         std::fs::copy(Path::new(fixture).join(file), at.join(file)).expect("the fixture");
@@ -40,6 +40,5 @@ pub(crate) fn with_its_root(fixture: &str, files: &[&str], at: &Path) -> PathBuf
         &["vault".as_ref(), "init".as_ref(), vault],
         &[PASSPHRASE, PASSPHRASE],
     );
-    atomos_typed(&["vault".as_ref(), "ca".as_ref(), vault], &[PASSPHRASE]);
     at.to_owned()
 }

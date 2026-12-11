@@ -2,12 +2,12 @@
 # lines it may keep -- only ever fewer (CONTRIBUTING.md 7, M0.8). A third
 # column, `varies: <why>`, for a file a test reaches by its timing.
 # Written by ATOMOS_COVERAGE_GAPS=write ci/run-all.sh coverage.
-crates/atomos-cli/src/build.rs	329
+crates/atomos-cli/src/build.rs	325
 crates/atomos-cli/src/init.rs	3
 crates/atomos-cli/src/install.rs	277
-crates/atomos-cli/src/machine.rs	71
-crates/atomos-cli/src/main.rs	74
-crates/atomos-cli/src/material.rs	12
+crates/atomos-cli/src/machine.rs	70
+crates/atomos-cli/src/main.rs	71
+crates/atomos-cli/src/material.rs	11
 crates/atomos-cli/src/peers.rs	1
 crates/atomos-cli/src/placing.rs	1
 crates/atomos-cli/src/reading.rs	13
@@ -16,7 +16,7 @@ crates/atomos-cli/src/testing/booting.rs	587
 crates/atomos-cli/src/testing/breaking.rs	220
 crates/atomos-cli/src/testing/building.rs	113
 crates/atomos-cli/src/testing/handing.rs	241
-crates/atomos-cli/src/testing/mod.rs	285
+crates/atomos-cli/src/testing/mod.rs	245
 crates/atomos-cli/src/testing/running.rs	206
 crates/atomos-cli/src/testing/telling.rs	63
 crates/atomos-cli/src/testing/plan.rs	16
@@ -25,7 +25,7 @@ crates/atomos-cli/src/testing/report.rs	8
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/traffic.rs	19
 crates/atomos-cli/src/validate.rs	9
-crates/atomos-cli/src/vault.rs	94
+crates/atomos-cli/src/vault.rs	70
 crates/atomos-cli/src/write_image.rs	133
 crates/atomos-config/src/coherence/postgres.rs	7
 crates/atomos-config/src/expectations/wire.rs	26

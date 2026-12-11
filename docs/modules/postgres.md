@@ -151,7 +151,8 @@ its key and the instance's root, as libpq looks for them: it connects with
 sslnegotiation=direct`, from where its network lets it.
 
 A client needs the machine to have a domain, and a vault it opens at boot
-with the internal CA in it (`atomos vault ca`); a network whose address the
+with the internal CA in it, which the build makes where it lacks it; a
+network whose address the
 machine is given as it joins has no range when the image is built, and is
 refused -- a WireGuard access is the way in from elsewhere.
 

@@ -431,32 +431,21 @@ enum Secrets {
         /// is named.
         config: Option<PathBuf>,
     },
-    /// Make the internal CA's root: its certificate and key into the vault,
-    /// where the keyring issues the intermediates from it at every boot, and
-    /// its certificate beside the project's other keys, for the devices that
-    /// are to trust it.
-    Ca {
-        /// The project whose CA this is -- by its file, its directory or one
-        /// of its machines' -- the one in the working directory where none is
-        /// named.
-        config: Option<PathBuf>,
-        /// Replace the root the vault holds with a new one, before the old one
-        /// ends: every device then has to trust the new one.
-        #[arg(long)]
-        renew: bool,
-    },
-    /// Make the server key of a `WireGuard` access -- or, named by a link of
-    /// the project's, a key for each of its ends: the private half into the
-    /// vault, the public half beside the configuration's other keys.
+    /// Make anew what the project derives -- the internal CA's root,
+    /// `ca_root`, or a `WireGuard` key, named by its entry or by the network
+    /// or the link it is of -- in place of the one the vault holds, its
+    /// public part beside the project's keys with it, and say which machines
+    /// are to be built again. The build makes what is missing; an entry a
+    /// person put in is replaced with `set`.
     ///
     /// The project may be left out where the working directory is one's: a
     /// configuration is always a machine of a project (Q-271).
-    #[command(override_usage = "atomos vault wireguard [OPTIONS] [CONFIG] <NETWORK>")]
-    Wireguard {
-        /// The configuration whose access this is -- left out where the
-        /// working directory is a project's -- and the network the
-        /// access joins.
-        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "NETWORK"], hide = true)]
+    #[command(override_usage = "atomos vault rotate [OPTIONS] [CONFIG] <ENTRY>")]
+    Rotate {
+        /// The project, or one of its machines -- left out where the working
+        /// directory is a project's -- and the entry: `ca_root`, a network
+        /// reached by `WireGuard`, or a link, or the entry of its key.
+        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
     },
     /// Issue a client of a machine's PostgreSQL its certificate (Q-264): by
@@ -487,6 +476,7 @@ enum Secrets {
 }
 
 mod build;
+mod derived;
 mod init;
 mod install;
 mod machine;
@@ -566,6 +556,14 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
                     places.len()
                 );
             }
+            // One asker for the command: the project's vault's passphrase,
+            // asked once for every machine it builds.
+            let asking = vault::Asking::new(cli.yes);
+            // What the project derives, made before the first machine is
+            // built: none is built before the root it trusts is there.
+            if places.len() > 1 {
+                derived::for_the_project(&places, &asking, output)?;
+            }
             for place in &places {
                 build_and_test(
                     place,
@@ -589,7 +587,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
                         Wanted::WhatShips
                     },
                     (report.as_ref(), leave_out),
-                    &vault::Asking::new(cli.yes),
+                    &asking,
                     output,
                 )?;
             }
@@ -646,11 +644,10 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
             vault::remove(&config, &words[0], &asking, output)
         }
         Secrets::List { config } => vault::list(&found(config)?, output),
-        Secrets::Wireguard { words } => {
+        Secrets::Rotate { words } => {
             let (config, words) = reading::with_words(words, 1)?;
-            vault::wireguard(&config, &words[0], &asking, output)
+            vault::rotate(&config, &words[0], &asking, output)
         }
-        Secrets::Ca { config, renew } => vault::ca(&found(config)?, *renew, &asking, output),
         Secrets::Postgres { words, days, into } => {
             let (named, client) = match words.as_slice() {
                 [named, client] => (Some(Path::new(named.as_str())), client),
@@ -791,12 +788,14 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         found: testing::Found::default(),
     };
     // Several machines of a project: booted together, each beside the
-    // others.
+    // others -- what the project derives made before the first is built,
+    // so that none is built before the root it trusts is there.
     if places.len() > 1
         && places
             .iter()
             .all(|place| matches!(place, reading::Place::Machine { .. }))
     {
+        derived::for_the_project(&places, &asking, output)?;
         return testing::project(&places, None, &asked, output);
     }
     // One machine of a project of several: tested as the project's test
@@ -805,6 +804,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
     if let [reading::Place::Machine { project, name, .. }] = places.as_slice() {
         let every = reading::places(Some(project))?;
         if every.len() > 1 {
+            derived::for_the_project(&every, &asking, output)?;
             return testing::project(&every, Some(name), &asked, output);
         }
     }

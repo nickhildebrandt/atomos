@@ -5,7 +5,7 @@
 //!
 //! Where a machine of a project serves a site with a certificate of the
 //! internal CA, every machine of the project is to reach it as a device that
-//! was given the root does: the root, as `atomos vault ca` made it, is put
+//! was given the root does: the root, as the build that made it wrote it, is put
 //! where Debian's `ca-certificates` takes a local authority from, and Debian's
 //! own `update-ca-certificates` puts it in the bundle every client reads --
 //! curl, OpenSSL, `GnuTLS` and the Rust programs alike. Not a field: a machine

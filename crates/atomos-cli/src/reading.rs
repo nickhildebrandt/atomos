@@ -63,8 +63,9 @@ pub(crate) struct Read {
 pub(crate) enum Secrets {
     /// It names none.
     None,
-    /// It names some, and every one is in the vault beside it.
-    Held { names: usize },
+    /// It names some, and every one is in the vault beside it -- but those
+    /// the project derives and the vault lacks yet, which the build makes.
+    Held { names: usize, unmade: Vec<String> },
     /// It names some, and there is no vault beside it to check them against.
     NoVault { names: usize, vault: PathBuf },
 }
@@ -120,7 +121,7 @@ impl Place {
     /// Where the instance's root is for a command given `keys`: there where
     /// it holds one, or else where [`Place::shared_keys`] keeps it.
     pub(crate) fn root_in(&self, keys: Option<&PathBuf>) -> PathBuf {
-        keys.filter(|keys| keys.join(crate::vault::CA_ROOT_FILE).is_file())
+        keys.filter(|keys| keys.join(crate::derived::CA_ROOT_FILE).is_file())
             .cloned()
             .unwrap_or_else(|| self.shared_keys())
     }
@@ -283,14 +284,31 @@ fn no_project_here() -> String {
     )
 }
 
-/// One machine of a project, assembled: the project read, every machine's
-/// file read -- one provider of each network is a fact about all of them --
-/// and this one put together with what of the project it is on. With every
-/// entry of the vault any machine of the project refers to.
+/// One machine of a project, assembled, as [`every_machine`] assembles it.
+/// With every entry of the vault any machine of the project refers to.
 pub(crate) fn assembled(
     project: &Path,
     name: &str,
 ) -> Result<(atomos_config::schema::Config, BTreeSet<String>)> {
+    let assembled = every_machine(project)?;
+    let referred = assembled
+        .iter()
+        .flat_map(|(_, config)| config.references())
+        .map(|reference| reference.entry.into_owned())
+        .collect();
+    let config = assembled
+        .into_iter()
+        .find_map(|(machine, config)| (machine == name).then_some(config))
+        .with_context(|| format!("{} has no machine called {name:?}", project.display()))?;
+    Ok((config, referred))
+}
+
+/// Every machine of a project, by its name, assembled: the project read,
+/// every machine's file read -- one provider of each network is a fact about
+/// all of them -- and each put together with what of the project it is on.
+pub(crate) fn every_machine(
+    project: &Path,
+) -> Result<Vec<(String, atomos_config::schema::Config)>> {
     let project_display = project.display().to_string();
     let source = hand_written(project)?;
     let (_, rendered) = resolved(project, &project_display, &source)?;
@@ -308,16 +326,10 @@ pub(crate) fn assembled(
     // Every one, though one is asked for: what a machine is told of the
     // others is part of it.
     let assembled = atomos_config::project::assemble_every(&read, &project_display, machines)?;
-    let referred = assembled
-        .iter()
-        .flat_map(|(_, _, config)| config.references())
-        .map(|reference| reference.entry.into_owned())
-        .collect();
-    let config = assembled
+    Ok(assembled
         .into_iter()
-        .find_map(|(entry, _, config)| (entry.name.value == name).then_some(config))
-        .with_context(|| format!("{project_display} has no machine called {name:?}"))?;
-    Ok((config, referred))
+        .map(|(entry, _, config)| (entry.name.value.clone(), config))
+        .collect())
 }
 
 /// The entries of the project's vault `vault` that no machine of the project
@@ -439,37 +451,23 @@ fn secrets(display: &str, config: &atomos_config::schema::Config, path: &Path) -
     }
 
     let held = crate::vault::names(&vault)?;
+    // A WireGuard key is made, not typed; and so is the internal CA's root,
+    // which the clock's NTS keys and the PostgreSQL server's certificate are
+    // issued from: the build makes what the vault lacks of them (M3.5).
+    let derived = crate::derived::needed(config);
+    let mut unmade = std::collections::BTreeSet::new();
     for reference in &references {
         if held.iter().any(|name| *name == *reference.entry) {
             continue;
         }
-        // A WireGuard access's key is made, not typed; and so is the internal
-        // CA's root, which the clock's NTS keys and the PostgreSQL server's
-        // certificate are issued from.
-        let remedy = match reference.entry.strip_prefix("wireguard_") {
-            Some(network) if reference.field == "wireguard.network" => {
-                format!("make it with `atomos vault wireguard {display} {network}`")
-            }
-            // `wireguard_<link>_<end>`: neither a link's name nor a
-            // machine's has an underscore.
-            Some(link) if reference.field == "links.name" => format!(
-                "make both ends' keys with `atomos vault wireguard {display} {}`",
-                link.split('_').next().unwrap_or(link)
-            ),
-            _ if reference.entry == atomos_config::schema::vault::CA_ROOT => format!(
-                "{} with a certificate of the internal CA: make its root with `atomos vault ca \
-                 {display}`",
-                if reference.field == "networks.role" {
-                    "the clock this machine serves is served over NTS (Q-263)"
-                } else {
-                    "the database this machine serves its clients is served by TLS (Q-264)"
-                }
-            ),
-            _ => format!(
-                "put it in with `atomos vault set {display} {}`, or refer to one that is there",
-                reference.entry
-            ),
-        };
+        if derived.iter().any(|key| key.entry == *reference.entry) {
+            unmade.insert(format!("{} (for {})", reference.entry, reference.field));
+            continue;
+        }
+        let remedy = format!(
+            "put it in with `atomos vault set {display} {}`, or refer to one that is there",
+            reference.entry
+        );
         // Said of the file it is written in: a value the project gave, of
         // the project's file and of the field as that file writes it.
         let (file, field) = config
@@ -496,7 +494,10 @@ fn secrets(display: &str, config: &atomos_config::schema::Config, path: &Path) -
             vault.display(),
         );
     }
-    Ok(Secrets::Held { names })
+    Ok(Secrets::Held {
+        names,
+        unmade: unmade.into_iter().collect(),
+    })
 }
 
 impl Read {
@@ -509,8 +510,18 @@ impl Read {
     pub(crate) fn told(&self, summary: &mut Summary) {
         match &self.secrets {
             Secrets::None => {}
-            Secrets::Held { names } => {
+            Secrets::Held { names, unmade } if unmade.is_empty() => {
                 summary.row(["Secrets", &format!("{names} named, all in the vault")]);
+            }
+            Secrets::Held { names, unmade } => {
+                summary.row([
+                    "Secrets",
+                    &format!(
+                        "{names} named; the build makes {}, which the project derives and the \
+                         vault lacks yet",
+                        unmade.join(", ")
+                    ),
+                ]);
             }
             Secrets::NoVault { names, vault } => {
                 summary.row([
@@ -586,7 +597,7 @@ impl Read {
 
 /// The internal CA's root a machine of a project is to trust, bound from the
 /// first of `keys` that holds it -- the directory `--keys` names, then the
-/// project's keys beside it, where `atomos vault ca` writes it. In none, the
+/// project's keys beside it, where the build that makes it writes it. In none, the
 /// image trusts nothing of the instance's, and the configuration's warnings
 /// say so (`instance-root-not-made`).
 ///
@@ -599,7 +610,7 @@ pub(crate) fn trusting(config: &mut atomos_config::schema::Config, keys: &[&Path
     };
     let mut found = None;
     for keys in keys {
-        let file = keys.join(crate::vault::CA_ROOT_FILE);
+        let file = keys.join(crate::derived::CA_ROOT_FILE);
         match std::fs::read_to_string(&file) {
             Ok(root) => {
                 found = Some((file, root));
@@ -617,15 +628,15 @@ pub(crate) fn trusting(config: &mut atomos_config::schema::Config, keys: &[&Path
     let blocks = root.matches("-----BEGIN CERTIFICATE-----").count();
     anyhow::ensure!(
         blocks == 1 && root.trim_end().ends_with("-----END CERTIFICATE-----"),
-        "{} is not the one certificate `atomos vault ca` writes: take it away and make the \
-         root again, or put the root's certificate there",
+        "{} is not the one certificate the build writes of the internal CA's root: `atomos \
+         vault rotate ca_root` makes the root anew and writes it there",
         file.display()
     );
     trust.root = Some(root);
     Ok(())
 }
 
-/// Each link's other end's public half, which `atomos vault wireguard` wrote
+/// Each link's other end's public half, which the build of either end wrote
 /// beside the project (Q-274), read from the first of `keys` that has it.
 ///
 /// # Errors
@@ -656,8 +667,8 @@ pub(crate) fn linking(
         let Some((file, public)) = found else {
             anyhow::bail!(
                 "{display}: the link {:?} names {}'s public key, and {name} is not where the \
-                 build looks for it ({}): `atomos vault wireguard <project> {}` makes both \
-                 ends' keys and writes it there",
+                 build looks for it ({}), though the project's vault holds the key: `atomos \
+                 vault rotate {}` makes both ends' keys anew and writes it there",
                 link.name,
                 link.peer.name,
                 keys.iter()
@@ -670,9 +681,10 @@ pub(crate) fn linking(
         let public = public.trim();
         anyhow::ensure!(
             atomos_config::schema::wireguard::public_key(public),
-            "{} is not the one public key `atomos vault wireguard` writes: take it away and \
-             make the link's keys again",
-            file.display()
+            "{} is not the one public key the build writes: `atomos vault rotate {}` makes the \
+             link's keys anew",
+            file.display(),
+            link.name
         );
         link.peer.key = Some(public.to_owned());
     }
@@ -965,17 +977,19 @@ mod tests {
             let (mut config, _) = assembled(&project, "gw-berlin").expect("assembled");
             linking("gw-berlin", &mut config, keys).map(|()| config.links[0].peer.key.clone())
         };
-        // In none of the places it is looked for: the command that makes it.
+        // In none of the places it is looked for: the command that makes it
+        // anew.
         let said = format!("{:#}", linked(&[&keys, &shared]).expect_err("not there"));
         assert!(
-            said.contains(file) && said.contains("`atomos vault wireguard <project> ber-ham`"),
+            said.contains(file) && said.contains("`atomos vault rotate ber-ham`"),
             "{said}"
         );
         // Something there that is no key.
         std::fs::write(shared.join(file), "not a key\n").expect("written");
         let said = format!("{:#}", linked(&[&keys, &shared]).expect_err("no key"));
         assert!(
-            said.starts_with(&shared.join(file).display().to_string()),
+            said.starts_with(&shared.join(file).display().to_string())
+                && said.contains("`atomos vault rotate ber-ham`"),
             "{said}"
         );
         // A key, in the second place: found there.

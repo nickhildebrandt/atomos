@@ -114,9 +114,9 @@ pub(crate) fn named<'a>(not_built: &'a [(&'a str, &'a str)]) -> Vec<&'a str> {
 
 /// The vaulted fixture's project in `at`, its machine's file changed as
 /// `changed` says, with the project's vault made as an operator makes it:
-/// the ISP's password set, the server key of each `WireGuard` access the
-/// project declares, the key its domain is kept with, and the internal CA's
-/// root. Answers the machine's file.
+/// the ISP's password set and the key its domain is kept with -- the server
+/// key of each `WireGuard` access and the internal CA's root are the build's
+/// to make. Answers the machine's file.
 pub(crate) fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> PathBuf {
     std::fs::create_dir_all(at).expect("a directory for the project");
     in_its_project(at, VAULTED_CONFIGURATION);
@@ -135,34 +135,11 @@ pub(crate) fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> Path
         &["vault".as_ref(), "set".as_ref(), project, "isp".as_ref()],
         &[PASSPHRASE, "the ISP's password"],
     );
-    // A server key for each network the project reaches by WireGuard.
-    let declared = atomos_config::project::read(
-        "atomos.project.yaml",
-        &std::fs::read_to_string(at.join(atomos_config::project::FILE)).expect("the project"),
-    )
-    .expect("the project reads");
-    for network in declared
-        .networks
-        .iter()
-        .filter(|network| network.wireguard.is_some())
-    {
-        atomos_typed(
-            &[
-                "vault".as_ref(),
-                "wireguard".as_ref(),
-                project,
-                network.name.value.as_ref(),
-            ],
-            &[PASSPHRASE],
-        );
-    }
     // As `tsig-keygen` prints a key's secret: 32 bytes, base64.
     atomos_typed(
         &["vault".as_ref(), "set".as_ref(), project, "tsig".as_ref()],
         &[PASSPHRASE, "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="],
     );
-    // The internal CA's root, which the clock is served over NTS from.
-    atomos_typed(&["vault".as_ref(), "ca".as_ref(), project], &[PASSPHRASE]);
     configuration
 }
 
@@ -309,7 +286,8 @@ pub(crate) fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configurati
 
 /// The file the build made for the sensor, whose pair is the build's (Q-158):
 /// kept for the operator alone, naming the device's key, the machine's --
-/// the one `atomos vault wireguard` wrote -- and the domain it is reached at.
+/// the one the build wrote as it made the key -- and the domain it is
+/// reached at.
 /// That the machine lets that key in is `wireguard:peer/vpn/sensor-hall`'s.
 pub(crate) fn the_sensor_is_handed_its_file(at: &Path) {
     use std::os::unix::fs::PermissionsExt as _;
@@ -321,7 +299,7 @@ pub(crate) fn the_sensor_is_handed_its_file(at: &Path) {
         .permissions()
         .mode();
     assert_eq!(mode & 0o777, 0o600, "the operator's alone");
-    // Beside the project, where `atomos vault wireguard` writes it.
+    // Beside the project, where the build that made the key wrote it.
     let server = std::fs::read_to_string(at.join("atomos.project.keys/wireguard-vpn.pub"))
         .expect("the server's public half");
     for line in [

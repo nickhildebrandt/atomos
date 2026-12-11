@@ -76,7 +76,7 @@ pub enum Error {
     /// The vault holds no root.
     #[error(
         "a unit is to be given the internal CA's intermediate, and the vault holds no root to \
-         issue it from ({why}): `atomos vault ca` makes one"
+         issue it from ({why}): the build of a machine that needs one makes it"
     )]
     Rootless {
         /// What the vault said.

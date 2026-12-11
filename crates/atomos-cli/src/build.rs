@@ -30,6 +30,8 @@ struct Ready {
     init: Vec<u8>,
     /// The keyring and the vault it opens, for a vault that opens at boot.
     vaulted: Option<Carried>,
+    /// What the project derives that this build made, the vault lacking it.
+    derived: Vec<crate::derived::Made>,
     named: placing::Named,
     registry: atomos_modulekit::registry::Registry,
     store: Cache,
@@ -228,6 +230,16 @@ fn ready(
     let recorded = record.map(|path| recorded_from(path)).transpose()?;
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(place, route, &reading)?;
+    // The programs an image whose vault opens at boot carries, read before
+    // anybody is asked for a passphrase.
+    let programs = Carried::programs(&read.config, asked)?;
+    // What the project derives and its vault lacks, made before anything of
+    // it is read from beside the project: the root the machine trusts, the
+    // key the other end of a link is configured with (M3.5).
+    let derived = crate::derived::by_the_build(place, &read.config, (route, asking))?;
+    if let reading::Secrets::Held { unmade, .. } = &mut read.secrets {
+        unmade.clear();
+    }
     // The instance's root, from where the build keeps the rest of the keys
     // when it is told, or else beside the project.
     let shared = place.shared_keys();
@@ -274,7 +286,6 @@ fn ready(
         route.step(step, || bound(&display, &mut read, asked.settings))?;
     }
     let config = &read.config;
-    let programs = Carried::programs(config, asked)?;
     let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
     let (init, vaulted, named, servers) =
         route.step("Check output paths and boot programs", || {
@@ -324,6 +335,7 @@ fn ready(
         read,
         init,
         vaulted,
+        derived,
         named,
         registry,
         store,
@@ -414,6 +426,7 @@ pub(crate) fn build(
         read,
         init,
         vaulted,
+        derived,
         named,
         registry,
         store,
@@ -505,6 +518,7 @@ pub(crate) fn build(
                 read: &read,
                 built: &built,
                 kept_in: &kept_in,
+                derived: &derived,
                 signed: signer.is_some(),
                 written: &written,
                 why: ran_because(earlier.as_ref(), &built),
@@ -575,6 +589,8 @@ struct Done<'a> {
     read: &'a Read,
     built: &'a atomos_engine::build::Built,
     kept_in: &'a Path,
+    /// What the project derives that the build made.
+    derived: &'a [crate::derived::Made],
     /// Whether the UKI was signed for Secure Boot.
     signed: bool,
     written: &'a [PathBuf],
@@ -628,18 +644,14 @@ fn told(output: &Output, done: &Done<'_>, route: &Route) {
         read,
         built,
         kept_in,
+        derived,
         signed,
         written,
         why,
     } = done;
-    output.summary(&summary(
-        display,
-        named,
-        read,
-        built,
-        (kept_in, *signed),
-        route,
-    ));
+    let mut said = summary(display, named, read, built, (kept_in, *signed), route);
+    crate::derived::told(derived, &mut said);
+    output.summary(&said);
     if let Some(why) = why {
         output.summary(why);
     }

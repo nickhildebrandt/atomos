@@ -853,8 +853,8 @@ impl Config {
             }
         }
         out.extend(self.secrets_of_dyndns_and_backup());
-        // Each access's server key, which `atomos vault wireguard` puts in
-        // the vault under its network's name (Q-132 3a).
+        // Each access's server key, which the build puts in the vault under
+        // its network's name where the vault lacks it (Q-132 3a, M3.5).
         for access in &self.wireguard {
             out.push(Reference {
                 field: "wireguard.network",
@@ -862,9 +862,8 @@ impl Config {
                 entry: format!("wireguard_{}", access.network.value).into(),
             });
         }
-        // Each link's key of this end's, which `atomos vault wireguard`
-        // puts in the project's vault under the link's name and the end's
-        // (Q-274).
+        // Each link's key of this end's, which the build puts in the
+        // project's vault under the link's name and the end's (Q-274, M3.5).
         for link in &self.links {
             out.push(Reference {
                 field: "links.name",
@@ -872,7 +871,7 @@ impl Config {
                 entry: link.entry.as_str().into(),
             });
         }
-        // The internal CA's root, which `atomos vault ca` puts in the vault
+        // The internal CA's root, which the build puts in the vault
         // and the keyring issues the servers' intermediate from (Q-201): read
         // for the clock this machine serves over NTS, whose keys the keyring
         // issues a certificate for from it (Q-263) -- the vault's even where

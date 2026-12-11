@@ -12,7 +12,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{every_claim_it_makes_about_itself, reported, tail};
 use super::building::{built, built_answering};
 use super::kept::vault_secret;
-use super::projects::with_its_root;
+use super::projects::with_its_vault;
 use super::vaulted::PASSPHRASE;
 
 /// The project of a router and a client (round 15): `router`, a virtual
@@ -68,14 +68,17 @@ pub(crate) const IN_THE_REAL_WORLD: &[(&str, &str)] = &[
 
 /// The router built in `router_at` and the client in `client_at`, both at
 /// once, each with a cache of its own, from their project copied into
-/// `router_at` with its vault made and the internal CA's root in it, as an
-/// operator makes them: the router's clock is served over NTS with a
-/// certificate of that root, which the client trusts (Q-263). The router
+/// `router_at` with its vault made, as an operator makes it: the router's
+/// clock is served over NTS with a certificate of the internal CA, whose
+/// root the router's build makes into the vault (M3.5) and the client
+/// trusts (Q-263). Two builds of one machine each, not a project's build,
+/// which would make the root first: the client's, which opens no vault,
+/// begins once the root's certificate is beside the project. The router
 /// carries a vault of its own, made from the project's, bound to its cards
 /// by its settings; the client binds its networks itself, to the slots its
 /// cards are in. The router's own passphrase, which its hypervisor hands it.
 pub(crate) fn router_and_client_built(router_at: &Path, client_at: &Path) -> String {
-    let project = with_its_root(WIRED, &WIRED_FILES, &router_at.join("wired"));
+    let project = with_its_vault(WIRED, &WIRED_FILES, &router_at.join("wired"));
     let settings = router_at.join("machine.settings.yaml");
     std::fs::write(
         &settings,
@@ -88,7 +91,7 @@ pub(crate) fn router_and_client_built(router_at: &Path, client_at: &Path) -> Str
     )
     .expect("a writable settings file");
     std::thread::scope(|both| {
-        both.spawn(|| {
+        let router = both.spawn(|| {
             built_answering(
                 router_at,
                 &project.join("router.atomos.yaml").display().to_string(),
@@ -96,6 +99,18 @@ pub(crate) fn router_and_client_built(router_at: &Path, client_at: &Path) -> Str
                 &[PASSPHRASE],
             );
         });
+        // The root is the router build's first step after reading: within
+        // the time a program takes to start, or the build ended without it.
+        let root = project.join("atomos.project.keys/ca-root.crt");
+        let began = std::time::Instant::now();
+        while !root.is_file() {
+            assert!(
+                !router.is_finished() && began.elapsed() < Timeout::Start.duration(),
+                "the router's build made no root at {}",
+                root.display()
+            );
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
         built(
             client_at,
             &project.join("client.atomos.yaml").display().to_string(),

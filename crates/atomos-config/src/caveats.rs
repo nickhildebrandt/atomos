@@ -55,8 +55,8 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             format!(
                 "every machine of the project is to trust the internal CA's root, as the clock \
                  of {} is served with a certificate of it -- and the root is not made: this \
-                 image trusts it not, until `atomos vault ca` makes it and the image is built \
-                 again",
+                 image trusts it not, until a build of a machine of the project makes it in the \
+                 project's vault and the image is built again",
                 trust.for_clocks.join(", "),
             ),
         ));

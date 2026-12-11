@@ -230,14 +230,21 @@ pub(crate) fn of_the_machine(
         project.display()
     );
     if made {
-        let new = atomos_vault::random_passphrase().context("the machine's passphrase")?;
-        theirs
-            .put(
-                &entry,
-                &SecretBox::new(Box::new(new.expose_secret().as_bytes().to_vec())),
-            )
-            .context("keeping the machine's passphrase")?;
-        write(project, &theirs)?;
+        // Read again under the lock, and kept as it is then: another build
+        // writing the project's vault meanwhile -- another machine's
+        // passphrase, a root -- keeps what it wrote.
+        let _lock = locked(project, LOCK_WAIT)?;
+        theirs = open(project, passphrase)?;
+        if !theirs.holds(&entry) {
+            let new = atomos_vault::random_passphrase().context("the machine's passphrase")?;
+            theirs
+                .put(
+                    &entry,
+                    &SecretBox::new(Box::new(new.expose_secret().as_bytes().to_vec())),
+                )
+                .context("keeping the machine's passphrase")?;
+            write(project, &theirs)?;
+        }
     }
     let own = theirs.get(&entry).context("the machine's passphrase")?;
     let own: SecretBox<str> = SecretBox::new(
@@ -452,8 +459,8 @@ fn ours(entry: &str) -> Result<()> {
     }
     anyhow::bail!(
         "{entry:?} is not a name an entry can have: {}. An underscore is in the names atomos \
-         keeps itself -- the internal CA's, which `atomos vault ca` makes, and the WireGuard \
-         servers', which `atomos vault wireguard` makes",
+         keeps itself -- the internal CA's root and the WireGuard keys, which the build makes \
+         and `atomos vault rotate` makes anew",
         units::name_expected(units::NAME)
     )
 }
@@ -760,250 +767,75 @@ fn strong(passphrase: &SecretBox<str>) -> Result<()> {
     Ok(())
 }
 
-/// Make the server key of the `WireGuard` access to `network` (Q-132 3a):
-/// a pair, its private half into the vault as `wireguard_<network>`, its
-/// public half into the keys directory as `wireguard-<network>.pub`, where the
-/// build reads it and where whoever configures a peer by hand finds it. Or,
-/// where `network` is a link of the project's (Q-274), a pair for each end:
-/// `wireguard_<link>_<end>` and `wireguard-<link>-<end>.pub`, each end's own,
-/// whose public half the other end's build reads.
-///
-/// Once: every peer trusts the key, so a second one for the same network would
-/// be every peer's configuration broken. To make a new one is to take the
-/// entry and the file away first, said in so many words.
+/// Make anew what the project derives (round 16, M3.5): the internal CA's
+/// root, `ca_root`, or a `WireGuard` key -- named by its entry, or by the
+/// network its access is to, or by the link it is an end of, which is both
+/// ends' keys -- in place of the one the vault holds, its public part with
+/// it; and say which machines are to be built again: each trusts or carries
+/// the old one until it is. An entry a person put in is replaced with `set`.
 ///
 /// # Errors
 ///
-/// If there is no vault, the network is no name an entry can have, there is a
-/// key already, or the vault or the file cannot be written.
-pub(crate) fn wireguard(
-    config: &Path,
-    network: &str,
-    asking: &Asking,
-    output: &Output,
-) -> Result<()> {
-    let path = &existing(config)?;
-    let keys = crate::material::beside(config);
-    // Each key: its entry, the name of the file its public half is kept in,
-    // and whose it is, as the operator reads it.
-    let made: Vec<(String, String, String)> = match link_ends(config, network)? {
-        Some(ends) => ends
-            .iter()
-            .map(|end| {
-                let file = atomos_config::project::LinkEnd::public_file(network, end);
-                (
-                    atomos_config::project::LinkEnd::entry_of(network, end),
-                    file.trim_end_matches(".pub").to_owned(),
-                    format!("{end}'s end of the link {network}"),
-                )
-            })
-            .collect(),
-        None => vec![(
-            format!("wireguard_{network}"),
-            format!("wireguard-{network}"),
-            format!("the access to {network}"),
-        )],
-    };
-    let there = names(path)?;
-    for (entry, name, whose) in &made {
-        atomos_vault::usable_name(entry).context("naming the entry")?;
-        let public = keys.join(format!("{name}.pub"));
-        if there.contains(entry) || public.exists() {
-            anyhow::bail!(
-                "{whose} has a key already -- {} -- and its peers trust it: a new one \
-                 would break every peer's configuration. To make one anyway, take the old \
-                 one away first: `atomos vault remove {} {entry}` and delete {}",
-                if public.exists() {
-                    public.display().to_string()
-                } else {
-                    format!("{entry} in {}", path.display())
-                },
-                config.display(),
-                public.display()
-            );
-        }
-    }
-    asking.ready(&["the passphrase"])?;
-    let passphrase = Asking::secret("the vault's passphrase")?;
-    let pairs = made
-        .iter()
-        .map(|_| atomos_engine::material::WireGuardPair::made().context("making the key"))
-        .collect::<Result<Vec<_>>>()?;
-
-    let route = output.route(format!("Make the WireGuard key for {network}"));
-    let opening = route.add("Open the vault (Argon2id)");
-    let storing: Vec<_> = made
-        .iter()
-        .map(|(entry, ..)| route.add(format!("Store the private half as {entry}")))
-        .collect();
-    let writing = route.add("Seal and write the vault");
-    let showing: Vec<_> = made
-        .iter()
-        .map(|(_, name, _)| {
-            route.add(format!(
-                "Write the public half to {}",
-                keys.join(format!("{name}.pub")).display()
-            ))
-        })
-        .collect();
-    route.plan();
-    let mut vault = route.run(opening, || open(path, &passphrase))?;
-    for ((step, (entry, ..)), pair) in storing.into_iter().zip(&made).zip(&pairs) {
-        route.run(step, || {
-            let bytes = SecretBox::new(Box::new(pair.private().as_bytes().to_vec()));
-            vault.put(entry, &bytes).context("putting it in")
-        })?;
-    }
-    route.run(writing, || write(path, &vault))?;
-    for ((step, (entry, name, _)), pair) in showing.into_iter().zip(&made).zip(&pairs) {
-        route.run(step, || {
-            crate::material::keep_public(&keys, name, pair.public()).and_then(|written| {
-                if written {
-                    Ok(())
-                } else {
-                    Err(anyhow::anyhow!(
-                        "{} appeared while the key was being made; the vault holds the new \
-                         key as {entry}, and its public half is: {}",
-                        keys.join(format!("{name}.pub")).display(),
-                        pair.public()
-                    ))
-                }
-            })
-        })?;
-    }
-
-    let mut summary = Summary::new("WireGuard key made");
-    summary.row(["Vault", &path.display().to_string()]);
-    for ((entry, name, whose), pair) in made.iter().zip(&pairs) {
-        summary.section(whose);
-        summary.row(["Entry", entry]);
-        summary.row(["Public key", pair.public()]);
-        summary.row([
-            "File",
-            &keys.join(format!("{name}.pub")).display().to_string(),
-        ]);
-    }
-    output.summary(&summary);
-    Ok(())
-}
-
-/// The two ends of the link `name`, where `config` is a project's file and
-/// the project has a link of that name.
-fn link_ends(config: &Path, name: &str) -> Result<Option<[String; 2]>> {
-    if config.file_name() != Some(atomos_config::project::FILE.as_ref()) {
-        return Ok(None);
-    }
-    let display = config.display().to_string();
-    let source = crate::reading::hand_written(config)?;
-    let (_, rendered) = crate::reading::resolved(config, &display, &source)?;
-    let project = atomos_config::project::read(&display, &rendered)?;
-    Ok(project
-        .links
-        .iter()
-        .find(|link| link.name.value == name)
-        .and_then(|link| match &link.between.value[..] {
-            [first, second] => Some([first.value.clone(), second.value.clone()]),
-            _ => None,
-        }))
-}
-
-/// Where the root's certificate goes beside the configuration's other keys:
-/// what a device is given to trust.
-pub(crate) const CA_ROOT_FILE: &str = "ca-root.crt";
-
-/// Make the internal CA's root (Q-134, as Q-201 changed it) for the project
-/// whose file is `project`: its certificate and key into the vault as one
-/// entry, from which the keyring issues the intermediates at every boot, and
-/// its certificate beside the project's other keys -- or, with `renew`, a new
-/// one in place of the one the vault holds.
-///
-/// # Errors
-///
-/// If the project has no domain, if there is a root already and `renew` was
-/// not asked -- every device that trusts it would refuse a new one -- or if
-/// the vault or the file cannot be written.
-pub(crate) fn ca(project: &Path, renew: bool, asking: &Asking, output: &Output) -> Result<()> {
-    use atomos_vault::authority::{ENTRY, INTERMEDIATE_DAYS, ROOT_DAYS, Root};
-
+/// If there is no vault, a machine of the project does not read, the project
+/// derives nothing of that name, or the vault or a file cannot be written.
+pub(crate) fn rotate(project: &Path, named: &str, asking: &Asking, output: &Output) -> Result<()> {
     let path = &existing(project)?;
-    let display = project.display().to_string();
-    let source = crate::reading::hand_written(project)?;
-    let (_, rendered) = crate::reading::resolved(project, &display, &source)?;
-    // The CA is the whole instance's: one domain, one root every machine's
-    // devices trust.
-    let read = atomos_config::project::read(&display, &rendered)?;
-    let (name, domain) = (read.name.value, read.domain.map(|domain| domain.value));
-    let Some(domain) = domain else {
-        anyhow::bail!(
-            "{display} has no domain, and the internal CA vouches for names under the \
-             instance's domain and no others: write `domain:` first"
-        );
-    };
-    let keys = crate::material::beside(project);
-    let there = names(path)?.into_iter().any(|entry| entry == ENTRY);
-    match (there, renew) {
-        (true, false) => anyhow::bail!(
-            "{display} has an internal CA already -- {ENTRY} in {} -- and every device that \
-             trusts its root would refuse a new one: `--renew` makes one in its place, before \
-             the old one ends, and every device has to trust the new one then",
-            path.display()
-        ),
-        (false, true) => anyhow::bail!(
-            "{display} has no internal CA to renew -- there is no {ENTRY} in {}: `atomos vault \
-             ca {display}` makes one",
-            path.display()
-        ),
-        _ => {}
+    // Each key the project derives, with the machines that need it.
+    let mut derived: BTreeMap<crate::derived::Key, Vec<String>> = BTreeMap::new();
+    for (machine, config) in crate::reading::every_machine(project)? {
+        for key in crate::derived::needed(&config) {
+            derived.entry(key).or_default().push(machine.clone());
+        }
     }
+    let known: Vec<String> = derived.keys().map(|key| key.entry.clone()).collect();
+    let (keys, machines): (Vec<_>, Vec<_>) = derived
+        .into_iter()
+        .filter(|(key, _)| key.entry == named || key.by == named)
+        .unzip();
+    anyhow::ensure!(
+        !keys.is_empty(),
+        "{named:?} is none of what {} derives -- {} -- and what the project does not derive, \
+         a person put in: replace it with `atomos vault set {} {named}`",
+        project.display(),
+        if known.is_empty() {
+            "it derives nothing".to_owned()
+        } else {
+            known.join(", ")
+        },
+        project.display()
+    );
+    let mut machines: Vec<String> = machines.into_iter().flatten().collect();
+    machines.sort();
+    machines.dedup();
     asking.ready(&["the passphrase"])?;
     let passphrase = Asking::secret("the vault's passphrase")?;
-    let root = Root::made(&name, &domain, std::time::SystemTime::now())?;
 
-    let route = output.route(if renew {
-        format!("Renew the internal CA for {domain}")
-    } else {
-        format!("Make the internal CA for {domain}")
-    });
-    let opening = route.add("Open the vault (Argon2id)");
-    let storing = route.add(format!("Store the root as {ENTRY}"));
-    let writing = route.add("Seal and write the vault");
-    let keeping = route.add(format!("Write its certificate to {}", keys.display()));
+    let entries = keys
+        .iter()
+        .map(|key| key.entry.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let route = output.route(format!("Rotate {named}"));
+    let making = route.add(format!("Make {entries} anew in {}", path.display()));
     route.plan();
-    let mut vault = route.run(opening, || open(path, &passphrase))?;
-    route.run(storing, || {
-        vault.put(ENTRY, &root.entry()?).context("putting it in")
-    })?;
-    route.run(writing, || write(path, &vault))?;
-    route.run(keeping, || {
-        let certificate = root.certificate()?;
-        if renew {
-            crate::material::replace_file(&keys, CA_ROOT_FILE, &certificate, 0o644)
-        } else if crate::material::keep_file(&keys, CA_ROOT_FILE, &certificate, 0o644)? {
-            Ok(())
-        } else {
-            anyhow::bail!(
-                "{} is there already, and the vault holds a new root as {ENTRY}, which it is \
-                 not the certificate of: take it away and run this again with `--renew`",
-                keys.join(CA_ROOT_FILE).display()
-            )
-        }
+    let files = route.run(making, || {
+        let _lock = locked(path, LOCK_WAIT)?;
+        crate::derived::renewed(project, &keys, &passphrase)
     })?;
 
-    let mut summary = Summary::new(if renew {
-        "Internal CA renewed"
-    } else {
-        "Internal CA made"
-    });
+    let mut summary = Summary::new("Rotated");
     summary.row(["Vault", &path.display().to_string()]);
-    summary.row(["Entry", ENTRY]);
-    summary.row(["Names", &format!("{domain} and below")]);
-    summary.row(["Root", &keys.join(CA_ROOT_FILE).display().to_string()]);
+    for (key, file) in keys.iter().zip(&files) {
+        summary.section(&key.what);
+        summary.row(["Entry", &key.entry]);
+        summary.row(["File", &file.display().to_string()]);
+    }
+    summary.section("Build again");
+    summary.row(["Machines", &machines.join(", ")]);
     summary.row([
-        "Good for",
-        &format!(
-            "{ROOT_DAYS} days; each machine issues its intermediates at every boot, for \
-             {INTERMEDIATE_DAYS} days at most"
-        ),
+        "Until then",
+        "each trusts or carries the old one; a device or a peer given the public part by hand \
+         is given the new one",
     ]);
     output.summary(&summary);
     Ok(())
@@ -1081,8 +913,8 @@ pub(crate) fn postgres(
     let (root, issued) = route.run(issuing, || {
         let entry = vault.get(ENTRY).map_err(|_| {
             anyhow::anyhow!(
-                "{} holds no internal CA -- no {ENTRY} -- to issue from: `atomos vault ca` makes \
-                 one",
+                "{} holds no internal CA -- no {ENTRY} -- to issue from: the build of a machine \
+                 that serves PostgreSQL to its clients makes one",
                 path.display()
             )
         })?;
@@ -1295,15 +1127,69 @@ fn existing(config: &Path) -> Result<PathBuf> {
     Ok(path)
 }
 
+/// How long a build waits for another to be done writing the project's
+/// vault: what it writes -- a root, a key, a machine's passphrase -- takes
+/// the vault's key derivation and a few files, seconds; a lock held past
+/// this is a build stuck, which is said rather than waited on for ever.
+pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// The lock of the vault at `path`, taken -- `vault.lock` in the keys
+/// directory beside it, which is the operator's and kept out of the
+/// repository already: held
+/// while what is in the vault is read again, changed and written, so that
+/// two builds at once -- two machines of one project -- never write over
+/// what the other kept, and a second root is never made beside a first one
+/// every machine already trusts. Released when the file is dropped. Waited
+/// for, polled, for `wait` at most.
+///
+/// # Errors
+///
+/// The lock file cannot be opened or locked, or another holds it past
+/// `wait`, naming it.
+pub(crate) fn locked(path: &Path, wait: std::time::Duration) -> Result<std::fs::File> {
+    let keys = crate::material::beside(path);
+    crate::material::make(&keys)?;
+    let lock = keys.join("vault.lock");
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock)
+        .with_context(|| format!("opening {}", lock.display()))?;
+    let began = std::time::Instant::now();
+    loop {
+        match file.try_lock() {
+            Err(std::fs::TryLockError::WouldBlock) => {
+                anyhow::ensure!(
+                    began.elapsed() < wait,
+                    "{} is held by another command writing {}, and was not let go within {} \
+                     seconds: a lock is let go when its command ends, so one is still running \
+                     on this project -- let it finish, or stop it, and run this again",
+                    lock.display(),
+                    path.display(),
+                    wait.as_secs()
+                );
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            taken => {
+                return taken
+                    .map(|()| file)
+                    .map_err(std::io::Error::from)
+                    .with_context(|| format!("locking {}", lock.display()));
+            }
+        }
+    }
+}
+
 /// Open a vault, with the passphrase already asked for.
-fn open(path: &Path, passphrase: &SecretBox<str>) -> Result<Vault> {
+pub(crate) fn open(path: &Path, passphrase: &SecretBox<str>) -> Result<Vault> {
     let written = std::fs::read_to_string(path)
         .with_context(|| format!("cannot read the vault at {}", path.display()))?;
     Vault::open(&written, passphrase).with_context(|| format!("opening {}", path.display()))
 }
 
 /// Write a vault out, with the mode a file full of secrets has.
-fn write(path: &Path, vault: &Vault) -> Result<()> {
+pub(crate) fn write(path: &Path, vault: &Vault) -> Result<()> {
     use std::os::unix::fs::OpenOptionsExt as _;
 
     let written = vault.written().context("sealing the vault")?;
@@ -1349,7 +1235,7 @@ mod tests {
     use atomos_vault::{Cost, Runtime, Vault};
     use secrecy::{ExposeSecret as _, SecretBox};
 
-    use super::{MACHINE_VAULT, of_the_machine, open, passphrase_of, write};
+    use super::{MACHINE_VAULT, locked, of_the_machine, open, passphrase_of, write};
 
     fn secret(text: &str) -> SecretBox<Vec<u8>> {
         SecretBox::new(Box::new(text.as_bytes().to_vec()))
@@ -1378,6 +1264,25 @@ mod tests {
         }
         write(&project, &made).expect("written");
         (temporary, project, theirs)
+    }
+
+    #[test]
+    fn a_vault_s_lock_held_by_another_is_said_by_its_file_when_the_wait_is_over() {
+        let (at, project, _) = a_project_s_vault();
+        let held = locked(&project, std::time::Duration::ZERO).expect("taken");
+        let said = format!(
+            "{:#}",
+            locked(&project, std::time::Duration::ZERO).expect_err("held")
+        );
+        assert!(
+            said.contains(&format!(
+                "{} is held by another command",
+                at.path().join("atomos.project.keys/vault.lock").display()
+            )),
+            "{said}"
+        );
+        drop(held);
+        locked(&project, std::time::Duration::ZERO).expect("let go, and taken again");
     }
 
     #[test]

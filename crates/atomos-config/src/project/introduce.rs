@@ -37,7 +37,7 @@ pub struct Trust {
     /// Where the first machine serving one is entered in the project file:
     /// what the trust is derived from.
     pub entered: Location,
-    /// The root's certificate as `atomos vault ca` made it, bound by the
+    /// The root's certificate as the build that made it wrote it, bound by the
     /// command that reads the project from beside it: none where it is not
     /// made yet.
     pub root: Option<String>,

@@ -61,7 +61,8 @@ const GATEWAY_WIREGUARD: &str = "\nwireguard:\n  - network: private\n    peers:\
 
 /// The gateway with its clock and its `WireGuard` access, written into `at`
 /// as the project of one machine, with its vault made as an operator makes
-/// it -- its internal CA too: the machine's file.
+/// it -- the access's server key and the internal CA's root are the build's
+/// to make: the machine's file.
 pub(crate) fn gateway_with_wireguard(at: &Path) -> PathBuf {
     let source =
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(GATEWAY_CONFIGURATION))
@@ -73,25 +74,15 @@ pub(crate) fn gateway_with_wireguard(at: &Path) -> PathBuf {
         &["vault".as_ref(), "init".as_ref(), named],
         &[PASSPHRASE, PASSPHRASE],
     );
-    atomos_typed(
-        &[
-            "vault".as_ref(),
-            "wireguard".as_ref(),
-            named,
-            "private".as_ref(),
-        ],
-        &[PASSPHRASE],
-    );
-    atomos_typed(&["vault".as_ref(), "ca".as_ref(), named], &[PASSPHRASE]);
     configuration
 }
 
 /// The gateway as it ships, built in `at` as the project of one machine:
-/// its project's vault, with the internal CA's root in it, made as an
-/// operator makes them -- its clock is served over NTS with a certificate of
-/// that root (Q-263) -- and its own, which the build makes from it and the
-/// image carries. The machine's file, and the passphrase its own vault
-/// opens by.
+/// its project's vault, made as an operator makes it, into which the build
+/// makes the internal CA's root -- its clock is served over NTS with a
+/// certificate of that root (Q-263) -- and its own, which the build makes
+/// from it and the image carries. The machine's file, and the passphrase
+/// its own vault opens by.
 pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
     let gateway = as_a_project(
         at,
@@ -102,7 +93,6 @@ pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
         &["vault".as_ref(), "init".as_ref(), project],
         &[PASSPHRASE, PASSPHRASE],
     );
-    atomos_typed(&["vault".as_ref(), "ca".as_ref(), project], &[PASSPHRASE]);
     built_answering(
         at,
         &gateway.display().to_string(),

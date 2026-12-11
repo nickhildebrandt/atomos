@@ -674,7 +674,7 @@ exposed network to be reached over, where its port is opened; and a port of its
 own for each access a machine is the end of. One access per network.
 
 **The keys are stated by whose they are** (master prompt §26): the server's is
-the vault's, made once by `atomos vault wireguard`; a peer's is the device's —
+the vault's, made once by the build; a peer's is the device's —
 its public half written here, or `generate`, for a pair the build makes once and
 hands over beside the other keys it generates, never into the image, with the
 file the device joins with: where it reaches the machine -- the `domain`, unless

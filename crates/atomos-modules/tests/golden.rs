@@ -146,7 +146,7 @@ fn a_router_answers_the_other_machines_of_its_project() {
 #[test]
 fn a_machine_of_a_project_trusts_the_instance_s_root() {
     // The router of a project, which serves its network NTS with a
-    // certificate of the internal CA, with the root `atomos vault ca` made
+    // certificate of the internal CA, with the root the build made
     // bound to it.
     let mut gw = common::neighbouring_router();
     gw.trust
