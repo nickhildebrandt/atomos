@@ -118,6 +118,10 @@ pub struct Neighbour {
     /// Its address there; none where it takes one by DHCP, whose lease
     /// answers its name.
     pub address: Option<String>,
+    /// Whether its whole name is pointed at its lease here: an alias is one
+    /// name's for every network dnsmasq serves, so for one that leases on
+    /// several, on the first of them alone.
+    pub aliased: bool,
 }
 
 /// One client that always gets the same address.
@@ -484,7 +488,7 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
             );
             for name in names
                 .iter()
-                .filter(|name| **name != leased && **name != neighbour.name)
+                .filter(|name| neighbour.aliased && **name != leased && **name != neighbour.name)
             {
                 let _ = writeln!(contents, "cname={name},{leased}");
             }

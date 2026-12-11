@@ -354,6 +354,49 @@ pub(crate) fn linked_router() -> atomos_config::schema::Config {
     berlin
 }
 
+/// The router of a project whose `desk` leases an address on both networks
+/// the router runs, `lan` and `guests` -- each under a subdomain of its own
+/// where `named`, or both under the domain alone.
+pub(crate) fn router_of_two(named: bool) -> atomos_config::schema::Config {
+    use atomos_config::project;
+    let subdomain = |name: &str| {
+        if named {
+            format!("    subdomain: {name}\n")
+        } else {
+            String::new()
+        }
+    };
+    let source = format!(
+        "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+         Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n{}    \
+         dhcp: 192.168.10.100-192.168.10.200\n  - name: guests\n    range: 192.168.20.0/24\n    \
+         vlan: 20\n{}    dhcp: 192.168.20.100-192.168.20.200\nmachines:\n  - name: gw\n    \
+         instances: one\n  - name: desk\n    instances: one\n",
+        subdomain("lan"),
+        subdomain("guests"),
+    );
+    let files = [
+        "networks:\n  - network: lan\n    role: provider\n  - network: guests\n    role: \
+         provider\nvault:\n  unlock: passphrase\n",
+        "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n  - network: \
+         guests\n    role: consumer\n    address: dhcp\n",
+    ];
+    let office = project::read("atomos.project.yaml", &source).expect("the project");
+    let read = office
+        .machines
+        .iter()
+        .zip(files)
+        .map(|(entry, text)| {
+            let machine = project::machine(&entry.file(), text, entry).expect("read");
+            (entry, entry.file(), machine)
+        })
+        .collect();
+    project::assemble_every(&office, "atomos.project.yaml", read)
+        .expect("assembled")
+        .swap_remove(0)
+        .2
+}
+
 /// The machines of [`router_of`]'s project, assembled: the router, `files`
 /// and `desk`.
 fn office(named: bool) -> Vec<atomos_config::schema::Config> {

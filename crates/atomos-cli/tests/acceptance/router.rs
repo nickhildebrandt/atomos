@@ -3,20 +3,29 @@
 //! A router that serves its network to a machine on it, its cables pulled
 //! and put back.
 
+use std::path::Path;
 use std::time::Duration;
 
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, reported, tail};
+use super::building::{built, built_answering};
+use super::kept::vault_secret;
+use super::projects::with_its_root;
+use super::vaulted::PASSPHRASE;
 
-/// A virtual machine that joins the host's network on one card and runs
-/// `private` on another.
-pub(crate) const ROUTER_CONFIGURATION: &str = "data/machines/wired/router.atomos.yaml";
+/// The project of a router and a client (round 15): `router`, a virtual
+/// machine that joins the host's network on one card and runs `private` on
+/// another, and `client`, one that joins its two networks and runs none.
+pub(crate) const WIRED: &str = "data/machines/wired";
 
-/// One that joins its two networks and runs none: the other machine of the
-/// router's project (round 15).
-pub(crate) const CLIENT_CONFIGURATION: &str = "data/machines/wired/client.atomos.yaml";
+/// The files of [`WIRED`].
+pub(crate) const WIRED_FILES: [&str; 3] = [
+    "atomos.project.yaml",
+    "router.atomos.yaml",
+    "client.atomos.yaml",
+];
 
 /// The router's cards and the client's, by the addresses their settings bind:
 /// the router's way out, and two wires between the two machines, which each
@@ -56,6 +65,46 @@ pub(crate) const IN_THE_REAL_WORLD: &[(&str, &str)] = &[
         "and the real world has no bogus.example to refuse, only a name that is not there",
     ),
 ];
+
+/// The router built in `router_at` and the client in `client_at`, both at
+/// once, each with a cache of its own, from their project copied into
+/// `router_at` with its vault made and the internal CA's root in it, as an
+/// operator makes them: the router's clock is served over NTS with a
+/// certificate of that root, which the client trusts (Q-263). The router
+/// carries a vault of its own, made from the project's, bound to its cards
+/// by its settings; the client binds its networks itself, to the slots its
+/// cards are in. The router's own passphrase, which its hypervisor hands it.
+pub(crate) fn router_and_client_built(router_at: &Path, client_at: &Path) -> String {
+    let project = with_its_root(WIRED, &WIRED_FILES, &router_at.join("wired"));
+    let settings = router_at.join("machine.settings.yaml");
+    std::fs::write(
+        &settings,
+        settings_binding(
+            "router",
+            &PRIVATE_CARDS,
+            &[("uplink", UPLINK_CARD), ("private", "trunk")],
+            &[("guests", "trunk")],
+        ),
+    )
+    .expect("a writable settings file");
+    std::thread::scope(|both| {
+        both.spawn(|| {
+            built_answering(
+                router_at,
+                &project.join("router.atomos.yaml").display().to_string(),
+                (true, Some(&settings)),
+                &[PASSPHRASE],
+            );
+        });
+        built(
+            client_at,
+            &project.join("client.atomos.yaml").display().to_string(),
+            true,
+            None,
+        );
+    });
+    vault_secret(&project, "passphrase_router")
+}
 
 /// Settings that bundle these cards into a bond called `trunk`, and bind each
 /// named network to the card with this address -- or to the bond -- untagged,

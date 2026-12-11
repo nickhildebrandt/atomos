@@ -56,19 +56,18 @@ use acceptance::kiosk::{
 };
 use acceptance::login::{a_machine_to_log_in_to, logged_in};
 use acceptance::prober::{
-    GATEWAY_CONFIGURATION, GATEWAY_WIRES, PROBER_CONFIGURATION, gateway_with_wireguard,
+    GATEWAY_WIRES, PROBER_CONFIGURATION, gateway_as_it_ships, gateway_with_wireguard,
     handed_to_the_prober, the_prober_asked_every_one,
 };
-use acceptance::projects::{BEHIND, INSTALLED, LINKED, NEIGHBOURS, SAMPLED};
+use acceptance::projects::{BEHIND, INSTALLED, LINKED, NEIGHBOURS, SAMPLED, with_its_root};
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::reproducible::{
     archive_state, every_account_was_made_on_the_archive_s_day, record_of,
     the_same_build_again_is_its_cache_s,
 };
 use acceptance::router::{
-    CLIENT_CARDS, CLIENT_CONFIGURATION, CLIENT_SLOTS, IN_THE_REAL_WORLD, PRIVATE_CARDS,
-    ROUTER_CONFIGURATION, ROUTER_NOT_BUILT_YET, UPLINK_CARD, cables_pulled_and_reset,
-    settings_binding,
+    CLIENT_CARDS, CLIENT_SLOTS, IN_THE_REAL_WORLD, PRIVATE_CARDS, ROUTER_NOT_BUILT_YET,
+    UPLINK_CARD, cables_pulled_and_reset, router_and_client_built,
 };
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{
@@ -368,23 +367,8 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // reaches in by, and the router resolves through itself.
     let router_at = workspace("built-router");
     let client_at = workspace("built-client");
-    // Both built at once: each in a workspace and a cache of its own.
-    std::thread::scope(|both| {
-        both.spawn(|| {
-            build_for(
-                &router_at,
-                ROUTER_CONFIGURATION,
-                &settings_binding(
-                    "router",
-                    &PRIVATE_CARDS,
-                    &[("uplink", UPLINK_CARD), ("private", "trunk")],
-                    &[("guests", "trunk")],
-                ),
-            );
-        });
-        // The client binds its networks itself, to the slots its cards are in.
-        built(&client_at, CLIENT_CONFIGURATION, true, None);
-    });
+    // What its hypervisor hands the router to open its vault by.
+    let own = router_and_client_built(&router_at, &client_at);
 
     let firmware = Firmware::find();
     // Its two claims about the real world fail every round: not waited for.
@@ -395,7 +379,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // what proves it does: told it failed, that round failed in a merge tier.
     let in_the_real_world = named(IN_THE_REAL_WORLD);
     let listening: Vec<String> = (0..2).map(|index| wire(&router_at, index, true)).collect();
-    let mut router = Machine::boot_disk_wired(
+    let mut router = Machine::boot_disk_credited(
         &firmware,
         tested(&output(&router_at, "qcow2"), &started_from(&router_at))
             .asked(&router_at)
@@ -419,6 +403,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
                 slot: None,
             },
         ],
+        &[("atomos.vault", own.as_str())],
     );
     let router_said = plain(&router.until(
         &["TESTD summary", "Reached target multi-user.target"],
@@ -1314,17 +1299,27 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // bindings name, and every claim it carries is answered, by the daemon
     // laid over it or from its networks.
     let at = workspace("atomos-test");
-    let gateway = as_a_project(
-        &at,
-        &std::fs::read_to_string(GATEWAY_CONFIGURATION).expect("the fixture"),
-    );
-    built(&at, &gateway.display().to_string(), false, None);
+    let (gateway, own) = gateway_as_it_ships(&at);
     let image = output(&at, "qcow2");
     let before = std::fs::read(&image).expect("the image");
+    // Tested as an image is (Q-170): the vault it was built with named, a
+    // copy of which it is handed, opened by the machine's own passphrase,
+    // and the keys directory the instance's root is in, which the sites of
+    // the internal CA's are asked by.
+    let (vault, keys) = (
+        at.join("keys").join("vault").display().to_string(),
+        at.join("atomos.project.keys").display().to_string(),
+    );
+    let its_vault = ["--yes", "--vault", &vault, "--keys", &keys];
     // Not disturbed: a machine that dials its provider is, with its domain
     // kept and devices joining, in the vaulted machine's test, and this one
     // is about every claim answered and broken.
-    let (said, passed) = atomos_test_told(&image, &at, &["--leave-out", "disturbing"], &[]);
+    let (said, passed) = atomos_test_told(
+        &image,
+        &at,
+        &[&its_vault[..], &["--leave-out", "disturbing"]].concat(),
+        &[&own],
+    );
     assert!(passed, "the gateway's claims did not all hold:\n{said}");
     assert!(said.contains("Test passed"), "{said}");
     // And booted again to break each, with the prober as its world (Q-239):
@@ -1403,7 +1398,8 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // The operator's tests and the scans of every port, which the same
     // machine answered above, are not asked of it again in a merge: what
     // is asked is that the untrue claim fails, and only it.
-    let mut leaving = vec!["--leave-out", "breaking", "--leave-out", "disk"];
+    let mut leaving = its_vault.to_vec();
+    leaving.extend(["--leave-out", "breaking", "--leave-out", "disk"]);
     if !release_tier() {
         leaving.extend(["--leave-out", "tests:", "--leave-out", FIREWALL_ANSWERS]);
     }
@@ -1411,7 +1407,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         !leaving.iter().any(|selector| id.starts_with(selector)),
         "the untrue claim, {id}, is one the run asks"
     );
-    let (said, passed) = atomos_test_told(&tampered_at, &at, &leaving, &[]);
+    let (said, passed) = atomos_test_told(&tampered_at, &at, &leaving, &[&own]);
     assert!(!passed, "a claim that does not hold passed:\n{said}");
     assert!(said.contains("Test FAILED"), "{said}");
     assert!(
@@ -2003,20 +1999,21 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     // resolver answers. Every claim holds on both, the prober's from the
     // network among them, and every disturbance passes.
     let at = workspace("atomos-test-project");
-    let project = at.join("neighbours");
-    std::fs::create_dir_all(&project).expect("a directory for the project");
-    for file in [
-        "atomos.project.yaml",
-        "router.atomos.yaml",
-        "desk.atomos.yaml",
-    ] {
-        std::fs::copy(Path::new(NEIGHBOURS).join(file), project.join(file)).expect("the fixture");
-    }
+    // The router's clock is served over NTS from the instance's CA (Q-263).
+    let project = with_its_root(
+        NEIGHBOURS,
+        &[
+            "atomos.project.yaml",
+            "router.atomos.yaml",
+            "desk.atomos.yaml",
+        ],
+        &at.join("neighbours"),
+    );
     let (said, passed) = atomos_test_told(
         &project,
         &at,
-        &["--leave-out", "breaking", "--leave-out", "disk"],
-        &[],
+        &["--yes", "--leave-out", "breaking", "--leave-out", "disk"],
+        &[PASSPHRASE],
     );
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(said.matches("Test passed").count(), 2, "{said}");
@@ -2268,6 +2265,8 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
         ],
         &[PASSPHRASE],
     );
+    // And the root both routers' clocks are served over NTS from (Q-263).
+    atomos_typed(&["vault".as_ref(), "ca".as_ref(), vault], &[PASSPHRASE]);
     let (said, passed) = atomos_test_told(
         &project.join("gw-berlin.atomos.yaml"),
         &at,
@@ -2308,20 +2307,21 @@ fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
     // a name both had would be the last lease's, and the other desk's
     // address would be answered by none, whichever asked first.
     let at = workspace("atomos-test-sampled");
-    let project = at.join("sampled");
-    std::fs::create_dir_all(&project).expect("a directory for the project");
-    for file in [
-        "atomos.project.yaml",
-        "router.atomos.yaml",
-        "desk.atomos.yaml",
-    ] {
-        std::fs::copy(Path::new(SAMPLED).join(file), project.join(file)).expect("the fixture");
-    }
+    // The router's clock is served over NTS from the instance's CA (Q-263).
+    let project = with_its_root(
+        SAMPLED,
+        &[
+            "atomos.project.yaml",
+            "router.atomos.yaml",
+            "desk.atomos.yaml",
+        ],
+        &at.join("sampled"),
+    );
     let (said, passed) = atomos_test_told(
         &project.join("desk.atomos.yaml"),
         &at,
-        &["--leave-out", "breaking"],
-        &[],
+        &["--yes", "--leave-out", "breaking"],
+        &[PASSPHRASE],
     );
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(

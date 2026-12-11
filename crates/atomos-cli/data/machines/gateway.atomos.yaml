@@ -13,7 +13,7 @@ target: vm
 
 # The instance's one name, which a machine that serves a network needs
 # (Q-278).
-domain: home.arpa
+domain: office.example.com
 
 # Never asleep: the claims that say so are broken and mended as every other.
 system:

@@ -750,6 +750,27 @@ fn dnsmasq_reads_every_file_this_build_writes_for_it() {
         written >= 5,
         "the upstream, the machine and three networks: {written}"
     );
+    dnsmasq_reads(directory);
+    // And a router whose neighbour leases on both networks it runs, the
+    // neighbour's whole name an alias once (Q-278).
+    for named in [false, true] {
+        let built = common::built_assembled(common::router_of_two(named));
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-dnsmasq-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        for path in built.image.entries().keys() {
+            if let Some(name) = path.strip_prefix("etc/dnsmasq.d/") {
+                let contents = built.image.read(&format!("/{path}")).expect("a file");
+                std::fs::write(temporary.path().join(name), contents).expect("written");
+            }
+        }
+        dnsmasq_reads(temporary.path());
+    }
+}
+
+/// dnsmasq's `--test` of every file in `directory`, which passes.
+fn dnsmasq_reads(directory: &std::path::Path) {
     let main = directory.join("dnsmasq.conf");
     std::fs::write(&main, format!("conf-dir={},*.conf\n", directory.display())).expect("written");
 
@@ -787,6 +808,38 @@ fn a_router_of_a_network_without_a_subdomain_answers_its_neighbours_under_the_do
             "cname=desk.office.example.com,desk"
         ]
     );
+}
+
+#[test]
+fn a_neighbour_that_leases_on_two_served_networks_has_its_whole_name_aliased_once() {
+    // An alias is one name's for every network dnsmasq serves: the desk's
+    // whole name is pointed at its lease on the first network alone, as a
+    // second alias of the same name is a resolver that refuses to start.
+    for named in [false, true] {
+        let built = common::built_assembled(common::router_of_two(named));
+        let aliases = |network: &str| -> Vec<String> {
+            let served = built
+                .image
+                .read(&format!("/etc/dnsmasq.d/10-{network}.conf"))
+                .expect("the network's file");
+            String::from_utf8_lossy(served)
+                .lines()
+                .filter(|line| line.starts_with("cname="))
+                .map(str::to_owned)
+                .collect()
+        };
+        let leased = if named {
+            "desk.lan.office.example.com"
+        } else {
+            "desk"
+        };
+        assert_eq!(
+            aliases("lan"),
+            [format!("cname=desk.office.example.com,{leased}")],
+            "named: {named}"
+        );
+        assert!(aliases("guests").is_empty(), "named: {named}");
+    }
 }
 
 /// dnsmasq itself, running, asked the names a router is told of its

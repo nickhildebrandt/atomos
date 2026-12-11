@@ -6,6 +6,8 @@
 use std::path::{Path, PathBuf};
 
 use super::booted::{reported, tail};
+use super::building::built_answering;
+use super::kept::vault_secret;
 use super::vaulted::{PASSPHRASE, atomos_typed};
 use super::vm::{as_a_project, assembled};
 
@@ -47,16 +49,15 @@ const UNTRUE: [(&str, &str); 4] = [
     ),
 ];
 
-/// What makes the gateway the prober asks one with a vault (Q-132, Q-263):
-/// its domain, under which it serves its clock over NTS with a certificate
-/// the internal CA's root in the vault vouches for, the vault, opened at
-/// boot from the hypervisor's credential, and a `WireGuard` access beside the private
-/// network's wire, a camera whose address the wire answers for, which only a
-/// host on the wire can ask.
-const GATEWAY_WIREGUARD: &str = "\ndomain: office.example.com\n\nvault:\n  unlock: \
-                                 hypervisor\n\nwireguard:\n  - network: private\n    peers:\n      \
-                                 - name: camera-lobby\n        address: 192.168.10.30\n        \
-                                 key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+/// What the gateway the prober asks has beside its domain, under which it
+/// serves its clock over NTS with a certificate the internal CA's root in its
+/// vault vouches for, and the vault, opened at boot from the hypervisor's
+/// credential (Q-263, Q-278), which its file says itself: a `WireGuard`
+/// access beside the private network's wire (Q-132), a camera whose address
+/// the wire answers for, which only a host on the wire can ask.
+const GATEWAY_WIREGUARD: &str = "\nwireguard:\n  - network: private\n    peers:\n      - name: \
+                                 camera-lobby\n        address: 192.168.10.30\n        key: \
+                                 AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
 
 /// The gateway with its clock and its `WireGuard` access, written into `at`
 /// as the project of one machine, with its vault made as an operator makes
@@ -83,6 +84,32 @@ pub(crate) fn gateway_with_wireguard(at: &Path) -> PathBuf {
     );
     atomos_typed(&["vault".as_ref(), "ca".as_ref(), named], &[PASSPHRASE]);
     configuration
+}
+
+/// The gateway as it ships, built in `at` as the project of one machine:
+/// its project's vault, with the internal CA's root in it, made as an
+/// operator makes them -- its clock is served over NTS with a certificate of
+/// that root (Q-263) -- and its own, which the build makes from it and the
+/// image carries. The machine's file, and the passphrase its own vault
+/// opens by.
+pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
+    let gateway = as_a_project(
+        at,
+        &std::fs::read_to_string(GATEWAY_CONFIGURATION).expect("the fixture"),
+    );
+    let project = at.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), project],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(&["vault".as_ref(), "ca".as_ref(), project], &[PASSPHRASE]);
+    built_answering(
+        at,
+        &gateway.display().to_string(),
+        (false, None),
+        &[PASSPHRASE],
+    );
+    (gateway, vault_secret(at, "passphrase_gateway"))
 }
 
 /// What the prober is handed, written into `at`: the gateway's claims, its

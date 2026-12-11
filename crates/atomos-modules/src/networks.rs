@@ -259,12 +259,14 @@ fn told(network: &Network) -> String {
 }
 
 /// One neighbour as the serving step holds it: its name, and its address or
-/// `-`.
-fn neighbour(line: &str) -> Option<Neighbour> {
+/// `-` -- its whole name aliased here unless it is one of `before`, whose
+/// whole name a network served before this one points at its lease.
+fn neighbour(line: &str, before: &[&str]) -> Option<Neighbour> {
     let (name, address) = line.split_once(' ')?;
     Some(Neighbour {
         name: name.to_owned(),
         address: (address != "-").then(|| address.to_owned()),
+        aliased: !before.contains(&name),
     })
 }
 
@@ -326,6 +328,9 @@ impl Module for Networks {
         // Every network it serves is under the instance's domain, which a
         // machine that serves one has (Q-278): one without serves none.
         if let Some(domain) = &config.domain {
+            // The neighbours whose whole name a served network before the
+            // next one points at its lease already.
+            let mut aliased = std::collections::BTreeSet::new();
             steps.extend(
                 config
                     .networks
@@ -378,6 +383,21 @@ impl Module for Networks {
                         // The other machines of the project on it.
                         if !network.neighbours.is_empty() {
                             step = step.with("neighbours", told(network));
+                        }
+                        // An alias is one name's for every network dnsmasq
+                        // serves, and a second one for the same name is a
+                        // resolver that does not start: the whole name of one
+                        // that leases on two of them is pointed at its lease
+                        // on the first.
+                        let before: Vec<&str> = network
+                            .neighbours
+                            .iter()
+                            .filter(|neighbour| neighbour.address().is_none())
+                            .map(|neighbour| neighbour.name.as_str())
+                            .filter(|name| !aliased.insert(*name))
+                            .collect();
+                        if !before.is_empty() {
+                            step = step.with("aliased_before", before.join(" "));
                         }
                         step
                     }),
@@ -505,10 +525,15 @@ impl Module for Networks {
                 instance: instance.clone(),
                 full_name: full_name.clone(),
                 tunnel: step.inputs.get("tunnel").cloned(),
-                neighbours: step
-                    .inputs
-                    .get("neighbours")
-                    .map_or_default(|told| told.lines().filter_map(neighbour).collect()),
+                neighbours: step.inputs.get("neighbours").map_or_default(|told| {
+                    let before: Vec<&str> = step
+                        .inputs
+                        .get("aliased_before")
+                        .map_or_default(|before| before.split(' ').collect());
+                    told.lines()
+                        .filter_map(|line| neighbour(line, &before))
+                        .collect()
+                }),
                 reserved: step.inputs.get("reserved").map_or_default(|written| {
                     written
                         .split(' ')
