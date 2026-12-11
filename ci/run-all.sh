@@ -5174,12 +5174,20 @@ PYEOF
 # under instrumentation, by name, or else what the caller says it means.
 coverage_run_failed() {
     local output="$1" otherwise="$2"
-    if grep -qE '^test result: FAILED|^error: test failed' "$output"; then
-        grep -E -- '---- .* stdout ----|^error: test failed' "$output" >&2
+    # The whole run is kept where the next run does not overwrite it before
+    # somebody reads it: a test that fails once in many runs is read after
+    # the fact or not at all.
+    local kept="$REPO_ROOT/target/coverage-failed-$(date +%Y%m%dT%H%M%S).log"
+    cp "$output" "$kept" 2>/dev/null || kept="(not kept: $output)"
+    if grep -qE '^test result: FAILED|^error: test failed|^FAILED: ' "$output"; then
+        # A test with the standard harness says its name on its stdout
+        # header; one of a harness = false target says `FAILED: <check>`.
+        grep -E -- '---- .* stdout ----|^error: test failed|^FAILED: ' "$output" >&2
         fail "a test failed while coverage was measured (§7)"
-        action "the test named above: run it alone; one that fails only under instrumentation is timing on something"
+        action "the test named above, the whole run in $(rel "$kept"): run it alone; one that fails only under instrumentation is timing on something"
     else
         fail "$otherwise"
+        action "the whole run is in $(rel "$kept")"
     fi
 }
 
