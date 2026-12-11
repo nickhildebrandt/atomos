@@ -758,6 +758,7 @@ fn summary(
         &format!("{} paths, {}", built.entries, sized(built.root)),
     ]);
     summary.row(["Boot image", &sized(built.bytes)]);
+    summary.row(["Memory", &crate::testing::memory_said(built.bytes)]);
     summary.row([
         "Secure Boot",
         &if signed {
@@ -852,7 +853,13 @@ mod tests {
 
     use atomos_engine::upstream::Asked;
 
-    use super::archive_said;
+    use super::{archive_said, sized};
+
+    #[test]
+    fn a_size_is_said_for_a_person_and_in_bytes_for_a_script() {
+        assert_eq!(sized(286_882_304), "273.6 MiB (286882304 bytes)");
+        assert_eq!(sized(0), "0 B (0 bytes)");
+    }
 
     #[test]
     fn the_summary_says_where_the_packages_came_from_and_when_not_now() {

@@ -163,6 +163,15 @@ pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
         image.len() as u64,
         "the size a person is told is the file they get"
     );
+    // The memory it needs (Q-289): the image three times and a gibibyte,
+    // in quarters of one -- what this very test boots it in.
+    let needed = image.len() as u64 * 3 + (1 << 30);
+    let mebibytes = needed.div_ceil(256 << 20) * 256;
+    assert!(
+        report_line(said, "Memory").starts_with(&format!("{mebibytes} MiB to boot and run")),
+        "{}",
+        report_line(said, "Memory")
+    );
     // `18706 paths, 234.4 MiB (245833728 bytes)`
     let root = bytes_in(report_line(said, "Root filesystem"));
     assert!(

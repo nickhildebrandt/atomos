@@ -90,6 +90,12 @@ is reached, the traffic of others it carries, the data it keeps -- each with
 its reason, and what it recommends, never requires ([the
 rule](schema/rules.md)).
 
+Every build's summary says the **memory** the machine needs to boot and run
+(Q-289): the boot image three times over -- the firmware's copy, the initrd
+the stub copies out of it, the root filesystem the kernel unpacks -- and a
+gibibyte to run in, rounded up to a quarter of one; every acceptance test
+boots its image in exactly that.
+
 Validating a project's machines together ends with one more box, **what the
 internet reaches, across the project**: each machine with a network the
 internet reaches into, and what it reaches there, service by service -- its
@@ -464,6 +470,9 @@ Build examples/office/gateway.atomos.yaml · 48 steps
 │ From base        3268 paths                                                                      │
 │ Root filesystem  19954 paths, 235.4 MiB (246788096 bytes)                                        │
 │ Boot image       273.6 MiB (286882304 bytes)                                                     │
+│ Memory           2048 MiB to boot and run: the boot image three times -- the                     │
+│                  firmware's copy, the initrd, the root filesystem -- and a gibibyte to           │
+│                  run in                                                                          │
 │ Secure Boot      NOT SIGNED: no db key in examples/office/atomos.project.keys/gw01               │
 │ Took             3.2 s                                                                           │
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │

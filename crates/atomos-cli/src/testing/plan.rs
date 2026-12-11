@@ -414,6 +414,16 @@ pub(crate) fn memory(uki: u64) -> u64 {
     bytes.div_ceil(256 << 20) * 256
 }
 
+/// What a build's summary says of the [`memory`] an image of a UKI of
+/// `uki` bytes needs to boot and run in (Q-289).
+pub(crate) fn memory_said(uki: u64) -> String {
+    format!(
+        "{} MiB to boot and run: the boot image three times -- the firmware's copy, the \
+         initrd, the root filesystem -- and a gibibyte to run in",
+        memory(uki)
+    )
+}
+
 /// The first slot of the first bus that is free: QEMU's machine has its host
 /// bridge in the first and its ISA bridge in the second.
 const FIRST_SLOT: u8 = 0x02;
@@ -461,8 +471,8 @@ mod tests {
     use atomos_config::expectations::wire::Binding;
 
     use super::{
-        Placed, World, disk_slot, for_the_prober, memory, networks, radios, segments, start_slot,
-        wires, wires_beside, world,
+        Placed, World, disk_slot, for_the_prober, memory, memory_said, networks, radios, segments,
+        start_slot, wires, wires_beside, world,
     };
 
     #[test]
@@ -765,6 +775,15 @@ mod tests {
         .expect("wired");
         assert_eq!(start_slot(&wired, 0x02), Ok(0x1d));
         assert!(start_slot(&wired, 0x1d).is_err());
+    }
+
+    #[test]
+    fn a_build_says_the_memory_its_image_boots_and_runs_in() {
+        assert_eq!(
+            memory_said(286_882_304),
+            "2048 MiB to boot and run: the boot image three times -- the firmware's copy, the \
+             initrd, the root filesystem -- and a gibibyte to run in"
+        );
     }
 
     #[test]

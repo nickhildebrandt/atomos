@@ -48,6 +48,8 @@ use crate::build::Afterwards;
 use crate::{Wanted, Where};
 
 pub(crate) use self::leaving::{LeftOut, Unbroken};
+/// What a build says of the memory its image needs to boot and run in (Q-289).
+pub(crate) use plan::memory_said;
 
 /// A report of a test for something else to read, and the file it is written
 /// to (`--report`).
