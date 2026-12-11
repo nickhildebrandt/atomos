@@ -85,7 +85,8 @@ pub(crate) fn atomos_typed(arguments: &[&std::ffi::OsStr], typed: &[&str]) -> St
 
 /// What the vaulted machine cannot make true in its harness: past the PPPoE
 /// provider there is no world, so its resolver -- which it runs because it
-/// serves its `WireGuard` network -- has no upstream to reach.
+/// serves its `WireGuard` network -- has no upstream to reach. Its clock it
+/// keeps all the same: a guest under KVM reads its hypervisor's (M5.7).
 pub(crate) const BEHIND_THE_PROVIDER: &[(&str, &str)] = &[
     (
         "dns:reaches/",
@@ -101,7 +102,6 @@ pub(crate) const BEHIND_THE_PROVIDER: &[(&str, &str)] = &[
     ),
     ("dns:validates", "nor any signed answer to check"),
     ("dns:refuses_forgeries", "nor a forged one to refuse"),
-    ("time:synchronised", "nor a time server to follow"),
 ];
 
 /// The ids, or beginnings of ids, a list of what is not built names: what a
