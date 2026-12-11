@@ -833,7 +833,7 @@ fn wifi(network: &Network) -> Vec<Expectation> {
                 &network.name.value,
                 &format!("802-11-wireless.ssid {}", quoted(another)),
             ),
-            id: format!("networks:wlan/{}", network.name.value),
+            id: format!("networks:wifi/{}", network.name.value),
             level: Level::Two,
             origin: Origin::declared("networks.wifi.ssid", wifi.ssid.defined.line()),
             // The whole answer, as `nmcli` prints a value: with `:` and `\`
@@ -858,7 +858,7 @@ fn wifi(network: &Network) -> Vec<Expectation> {
                 breaks: format!("printf 'psk=broken\\n' > {LEAKED}"),
                 mends: format!("rm {LEAKED}"),
             },
-            id: format!("networks:wlan_secret_not_in_image/{}", network.name.value),
+            id: format!("networks:wifi_secret_not_in_image/{}", network.name.value),
             level: Level::One,
             origin: Origin::declared("networks.wifi.passphrase", wifi.passphrase.defined.line()),
             // The keyfiles themselves, which is where a secret would be written

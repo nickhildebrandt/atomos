@@ -273,7 +273,7 @@ const FACTORS: &[Factor] = &[
         ],
     },
     Factor {
-        name: "networks:wlan",
+        name: "networks:wifi",
         levels: &[
             ("none", nothing),
             ("joined", |d| {
@@ -585,7 +585,7 @@ struct Apart {
 }
 
 /// A secret, for a vault to be written: there is none without one.
-const A_SECRET: &[(&str, &str)] = &[("networks:wlan", "joined")];
+const A_SECRET: &[(&str, &str)] = &[("networks:wifi", "joined")];
 
 /// Every two levels the schema refuses together.
 const APART: &[Apart] = &[

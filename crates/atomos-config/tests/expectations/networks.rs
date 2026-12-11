@@ -360,7 +360,7 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
         vault:
           unlock: passphrase
     "}));
-    let ssid = check_of(&expectations, "networks:wlan/office");
+    let ssid = check_of(&expectations, "networks:wifi/office");
     // Whole, and as `nmcli -g` prints it, a colon and a backslash escaped:
     // the network passes on itself, and not on one whose name holds it.
     assert!(decides(&ssid, "nmcli", "Cafe\\:Gu\\\\est"));
@@ -372,7 +372,7 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
     // become a literal on the way into the image.
     let secret = expectations
         .iter()
-        .find(|expectation| expectation.id == "networks:wlan_secret_not_in_image/office")
+        .find(|expectation| expectation.id == "networks:wifi_secret_not_in_image/office")
         .expect("the passphrase claim");
     // Every keyfile, not one by a name the installer may write differently.
     let Check::CommandSucceeds { argv } = &secret.check else {
@@ -391,7 +391,7 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
     // where the profiles are -- each mended again.
     let Breaker::Commands { breaks, mends } = &expectations
         .iter()
-        .find(|expectation| expectation.id == "networks:wlan/office")
+        .find(|expectation| expectation.id == "networks:wifi/office")
         .expect("the SSID claim")
         .breaker
     else {
@@ -429,7 +429,7 @@ fn a_wlan_named_as_the_breaker_names_one_is_broken_by_another_name() {
     "}));
     let Breaker::Commands { breaks, .. } = &expectations
         .iter()
-        .find(|expectation| expectation.id == "networks:wlan/office")
+        .find(|expectation| expectation.id == "networks:wifi/office")
         .expect("the SSID claim")
         .breaker
     else {
