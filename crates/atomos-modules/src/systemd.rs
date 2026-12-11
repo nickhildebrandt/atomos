@@ -130,6 +130,9 @@ pub struct Service {
     pub limits: Limits,
     /// Units it starts after.
     pub after: Vec<String>,
+    /// Units that start after it: each waits until it has started, or
+    /// failed to.
+    pub before: Vec<String>,
     /// Units it would like, and does not need.
     pub wants: Vec<String>,
     /// Units it cannot run without.
@@ -138,6 +141,10 @@ pub struct Service {
     /// mounted there is, and not on the layer underneath. A state directory
     /// kept on a subvolume is the case (Q-093).
     pub mounts: Vec<String>,
+    /// What systemd asks before it starts it, each a condition's directive
+    /// and its value: `("ConditionVirtualization", "kvm")`. One that does not
+    /// hold skips the start, which is no failure.
+    pub conditions: Vec<(String, String)>,
     /// The one case, if any, in which this unit cannot run under the
     /// baseline. A closed list, decided here rather than by the caller.
     pub exception: Option<Exception>,
@@ -159,6 +166,10 @@ pub enum Kind {
     Exec,
     /// It runs once and exits. Ordering waits for it.
     Oneshot,
+    /// As `Oneshot`, and it stays active once it has exited
+    /// (`RemainAfterExit`): what it set up -- its runtime directory among
+    /// it -- lasts until the unit is stopped, and is gone with it.
+    Standing,
     /// It tells systemd itself, over `sd_notify`.
     Notify,
 }
@@ -456,9 +467,11 @@ impl Service {
             readable: Vec::new(),
             limits: Limits::default(),
             after: Vec::new(),
+            before: Vec::new(),
             wants: Vec::new(),
             requires: Vec::new(),
             mounts: Vec::new(),
+            conditions: Vec::new(),
             wanted_by: Vec::new(),
             exception: None,
             session: None,
@@ -592,7 +605,7 @@ impl Kind {
         match self {
             Self::Simple => "simple",
             Self::Exec => "exec",
-            Self::Oneshot => "oneshot",
+            Self::Oneshot | Self::Standing => "oneshot",
             Self::Notify => "notify",
         }
     }
@@ -651,11 +664,15 @@ fn what_it_is(out: &mut String, service: &Service) {
         ("Requires", &service.requires),
         ("Wants", &service.wants),
         ("After", &service.after),
+        ("Before", &service.before),
         ("RequiresMountsFor", &service.mounts),
     ] {
         if !units.is_empty() {
             let _ = writeln!(out, "{directive}={}", units.join(" "));
         }
+    }
+    for (directive, value) in &service.conditions {
+        let _ = writeln!(out, "{directive}={}", value.replace('%', "%%"));
     }
     if let Some(session) = &service.session {
         // The console's getty makes way, and the session starts once logins
@@ -670,6 +687,9 @@ fn what_it_is(out: &mut String, service: &Service) {
 fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
     let _ = writeln!(out, "Type={}", service.kind.directive());
+    if service.kind == Kind::Standing {
+        let _ = writeln!(out, "RemainAfterExit=yes");
+    }
     for before in &service.start_before {
         let _ = writeln!(out, "ExecStartPre={}", command_line(before));
     }
@@ -944,6 +964,9 @@ fn unsayable(service: &Service) -> Option<String> {
              second time, and there a double quote cannot be escaped"
         ));
     }
+    if let Some(problem) = unsayable_conditions(&service.conditions) {
+        return Some(problem);
+    }
     if service.private_devices && (!service.devices.is_empty() || service.session.is_some()) {
         return Some(
             "a /dev of its own would hide the devices it was granted, or its session's console"
@@ -967,6 +990,35 @@ fn unsayable(service: &Service) -> Option<String> {
             .iter()
             .map(|(name, source)| (name.as_str(), source.as_str())),
     )
+}
+
+/// The first of a service's conditions a unit cannot say as it was given,
+/// said, if any.
+fn unsayable_conditions(conditions: &[(String, String)]) -> Option<String> {
+    conditions
+        .iter()
+        .find(|(directive, value)| !is_condition(directive) || !sayable_value(value))
+        .map(|(directive, value)| {
+            format!("{directive}={value:?} is not a condition a unit can say as it is")
+        })
+}
+
+/// Whether `directive` is one of systemd's conditions: `Condition` and the
+/// kind's name.
+fn is_condition(directive: &str) -> bool {
+    directive
+        .strip_prefix("Condition")
+        .is_some_and(|kind| !kind.is_empty() && kind.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+/// Whether systemd reads a condition's `value` back as it was given: the
+/// parser trims a value and joins a line ending in a backslash to the next;
+/// `%` starts a specifier, and is doubled on the way in.
+fn sayable_value(value: &str) -> bool {
+    !value.is_empty()
+        && value.trim() == value
+        && !value.ends_with('\\')
+        && !value.chars().any(char::is_control)
 }
 
 /// The address families a service may open a socket in: what its network
@@ -1605,19 +1657,10 @@ pub fn condition(rootfs: &mut Rootfs, conditions: &Conditions<'_>) -> Result<(),
          ConditionPathExists=\n",
     );
     for (directive, value) in asked {
-        if !directive
-            .strip_prefix("Condition")
-            .is_some_and(|kind| !kind.is_empty() && kind.bytes().all(|b| b.is_ascii_alphanumeric()))
-        {
+        if !is_condition(directive) {
             return Err(refused(format!("{directive} is not a condition")));
         }
-        // The parser trims a value and joins a line ending in a backslash to
-        // the next; `%` starts a specifier, so it is doubled.
-        if value.is_empty()
-            || value.trim() != *value
-            || value.ends_with('\\')
-            || value.chars().any(char::is_control)
-        {
+        if !sayable_value(value) {
             return Err(refused(format!(
                 "{directive}={value:?} cannot be written as it is"
             )));

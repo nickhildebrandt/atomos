@@ -22,6 +22,16 @@
 //!   never over plain NTP (Q-243). And
 //!   **nothing that has not proven who it is sets the clock**, whoever adds
 //!   it: `authselectmode require` makes chrony refuse to select such a source.
+//! - **A virtual machine reads its hypervisor's clock, where that is KVM**
+//!   (round 16, M5.7): the host keeps the guest's clock in its hands anyway,
+//!   so PTP-KVM is chrony's reference clock, preferred and not trusted -- the
+//!   NTS servers still vote, and outvote a host clock far from them. Only the
+//!   running machine knows its hypervisor: a unit started where it is KVM
+//!   links the line in once udev has named the clock, and anywhere else --
+//!   the same image on VMware or Hyper-V -- chrony starts without it, as a
+//!   reference clock it cannot open is one it refuses to start over.
+//!   `authselectmode require` holds for NTP sources alone, so the
+//!   hypervisor's clock stays selectable.
 //! - **The whole of `chrony.conf` is this module's.** Debian's names its pool
 //!   over plain NTP, and the servers each network names by DHCP, over plain NTP
 //!   too, from the directory its NetworkManager script fills: a fragment beside
@@ -50,9 +60,9 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::schema::Config;
 use atomos_config::schema::networks::{Role, subnet};
-use atomos_config::schema::time::SERVERS;
+use atomos_config::schema::time::{HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_UNIT, SERVERS};
+use atomos_config::schema::{Config, Target};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module};
@@ -104,6 +114,71 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     system_calls: &["@clock"],
     lifted: &[("ProtectClock", "setting the clock is what chrony is for")],
 };
+
+/// The same, on a virtual machine whose hypervisor is KVM: chrony reads the
+/// hypervisor's clock too, a PTP clock it opens to read and nothing more.
+pub(crate) const HARDENED_AS_A_GUEST: systemd::Daemon<'static> = systemd::Daemon {
+    because: &[
+        "chrony keeps the clock, and answers for it on the networks this machine serves.",
+        "It starts as root, binds port 123, then becomes _chrony and keeps CAP_SYS_TIME,",
+        "which setting the clock is. It opens two devices: the real-time clock, and on a",
+        "virtual machine whose hypervisor is KVM the hypervisor's clock, /dev/ptp_kvm, a",
+        "PTP clock it reads alone. As root it writes its pid file into /run/chrony, which",
+        "belongs to _chrony: a boot test found that takes CAP_DAC_OVERRIDE. Debian's unit",
+        "lets it open netlink sockets for sendmail, which this unit does not let it start.",
+    ],
+    devices: &["char-rtc rw", "char-ptp r"],
+    ..HARDENED
+};
+
+/// The step's input that says the machine is a virtual one, and which
+/// hypervisor's clock it is made to read: a virtual machine's step is not
+/// served a real machine's, as the kernel's is not.
+const HYPERVISOR: &str = "hypervisor";
+
+/// What that input says: KVM, whose clock a guest reads as a PTP clock
+/// (round 16, M5.7) -- where it runs under KVM, which only the machine
+/// running finds out.
+const KVM: &str = "kvm";
+
+/// What loads the kernel's driver for the hypervisor's clock: systemd's own
+/// unit for one module, which ignores a module that will not load. On KVM the
+/// driver makes the PTP clock udev names `/dev/ptp_kvm`; anywhere else it
+/// refuses to load (`EOPNOTSUPP`), which in `/etc/modules-load.d` would be
+/// `systemd-modules-load.service` failed at every boot -- so the unit is
+/// asked only where the hypervisor is KVM.
+const PTP_KVM: &str = "modprobe@ptp_kvm.service";
+
+/// The line that reads the hypervisor's clock, as the image carries it:
+/// chrony reads it only through the link the unit makes.
+const REFERENCE_CLOCK: &str = "/etc/chrony/atomos-ptp-kvm.conf";
+
+/// What that file says: the reference clock, and why it is preferred and not
+/// trusted.
+const READ_FROM_THE_HYPERVISOR: &str = "\
+# The host keeps this machine's clock in its hands anyway -- it pauses it,
+# moves it to another host and starts it again -- so its clock is the one
+# to follow. Read four times a second, filtered into a sample every four
+# seconds, and preferred: the NTS servers in chrony.conf still vote, so a
+# host clock far from them is outvoted rather than trusted blindly.
+refclock PHC /dev/ptp_kvm poll 2 dpoll -2 prefer
+";
+
+/// The unit's runtime directory, under `/run`, which [`HYPERVISOR_CLOCK`]
+/// is in.
+const LINKED_IN: &str = "atomos-ptp-kvm";
+
+/// What chrony's file includes: [`HYPERVISOR_CLOCK`], with a wildcard in its
+/// directory's name. chrony refuses to start over an `include` whose
+/// directory is missing, and reads nothing, quietly, where a wildcard matches
+/// nothing -- as on a machine whose hypervisor is not KVM, where the unit
+/// that makes the directory does not run.
+const INCLUDED: &str = "/run/atomos-ptp-kvm*/refclock.conf";
+
+/// How long the unit waits for udev to name the hypervisor's clock, in
+/// tenths of a second: ten seconds, where udev takes milliseconds once the
+/// driver has loaded.
+const PATIENCE: u32 = 100;
 
 /// Where what this project decides goes: the whole of it (the module's
 /// documentation says why).
@@ -167,16 +242,20 @@ impl Module for Time {
         // The clock of the machine that runs a network this one is on, asked
         // first, where it serves NTS (Q-243).
         let routers = atomos_config::schema::time::routers(config);
-        Ok(vec![
-            apt::installing(
-                Step::new(ID, summary, crate::limits::INSTALLS),
-                [PACKAGE, AUTHORITIES],
-            )
-            .with("served", served.join(" "))
-            .with("servers", servers.join(" "))
-            .with("routers", routers.join(" "))
-            .with("nts", nts.join(",")),
-        ])
+        let step = apt::installing(
+            Step::new(ID, summary, crate::limits::INSTALLS),
+            [PACKAGE, AUTHORITIES],
+        )
+        .with("served", served.join(" "))
+        .with("servers", servers.join(" "))
+        .with("routers", routers.join(" "))
+        .with("nts", nts.join(","));
+        // A virtual machine reads its hypervisor's clock, where that is KVM.
+        Ok(vec![if config.target_or_default() == Target::Vm {
+            step.with(HYPERVISOR, KVM)
+        } else {
+            step
+        }])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -198,10 +277,21 @@ impl Module for Time {
             },
         )?;
         systemd::enable(build.image, UNIT, "multi-user.target")?;
-        systemd::harden(build.image, &HARDENED)?;
+        let guest = step.inputs.get(HYPERVISOR).is_some_and(|word| word == KVM);
+        let hardened = if guest {
+            &HARDENED_AS_A_GUEST
+        } else {
+            &HARDENED
+        };
+        systemd::harden(build.image, hardened)?;
 
         let routers = step.inputs.get("routers").map_or("", String::as_str);
-        let mut contents = sources(routers, servers);
+        let mut contents = if guest {
+            hypervisor_clock(build.image)?
+        } else {
+            String::new()
+        };
+        contents.push_str(&sources(routers, servers));
         // A machine that serves nothing says so: "this machine answers
         // nothing about the time" is worth reading, and no line at all is a
         // question about whether anything was decided.
@@ -326,6 +416,73 @@ fn served_over_nts(image: &mut atomos_modulekit::rootfs::Rootfs, names: &str) ->
             environment: &[("GNUTLS_SYSTEM_PRIORITY_FILE", GNUTLS)],
         },
     )
+}
+
+/// The hypervisor's clock, on a virtual machine (round 16, M5.7), and what
+/// chrony's file says of it first: the driver loaded where the hypervisor is
+/// KVM; the line that reads the clock; and the unit that links that line where chrony's
+/// file includes it, before chrony starts -- where the hypervisor is KVM, and
+/// once udev has named the clock. Anywhere else nothing is linked, and chrony
+/// starts as on a real machine: a reference clock it cannot open is one it
+/// refuses to start over.
+fn hypervisor_clock(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<String, Error> {
+    use systemd::{Kind, Restart, Service};
+    systemd::condition(
+        image,
+        &systemd::Conditions {
+            unit: PTP_KVM,
+            because: &[
+                "The hypervisor's clock, which chrony reads on a virtual machine (time):",
+                "its driver loads where the hypervisor is KVM, and is not asked anywhere else,",
+                "where it refuses to load.",
+            ],
+            asked: &[
+                ("ConditionCapability", "CAP_SYS_MODULE"),
+                ("ConditionVirtualization", KVM),
+            ],
+        },
+    )?;
+    systemfile::install(
+        image,
+        &SystemFile {
+            path: REFERENCE_CLOCK.to_owned(),
+            contents: READ_FROM_THE_HYPERVISOR.to_owned(),
+            because: "the hypervisor's clock, as chrony reads it where the hypervisor is KVM \
+                      (time)"
+                .to_owned(),
+        },
+    )?;
+    let mut service = Service::new(
+        HYPERVISOR_CLOCK_UNIT.trim_end_matches(".service"),
+        "Hand chrony the hypervisor's clock, where the hypervisor is KVM",
+    )
+    .running(&[
+        "/bin/sh",
+        "-c",
+        &format!(
+            "tenth=0; while [ $tenth -lt {PATIENCE} ]; do \
+             [ -e /dev/ptp_kvm ] && exec ln -s {REFERENCE_CLOCK} {HYPERVISOR_CLOCK}; \
+             sleep 0.1; tenth=$((tenth + 1)); done; \
+             echo 'udev named no /dev/ptp_kvm in time: chrony keeps the clock without the \
+             hypervisor' >&2; exit 1"
+        ),
+    ])
+    .wanted_by(UNIT);
+    // The driver loaded first, where the hypervisor is KVM.
+    service.wants = vec![PTP_KVM.to_owned()];
+    service.after = vec![PTP_KVM.to_owned()];
+    service.kind = Kind::Standing;
+    service.restart = Restart::Never;
+    service.conditions = vec![("ConditionVirtualization".to_owned(), KVM.to_owned())];
+    service.before = vec![UNIT.to_owned()];
+    service.directories.runtime = vec![LINKED_IN.to_owned()];
+    systemd::install(image, &service)?;
+    Ok(format!(
+        "# The hypervisor's clock first, where there is one to read: on KVM a unit links\n\
+         # its line here before chrony starts, once udev has named it; on any other\n\
+         # hypervisor, and on a real machine, this includes nothing.\n\
+         include {INCLUDED}\n\n"
+    ))
 }
 
 /// Where the clock comes from and how, and what chrony keeps of it.

@@ -264,8 +264,10 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
             cpu: Some("50%".to_owned()),
         },
         after: vec!["network-online.target".to_owned()],
+        before: vec!["chrony.service".to_owned()],
         wants: vec!["network-online.target".to_owned()],
         requires: vec!["postgresql.service".to_owned()],
+        conditions: vec![("ConditionVirtualization".to_owned(), "kvm".to_owned())],
         credentials: vec![("secret".to_owned(), "/run/atomos-keyring/give".to_owned())],
         ..plain()
     }
@@ -282,6 +284,8 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["TasksMax"], "64");
     assert_eq!(rendered["CPUQuota"], "50%");
     assert_eq!(rendered["After"], "network-online.target");
+    assert_eq!(rendered["Before"], "chrony.service");
+    assert_eq!(rendered["ConditionVirtualization"], "kvm");
     assert_eq!(rendered["Requires"], "postgresql.service");
     assert_eq!(rendered["WantedBy"], "multi-user.target");
     assert_eq!(
@@ -371,10 +375,17 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Kind::Simple, "simple"),
         (Kind::Exec, "exec"),
         (Kind::Oneshot, "oneshot"),
+        (Kind::Standing, "oneshot"),
         (Kind::Notify, "notify"),
     ] {
         let rendered = directives(&unit_of(&Service { kind, ..plain() }));
         assert_eq!(rendered["Type"], expected);
+        // Active once it has exited, for the one kind that stands.
+        assert_eq!(
+            rendered.get("RemainAfterExit").map(String::as_str),
+            (kind == Kind::Standing).then_some("yes"),
+            "{kind:?}"
+        );
     }
 
     for (restart, expected) in [
@@ -981,6 +992,32 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
     }
 }
 
+#[test]
+fn a_condition_a_unit_cannot_say_is_refused() {
+    // A directive that is no condition would be a unit that runs a command
+    // nobody asked for; a value with a space at its end one systemd trims.
+    for ((directive, value), named) in [
+        (
+            ("ExecStart", "/bin/true"),
+            "ExecStart=\"/bin/true\" is not a condition",
+        ),
+        (
+            ("ConditionVirtualization", " kvm"),
+            "ConditionVirtualization=\" kvm\" is not a condition",
+        ),
+    ] {
+        let service = Service {
+            conditions: vec![(directive.to_owned(), value.to_owned())],
+            ..plain()
+        };
+        let mut rootfs = Rootfs::new();
+        let error = systemd::install(&mut rootfs, &service).expect_err("it cannot be said");
+        let said = error.to_string();
+        assert!(said.contains("thing") && said.contains(named), "{said}");
+        assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
+    }
+}
+
 /// Ask the build machine's systemd what it makes of units, without starting
 /// anything: `systemd --test` loads them, as any user, and prints every unit
 /// as it understood it. The same systemd as the one in the image, which is
@@ -1235,7 +1272,7 @@ fn every_shape() -> Vec<Service> {
         }
         .reaching(Network::Internet),
     ];
-    for (n, kind) in [Kind::Simple, Kind::Exec, Kind::Oneshot]
+    for (n, kind) in [Kind::Simple, Kind::Exec, Kind::Oneshot, Kind::Standing]
         .into_iter()
         .enumerate()
     {
@@ -1251,6 +1288,12 @@ fn every_shape() -> Vec<Service> {
         });
     }
     shapes.push(program("browser").excepted(Exception::Browser));
+    // Asked before it starts, and started before another.
+    shapes.push(Service {
+        conditions: vec![("ConditionVirtualization".to_owned(), "kvm".to_owned())],
+        before: vec!["chrony.service".to_owned()],
+        ..program("conditioned")
+    });
     shapes
 }
 

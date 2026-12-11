@@ -54,6 +54,7 @@ found by name meanwhile (Q-232).
 | `/etc/nftables.conf` | The ruleset: closed, and opened in single named points | [`firewall`](../modules/firewall.md) |
 | `/etc/sysctl.d/80-atomos-connections.conf`, `/etc/modules-load.d/atomos-conntrack.conf` | The connection table, 131072 entries whatever the memory, and its module loaded at boot so that the size is applied | [`firewall`](../modules/firewall.md) |
 | `/etc/chrony/chrony.conf`, whole | Where the clock comes from — PTB's and Netnod's servers over NTS, or `time.servers` — that nothing unproven sets it, and whom it serves | [`time`](../modules/time.md) |
+| `/etc/chrony/atomos-ptp-kvm.conf`, `/etc/systemd/system/modprobe@ptp_kvm.service.d/10-atomos.conf` | On a virtual machine's image alone: the hypervisor's clock as chrony's reference clock, and its driver loaded where the hypervisor is KVM | [`time`](../modules/time.md) |
 | `/etc/systemd/system.conf.d/90-atomos-watchdog.conf` | systemd keeps the hardware watchdog, a minute, where the machine has one | [`health`](../modules/health.md) |
 | `/etc/smartd.conf`, `/etc/default/smartmontools` | What `smartd` watches and when each disk tests itself, and that it keeps waiting where there is no disk | [`health`](../modules/health.md) |
 | `/etc/systemd/zram-generator.conf` | Half the memory as compressed swap, zstd | [`memory`](../modules/memory.md) |
@@ -77,6 +78,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | --- | --- | --- |
 | `nftables.service` | enabled | [`firewall`](../modules/firewall.md) |
 | `chrony.service` | enabled, under a hardening drop-in | [`time`](../modules/time.md) |
+| `atomos-ptp-kvm.service` | on a virtual machine's image alone, pulled in by chrony: links the hypervisor's clock in where the hypervisor is KVM, and skipped by its own condition anywhere else | [`time`](../modules/time.md) |
 | `dbus.service` | as Debian ships and enables it, on every image now | [`bus`](../modules/bus.md) |
 | `smartmontools.service` | enabled, under a hardening drop-in; skipped by its own condition on a virtual machine | [`health`](../modules/health.md) |
 | `atomos-sensors.service` | enabled: the temperatures and fans watched against their limits | [`health`](../modules/health.md) |

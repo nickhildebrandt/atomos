@@ -1,0 +1,167 @@
+== /etc/chrony/atomos-ptp-kvm.conf  file, 0644, 0:0
+# Written by atomos: the hypervisor's clock, as chrony reads it where the hypervisor is KVM (time).
+# Changes here are replaced on the next build; change the configuration instead.
+# The host keeps this machine's clock in its hands anyway -- it pauses it,
+# moves it to another host and starts it again -- so its clock is the one
+# to follow. Read four times a second, filtered into a sample every four
+# seconds, and preferred: the NTS servers in chrony.conf still vote, so a
+# host clock far from them is outvoted rather than trusted blindly.
+refclock PHC /dev/ptp_kvm poll 2 dpoll -2 prefer
+== /etc/chrony/chrony.conf  file, 0644, 0:0
+# Written by atomos: the clock, from servers that prove who they are (time, Q-150), and served where networks.role says this machine runs a network.
+# Changes here are replaced on the next build; change the configuration instead.
+# The hypervisor's clock first, where there is one to read: on KVM a unit links
+# its line here before chrony starts, once udev has named it; on any other
+# hypervisor, and on a real machine, this includes nothing.
+include /run/atomos-ptp-kvm*/refclock.conf
+
+# PTB keeps Germany's legal time and Netnod Sweden's: two servers of each, so that
+# one that lies is outvoted, and an operator whose servers both lie finds no
+# majority. Each proves who it is with NTS.
+server ptbtime1.ptb.de iburst nts
+server ptbtime4.ptb.de iburst nts
+server sth1.nts.netnod.se iburst nts
+server sth2.nts.netnod.se iburst nts
+
+# Nothing that has not proven who it is sets the clock, whoever adds it.
+authselectmode require
+# The first update checks each server's certificate in full but its dates: a
+# clock far behind at boot finds every certificate not valid yet, and would
+# never be set. Every update after it is checked whole (Q-244).
+nocerttimecheck 1
+
+# Kept from one start to the next: the cookies NTS agreed on, so that a restart
+# asks for none again, and how fast this machine's clock runs.
+ntsdumpdir /var/lib/chrony
+driftfile /var/lib/chrony/chrony.drift
+# A measurement of the drift this uncertain, in parts per million, is not used.
+maxupdateskew 100.0
+# A clock more than a second off is set at once in the first three updates, and
+# slewed after that.
+makestep 1 3
+# The real-time clock follows every eleven minutes, so that the next boot starts
+# close to the time.
+rtcsync
+leapseclist /usr/share/zoneinfo/leap-seconds.list
+
+# This machine keeps its own clock and answers nobody about it.
+
+# chronyc reaches chronyd over its Unix socket, as root; no UDP command port.
+cmdport 0
+
+# Read last, and empty on a machine that ships: where a test image adds the
+# authority its world's clock is signed by.
+confdir /etc/chrony/conf.d
+== /etc/systemd/system/atomos-ptp-kvm.service  file, 0644, 0:0
+# Written by atomos: the atomos-ptp-kvm service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hand chrony the hypervisor's clock, where the hypervisor is KVM
+Wants=modprobe@ptp_kvm.service
+After=modprobe@ptp_kvm.service
+Before=chrony.service
+ConditionVirtualization=kvm
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c "tenth=0; while [ $$tenth -lt 100 ]; do [ -e /dev/ptp_kvm ] && exec ln -s /etc/chrony/atomos-ptp-kvm.conf /run/atomos-ptp-kvm/refclock.conf; sleep 0.1; tenth=$$((tenth + 1)); done; echo \'udev named no /dev/ptp_kvm in time: chrony keeps the clock without the hypervisor\' >&2; exit 1"
+Restart=no
+DynamicUser=yes
+RuntimeDirectory=atomos-ptp-kvm
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=chrony.service
+== /etc/systemd/system/chrony.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of chrony.service (Q-091).
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# chrony keeps the clock, and answers for it on the networks this machine serves.
+# It starts as root, binds port 123, then becomes _chrony and keeps CAP_SYS_TIME,
+# which setting the clock is. It opens two devices: the real-time clock, and on a
+# virtual machine whose hypervisor is KVM the hypervisor's clock, /dev/ptp_kvm, a
+# PTP clock it reads alone. As root it writes its pid file into /run/chrony, which
+# belongs to _chrony: a boot test found that takes CAP_DAC_OVERRIDE. Debian's unit
+# lets it open netlink sockets for sendmail, which this unit does not let it start.
+#
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+SystemCallFilter=@clock
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_CHOWN CAP_SETUID CAP_SETGID CAP_SYS_TIME CAP_DAC_OVERRIDE
+ReadWritePaths=
+DeviceAllow=
+DeviceAllow=char-rtc rw
+DeviceAllow=char-ptp r
+# Lifted from the baseline: ProtectClock, because setting the clock is what chrony is for.
+== /etc/systemd/system/chrony.service.wants/atomos-ptp-kvm.service  link to ../atomos-ptp-kvm.service, 0777, 0:0
+== /etc/systemd/system/modprobe@ptp_kvm.service.d/10-atomos.conf  file, 0644, 0:0
+# Written by atomos: the conditions of modprobe@ptp_kvm.service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# The hypervisor's clock, which chrony reads on a virtual machine (time):
+# its driver loads where the hypervisor is KVM, and is not asked anywhere else,
+# where it refuses to load.
+#
+# An empty condition resets every condition the unit had, of every kind;
+# each one it is to ask is written again after it.
+ConditionPathExists=
+ConditionCapability=CAP_SYS_MODULE
+ConditionVirtualization=kvm
+== /etc/systemd/system/multi-user.target.wants/chrony.service  link to /usr/lib/systemd/system/chrony.service, 0777, 0:0

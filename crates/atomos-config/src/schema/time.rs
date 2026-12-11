@@ -43,6 +43,20 @@ pub const SERVERS: [&str; 4] = [
 /// where it serves NTS.
 pub const NTS_KE: u16 = 4460;
 
+/// The unit that hands chrony the hypervisor's clock on a virtual machine
+/// (round 16, M5.7), started only where the hypervisor is KVM: what makes
+/// [`HYPERVISOR_CLOCK`] once `/dev/ptp_kvm` is there.
+pub const HYPERVISOR_CLOCK_UNIT: &str = "atomos-ptp-kvm.service";
+
+/// What chrony reads its reference clock from, where the hypervisor is KVM
+/// and its clock is there to read: a link the unit makes, in its runtime
+/// directory, to the line the image carries. No file at all anywhere else.
+pub const HYPERVISOR_CLOCK: &str = "/run/atomos-ptp-kvm/refclock.conf";
+
+/// What chrony calls that reference clock: the refid it gives the first
+/// clock of the PHC driver, which no other line of its file names.
+pub const HYPERVISOR_CLOCK_REFID: &str = "PHC0";
+
 /// The names this machine serves NTS under (Q-263), where it runs a network
 /// and the instance has a domain -- which the internal CA's certificates are
 /// for: its own name under the domain, and under the subdomain of each

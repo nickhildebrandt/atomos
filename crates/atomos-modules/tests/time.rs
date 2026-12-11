@@ -266,6 +266,145 @@ fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
     );
 }
 
+// --- a virtual machine -------------------------------------------------
+
+/// A virtual machine and nothing else to it.
+const GUEST: &str = "name: guest\ntarget: vm\n";
+
+/// The unit that hands chrony the hypervisor's clock, where systemd reads it.
+const HANDING: &str = "/etc/systemd/system/atomos-ptp-kvm.service";
+
+/// What systemd's unit that loads the hypervisor clock's driver is asked.
+const LOADED: &str = "/etc/systemd/system/modprobe@ptp_kvm.service.d/10-atomos.conf";
+
+#[test]
+fn a_virtual_machine_reads_its_hypervisor_s_clock_first_where_that_is_kvm() {
+    // Round 16, M5.7: PTP-KVM is chrony's reference clock on a virtual
+    // machine, included first -- from where the unit links it, which a
+    // machine whose hypervisor is not KVM never has.
+    let image = build(GUEST, &Recording::default());
+    let written = text(&image, CONFIGURATION);
+    let included = written
+        .lines()
+        .find(|line| !line.starts_with('#') && !line.is_empty())
+        .expect("a line");
+    assert_eq!(included, "include /run/atomos-ptp-kvm*/refclock.conf");
+    // The wildcard is where the unit's runtime directory is, and nowhere
+    // else: what it matches is the link the unit makes, alone.
+    assert_eq!(
+        included.trim_start_matches("include ").replacen('*', "", 1),
+        atomos_config::schema::time::HYPERVISOR_CLOCK
+    );
+    assert!(written.contains("\nauthselectmode require\n"), "{written}");
+
+    // The line it links: read four times a second, preferred, never trusted.
+    let line = text(&image, "/etc/chrony/atomos-ptp-kvm.conf");
+    assert!(
+        line.ends_with("\nrefclock PHC /dev/ptp_kvm poll 2 dpoll -2 prefer\n"),
+        "{line}"
+    );
+    assert!(line.contains("outvoted"), "{line}");
+    assert!(
+        !line
+            .lines()
+            .any(|said| said.starts_with("refclock ") && said.contains("trust")),
+        "{line}"
+    );
+    // The driver, loaded by systemd's own unit where the hypervisor is KVM
+    // and asked nowhere else, where it refuses to load.
+    let driver = text(&image, LOADED);
+    assert!(
+        driver.ends_with(
+            "ConditionPathExists=\nConditionCapability=CAP_SYS_MODULE\n\
+             ConditionVirtualization=kvm\n"
+        ),
+        "{driver}"
+    );
+
+    // The unit: where the hypervisor is KVM, before chrony and pulled in by
+    // it, standing once it has linked the line -- and only once udev has
+    // named the clock, which it waits for no longer than ten seconds.
+    let unit = text(&image, HANDING);
+    for directive in [
+        "ConditionVirtualization=kvm",
+        "Before=chrony.service",
+        "Type=oneshot",
+        "RemainAfterExit=yes",
+        "RuntimeDirectory=atomos-ptp-kvm",
+        "Restart=no",
+        "WantedBy=chrony.service",
+        "Wants=modprobe@ptp_kvm.service",
+        "After=modprobe@ptp_kvm.service",
+    ] {
+        assert!(
+            unit.contains(&format!("\n{directive}\n")),
+            "{directive}: {unit}"
+        );
+    }
+    assert!(
+        unit.contains(
+            "[ -e /dev/ptp_kvm ] && exec ln -s /etc/chrony/atomos-ptp-kvm.conf \
+             /run/atomos-ptp-kvm/refclock.conf"
+        ),
+        "{unit}"
+    );
+    assert!(unit.contains("while [ $$tenth -lt 100 ]"), "{unit}");
+    assert_eq!(
+        image
+            .entry("/etc/systemd/system/chrony.service.wants/atomos-ptp-kvm.service")
+            .expect("enabled")
+            .content,
+        Content::Symlink("../atomos-ptp-kvm.service".to_owned())
+    );
+
+    // And chrony may open the clock, to read it.
+    let hardening = text(
+        &image,
+        "/etc/systemd/system/chrony.service.d/90-atomos-hardening.conf",
+    );
+    assert!(
+        hardening.contains("\nDeviceAllow=char-ptp r\n"),
+        "{hardening}"
+    );
+    assert!(
+        hardening.contains("\nDeviceAllow=char-rtc rw\n"),
+        "{hardening}"
+    );
+}
+
+#[test]
+fn a_real_machine_reads_no_hypervisor_s_clock() {
+    let image = build(LAPTOP, &Recording::default());
+    let written = text(&image, CONFIGURATION);
+    assert!(!written.contains("include"), "{written}");
+    assert!(!written.contains("refclock"), "{written}");
+    for path in [HANDING, "/etc/chrony/atomos-ptp-kvm.conf", LOADED] {
+        assert!(image.entry(path).is_none(), "{path}");
+    }
+    let hardening = text(
+        &image,
+        "/etc/systemd/system/chrony.service.d/90-atomos-hardening.conf",
+    );
+    assert!(!hardening.contains("char-ptp"), "{hardening}");
+}
+
+#[test]
+fn a_virtual_machine_s_step_is_not_a_real_machine_s() {
+    // As the kernel's: what the step does differs, so its key does.
+    let input = |source: &str| {
+        let config = read("gw.yaml", source).expect("the fixture parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+        plan::steps_of(&plan, "time")[0]
+            .step
+            .inputs
+            .get("hypervisor")
+            .cloned()
+    };
+    assert_eq!(input(GUEST).as_deref(), Some("kvm"));
+    assert_eq!(input(LAPTOP), None);
+}
+
 // --- what is refused ---------------------------------------------------
 
 #[test]
@@ -400,6 +539,52 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
             String::from_utf8_lossy(&asked.stderr)
         );
         assert!(said.contains(expected), "for {what}, chronyd read:\n{said}");
+    }
+
+    // A virtual machine's: the hypervisor's clock included from where the
+    // unit links it, in a directory of this test's own -- nothing, and
+    // quietly, where the unit linked nothing, as on a hypervisor that is not
+    // KVM; the line, where it did.
+    let image = build(GUEST, &Recording::default());
+    let file = directory.join("chrony.conf");
+    std::fs::write(
+        &file,
+        text(&image, CONFIGURATION)
+            .replace(
+                "confdir /etc/chrony/conf.d",
+                &format!("confdir {}", directory.join("conf.d").display()),
+            )
+            .replace(
+                "include /run/",
+                &format!("include {}/", directory.display()),
+            ),
+    )
+    .expect("written");
+    let line = "refclock PHC /dev/ptp_kvm poll 2 dpoll -2 prefer";
+    for linked in [false, true] {
+        if linked {
+            let at = directory.join("atomos-ptp-kvm");
+            std::fs::create_dir_all(&at).expect("a directory");
+            std::fs::write(
+                at.join("refclock.conf"),
+                text(&image, "/etc/chrony/atomos-ptp-kvm.conf"),
+            )
+            .expect("written");
+        }
+        let asked = std::process::Command::new(&chronyd)
+            .arg("-p")
+            .arg("-f")
+            .arg(&file)
+            .output()
+            .expect("the copy runs");
+        let said = String::from_utf8_lossy(&asked.stdout);
+        assert!(
+            asked.status.success(),
+            "chronyd refused a virtual machine's file, linked {linked}:\n{}",
+            String::from_utf8_lossy(&asked.stderr)
+        );
+        assert_eq!(said.contains(line), linked, "linked {linked}: {said}");
+        assert!(said.contains("authselectmode require"), "{said}");
     }
 }
 

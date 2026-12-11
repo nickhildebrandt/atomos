@@ -145,7 +145,7 @@ Blocked items are interleaved while a block waits.
 | M5.4 | Kea DHCP and Unbound DNS; dnsmasq retired | 4 | 0 | 0047 |
 | M5.5 | keepalived VIPs: routers and the cluster entry | 2 | 0 | 0047 |
 | M5.6 | Bonding; multi-WAN with priorities, failover and failback | 3 | 0 | Q-272 |
-| M5.7 | chrony with several sources; PTP-KVM in VMs | 1 | 50 | round 16 |
+| M5.7 | chrony with several sources; PTP-KVM in VMs, where the hypervisor is KVM | 1 | 100 | round 16 |
 | M5.8 | Site links following the VIP and the uplinks | 1.5 | 70 | Q-274 |
 | M5.9 | CloudNativePG; the native postgres module reworked | 5 | 0 | 0047 |
 | M5.10 | Rook/Ceph, three machines or more | 5 | 0 | 0047 |

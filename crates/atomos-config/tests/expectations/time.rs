@@ -5,6 +5,7 @@
 use std::os::unix::fs::PermissionsExt as _;
 
 use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::schema::time::HYPERVISOR_CLOCK;
 
 use super::{COHERENT, argv, check_of, config};
 
@@ -20,32 +21,77 @@ M,192.0.2.124,Y,-,P,-,-,-,-,P,-,-,-,0,1.0,0.000000000,0.000000000,Not synchronis
 N,192.0.2.125,N,-,-,-,-,-,N,-,-,-,-,0,1.0,0.000000000,0.000000000,Not synchronised
 ";
 
+/// chrony's list on a virtual machine whose hypervisor is KVM, as chronyd
+/// 4.6.1 prints it: its hypervisor's clock followed, a reference clock that
+/// proves nothing over NTS and is preferred, beside a server that proved who
+/// it is.
+const FOLLOWS_THE_HYPERVISOR: &str = "\
+*,PHC0,N,-,P,-,-,-,-,P,-,-,-,0,1.0,-0.000000012,0.000000015,Normal
++,192.53.103.108,Y,-,-,-,-,-,-,-,-,-,-,18,1.0,-0.000125033,0.000132894,Normal
+";
+
+/// What `chronyc -c -n sources` prints of the hypervisor's clock: the
+/// reference clock, selected, stratum nought, polled every four seconds,
+/// every one of its last eight readings come.
+const READ: &str = "#,*,PHC0,0,2,377,1,-0.000000012,-0.000000013,0.000000020\n\
+                    ^,+,192.53.103.108,1,6,377,40,0.000125033,0.000124120,0.021434211\n";
+
 /// Whether `argv` succeeds with a `chronyc` that prints `said` -- or, where
 /// it is `None`, cannot talk to the daemon.
 fn with_chronyc(argv: &[String], said: Option<&str>) -> bool {
+    with_programs(argv, &[("chronyc", said)])
+}
+
+/// Whether `argv` succeeds with each of `programs` standing in for the one
+/// of its name, printing what it is given -- or, where that is `None`,
+/// failing as `chronyc` does when it cannot talk to the daemon.
+fn with_programs(argv: &[String], programs: &[(&str, Option<&str>)]) -> bool {
     // A directory of each call's own: the tests that ask run side by side.
     let temporary = tempfile::Builder::new()
         .prefix("atomos-chronyc-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the call's own");
     let stand_in = temporary.path();
-    std::fs::write(stand_in.join("said"), said.unwrap_or_default()).expect("written");
-    let program = stand_in.join("chronyc");
-    std::fs::write(
-        &program,
-        match said {
-            Some(_) => format!("#!/bin/sh\ncat '{}/said'\n", stand_in.display()),
-            None => "#!/bin/sh\necho 506 Cannot talk to daemon >&2\nexit 1\n".to_owned(),
-        },
-    )
-    .expect("a stand-in");
-    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("runnable");
+    for (name, said) in programs {
+        let printed = stand_in.join(format!("{name}.said"));
+        std::fs::write(&printed, said.unwrap_or_default()).expect("written");
+        let program = stand_in.join(name);
+        std::fs::write(
+            &program,
+            match said {
+                Some(_) => format!("#!/bin/sh\ncat '{}'\n", printed.display()),
+                None => "#!/bin/sh\necho 506 Cannot talk to daemon >&2\nexit 1\n".to_owned(),
+            },
+        )
+        .expect("a stand-in");
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+            .expect("runnable");
+    }
     let ran = std::process::Command::new(&argv[0])
         .args(&argv[1..])
         .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
         .status()
         .expect("sh runs");
     ran.success()
+}
+
+/// `argv`, asking for the line the unit hands chrony at `at` in place of
+/// where the machine has it: a test cannot write under `/run`.
+fn handed_at(argv: &[String], at: &std::path::Path) -> Vec<String> {
+    argv.iter()
+        .map(|word| word.replace(HYPERVISOR_CLOCK, &at.display().to_string()))
+        .collect()
+}
+
+/// A file where the unit's link would be, in a directory of the test's own.
+fn handed() -> (tempfile::TempDir, std::path::PathBuf) {
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-hypervisor-clock-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let link = directory.path().join("refclock.conf");
+    std::fs::write(&link, "refclock PHC /dev/ptp_kvm\n").expect("written");
+    (directory, link)
 }
 
 #[test]
@@ -203,5 +249,148 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
     assert!(
         answers[0].origin.line.is_some(),
         "from the role that serves"
+    );
+}
+
+#[test]
+fn a_virtual_machine_may_follow_its_hypervisor_s_clock_and_nothing_else_unproven() {
+    // Round 16, M5.7: the hypervisor's clock is a reference clock, which
+    // proves nothing over NTS and stays selectable under `authselectmode
+    // require`; where the unit handed it to chrony, it alone is spared.
+    let guest = derive(&config("name: guest\ntarget: vm\n"));
+    let Check::CommandSucceeds { argv } = check_of(&guest, "time:authenticated") else {
+        panic!("a script");
+    };
+    let (_directory, link) = handed();
+    let asked = handed_at(&argv, &link);
+    assert!(with_chronyc(&asked, Some(FOLLOWS_THE_HYPERVISOR)));
+    assert!(with_chronyc(&asked, Some(SELECTED)));
+    // A plain server chrony would select is not spared beside it: the line
+    // the breaker makes.
+    let unproven = format!(
+        "{FOLLOWS_THE_HYPERVISOR}?,192.0.2.1,N,-,-,-,-,-,-,-,-,-,-,0,1.0,0.0,0.0,Not synchronised\n"
+    );
+    assert!(!with_chronyc(&asked, Some(&unproven)));
+    // Where the unit handed chrony nothing, nothing is spared.
+    let missing = handed_at(&argv, &link.with_file_name("none.conf"));
+    assert!(!with_chronyc(&missing, Some(FOLLOWS_THE_HYPERVISOR)));
+    // Nor on a machine that is not a virtual one, whatever it has under /run.
+    let Check::CommandSucceeds { argv } =
+        check_of(&derive(&config("name: minimal\n")), "time:authenticated")
+    else {
+        panic!("a script");
+    };
+    assert!(!with_chronyc(
+        &handed_at(&argv, &link),
+        Some(FOLLOWS_THE_HYPERVISOR)
+    ));
+
+    // The clock it follows may be the hypervisor's, where it was handed it.
+    let joined = derive(&config(&format!("{COHERENT}target: vm\n")));
+    let synchronised = joined
+        .iter()
+        .find(|claim| claim.id == "time:synchronised")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &synchronised.check else {
+        panic!("a script");
+    };
+    let asked = handed_at(argv, &link);
+    assert!(with_chronyc(&asked, Some(FOLLOWS_THE_HYPERVISOR)));
+    assert!(with_chronyc(&asked, Some(SELECTED)));
+    let missing = handed_at(argv, &link.with_file_name("none.conf"));
+    assert!(!with_chronyc(&missing, Some(FOLLOWS_THE_HYPERVISOR)));
+    assert!(with_chronyc(&missing, Some(SELECTED)));
+    // Another reference clock that proves nothing is not it.
+    let another = FOLLOWS_THE_HYPERVISOR.replace("*,PHC0,", "*,GPS0,");
+    assert!(!with_chronyc(&asked, Some(&another)));
+    // Broken with the servers, the hypervisor's clock taken out of the
+    // selection beside them, where it was handed to chrony; mended in
+    // reverse.
+    let Breaker::Commands { breaks, mends } = &synchronised.breaker else {
+        panic!("commands");
+    };
+    assert_eq!(
+        breaks,
+        &format!(
+            "chronyc offline && {{ [ ! -e {HYPERVISOR_CLOCK} ] || chronyc selectopts PHC0 \
+             +noselect; }} && chronyc reselect"
+        )
+    );
+    assert_eq!(
+        mends,
+        &format!(
+            "{{ [ ! -e {HYPERVISOR_CLOCK} ] || chronyc selectopts PHC0 -noselect; }} && \
+             chronyc online"
+        )
+    );
+}
+
+#[test]
+fn a_virtual_machine_reads_its_hypervisor_s_clock_where_that_is_kvm() {
+    // Round 16, M5.7: claimed of a virtual machine alone, from its target.
+    assert!(
+        !derive(&config("name: minimal\n"))
+            .iter()
+            .any(|claim| claim.id == "time:hypervisor_clock")
+    );
+    let guest = derive(&config("name: guest\ntarget: vm\n"));
+    let claim = guest
+        .iter()
+        .find(|claim| claim.id == "time:hypervisor_clock")
+        .expect("claimed");
+    assert_eq!(claim.level, Level::Three);
+    assert_eq!(claim.origin.line, Some(2), "the target's line");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a script");
+    };
+    let on_kvm = |sources: Option<&str>| {
+        with_programs(
+            argv,
+            &[
+                ("systemd-detect-virt", Some("kvm")),
+                ("systemctl", Some("yes")),
+                ("chronyc", sources),
+            ],
+        )
+    };
+    assert!(on_kvm(Some(READ)));
+    // Not one of its last eight readings come.
+    assert!(!on_kvm(Some(&READ.replace("PHC0,0,2,377,", "PHC0,0,2,0,"))));
+    // No clock of the hypervisor's at all, or nothing chrony says.
+    assert!(!on_kvm(Some(&READ.replace("PHC0", "GPS0"))));
+    assert!(!on_kvm(None));
+    // Elsewhere, the unit skipped by its condition -- and the same unit
+    // started where it would not have been, the breaker's state, reads none.
+    let elsewhere = |condition: &str| {
+        with_programs(
+            argv,
+            &[
+                ("systemd-detect-virt", Some("vmware")),
+                ("systemctl", Some(condition)),
+                ("chronyc", Some("")),
+            ],
+        )
+    };
+    assert!(elsewhere("no"));
+    assert!(!elsewhere("yes"));
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("commands");
+    };
+    assert!(breaks.contains("ConditionVirtualization=\n"), "{breaks}");
+    assert!(breaks.contains("ExecStart=/bin/false"), "{breaks}");
+    assert!(
+        breaks.ends_with(
+            "{ systemctl restart atomos-ptp-kvm.service || true; } && systemctl reset-failed \
+             chrony.service && systemctl restart chrony.service"
+        ),
+        "{breaks}"
+    );
+    assert!(
+        mends.ends_with(
+            "systemctl reset-failed atomos-ptp-kvm.service && systemctl restart \
+             atomos-ptp-kvm.service && systemctl reset-failed chrony.service && systemctl \
+             restart chrony.service"
+        ),
+        "{mends}"
     );
 }

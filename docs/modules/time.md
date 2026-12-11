@@ -26,7 +26,9 @@ directory nothing reads. The file holds the servers, the rule that nothing
 unproven sets the clock, what chrony keeps between starts, one `allow
 <subnet>` line per network this machine provides — or, on a machine that
 provides none, a comment saying it answers nobody — and, read last, the
-directory a test image adds the authority of its world's clock to.
+directory a test image adds the authority of its world's clock to. On a
+virtual machine it begins with the hypervisor's clock, included from where a
+unit links it when the hypervisor is KVM (below).
 
 ## Parameters
 
@@ -87,6 +89,40 @@ Decided here and not offered:
   behind it, for a router that is down. What a DHCP option names is not
   asked: no NetworkManager script hands it on (Q-243), and Debian's, which
   would hand it on for plain NTP, writes where nothing reads.
+- **A virtual machine reads its hypervisor's clock, where that is KVM**
+  (round 16, M5.7). The host keeps the guest's clock in its hands anyway —
+  it pauses it, moves it and starts it again — so PTP-KVM is chrony's
+  reference clock: `refclock PHC /dev/ptp_kvm poll 2 dpoll -2 prefer`, read
+  four times a second and filtered into a sample every four, **preferred
+  and not trusted**: the NTS servers still vote, so a host clock far from
+  them is outvoted rather than followed blindly. `authselectmode require`
+  holds for NTP sources alone (chrony.conf(5)), so the reference clock stays
+  selectable. Which hypervisor runs the image only the running machine
+  knows — the `vm` target's disks are for VMware and Hyper-V too — and
+  chronyd refuses to start over a reference clock it cannot open, so the line
+  is not in `chrony.conf` itself:
+  - systemd's own `modprobe@ptp_kvm.service` loads the driver, asked by a
+    drop-in only where `ConditionVirtualization=kvm` holds: on KVM the
+    driver makes the PTP clock that systemd's own udev rule names
+    `/dev/ptp_kvm`; anywhere else it refuses to load (`EOPNOTSUPP`), which
+    from `/etc/modules-load.d` would be `systemd-modules-load.service`
+    failed at every boot — the bench test found that;
+  - `/etc/chrony/atomos-ptp-kvm.conf` holds the line, with why;
+  - `atomos-ptp-kvm.service`, a unit of atomos's under the baseline, runs
+    where `ConditionVirtualization=kvm` holds, before chrony and pulled in
+    by it: it waits up to ten seconds for udev to name the clock, and links
+    the line into its runtime directory, `/run/atomos-ptp-kvm/refclock.conf`.
+    Where the clock never comes it fails, which systemd says, and links
+    nothing;
+  - `chrony.conf` begins with `include /run/atomos-ptp-kvm*/refclock.conf`.
+    The wildcard is in the directory's name because chronyd refuses an
+    `include` whose directory is missing, and reads nothing, quietly, where
+    a wildcard matches nothing — on VMware, on Hyper-V, under QEMU without
+    KVM.
+
+  chrony's confinement grants it the PTP clocks to read, `char-ptp r`, on a
+  virtual machine alone. The step says it: its input `hypervisor` is `kvm`
+  for the `vm` target, so a virtual machine's step is not a real machine's.
 - **A clock far behind at boot is set by its first update** (Q-244): that
   one checks each server's certificate in full but its dates —
   `nocerttimecheck 1` — since a clock years behind finds every certificate
@@ -116,8 +152,9 @@ Decided here and not offered:
 ## Prerequisites
 
 - **Declares** [`system-file`](system-file.md), [`systemd-unit`](systemd-unit.md)
-  and [`apt`](apt.md): the file goes through the first, the service is enabled
-  through the second, and `chrony` is installed through the third — with
+  and [`apt`](apt.md): the files go through the first, the service is enabled
+  — and on a virtual machine the unit that hands chrony the hypervisor's
+  clock written — through the second, and `chrony` is installed through the third — with
   `ca-certificates`, the authorities NTS checks a server's certificate
   against, which chrony does not depend on. Where its step runs among the
   others is worked out from what each reads and writes (Q-106).
@@ -161,7 +198,8 @@ drop-in:
 
 - **`CAP_SYS_TIME`** and the `@clock` system calls, with `ProtectClock` lifted
   by name — setting the clock is what chrony is for — and the real-time clock as
-  the one device it opens;
+  the one device it opens; on a virtual machine the PTP clocks too, to read
+  alone (`char-ptp r`), as the hypervisor's is one;
 - **binding port 123**, then becoming `_chrony`;
 - **`CAP_DAC_OVERRIDE`**, because Debian's unit starts it as root and it writes
   its pid file into `/run/chrony`, which belongs to `_chrony`: a boot found that
@@ -203,6 +241,7 @@ What was decided:
 | Speed | Nothing to change | chronyd's two processes hold 3.8 and 2.4 MB and wake when they poll |
 | Security | The NTS port's TLS: 1.3 alone, as chrony speaks it, and `ffdhe2048` refused through GnuTLS's own file, for chrony alone | Q-249: every TLS server of the machine's holds 128 bits at every step it chooses, which `time:nts_audited` asks from each network served |
 | Security | Every server over NTS, `authselectmode require` | Q-150: a clock anybody on the path can set decides which certificates are valid |
+| Stability | On a virtual machine under KVM, the hypervisor's clock, `prefer` and not `trust` | Round 16: the host keeps the guest's clock anyway; the servers still vote, and a host far from them is outvoted |
 | Stability | `ntsdumpdir /var/lib/chrony` | What NTS's handshake agreed on is kept, so that a restart asks for none again |
 
 Debian's `keyfile`, `logdir` and `sourcedir` lines are not written: no
@@ -232,6 +271,9 @@ it was asked to install:
 | The step's summary names how it keeps time and where it serves | The build log says what was decided |
 | A step without its servers, how they are asked or its served networks is refused | Not what the planner produces |
 | When the sandbox refuses to install anything, the step fails | A clock that could not be installed is not a clock |
+| A virtual machine's `chrony.conf` begins with the include, whose wildcard stripped is the unit's link; the line it links is `refclock PHC /dev/ptp_kvm poll 2 dpoll -2 prefer`; `modprobe@ptp_kvm.service` is asked only where the hypervisor is KVM, and the unit wants it and starts after it; the unit asks `ConditionVirtualization=kvm`, starts before chrony and is pulled in by it, stands once it has linked, and waits ten seconds at most; chrony may read `char-ptp` | Round 16: the hypervisor's clock where it is KVM, and nothing anywhere else |
+| A real machine has none of it | Nothing of a hypervisor's on hardware |
+| The step's input `hypervisor` is `kvm` for the `vm` target, and absent otherwise | A virtual machine's step is not a real machine's |
 
 **Derived claims.** Serving follows from the roles, through
 [`firewall`](firewall.md)'s derivation, asked from the networks; what the clock
@@ -243,14 +285,15 @@ follows is asked of chrony on the machine:
 | `services:ntp_closed/<network>/from/<other>` | L4 | The clock on one network's address does not answer from another network, whatever the routes |
 | `time:kept` | L3 | `chronyc -n tracking` works: chrony runs under its drop-in and answers the program that drives it, over the socket it makes in `/run/chrony` |
 | `time:command_closed` | L3 | No socket holds UDP 323, chrony's command port, in the kernel's own lists (`/proc/net/udp`, `udp6`) |
-| `time:authenticated` | L3 | Nothing that has not proven who it is may set the clock: in chrony's own list of what it may select from (`chronyc -c selectdata`), no unauthenticated source it would select. Broken by a file read last that lets chrony select what it likes, and a server that proves nothing |
+| `time:authenticated` | L3 | Nothing that has not proven who it is may set the clock: in chrony's own list of what it may select from (`chronyc -c selectdata`), no unauthenticated source it would select — but, on a virtual machine where the unit linked it, the hypervisor's clock, by the name chrony gives it, `PHC0`: a reference clock, which chrony lists as unauthenticated and `authselectmode require` leaves selectable. Broken by a file read last that lets chrony select what it likes, and a server that proves nothing |
 | `time:dates_after_the_first` | L1 | `chrony.conf` says `nocerttimecheck 1`: the first update checks each server's certificate in full but its dates, and every one after it whole (Q-244) |
 | `time:nts/<network>` | L4 | Where the machine serves NTS: asked from the network, as a client there asks, 4460/tcp serves a certificate for the machine's name there that the instance's root vouches for (`tls`, [the daemon](../boot/testd.md#as-the-prober)). Broken by the port dropped on its way in |
 | `time:nts_audited/<network>` | L4 | And what that port shows a client there, audited by the daemon's own TLS checker as every TLS server of the machine's is (Q-249): TLS 1.3 alone, no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime and of a key strong enough, chained to the instance's root where the test was handed it (`tls-audited`, [the checks](../boot/testd.md#a-tls-server-audited)). Broken by the port dropped on its way in |
 | `time:nts_given` | L1 | `chrony.conf` names the certificate chrony serves NTS with, from its credential directory |
 | `time:router/<network>` | L1 | On a machine of a project, where the machine that runs the network serves NTS: `chrony.conf` asks its clock first, by its name there, `prefer` — from the project's entry of that machine. That the clock follows a source that proved who it is, `time:synchronised` asks |
 | `time:router_reached/<network>` | L3 | And chrony has reached that clock over NTS: `chronyc -c -N sources` lists it by its name, with a stratum above 0 and a reach register that is not empty -- a synchronised answer to one of its last eight requests, which only an authenticated answer counts for. Which takes the router's certificate, checked against the instance's root the machine trusts ([`trust`](trust.md)). Whether chrony selects it at a moment is chrony's to weigh. Broken by deleting the source |
-| `time:synchronised` | L4 | The clock follows a server that proved who it is: the source chrony selected, authenticated. On a machine with a way to its servers: for atomos's, on the internet, a network whose `internet` is `outbound` or `exposed`, which its default route is on; for those `time.servers` names, an address on any network, and a name through that way out too, as a name is asked of the world's resolvers, which only that network reaches. Broken by taking every source offline; a failure says each source's state and reach |
+| `time:synchronised` | L4 | The clock follows a server that proved who it is: the source chrony selected, authenticated. On a machine with a way to its servers: for atomos's, on the internet, a network whose `internet` is `outbound` or `exposed`, which its default route is on; for those `time.servers` names, an address on any network, and a name through that way out too, as a name is asked of the world's resolvers, which only that network reaches. On a virtual machine where the unit linked it, the hypervisor's clock, `PHC0`, may be the one followed: preferred, it is, once the servers' votes agree with it. Broken by taking every source offline — and the hypervisor's clock out of the selection, `chronyc selectopts PHC0 +noselect`, where it was linked; a failure says each source's state and reach |
+| `time:hypervisor_clock` | L3 | On a virtual machine (from `target`): where the hypervisor is KVM, `chronyc -c -n sources` lists the reference clock `PHC0` with a reach register that is not empty — one of its last eight readings come; anywhere else, `atomos-ptp-kvm.service` skipped by its condition. Broken by a drop-in that clears the unit's condition and makes it fail, the unit and chrony started again: on KVM and anywhere else alike chrony then reads no clock of the hypervisor's |
 | `time:answers/<network>` | L3 | A time request sent to this machine's address on each `provider` network gets the clock's answer to it — asked by `atomos-testd` itself, the way a client asks ([`ntp-answers`](../boot/testd.md#the-file-it-reads)) |
 | `hardening:confined/chrony.service` | L3 | `systemd-analyze security --threshold=32 chrony.service` passes on the running machine |
 | `hardening:running/chrony.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
@@ -281,11 +324,27 @@ in the image reports them as asked elsewhere, and
 on the gateway of its acceptance test, the clock answers from the network it
 serves and from no other.
 
+The hypervisor's clock is asked on both sides of its condition. On the
+runner's bench (`a_virtual_machine_boots_from_the_disk_it_was_built_as`), a
+machine systemd takes for hardware, `atomos-ptp-kvm.service` and
+`modprobe@ptp_kvm.service` are skipped by their conditions, nothing fails to
+start, chrony starts without the clock, and `time:hypervisor_clock` holds as
+skipped and fails when its breaker clears the condition. On KVM the
+machines of every other test read it: the machine that dials
+(`atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials`) was
+asked once with the skip taken out, and `systemd-detect-virt` said `kvm`
+and chrony listed `PHC0` with a reach not empty; `time:authenticated` and
+`time:synchronised` held beside it, and its breaking run broke and mended
+each claim. The desk behind its router, and the router, hold every claim
+of theirs about the clock with the hypervisor's in it.
+
 chrony itself is asked about the file, by
 `chronyd_reads_the_file_this_build_writes_for_it`
 ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
 `chronyd -p` parses it and prints what it read, for a machine serving two
-networks and for one serving none. A copy of the
+networks and for one serving none — and for a virtual machine twice: with
+nothing linked, where the include reads nothing and chronyd starts, and with
+the hypervisor's line linked, which it reads. A copy of the
 program is what is asked, because Debian's `AppArmor` profile confines the
 installed one to its own directories. And chrony as machine and world, by
 `chrony_keeps_time_only_from_a_server_that_proves_who_it_is`: in a namespace

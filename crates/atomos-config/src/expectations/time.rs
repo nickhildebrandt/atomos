@@ -20,10 +20,19 @@
 //! follows one that proved who it is: the source chrony selected, and that it
 //! is authenticated. Over plain NTP, which the configuration has to say, only
 //! that it follows one.
+//!
+//! A virtual machine reads its hypervisor's clock, where that is KVM (round
+//! 16, M5.7): chrony reads it, and answers for it, and the two claims above
+//! let it be the source the clock follows -- it, by the name chrony gives
+//! it, where the unit handed it to chrony, and nothing else unproven.
 
-use super::{Breaker, CertFrom, Check, Expectation, Level, Origin, Speaks, TlsFrom};
-use crate::schema::Config;
+use super::{
+    Breaker, CertFrom, Check, Expectation, Level, Origin, Section, Speaks, TlsFrom,
+    dropped_in_sections,
+};
 use crate::schema::networks::{Role, parse_cidr};
+use crate::schema::time::{HYPERVISOR_CLOCK, HYPERVISOR_CLOCK_REFID, HYPERVISOR_CLOCK_UNIT};
+use crate::schema::{Config, Target};
 
 /// What chrony says it may select from, a source a line, comma-separated:
 /// its state (`*` for the one the clock follows), its address, whether it is
@@ -98,6 +107,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .into_iter()
         .chain([authenticated(config), dated(config)])
         .chain(synchronised(config))
+        .chain(hypervisor_clock(config))
         .chain(over_nts(config))
         .chain(asked_first(config))
         .chain(served)
@@ -290,6 +300,20 @@ fn source(config: &Config) -> Origin {
 /// select. Broken by a word read after the machine's own, which lets chrony
 /// select what it likes, and a server that proves nothing.
 fn authenticated(config: &Config) -> Expectation {
+    // Each source it would select unproven, said -- but the hypervisor's
+    // clock, on a virtual machine where the unit handed it to chrony: a
+    // reference clock is no NTP source, proves nothing over NTS, and
+    // `authselectmode require` leaves it selectable (chrony.conf(5)). It
+    // alone, by the name chrony gives it; an NTP server unproven still fails.
+    let (exempt, unless, spared) = if guest(config).is_some() {
+        (
+            format!("exempt=; [ -e {HYPERVISOR_CLOCK} ] && exempt={HYPERVISOR_CLOCK_REFID}; "),
+            " -v exempt=\"$exempt\"",
+            " && $2 != exempt",
+        )
+    } else {
+        (String::new(), "", "")
+    };
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -308,10 +332,10 @@ fn authenticated(config: &Config) -> Expectation {
             argv: vec![
                 "sh".to_owned(),
                 "-c".to_owned(),
-                // Each source it would select unproven, said.
                 format!(
-                    "{SELECTDATA} | awk -F, 'NF > 9 && $3 != \"Y\" && $9 != \"N\" {{ print \
-                     \"selectable, and proves nothing: \" $0; found = 1 }} END {{ exit found }}'"
+                    "{exempt}{SELECTDATA} | awk -F,{unless} 'NF > 9 && $3 != \"Y\" && $9 != \"N\"\
+                     {spared} {{ print \"selectable, and proves nothing: \" $0; found = 1 }} END \
+                     {{ exit found }}'"
                 ),
             ],
         },
@@ -341,12 +365,41 @@ fn dated(config: &Config) -> Expectation {
 /// chrony nothing to follow.
 fn synchronised(config: &Config) -> Option<Expectation> {
     reached(config)?;
-    let followed = "'^\\*,[^,]*,Y,'";
+    // On a virtual machine where the unit handed chrony the hypervisor's
+    // clock, that clock may be the one followed: preferred, it is, once the
+    // servers' votes agree with it. It alone, by the name chrony gives it;
+    // and broken with the servers, taken out of the selection beside them.
+    let (chosen, followed, breaker) = if guest(config).is_some() {
+        let handed = format!("[ ! -e {HYPERVISOR_CLOCK} ] ||");
+        (
+            format!(
+                "followed='^\\*,[^,]*,Y,'; [ -e {HYPERVISOR_CLOCK} ] && \
+                 followed='^\\*,([^,]*,Y|{HYPERVISOR_CLOCK_REFID},N),'; "
+            ),
+            "-E \"$followed\"",
+            Breaker::Commands {
+                breaks: format!(
+                    "chronyc offline && {{ {handed} chronyc selectopts {HYPERVISOR_CLOCK_REFID} \
+                     +noselect; }} && chronyc reselect"
+                ),
+                mends: format!(
+                    "{{ {handed} chronyc selectopts {HYPERVISOR_CLOCK_REFID} -noselect; }} && \
+                     chronyc online"
+                ),
+            },
+        )
+    } else {
+        (
+            String::new(),
+            "'^\\*,[^,]*,Y,'",
+            Breaker::Commands {
+                breaks: "chronyc offline && chronyc reselect".to_owned(),
+                mends: "chronyc online".to_owned(),
+            },
+        )
+    };
     Some(Expectation {
-        breaker: Breaker::Commands {
-            breaks: "chronyc offline && chronyc reselect".to_owned(),
-            mends: "chronyc online".to_owned(),
-        },
+        breaker,
         id: "time:synchronised".to_owned(),
         level: Level::Four,
         origin: source(config),
@@ -359,9 +412,67 @@ fn synchronised(config: &Config) -> Option<Expectation> {
                 // answers among them -- and its reach, which answers came,
                 // in octal: short enough to be read whole in a report.
                 format!(
-                    "{SELECTDATA} | grep -q {followed} || {{ printf 'follows none: states %s, \
+                    "{chosen}{SELECTDATA} | grep -q {followed} || {{ printf 'follows none: states %s, \
                      reach %s\\n' \"$(printf '%s\\n' \"$said\" | cut -d, -f1 | tr -d '\\n')\" \
                      \"$(chronyc -c -n sources | cut -d, -f6 | tr '\\n' ' ')\"; exit 1; }}"
+                ),
+            ],
+        },
+    })
+}
+
+/// Where the machine is built to read its hypervisor's clock -- a virtual
+/// machine, which reads it where the hypervisor is KVM -- the line of
+/// `target` that says so.
+fn guest(config: &Config) -> Option<Origin> {
+    config
+        .target
+        .as_ref()
+        .filter(|target| target.value == Target::Vm)
+        .map(|target| Origin::declared("target", target.defined.line()))
+}
+
+/// chrony reads the hypervisor's clock, on a virtual machine whose
+/// hypervisor is KVM (round 16, M5.7): a reference clock by the name chrony
+/// gives it, which answered one of its last eight readings. Anywhere else --
+/// the same image on another hypervisor, or a machine systemd takes for
+/// hardware -- the unit that hands it to chrony is skipped by its condition.
+/// Broken by that unit started where it would not have been, and failing: on
+/// KVM and anywhere else alike its claim no longer holds, as chrony, started
+/// again, has no clock of the hypervisor's to read.
+fn hypervisor_clock(config: &Config) -> Option<Expectation> {
+    let origin = guest(config)?;
+    let unit = HYPERVISOR_CLOCK_UNIT;
+    let chrony = "systemctl reset-failed chrony.service && systemctl restart chrony.service";
+    Some(Expectation {
+        breaker: dropped_in_sections(
+            unit,
+            &[
+                (Section::Unit, "ConditionVirtualization=\n"),
+                (Section::Service, "ExecStart=\nExecStart=/bin/false\n"),
+            ],
+            Some((
+                &format!("{{ systemctl restart {unit} || true; }} && {chrony}"),
+                &format!("systemctl reset-failed {unit} && systemctl restart {unit} && {chrony}"),
+            )),
+        ),
+        id: "time:hypervisor_clock".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                // The reference clock, `#`, its state, its name, its
+                // stratum, how often it is polled, and its reach, in octal:
+                // one reading of the last eight at least. What chrony said
+                // of every source where it is not so.
+                format!(
+                    "[ \"$(systemd-detect-virt --vm)\" != kvm ] && [ \"$(systemctl show \
+                     --property=ConditionResult --value {unit})\" = no ] && exit 0; \
+                     said=$(chronyc -c -n sources) && printf '%s\\n' \"$said\" | grep -qE \
+                     '^#,[^,]*,{HYPERVISOR_CLOCK_REFID},[0-9]+,-?[0-9]+,[0-7]*[1-7][0-7]*,' || \
+                     {{ printf 'reads no clock of the hypervisor:\\n%s\\n' \"$said\"; exit 1; }}"
                 ),
             ],
         },
