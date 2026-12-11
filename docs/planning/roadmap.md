@@ -299,7 +299,6 @@ Blocked items are interleaved while a block waits.
 | M15.16 | Integrity checks while building, each with a breaker and a measured cost: package files' contents against their .debs, a step changing only what it declared, setuid only from packages or the configuration, links that resolve, ELF dependencies found, each service's account, caches in step with the contents, no build leftovers, every file a package's or a step's | 4 | 0 | Q-317 |
 | M15.17 | Dearer integrity checks measured first: the programs' own checks of their configurations at build time, `systemd-analyze verify` over the enabled units | 1.5 | 0 | Q-317 |
 | M15.18 | The build engine as good as it can be (Q-317): order, parallelism and caching optimal; cold and warm build time, cache hit rate and utilisation measured, reported and held by CI | 6 | 0 | Q-317 |
-| M15.19 | The step cache bounded as the downloads are: the steps least recently used go once it passes its bound, and `atomos cache clean` takes them too (QA, 2026-12-10: the acceptance prober's cache grew by 257 steps, 15 GB, in a day of commits) | 1 | 0 | QA finding, 2026-12-10 |
 
 ## M17 -- Fleet (Q-319)
 
@@ -348,4 +347,5 @@ state held to the actual one, documentation -- shown plainly.
 | Container images baked into the image | changed (M8.7) | Large data lives on a pool, never in the UKI |
 | Wake-on-LAN | not taken | Unreliable (analysis point 10) |
 | Remote multi-project building | not taken | The owner's call (2026-12-05) |
+| M15.19 the step cache bounded as the downloads are (QA, 2026-12-10) | already true; `atomos cache clean` stays M15.13's | Every build opens its cache with `Cache::within`: the steps, the blobs and Debian's packages share one ceiling, least recently used going first, fifty gibibytes or `--cache-size` / `ATOMOS_CACHE_SIZE` (Q-213, fb5fad6c, 2026-10-30). The prober's 15 GB in a day were under that ceiling, not past a missing one |
 | `atomos render` | dropped | Nothing to render without Jinja |
