@@ -14,6 +14,39 @@ warning[clients-isolated-on-a-wire]: the clients of "lan" are isolated (networks
 keeps them ([the record](../build/manifest.md)). A warning without an entry,
 or an entry nothing raises, is a defect the `docs` stage refuses.
 
+## Three tiers
+
+Every finding is in exactly one of three tiers (round 16):
+
+1. **An error** -- the configuration cannot work, or is so unsafe that atomos
+   does not support it. It is no warning and no entry here: `validate` and
+   `build` refuse it at its line, and nothing acknowledges it
+   ([the rules](../schema/rules.md)).
+2. **Must be acknowledged** -- a setting that weakens the machine: the build
+   stops until the configuration acknowledges it with a reason ([below](#settings-that-weaken-the-machine)),
+   *required* in the catalogue. Where the risk of the machine is low, the same
+   entry is a warning (Q-338): the tier rises with the risk, never past it.
+3. **A warning** -- less severe: the build goes on. One the configuration
+   decided may be acknowledged with a reason; one about a single build -- the
+   archive's answer, the cache, the build machine, the test -- or about what
+   the operator still has to do outside the configuration cannot, since no
+   configuration decides it.
+
+Nothing is both an error and a warning. The catalogue was audited for
+findings that overlap or mean the same (2026-12-11): those the services and
+apps left with were removed with them, `service-on-the-internet` became
+`reached-from-the-internet` (M3.28), and of the ones that look alike each
+answers another situation with another remedy -- `archive-not-asked` (an
+earlier answer stood in), `archive-never-answered` (there was none),
+`packages-not-checked` (no module said where it installs from) and
+`indexes-unread` (the indexes could not be read) are raised by exclusive
+states of one build; `account-id-displaced` (another declared account's
+name leads to the same id) and `account-id-held-by-the-image` (an account of
+the base image or of a package holds it) by different holders; `not-tested`
+(no test could run) and `prober-doubts-itself` (a test ran, and the machine
+that asks did not hold its own claims) by a test that did not run and one
+that did.
+
 ## The categories
 
 | Category | What it is about |
