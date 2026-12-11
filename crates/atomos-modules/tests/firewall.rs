@@ -1520,10 +1520,27 @@ fn a_limit_counts_per_client_rather_than_for_everybody_together() {
     for guard in guards {
         assert!(
             guard.contains("add @")
-                && (guard.contains("ip saddr") || guard.contains("ether saddr")),
+                && (guard.contains("ip saddr")
+                    || guard.contains("ether saddr")
+                    || guard.contains("ip6 saddr and ffff:ffff:ffff:ffff::")),
             "a ceiling one machine can exhaust: {guard}"
         );
     }
+    // And every limit by address over IPv4 has its twin over IPv6, counted
+    // by the /64 a sender has at the least: an address alone would let one
+    // sender be as many as the addresses it takes.
+    let by_address = baseline
+        .lines()
+        .filter(|line| line.contains("dport") && line.contains("{ ip saddr limit rate"))
+        .count();
+    let by_prefix = baseline
+        .lines()
+        .filter(|line| {
+            line.contains("dport")
+                && line.contains("{ ip6 saddr and ffff:ffff:ffff:ffff:: limit rate")
+        })
+        .count();
+    assert!(by_address > 0 && by_address == by_prefix, "{baseline}");
 }
 
 #[test]

@@ -1119,6 +1119,18 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
         // allowance.
         let _ = writeln!(out, "\t\ttimeout {IDLE}");
         let _ = writeln!(out, "\t}}\n");
+        // An address's count is an IPv4 address's; an IPv6 sender has a
+        // network of its own, a /64 at the least (RFC 6177), and is counted
+        // by it -- or one client would be as many as the addresses it takes.
+        if opening.flood.by == Who::Address {
+            let _ = writeln!(
+                out,
+                "\t# The same over IPv6, counted per /64, the least a sender has.\n\
+                 \tset {}{SIXTY_FOUR} {{\n\t\ttype ipv6_addr\n\t\tsize 65535\n\
+                 \t\tflags dynamic,timeout\n\t\ttimeout {IDLE}\n\t}}\n",
+                opening.flood.set
+            );
+        }
     }
     for network in atomos_config::openings::echoed(config) {
         let _ = writeln!(
@@ -1131,6 +1143,13 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
     }
     out
 }
+
+/// What an IPv6 per-sender set's name ends in: the set beside its IPv4 one.
+const SIXTY_FOUR: &str = ".6";
+
+/// The mask of a /64, the least network an IPv6 sender has (RFC 6177): what
+/// a sender is counted by over IPv6.
+const PREFIX_64: &str = "ffff:ffff:ffff:ffff::";
 
 /// How long a client is remembered after it stops asking.
 const IDLE: &str = "10m";
@@ -1183,6 +1202,17 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
                 opening.flood.rate,
                 opening.flood.because
             );
+            if opening.flood.by == Who::Address {
+                let _ = writeln!(
+                    out,
+                    "\t\tiifname \"{device}\" {} dport {}{new} add @{}{SIXTY_FOUR} {{ ip6 saddr and \
+                     {PREFIX_64} limit rate over {} }} drop\t# the same over IPv6, per /64",
+                    opening.protocol.word(),
+                    opening.port,
+                    opening.flood.set,
+                    opening.flood.rate,
+                );
+            }
         }
     }
     // Every echo, not the first of each: what ping sends next is the same

@@ -239,8 +239,8 @@ $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
 │ 1.   bus        30b7fd28dd78  2 min  Install the system bus (dbus)
-│ 2.   firewall   9e15df91edba  2 min  Configure firewall (nftables): deny everything
-│ 3.   health     1335dfd33dbf  2 min  Watch the hardware's health (smartmontools)
+│ 2.   firewall   4058f150fa0a  2 min  Configure firewall (nftables): deny everything
+│ 3.   health     8cd2b8f5b151  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
