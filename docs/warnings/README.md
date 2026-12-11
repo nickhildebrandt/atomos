@@ -65,6 +65,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`vault-entry-unused`](vault-entry-unused.md) | security | The project's vault holds an entry no machine refers to | no |
 | [`pool-without-integrity`](pool-without-integrity.md) | security | A pool finds its checksum errors and does not repair them | yes, required |
 | [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | yes, required |
+| [`reached-from-the-internet`](reached-from-the-internet.md) | security | The internet reaches something that has no business there | yes |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | yes, required |
 | [`archive-not-asked`](archive-not-asked.md) | security | The archive could not be asked: security updates since may be missing | no |
 | [`archive-never-answered`](archive-never-answered.md) | security | The archive has never answered on this machine | no |

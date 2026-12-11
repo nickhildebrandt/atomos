@@ -180,6 +180,12 @@ to a new vault is the updater's.
 
 ## Q-132 — How WireGuard and the exposure block are written
 
+**Superseded in part by Q-336 (2026-12-10):** "nothing but WireGuard is
+reached from the internet" no longer holds. The network the internet reaches
+into is named in a `reachable_from` like any other, a public service is an
+ordinary setting, and the build warns with the reason only where what is
+opened has no business on the internet. How WireGuard is written stands.
+
 **Built:** the `wireguard` block and its check —
 [the schema](../schema/README.md#wireguard-joins-a-network-it-never-makes-one) —
 the server key's command, a network of the VPN's own and a network with a

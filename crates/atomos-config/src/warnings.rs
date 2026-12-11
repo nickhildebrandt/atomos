@@ -138,6 +138,10 @@ entries! {
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
     ROOT_OVER_SSH = "root-over-ssh", Security, true, true,
         "Root may log in over SSH, by key";
+    /// Something the internet reaches that has no business there: SSH, a
+    /// database, a resolver, a clock, DHCP, administration (Q-336).
+    REACHED_FROM_THE_INTERNET = "reached-from-the-internet", Security, true, false,
+        "The internet reaches something that has no business there";
     /// `mirrored: false`: a pool's checksum errors found and not
     /// repaired (§12, round 15's rule 3.1).
     POOL_WITHOUT_INTEGRITY = "pool-without-integrity", Security, true, true,

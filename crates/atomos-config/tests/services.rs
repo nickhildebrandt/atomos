@@ -207,18 +207,12 @@ fn a_service_is_reached_from_a_declared_inward_network_alone() {
         "{}",
         refused.remedy
     );
-    // The internet reaches nothing but WireGuard.
+    // The internet reaches a service like any other network (Q-336).
     let exposed = "name: laptop\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
                    dhcp\n    internet: exposed\nservices:\n  - name: releases\n    command: \
                    [/usr/sbin/nginx]\n    ports: [tcp/443]\n    reachable_from: [uplink]\n";
-    let refused = contradiction(exposed);
-    assert_eq!(refused.primary.field, "services.reachable_from");
-    assert_eq!(refused.related[0].field, "networks.internet");
-    assert!(
-        refused.remedy.contains("nothing but WireGuard"),
-        "{}",
-        refused.remedy
-    );
+    let public = atomos_config::read("t.yaml", exposed).expect("a public service is ordinary");
+    assert_eq!(public.services[0].reachable_from[0].value, "uplink");
 }
 
 /// The line `releases`' port is written on in `at_home(RELEASES)`.

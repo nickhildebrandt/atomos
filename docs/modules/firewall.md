@@ -82,7 +82,7 @@ not, and cannot permit more.
 | `groups[].upload`, `groups[].download` | rate | none | no | The same, each way its own |
 | `groups[].connections` | map: `concurrent`, `new`, either or both | 8192 at once, 256 new a second | no | What each of the group's clients may have forwarded instead of what every client may: `concurrent` connections at once, 1 to 131072, and `new` ones a second, `1/s` to `65535/s`, four seconds' worth at once. What it leaves out stays everyone's |
 | `firewall.routes` | list | empty | no | What may cross between networks. Everything else is denied |
-| `routes[].from` | network name | — | yes | Where the traffic starts; never a network the internet reaches into (`internet: exposed`), as the internet reaches nothing but WireGuard |
+| `routes[].from` | network name | — | yes | Where the traffic starts; never a network the internet reaches into (`internet: exposed`): the internet reaches services, named one by one, never a whole network |
 | `routes[].to` | network name | — | yes | Where it may go — a different network |
 | `routes[].only` | list of group names | the whole source network | no | Narrows the route to these groups' clients |
 | `routes[].ports` | list of `tcp/<n>` or `udp/<n>` | any TCP or UDP port | no | Narrows the route to these ports |
@@ -477,9 +477,10 @@ divides it, a set's addresses in ascending order.
   permitted — you may run your own resolver there. What is protected is this
   machine's own resolver, DHCP server and clock, and their reachability follows
   from the roles and the routes.
-- **`internet: exposed` cannot be named in `reachable_from`.** Whether anything
-  outside reaches this machine is one decision for the whole machine, and it
-  is made: nothing but WireGuard ([Q-018](../QUESTIONS.md), Q-132).
+- **`internet: exposed` named in `reachable_from` makes a service public**
+  (Q-336), and its opening on that network accepts any sender, counted per
+  sender; where the service has no business there, the build warns
+  ([`reached-from-the-internet`](../warnings/reached-from-the-internet.md)).
 - **The rules match interface names**, which are the networks' names. Until a
   network is bound to a device — by a settings file, a `port:` or the installer
   — nothing arrives on an interface of that name.

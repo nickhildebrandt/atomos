@@ -176,7 +176,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │              192.168.10.5                    project's other machines on it are asked for there, │
 │                                              by their names                                      │
 │ exposure     nothing                         because the internet reaches into external, and     │
-│                                              nothing but WireGuard is reached from it            │
+│                                              reaches what is named for it there                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
@@ -238,9 +238,9 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   bus        cbea8b7739ab  2 min  Install the system bus (dbus)
-│ 2.   firewall   8ef61b1e9a1e  2 min  Configure firewall (nftables): deny everything
-│ 3.   health     af419a3e9c10  2 min  Watch the hardware's health (smartmontools)
+│ 1.   bus        1eeeaae64627  2 min  Install the system bus (dbus)
+│ 2.   firewall   3a6f69791a22  2 min  Configure firewall (nftables): deny everything
+│ 3.   health     f523c07757bc  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -475,7 +475,7 @@ Build examples/office/gateway.atomos.yaml · 48 steps
 │              192.168.10.5                    project's other machines on it are asked for there, │
 │                                              by their names                                      │
 │ exposure     nothing                         because the internet reaches into external, and     │
-│                                              nothing but WireGuard is reached from it            │
+│                                              reaches what is named for it there                  │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ uki     273.6 MiB (286882304 bytes)  gw.efi                                                      │
 │ record                               gw.manifest.json                                            │

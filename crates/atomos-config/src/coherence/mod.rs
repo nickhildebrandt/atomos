@@ -50,7 +50,6 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     firewall::validate(path, config)?;
     wireguard::validate(path, config)?;
     ssh_reaches_declared_networks(path, config)?;
-    ssh_is_not_reachable_from_outside(path, config)?;
     the_hostname_does_not_argue_with_the_domain(path, config)?;
 
     // Resolving once and reusing the pairs is not only tidier: it is what
@@ -423,60 +422,6 @@ fn ssh_reaches_declared_networks(path: &str, config: &Config) -> Result<(), Erro
             } else {
                 format!("the declared networks are: {}", known.join(", "))
             },
-        }
-        .at());
-    }
-    Ok(())
-}
-
-/// A service does not reach outward because a network happened to be named.
-///
-/// `reachable_from` answers one question: which of *our* networks reach this
-/// service. Whether anything outside reaches it at all is a different question,
-/// and one the file answers in one place for the whole machine rather than
-/// service by service — that is what keeps "reachable from the internet" from
-/// being assembled by hand out of parts that each look harmless.
-///
-/// Nothing but `WireGuard` is reached from the internet (Q-018, Q-132):
-/// naming a network the internet reaches into here is refused rather than
-/// quietly honoured. Silently opening a port outward because a list contains
-/// a name is exactly the side effect the file is meant to make impossible. A
-/// network the internet is behind and does not reach into is an inward one
-/// (Q-330), on which SSH is accepted from the network's own subnet alone.
-fn ssh_is_not_reachable_from_outside(path: &str, config: &Config) -> Result<(), Error> {
-    let Some(ssh) = &config.ssh else {
-        return Ok(());
-    };
-    for wanted in &ssh.reachable_from.value {
-        let Some(public) = config
-            .networks
-            .iter()
-            .filter(|n| n.name.value == wanted.value)
-            .find_map(|n| n.marked_exposed())
-        else {
-            continue;
-        };
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "ssh answers on {:?}, which is a network the internet reaches into",
-                wanted.value
-            ),
-            primary: Anchor {
-                location: location(wanted),
-                field: "ssh.reachable_from".to_owned(),
-                note: format!("makes ssh reachable from {:?}", wanted.value),
-            },
-            related: vec![Anchor {
-                location: location(public),
-                field: "networks.internet".to_owned(),
-                note: "exposed: the internet reaches in here".to_owned(),
-            }],
-            remedy: "name the inward networks the service answers on. Reaching it from \
-                     outside is a decision about the whole machine, not one a service list \
-                     makes on the side; a network behind somebody else's router that \
-                     translates addresses is `internet: outbound`, and inward"
-                .to_owned(),
         }
         .at());
     }

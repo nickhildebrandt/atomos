@@ -414,6 +414,10 @@ fn take_away_what_the_package_brought(image: &mut Rootfs, major: u32) -> Result<
     Ok(())
 }
 
+/// Every address there is, over both families: where a client the internet
+/// reaches is let in from.
+const EVERYWHERE: &str = "0.0.0.0/0,::/0";
+
 /// Each client over a network, as the step holds it (Q-264): a line for each
 /// database it uses -- its role, the database, its access -- and the ranges
 /// of the networks it connects from.
@@ -429,7 +433,14 @@ fn clients(config: &Config, block: &postgres::Postgres) -> String {
                     .iter()
                     .find(|network| network.name.value == wanted.value)
             })
-            .filter_map(atomos_config::schema::networks::Network::inward_subnet)
+            .filter_map(|network| {
+                // From the internet: from everywhere (Q-336).
+                if network.marked_exposed().is_some() {
+                    Some(EVERYWHERE.to_owned())
+                } else {
+                    network.inward_subnet()
+                }
+            })
             .collect();
         for used in &client.databases {
             lines.push(format!(
@@ -860,7 +871,7 @@ fn declaring(major: u32) -> Service {
 #[cfg(test)]
 mod tests {
     use super::{
-        Client, Settings, access, client, cluster, configuration, declared, sharing,
+        Client, Settings, access, client, clients, cluster, configuration, declared, sharing,
         take_away_what_the_package_brought,
     };
 
@@ -957,6 +968,27 @@ mod tests {
                 .filter(|line| !line.starts_with("--"))
                 .all(|line| !line.to_ascii_uppercase().contains("DROP")),
             "nothing is ever dropped:\n{sql}"
+        );
+    }
+
+    #[test]
+    fn a_client_from_the_internet_is_let_in_from_everywhere() {
+        // Q-336: the network the internet reaches into is everywhere, over
+        // both families; a network of one's own is its range.
+        let config = atomos_config::read(
+            "t.yaml",
+            "name: gw\ndomain: example.org\nvault:\n  unlock: passphrase\nnetworks:\n  - \
+             name: uplink\n    role: consumer\n    address: dhcp\n    internet: exposed\n  - \
+             name: home\n    role: provider\n    vlan: 10\n    address: 192.168.1.1/24\ndns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\npostgres:\n  databases:\n    - name: \
+             notes\n  clients:\n    - name: reporting\n      reachable_from: [home, uplink]\n      \
+             databases:\n        - database: notes\n",
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+        let block = config.postgres.as_ref().expect("a postgres block");
+        assert_eq!(
+            clients(&config, &block.value),
+            "reporting\tnotes\twrite\t192.168.1.0/24,0.0.0.0/0,::/0"
         );
     }
 

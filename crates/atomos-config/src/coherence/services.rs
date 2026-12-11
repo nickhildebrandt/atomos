@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The services of the operator's own (M3.22) against the rest of the file:
-//! each reached from networks the file declares and the internet does not
-//! reach into, each port the machine's for one thing alone, its package said
+//! each reached from networks the file declares, each port the machine's for one thing alone, its package said
 //! in one place, and its name no account's.
 
 use super::Anchor;
@@ -18,7 +17,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     let openings = crate::openings::openings(config);
     for (index, service) in config.services.iter().enumerate() {
         for wanted in &service.reachable_from {
-            reached_from_an_inward_network(path, config, service, wanted)?;
+            reached_from_a_declared_network(path, config, service, wanted)?;
         }
         for (port, written) in service.ports() {
             a_port_is_one_thing_s(path, config, (index, service), (port, written), &openings)?;
@@ -29,13 +28,13 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     Ok(())
 }
 
-/// A network a service is reached from is one the file declares, and one
-/// the internet does not reach into: nothing but `WireGuard` is reached from
-/// the internet (Q-018, Q-132), and a service list is no place to decide
-/// otherwise on the side. On a network the internet is behind and does not
-/// reach into, the service is accepted from the network's own subnet alone
+/// A network a service is reached from is one the file declares. The one
+/// the internet reaches into is a network like any other (Q-336): a service
+/// reached from it is public, which the build says where the service has no
+/// business there. On a network the internet is behind and does not reach
+/// into, the service is accepted from the network's own subnet alone
 /// (Q-330), which the firewall's openings carry.
-fn reached_from_an_inward_network(
+fn reached_from_a_declared_network(
     path: &str,
     config: &Config,
     service: &Service,
@@ -47,11 +46,11 @@ fn reached_from_an_inward_network(
         field: "services.reachable_from".to_owned(),
         note: format!("makes {name} reachable from {:?}", wanted.value),
     };
-    let Some(network) = config
+    if !config
         .networks
         .iter()
-        .find(|network| network.name.value == wanted.value)
-    else {
+        .any(|network| network.name.value == wanted.value)
+    {
         let known: Vec<&str> = config
             .networks
             .iter()
@@ -72,30 +71,8 @@ fn reached_from_an_inward_network(
             },
         }
         .at());
-    };
-    let Some(public) = network.marked_exposed() else {
-        return Ok(());
-    };
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: format!(
-            "the service {name} is reached from {:?}, which is a network the internet reaches \
-             into",
-            wanted.value
-        ),
-        primary,
-        related: vec![Anchor {
-            location: location(public),
-            field: "networks.internet".to_owned(),
-            note: "exposed: the internet reaches in here".to_owned(),
-        }],
-        remedy: "name the inward networks the service answers on: nothing but WireGuard is \
-                 reached from the internet, and a device elsewhere reaches the service through a \
-                 WireGuard access. A network behind somebody else's router that translates \
-                 addresses is `internet: outbound`, and inward"
-            .to_owned(),
     }
-    .at())
+    Ok(())
 }
 
 /// A port is the machine's for one thing: one program binds it on every

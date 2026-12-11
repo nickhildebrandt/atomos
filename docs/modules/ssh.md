@@ -400,30 +400,16 @@ ssh:
       keys: []
 ```
 
-**Not from the exposed network.** Naming the network marked `internet: exposed` is
-refused: nothing but WireGuard is reached from the internet
-([the schema](../schema/README.md#what-the-internet-reaches)), and SSH is
-reached through it. Behind somebody else's router, `internet: outbound`, the
-network is an inward one and SSH answers there -- from the network's own
-subnet alone, which a machine taking its address by DHCP says as the
-network's `range`; without one, the check refuses it, as the router's subnet
-is not known when the image is built.
-
-```yaml refused ssh.reachable_from
-# exposed.atomos.yaml
-networks:
-  - network: external
-    role: consumer
-    address: dhcp
-users:
-  - name: nick
-ssh:
-  reachable_from: [external]
-  users:
-    - user: nick
-      keys:
-        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
-```
+**From the exposed network, with a warning.** Naming the network marked
+`internet: exposed` makes SSH reachable from the internet (Q-336); the build
+warns, with the reason
+([`reached-from-the-internet`](../warnings/reached-from-the-internet.md)): an
+administration port is what every scanner tries first, and a WireGuard access
+keeps it off the internet altogether. Behind somebody else's router,
+`internet: outbound`, the network is an inward one and SSH answers there --
+from the network's own subnet alone, which a machine taking its address by
+DHCP says as the network's `range`; without one, the check refuses it, as the
+router's subnet is not known when the image is built.
 
 ## Example
 

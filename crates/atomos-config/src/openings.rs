@@ -193,8 +193,8 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     }
 
     // Each service of the operator's own, once for every port on every
-    // network it names (M3.22): the coherence check has refused a network
-    // the internet reaches into, so none of these faces outward.
+    // network it names (M3.22) -- the one the internet reaches into among
+    // them, where the configuration names it (Q-336).
     for service in &config.services {
         for (port, _) in service.ports() {
             for network in &service.reachable_from {

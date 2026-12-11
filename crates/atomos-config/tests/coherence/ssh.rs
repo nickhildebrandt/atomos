@@ -247,8 +247,10 @@ fn the_missing_account_is_reported_once_not_twice() {
 }
 
 #[test]
-fn ssh_reachable_from_an_exposed_network_is_refused_naming_both_lines() {
-    let c = expect_contradiction(indoc! {"
+fn ssh_reachable_from_the_internet_is_an_ordinary_setting() {
+    // Q-336: the network the internet reaches into is named like any
+    // other; the build warns, with the reason (`reached-from-the-internet`).
+    accepts(indoc! {"
         name: gw
         networks:
           - name: private
@@ -270,15 +272,6 @@ fn ssh_reachable_from_an_exposed_network_is_refused_naming_both_lines() {
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
-    assert_eq!(c.primary.field, "ssh.reachable_from");
-    assert_eq!(
-        c.related[0].field, "networks.internet",
-        "the line that makes it outward-facing must be named too"
-    );
-    assert_eq!(
-        c.related[0].location.line, 10,
-        "`internet: exposed` itself, not the network's name"
-    );
 }
 
 #[test]

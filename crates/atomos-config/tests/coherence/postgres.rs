@@ -64,14 +64,6 @@ fn a_postgresql_client_over_a_network_is_nobody_else_and_comes_from_inward() {
             "postgres.clients.reachable_from",
             "not declared",
         ),
-        (
-            "reporting",
-            "notes",
-            "wan",
-            "",
-            "postgres.clients.reachable_from",
-            "a network the internet reaches into",
-        ),
     ] {
         let refused = expect_contradiction(&with(client, uses, from, more));
         assert_eq!(refused.primary.field, field, "{client} {from}");
@@ -80,6 +72,8 @@ fn a_postgresql_client_over_a_network_is_nobody_else_and_comes_from_inward() {
             "{client} {from}: {refused:?}"
         );
     }
+    // From the internet, like any network (Q-336): the build warns.
+    accepts(&with("reporting", "notes", "wan", ""));
     // On a machine with no network at all, it is told so.
     let nowhere = expect_contradiction(
         "name: gw\npostgres:\n  databases:\n    - name: notes\n  clients:\n    - name: \

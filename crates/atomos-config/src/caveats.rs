@@ -46,6 +46,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     }
     out.extend(pools_without_integrity(config));
     out.extend(root_over_ssh(config));
+    out.extend(reached_from_the_internet(config));
     out.extend(unproved(config));
     // The project's machines trust its own root, and it is not made.
     if let Some(trust) = config.trust.as_ref().filter(|trust| trust.root.is_none()) {
@@ -196,6 +197,119 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
     )
 }
 
+/// The ports a service has no business answering the internet on, and
+/// why (Q-336): a public service is ordinary, and these are not.
+const NOT_FOR_THE_INTERNET: &[(u16, &str)] = &[
+    (22, "an administration port, the first every scanner tries"),
+    (23, "an administration port, in the clear"),
+    (
+        53,
+        "a resolver, which the internet uses to amplify floods at others",
+    ),
+    (67, "DHCP, which hands out a network's addresses"),
+    (68, "DHCP, which hands out a network's addresses"),
+    (
+        123,
+        "a clock, which the internet uses to amplify floods at others",
+    ),
+    (
+        161,
+        "SNMP, which tells whoever asks how the machine is built",
+    ),
+    (547, "DHCPv6, which hands out a network's addresses"),
+    (1433, "a database"),
+    (1521, "a database"),
+    (3306, "a database"),
+    (3389, "an administration port, a remote desktop"),
+    (4460, "a clock's key exchange"),
+    (5432, "a database"),
+    (5900, "an administration port, a remote desktop"),
+    (5984, "a database"),
+    (6379, "a database"),
+    (9042, "a database"),
+    (9090, "an administration port, a web console"),
+    (10000, "an administration port, a web console"),
+    (
+        11211,
+        "a cache, which the internet uses to amplify floods at others",
+    ),
+    (27017, "a database"),
+];
+
+/// What the internet reaches that has no business there (Q-336): SSH, a
+/// database's client, and a service on one of `NOT_FOR_THE_INTERNET`'s
+/// ports. A public service that belongs there -- HTTPS, mail -- is said
+/// nowhere. Each with the reason, and acknowledgeable with one's own.
+fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
+    let Some(exposed) = config.exposed_network() else {
+        return Vec::new();
+    };
+    let name = &exposed.name.value;
+    let mut out = Vec::new();
+    if let Some(ssh) = &config.ssh
+        && let Some(named) = ssh.reachable_from.value.iter().find(|n| &n.value == name)
+    {
+        out.push(
+            Warning::new(
+                &warnings::REACHED_FROM_THE_INTERNET,
+                format!(
+                    "SSH is reached from the internet (ssh.reachable_from, line {}): an \
+                     administration port is the first every scanner tries -- a WireGuard \
+                     access keeps it off the internet altogether",
+                    named.defined.line()
+                ),
+            )
+            .at("ssh.reachable_from", crate::schema::at(named)),
+        );
+    }
+    if let Some(postgres) = &config.postgres {
+        for client in &postgres.value.clients {
+            if let Some(named) = client.reachable_from.iter().find(|n| &n.value == name) {
+                out.push(
+                    Warning::new(
+                        &warnings::REACHED_FROM_THE_INTERNET,
+                        format!(
+                            "PostgreSQL is reached from the internet by {:?} \
+                             (postgres.clients.reachable_from, line {}): a database has no \
+                             business there -- a WireGuard access brings the client in",
+                            client.name.value,
+                            named.defined.line()
+                        ),
+                    )
+                    .at("postgres.clients.reachable_from", crate::schema::at(named)),
+                );
+            }
+        }
+    }
+    for service in &config.services {
+        if !service.reachable_from.iter().any(|n| &n.value == name) {
+            continue;
+        }
+        for (port, written) in service.ports() {
+            let Some((_, what)) = NOT_FOR_THE_INTERNET
+                .iter()
+                .find(|(number, _)| *number == port.number)
+            else {
+                continue;
+            };
+            out.push(
+                Warning::new(
+                    &warnings::REACHED_FROM_THE_INTERNET,
+                    format!(
+                        "the service {:?} answers the internet on {} (services.ports, line {}): \
+                         {what}, which has no business there",
+                        service.name.value,
+                        written.value,
+                        written.defined.line()
+                    ),
+                )
+                .at("services.ports", crate::schema::at(written)),
+            );
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -223,6 +337,50 @@ mod tests {
         )
         .expect("parses");
         assert_eq!(super::derive(&together), Vec::new());
+    }
+
+    #[test]
+    fn what_the_internet_reaches_is_said_where_it_has_no_business_there() {
+        let uplink = "name: gw\ndomain: example.org\nvault:\n  unlock: passphrase\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
+                      dhcp\n    internet: exposed\n  - name: home\n    role: provider\n    \
+                      address: 192.168.1.1/24\n    vlan: 10\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+        let said = |more: &str| -> Vec<String> {
+            let config = crate::read("t.yaml", &format!("{uplink}{more}"))
+                .unwrap_or_else(|error| panic!("{error}"));
+            super::derive(&config)
+                .into_iter()
+                .filter(|warning| warning.entry.id == "reached-from-the-internet")
+                .map(|warning| warning.text)
+                .collect()
+        };
+        // HTTPS is an ordinary public service, and said nowhere.
+        let service = |ports: &str| {
+            format!(
+                "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
+                 [{ports}]\n    reachable_from: [uplink]\n"
+            )
+        };
+        assert_eq!(said(&service("tcp/443")), Vec::<String>::new());
+        let resolver = said(&service("tcp/443, udp/5353, tcp/6379"));
+        assert_eq!(resolver.len(), 1, "{resolver:?}");
+        assert!(resolver[0].contains("tcp/6379") && resolver[0].contains("a database"));
+        // Not from a network of one's own.
+        assert_eq!(
+            said(&service("tcp/6379").replace("[uplink]", "[home]")),
+            Vec::<String>::new()
+        );
+        let ssh = said(
+            "users:\n  - name: nick\nssh:\n  reachable_from: [home, uplink]\n  users:\n    - \
+             user: nick\n      keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n",
+        );
+        assert_eq!(ssh.len(), 1, "{ssh:?}");
+        assert!(ssh[0].starts_with("SSH is reached from the internet"));
+        let database = said(
+            "postgres:\n  databases:\n    - name: notes\n  clients:\n    - name: reporting\n      \
+             reachable_from: [uplink]\n      databases:\n        - database: notes\n",
+        );
+        assert_eq!(database.len(), 1, "{database:?}");
+        assert!(database[0].contains("\"reporting\""));
     }
 
     #[test]

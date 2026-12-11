@@ -213,8 +213,8 @@ fn the_clock_says_whose_servers_it_keeps_time_from_and_how_they_prove_it() {
 
 #[test]
 fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
-    // Q-132: WireGuard, and in so many words nothing else -- or nothing at
-    // all.
+    // Q-336: what is named for it, service by service, and in so many words
+    // nothing else -- or nothing at all.
     let public = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
                   role: consumer\n    address: dhcp\n    internet: exposed\n  - name: lan\n    \
                   role: provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  \
@@ -223,7 +223,7 @@ fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
     assert_eq!(said.decided, "nothing");
     assert!(
         said.because
-            .contains("the internet reaches into uplink, and nothing but WireGuard"),
+            .contains("the internet reaches into uplink, and reaches what is named for it"),
         "{said:?}"
     );
     let exposed = format!(
@@ -232,7 +232,20 @@ fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
          AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
     );
     let said = about(&decided(&exposed), "exposure").clone();
-    assert_eq!(said.decided, "WireGuard on udp/51820, and nothing else");
+    assert_eq!(
+        said.decided,
+        "WireGuard into lan on udp/51820, and nothing else"
+    );
+    // A public service is said beside it.
+    let public_service = format!(
+        "{exposed}services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
+         [tcp/443]\n    reachable_from: [uplink]\n"
+    );
+    let said = about(&decided(&public_service), "exposure").clone();
+    assert!(
+        said.decided.contains("on tcp/443") && said.decided.ends_with(", and nothing else"),
+        "{said:?}"
+    );
     // A machine on no internet has nothing to say of it.
     assert!(
         !decided("name: gw\n")

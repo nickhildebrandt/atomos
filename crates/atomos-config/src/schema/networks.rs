@@ -163,7 +163,8 @@ pub enum Internet {
     /// inward services are accepted from its own subnet alone.
     Outbound,
     /// It reaches in: a public address, a `PPPoE` session. A network the
-    /// internet reaches into is shut to every inward service.
+    /// internet reaches into reaches the services named for it, and nothing
+    /// else (Q-336).
     Exposed,
 }
 

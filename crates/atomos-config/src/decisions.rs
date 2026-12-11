@@ -346,15 +346,23 @@ fn trust(config: &Config) -> Option<Decision> {
     })
 }
 
-/// What the internet reaches, on a machine with an exposed network (Q-132):
-/// `WireGuard`'s ports, which are what an access is for -- and, said in so
+/// What the internet reaches, on a machine with an exposed network (Q-336):
+/// every opening on it, service by service -- `WireGuard`'s access, and
+/// whatever else the configuration names the network for -- and, said in so
 /// many words, nothing else.
 fn exposure(config: &Config) -> Option<Decision> {
     let public = config.exposed_network()?;
-    let reached: Vec<String> = config
-        .wireguard
+    let reached: Vec<String> = crate::openings::openings(config)
         .iter()
-        .map(|access| format!("WireGuard on udp/{}", access.port_or_default()))
+        .filter(|opening| opening.from == public.name.value)
+        .map(|opening| {
+            format!(
+                "{} on {}/{}",
+                opening.because,
+                opening.protocol.word(),
+                opening.port
+            )
+        })
         .collect();
     let decided = if reached.is_empty() {
         "nothing".to_owned()
@@ -365,7 +373,7 @@ fn exposure(config: &Config) -> Option<Decision> {
         about: "exposure",
         decided,
         because: format!(
-            "the internet reaches into {}, and nothing but WireGuard is reached from it",
+            "the internet reaches into {}, and reaches what is named for it there",
             public.name.value
         ),
     })

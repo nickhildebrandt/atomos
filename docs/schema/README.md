@@ -41,7 +41,8 @@ reachable_from: [private]
 
 A service is reachable from the networks it names, and **from nowhere
 else**. Omit the field and it is reachable from nothing. There is no "expose"
-flag and no shorthand for "everywhere"; a service of the operator's own says
+flag and no shorthand for "everywhere" -- the internet is reached by naming
+the network it reaches into (Q-336); a service of the operator's own says
 the `ports` its program answers on, because atomos cannot know them, and a
 port opens nothing by itself -- written without `reachable_from`, it is
 refused ([services](#a-program-runs-as-a-service-of-its-own)).
@@ -505,10 +506,16 @@ settled — WireGuard joins a network and never creates one
 
 ### What the internet reaches
 
-Nothing but WireGuard (Q-018, Q-132): every `reachable_from` names internal
-networks alone, and one that names an exposed network is refused. WireGuard's
-port needs no line: reaching it from outside is what an access is for. Every
-build says so among its decisions.
+What is named for it (Q-336), service by service: the network marked
+`internet: exposed` is named in a `reachable_from` like any other network,
+and a public service is an ordinary setting. Where what it opens has no
+business on the internet -- SSH, a database, a resolver, a clock, DHCP,
+administration -- the build warns with the reason
+([`reached-from-the-internet`](../warnings/reached-from-the-internet.md)).
+WireGuard's port needs no line: reaching it from outside is what an access is
+for. Every build lists what the internet reaches among its decisions, and
+nothing else is reached: services, never ports, and never a network -- a
+route from it is refused.
 
 `domains`, plural, is gone rather than pending: there is **one** domain for the
 whole instance, inside and out, and networks take subdomains below it.
@@ -1390,12 +1397,11 @@ Two consequences fall out rather than being ruled:
 
 Making a service on *this host* reachable is a different thing, with one
 expression: `reachable_from` on the service — and it answers one question only:
-**which of our networks reach it**. Naming the network marked `internet: exposed`
-there is a contradiction, not a shortcut to exposing the service outward.
-Whether anything outside reaches this machine at all is one decision for the
-whole machine, in one place, precisely so that it cannot be assembled by hand
-out of parts that each look harmless: nothing but WireGuard
-([what the internet reaches](#what-the-internet-reaches), Q-018, Q-132).
+**which networks reach it**. Naming the network marked `internet: exposed`
+makes the service public, and every build lists what the internet reaches
+in one place, so that it is never assembled unseen out of parts that each
+look harmless ([what the internet reaches](#what-the-internet-reaches),
+Q-336).
 
 ## Pools decide what the first boot remembers
 

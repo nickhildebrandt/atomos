@@ -77,7 +77,7 @@ fn clients(path: &str, config: &Config) -> Result<(), Error> {
         }
         a_client_s_role_is_nobody_else_s(path, config, client)?;
         for wanted in &client.reachable_from {
-            from_an_inward_network_with_a_range(path, config, &client.name.value, wanted)?;
+            from_a_network_with_a_range(path, config, &client.name.value, wanted)?;
         }
     }
     let Some(first) = postgres.value.clients.first() else {
@@ -167,11 +167,11 @@ fn a_client_s_role_is_nobody_else_s(
     .at())
 }
 
-/// A client's network is one the configuration declares, faces inward, and
-/// has a range the image says -- what the server's access file lets the
-/// client in from: an address given by DHCP or a PPPoE session is not known
-/// when the image is built.
-fn from_an_inward_network_with_a_range(
+/// A client's network is one the configuration declares and has a range the
+/// image says -- what the server's access file lets the client in from: an
+/// address given by DHCP or a PPPoE session is not known when the image is
+/// built. The network the internet reaches into is everywhere instead.
+fn from_a_network_with_a_range(
     path: &str,
     config: &Config,
     client: &str,
@@ -208,21 +208,10 @@ fn from_an_inward_network_with_a_range(
         }
         .at());
     };
-    let (problem, related, remedy) = if let Some(public) = network.marked_exposed() {
-        (
-            format!(
-                "the client {client:?} connects from {:?}, which is a network the internet \
-                 reaches into",
-                wanted.value
-            ),
-            Anchor {
-                location: location(public),
-                field: "networks.internet".to_owned(),
-                note: "exposed: the internet reaches in here".to_owned(),
-            },
-            "connect it over an inward network -- a WireGuard access, where it is elsewhere: \
-             the database is never one the internet reaches",
-        )
+    // From the internet a client connects from anywhere, which the
+    // server's access file says as everywhere (Q-336); the build warns.
+    let (problem, related, remedy) = if network.marked_exposed().is_some() {
+        return Ok(());
     } else if network.inward_subnet().is_none() {
         (
             format!(

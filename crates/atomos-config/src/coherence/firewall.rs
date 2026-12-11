@@ -372,12 +372,12 @@ fn routes_have_two_ends(path: &str, config: &Config) -> Result<(), Error> {
     Ok(())
 }
 
-/// The internet reaches nothing but `WireGuard` (Q-018, Q-132): a route
-/// from a network the internet reaches into would forward what anybody on
-/// the internet starts into the network behind -- the opening a service
-/// list may not make on the side, made for a whole network at once. Refused
-/// rather than honoured, as `ssh` and `services` naming such a network are
-/// (found by the audit of the configuration's principles, M3.27).
+/// The internet reaches services, never ports, and never a network
+/// (Q-336): a route from a network the internet reaches into would forward
+/// what anybody on the internet starts into every host of the network
+/// behind, for a whole network at once. A service is named for the internet
+/// one by one, and said; a route from it is refused (found by the audit of
+/// the configuration's principles, M3.27).
 fn no_route_comes_from_the_internet(path: &str, config: &Config) -> Result<(), Error> {
     for route in &config.firewall.routes {
         let Some(exposed) = config
@@ -404,8 +404,9 @@ fn no_route_comes_from_the_internet(path: &str, config: &Config) -> Result<(), E
                 "networks.internet",
                 "exposed: the internet reaches in here".to_owned(),
             )),
-            "the internet reaches nothing but WireGuard: reach the network from outside \
-             through a WireGuard access, and route the access's network to it. What the \
+            "the internet reaches services, never a network: name the service's \
+             `reachable_from` for it, or reach the network from outside through a WireGuard \
+             access, and route the access's network to it. What the \
              network behind starts towards the internet, and the answers to it, need no \
              route from the internet's side: write the route the other way",
         ));

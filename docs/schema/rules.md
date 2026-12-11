@@ -251,12 +251,14 @@ told apart by the installer.
 ## Reachability
 
 - **What reaches a thing is said on the thing reached**, by
-  `reachable_from: [<network>, …]`, naming networks the project declares and
-  that the internet does not reach into. On one the internet is behind and
+  `reachable_from: [<network>, …]`, naming networks the project declares --
+  the one the internet reaches into among them, which makes the thing public
+  (Q-336). On one the internet is behind and
   does not reach into, it is reached from the network's own subnet alone
   (Q-330). Absent, nothing reaches it.
-- **The internet reaches nothing but WireGuard** (Q-018, Q-132): there is no
-  field to say otherwise.
+- **The internet reaches what is named for it** (Q-336), service by service,
+  and the build lists it; where that has no business on the internet, the
+  build warns with the reason.
 - **What one network may reach of another through a machine** is that
   machine's `firewall.routes`, never from a network the internet reaches
   into.

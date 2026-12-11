@@ -49,7 +49,7 @@ the operator ships does.
 | `services[].package` | Debian package name | absent | no | The package that brings the program, installed as `packages` are; absent, the program is one the image has already. Said here and not in `packages` as well: one thing in one place, and here is where it says what the package is for |
 | `services[].command` | program | — | yes | [A program to run](../schema/rules.md#values): a list, the program by its absolute path, then each argument as the program receives it -- no shell reads it. It runs in the foreground: systemd keeps it, and what it writes to its standard output and error is the journal's |
 | `services[].ports` | list of `tcp/<port>` or `udp/<port>` | absent | with `reachable_from` | The ports the program answers on. A port opens nothing by itself: it is opened on the networks `reachable_from` names and on no other, and a port with no network is refused. Each port once, and none another service or atomos's own answers on -- SSH's 22, the resolver's 53, the clock's 123, a WireGuard access's -- on any network: one program binds a port on every address the machine has |
-| `services[].reachable_from` | list of network names | absent | with `ports` | The networks that reach its ports, [the one expression of reachability](../schema/README.md#reachability-has-exactly-one-expression). Each declared under `networks`, and none the internet reaches into (`internet: exposed`): nothing but WireGuard is reached from the internet, and a device elsewhere reaches the service through a WireGuard access. On a network the internet is behind and does not reach into (`internet: outbound`), each port is accepted from the network's own range alone (Q-330) |
+| `services[].reachable_from` | list of network names | absent | with `ports` | The networks that reach its ports, [the one expression of reachability](../schema/README.md#reachability-has-exactly-one-expression). Each declared under `networks`; the one the internet reaches into (`internet: exposed`) makes the service public (Q-336), with a warning where it has no business there. On a network the internet is behind and does not reach into (`internet: outbound`), each port is accepted from the network's own range alone (Q-330) |
 | `services[].reads` | list of absolute paths | absent | no | The paths it reads beyond the system's own files: each has to be there for the service to start, and is waited for where a mount brings it. Read-only, as everything is to it. Refused: `/`; anything under `/etc`, `/usr` -- every service reads those already, read-only, so naming one does nothing -- `/boot`, `/home` and `/root` -- hidden from every service -- `/proc`, `/sys`, `/dev`, `/run`, `/tmp` and `/var/tmp` -- the kernel's or the boot's, made anew, or a service's own already; a path with whitespace; and each path twice |
 
 ### Why the block is shaped so
@@ -240,22 +240,12 @@ contract says so).
 
 ## Pitfalls
 
-**A network the internet reaches into is refused.** Nothing but WireGuard is
-reached from the internet; a device elsewhere reaches the service through an
-access into the network the service answers on.
-
-```yaml refused services.reachable_from
-# exposed.atomos.yaml
-networks:
-  - network: external
-    role: consumer
-    address: dhcp
-services:
-  - name: releases
-    command: [/usr/sbin/nginx, -c, /etc/releases/nginx.conf, -g, "daemon off;"]
-    ports: [tcp/443]
-    reachable_from: [external]
-```
+**A network the internet reaches into makes the service public** (Q-336). It
+is named like any other network, and the build says nothing for a service
+that belongs there -- HTTPS, mail. For one that does not -- a resolver, DHCP,
+a clock, a database, an administration port such as SSH's -- it warns, with
+the reason ([`reached-from-the-internet`](../warnings/reached-from-the-internet.md)),
+and the configuration may acknowledge it with its own.
 
 **A port is the machine's for one thing.** One program binds a port on every
 address the machine has, whichever network it is opened on, so a service on

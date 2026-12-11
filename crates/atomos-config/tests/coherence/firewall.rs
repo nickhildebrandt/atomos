@@ -63,7 +63,7 @@ fn a_route_naming_an_undeclared_network_is_refused() {
 
 #[test]
 fn a_route_from_a_network_the_internet_reaches_into_is_refused() {
-    // The internet reaches nothing but WireGuard (Q-018, Q-132): a route
+    // The internet reaches services, never a network (Q-336): a route
     // from `wan`, exposed, would forward what anybody starts there.
     let c = expect_contradiction(&fw("  routes:\n    - from: wan\n      to: private\n"));
     assert_eq!(
