@@ -237,7 +237,7 @@ fn the_program_that_keeps_the_domain_is_put_in_with_the_vault_and_said_to_be() {
         "gw.yaml",
         "name: gw\ndomain: office.example.com\nnetworks:\n  - name: wan\n    \
          role: consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: passphrase\n\
-         dyndns:\n  protocol: rfc2136\n  server: ns1.example.net\n  \
+         dyndns:\n  rfc2136: ns1.example.net\n  \
          key_name: office-update.example.net\n  key: vault:tsig\n",
     )
     .expect("it parses");

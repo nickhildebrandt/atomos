@@ -21,7 +21,7 @@ mod bus;
 mod delivery;
 mod dns;
 mod drivers;
-mod dyndns;
+pub(crate) mod dyndns;
 mod files;
 mod firewall;
 mod hardening;

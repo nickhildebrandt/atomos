@@ -566,8 +566,8 @@ machines:
 fn what_only_a_single_machine_may_say_is_refused_in_a_class() {
     // The instance's domain kept pointing at a class.
     let keeping = "networks:\n  - network: lan\n    role: consumer\n  - network: uplink\n    role: \
-                   consumer\nvault:\n  unlock: passphrase\ndyndns:\n  protocol: rfc2136\n  \
-                   server: ns1.example.net\n  key_name: office-update.example.net\n  key: \
+                   consumer\nvault:\n  unlock: passphrase\ndyndns:\n  rfc2136: \
+                   ns1.example.net\n  key_name: office-update.example.net\n  key: \
                    vault:tsig\n";
     let refused_keeping = refused(machine(PROJECT, "desk", keeping));
     assert_eq!(refused_keeping.field, "dyndns");

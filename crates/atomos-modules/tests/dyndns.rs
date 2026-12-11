@@ -21,14 +21,14 @@ use common::sandboxes::Recording;
 /// network's own.
 const KEYED: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
      role: consumer\n    address: dhcp\n    internet: exposed\nvault:\n  unlock: passphrase\n\
-     dyndns:\n  protocol: rfc2136\n  server: ns1.example.net:5353\n  \
+     dyndns:\n  rfc2136: ns1.example.net:5353\n  \
      key_name: office-update.example.net\n  key: vault:tsig\n";
 
 /// One behind somebody else's NAT that keeps it by dyndns2, asking where its
 /// address is every ten minutes.
 const BEHIND: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    \
      role: consumer\n    address: dhcp\nvault:\n  unlock: passphrase\n\
-     dyndns:\n  protocol: dyndns2\n  server: https://dyndns.example.net/nic/update\n  \
+     dyndns:\n  dyndns2: https://dyndns.example.net/nic/update\n  \
      username: office\n  password: vault:dyndns\n  address_from: https://checkip.example.net\n  \
      every: 10min\n";
 

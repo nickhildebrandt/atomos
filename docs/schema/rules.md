@@ -66,6 +66,8 @@ both lines.
 | `tests[].not: true` | `holds: false` | Q-337 |
 | `tests[].not: false` | `holds: true`, the default | Q-337 |
 | `wlan: {ssid, passphrase}`, on a network | `wifi: {ssid, passphrase}`, the word `drivers` names the card with | Q-337 |
+| `dyndns.protocol: dyndns2` with `server: <url>` | `dyndns2: <url>`, the kind as the field's name | Q-337 |
+| `dyndns.protocol: rfc2136` with `server: <server>` | `rfc2136: <server>` | Q-337 |
 
 ## The files
 

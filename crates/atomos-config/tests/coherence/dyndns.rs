@@ -19,8 +19,7 @@ const DYNDNS: &str = indoc! {"
     vault:
       unlock: passphrase
     dyndns:
-      protocol: dyndns2
-      server: https://dyndns.example.net/nic/update
+      dyndns2: https://dyndns.example.net/nic/update
       username: office
       password: vault:dyndns
 "};
@@ -29,7 +28,7 @@ const DYNDNS: &str = indoc! {"
 fn dyndns_keeps_the_instance_s_domain_and_there_has_to_be_one() {
     let nameless = expect_contradiction(&DYNDNS.replace("domain: office.example.com\n", ""));
     assert!(nameless.problem.contains("has no domain"), "{nameless:?}");
-    assert_eq!(nameless.primary.field, "dyndns.protocol");
+    assert_eq!(nameless.primary.field, "dyndns.dyndns2");
 }
 
 #[test]
@@ -52,7 +51,7 @@ fn dyndns_needs_a_public_network_or_somewhere_to_ask() {
 fn a_dyndns_block_that_holds_is_built() {
     accepts(DYNDNS);
     let keyed = DYNDNS
-        .replace("protocol: dyndns2", "protocol: rfc2136")
+        .replace("dyndns2: ", "rfc2136: ")
         .replace(
             "https://dyndns.example.net/nic/update",
             "ns1.example.net:5353",
@@ -70,7 +69,7 @@ fn a_dyndns_secret_needs_a_vault_that_opens() {
     assert_eq!(unsaid.primary.field, "dyndns.password");
     let keyed = DYNDNS
         .replace("vault:\n  unlock: passphrase\n", "")
-        .replace("protocol: dyndns2", "protocol: rfc2136")
+        .replace("dyndns2: ", "rfc2136: ")
         .replace("https://dyndns.example.net/nic/update", "ns1.example.net")
         .replace(
             "  username: office\n  password: vault:dyndns\n",

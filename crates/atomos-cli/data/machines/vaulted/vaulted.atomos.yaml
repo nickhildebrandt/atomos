@@ -45,7 +45,6 @@ vault:
   unlock: hypervisor
 
 dyndns:
-  protocol: rfc2136
-  server: ns1.example.net
+  rfc2136: ns1.example.net
   key_name: office-update.example.net
   key: vault:tsig

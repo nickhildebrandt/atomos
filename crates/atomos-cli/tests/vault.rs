@@ -428,7 +428,7 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
         "networks:\n  - network: wan\n    \
          role: consumer\n    address: dhcp\n    \
          port: pci-0000:00:10.0\n    tagged: false\nvault:\n  unlock: passphrase\n\
-         dyndns:\n  protocol: rfc2136\n  server: ns1.example.net\n  \
+         dyndns:\n  rfc2136: ns1.example.net\n  \
          key_name: office-update.example.net\n  key: vault:tsig\n",
     )
     .expect("a configuration");

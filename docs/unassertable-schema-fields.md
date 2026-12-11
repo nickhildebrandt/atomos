@@ -98,6 +98,7 @@ never excused by another one that happens to share its last name.
 | `networks.wireguard.peers` | A container, as `wireguard.peers`, which the provider's assembled access carries it as: every claim comes from the peers in it, each by its key, its address and, where it sends everything through the tunnel, `tunnel` -- each said of its line in the project file. |
 | `networks.wireguard.peers.name` | As `wireguard.peers.name`, which the provider's assembled access carries it as: a name for the files the build writes and for the claims' ids, `WireGuard` holding none for a peer. Each peer is asserted by its key and its address, of their lines in the project file. |
 | `dyndns` | A container, not a setting: every claim comes from its fields, each asked of what the program says it read as it starts, and the secret asked of the unit's credential directory. That the record is kept is the prober's (Q-169, Q-170). |
+| `dyndns.protocol`, `dyndns.server` | The former spelling of `dyndns.dyndns2` and `dyndns.rfc2136` (Q-337), read as the field the protocol names while the file is parsed and empty after; the struct's own `protocol` and `server` are what that field says, set as the file is read: what they say is claimed under `dyndns.dyndns2` or `dyndns.rfc2136`, at its line. |
 
 ## Asserted, but named by another field
 

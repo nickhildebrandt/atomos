@@ -41,6 +41,15 @@ fn journal() -> Vec<String> {
     .to_vec()
 }
 
+/// The field a block keeps its record with, the kind as its name (Q-337):
+/// what a claim of how and where it is kept is declared at.
+pub(crate) fn field_of(protocol: Protocol) -> &'static str {
+    match protocol {
+        Protocol::Dyndns2 => "dyndns.dyndns2",
+        Protocol::Rfc2136 => "dyndns.rfc2136",
+    }
+}
+
 /// What the program says it read, a setting at a time, and the secret it was
 /// given.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -48,15 +57,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         return Vec::new();
     };
     let protocol = dyndns.protocol.value;
+    let field = field_of(protocol);
     let mut out = vec![
         said(
             "protocol",
-            ("dyndns.protocol", dyndns.protocol.defined.line()),
+            (field, dyndns.protocol.defined.line()),
             format!("keeps {} by {} at ", domain.value, protocol.word()),
         ),
         said(
             "server",
-            ("dyndns.server", dyndns.server.defined.line()),
+            (field, dyndns.server.defined.line()),
             format!(" at {} ", dyndns.server.value),
         ),
     ];
@@ -93,7 +103,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.push(learned(name, public.defined.line()));
     }
     out.extend(secret.map(given));
-    out.push(kept(&domain.value, dyndns.server.defined.line()));
+    out.push(kept(&domain.value, (field, dyndns.server.defined.line())));
     let Some(why) = unbuilt(config) else {
         return out;
     };
@@ -129,7 +139,7 @@ pub(super) fn unbuilt(config: &Config) -> Option<&'static str> {
 /// it, so that what is asked next is the record broken rather than the
 /// moment before; mended by the settings and the unit it had and a start
 /// anew, which keeps the address it learns then.
-fn kept(domain: &str, line: u64) -> Expectation {
+fn kept(domain: &str, (field, line): (&'static str, u64)) -> Expectation {
     let said = quoted(&format!("atomos-dyndns: {domain} is {ELSEWHERE}"));
     let dropped = format!("/run/systemd/system/{UNIT}.d/99-atomos-broken.conf");
     Expectation {
@@ -151,7 +161,7 @@ fn kept(domain: &str, line: u64) -> Expectation {
         },
         id: "dyndns:kept".to_owned(),
         level: Level::Four,
-        origin: Origin::declared("dyndns.server", line),
+        origin: Origin::declared(field, line),
         check: Check::Kept {
             domain: domain.to_owned(),
         },
@@ -267,7 +277,7 @@ mod tests {
         // Read as written, before the file's checks refuse a dyndns block
         // with neither an exposed network nor somewhere to ask.
         let config: Config = serde_saphyr::from_str(
-            "name: gw\ndomain: office.example.com\ndyndns:\n  protocol: dyndns2\n  server: \
+            "name: gw\ndomain: office.example.com\ndyndns:\n  dyndns2: \
              https://dyndns.example.net/nic/update\n  username: office\n  password: \
              vault:dyndns\n",
         )

@@ -2,6 +2,7 @@
 
 //! Dynamic DNS (Q-135): each protocol's server and credentials.
 
+use atomos_config::error::Error;
 use atomos_config::read;
 
 use super::{expect_invalid_body, expect_unreadable, with_preamble};
@@ -15,10 +16,10 @@ fn dyndns(block: &str) -> String {
     )
 }
 
-const DYNDNS2: &str = "  protocol: dyndns2\n  server: https://dyndns.example.net/nic/update\n  \
+const DYNDNS2: &str = "  dyndns2: https://dyndns.example.net/nic/update\n  \
                        username: office\n  password: vault:dyndns\n";
 
-const RFC2136: &str = "  protocol: rfc2136\n  server: ns1.example.net\n  \
+const RFC2136: &str = "  rfc2136: ns1.example.net\n  \
                        key_name: office-update.example.net\n  key: vault:tsig\n";
 
 #[test]
@@ -84,7 +85,7 @@ fn a_dyndns2_server_is_an_https_url_with_nothing_the_service_writes() {
         let refused = expect_invalid_body(&dyndns(
             &DYNDNS2.replace("https://dyndns.example.net/nic/update", server),
         ));
-        assert_eq!(refused.field, "dyndns.server", "{server}");
+        assert_eq!(refused.field, "dyndns.dyndns2", "{server}");
     }
     // A port of its own after the host is the server's.
     read(
@@ -114,7 +115,7 @@ fn an_rfc2136_server_is_a_name_or_an_address_and_a_port_where_not_53() {
         } else {
             assert_eq!(
                 expect_invalid_body(&body).field,
-                "dyndns.server",
+                "dyndns.rfc2136",
                 "{server}"
             );
         }
@@ -226,5 +227,103 @@ fn a_machine_is_reached_at_its_domain_else_at_its_fixed_public_address() {
     assert_eq!(
         reached(&uplink.replace("    internet: exposed\n", "")),
         None
+    );
+}
+
+#[test]
+fn protocol_and_server_are_read_as_the_former_spelling_of_the_kind_s_own_field() {
+    // Q-337: the protocol was a switch beside `server`; the kind is the
+    // field's name now, and the pair is read as it, said at `protocol`'s line.
+    use atomos_config::schema::dyndns::Protocol;
+    for (kind, server, protocol, credentials) in [
+        (
+            "dyndns2",
+            "https://dyndns.example.net/nic/update",
+            Protocol::Dyndns2,
+            "  username: office\n  password: vault:dyndns\n",
+        ),
+        (
+            "rfc2136",
+            "ns1.example.net",
+            Protocol::Rfc2136,
+            "  key_name: office-update.example.net\n  key: vault:tsig\n",
+        ),
+    ] {
+        let config = read(
+            "test.yaml",
+            &with_preamble(&dyndns(&format!(
+                "  protocol: {kind}
+  server: {server}
+{credentials}"
+            ))),
+        )
+        .expect("the former spelling");
+        let dyndns = config.dyndns.as_ref().expect("the block");
+        assert_eq!(
+            (dyndns.protocol.value, dyndns.server.value.as_str()),
+            (protocol, server)
+        );
+        assert!(dyndns.former_protocol.is_none() && dyndns.former_server.is_none());
+        assert_eq!(
+            config
+                .translated
+                .iter()
+                .map(|translated| (
+                    translated.field,
+                    translated.line,
+                    translated.read_as.clone()
+                ))
+                .collect::<Vec<_>>(),
+            [("dyndns.protocol", 11, format!("{kind}: {server}"))]
+        );
+    }
+}
+
+#[test]
+fn a_dyndns_block_keeps_its_record_one_way_and_says_which() {
+    let both = with_preamble(
+        "dyndns:\n  dyndns2: https://dyndns.example.net/nic/update\n  rfc2136: ns1.example.net\n  \
+         username: office\n  password: vault:dyndns\n",
+    );
+    let Err(Error::Contradiction(twice)) = read("test.yaml", &both) else {
+        panic!("two ways refused");
+    };
+    assert_eq!(
+        (
+            twice.primary.field.as_str(),
+            twice.related[0].field.as_str()
+        ),
+        ("dyndns.rfc2136", "dyndns.dyndns2")
+    );
+    let neither = expect_invalid_body("dyndns:\n  username: office\n  password: vault:dyndns\n");
+    assert_eq!(
+        (neither.field.as_str(), neither.location.line),
+        ("dyndns", 3)
+    );
+    for (half, field) in [
+        ("  protocol: dyndns2\n", "dyndns.protocol"),
+        (
+            "  server: https://dyndns.example.net/nic/update\n",
+            "dyndns.server",
+        ),
+    ] {
+        let refused = expect_invalid_body(&format!(
+            "dyndns:\n{half}  username: office\n  password: vault:dyndns\n"
+        ));
+        assert_eq!(refused.field, field, "{half}");
+    }
+    let written_twice = with_preamble(
+        "dyndns:\n  protocol: dyndns2\n  server: https://a.example.net/nic/update\n  dyndns2: \
+         https://b.example.net/nic/update\n  username: office\n  password: vault:dyndns\n",
+    );
+    let Err(Error::Contradiction(former)) = read("test.yaml", &written_twice) else {
+        panic!("both spellings refused");
+    };
+    assert_eq!(
+        (
+            former.primary.field.as_str(),
+            former.related[0].field.as_str()
+        ),
+        ("dyndns.protocol", "dyndns.dyndns2")
     );
 }

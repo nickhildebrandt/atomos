@@ -74,7 +74,7 @@ accident — which is how ports get left open.
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out). Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `backup` | map | Where the machine's pools are backed up (V6, [the backup](../planning/backup.md)): `to`, the name of a target the project's `backups` declares with its SFTP address and its host key -- a name and nothing else: an address, or a `host_key`, written here is refused, as every machine is one of a project (Q-271) -- `key` and `repository` as `vault:` references, and `every`, a duration in whole days from `1d`, the default, to `30d`. Only on a machine with a pool; run where the vault opens at boot, said not built where a TPM opens it (`unbuilt-backup`) ([`backup`](../modules/backup.md)) |
-| `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
+| `dyndns` | map | The instance's `domain` kept pointing at the public address: `dyndns2: <update URL>` or `rfc2136: <server>`, the kind as the field's name, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket -- and by `clients` over a network, each a `name`, `reachable_from` and `databases` -- each a `database` it uses -- by a certificate alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
 | `services` | list | Programs run as services of the operator's own (M3.22): each a `name`, the `package` that brings the program (optional), its `command`, the `ports` it answers on with the networks that reach them, `reachable_from`, and the paths it `reads`. Its unit is atomos's, under the baseline ([services](#a-program-runs-as-a-service-of-its-own)) |
@@ -787,8 +787,7 @@ shared key (TSIG).
 
 ```yaml
 dyndns:
-  protocol: dyndns2            # or rfc2136
-  server: https://dyndns.example.net/nic/update
+  dyndns2: https://dyndns.example.net/nic/update   # or rfc2136: <server>
   username: office
   password: vault:dyndns       # rfc2136: key_name, key: vault:...
   address_from: https://checkip.example.net   # only behind NAT

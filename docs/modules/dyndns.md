@@ -52,8 +52,8 @@ The block is the schema's
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `dyndns.protocol` | `dyndns2` \| `rfc2136` | required | How the record is kept |
-| `dyndns.server` | string | required | dyndns2: the update URL, `https://…/nic/update`. RFC 2136: the zone's primary server, a name or an IPv4 address, and `:port` where it is not 53 |
+| `dyndns.dyndns2` | string | this or `rfc2136` | The record kept by dyndns2, at this update URL: `https://…/nic/update`. The kind is the field's name (Q-337); `protocol: dyndns2` with `server:` is its former spelling, read as it |
+| `dyndns.rfc2136` | string | this or `dyndns2` | The record kept by a DNS UPDATE (RFC 2136) to the zone's primary server, a name or an IPv4 address, and `:port` where it is not 53; `protocol: rfc2136` with `server:` is its former spelling |
 | `dyndns.username` | string | with `dyndns2` | The account |
 | `dyndns.password` | `vault:<entry>` | with `dyndns2` | The account's password |
 | `dyndns.key_name` | DNS name | with `rfc2136` | The name the key has on the server |
@@ -222,8 +222,7 @@ vault:
   unlock: passphrase
 
 dyndns:
-  protocol: rfc2136
-  server: ns1.example.net
+  rfc2136: ns1.example.net
   key_name: office-update.example.net
   key: vault:tsig
 ```
@@ -244,8 +243,7 @@ vault:
   unlock: passphrase
 
 dyndns:
-  protocol: dyndns2
-  server: https://dyndns.example.net/nic/update
+  dyndns2: https://dyndns.example.net/nic/update
   username: office
   password: vault:dyndns
   address_from: https://checkip.example.net

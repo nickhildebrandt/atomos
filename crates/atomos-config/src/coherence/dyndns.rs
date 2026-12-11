@@ -31,7 +31,11 @@ fn a_domain_to_keep(path: &str, config: &Config, dyndns: &Dyndns) -> Result<(), 
         problem: "DynDNS keeps the instance's domain pointing at its address, and the instance \
                   has no domain"
             .to_owned(),
-        primary: anchor(location(&dyndns.protocol), "dyndns.protocol", "kept here"),
+        primary: anchor(
+            location(&dyndns.protocol),
+            crate::expectations::dyndns::field_of(dyndns.protocol.value),
+            "kept here",
+        ),
         related: Vec::new(),
         remedy: "write `domain:`, the one name of the instance, inside and out -- the name the \
                  provider's record is"
@@ -53,7 +57,11 @@ fn a_way_to_the_address(path: &str, config: &Config, dyndns: &Dyndns) -> Result<
     Err(Contradiction {
         path: path.to_owned(),
         problem: "DynDNS keeps the public address, and nothing says where it comes from".to_owned(),
-        primary: anchor(location(&dyndns.protocol), "dyndns.protocol", "kept here"),
+        primary: anchor(
+            location(&dyndns.protocol),
+            crate::expectations::dyndns::field_of(dyndns.protocol.value),
+            "kept here",
+        ),
         related: Vec::new(),
         remedy: "write `internet: exposed` on the network the internet reaches this machine \
                  by -- its address is the one kept -- or, behind somebody else's NAT \

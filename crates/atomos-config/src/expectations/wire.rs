@@ -1628,7 +1628,7 @@ mod tests {
             .expect("parses")
         };
         let rfc2136 = super::world(&kept(
-            "  protocol: rfc2136\n  server: ns1.example.net\n  key_name: \
+            "  rfc2136: ns1.example.net\n  key_name: \
              office-update.example.net\n  key: vault:tsig\n",
         ));
         assert!(
@@ -1639,7 +1639,7 @@ mod tests {
             "{rfc2136}"
         );
         let dyndns2 = super::world(&kept(
-            "  protocol: dyndns2\n  server: https://dyndns.example.net/nic/update\n  username: \
+            "  dyndns2: https://dyndns.example.net/nic/update\n  username: \
              office\n  password: vault:dyndns\n  address_from: https://checkip.example.net\n",
         ));
         assert_eq!(

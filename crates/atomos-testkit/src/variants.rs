@@ -481,7 +481,7 @@ const FACTORS: &[Factor] = &[
             ("none", nothing),
             ("kept", |d| {
                 d.top.push(
-                    "dyndns:\n  protocol: rfc2136\n  server: ns1.example.net\n  key_name: \
+                    "dyndns:\n  rfc2136: ns1.example.net\n  key_name: \
                      office-update.example.net\n  key: vault:tsig\n"
                         .into(),
                 );

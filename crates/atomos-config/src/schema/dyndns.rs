@@ -5,8 +5,7 @@
 //!
 //! ```yaml
 //! dyndns:
-//!   protocol: dyndns2            # or rfc2136
-//!   server: https://dyndns.example.net/nic/update
+//!   dyndns2: https://dyndns.example.net/nic/update   # or rfc2136: <server>
 //!   username: office
 //!   password: vault:dyndns       # rfc2136: key_name, key: vault:...
 //!   address_from: https://checkip.example.net   # only behind NAT
@@ -117,12 +116,34 @@ fn host_and_port(written: &str, default: u16) -> Option<(String, u16)> {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dyndns {
-    /// How the record is kept.
+    /// The record kept by `dyndns2`, at this update URL:
+    /// `https://…/nic/update`. This or `rfc2136`, the kind as the field's
+    /// name (Q-337).
+    #[serde(default)]
+    pub dyndns2: Option<Spanned<String>>,
+
+    /// The record kept by a DNS UPDATE (RFC 2136) to this server, the zone's
+    /// primary: a name or an address, and a port where it is not 53.
+    #[serde(default)]
+    pub rfc2136: Option<Spanned<String>>,
+
+    /// The former spelling's switch (Q-337), read with `server` as the
+    /// field it names: `protocol: dyndns2` and `server: <url>` are
+    /// `dyndns2: <url>`.
+    #[serde(default, rename = "protocol")]
+    pub former_protocol: Option<Spanned<Protocol>>,
+
+    /// The former spelling's server, read with `protocol` (Q-337).
+    #[serde(default, rename = "server")]
+    pub former_server: Option<Spanned<String>>,
+
+    /// How the record is kept: the kind the block writes, `dyndns2` or
+    /// `rfc2136`, at its line -- set as the file is read.
+    #[serde(skip_deserializing, default = "unkept")]
     pub protocol: Spanned<Protocol>,
 
-    /// Where: for `dyndns2` the update URL, `https://…/nic/update`; for
-    /// `rfc2136` the zone's primary server, a name or an address, and a port
-    /// where it is not 53.
+    /// Where: what that field says -- set as the file is read.
+    #[serde(skip_deserializing, default = "super::former::unwritten")]
     pub server: Spanned<String>,
 
     /// The account, for `dyndns2`.
@@ -151,7 +172,141 @@ pub struct Dyndns {
     pub every: Option<Spanned<Duration>>,
 }
 
+/// A protocol not yet read: the block's own fields say which, as the file is
+/// read, and a block that names none is refused then.
+fn unkept() -> Spanned<Protocol> {
+    Spanned::new(
+        Protocol::Dyndns2,
+        serde_saphyr::Location::UNKNOWN,
+        serde_saphyr::Location::UNKNOWN,
+    )
+}
+
+/// The former spelling's pair, `protocol` and `server`, as one value.
+struct Former {
+    /// `dyndns2` or `rfc2136`.
+    protocol: Protocol,
+    /// What `server` said.
+    server: String,
+}
+
+impl super::former::Said for Former {
+    fn said(&self) -> String {
+        format!("{}, server: {}", self.protocol.word(), self.server)
+    }
+}
+
+impl super::former::Spelled for Dyndns {
+    /// `protocol` and `server` read as the field the protocol names
+    /// (Q-337), and how the record is kept taken from the one field the
+    /// block writes.
+    fn read_former_spellings(
+        &mut self,
+        path: &str,
+        translated: &mut Vec<super::former::Translated>,
+    ) -> Result<(), Error> {
+        match (self.former_protocol.take(), self.former_server.take()) {
+            (Some(protocol), Some(server)) => {
+                let former = Spanned::new(
+                    Former {
+                        protocol: protocol.value,
+                        server: server.value,
+                    },
+                    protocol.referenced,
+                    protocol.defined,
+                );
+                let successor = match protocol.value {
+                    Protocol::Dyndns2 => ("dyndns.dyndns2", &mut self.dyndns2),
+                    Protocol::Rfc2136 => ("dyndns.rfc2136", &mut self.rfc2136),
+                };
+                super::former::read_as_successor(
+                    path,
+                    ("dyndns.protocol", Some(former)),
+                    successor,
+                    |former| former.server.clone(),
+                    translated,
+                )?;
+            }
+            (Some(alone), None) => {
+                return Err(half_former(path, at(&alone), "dyndns.protocol", "server"));
+            }
+            (None, Some(alone)) => {
+                return Err(half_former(path, at(&alone), "dyndns.server", "protocol"));
+            }
+            (None, None) => {}
+        }
+        let (protocol, server) = match (&self.dyndns2, &self.rfc2136) {
+            (Some(url), None) => (Protocol::Dyndns2, url),
+            (None, Some(server)) => (Protocol::Rfc2136, server),
+            (Some(url), Some(server)) => {
+                return Err(crate::error::Contradiction {
+                    path: path.to_owned(),
+                    problem: "the record kept two ways".to_owned(),
+                    primary: crate::error::Anchor {
+                        location: at(server),
+                        field: "dyndns.rfc2136".to_owned(),
+                        note: format!("rfc2136: {}", server.value),
+                    },
+                    related: vec![crate::error::Anchor {
+                        location: at(url),
+                        field: "dyndns.dyndns2".to_owned(),
+                        note: format!("dyndns2: {}", url.value),
+                    }],
+                    remedy: "keep the one the provider speaks, and take the other out".to_owned(),
+                }
+                .at());
+            }
+            (None, None) => {
+                return Err(invalid(
+                    path,
+                    self.anywhere(),
+                    "dyndns",
+                    "a block that says nothing of how the record is kept",
+                    "dyndns2: <update URL>, or rfc2136: <the zone's primary server>",
+                    "neither".to_owned(),
+                    "name the protocol the provider speaks as the field, and where it is as its \
+                     value",
+                ));
+            }
+        };
+        self.protocol = Spanned::new(protocol, server.referenced, server.defined);
+        self.server = server.clone();
+        Ok(())
+    }
+}
+
+/// Half of the former spelling: `protocol` without `server`, or the other
+/// way round.
+fn half_former(path: &str, location: crate::error::Location, field: &str, missing: &str) -> Error {
+    invalid(
+        path,
+        location,
+        field,
+        &format!("a former spelling without its `{missing}`"),
+        "dyndns2: <update URL>, or rfc2136: <the zone's primary server>",
+        "half of the pair".to_owned(),
+        "write the kind as the field's name and where it is as its value (Q-337)",
+    )
+}
+
 impl Dyndns {
+    /// A line of the block: the first of its fields written, where the
+    /// block says nothing that a line could be pointed at for.
+    fn anywhere(&self) -> crate::error::Location {
+        [
+            self.username.as_ref().map(at),
+            self.key_name.as_ref().map(at),
+            self.address_from.as_ref().map(at),
+            self.every.as_ref().map(at),
+            self.password.as_ref().map(at),
+            self.key.as_ref().map(at),
+        ]
+        .into_iter()
+        .flatten()
+        .min_by_key(|location| location.line)
+        .unwrap_or(crate::error::Location { line: 0, column: 0 })
+    }
+
     /// How often `address_from` is asked, in seconds.
     #[must_use]
     pub fn every_seconds(&self) -> u32 {
@@ -225,7 +380,7 @@ fn credentials(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
             &format!("{} takes no such field", protocol.word()),
             takes,
             "a value".to_owned(),
-            &format!("{other} are the other protocol's: take it out, or name that protocol"),
+            &format!("{other} are the other protocol's: take it out, or write that protocol"),
         ));
     }
     Ok(())
@@ -254,7 +409,10 @@ fn where_it_is_kept(path: &str, dyndns: &Dyndns) -> Result<(), Error> {
         return Err(invalid(
             path,
             at(&dyndns.server),
-            "dyndns.server",
+            match protocol {
+                Protocol::Dyndns2 => "dyndns.dyndns2",
+                Protocol::Rfc2136 => "dyndns.rfc2136",
+            },
             "not a server the record can be kept through",
             expected,
             format!("{:?}", dyndns.server.value),
