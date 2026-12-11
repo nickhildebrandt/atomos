@@ -272,9 +272,9 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   bus        4cd67a010e6b  2 min  Install the system bus (dbus)
-│ 2.   firewall   cbf990feb4ee  2 min  Configure firewall (nftables): deny everything
-│ 3.   health     a922b6624e8a  2 min  Watch the hardware's health (smartmontools)
+│ 1.   bus        a1366a2a6c60  2 min  Install the system bus (dbus)
+│ 2.   firewall   729b0157898f  2 min  Configure firewall (nftables): deny everything
+│ 3.   health     a9352ade1d80  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -714,7 +714,7 @@ then they are the operator's, made with OpenSSL.
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--cache-size <size>` | How much the cache may keep, all of it together: a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to 50GiB; one that is not a size is refused, naming where it came from |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
-| `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a machine that boots over the network, a virtual machine: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other |
+| `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a machine that boots over the network, a virtual machine: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other. A class's device's settings name none: its image names it at boot, and a `hostname` there is refused at its line (rule 4) |
 | `--fresh` | Do every step again and fetch everything again — the base image and every package. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
 | `--from-record <record>` | Build from an earlier build's record, `gw.manifest.json`: exactly its inputs -- the atomos, the variables and the plan, the base image by digest, the archive's state and every package from the cache or from snapshot.debian.org as they were, never the archive as it is now -- refused, naming the input, where one cannot be had as recorded ([built from a record](#built-from-a-record), Q-328). One machine at a time |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
@@ -1314,7 +1314,9 @@ V4): built as `atomos build --settings` builds it -- its networks bound to its
 sockets -- and written, a disk at a time, as a virtual machine's disk is
 written: the partition table, an ESP with the UKI, the machine's ID and the
 copy of its settings beside it, and the pool's partition, the rest of the
-disk, its filesystem atomos's own.
+disk, its filesystem atomos's own. A class's device is installed the same
+way, its settings without a `hostname`: it is named at boot by its class and
+the machine ID written here, and said meanwhile by its class's name.
 
 ```text
 atomos install box.atomos.yaml --settings box.settings.yaml

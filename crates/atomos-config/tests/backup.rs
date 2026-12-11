@@ -85,6 +85,37 @@ fn a_machine_backs_up_to_the_target_its_project_names() {
 }
 
 #[test]
+fn a_backup_s_keys_are_references_to_entries_a_person_names() {
+    // The secret itself written where its reference belongs, and an entry
+    // atomos keeps for one machine -- the CA's key -- each refused at its
+    // field, the secret not repeated.
+    for (written, field) in [
+        ("key: vault:backup-ssh", "backup.key"),
+        ("repository: vault:backup-repository", "backup.repository"),
+    ] {
+        let (name, _) = written.split_once(": ").unwrap_or_default();
+        for (instead, problem) in [
+            ("hunter2secret", "a value where a vault reference belongs"),
+            ("vault:ca_root", "not a usable entry name"),
+        ] {
+            let source = files(&NAMED.replace(written, &format!("{name}: {instead}")));
+            let Err(Error::Invalid(refused)) = machine(PROJECT, "files", &source) else {
+                panic!("{field} as {instead} is refused");
+            };
+            assert_eq!(
+                (refused.field.as_str(), refused.problem.as_str()),
+                (field, problem)
+            );
+            assert!(
+                !refused.found.contains("hunter2secret"),
+                "{}",
+                refused.found
+            );
+        }
+    }
+}
+
+#[test]
 fn a_target_nothing_names_is_refused_and_so_is_a_host_key_beside_a_name() {
     let elsewhere = NAMED.replace("to: nas", "to: offsite");
     assert_eq!(

@@ -38,7 +38,7 @@ it is the target's ([Pitfalls](#pitfalls)).
 
 | Field | What it decides here |
 | --- | --- |
-| `to` | Where: the target's address, which `/etc/atomos/backup/settings` names as the account, the host, the port and the directory; the machine's repository is the directory's `<machine>` |
+| `to` | Where: the target's address, which `/etc/atomos/backup/settings` names as the account, the host, the port and the directory; the machine's repository is the directory's `<machine>`; a class's device's is the name it made itself at boot, `<class>-<eight digits of its machine ID>`, written as `<class>-????????` and filled by the programs from `/etc/hostname` (rule 5) |
 | `backups[].host_key`, the target's | `/etc/atomos/backup/known_hosts`, the only host key the SSH client accepts there |
 | `key`, `repository` | The vault's entries the keyring gives each pool's unit, as the credentials `key` and `repository` |
 | `every` | Each pool's timer, spread over an hour: `1d`, the default, `OnCalendar=daily`; `7d`, `weekly`; any other whole number of days up to `30d`, `*-*-1/<days>` -- the first of each month and every so many days after, so that two backups are never further apart than written. A duration that is not whole days, or longer than 30, is refused |
@@ -73,6 +73,13 @@ promise: two machines backing up there as one account can each read, and
 delete, the other's repository files, though not decrypt them. The atomos
 target confines each machine to its own (the backup's step 4).
 
+**A class's devices each back up to a repository of their own**
+([rule 5](../planning/projects.md#a-single-machine-or-a-class)), never to one
+all write into: under the name each made itself at boot. Their keys are the
+class's, as everything its image carries is every device's (rule 4): one
+device can decrypt another's repository, and only a key the installer makes
+per device would change that.
+
 The unit runs **under the baseline as a user of the moment**, keeping of
 root's power what a snapshot takes -- `CAP_SYS_ADMIN` to take one away,
 `CAP_FOWNER` to take one of a subvolume a service owns -- and
@@ -91,7 +98,9 @@ them -- so nobody but root reaches it there.
 host key under the port it is reached on, the keyring's two lines and no
 other, the unit's program, credentials, writable path, required mount and
 capabilities, the timer's interval, the top level's mount, and the program's
-snapshot and cleanup; and where a TPM opens the vault, none of it.
+snapshot and cleanup; a class's repository, named in the settings as its
+device is before boot and filled by both programs before they use it; and
+where a TPM opens the vault, none of it.
 
 **Derived claims**, per pool: `backup:scheduled/<pool>`, the timer active on
 the interval written (`TimersCalendar`, as systemd normalises it), broken by

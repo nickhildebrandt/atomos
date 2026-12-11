@@ -117,7 +117,8 @@ pub(crate) fn install(
     let settings_at = asked
         .settings
         .context("an installation is of one machine: --settings names its file")?;
-    let settings = reading::settings_read(settings_at)?;
+    // Read again by the build, held there to who names the machine.
+    let (settings, machine) = crate::machine::installed(settings_at, name)?;
     let named = named_disks(named)?;
     let targets = disks_of(&settings, &named)?;
     // Before the build, which takes minutes: a run that would stop to ask,
@@ -125,7 +126,7 @@ pub(crate) fn install(
     if targets.iter().any(|target| target.device) && !yes && !atomos_tui::attended() {
         return Err(atomos_tui::Error::Unattended(format!(
             "installing {} onto {} disk(s)",
-            settings.hostname,
+            machine,
             targets.len()
         ))
         .into());
@@ -159,16 +160,16 @@ pub(crate) fn install(
         },
     ];
     // Every disk held to what it must hold before any is written.
-    let layouts = laid_out(&config, (&uki, &beside), &targets, &settings.hostname)?;
+    let layouts = laid_out(&config, (&uki, &beside), &targets, &machine)?;
     if targets.iter().any(|target| target.device) && !yes {
-        confirmed(&settings.hostname, &targets, output)?;
+        confirmed(&machine, &targets, output)?;
     }
     let beside = written_beside(asked.cache)?;
     for (target, layout) in targets.iter().zip(&layouts) {
         written(target, layout, &beside, output)?;
     }
-    read_back(&targets, &uki, &settings.hostname, output)?;
-    output.summary(&installed(&settings.hostname, &id, &targets));
+    read_back(&targets, &uki, &machine, output)?;
+    output.summary(&installed(&machine, &id, &targets));
     Ok(())
 }
 

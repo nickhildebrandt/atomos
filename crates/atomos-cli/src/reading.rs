@@ -691,11 +691,19 @@ pub(crate) fn linking(
     Ok(())
 }
 
-/// A settings file, read and checked: where a refusal is, the way every other
-/// error says it -- file, line and column (§6).
-pub(crate) fn settings_read(path: &Path) -> Result<atomos_settings::Settings> {
+/// A settings file, read and checked -- and held to who names the machine,
+/// where `naming` says it, as the image does: where a refusal is, the way
+/// every other error says it -- file, line and column (§6).
+pub(crate) fn settings_read(
+    path: &Path,
+    naming: Option<atomos_settings::Naming>,
+) -> Result<atomos_settings::Settings> {
     let written = hand_written(path)?;
-    atomos_settings::Settings::read(&written).map_err(|refused| match refused.position {
+    let read = match naming {
+        Some(naming) => atomos_settings::Settings::read_for(&written, naming),
+        None => atomos_settings::Settings::read(&written),
+    };
+    read.map_err(|refused| match refused.position {
         Some((line, column)) => {
             anyhow::anyhow!("{}:{line}:{column}: {}", path.display(), refused.error)
         }

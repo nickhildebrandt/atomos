@@ -42,7 +42,7 @@ pub(crate) fn settings_for(
     let from_a_file = file.is_some();
     let Some(mut settings) = file.cloned().or_else(|| {
         (!networks.is_empty() || !bonds.is_empty()).then(|| Settings {
-            hostname: config.hostname_or_default().to_owned(),
+            hostname: Some(config.hostname_or_default().to_owned()),
             bonds: Vec::new(),
             networks: Vec::new(),
             storage: Vec::new(),
@@ -300,14 +300,25 @@ pub(crate) fn bind(config: &mut Config, settings: &Settings, every: bool) -> Res
                     .any(|wiring| wiring.name == network.name)
         })
         .collect();
-    let profiles = atomos_settings::profiles(&declared, settings)?;
+    // The settings' name, or -- for a class's device, whose settings name
+    // none -- the class's as the image writes it, `kiosk-????????`, which
+    // `atomos-init` fills from the machine ID at boot (Q-273).
+    let hostname = settings
+        .hostname
+        .clone()
+        .unwrap_or_else(|| config.hostname_or_default().to_owned());
+    let named = Settings {
+        hostname: Some(hostname.clone()),
+        ..settings.clone()
+    };
+    let profiles = atomos_settings::profiles(&declared, &named)?;
     let bound = declared
         .iter()
         .map(|network| network.name.clone())
         .collect();
     config
         .bind(Machine {
-            hostname: settings.hostname.clone(),
+            hostname,
             profiles: profiles
                 .into_iter()
                 .map(|file| Profile {
@@ -342,6 +353,35 @@ pub(crate) fn bind(config: &mut Config, settings: &Settings, every: bool) -> Res
                 .collect(),
         })
         .context("the machine")
+}
+
+/// The settings at `path` of a machine of the project installed, and what
+/// the installation calls it: their name, or -- for a device of the class
+/// `entry`, whose image names it at boot from the machine ID the
+/// installation makes -- the class's. Held to who names it by the build.
+///
+/// # Errors
+///
+/// A settings file that cannot be read, or that contradicts itself.
+pub(crate) fn installed(path: &std::path::Path, entry: &str) -> Result<(Settings, String)> {
+    let settings = crate::reading::settings_read(path, None)?;
+    let called = settings
+        .hostname
+        .clone()
+        .unwrap_or_else(|| entry.to_owned());
+    Ok((settings, called))
+}
+
+/// Who names the machine `config` describes (round 15, a single machine or a
+/// class, rule 4): a single machine its settings, and a class's device its
+/// image, at boot -- so that a class's settings, which carry the device's
+/// wiring and disks, carry no name that would be one device's in the image
+/// every device boots.
+pub(crate) fn naming(config: &Config) -> atomos_settings::Naming {
+    if config.device_of().is_some() {
+        return atomos_settings::Naming::ByItsImage;
+    }
+    atomos_settings::Naming::Itself
 }
 
 /// A settings file held to the one rule that needs the image, before what the
@@ -519,11 +559,17 @@ pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> R
     let route = output.route(format!("Check {}", path.display()));
     let reading = route.add("Read settings and check them for contradictions");
     route.plan();
-    let settings = route.run(reading, || crate::reading::settings_read(path))?;
+    let settings = route.run(reading, || crate::reading::settings_read(path, None))?;
 
     let mut summary = atomos_output::Summary::new("Settings usable");
     summary.row(["File", &path.display().to_string()]);
-    summary.row(["Hostname", settings.hostname.as_str()]);
+    summary.row([
+        "Hostname",
+        settings
+            .hostname
+            .as_deref()
+            .unwrap_or("none: a device of a class, named by its image at boot"),
+    ]);
     match &settings.layout {
         Some(layout) => summary.row(["Layout", layout.as_str()]),
         None => summary.row([
@@ -655,7 +701,7 @@ mod tests {
             let settings = settings_for("gw.yaml", &config, None)
                 .unwrap_or_else(|error| panic!("{hostname}: {error}"))
                 .expect("settings of its own");
-            assert_eq!(settings.hostname, hostname);
+            assert_eq!(settings.hostname.as_deref(), Some(hostname));
         }
     }
 
@@ -754,7 +800,7 @@ mod tests {
         let settings = settings_for("gw.yaml", &config, None)
             .expect("checked")
             .expect("something is bound");
-        assert_eq!(settings.hostname, "gw");
+        assert_eq!(settings.hostname.as_deref(), Some("gw"));
         assert_eq!(settings.networks[0].port, "pci-0000:03:00.0");
         assert!(
             settings_for("gw.yaml", &joining(""), None)
@@ -922,6 +968,111 @@ mod tests {
              52:54:00:12:34:56\n    tagged: false\n"
         ))
         .expect("settings")
+    }
+
+    /// The machine `desk` of a project, one or `instances` of it, on a network
+    /// it consumes.
+    fn desk(instances: &str) -> atomos_config::schema::Config {
+        use atomos_config::project;
+        let source = format!(
+            "name: office\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: \
+             lan\nmachines:\n  - name: desk\n    instances: {instances}\n"
+        );
+        let read = project::read(project::FILE, &source).expect("the project reads");
+        let entry = &read.machines[0];
+        let file = entry.file();
+        let machine = project::machine(
+            &file,
+            "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n",
+            entry,
+        )
+        .expect("the machine reads");
+        project::assemble(&read, project::FILE, entry, machine, &file).expect("it assembles")
+    }
+
+    /// A settings file of `text`, in a directory of the test's own, read as
+    /// the build reads it for `config`.
+    fn read_for(text: &str, config: &atomos_config::schema::Config) -> anyhow::Result<Settings> {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-settings-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = temporary.path().join("desk.settings.yaml");
+        std::fs::write(&path, text).expect("written");
+        crate::reading::settings_read(&path, Some(super::naming(config)))
+    }
+
+    /// A desk's wiring and its disk, named `hostname` where it is some.
+    fn wired(hostname: Option<&str>) -> String {
+        format!(
+            "{}networks:\n  - name: lan\n    port: pci-0000:00:10.0\n    tagged: \
+             false\nstorage:\n  - pool: data\n    disks: [S3Z8NB0KA12345]\n    adopt: false\n",
+            hostname.map_or_else(String::new, |name| format!("hostname: {name}\n"))
+        )
+    }
+
+    #[test]
+    fn a_class_s_settings_bind_its_wiring_and_name_no_device() {
+        // Rule 4: a class's device is named by its image at boot (Q-273), and
+        // its settings carry its wiring and disks alone.
+        let mut class = desk("many");
+        let settings = read_for(&wired(None), &class).expect("a class's wiring and disks");
+        assert_eq!(settings.hostname, None);
+        assert_eq!(settings.storage[0].disks, ["S3Z8NB0KA12345"]);
+        bind(&mut class, &settings, true).expect("bound");
+        // Still the class's name, as the image writes it, which the device
+        // fills from its machine ID at boot.
+        assert_eq!(class.hostname_or_default(), "desk-????????");
+        assert_eq!(class.device_of(), Some("desk"));
+        let machine = class.machine.as_ref().expect("bound to a machine");
+        assert!(
+            machine
+                .profiles
+                .iter()
+                .any(|profile| profile.contents.contains("desk-????????")),
+            "{:?}",
+            machine.profiles
+        );
+    }
+
+    #[test]
+    fn an_installation_calls_a_class_s_device_by_its_class_until_it_names_itself() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-installed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = temporary.path().join("settings.yaml");
+        for (hostname, called) in [(None, "desk"), (Some("box"), "box")] {
+            std::fs::write(&path, wired(hostname)).expect("written");
+            let (settings, said) = super::installed(&path, "desk").expect("read");
+            assert_eq!(
+                (settings.hostname.as_deref(), said.as_str()),
+                (hostname, called)
+            );
+        }
+    }
+
+    #[test]
+    fn a_class_s_settings_that_name_a_device_are_refused_at_the_name_s_line() {
+        let refused = read_for(
+            &format!("# a desk\n{}", wired(Some("desk01"))),
+            &desk("many"),
+        )
+        .expect_err("one device's name in the image every device boots");
+        let said = refused.to_string();
+        assert!(
+            said.contains("desk.settings.yaml:2:11: hostname is \"desk01\""),
+            "{said}"
+        );
+        assert!(said.contains("Leave `hostname` out"), "{said}");
+        // A single machine's settings name it, and have to.
+        let single = read_for(&wired(Some("desk01")), &desk("one")).expect("its own name");
+        assert_eq!(single.hostname.as_deref(), Some("desk01"));
+        let unnamed = read_for(&wired(None), &desk("one")).expect_err("a single machine unnamed");
+        assert!(
+            unnamed.to_string().contains("hostname is not written"),
+            "{unnamed}"
+        );
     }
 
     const KIOSK: &str = "name: lobby\nsystem:\n  hostname: kiosk01\nnetworks:\n  - \

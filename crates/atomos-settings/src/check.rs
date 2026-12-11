@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Address, Declared, Settings};
+use crate::{Address, Declared, Naming, Settings};
 
 /// Why a settings file is not settings.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -35,6 +35,24 @@ pub enum Error {
         field: &'static str,
         /// Where it is said now, and what to do.
         now: &'static str,
+    },
+
+    /// A single machine's settings that do not name it.
+    #[error(
+        "hostname is not written, and this is a single machine's: its settings name it, one \
+         label of a-z, 0-9 and hyphen"
+    )]
+    Unnamed,
+
+    /// A class's device's settings that name it.
+    #[error(
+        "hostname is {name:?}, and this machine is a device of a class, which its image names at \
+         boot by the class's name and its machine ID (Q-273): a name written here would be one \
+         device's in the image every device boots. Leave `hostname` out"
+    )]
+    NamedInAClass {
+        /// The name written.
+        name: String,
     },
 
     /// A value nothing can be made of.
@@ -186,8 +204,20 @@ impl std::fmt::Display for Named {
 /// [`crate::Settings::read`] adds — a file written by hand, for a machine
 /// booted over the network, is found by its line like any other (§6).
 pub(crate) fn everything(settings: &Settings) -> Result<(), Error> {
-    hostname(&settings.hostname)?;
+    if let Some(name) = &settings.hostname {
+        hostname(name)?;
+    }
     bindings(settings)
+}
+
+/// A name where the machine is named by its settings, and none where its
+/// image names it: a class's device (Q-273).
+pub(crate) fn named(settings: &Settings, naming: Naming) -> Result<(), Error> {
+    match (naming, &settings.hostname) {
+        (Naming::Itself, None) => Err(Error::Unnamed),
+        (Naming::ByItsImage, Some(name)) => Err(Error::NamedInAClass { name: name.clone() }),
+        _ => Ok(()),
+    }
 }
 
 /// Everything but the name: what holds of bindings wherever they were

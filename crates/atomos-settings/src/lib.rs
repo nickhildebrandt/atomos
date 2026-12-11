@@ -91,6 +91,9 @@ impl Refused {
         let position = match &error {
             Error::Unreadable { at, .. } => *at,
             Error::Moved { .. } => places.vault,
+            // Nothing written has no place in the file.
+            Error::Unnamed => None,
+            Error::NamedInAClass { .. } => places.hostname,
             Error::Unusable { field, value, .. } => match *field {
                 "hostname" => places.hostname,
                 "layout" => places.layout,
@@ -127,15 +130,30 @@ impl Refused {
     }
 }
 
+/// Who names the machine a settings file is for: its image says, which the
+/// file alone cannot know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Naming {
+    /// A single machine: its settings name it.
+    Itself,
+    /// A device of a class: its image names it at boot, by the class's name
+    /// and its machine ID (Q-273), and its settings name nothing -- a name
+    /// written there would be one device's in the image every device boots.
+    ByItsImage,
+}
+
 /// Everything a machine knows about itself that its image cannot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
-    /// What this machine is called.
+    /// What this machine is called, where the file names it.
     ///
     /// Here rather than in the image, because a name is the property of a
     /// machine and not of a system: two machines built from one configuration
-    /// are two machines. The installer always asks for one.
-    pub hostname: String,
+    /// are two machines. A single machine's settings name it; a device of a
+    /// class is named by its image at boot, by the class's name and its
+    /// machine ID (Q-273), and its settings name nothing -- which only the
+    /// image can say ([`Settings::read_for`]).
+    pub hostname: Option<String>,
     /// Sockets bundled into one port (Q-116): what a network's `port` may
     /// name instead of a hardware address.
     pub bonds: Vec<Bond>,
@@ -283,9 +301,27 @@ impl Settings {
     ///
     /// [`Refused`]: the [`Error`], naming the field and what is wrong with it,
     /// and the line and column of what it is about (§6).
+    ///
+    /// Whether the file has to name the machine is the image's to say, and so
+    /// not asked here: [`Settings::read_for`] asks it.
     pub fn read(written: &str) -> Result<Self, Refused> {
         let (settings, places) = text::read(written)?;
         check::everything(&settings).map_err(|error| Refused::at(error, &places))?;
+        Ok(settings)
+    }
+
+    /// [`Settings::read`], for a machine `naming` says who names: a single
+    /// machine's settings name it, and a class's device's name nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`Settings::read`]; and a single machine's settings without a
+    /// `hostname`, or a class's device's with one, at its line.
+    pub fn read_for(written: &str, naming: Naming) -> Result<Self, Refused> {
+        let (settings, places) = text::read(written)?;
+        check::everything(&settings)
+            .and_then(|()| check::named(&settings, naming))
+            .map_err(|error| Refused::at(error, &places))?;
         Ok(settings)
     }
 

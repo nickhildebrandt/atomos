@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A class of machines: its devices named by their machine ids and told
-//! apart, and what its file may not say.
+//! apart, and what its file may not say -- nothing one device makes for
+//! itself, each refusal of rule 4 a test of its own.
 
 use atomos_config::project;
 
 use super::{DESK, KIOSK, ROUTER, SERVER, office};
+use crate::common::projects::machine;
 
 #[test]
 fn a_class_s_devices_are_named_by_their_machine_ids() {
@@ -155,4 +157,122 @@ fn a_class_s_name_leaves_room_for_its_devices_digits() {
         &source.replace("instances: many", "instances: one"),
     )
     .expect("a single machine's name of 55");
+}
+
+/// A project of a router that ends a tunnel, `vpn`, and a class of kiosks on
+/// a wireless network whose passphrase every device shares, backing up to
+/// the project's one target: what a class's image may carry, and what it is
+/// refused (round 15, a single machine or a class, rule 4).
+const SHARED: &str = "\
+name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: uplink
+    internet: exposed
+  - name: vpn
+    range: 10.99.0.0/24
+    wireguard:
+      port: 51821
+      peers:
+        - name: sensor-hall
+          address: 10.99.0.2
+          key: generate
+  - name: air
+    wifi:
+      ssid: OfficeAir
+      passphrase: vault:office-air
+backups:
+  - name: nas
+    to: sftp://restic@192.0.2.10/srv/restic
+    host_key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleOnlyNotAKeyAtAll
+machines:
+  - name: gw
+    instances: one
+  - name: kiosk
+    instances: many
+";
+
+/// A kiosk of [`SHARED`]: on the wireless network, with a pool its vault
+/// opens at boot for, backed up -- and `rest` after.
+fn kiosk(rest: &str) -> String {
+    format!(
+        "drivers: [wifi]\nnetworks:\n  - network: air\n    role: consumer\nvault:\n  unlock: \
+         passphrase\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      mirrored: \
+         false\n      subvolumes:\n        - name: srv\n          path: /srv\nbackup:\n  to: \
+         nas\n  key: vault:backup-ssh\n  repository: vault:backup-repository\n{rest}"
+    )
+}
+
+#[test]
+fn a_class_s_vault_holds_only_what_every_device_shares() {
+    // Rule 4: the passphrase of the network every device joins, and the
+    // backup's credentials, with which each device keeps a repository of its
+    // own (rule 5) -- nothing one device makes for itself.
+    let class = machine(SHARED, "kiosk", &kiosk("")).expect("a class that shares");
+    let fields: Vec<(&str, String)> = class
+        .references()
+        .into_iter()
+        .map(|reference| (reference.field, reference.entry.into_owned()))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            ("networks.wifi.passphrase", "office-air".to_owned()),
+            ("backup.key", "backup-ssh".to_owned()),
+            ("backup.repository", "backup-repository".to_owned()),
+        ]
+    );
+    // No tunnel's key and no link's, which the build would derive.
+    assert!(class.wireguard.is_empty() && class.links.is_empty());
+}
+
+#[test]
+fn a_class_is_refused_an_entry_the_build_keeps_for_one_machine() {
+    // The entries atomos keeps itself are each one machine's: the CA's key,
+    // a tunnel end's key, a machine's vault's passphrase. Their names have an
+    // underscore, which no reference may name -- in a class's file, or in the
+    // project's lines it takes.
+    for entry in ["ca_root", "wireguard_vpn", "passphrase_kiosk"] {
+        let source = kiosk("").replace("vault:backup-ssh", &format!("vault:{entry}"));
+        let refused = super::refused(machine(SHARED, "kiosk", &source));
+        assert_eq!(
+            (refused.field.as_str(), refused.problem.as_str()),
+            ("backup.key", "not a usable entry name"),
+            "{entry}"
+        );
+    }
+    let refused = super::refused(machine(
+        &SHARED.replace("vault:office-air", "vault:wireguard_vpn"),
+        "kiosk",
+        &kiosk(""),
+    ));
+    assert_eq!(refused.field, "networks.wifi.passphrase");
+}
+
+#[test]
+fn a_class_is_refused_a_tunnel_s_key() {
+    // Rule 4 by rule 1: a tunnel's key is its end's, and its end is the
+    // network's provider -- which a class never is.
+    let ending = "networks:\n  - network: vpn\n    role: provider\n  - network: uplink\n    role: \
+                  consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9]\nvault:\n  unlock: \
+                  passphrase\n";
+    let refused = super::refused(machine(SHARED, "kiosk", ending));
+    assert_eq!(refused.field, "networks.role");
+    assert!(refused.problem.contains("class"), "{}", refused.problem);
+}
+
+#[test]
+fn a_class_s_file_is_refused_a_host_name_of_its_own() {
+    // Rule 4: a class's host name is each device's, its class's and its
+    // machine ID's, made at boot -- never one the build writes.
+    let refused = super::refused(machine(
+        SHARED,
+        "kiosk",
+        &kiosk("system:\n  hostname: kiosk01\n"),
+    ));
+    assert_eq!(refused.field, "system.hostname");
+    let class = machine(SHARED, "kiosk", &kiosk("")).expect("named by the project");
+    assert_eq!(class.hostname_or_default(), "kiosk-????????");
 }

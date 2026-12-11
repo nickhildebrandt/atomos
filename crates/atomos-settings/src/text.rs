@@ -47,8 +47,10 @@ fn at<T>(spanned: &Spanned<T>) -> Position {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
-    /// What the machine is called.
-    hostname: Spanned<String>,
+    /// What the machine is called, where the file names it: left out for a
+    /// class's device, never written empty.
+    #[serde(default, deserialize_with = "written")]
+    hostname: Option<Spanned<String>>,
     /// Sockets bundled into one port.
     #[serde(default)]
     bonds: Vec<Bonded>,
@@ -65,6 +67,17 @@ struct File {
     /// The storage layout this machine was installed against.
     #[serde(default)]
     layout: Option<Spanned<String>>,
+}
+
+/// A field that may be left out, and is a value where it is written: `key:`
+/// with nothing after it is refused as a value that is missing, not read as
+/// the field left out.
+fn written<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
 }
 
 /// One bond's sockets.
@@ -188,7 +201,7 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
     let bonds = bonds(file.bonds, &places)?;
 
     let settings = Settings {
-        hostname: file.hostname.value,
+        hostname: file.hostname.map(|hostname| hostname.value),
         bonds,
         networks: file
             .networks
@@ -216,7 +229,7 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
 /// Where everything a refusal can name was written.
 fn places_of(file: &File) -> Places {
     let mut places = Places {
-        hostname: Some(at(&file.hostname)),
+        hostname: file.hostname.as_ref().map(at),
         vault: file.vault.as_ref().map(at),
         layout: file.layout.as_ref().map(at),
         ..Places::default()
@@ -318,12 +331,25 @@ pub(crate) fn write(settings: &Settings) -> String {
         "# Which machine this is. Written when it was installed, kept across \
          every update.\n\
          # No secret belongs in here: a passphrase, a key and a password are \
-         the vault's.\n\
-         \n\
-         # What this machine is called. Asked for once, at installation.\n\
-         hostname: {}",
-        quoted(&settings.hostname)
+         the vault's.\n"
     );
+    match &settings.hostname {
+        Some(name) => {
+            let _ = writeln!(
+                out,
+                "# What this machine is called. Asked for once, at installation.\n\
+                 hostname: {}",
+                quoted(name)
+            );
+        }
+        None => {
+            let _ = writeln!(
+                out,
+                "# No name here: a device of a class, which its image names at boot by the\n\
+                 # class's name and its machine ID."
+            );
+        }
+    }
 
     if !settings.bonds.is_empty() {
         let _ = writeln!(

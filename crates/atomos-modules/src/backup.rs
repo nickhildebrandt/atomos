@@ -18,10 +18,12 @@
 //!   own key, both from the vault, given to the unit by the keyring as it
 //!   starts (decision 0033) -- written nowhere on the machine.
 //! - **One repository per machine** under the target's directory, each
-//!   encrypted with its own key. What else the machine's account may reach
-//!   on an SFTP target is the target's to confine -- a chroot, or `restrict`
-//!   in its `authorized_keys` -- and not atomos's to promise; the atomos
-//!   target confines each machine to its own repository (step 4).
+//!   encrypted with its own key -- for a class, one per device, under the
+//!   name the device made itself at boot (rule 5). What else the machine's
+//!   account may reach on an SFTP target is the target's to confine -- a
+//!   chroot, or `restrict` in its `authorized_keys` -- and not atomos's to
+//!   promise; the atomos target confines each machine to its own repository
+//!   (step 4).
 //! - **The backup runs under the baseline**, as a user of the moment, keeping
 //!   of root's power what a snapshot takes -- `CAP_SYS_ADMIN` to take one
 //!   away, `CAP_FOWNER` to take one of a subvolume a service keeps -- and
@@ -90,6 +92,9 @@ const BACKS_UP: &str = r#"#!/bin/sh
 set -eu
 pool=$1
 . /etc/atomos/backup/settings
+# A class's device backs up to a repository of its own, under the name it
+# made itself at boot: its class's and its machine ID's (rule 5).
+case $machine in *'?'*) machine=$(cat /etc/hostname) ;; esac
 top="/run/atomos-pools/$pool"
 snapshots="$top/atomos-snapshots"
 gone() {
@@ -131,6 +136,19 @@ pub fn runs(config: &Config) -> bool {
             .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
 }
 
+/// The machine's repository under the target's directory, as the settings
+/// name it: a single machine's name, and a class's device's as the build
+/// writes it -- `kiosk-????????` -- which the programs fill from the host
+/// name the device made itself at boot, so that each device of a class backs
+/// up to a repository of its own and none to one all write into (round 15, a
+/// single machine or a class, rule 5).
+fn repository_of(config: &Config) -> &str {
+    if config.device_of().is_some() {
+        return config.hostname_or_default();
+    }
+    &config.name.value
+}
+
 /// What restores one pool, given the pool's name, and `--check` to restore it
 /// into a staging directory beside its subvolumes and verify it rather than
 /// into them.
@@ -151,6 +169,9 @@ set -eu
 pool=$1
 check=${2:-}
 . /etc/atomos/backup/settings
+# A class's device restores from its own repository, under the name it made
+# itself at boot (rule 5).
+case $machine in *'?'*) machine=$(cat /etc/hostname) ;; esac
 top="/run/atomos-pools/$pool"
 snapshots="$top/atomos-snapshots"
 staging="$top/atomos-restored"
@@ -220,7 +241,7 @@ impl Module for Backup {
             PACKAGES,
         )
         .declared("backup.to", at(&backup.to))
-        .with("machine", config.name.value.clone())
+        .with("machine", repository_of(config).to_owned())
         .with("to", target.to.value.clone())
         .with("host_key", target.host_key.value.clone())
         .with("key", backup.key.value.entry().to_owned())

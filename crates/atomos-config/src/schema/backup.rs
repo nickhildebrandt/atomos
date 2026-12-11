@@ -245,7 +245,11 @@ pub(super) fn validate(path: &str, backup: &Backup) -> Result<(), Error> {
              under the name written here",
         ));
     }
-    Ok(())
+    // Each a reference, never the secret itself, and to an entry a person
+    // names -- not one of atomos's own, each of which is one machine's: the
+    // CA's key, a tunnel end's, a machine vault's passphrase.
+    super::vault_ref::validate(path, "backup.key", &backup.key)?;
+    super::vault_ref::validate(path, "backup.repository", &backup.repository)
 }
 
 /// The project's targets, each on its own terms and each named once.

@@ -123,6 +123,39 @@ fn a_pool_is_backed_up_by_a_unit_given_its_keys_on_its_top_level() {
 }
 
 #[test]
+fn each_device_of_a_class_backs_up_to_a_repository_of_its_own() {
+    // Rule 5: a class's data is each device's. Its settings name the
+    // repository as the build writes the device's name, and both programs
+    // take the name the device filled from its machine ID at boot.
+    let class = common::of_a_project(
+        &PROJECT.replace("instances: one", "instances: many"),
+        &source("passphrase"),
+    );
+    let image = common::build_config(&class, &Nothing);
+    let settings = text(&image, "/etc/atomos/backup/settings");
+    assert!(settings.contains("machine=keeper-????????\n"), "{settings}");
+    let named = "case $machine in *'?'*) machine=$(cat /etc/hostname) ;; esac\n";
+    for program in [
+        "/usr/lib/atomos/backup-a-pool",
+        "/usr/lib/atomos/restore-a-pool",
+    ] {
+        let written = text(&image, program);
+        let read = written.find(". /etc/atomos/backup/settings").expect("read");
+        let filled = written
+            .find(named)
+            .unwrap_or_else(|| panic!("{program}:\n{written}"));
+        let used = written.find("RESTIC_REPOSITORY=").expect("used");
+        assert!(read < filled && filled < used, "{program}:\n{written}");
+    }
+    // A single machine's is its own name, which has nothing to fill.
+    let single = text(
+        &build_machine(&source("passphrase")),
+        "/etc/atomos/backup/settings",
+    );
+    assert!(single.contains("machine=keeper\n"), "{single}");
+}
+
+#[test]
 fn a_backup_every_few_days_starts_on_the_first_of_the_month_and_so_many_days_after() {
     // A day and a week are systemd's own words; any other number of days
     // counts from each month's first, so that two backups are never further

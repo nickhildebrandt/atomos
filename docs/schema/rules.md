@@ -256,6 +256,20 @@ single machine provides anything, is referred to by name, has a fixed
 address, or has a secret made for it at build time; a class's devices are
 told apart by the installer.
 
+- **Nothing one device makes for itself is in a class's image** (rule 4). A
+  class's vault holds only what every device shares: its file and the
+  project's lines it takes reach the vault through the passphrase of a
+  wireless network every device joins and the backup's two keys, and no
+  other field. The entries atomos keeps itself -- the CA's key, a tunnel
+  end's key, a machine vault's passphrase -- are each one machine's, and no
+  reference can name them. A class provides nothing, so it ends no tunnel
+  and issues no certificate; it is at no link's end; its host name is its
+  class's and its machine ID's, filled at boot; and its settings carry its
+  wiring and disks but no `hostname`, which is refused there at its line.
+- **A class's data is each device's** (rule 5): its backup goes to a
+  repository of its own under the target's directory, named as the device
+  named itself at boot.
+
 ## Reachability
 
 - **What reaches a thing is said on the thing reached**, by
@@ -283,7 +297,9 @@ told apart by the installer.
 - **What must differ between devices is never made at build time for a
   class** — machine id, host keys, client certificates, WireGuard keys, the
   runtime vault's key — and the build refuses to bake one into a class's
-  image.
+  image ([Single machine or class](#single-machine-or-class)). The runtime
+  vault's key waits for the installer: until it makes each device's, a
+  class's devices derive it from the one vault their image carries.
 - **Across the network, a certificate, never a password** (Q-264): what is
   reached over a network proves who connects with a certificate of the
   internal CA or a key, and no field takes a password for it.
@@ -374,3 +390,7 @@ involves.
 | A domain wherever a network is served | The check, at the network's `role` |
 | Acknowledgements | The warnings' catalogue: each warning says whether it weakens security |
 | Every example follows them | Every whole configuration in the documentation is checked |
+| A secret is a reference to an entry a person names | The schema's `vault:` reference, checked at every field that holds one |
+| A class provides nothing, has no fixed address, ends no link | The check, as the project assembles the machine (`project::assemble`): the network's `role` and `address`, the link's `between` |
+| Nothing one device makes for itself in a class's image (rule 4) | Its vault: the fields a class can write, each tested to reach only a shared entry (`a_class_s_vault_holds_only_what_every_device_shares`), and the references that cannot name atomos's own entries. What only one machine may say -- a card's address, a database the CA certifies, a kept domain: the check (`nothing_of_one_in_a_class`). Its host name: the project, filled at boot by `atomos-init`; a `hostname` in its settings is refused at its line (`Settings::read_for`, `Naming::ByItsImage`). The machine ID and every host key: the image's audit, for every image. Each refusal is a test of its own (`crates/atomos-config/tests/project/classes.rs`). Not yet: the runtime vault's key, which the installer makes each device's |
+| A class's backup to a repository per device (rule 5) | The backup module: the repository named as the device named itself at boot |

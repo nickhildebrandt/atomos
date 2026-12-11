@@ -341,6 +341,18 @@ fn every_socket_gets_its_name_and_every_network_its_profile() {
 }
 
 #[test]
+fn settings_that_name_no_machine_are_named_before_they_are_bound() {
+    // A class's device's settings name nothing (Q-273): each profile is
+    // written for a machine by its name, which its image gives first.
+    let mut unnamed = settings("gw01");
+    unnamed.hostname = None;
+    assert_eq!(
+        profiles(&declared(), &unnamed).expect_err("for no machine"),
+        Unbound::Unnamed
+    );
+}
+
+#[test]
 fn a_network_keeps_its_identity_on_its_machine_and_nowhere_else() {
     let uuid = |hostname: &str, network: &str| -> String {
         let files = profiles(&declared(), &settings(hostname)).expect("bound");

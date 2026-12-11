@@ -124,8 +124,9 @@ impl Carried {
 /// by the sockets it names itself, by a settings file, or both -- and, for a
 /// stateless image, every network or none of the build.
 fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<()> {
+    let naming = Some(crate::machine::naming(&read.config));
     let file = file
-        .map(|path| reading::settings_read(path).map(|settings| (path, settings)))
+        .map(|path| reading::settings_read(path, naming).map(|settings| (path, settings)))
         .transpose()?;
     if let Some((path, settings)) = &file {
         crate::machine::file_fits(path, &read.config, settings)?;

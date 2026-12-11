@@ -184,6 +184,9 @@ DevicePolicy=closed
 set -eu
 pool=$1
 . /etc/atomos/backup/settings
+# A class's device backs up to a repository of its own, under the name it
+# made itself at boot: its class's and its machine ID's (rule 5).
+case $machine in *'?'*) machine=$(cat /etc/hostname) ;; esac
 top="/run/atomos-pools/$pool"
 snapshots="$top/atomos-snapshots"
 gone() {
@@ -218,6 +221,9 @@ set -eu
 pool=$1
 check=${2:-}
 . /etc/atomos/backup/settings
+# A class's device restores from its own repository, under the name it made
+# itself at boot (rule 5).
+case $machine in *'?'*) machine=$(cat /etc/hostname) ;; esac
 top="/run/atomos-pools/$pool"
 snapshots="$top/atomos-snapshots"
 staging="$top/atomos-restored"

@@ -264,6 +264,18 @@ recommended until answered). A class's file is refused a card's hardware
 address as a port, which is one device's card: its ports are slots, or a
 bond's. A class is tested as a sample of two, the second device beside the
 one under test ([step 5](the-project-test-world.md#in-the-order-it-is-built)).
+Rule 4 (M3.9): a class's vault is reached only through a wireless network's
+passphrase and the backup's two keys -- every one a reference that cannot
+name an entry atomos keeps for one machine, the backup's now held to it too;
+a class's settings bind its wiring and disks and name no device -- a
+`hostname` there is refused at its line, and the image keeps the class's
+name, filled at boot; the machine ID and the host keys are made at boot and refused in any
+image by its audit; each refusal is a test of its own
+([where each rule is held](../schema/rules.md#where-each-rule-is-held)).
+Rule 5: a class's device backs up to a repository of its own, under the name
+it made itself at boot. Still to come, with the installer: the runtime
+vault's key, which a class's devices derive from the one vault their image
+carries until the installer makes each device's.
 
 ## Vaults
 

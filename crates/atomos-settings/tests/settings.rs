@@ -14,7 +14,7 @@ use atomos_settings::{Address, Bond, Declared, Error, Mode, Pool, Settings, Wiri
 /// and a guest network tagged on the same socket as the internal one.
 fn gateway() -> Settings {
     Settings {
-        hostname: "gw01".to_owned(),
+        hostname: Some("gw01".to_owned()),
         bonds: vec![Bond {
             name: "uplink".to_owned(),
             mode: Mode::Lacp,
@@ -146,9 +146,40 @@ fn what_it_writes_says_what_each_line_is_for() {
 }
 
 #[test]
+fn who_names_the_machine_is_its_image_s_to_say() {
+    use atomos_settings::Naming;
+    // A class's device (Q-273): its image names it at boot, and its settings
+    // carry its wiring and disks alone -- and written back, say so.
+    let wired = "networks:\n  - name: lan\n    port: pci-0000:00:10.0\n    tagged: false\n";
+    let device = Settings::read_for(wired, Naming::ByItsImage).expect("a device's wiring");
+    assert_eq!(device.hostname, None);
+    let written = device.written();
+    assert!(!written.contains("hostname:"), "{written}");
+    assert!(written.contains("its image names at boot"), "{written}");
+    assert_eq!(Settings::read(&written).expect("again"), device);
+    // A name there would be one device's in the image every device boots:
+    // refused at its line and column.
+    let named = format!("# a desk\nhostname: desk01\n{wired}");
+    let refused = Settings::read_for(&named, Naming::ByItsImage).expect_err("named in a class");
+    assert_eq!(refused.position, Some((2, 11)), "{refused}");
+    assert_eq!(
+        refused.error,
+        Error::NamedInAClass {
+            name: "desk01".to_owned()
+        }
+    );
+    // A single machine's settings name it, and have to.
+    Settings::read_for(&named, Naming::Itself).expect("its own name");
+    let unnamed = Settings::read_for(wired, Naming::Itself).expect_err("a single machine");
+    assert_eq!((unnamed.position, unnamed.error), (None, Error::Unnamed));
+    // Read for no image, either is settings.
+    Settings::read(wired).expect("no image to ask");
+}
+
+#[test]
 fn a_machine_with_nothing_bound_yet_is_still_settings() {
     let settings = Settings::read(BARE).expect("a name is enough");
-    assert_eq!(settings.hostname, "box");
+    assert_eq!(settings.hostname.as_deref(), Some("box"));
     assert_eq!(settings.networks, Vec::<atomos_settings::Wiring>::new());
     assert_eq!(settings.storage, Vec::<atomos_settings::Pool>::new());
     assert_eq!(settings.layout, None);
@@ -419,7 +450,7 @@ fn settings_put_together_without_a_file_are_held_to_the_same_rules() {
     // A configuration's own bindings (Q-119): what a file is refused for,
     // they are refused for too.
     let mut nameless = gateway();
-    nameless.hostname = "GW01".to_owned();
+    nameless.hostname = Some("GW01".to_owned());
     assert!(nameless.check().is_err(), "a name no machine can have");
     gateway().check().expect("the gateway's");
 

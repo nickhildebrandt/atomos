@@ -253,6 +253,13 @@ pub enum Unbound {
          settings"
     )]
     TunnelBound(String),
+    /// Settings that name no machine, bound: the profiles are written for a
+    /// machine by its name, which for a class's device its image gives.
+    #[error(
+        "the settings name no machine, and a network is bound for one by its name: name it, or \
+         give a class's device its image's name before binding it"
+    )]
+    Unnamed,
 }
 
 /// Where the keyfiles go.
@@ -281,6 +288,9 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
     {
         return Err(Unbound::NotDeclared(stranger.name.clone()));
     }
+    // Each profile is written for the machine by its name: a class's
+    // device's, its image's, given before it is bound.
+    let machine = settings.hostname.as_deref().ok_or(Unbound::Unnamed)?;
     let mut files = Vec::new();
     for network in declared {
         if let Address::Tunnel(tunnel) = &network.address {
@@ -291,7 +301,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             {
                 return Err(Unbound::TunnelBound(network.name.clone()));
             }
-            files.push(tunnelled(&settings.hostname, &network.name, tunnel));
+            files.push(tunnelled(machine, &network.name, tunnel));
             continue;
         }
         let wiring = settings
@@ -317,7 +327,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             if let Some((username, authentication)) = dialled {
                 let device = vlan_of(&network.name);
                 files.push(quiet(
-                    &settings.hostname,
+                    machine,
                     &device,
                     &format!("[vlan]\nid={id}\nparent={parent}\nflags=1\n"),
                 ));
@@ -337,10 +347,10 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             files.extend(
                 bond.ports
                     .iter()
-                    .map(|port| bonded(&settings.hostname, &device, bond, port)),
+                    .map(|port| bonded(machine, &device, bond, port)),
             );
             if let Some((username, authentication)) = dialled {
-                files.push(quiet(&settings.hostname, &device, &bonding(bond)));
+                files.push(quiet(machine, &device, &bonding(bond)));
                 Kind::Pppoe {
                     over: device,
                     username,
@@ -353,7 +363,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             let device = device_of(declared, settings, &wiring.port);
             files.push(link(&device, &wiring.port));
             if let Some((username, authentication)) = dialled {
-                files.push(quiet(&settings.hostname, &device, ""));
+                files.push(quiet(machine, &device, ""));
                 Kind::Pppoe {
                     over: device,
                     username,
@@ -366,13 +376,13 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                 }
             }
         };
-        files.push(keyfile(&settings.hostname, network, &kind));
+        files.push(keyfile(machine, network, &kind));
         if let Some(tunnel) = &network.joined {
-            files.push(tunnelled(&settings.hostname, &network.name, tunnel));
+            files.push(tunnelled(machine, &network.name, tunnel));
         }
     }
-    files.extend(secrets(&settings.hostname, declared));
-    files.extend(sessions_only(declared, settings));
+    files.extend(secrets(machine, declared));
+    files.extend(sessions_only(declared, settings, machine));
     files.sort_by(|one, other| one.path.cmp(&other.path));
     Ok(files)
 }
@@ -393,7 +403,7 @@ fn dialled(address: &Address) -> Option<(&str, Option<Authentication>)> {
 /// A socket that carries only PPPoE sessions, each tagged (Q-121): named
 /// after the first, and up, for the VLAN devices on it, with no address of
 /// its own.
-fn sessions_only(declared: &[Declared], settings: &Settings) -> Vec<File> {
+fn sessions_only(declared: &[Declared], settings: &Settings, machine: &str) -> Vec<File> {
     let mut ports: Vec<&str> = Vec::new();
     for wiring in &settings.networks {
         if wiring.tagged
@@ -410,12 +420,12 @@ fn sessions_only(declared: &[Declared], settings: &Settings) -> Vec<File> {
             files.extend(
                 bond.ports
                     .iter()
-                    .map(|socket| bonded(&settings.hostname, &device, bond, socket)),
+                    .map(|socket| bonded(machine, &device, bond, socket)),
             );
-            files.push(quiet(&settings.hostname, &device, &bonding(bond)));
+            files.push(quiet(machine, &device, &bonding(bond)));
         } else {
             files.push(link(&device, port));
-            files.push(quiet(&settings.hostname, &device, ""));
+            files.push(quiet(machine, &device, ""));
         }
     }
     files
