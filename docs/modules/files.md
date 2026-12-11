@@ -14,7 +14,7 @@ that carries payload stops being readable at a glance. Each entry is one step.
 | --- | --- | --- | --- | --- |
 | `files[].from` | path | — | yes | The source on the build machine, relative to the configuration file. No `..` component: a configuration and the files it ships travel together |
 | `files[].to` | absolute path | — | yes | Where it goes in the image. Absolute and normalised: no `.` or `..`, no doubled or trailing slash |
-| `files[].mode` | string | the source's | no | Octal, `"0644"`, or the absolute symbolic form `ls` prints, `"rw-r--r--"`, `"rwsr-xr-x"`, `"rwxrwxrwt"`. Relative forms such as `u+x` are refused |
+| `files[].mode` | string | the source's | no | Octal and quoted, `"0644"`: YAML reads an unquoted `0644` as octal or as decimal by its version, so a number is refused as the file is read (Q-337). The absolute symbolic form `ls` prints, `rw-r--r--`, is the former spelling, read as the octal it means. Relative forms such as `u+x` are refused |
 | `files[].owner` | name or numeric id | `root` | no | A name has to be an account the image will have: one declared under `users`, one every Debian image has, or one a package creates ([below](#pitfalls)). A number is taken as it is |
 | `files[].group` | name or numeric id | `root` | no | A name has to be `root`, a declared account's own group, or a group a declared account joins. A number is taken as it is |
 | `files[].recursive` | boolean | `false` | no | Copy a whole directory tree rather than one file |
@@ -74,7 +74,7 @@ Nothing here loosens anything on its own, and three things are refused:
 - **An inherited privilege bit.** A source with setuid or setgid and no `mode`
   is refused before anything is built — anywhere in a tree as well, where it is
   worse, because nobody reading the configuration can see how many files the
-  copy covers. A mode that writes the bit, `"rwsr-xr-x"`, is allowed: it is
+  copy covers. A mode that writes the bit, `"4755"`, is allowed: it is
   visible in the file and reviewable.
 - **Anything anybody may write to.** When every step has run, the build looks
   through the finished tree and refuses a file or directory with the
@@ -173,10 +173,10 @@ files:
     owner: www-dat
 ```
 
-**A number is taken as it is, by the build and by the claim.** `owner: 33` makes
-the file uid 33's, and `files:owner` compares the file's id with 33 rather than
-with whatever name the image gives that id. It names an account the check step
-cannot: one nothing Debian ships creates.
+**An account is named, never numbered** (C-4, Q-337). A name is checked
+against the accounts the image has; an id is nothing to check, so `owner:
+"33"` is refused. `0`, the one id every system names alike, is the former
+spelling of `root` and read as it.
 
 **A tree is asked for, and so is the answer about dot files.** `recursive` is
 never inferred from the source being a directory — a `from` that has quietly
@@ -235,7 +235,7 @@ files:
     mode: "0644"
   - from: ./site.conf
     to: /etc/site/site.conf
-    mode: rw-r-----
+    mode: "0640"
     owner: root
     group: www-data
   - from: ./site

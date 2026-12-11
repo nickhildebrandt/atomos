@@ -43,17 +43,21 @@ pub struct FileCopy {
     /// Absolute destination path inside the image.
     pub to: Spanned<String>,
 
-    /// Permission bits, octal (`"0644"`) or absolute symbolic (`"rw-r--r--"`).
-    /// Absent means the source's mode is kept.
-    #[serde(default)]
+    /// Permission bits, octal and quoted: `"0644"` (Q-337). An unquoted
+    /// number is refused as it is read -- YAML reads `0644` as octal or as
+    /// decimal by its version -- and absolute symbolic (`rw-r--r--`) is the
+    /// former spelling, read as the octal it means. Absent means the
+    /// source's mode is kept.
+    #[serde(default, deserialize_with = "quoted")]
     pub mode: Option<Spanned<String>>,
 
-    /// Owning user, by name or numeric id. Absent means `root`, which is what
-    /// the filesystem gives a file the build writes.
+    /// Owning user, by name (C-4, Q-337): `0`, the one id every system
+    /// names alike, is the former spelling of `root`. Absent means `root`,
+    /// which is what the filesystem gives a file the build writes.
     #[serde(default)]
     pub owner: Option<Spanned<String>>,
 
-    /// Owning group, by name or numeric id. Absent means `root`.
+    /// Owning group, by name, as `owner`. Absent means `root`.
     #[serde(default)]
     pub group: Option<Spanned<String>>,
 
@@ -123,6 +127,101 @@ impl FileCopy {
     pub fn declared_mode(&self) -> Option<u32> {
         self.mode.as_ref().and_then(|m| parse_mode(&m.value))
     }
+}
+
+impl super::former::Spelled for FileCopy {
+    /// A symbolic mode read as the octal it means, and an owner or group of
+    /// id 0 as `root` (Q-337): each in its own field, so never written twice.
+    fn read_former_spellings(
+        &mut self,
+        path: &str,
+        translated: &mut Vec<super::former::Translated>,
+    ) -> Result<(), Error> {
+        let symbolic = self
+            .mode
+            .take_if(|mode| mode.value.len() == 9 && parse_symbolic(&mode.value).is_some());
+        let owner = self.owner.take_if(|account| account.value == "0");
+        let group = self.group.take_if(|account| account.value == "0");
+        super::former::read_as_successor(
+            path,
+            ("files.mode", symbolic),
+            ("files.mode", &mut self.mode),
+            |written: &String| format!("{:04o}", parse_symbolic(written).unwrap_or_default()),
+            translated,
+        )
+        .and_then(|()| {
+            super::former::read_as_successor(
+                path,
+                ("files.owner", owner),
+                ("files.owner", &mut self.owner),
+                |_| "root".to_owned(),
+                translated,
+            )
+        })
+        .and_then(|()| {
+            super::former::read_as_successor(
+                path,
+                ("files.group", group),
+                ("files.group", &mut self.group),
+                |_| "root".to_owned(),
+                translated,
+            )
+        })
+    }
+}
+
+/// A mode as the file writes it: text, which a quoted mode is and a symbolic
+/// one too, never a number YAML made of an unquoted one.
+struct Quoted(String);
+
+impl<'de> Deserialize<'de> for Quoted {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        /// What a mode is read from.
+        struct Written;
+
+        impl serde::de::Visitor<'_> for Written {
+            type Value = Quoted;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a mode, octal and quoted: \"0644\"")
+            }
+
+            fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Quoted, E> {
+                Ok(Quoted(text.to_owned()))
+            }
+
+            fn visit_u64<E: serde::de::Error>(self, number: u64) -> Result<Quoted, E> {
+                Err(E::custom(format!(
+                    "a mode written as the unquoted number {number}, which YAML reads as octal \
+                     or as decimal by its version: write it quoted, as octal -- \"0644\""
+                )))
+            }
+
+            fn visit_f64<E: serde::de::Error>(self, number: f64) -> Result<Quoted, E> {
+                Err(E::custom(format!(
+                    "a mode written as an unquoted number, which YAML reads as {number} -- as \
+                     octal or as decimal by its version: write it quoted, as octal -- \"0644\""
+                )))
+            }
+
+            fn visit_i64<E: serde::de::Error>(self, number: i64) -> Result<Quoted, E> {
+                Err(E::custom(format!(
+                    "a mode written as the unquoted number {number}: write it quoted, as octal \
+                     -- \"0644\""
+                )))
+            }
+        }
+
+        deserializer.deserialize_any(Written)
+    }
+}
+
+/// A file's `mode`, read as [`Quoted`] text.
+fn quoted<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Spanned<String>>, D::Error> {
+    Option::<Spanned<Quoted>>::deserialize(deserializer)
+        .map(|mode| mode.map(|mode| Spanned::new(mode.value.0, mode.referenced, mode.defined)))
 }
 
 /// Permission bits from octal (`0644`, `644`) or absolute symbolic
@@ -516,16 +615,14 @@ fn validate_mode(path: &str, mode: &Spanned<String>) -> Result<(), Error> {
         } else {
             "not a mode".to_owned()
         },
-        expected: "octal such as \"0644\", or absolute symbolic such as \"rw-r--r--\"".to_owned(),
+        expected: "octal, quoted: \"0644\"".to_owned(),
         found: format!("{value:?}"),
         remedy: if relative {
             "a relative mode needs a starting value, and here that would be whatever the \
              source file happens to have -- write the bits you want"
                 .to_owned()
         } else {
-            "a mode is not a quantity: write the bits. Nine symbolic characters, or three to \
-             four octal digits"
-                .to_owned()
+            "a mode is not a quantity: write the bits, three or four octal digits".to_owned()
         },
     }
     .at())
@@ -541,7 +638,18 @@ fn validate_account(path: &str, value: &Spanned<String>, field: &str) -> Result<
     let text = &value.value;
 
     if !text.is_empty() && text.chars().all(|c| c.is_ascii_digit()) {
-        return Ok(());
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(value),
+            field: field.to_owned(),
+            problem: "an account by its numeric id".to_owned(),
+            expected: "a login or group name".to_owned(),
+            found: format!("{text:?}"),
+            remedy: "write the account's name: a name is checked against the accounts the image \
+                     has, and an id is nothing atomos can check (C-4, Q-337)"
+                .to_owned(),
+        }
+        .at());
     }
 
     let mut chars = text.chars();
@@ -557,12 +665,10 @@ fn validate_account(path: &str, value: &Spanned<String>, field: &str) -> Result<
         path: path.to_owned(),
         location: at(value),
         field: field.to_owned(),
-        problem: "neither a name nor a numeric id".to_owned(),
-        expected: "a login or group name, or a numeric id".to_owned(),
+        problem: "not an account's name".to_owned(),
+        expected: "a login or group name".to_owned(),
         found: format!("{text:?}"),
-        remedy: "a name is checked against the accounts this image creates; a numeric id is \
-                 passed through, because there is nothing to check it against"
-            .to_owned(),
+        remedy: "a name is checked against the accounts this image creates".to_owned(),
     }
     .at())
 }

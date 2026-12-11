@@ -211,22 +211,6 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
 }
 
 #[test]
-fn a_numeric_owner_is_taken_as_it_is() {
-    // An id nothing in the image has a name for is still an id: a service
-    // account created later by a package has a number now.
-    let shipped = Shipped::new("owner-numeric");
-    shipped.file("thing", b"x\n", 0o644);
-
-    let image = shipped.build(&copy(
-        "  - from: thing\n    to: /var/lib/thing\n    owner: \"1500\"\n    group: \"1500\"\n",
-    ));
-    assert_eq!(
-        image.entry("/var/lib/thing").expect("the copy").owner,
-        Owner::user(1500, 1500)
-    );
-}
-
-#[test]
 fn a_copy_can_belong_to_an_account_the_configuration_declared() {
     // Which is why the module runs after the one that creates them: an owner
     // that does not exist yet is a copy owned by nobody.
@@ -385,14 +369,14 @@ fn a_tree_belongs_to_whoever_it_was_given_to() {
     let shipped = Shipped::new("tree-owner");
     shipped.file("site/index.html", b"page", 0o644);
 
-    let image = shipped.build(&copy(
-        "  - from: site\n    to: /srv/www\n    recursive: true\n    dot_files: false\n    \
-         owner: \"33\"\n    group: \"33\"\n",
-    ));
+    let image = shipped.build(
+        "name: gw\nusers:\n  - name: ada\nfiles:\n  - from: site\n    to: /srv/www\n    \
+         recursive: true\n    dot_files: false\n    owner: ada\n    group: ada\n",
+    );
     for path in ["/srv/www", "/srv/www/index.html"] {
         assert_eq!(
             image.entry(path).expect("in the image").owner,
-            Owner::user(33, 33),
+            Owner::user(36_398, 36_398),
             "{path}"
         );
     }

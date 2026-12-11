@@ -248,12 +248,9 @@ fn owner_of(image: &Rootfs, step: &Step) -> Result<Owner, Error> {
     Ok(Owner::user(uid, gid))
 }
 
-/// One name or number, as an id.
+/// One name, as the image's id for it: the configuration names every
+/// account (C-4, Q-337).
 fn resolve(image: &Rootfs, file: &str, name: &str, what: &str) -> Result<u32, Error> {
-    if let Ok(id) = name.parse::<u32>() {
-        return Ok(id);
-    }
-
     let contents = image.read(file).unwrap_or_default();
     let found = String::from_utf8_lossy(contents)
         .lines()

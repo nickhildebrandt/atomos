@@ -954,8 +954,10 @@ the expectation set would then depend on the machine that derived it (§13).
 
 ### The mode, and the one thing that is refused
 
-Write it octally (`"0644"`) or in the absolute symbolic form `ls` prints
-(`"rw-r--r--"`, `"rwsr-xr-x"`). Relative forms like `u+x` are an error: they
+Write it octally, and quoted: `"0644"` (Q-337). YAML reads an unquoted
+`0644` as octal or as decimal by its version, so a number is refused as the
+file is read. The absolute symbolic form `ls` prints, `rw-r--r--`, is the
+former spelling, read as the octal it means. Relative forms like `u+x` are an error: they
 need a starting value, and here that would be whatever the source file happens
 to have — a mode that means something different depending on a file nobody
 looked at.
@@ -967,14 +969,14 @@ nothing altered the source's.
 
 The exception is the one that matters. A setuid or setgid bit is **never
 inherited silently**: copying a source that carries one without writing a mode
-is an error. An explicit `"rwsr-xr-x"` is permitted — it is visible in the file
+is an error. An explicit `"4755"` is permitted — it is visible in the file
 and reviewable. An inherited one reaches the image without appearing anywhere
 in the configuration, and that is the dangerous case, not the loud one.
 
-An owner or group **name** is checked against the accounts this image creates.
-A **numeric id** is passed through, because there is nothing in the
-configuration to check it against and inventing a check would mean inventing an
-answer.
+An owner or group is a **name**, checked against the accounts this image
+creates (C-4, Q-337). A numeric id is refused: there is nothing in the
+configuration to check it against. `"0"`, the one id every system names alike,
+is the former spelling of `root`, read as it.
 
 ## Networks say what this machine is, not which socket
 

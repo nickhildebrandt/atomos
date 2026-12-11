@@ -296,6 +296,9 @@ impl<N> Config<N> {
         if let Some(dyndns) = &mut self.dyndns {
             dyndns.read_former_spellings(path, translated)?;
         }
+        for file in &mut self.files {
+            file.read_former_spellings(path, translated)?;
+        }
         for test in &mut self.tests {
             test.read_former_spellings(path, translated)?;
         }

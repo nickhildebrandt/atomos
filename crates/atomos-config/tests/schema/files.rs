@@ -7,7 +7,7 @@ use atomos_config::error::Error;
 use atomos_config::read;
 use indoc::indoc;
 
-use super::{expect_invalid_body, with_preamble};
+use super::{expect_invalid_body, expect_unreadable, with_preamble};
 
 #[test]
 fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
@@ -87,13 +87,28 @@ fn a_tree_never_replaces_what_atomos_writes() {
 }
 
 #[test]
-fn an_unquoted_mode_keeps_its_leading_zero() {
-    // Worth pinning down, because the usual YAML hazard does not apply here:
-    // serde-saphyr hands the scalar over as written, so `mode: 0644` arrives
-    // as "0644" rather than as the number 644 or the octal 420. If that ever
-    // changes, every mode in every configuration changes meaning silently.
-    let source = with_preamble("files:\n  - from: ./motd\n    to: /etc/motd\n    mode: 0644\n");
-    let config = read("test.yaml", &source).expect("should parse");
+fn an_unquoted_mode_is_refused_as_it_is_read() {
+    // Q-337: YAML reads `0644` as octal, as decimal or -- as the reader here
+    // does -- as the number 644.0, by its version; a mode is quoted text, and
+    // a number is refused at its line rather than read as some other mode.
+    for unquoted in ["0644", "644", "755"] {
+        let said = expect_unreadable(&format!(
+            "files:\n  - from: ./motd\n    to: /etc/motd\n    mode: {unquoted}\n"
+        ));
+        assert!(
+            said.contains("write it quoted, as octal"),
+            "{unquoted}: {said}"
+        );
+    }
+    // A negative number is one too, and what is no scalar at all is no mode.
+    for (written, says) in [("-644", "write it quoted"), ("[644]", "octal and quoted")] {
+        let said = expect_unreadable(&format!(
+            "files:\n  - from: ./motd\n    to: /etc/motd\n    mode: {written}\n"
+        ));
+        assert!(said.contains(says), "{written}: {said}");
+    }
+    let source = with_preamble("files:\n  - from: ./motd\n    to: /etc/motd\n    mode: \"0644\"\n");
+    let config = read("test.yaml", &source).expect("quoted");
     assert_eq!(config.files[0].declared_mode(), Some(0o644));
 }
 
@@ -135,16 +150,35 @@ fn a_destination_with_a_name_no_filesystem_holds_is_rejected() {
 }
 
 #[test]
-fn a_numeric_owner_is_passed_through() {
-    // There is nothing in the configuration to check an id against, and
-    // inventing a check would mean inventing an answer.
-    let source = with_preamble("files:\n  - from: ./m\n    to: /etc/motd\n    owner: \"0\"\n");
-    let config = read("test.yaml", &source).expect("should parse");
-    assert_eq!(config.files[0].owner_or_default(), "0");
+fn a_symbolic_mode_is_read_as_the_octal_it_means() {
+    // Q-337: a mode is octal; `rw-r--r--` is its former spelling, read as
+    // `"0644"` and said so -- quoted, as a mode has to be written.
+    let source = with_preamble("files:\n  - from: ./m\n    to: /etc/motd\n    mode: rwSr--r--\n");
+    let config = read("test.yaml", &source).expect("the former spelling");
+    assert_eq!(config.files[0].declared_mode(), Some(0o4644));
+    assert_eq!(
+        config.files[0]
+            .mode
+            .as_ref()
+            .map(|mode| mode.value.as_str()),
+        Some("4644")
+    );
+    assert_eq!(
+        config
+            .translated
+            .iter()
+            .map(|translated| (
+                translated.field,
+                translated.line,
+                translated.read_as.as_str()
+            ))
+            .collect::<Vec<_>>(),
+        [("files.mode", 5, "mode: \"4644\"")]
+    );
 }
 
 #[test]
-fn an_owner_that_is_neither_a_name_nor_an_id_is_rejected() {
+fn an_owner_that_is_no_name_is_rejected() {
     let invalid =
         expect_invalid_body("files:\n  - from: ./m\n    to: /etc/motd\n    owner: \"Root User\"\n");
     assert_eq!(invalid.field, "files.owner");

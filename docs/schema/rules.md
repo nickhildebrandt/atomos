@@ -69,6 +69,8 @@ both lines.
 | `dyndns.protocol: dyndns2` with `server: <url>` | `dyndns2: <url>`, the kind as the field's name | Q-337 |
 | `dyndns.protocol: rfc2136` with `server: <server>` | `rfc2136: <server>` | Q-337 |
 | `enforce_integrity: <yes or no>`, on a pool | `mirrored: <the same>`: every block kept twice, so that an error is repaired | Q-337 |
+| `files[].mode: rw-r--r--`, the symbolic form | `mode: "0644"`, the octal it means | Q-337 |
+| `files[].owner: "0"`, `group: "0"` | `owner: root`, `group: root` | Q-337 |
 
 ## The files
 

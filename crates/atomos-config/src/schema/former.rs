@@ -45,8 +45,14 @@ impl Said for bool {
 }
 
 impl Said for String {
+    /// As written, and quoted where YAML would read it as a number: a mode,
+    /// `"0644"`, is text only in quotes.
     fn said(&self) -> String {
-        self.clone()
+        if self.parse::<f64>().is_ok() {
+            format!("{self:?}")
+        } else {
+            self.clone()
+        }
     }
 }
 

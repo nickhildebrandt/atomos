@@ -36,10 +36,46 @@ fn a_file_owned_by_a_declared_account_or_by_root_is_accepted() {
           - from: ./b
             to: /etc/b
             owner: root
+    "});
+}
+
+#[test]
+fn a_file_s_owner_is_a_name_and_id_0_is_read_as_root() {
+    // C-4, Q-337: an account is named; an id is nothing to check against.
+    // `0`, the one id every system names alike, is the former spelling of
+    // `root`.
+    let refused = expect_invalid(indoc! {"
+        name: gw
+        files:
           - from: ./c
             to: /etc/c
             owner: \"33\"
     "});
+    assert_eq!(
+        (refused.field.as_str(), refused.problem.as_str()),
+        ("files.owner", "an account by its numeric id")
+    );
+    let config = atomos_config::read(
+        "gw.yaml",
+        indoc! {"
+            name: gw
+            files:
+              - from: ./c
+                to: /etc/c
+                owner: \"0\"
+                group: \"0\"
+        "},
+    )
+    .expect("id 0, read as root");
+    assert_eq!(config.files[0].owner_or_default(), "root");
+    assert_eq!(
+        config
+            .translated
+            .iter()
+            .map(|translated| translated.read_as.as_str())
+            .collect::<Vec<_>>(),
+        ["owner: root", "group: root"]
+    );
 }
 
 #[test]
