@@ -470,6 +470,7 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
 #[test]
 fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
     let at = project_of_gw("wireguard");
+    with_domain(&at);
     with_a_tunnel(&at);
     std::fs::write(
         at.join("gw.atomos.yaml"),
@@ -481,6 +482,9 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
     .expect("a configuration");
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
+    // The root the clock it serves is certified from (Q-263), made first.
+    let (ok, said) = run(&at, &["--yes", "vault", "ca", "gw.atomos.yaml"], &[PHRASE]);
+    assert!(ok, "{said}");
 
     // A vault without it: the access's line, and the command that makes it,
     // since a key is made rather than typed.
@@ -490,7 +494,7 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
     // Said where the access is written: the project's network, not the
     // machine's file, which has no tunnel to point at.
     assert!(
-        said.contains("./atomos.project.yaml:8:11: networks.name:"),
+        said.contains("./atomos.project.yaml:9:11: networks.name:"),
         "{said}"
     );
     assert!(
@@ -515,7 +519,7 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
     // The private half in the vault, by its name, and nowhere on the disk.
     let (ok, listed) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
     assert!(ok && listed.contains("wireguard_vpn"), "{listed}");
-    let files: Vec<String> = std::fs::read_dir(at.join("atomos.project.keys"))
+    let mut files: Vec<String> = std::fs::read_dir(at.join("atomos.project.keys"))
         .expect("the keys")
         .map(|entry| {
             entry
@@ -525,7 +529,8 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
                 .into_owned()
         })
         .collect();
-    assert_eq!(files, ["wireguard-vpn.pub"]);
+    files.sort();
+    assert_eq!(files, ["ca-root.crt", "wireguard-vpn.pub"]);
 
     // Once: every peer trusts it.
     let (ok, again) = run(
@@ -1227,8 +1232,8 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
     std::fs::remove_file(at.join("gw.atomos.yaml")).expect("no single file here");
     std::fs::write(
         at.join("atomos.project.yaml"),
-        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
-         name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    internet: exposed\n  - name: \
+        "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+         Europe/Berlin\nnetworks:\n  - name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    internet: exposed\n  - name: \
          lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: lan-ham\n    range: \
          192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw-berlin\n    instances: one\n  - \
          name: gw-hamburg\n    instances: one\nlinks:\n  - name: ber-ham\n    between: \
@@ -1255,6 +1260,13 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
         .expect("a machine");
     }
     let (ok, said) = run(&at, &["vault", "init"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    // The root both ends' clocks are certified from (Q-263), made first.
+    let (ok, said) = run(
+        &at,
+        &["--yes", "vault", "ca", "gw-berlin.atomos.yaml"],
+        &[PHRASE],
+    );
     assert!(ok, "{said}");
     // Before the keys are made, each end names its own, and the command.
     let (ok, said) = run(&at, &["validate"], &[]);

@@ -434,7 +434,7 @@ fn leasing(test: &str) -> String {
         "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
          internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
          192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\ntests:\n  - name: \
-         leases\n{test}    from: lan\n"
+         leases\n{test}    from: lan\ndomain: home.arpa\nvault:\n  unlock: passphrase\n"
     )
 }
 

@@ -12,6 +12,9 @@ fn a_machine_that_serves_a_network_has_to_say_where_it_asks() {
     // Its clients are told to ask it, and it would have nowhere to forward to.
     let c = expect_contradiction(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider
@@ -36,6 +39,9 @@ fn a_machine_with_no_way_out_asks_nobody_and_names_no_resolver_it_cannot_reach()
     // Q-268: it answers its own names and refuses every other at once.
     let alone = indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider
@@ -52,7 +58,7 @@ fn a_machine_with_no_way_out_asks_nobody_and_names_no_resolver_it_cannot_reach()
         "{alone}dns:\n  upstream: [192.168.10.53, 9.9.9.9]\n"
     ));
     assert_eq!(c.primary.field, "dns.upstream");
-    assert_eq!(c.primary.location.line, 8);
+    assert_eq!(c.primary.location.line, 11);
     assert!(c.problem.contains("\"9.9.9.9\""), "{}", c.problem);
     assert!(c.remedy.contains("take the block out"), "{}", c.remedy);
 }
@@ -79,6 +85,9 @@ fn the_same_resolver_twice_is_not_two_resolvers() {
     // two resolvers are for.
     let c = expect_contradiction(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider
@@ -99,6 +108,9 @@ fn the_same_resolver_twice_is_not_two_resolvers() {
 fn two_different_resolvers_on_a_machine_that_serves_are_accepted() {
     accepts(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider

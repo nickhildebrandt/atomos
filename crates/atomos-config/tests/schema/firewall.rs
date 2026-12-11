@@ -31,10 +31,12 @@ fn a_rate_is_spelled_the_way_nftables_lists_it() {
 
 fn one_group(clients: &str) -> String {
     // The `dns` block is here because a machine that serves a network has to
-    // say where it asks about the rest, which is coherence rather than what
-    // these fixtures are about.
+    // say where it asks about the rest, and the domain and the vault because
+    // it needs them too (Q-278), which is coherence rather than what these
+    // fixtures are about.
     with_preamble(&format!(
-        "networks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
+        "domain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  groups:\n    \
          - name: printers\n      network: lan\n      clients:\n{clients}"
     ))
@@ -178,7 +180,8 @@ fn rated_body(rate: &str) -> String {
 /// A route from lan to wan with what limits it, as written.
 fn limited_body(limits: &str) -> String {
     format!(
-        "networks:\n  - name: lan\n    role: provider\n    vlan: 50\n    \
+        "domain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: lan\n    role: provider\n    vlan: 50\n    \
          address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
          internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: lan\n      to: wan\n      {limits}\n"

@@ -143,8 +143,12 @@ PersistentKeepalive = 25
 
 - **Where it reaches the machine**: the instance's `domain`, which
   [`dyndns`](dyndns.md) keeps pointing here, else the exposed network's fixed
-  address. A configuration with neither, and a device whose key is
-  `generate`, is refused at that key: the file would lead nowhere.
+  address. A domain under a name set aside for use inside a network --
+  `home.arpa` (RFC 8375), `local` (RFC 6762), `internal`, `localhost`,
+  `test`, `invalid`, `example` (RFC 6761, RFC 2606) -- is no way in, as
+  nothing on the internet answers it, and counts as none. A configuration
+  with neither, and a device whose key is `generate`, is refused at that
+  key: the file would lead nowhere.
 - **Split**: the network the device joins goes through the tunnel, and every
   network a route takes it to but the internet -- what it reaches through the
   machine -- and nothing else (Q-158).

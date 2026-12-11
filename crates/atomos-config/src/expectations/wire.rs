@@ -1194,7 +1194,8 @@ mod tests {
     fn the_networks_are_a_line_each_as_the_document_shows() {
         let config = crate::read(
             "gw.yaml",
-            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: private\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
@@ -1295,7 +1296,8 @@ mod tests {
         // on it as a device does, at the machine's address there.
         let config = crate::read(
             "gw.yaml",
-            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+            "name: gw\ndomain: home.arpa\n\
+             networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\ndns:\n  \
              upstream: [9.9.9.9, 149.112.112.112]\nwireguard:\n  - network: vpn\n    peers:\n      - name: \
              sensor-hall\n        address: 10.99.0.2\n        key: \
@@ -1323,7 +1325,8 @@ mod tests {
         // nothing aside.
         let full = crate::read(
             "gw.yaml",
-            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+            "name: gw\ndomain: home.arpa\n\
+             networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/30\ndns:\n  \
              upstream: [9.9.9.9, 149.112.112.112]\nwireguard:\n  - network: vpn\n    peers:\n      \
              - name: sensor-hall\n        address: 10.99.0.2\n        key: \
@@ -1371,7 +1374,8 @@ mod tests {
         // Q-186: the world has it, at the test's address or at its own.
         let config = crate::read(
             "gw.yaml",
-            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
              192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\ntests:\n  - name: \
              wiki\n    resolves: wiki.example.org\n    from: lan\n  - name: shop\n    resolves: \
@@ -1535,7 +1539,8 @@ mod tests {
             crate::read(
                 "gw.yaml",
                 &format!(
-                    "name: gw\ntarget: {target}\nnetworks:\n  - name: uplink\n    role: consumer\n    \
+                    "name: gw\ndomain: home.arpa\n\
+                     target: {target}\nnetworks:\n  - name: uplink\n    role: consumer\n    \
                      address: pppoe\n    internet: exposed\n    pppoe:\n      username: \
                      office@isp.example\n      \
                      password: vault:isp\n  - name: private\n    role: provider\n    vlan: 10\n    \

@@ -19,6 +19,7 @@ use common::sandboxes::Nothing;
 
 const A_SERVICE_AND_ITS_USER: &str = "\
 name: gw
+domain: home.arpa
 networks:
   - name: private
     role: provider
@@ -176,6 +177,9 @@ fn a_persons_keys_are_a_step_of_their_own_and_no_keys_are_no_step() {
         "gw.yaml",
         "\
 name: gw
+domain: home.arpa
+vault:
+  unlock: passphrase
 networks:
   - name: private
     role: provider

@@ -19,7 +19,8 @@ use common::sandboxes::Nothing;
 
 const CONSUMER: &str = "name: laptop\nnetworks:\n  - name: office\n    \
                         role: consumer\n    address: dhcp\n";
-const PROVIDER: &str = "name: gw\nnetworks:\n  - name: private\n    \
+const PROVIDER: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                        networks:\n  - name: private\n    \
                         role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n";
 
 // --- what every image gets ---------------------------------------------
@@ -113,6 +114,12 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 .strip_prefix("confined/")
                 .or_else(|| rest.strip_prefix("running/"))
             {
+                // Except the keyring, atomos's own: the build writes its unit,
+                // confinement and all, with the vault, and no module does --
+                // `atomos-engine`'s build holds it to the same ceiling.
+                if unit == "atomos-keyring.service" {
+                    continue;
+                }
                 assert!(
                     image.exists(&format!(
                         "/etc/systemd/system/{unit}.d/90-atomos-hardening.conf"

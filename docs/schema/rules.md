@@ -139,6 +139,14 @@ A name is **unique among the things of its kind** — machines, networks and
 sites in a project; pools, users and tests on a machine -- and a machine and
 a network of a project never share one.
 
+**A machine that serves a network has the instance's domain** (Q-278): the
+names it hands out there -- its own, its clients', and the certificates the
+internal CA issues for them -- are under it, and a name made up beside it
+would be one nobody owns. So `domain` is required wherever a network is
+served, and a file that says `role: provider` without it is refused at that
+`role`. A home takes `home.arpa` (RFC 8375), an office a subdomain of the
+company's own; a machine that only joins networks needs none.
+
 ## Values
 
 | A value that is | Is written | Refused |
@@ -363,5 +371,6 @@ involves.
 | Nothing written where nothing is meant | The check, on the text, after every field's own |
 | One type per field, a source per field | The schema's types |
 | References resolved | The check, before anything is built |
+| A domain wherever a network is served | The check, at the network's `role` |
 | Acknowledgements | The warnings' catalogue: each warning says whether it weakens security |
 | Every example follows them | Every whole configuration in the documentation is checked |

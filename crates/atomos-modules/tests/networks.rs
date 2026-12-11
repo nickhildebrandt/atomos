@@ -209,7 +209,7 @@ fn every_served_network_is_a_step_of_its_own() {
     // Adding a second network does not redo the first.
     let config = read(
         "gw.yaml",
-        "name: gw\nnetworks:\n  \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\nnetworks:\n  \
          - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: guest\n    \
          role: provider\n    vlan: 20\n    address: 192.168.20.1/24\n",
     )
@@ -234,6 +234,43 @@ fn every_served_network_is_a_step_of_its_own() {
             "Configure DHCP and DNS for network guest"
         ]
     );
+}
+
+#[test]
+fn a_served_network_s_step_without_the_domain_is_refused_rather_than_guessed_at() {
+    // The instance's domain, and the machine's whole name under it, which a
+    // served network always has (Q-278).
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    let mut image = common::image();
+    let mut build = Build {
+        image: &mut image,
+        sources: &Sources::new("/nonexistent"),
+        sandbox: &common::sandboxes::Nothing,
+        written: &atomos_modulekit::written::Written::default(),
+    };
+    for missing in ["instance", "full_name"] {
+        let mut step = Step::new(
+            "networks",
+            "serve something",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("network", "lan")
+        .with("address", "192.168.10.1/24")
+        .with("host", "gw")
+        .with("instance", "office.example.com")
+        .with("full_name", "gw.office.example.com");
+        step.inputs.remove(missing);
+        let Err(error) = atomos_modules::networks::Networks.run(&step, &mut build) else {
+            panic!("a step with no {missing} in it should be refused");
+        };
+        assert!(
+            error.to_string().contains(&format!("no {missing} in it")),
+            "{error}"
+        );
+    }
 }
 
 #[test]
@@ -273,7 +310,6 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         panic!("a step with no address in it should be refused");
     };
     assert!(error.to_string().contains("no address"), "{error}");
-
     // And the backend's step without the one thing that decides what it writes.
     // A machine whose resolver file was picked by a default is a machine that
     // asks somewhere nobody chose (Q-053), so it is refused rather than guessed.
@@ -489,6 +525,9 @@ fn a_client_whose_address_was_written_down_keeps_it() {
     let image = build(
         "\
 name: gw
+domain: home.arpa
+vault:
+  unlock: passphrase
 networks:
   - name: private
     role: provider
@@ -727,9 +766,10 @@ fn dnsmasq_reads_every_file_this_build_writes_for_it() {
 }
 
 #[test]
-fn a_router_of_a_project_without_a_domain_answers_its_neighbours_by_their_names() {
-    // No domain: no whole names and no sites, the name alone. And no
-    // subdomain: the lease of one on DHCP answers its short name already.
+fn a_router_of_a_network_without_a_subdomain_answers_its_neighbours_under_the_domain() {
+    // No subdomain: the whole names are under the domain alone, and the
+    // lease of one on DHCP answers its short name, which its whole name
+    // points at.
     let built = common::built_assembled(common::router_of(false));
     let served = built
         .image
@@ -740,7 +780,13 @@ fn a_router_of_a_project_without_a_domain_answers_its_neighbours_by_their_names(
         .filter(|line| line.starts_with("host-record=") || line.starts_with("cname="))
         .map(str::to_owned)
         .collect();
-    assert_eq!(told, ["host-record=files,192.168.10.5"]);
+    assert_eq!(
+        told,
+        [
+            "host-record=files,files.office.example.com,192.168.10.5",
+            "cname=desk.office.example.com,desk"
+        ]
+    );
 }
 
 /// dnsmasq itself, running, asked the names a router is told of its

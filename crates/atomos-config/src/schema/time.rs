@@ -53,7 +53,6 @@ pub const NTS_KE: u16 = 4460;
 /// not built, would have to open before chrony could be given anything.
 #[must_use]
 pub fn served_names(config: &super::Config) -> Option<Vec<String>> {
-    let domain = &config.domain.as_ref()?.value;
     if config
         .vault
         .as_ref()
@@ -61,6 +60,17 @@ pub fn served_names(config: &super::Config) -> Option<Vec<String>> {
     {
         return None;
     }
+    certified_names(config)
+}
+
+/// The names this machine's clock is certified under from the internal CA
+/// (Q-263), where it runs a network under the instance's domain -- whether
+/// or not its vault opens at boot yet to issue the certificate: the root is
+/// the vault's either way, and [`served_names`] says whether NTS is served
+/// with it now.
+#[must_use]
+pub fn certified_names(config: &super::Config) -> Option<Vec<String>> {
+    let domain = &config.domain.as_ref()?.value;
     let host = config.hostname_or_default();
     let mut names = Vec::new();
     for network in &config.networks {

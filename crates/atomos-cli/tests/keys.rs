@@ -20,15 +20,16 @@ fn project_with_a_generated_key(name: &str) -> Workspace {
     let at = Workspace::new(&format!("keys-{name}"));
     std::fs::write(
         at.join("atomos.project.yaml"),
-        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
-         - name: private\n    range: 192.168.10.0/24\n    vlan: 30\nmachines:\n  - name: gw\n    \
+        "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+         Europe/Berlin\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    vlan: 30\nmachines:\n  - name: gw\n    \
          instances: one\n",
     )
     .expect("a project");
     std::fs::write(
         at.join("gw.atomos.yaml"),
         "networks:\n  - network: private\n    role: provider\nusers:\n  - name: nick\nssh:\n  reachable_from: \
-         [private]\n  users:\n    - user: nick\n      keys: [generate]\n",
+         [private]\n  users:\n    - user: nick\n      keys: [generate]\nvault:\n  unlock: \
+         passphrase\n",
     )
     .expect("a machine");
     at

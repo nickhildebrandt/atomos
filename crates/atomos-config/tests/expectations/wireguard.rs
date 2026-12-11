@@ -108,6 +108,7 @@ fn a_tunnel_network_with_no_free_address_asks_nobody_s_unanswered() {
     // is left that nobody holds, and so nothing is asked of one.
     let claims = derive(&config(indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: uplink
             role: consumer
@@ -142,6 +143,7 @@ fn wireguard_under_a_vault_a_tpm_opens_is_said_to_be_not_built() {
     // gives the interface its key until the installer is built.
     let source = indoc! {"
         name: gw
+        domain: home.arpa
         target: installation
         networks:
           - name: uplink
@@ -220,6 +222,7 @@ fn wireguard_under_a_vault_a_tpm_opens_is_said_to_be_not_built() {
 fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
     let config = config(indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: uplink
             role: consumer
@@ -318,6 +321,7 @@ fn a_tunnel_is_broken_by_moving_it_to_a_port_no_other_tunnel_listens_on() {
     // office's would be the tunnel the break took down.
     let config = config(indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: uplink
             role: consumer
@@ -368,6 +372,7 @@ fn a_tunnel_of_a_single_file_is_claimed_of_that_file_s_own_fields() {
     // network's `name`, at the file's own lines.
     let claims = derive(&config(indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: uplink
             role: consumer
@@ -389,19 +394,19 @@ fn a_tunnel_of_a_single_file_is_claimed_of_that_file_s_own_fields() {
     "}));
     for (id, field, line) in [
         ("wireguard:listens/vpn", "wireguard.port", None),
-        ("wireguard:keyed/vpn", "wireguard.network", Some(15)),
+        ("wireguard:keyed/vpn", "wireguard.network", Some(16)),
         (
             "wireguard:peer/vpn/sensor-hall",
             "wireguard.peers.key",
-            Some(19),
+            Some(20),
         ),
         (
             "wireguard:routed/vpn/sensor-hall",
             "wireguard.peers.address",
-            Some(18),
+            Some(19),
         ),
         ("wireguard:loose/vpn", "wireguard", None),
-        ("networks:configured/vpn", "networks.name", Some(7)),
+        ("networks:configured/vpn", "networks.name", Some(8)),
     ] {
         let claim = claims
             .iter()
@@ -425,6 +430,7 @@ fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
     // the pool hands out: the lowest left.
     let config = config(indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: uplink
             role: consumer
@@ -469,6 +475,7 @@ fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
 fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     let config = config(indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: uplink
             role: consumer

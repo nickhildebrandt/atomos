@@ -835,7 +835,8 @@ mod tests {
     fn a_wireguard_network_of_its_own_is_on_no_socket_and_is_declared_a_tunnel() {
         let config = atomos_config::read(
             "gw.yaml",
-            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
+            "name: gw\ndomain: home.arpa\n\
+             networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
              vault:\n  unlock: passphrase\nwireguard:\n  - network: vpn\n    port: 51821\n    \
@@ -883,7 +884,8 @@ mod tests {
     fn a_network_with_a_wire_an_access_joins_has_its_tunnel_beside_it() {
         let config = atomos_config::read(
             "gw.yaml",
-            "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
+            "name: gw\ndomain: home.arpa\n\
+             networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
              192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - \
              name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - network: lan\n    \
@@ -964,7 +966,8 @@ mod tests {
     fn every_network_is_declared_as_what_it_is() {
         let config = atomos_config::read(
             "gw.yaml",
-            "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
+            "name: gw\ndomain: home.arpa\n\
+             networks:\n  - name: private\n    role: provider\n    vlan: \
              10\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
              address: pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
              internet: exposed\n  - name: office\n    role: consumer\n    address: dhcp\n    \

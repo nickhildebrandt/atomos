@@ -5,6 +5,9 @@
 # other, and nothing of a world behind the router.
 
 name: neighbours
+# The instance's one name, which a machine that serves a network needs
+# (Q-278).
+domain: home.arpa
 
 sites:
   - name: lab

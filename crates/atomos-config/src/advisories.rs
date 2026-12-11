@@ -338,7 +338,8 @@ mod tests {
         // answers there and nothing ever will.
         let config = crate::read(
             "t.yaml",
-            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\ndns:\n  upstream: [192.0.2.1, 192.0.2.2]\n",
         )

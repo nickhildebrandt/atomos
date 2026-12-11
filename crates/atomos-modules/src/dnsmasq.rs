@@ -82,17 +82,18 @@ pub struct Served {
     /// This machine's name, which clients on this network resolve to the
     /// address it has here.
     pub host: String,
-    /// Its fully qualified name, when the instance has a domain: answered the
-    /// same way, or `/etc/hosts` answers it with the loopback address it has
-    /// there -- which, to a client, is the client.
-    pub full_name: Option<String>,
+    /// Its fully qualified name under the instance's domain, which a machine
+    /// that serves a network has (Q-278): answered the same way, or
+    /// `/etc/hosts` answers it with the loopback address it has there --
+    /// which, to a client, is the client.
+    pub full_name: String,
     /// The first and last address handed out, if this network has a pool.
     pub pool: Option<(String, String)>,
     /// The domain names on this network live under, if it has one.
     pub domain: Option<String>,
     /// The instance's domain, which the project's machines are named under
-    /// by their whole names, where it has one.
-    pub instance: Option<String>,
+    /// by their whole names.
+    pub instance: String,
     /// The `WireGuard` tunnel beside the network's wire, where an access
     /// joins it (Q-132): its peers are the network's clients and ask the same
     /// resolver, over an interface that hands out no address.
@@ -410,9 +411,11 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
         "interface-name={},{}",
         served.host, served.network
     );
-    if let Some(full) = &served.full_name {
-        let _ = writeln!(contents, "interface-name={full},{}", served.network);
-    }
+    let _ = writeln!(
+        contents,
+        "interface-name={},{}",
+        served.full_name, served.network
+    );
 
     if let Some((first, last)) = &served.pool {
         // Every file here is one dnsmasq configuration, so what a client is
@@ -468,10 +471,10 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
     // names under the instance's domain, as the address each has here -- or, for
     // one that takes its address by DHCP, as the name its lease answers.
     for neighbour in &served.neighbours {
-        let mut names = vec![neighbour.name.clone()];
-        if let Some(instance) = &served.instance {
-            names.push(format!("{}.{instance}", neighbour.name));
-        }
+        let names = [
+            neighbour.name.clone(),
+            format!("{}.{}", neighbour.name, served.instance),
+        ];
         if let Some(address) = &neighbour.address {
             let _ = writeln!(contents, "host-record={},{address}", names.join(","));
         } else {

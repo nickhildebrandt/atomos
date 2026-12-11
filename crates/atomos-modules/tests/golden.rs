@@ -193,10 +193,12 @@ fn drivers_writes_its_goldens() {
 
 #[test]
 fn wireguard_writes_its_goldens() {
-    let gateway = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+    let gateway = "name: gw\ndomain: home.arpa\n\
+                   networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
                    internet: exposed\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n  - \
                    name: office\n    role: provider\n    vlan: 20\n    address: 10.98.0.1/24\ndns:\n  \
-                   upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\nwireguard:\n  - \
+                   upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n\
+                   wireguard:\n  - \
                    network: vpn\n    peers:\n      - name: branch-office\n        address: 10.99.0.2\n        \
                    key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - network: office\n    port: \
                    51821\n    peers:\n      - name: sensor-hall\n        address: 10.98.0.2\n        key: \

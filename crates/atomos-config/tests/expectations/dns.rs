@@ -18,6 +18,9 @@ fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
     // through its way out is the world's.
     let source = indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: lan
             role: provider
@@ -159,6 +162,7 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
     // says closed whatever the routes are.
     let expectations = derive(&config(indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: private
             role: provider
@@ -224,7 +228,8 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
         "dns:the_machine_is_told_where_to_ask",
         "dns:everybody_may_read_where_to_ask",
     ];
-    let both = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n  \
+    let both = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n  \
                 - name: lan\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
                 dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
     let serving = ids(both);

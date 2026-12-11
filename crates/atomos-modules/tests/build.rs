@@ -674,6 +674,9 @@ fn a_declared_user_becomes_an_account_with_its_keys_in_place() {
     // indentation.
     let source = "\
 name: gw
+domain: home.arpa
+vault:
+  unlock: passphrase
 users:
   - name: ada
 networks:

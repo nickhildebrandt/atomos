@@ -6,6 +6,9 @@
 # (docs/planning/projects.md#links-between-sites).
 
 name: linked
+# The instance's one name, which a machine that serves a network needs
+# (Q-278).
+domain: home.arpa
 
 sites:
   - name: berlin

@@ -13,3 +13,8 @@ networks:
 # not serve, though nothing here reaches them.
 # No `dns` block: the router has no way out, and so answers its own names
 # and the project's, and refuses every other at once (Q-268).
+
+# Its clock's certificate is issued from the instance's CA, which the vault
+# holds (Q-263).
+vault:
+  unlock: hypervisor

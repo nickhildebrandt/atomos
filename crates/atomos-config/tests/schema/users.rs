@@ -18,7 +18,7 @@ fn a_user_with_a_key_and_a_group_is_accepted() {
     let source = with_preamble(&format!(
         "users:\n  - name: nick\n    groups: [sudo]\n\
          networks:\n  - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
-         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
          ssh:\n  reachable_from: [private]\n  users:\n    - user: nick\n      keys:\n        - {EXAMPLE_KEY}\n"
     ));
     let config = read("test.yaml", &source).expect("should parse");
@@ -205,6 +205,9 @@ fn a_security_key_is_accepted() {
     // Ed25519 on a FIDO token: the private key never leaves it (Q-087).
     let source = indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         users:
           - name: nick
         networks:

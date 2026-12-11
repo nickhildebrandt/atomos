@@ -262,7 +262,8 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
     );
 
     // The resolver of a network the machine serves.
-    let resolver = "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+    let resolver = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                    networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
                     address: 192.168.10.1/24\nservices:\n  - name: names\n    command: \
                     [/usr/sbin/unbound]\n    ports: [tcp/53]\n    reachable_from: [lan]\n";
     let refused = contradiction(resolver);
@@ -279,7 +280,8 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
     assert_eq!(refused.related[0].field, "postgres.clients.reachable_from");
 
     // A WireGuard access, which the exposed network reaches.
-    let tunnel = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+    let tunnel = "name: gw\ndomain: home.arpa\n\
+                  networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
                   internet: exposed\n  - name: vpn\n    role: provider\n    address: \
                   10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
                   passphrase\nwireguard:\n  - network: vpn\n    peers:\n      - name: phone\n        \
@@ -293,8 +295,8 @@ fn a_port_atomos_answers_on_itself_is_not_a_service_s() {
 #[test]
 fn a_port_a_link_of_the_project_answers_on_is_not_a_service_s() {
     // A link is the project's: no line of the machine's file to name.
-    let source = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
-                  - name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    internet: \
+    let source = "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    \
+                  timezone: Europe/Berlin\nnetworks:\n  - name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    internet: \
                   exposed\n  - name: lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: \
                   lan-ham\n    range: 192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: \
                   gw-berlin\n    instances: one\n  - name: gw-hamburg\n    instances: one\nlinks:\n  \

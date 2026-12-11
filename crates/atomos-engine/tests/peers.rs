@@ -23,7 +23,8 @@ use atomos_engine::material::{Given, Material, WireGuardPair};
 /// A machine whose VPN has a device whose pair the build makes, reached at
 /// its public network's fixed address: an address the test's namespace needs
 /// no resolver for.
-const PEERED: &str = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
+const PEERED: &str = "name: gw\ndomain: home.arpa\n\
+                      networks:\n  - name: external\n    role: consumer\n    address: \
                       203.0.113.7/24\n    gateway: 203.0.113.1\n    internet: exposed\n  - name: vpn\n    role: provider\n    \
                       address: 10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
                       wireguard:\n  - network: vpn\n    port: 51821\n    peers:\n      - name: \

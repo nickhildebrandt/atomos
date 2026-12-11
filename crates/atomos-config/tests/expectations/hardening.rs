@@ -185,6 +185,9 @@ fn forwarding_is_claimed_on_only_where_a_network_is_run() {
 
     let router = derive(&config(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider

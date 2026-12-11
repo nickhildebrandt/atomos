@@ -323,63 +323,66 @@ impl Module for Networks {
             steps.push(alone());
         }
 
-        steps.extend(
-            config
-                .networks
-                .iter()
-                .filter(|network| network.role.value == Role::Provider)
-                .map(|network| {
-                    // One step per served network, so that adding a second one
-                    // does not redo the first.
-                    let mut step = Step::new(
-                        ID,
-                        format!("Configure DHCP and DNS for network {}", network.name.value),
-                        crate::limits::WRITES,
-                    )
-                    .reads_nothing()
-                    .writes(Place::path(dnsmasq::served_file(&network.name.value)))
-                    .declared("networks", at(&network.name))
-                    .with("network", &network.name.value)
-                    .with("address", &network.address.value)
-                    .with("host", config.hostname_or_default());
+        // Every network it serves is under the instance's domain, which a
+        // machine that serves one has (Q-278): one without serves none.
+        if let Some(domain) = &config.domain {
+            steps.extend(
+                config
+                    .networks
+                    .iter()
+                    .filter(|network| network.role.value == Role::Provider)
+                    .map(|network| {
+                        // One step per served network, so that adding a second one
+                        // does not redo the first.
+                        let mut step = Step::new(
+                            ID,
+                            format!("Configure DHCP and DNS for network {}", network.name.value),
+                            crate::limits::WRITES,
+                        )
+                        .reads_nothing()
+                        .writes(Place::path(dnsmasq::served_file(&network.name.value)))
+                        .declared("networks", at(&network.name))
+                        .with("network", &network.name.value)
+                        .with("address", &network.address.value)
+                        .with("host", config.hostname_or_default());
 
-                    if let Some(dhcp) = &network.dhcp {
-                        step = step.with("pool", &dhcp.range.value);
-                    }
-                    // Its peers, where a WireGuard access joins it beside
-                    // the wire, ask the same resolver.
-                    if let Some(tunnel) = config.beside(network) {
-                        step = step.with("tunnel", tunnel);
-                    }
-                    // A client whose address was written down in a firewall
-                    // rule keeps that address: a rule naming an address DHCP
-                    // might hand to somebody else protects a machine nobody
-                    // meant.
-                    let reserved = reservations(config, &network.name.value);
-                    if !reserved.is_empty() {
-                        step = step.with("reserved", reserved.join(" "));
-                    }
-                    // The subdomain is a name under the instance's domain, and it
-                    // is one name: neither half means anything alone.
-                    if let (Some(subdomain), Some(domain)) = (&network.subdomain, &config.domain) {
-                        step = step.with("domain", format!("{}.{}", subdomain.value, domain.value));
-                    }
-                    // And the machine's whole name, answered with the address
-                    // it has here as its short name is.
-                    if let Some(domain) = &config.domain {
+                        if let Some(dhcp) = &network.dhcp {
+                            step = step.with("pool", &dhcp.range.value);
+                        }
+                        // Its peers, where a WireGuard access joins it beside
+                        // the wire, ask the same resolver.
+                        if let Some(tunnel) = config.beside(network) {
+                            step = step.with("tunnel", tunnel);
+                        }
+                        // A client whose address was written down in a firewall
+                        // rule keeps that address: a rule naming an address DHCP
+                        // might hand to somebody else protects a machine nobody
+                        // meant.
+                        let reserved = reservations(config, &network.name.value);
+                        if !reserved.is_empty() {
+                            step = step.with("reserved", reserved.join(" "));
+                        }
+                        // The subdomain is a name under the instance's domain, and it
+                        // is one name: neither half means anything alone.
+                        if let Some(subdomain) = &network.subdomain {
+                            step = step
+                                .with("domain", format!("{}.{}", subdomain.value, domain.value));
+                        }
+                        // And the machine's whole name, answered with the address
+                        // it has here as its short name is.
                         step = step.with("instance", &domain.value);
                         step = step.with(
                             "full_name",
                             format!("{}.{}", config.hostname_or_default(), domain.value),
                         );
-                    }
-                    // The other machines of the project on it.
-                    if !network.neighbours.is_empty() {
-                        step = step.with("neighbours", told(network));
-                    }
-                    step
-                }),
-        );
+                        // The other machines of the project on it.
+                        if !network.neighbours.is_empty() {
+                            step = step.with("neighbours", told(network));
+                        }
+                        step
+                    }),
+            );
+        }
 
         // Which socket each network is on, when the build is for one machine
         // whose wiring it was given (Q-052): the profiles the installer would
@@ -473,6 +476,14 @@ impl Module for Networks {
             .get("address")
             .ok_or_else(|| missing("address"))?;
         let host = step.inputs.get("host").ok_or_else(|| missing("host"))?;
+        let instance = step
+            .inputs
+            .get("instance")
+            .ok_or_else(|| missing("instance"))?;
+        let full_name = step
+            .inputs
+            .get("full_name")
+            .ok_or_else(|| missing("full_name"))?;
         // The check step refused a served network whose address is not one.
         let subnet = atomos_config::schema::networks::subnet(address).unwrap_or_default();
 
@@ -491,8 +502,8 @@ impl Module for Networks {
                     Some((first.to_owned(), last.to_owned()))
                 }),
                 domain: step.inputs.get("domain").cloned(),
-                instance: step.inputs.get("instance").cloned(),
-                full_name: step.inputs.get("full_name").cloned(),
+                instance: instance.clone(),
+                full_name: full_name.clone(),
                 tunnel: step.inputs.get("tunnel").cloned(),
                 neighbours: step
                     .inputs

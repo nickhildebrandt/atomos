@@ -78,7 +78,7 @@ fn a_machine_with_two_names_is_refused() {
 
 #[test]
 fn a_network_bound_untagged_claims_no_tag_and_one_bound_tagged_its_own() {
-    let source = "name: gw\nnetworks:\n  \
+    let source = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\nnetworks:\n  \
                   - name: private\n    role: provider\n    vlan: 10\n    address: \
                   192.168.10.1/24\n";
     let claimed = |tagged: Option<Vec<String>>| {

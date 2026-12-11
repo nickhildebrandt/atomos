@@ -7,12 +7,13 @@ use atomos_config::read;
 
 use super::{SERVING, with_preamble};
 
-/// A configuration with a served network, so that a `dns` block is in place.
+/// A configuration with a served network, so that a `dns` block is in place,
+/// and the domain and the vault serving one needs.
 fn with_dns(upstream: &str) -> String {
     with_preamble(&format!(
         "networks:\n  - name: lan\n    role: provider\n    vlan: 70\n    address: 192.168.10.1/24\n  \
          - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  \
-         upstream: {upstream}\n"
+         upstream: {upstream}\ndomain: home.arpa\nvault:\n  unlock: passphrase\n"
     ))
 }
 

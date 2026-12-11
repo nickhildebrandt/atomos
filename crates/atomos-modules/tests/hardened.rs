@@ -22,6 +22,9 @@ use common::sandboxes::Nothing;
 /// a supplicant.
 const GATEWAY: &str = "\
 name: gw
+domain: home.arpa
+vault:
+  unlock: passphrase
 networks:
   - name: private
     role: provider

@@ -465,15 +465,16 @@ fn office_project(test: &str) -> tempfile::TempDir {
     for (file, text) in [
         (
             "atomos.project.yaml",
-            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
-             - name: uplink\n    internet: exposed\n  - name: lan\n    range: 192.168.10.0/24\n    \
+            "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+             Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    range: 192.168.10.0/24\n    \
              vlan: 10\nmachines:\n  - name: gw\n    instances: one\n  - name: files\n    \
              instances: one\n",
         ),
         (
             "gw.atomos.yaml",
             "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    role: \
-             consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+             consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+             unlock: passphrase\n",
         ),
         (
             "files.atomos.yaml",

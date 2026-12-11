@@ -82,6 +82,28 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
 }
 
 #[test]
+fn an_end_with_no_fixed_address_is_dialled_at_the_domain_its_dyndns_keeps() {
+    // Hamburg's provider hands it its address, and `dyndns` keeps the
+    // instance's public domain pointing at it: Berlin dials that name.
+    let machines = two_sites(
+        LINKED,
+        &router("lan-ber", "uplink-ber", "dhcp"),
+        &format!(
+            "{}dyndns:\n  rfc2136: ns1.example.net\n  key_name: office-update.example.net\n  \
+             key: vault:tsig\n",
+            router("lan-ham", "uplink-ham", "dhcp")
+        ),
+    )
+    .expect("the sites assemble");
+    assert_eq!(
+        machines[0].links[0].peer.endpoint.as_deref(),
+        Some("office.example.com:51820")
+    );
+    // Hamburg dials nobody: Berlin keeps no name of its own pointing at it.
+    assert_eq!(machines[1].links[0].peer.endpoint, None);
+}
+
+#[test]
 fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
     use atomos_config::expectations::Check;
 

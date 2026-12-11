@@ -291,7 +291,7 @@ pub(crate) fn neighbouring_router() -> atomos_config::schema::Config {
 }
 
 /// The router of [`neighbouring_router`]'s project -- or, not `named`, of
-/// one with no domain and no subdomain.
+/// one whose network has no subdomain, under the domain alone.
 pub(crate) fn router_of(named: bool) -> atomos_config::schema::Config {
     office(named).swap_remove(0)
 }
@@ -314,8 +314,8 @@ pub(crate) fn the_desk_testing(tests: &str) -> atomos_config::schema::Config {
 /// behind it.
 pub(crate) fn linked_router() -> atomos_config::schema::Config {
     use atomos_config::project;
-    let source = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n\
-                  networks:\n  - name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    \
+    let source = "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    \
+                  timezone: Europe/Berlin\nnetworks:\n  - name: uplink-ber\n    internet: exposed\n  - name: uplink-ham\n    \
                   internet: exposed\n  - name: lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - \
                   name: lan-ham\n    range: 192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: \
                   gw-berlin\n    instances: one\n  - name: gw-hamburg\n    instances: one\nlinks:\n  \
@@ -364,15 +364,10 @@ fn office(named: bool) -> Vec<atomos_config::schema::Config> {
 fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::schema::Config> {
     use atomos_config::project;
     let source = format!(
-        "name: office\n{}sites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
-         name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n{}    dhcp: \
-         192.168.10.100-192.168.10.200\nmachines:\n  - name: gw\n    instances: one\n  - name: \
-         files\n    instances: one\n  - name: desk\n    instances: one\n{tests}",
-        if named {
-            "domain: office.example.com\n"
-        } else {
-            ""
-        },
+        "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+         Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n{}    \
+         dhcp: 192.168.10.100-192.168.10.200\nmachines:\n  - name: gw\n    instances: one\n  - \
+         name: files\n    instances: one\n  - name: desk\n    instances: one\n{tests}",
         if named { "    subdomain: lan\n" } else { "" },
     );
     let on = |address: &str| {
@@ -380,14 +375,10 @@ fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::schema::Config
     };
     let files = [
         // No way out: the router answers its own names and the project's
-        // (Q-268) -- and, with a domain, serves its clock over NTS, from the
-        // vault (Q-263).
-        if named {
-            "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n"
-        } else {
-            "networks:\n  - network: lan\n    role: provider\n"
-        }
-        .to_owned(),
+        // (Q-268) -- and, under the domain, serves its clock over NTS, from
+        // the vault (Q-263).
+        "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: passphrase\n"
+            .to_owned(),
         on("192.168.10.5"),
         on("dhcp"),
     ];

@@ -116,14 +116,16 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
 }
 
 /// The claim the operator's test `name` derives on a machine with an uplink
-/// and two networks of its own, from `block` under `tests:`.
+/// and two networks of its own -- so a domain, and a vault for its CA --
+/// from `block` under `tests:`.
 fn outside_claim(block: &str, name: &str) -> atomos_config::expectations::Expectation {
     test_claim(
         &format!(
             "{block}networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
              192.168.10.1/24\n  - name: dmz\n    role: provider\n    vlan: 20\n    address: \
-             172.16.20.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+             172.16.20.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\ndomain: \
+             home.arpa\nvault:\n  unlock: passphrase\n"
         ),
         name,
     )
@@ -498,7 +500,8 @@ fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
     // Q-256: the bound beside the kind, at most; turned round, more.
     let source = |extra: &str| {
         format!(
-            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\ntests:\n  - name: t\n    latency: tcp/22\n    \
              within: 5ms\n    from: lan\n{extra}"
         )
@@ -552,7 +555,8 @@ fn a_connection_is_timed_from_a_network_and_held_to_its_bound() {
         let parsed = atomos_config::read(
             "gw.yaml",
             &format!(
-                "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+                "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                 networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
                  address: 192.168.10.1/24\ntests:\n{block}"
             ),
         );

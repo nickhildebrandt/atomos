@@ -46,7 +46,7 @@ fn fw(body: &str) -> String {
         indented.push_str(&line[common..]);
         indented.push('\n');
     }
-    format!("name: gw\n{LAN_AND_UPLINK}firewall:\n{indented}")
+    format!("name: gw\ndomain: home.arpa\n{LAN_AND_UPLINK}firewall:\n{indented}")
 }
 
 #[test]
@@ -379,7 +379,8 @@ fn a_client_is_another_host_on_its_network() {
 /// A served network with a pool, and a group of one client on it.
 fn pool_client(client: &str) -> String {
     format!(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: private\n    role: provider\n    \
          vlan: 170\n    address: 192.168.10.1/24\n    dhcp:\n      \
          range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  groups:\n    - name: printers\n      network: private\n      \
@@ -606,7 +607,8 @@ fn a_reserved_address_is_one_machine_s_in_every_group_it_is_in() {
     // start with.
     let groups = |first: (&str, &str), second: (&str, &str)| {
         format!(
-            "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 20\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: private\n    role: provider\n    vlan: 20\n    \
              address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
              firewall:\n  groups:\n    - name: admins\n      network: private\n      clients:\n\
              \x20       - address: {}\n          mac: \"{}\"\n    - name: backup\n      network: \

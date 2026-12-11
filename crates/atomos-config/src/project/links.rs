@@ -470,14 +470,19 @@ fn range(address: &str) -> Option<String> {
 
 /// Where a machine is reached from the internet, where it is: its exposed
 /// network's address, where it is fixed, else the domain where it keeps that
-/// pointing at itself.
+/// pointing at itself -- never one of the names set aside for use inside a
+/// network, which nothing on the internet answers.
 fn reached(machine: &Config) -> Option<String> {
     let public = machine.exposed_network()?;
     if crate::schema::networks::parse_cidr(&public.address.value).is_some() {
         return public.address.value.split('/').next().map(str::to_owned);
     }
     machine.dyndns.as_ref()?;
-    machine.domain.as_ref().map(|domain| domain.value.clone())
+    machine
+        .domain
+        .as_ref()
+        .filter(|domain| !crate::schema::special_use(&domain.value))
+        .map(|domain| domain.value.clone())
 }
 
 #[cfg(test)]

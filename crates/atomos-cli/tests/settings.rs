@@ -145,7 +145,8 @@ fn the_names_settings_take_are_the_names_an_image_gives() {
         let image = atomos_config::read(
             "image.yaml",
             &format!(
-                "name: t\nnetworks:\n  - name: {name:?}\n    role: provider\n    \
+                "name: t\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                 networks:\n  - name: {name:?}\n    role: provider\n    \
                  vlan: 140\n    address: 192.168.10.1/24\n"
             ),
         );

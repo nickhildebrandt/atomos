@@ -16,7 +16,8 @@ use common::sandboxes::Recording;
 
 /// A gateway with a `WireGuard` network of its own on `WireGuard`'s port, and
 /// an office network with a wire joined on another.
-const GATEWAY: &str = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    \
+const GATEWAY: &str = "name: gw\ndomain: home.arpa\n\
+     networks:\n  - name: uplink\n    role: consumer\n    \
      address: dhcp\n    internet: exposed\n  - name: vpn\n    role: provider\n    \
      address: 10.99.0.1/24\n  - name: office\n    role: provider\n    vlan: 20\n    \
      address: 10.98.0.1/24\n\

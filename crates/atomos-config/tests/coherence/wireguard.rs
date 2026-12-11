@@ -12,6 +12,7 @@ use crate::common::refusals::expect_contradiction;
 /// network of the VPN's own for the phone (Q-132).
 const WIREGUARD: &str = indoc! {"
     name: gw
+    domain: home.arpa
     networks:
       - name: uplink
         role: consumer
@@ -53,7 +54,8 @@ fn wireguard_replacing(old: &str, new: &str) -> String {
 fn a_generated_peer_needs_a_file_that_says_where_it_reaches_the_machine() {
     // Q-158: the device's file names the machine by the instance's domain,
     // else by the public network's fixed address -- and with neither, the
-    // file would lead nowhere, which is refused at the peer's key.
+    // file would lead nowhere, which is refused at the peer's key. A domain
+    // set aside for inside, `home.arpa`, is no way in from the internet.
     let vaulted = WIREGUARD.replace(
         "users:\n  - name: nick\n",
         "users:\n  - name: nick\nvault:\n  unlock: passphrase\n",
@@ -64,14 +66,30 @@ fn a_generated_peer_needs_a_file_that_says_where_it_reaches_the_machine() {
         nowhere.problem.contains("\"branch-office\" on \"office\""),
         "{nowhere:?}"
     );
-    assert!(nowhere.remedy.contains("`domain`"), "{}", nowhere.remedy);
-    // Its domain, or a fixed address on the public network: built.
-    accepts(&vaulted.replace("name: gw\n", "name: gw\ndomain: office.example.com\n"));
+    assert_eq!(nowhere.related[0].field, "domain");
+    for option in [
+        "`domain` a public one",
+        "`dyndns`",
+        "fixed address",
+        "public key",
+    ] {
+        assert!(
+            nowhere.remedy.contains(option),
+            "{option}: {}",
+            nowhere.remedy
+        );
+    }
+    // A public domain, or a fixed address on the public network: built.
+    accepts(&vaulted.replace("domain: home.arpa\n", "domain: office.example.com\n"));
     accepts(&vaulted.replace(
         "    role: consumer\n    address: dhcp\n",
         "    role: consumer\n    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n",
     ));
-    // Its peers' keys written, both are built without either: the network
+    // And no domain at all is refused before, at the network it serves
+    // (Q-278).
+    let unnamed = expect_contradiction(&vaulted.replace("domain: home.arpa\n", ""));
+    assert_eq!(unnamed.primary.field, "networks.role");
+    // Its peers' keys written, both are built without a way in: the network
     // with a wire the branch office joins, and the sensor's network of its
     // own -- its server key in the vault, which says how it opens.
     let written = wireguard_replacing(

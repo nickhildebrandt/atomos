@@ -14,6 +14,9 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
     // pass on a machine where the claim is false. So each is pinned whole.
     let expectations = derive(&config(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         target: installation
         networks:
           - name: private

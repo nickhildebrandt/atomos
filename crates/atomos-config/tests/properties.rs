@@ -149,8 +149,15 @@ fn plausible_source() -> impl Strategy<Value = String> {
     )
         .prop_map(|(name, domain, system, networks, users, files)| {
             let mut out = format!("name: {name}\n");
-            if let Some(domain) = domain {
+            // A machine that serves a network has the instance's domain
+            // (Q-278), and the vault its CA's root is in: a generated
+            // provider without them would only ever reach that refusal.
+            let serves = networks.0.iter().any(|network| network.1 == "provider");
+            if let Some(domain) = domain.or_else(|| serves.then(|| "home.arpa".to_owned())) {
                 let _ = writeln!(out, "domain: {domain}");
+            }
+            if serves {
+                out.push_str("vault:\n  unlock: passphrase\n");
             }
             if let Some((hostname, timezone, locale)) = system {
                 out.push_str("system:\n");

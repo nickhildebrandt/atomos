@@ -17,6 +17,7 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
     // the other five are claims that traffic does not pass.
     let source = indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: private
             role: provider
@@ -65,6 +66,7 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
 fn a_pair_with_no_rule_is_claimed_from_the_default() {
     let source = indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: private
             role: provider
@@ -96,6 +98,7 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
 /// A gateway whose way out is narrowed to its printers, on one port.
 const NARROWED: &str = indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: private
             role: provider
@@ -360,7 +363,8 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
 /// A gateway whose `private` to `external` has the entries `routes` lists.
 fn routing(routes: &str) -> String {
     format!(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: private\n    role: provider\n    \
          vlan: 80\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          firewall:\n  groups:\n    - name: printers\n      network: private\n      \
@@ -565,6 +569,7 @@ fn a_group_without_a_rate_or_a_mac_claims_neither() {
     // A claim follows from a declaration, not from the shape of the type.
     let expectations = derive(&config(indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: private
             role: provider
@@ -608,6 +613,9 @@ fn dhcp_is_only_claimed_where_it_serves() {
     // there is nothing to serve, and the claim turns round.
     let without = derive(&config(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider
@@ -642,6 +650,7 @@ fn dhcp_is_only_claimed_where_it_serves() {
 
     let expectations = derive(&config(indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: private
             role: provider
@@ -680,6 +689,7 @@ fn a_client_may_carry_its_own_limit() {
     // together, this catches one outlier inside it.
     let expectations = derive(&config(indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: private
             role: provider
@@ -742,7 +752,7 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
         "and the way left out is not"
     );
     assert_eq!(ingress.origin.field, "firewall.routes.download");
-    assert_eq!(ingress.origin.line, Some(27), "the line `download:` is on");
+    assert_eq!(ingress.origin.line, Some(30), "the line `download:` is on");
     let Check::CommandOutputContains { argv, needle } = &ingress.check else {
         panic!("{:?}", ingress.check);
     };
@@ -762,7 +772,7 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
         .find(|expectation| expectation.id == "firewall:rate/private->external/egress")
         .expect("the way out is claimed");
     assert_eq!(egress.origin.field, "firewall.routes.upload");
-    assert_eq!(egress.origin.line, Some(28), "the line `upload:` is on");
+    assert_eq!(egress.origin.line, Some(31), "the line `upload:` is on");
 }
 
 #[test]
@@ -774,6 +784,9 @@ fn no_port_is_claimed_open_and_closed_at_the_same_address() {
     // the two would fail whatever the machine did.
     let source = indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider
@@ -817,6 +830,9 @@ fn a_bound_client_of_a_group_that_is_all_bound_claims_there_is_no_loose_set() {
     // so that it is absent is the claim -- after the bound set is there.
     let source = indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider
@@ -897,7 +913,8 @@ fn a_limit_whose_name_nftables_would_refuse_keeps_its_beginning_and_a_digest() {
     let groups: Vec<String> = (10..22)
         .map(|number| format!("a-group-whose-name-is-long-{number}"))
         .collect();
-    let mut source = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
+    let mut source = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                      networks:\n  - name: private\n    role: provider\n    vlan: \
                       80\n    address: 192.168.10.1/24\n  - name: external\n    role: \
                       consumer\n    address: dhcp\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\nfirewall:\n  groups:\n"
         .to_owned();

@@ -11,6 +11,10 @@
 name: gateway
 target: vm
 
+# The instance's one name, which a machine that serves a network needs
+# (Q-278).
+domain: home.arpa
+
 # Never asleep: the claims that say so are broken and mended as every other.
 system:
   sleep: never
@@ -53,6 +57,11 @@ networks:
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
+
+# Its clock's certificate is issued from the instance's CA, which the vault
+# holds (Q-263).
+vault:
+  unlock: hypervisor
 
 firewall:
   groups:

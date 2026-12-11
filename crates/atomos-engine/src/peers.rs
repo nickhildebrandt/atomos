@@ -203,6 +203,43 @@ mod tests {
                           key: generate\nvault:\n  unlock: passphrase\n";
 
     #[test]
+    fn a_device_is_pointed_at_the_fixed_address_past_a_domain_for_inside() {
+        // A domain set aside for inside, which nothing on the internet
+        // answers: at the exposed network's fixed address instead.
+        let inside = atomos_config::read(
+            "gw.yaml",
+            &SOURCE
+                .replace("domain: office.example.com\n", "domain: home.arpa\n")
+                .replace(
+                    "    address: dhcp\n",
+                    "    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n",
+                ),
+        )
+        .expect("parses");
+        let access = &inside.wireguard[0];
+        let written = file(&inside, access, &access.peers.value[0], "a", "b").expect("a file");
+        assert!(
+            written.contains("Endpoint = 203.0.113.7:51821\n"),
+            "{written}"
+        );
+        // A public domain beside the same fixed address: at the domain.
+        let public = atomos_config::read(
+            "gw.yaml",
+            &SOURCE.replace(
+                "    address: dhcp\n",
+                "    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n",
+            ),
+        )
+        .expect("parses");
+        let access = &public.wireguard[0];
+        let written = file(&public, access, &access.peers.value[0], "a", "b").expect("a file");
+        assert!(
+            written.contains("Endpoint = office.example.com:51821\n"),
+            "{written}"
+        );
+    }
+
+    #[test]
     fn a_device_is_handed_its_key_the_server_s_and_where_it_is_reached() {
         let config = atomos_config::read("gw.yaml", SOURCE).expect("parses");
         let access = &config.wireguard[0];
@@ -257,21 +294,6 @@ mod tests {
                 port: 51821,
                 allowed: "10.99.0.0/24".to_owned(),
             })
-        );
-        // Without a domain, at the exposed network's fixed address.
-        let fixed = atomos_config::read(
-            "gw.yaml",
-            &SOURCE.replace("domain: office.example.com\n", "").replace(
-                "    address: dhcp\n",
-                "    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n",
-            ),
-        )
-        .expect("parses");
-        let access = &fixed.wireguard[0];
-        let written = file(&fixed, access, &access.peers.value[0], "a", "b").expect("a file");
-        assert!(
-            written.contains("Endpoint = 203.0.113.7:51821\n"),
-            "{written}"
         );
         // A whole tunnel: everything, and names asked of the machine.
         let whole = atomos_config::read(

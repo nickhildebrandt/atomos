@@ -15,7 +15,8 @@ use atomos_modulekit::sources::Sources;
 use common::build;
 use common::sandboxes::Recording;
 
-const MACHINE: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
+const MACHINE: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+     networks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
      address: 192.168.10.1/24\n";
 
 /// The settings this build writes for `NetworkManager`, as text.
@@ -59,7 +60,7 @@ fn a_machine_that_dials_gets_pppd_and_what_it_opens_and_no_other_does() {
     let dialling = format!(
         "{MACHINE}  - name: external\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
          username: isp\n      password: vault:isp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
-         149.112.112.112]\nvault:\n  unlock: passphrase\n"
+         149.112.112.112]\n"
     );
     let sandbox = Recording::default();
     let image = build(&dialling, &sandbox);
@@ -178,7 +179,7 @@ fn a_written_address_stays_while_the_cable_is_out_and_an_asked_one_is_asked_agai
              - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n  \
              - name: away\n    role: consumer\n    address: 172.16.5.2/24\n    wifi:\n      \
              ssid: away\n      passphrase: vault:away\ndrivers: [wifi]\n\
-             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n"
+             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         ),
         &Recording::default(),
     ));

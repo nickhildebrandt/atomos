@@ -109,10 +109,17 @@ fn a_postgresql_client_needs_a_range_a_domain_and_a_vault_and_a_name_of_its_own(
             && refused.related[0].field == "networks.address",
         "{refused:?}"
     );
-    // No domain to vouch under, no vault to issue from, or one opened only
-    // after the boot.
+    // No domain to vouch under: on a machine that only joins its networks,
+    // since one that serves a network has the domain anyway (Q-278).
+    let joined = with("reporting", "notes", "lan", "")
+        .replace("domain: office.example.com\n", "")
+        .replace("    role: provider\n", "    role: consumer\n")
+        .replace("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n", "");
+    let refused = expect_contradiction(&joined);
+    assert_eq!(refused.primary.field, "postgres.clients.name");
+    assert!(refused.problem.contains("no domain"), "{refused:?}");
+    // No vault to issue from, or one opened only after the boot.
     for (from, to, said) in [
-        ("domain: office.example.com\n", "", "no domain"),
         (
             "vault:\n  unlock: passphrase\n",
             "",

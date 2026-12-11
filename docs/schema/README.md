@@ -66,7 +66,7 @@ accident — which is how ports get left open.
 | `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
 | `journal` | map | `keep`, days an entry is kept (default `90d`), and `size`, how much of the pool it may take — only where there is a pool. Where the journal is kept is not a field: on the first pool, or in memory at most 64 MiB ([the journal](#everything-logs-to-the-journal)) |
 | `time` | map | `servers`: the time servers every machine keeps time from **in place of** PTB's and Netnod's, names or IPv4 addresses, each asked over NTS -- never over plain NTP, which has no field (Q-243) ([the time module](../modules/time.md)) |
-| `domain` | string | **The project's**: the one name this instance answers to, inside and out |
+| `domain` | string | **The project's**: the one name this instance answers to, inside and out -- required wherever a machine serves a network (Q-278): `home.arpa` (RFC 8375) for a home, a subdomain of the company's own for an office |
 | `networks` | list | The project's networks this machine is on: `network`, the project's network by its name, `role` (`consumer` or `provider`), `address` (`dhcp`, `pppoe` or an address; unwritten, a provider's is the range's first host, a class's is handed out by DHCP, and a single machine's on a network with a `range` that a machine of the project provides is derived from its name, outside the `dhcp` run and past every host held, and said among the build's decisions), `pppoe`, `gateway`, `way_out`; and `port` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `internet`, `subdomain`, `dhcp`, `clients`, `wifi` — the project says once ([networks](../modules/networks.md#parameters)) |
 | `bonds` | list | Sockets bundled into one port a network's `port` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `ports` |
 | `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
@@ -677,7 +677,8 @@ own for each access a machine is the end of. One access per network.
 the vault's, made once by `atomos vault wireguard`; a peer's is the device's —
 its public half written here, or `generate`, for a pair the build makes once and
 hands over beside the other keys it generates, never into the image, with the
-file the device joins with: where it reaches the machine -- the `domain`, else
+file the device joins with: where it reaches the machine -- the `domain`, unless
+it is a name set aside for inside (`home.arpa`, `local`, `internal`, ...), else
 the exposed network's fixed address, else refused -- and the network alone
 through the tunnel (Q-158, [`wireguard`](../modules/wireguard.md#a-device-whose-key-is-generate)).
 
@@ -1048,7 +1049,12 @@ nothing else can say ([Q-275](../QUESTIONS.md)); no other network has one.
 
 There is **one domain** for the whole instance, the same inside and out.
 Networks take subdomains below it, written out rather than derived from the
-network name.
+network name. A machine that serves a network needs it (Q-278): the names it
+hands out there, its own and its clients', and the certificates the internal
+CA issues for them are under it -- so a file with a `provider` and no
+`domain` is refused at the `role`. A home takes `home.arpa`, which RFC 8375
+sets aside for exactly that; an office a subdomain of the company's own
+domain. A machine that only joins networks needs none.
 
 ### Naming the socket, when every machine has the same one
 

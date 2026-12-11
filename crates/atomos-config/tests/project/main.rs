@@ -227,6 +227,7 @@ fn assembled(source: &str, files: &[&str]) -> Result<Vec<atomos_config::schema::
 fn routed(desk: &str) -> Result<Vec<atomos_config::schema::Config>, Error> {
     let source = "\
 name: office
+domain: office.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
@@ -263,6 +264,8 @@ networks:
     role: provider
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
+vault:
+  unlock: passphrase
 firewall:
   routes:
     - from: lan

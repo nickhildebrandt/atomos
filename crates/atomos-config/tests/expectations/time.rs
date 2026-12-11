@@ -95,7 +95,8 @@ fn a_machine_with_a_way_to_its_servers_follows_one() {
     // Nor where it only runs networks and names no server: its way out is
     // nobody's here.
     let served = derive(&config(
-        "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
          address: 192.168.10.1/24\n",
     ));
     assert!(!served.iter().any(|claim| claim.id == "time:synchronised"));
@@ -129,20 +130,22 @@ fn a_machine_with_a_way_to_its_servers_follows_one() {
 
     let named = derive(&config(&format!(
         "{}time:\n  servers: [192.168.10.5]\n",
-        "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
          address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
     )));
     let synchronised = named
         .iter()
         .find(|claim| claim.id == "time:synchronised")
         .expect("servers it names are on a network it has");
-    assert_eq!(synchronised.origin.line, Some(14));
+    assert_eq!(synchronised.origin.line, Some(17));
     // A name, though, is asked of the world's resolvers, which only the
     // network marked public reaches: on a machine with none, the clock it
     // names is claimed of nobody.
     let by_name = derive(&config(&format!(
         "{}time:\n  servers: [clock.example.net]\n",
-        "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
          address: 192.168.10.1/24\n"
     )));
     assert!(!by_name.iter().any(|claim| claim.id == "time:synchronised"));

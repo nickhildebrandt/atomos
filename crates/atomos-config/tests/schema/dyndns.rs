@@ -228,6 +228,46 @@ fn a_machine_is_reached_at_its_domain_else_at_its_fixed_public_address() {
         reached(&uplink.replace("    internet: exposed\n", "")),
         None
     );
+    // A domain set aside for use inside a network is no way in: the fixed
+    // address, where there is one, and nowhere where there is none.
+    let inside = uplink.replace("name: gw\n", "name: gw\ndomain: home.arpa\n");
+    assert_eq!(reached(&inside), None);
+    assert_eq!(
+        reached(
+            &(inside.replace(
+                "address: dhcp",
+                "address: 203.0.113.7/24\n    gateway: 203.0.113.1"
+            ) + "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n")
+        ),
+        Some("203.0.113.7".to_owned())
+    );
+}
+
+#[test]
+fn a_name_set_aside_for_inside_is_known_by_its_last_labels() {
+    use atomos_config::schema::special_use;
+    for inside in [
+        "home.arpa",
+        "office.home.arpa",
+        "gw.local",
+        "corp.internal",
+        "localhost",
+        "lab.test",
+        "x.invalid",
+        "office.example",
+    ] {
+        assert!(special_use(inside), "{inside}");
+    }
+    // A label that merely ends in the same letters is not under it, and
+    // `example.com` is a public name.
+    for public in [
+        "office.example.com",
+        "mylocal",
+        "notest",
+        "home.arpa.example.com",
+    ] {
+        assert!(!special_use(public), "{public}");
+    }
 }
 
 #[test]

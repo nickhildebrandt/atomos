@@ -167,7 +167,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Users         1                                                                                  │
 │ Expectations  229                                                                                │
 │ Build steps   27                                                                                 │
-│ Secrets       1 named; no vault at examples/office/atomos.project.vault                          │
+│ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver     this machine, on the loopback   because it serves private                           │
@@ -193,7 +193,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
-warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built
+warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
 warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
 ```
 
@@ -250,9 +250,9 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   bus        3d1a1783c231  2 min  Install the system bus (dbus)
-│ 2.   firewall   ba4c9aadf496  2 min  Configure firewall (nftables): deny everything
-│ 3.   health     8b8a1109b384  2 min  Watch the hardware's health (smartmontools)
+│ 1.   bus        5d38f9869d87  2 min  Install the system bus (dbus)
+│ 2.   firewall   c56510fd1e9c  2 min  Configure firewall (nftables): deny everything
+│ 3.   health     5d636809b4aa  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -466,7 +466,7 @@ Build examples/office/gateway.atomos.yaml · 48 steps
 │ Boot image       273.6 MiB (286882304 bytes)                                                     │
 │ Secure Boot      NOT SIGNED: no db key in examples/office/atomos.project.keys/gw01               │
 │ Took             3.2 s                                                                           │
-│ Secrets          1 named; no vault at examples/office/atomos.project.vault                       │
+│ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
 │ Vault            opened by the TPM, sealed by the installer to this machine's boot measurements  │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver     this machine, on the loopback   because it serves private                           │
@@ -496,7 +496,7 @@ Build examples/office/gateway.atomos.yaml · 48 steps
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
-warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built
+warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
 warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
 ```
 

@@ -129,7 +129,8 @@ fn no_rule_names_an_address() {
     // moved, and there would be a window in which it was wrong.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: 10\n    \
          address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
@@ -201,15 +202,16 @@ fn the_step_says_what_the_ruleset_lets_in() {
         said("name: gw\n"),
         "Configure firewall (nftables): deny everything"
     );
-    let routed = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
+    let routed = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                  networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
                   internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
                   192.168.10.1/24\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n\
                   dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
-    // The network it serves has its resolver and its clock open, and the one
-    // route crosses.
+    // The network it serves has its resolver, its clock and the clock's NTS
+    // keys open, and the one route crosses.
     assert_eq!(
         said(routed),
-        "Configure firewall (nftables): deny by default, 3 openings, 1 forwarding route"
+        "Configure firewall (nftables): deny by default, 4 openings, 1 forwarding route"
     );
 }
 
@@ -370,7 +372,8 @@ fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
 /// A machine that routes, with everything a route can say on it: a group, a
 /// client bound to its hardware, ports, and a limit at each of the three
 /// levels.
-const ROUTER: &str = "name: gw\nnetworks:\n  - name: private\n    \
+const ROUTER: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                      networks:\n  - name: private\n    \
                       role: provider\n    vlan: 20\n    address: 192.168.10.1/24\n    dhcp:\n      \
                       range: 192.168.10.100-192.168.10.200\n  - name: external\n    \
                       role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  \
@@ -385,8 +388,7 @@ const ROUTER: &str = "name: gw\nnetworks:\n  - name: private\n    \
 /// a branch office's router beside the wire, at an address of the network's.
 fn joined_router() -> String {
     format!(
-        "{ROUTER}vault:\n  unlock: passphrase\nwireguard:\n  - \
-         network: private\n    peers:\n      - name: branch-office\n        \
+        "{ROUTER}wireguard:\n  - network: private\n    peers:\n      - name: branch-office\n        \
          address: 192.168.10.20\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
     )
 }
@@ -471,7 +473,8 @@ fn nothing_crosses_between_networks_that_no_route_named() {
     // its own rather than as the absence of something in a larger test.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 30\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: 30\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
@@ -545,13 +548,10 @@ fn a_limit_s_name_fits_what_nftables_takes() {
 
 /// The router, its way out a PPPoE session.
 fn dialling_router() -> String {
-    format!(
-        "{}vault:\n  unlock: passphrase\n",
-        ROUTER.replace(
-            "  - name: external\n    role: consumer\n    address: dhcp\n",
-            "  - name: external\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
-             username: isp\n      password: vault:isp\n",
-        )
+    ROUTER.replace(
+        "  - name: external\n    role: consumer\n    address: dhcp\n",
+        "  - name: external\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
+         username: isp\n      password: vault:isp\n",
     )
 }
 
@@ -694,7 +694,8 @@ fn a_route_that_names_ports_carries_those_and_nothing_else() {
 }
 
 /// A router of one network it serves, out to a public one.
-const SERVED_AND_OUT: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+const SERVED_AND_OUT: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+     networks:\n  - name: private\n    role: provider\n    \
      vlan: 40\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
      address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
      firewall:\n  routes:\n    - from: private\n      to: external\n";
@@ -830,7 +831,8 @@ fn an_open_route_counts_its_whole_network_each_way() {
     // conversation it began there.
     let sandbox = Recording::default();
     let open = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 50\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: 50\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: private\n      to: external\n      \
@@ -1149,7 +1151,8 @@ fn a_route_nobody_limited_carries_no_limit_of_its_own() {
     // is asserted in the chain it belongs to rather than in the whole file.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 50\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: 50\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: private\n      to: external\n",
@@ -1243,7 +1246,8 @@ fn a_route_to_a_network_that_is_not_public_translates_nothing() {
     // asked from the machine that answered.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 60\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: 60\n    \
          address: 192.168.10.1/24\n  - name: guests\n    role: provider\n    vlan: 70\n    \
          address: 192.168.20.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: guests\n      to: private\n",
@@ -1262,7 +1266,7 @@ fn the_step_says_how_many_of_each_it_wrote() {
         ),
         (
             ROUTER,
-            "Configure firewall (nftables): deny by default, 4 openings, 1 forwarding route",
+            "Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route",
         ),
     ] {
         let config = read("gw.yaml", source).expect("the fixture parses");
@@ -1282,7 +1286,8 @@ fn a_network_this_machine_serves_can_reach_what_it_serves() {
     // work.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 80\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: 80\n    \
          address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
@@ -1305,7 +1310,8 @@ fn a_network_served_without_a_pool_is_not_offered_addresses() {
     // anything out is an opening nobody asked for.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 85\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: 85\n    \
          address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
@@ -1325,7 +1331,8 @@ fn every_opening_says_why_it_is_there() {
     // open, not only that it is.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 90\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: 90\n    \
          address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
@@ -1341,7 +1348,8 @@ fn every_opening_says_why_it_is_there() {
 }
 
 /// A gateway with a `WireGuard` network of its own on a port of its own.
-const TUNNELLED: &str = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    \
+const TUNNELLED: &str = "name: gw\ndomain: home.arpa\n\
+     networks:\n  - name: external\n    role: consumer\n    \
      address: dhcp\n    internet: exposed\n  - name: vpn\n    role: provider\n    \
      address: 10.99.0.1/24\n  - name: private\n    role: provider\n    vlan: 160\n    \
      address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
@@ -1392,7 +1400,8 @@ fn the_same_configuration_written_twice_opens_the_same_ports() {
     let other = Recording::default();
     let source = |reached_from: &str| {
         format!(
-            "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 110\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: private\n    role: provider\n    vlan: 110\n    \
              address: 192.168.10.1/24\n  - name: lab\n    role: provider\n    vlan: 120\n    \
              address: 192.168.20.1/24\nusers:\n  - name: nick\nssh:\n  reachable_from: \
              {reached_from}\n  users:\n    - user: nick\n      keys:\n        - ssh-ed25519 \
@@ -1445,7 +1454,8 @@ fn every_service_this_machine_offers_has_a_ceiling() {
     // configuration below says nothing about rates at all.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 120\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: 120\n    \
          address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
     ));
@@ -1494,7 +1504,8 @@ fn a_client_with_no_address_yet_is_counted_by_its_hardware() {
     // misbehave would take the address service away from the whole network.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 130\n    \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: 130\n    \
          address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         &sandbox,
@@ -1612,7 +1623,8 @@ fn a_ceiling_is_counted_before_the_state_check_like_the_others() {
 fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: private\n    role: provider\n    vlan: \
          140\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
          149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
          [private]\n  users:\n    - user: nick\n      keys:\n        - ssh-ed25519 \
@@ -1680,7 +1692,8 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
 #[test]
 #[ignore = "an oracle: needs nftables, and the mechanism stage runs it"]
 fn nftables_accepts_every_ruleset_this_module_writes() {
-    let serving = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 150\n    \
+    let serving = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                   networks:\n  - name: private\n    role: provider\n    vlan: 150\n    \
                    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
 
     for (what, source) in [

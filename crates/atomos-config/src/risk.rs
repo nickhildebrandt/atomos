@@ -477,7 +477,8 @@ mod tests {
     #[test]
     fn a_public_service_a_served_network_and_a_database_add_up() {
         let home = "  - name: home\n    role: provider\n    vlan: 10\n    address: \
-                    192.168.1.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+                    192.168.1.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\ndomain: \
+                    home.arpa\nvault:\n  unlock: passphrase\n";
         let public = "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
                       [tcp/443]\n    reachable_from: [uplink]\n";
         let database = "postgres:\n  databases:\n    - name: notes\n";
@@ -490,7 +491,7 @@ mod tests {
         );
 
         let tunnelled = assess(&machine(&format!(
-            "{home}vault:\n  unlock: passphrase\nwireguard:\n  - network: home\n    peers:\n      - name: phone\n        \
+            "{home}wireguard:\n  - network: home\n    peers:\n      - name: phone\n        \
              address: 192.168.1.30\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
         )));
         assert_eq!(tunnelled.level, Level::Elevated);
@@ -569,7 +570,8 @@ mod tests {
 
     #[test]
     fn root_over_ssh_through_wireguard_with_no_data_weighs_one() {
-        let source = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
+        let source = "name: gw\ndomain: home.arpa\n\
+                      networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
                       internet: exposed\n  - name: vpn\n    role: provider\n    address: \
                       10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
                       unlock: passphrase\nwireguard:\n  - network: vpn\n    peers:\n      - \

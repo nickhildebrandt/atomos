@@ -84,6 +84,9 @@ fn an_account_not_granted_access_is_claimed_to_be_denied() {
 fn a_security_key_is_claimed_accepted_and_only_when_touched() {
     let source = indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         users:
           - name: nick
           - name: ada
@@ -134,6 +137,7 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
 fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
     let source = indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: private
             role: provider
@@ -165,6 +169,9 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
 fn generating_a_key_claims_none_of_it_reached_the_image() {
     let source = indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         users:
           - name: nick
         networks:
@@ -213,7 +220,8 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
     // Q-178: sshd's own reading of its file for root, either way.
     let source = |also: &str| {
         format!(
-            "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             users:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \
              provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: \
              consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
              149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    - user: \

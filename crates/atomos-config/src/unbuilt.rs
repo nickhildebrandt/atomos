@@ -102,8 +102,17 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
         out.push(Unbuilt {
             entry: &warnings::UNBUILT_VAULT_AT_BOOT,
             about: "vault: references",
-            instead: "the vault is not opened at boot: a TPM opens what the installer seals to \
-                      it, and the installer is not built",
+            // The clock of a network it serves is certified from the
+            // vault's root (Q-263): until the vault opens, it is served
+            // without.
+            instead: if crate::schema::time::certified_names(config).is_some() {
+                "the vault is not opened at boot: a TPM opens what the installer seals to it, \
+                 and the installer is not built -- until then the clock is served over plain \
+                 NTP, not NTS, as the internal CA's root is not read"
+            } else {
+                "the vault is not opened at boot: a TPM opens what the installer seals to it, \
+                 and the installer is not built"
+            },
         });
     }
     // A machine with a pool keeps its host key in the vault's runtime half,

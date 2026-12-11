@@ -9,7 +9,8 @@ use super::config;
 #[test]
 fn postgres_is_asked_of_its_socket_and_each_database_of_its_owner() {
     // Q-141, Q-257: what the server says over its socket, as its superuser.
-    let declared = "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+    let declared = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                    networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
                     address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
                     postgres:\n  databases:\n    - name: wiki\n";
     let claims = derive(&config(declared));
@@ -186,7 +187,8 @@ fn postgresql_s_settings_are_asked_of_the_running_server() {
     // its share of the memory worked out as the server's start works it out.
     let declared = |settings: &str| {
         derive(&config(&format!(
-            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\npostgres:\n  databases:\n    - name: wiki\n{settings}"
         )))
     };
@@ -227,10 +229,10 @@ fn postgresql_s_settings_are_asked_of_the_running_server() {
         "  memory: 512MiB\n  connections: {concurrent: 40}\n  timeout: 30s\n  slow: 500ms\n",
     );
     for (id, value, at) in [
-        ("postgres:memory", "65536", 10),
-        ("postgres:connections", "40", 11),
-        ("postgres:timeout", "30000", 12),
-        ("postgres:slow", "500", 13),
+        ("postgres:memory", "65536", 13),
+        ("postgres:connections", "40", 14),
+        ("postgres:timeout", "30000", 15),
+        ("postgres:slow", "500", 16),
     ] {
         let (asked, _, line) = shown(&given, id);
         assert!(asked.contains(&format!("wanted={value};")), "{id}: {asked}");

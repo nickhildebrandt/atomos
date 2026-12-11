@@ -126,8 +126,9 @@ const WAN: &str = "  - name: wan\n    role: consumer\n    address: dhcp\n    int
 impl Draft {
     /// The configuration, whole: with what its levels need and do not bring
     /// -- a network one names, a network served where resolvers are declared
-    /// and resolvers where one is, a vault where a secret is referenced or a
-    /// host key kept, a pool's size on a virtual machine.
+    /// and resolvers where one is, the domain where a network is served, a
+    /// vault where a secret is referenced, a host key kept or the CA's root
+    /// read, a pool's size on a virtual machine.
     fn written(&mut self, name: &str) -> String {
         for (network, declared) in [("lan", LAN), ("wan", WAN)] {
             let there = self
@@ -154,9 +155,16 @@ impl Draft {
             self.top
                 .push("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n".to_owned());
         }
+        // A machine that serves a network has the instance's domain (Q-278).
+        let serving = serves(&self.networks);
+        if serving && !has(&self.top, "domain:") {
+            self.top.push("domain: office.example.com\n".to_owned());
+        }
         let pooled = has(&self.top, "storage:");
-        // SSH on a machine with a pool keeps its host key in the vault.
-        if self.secrets || (pooled && has(&self.top, "ssh:")) {
+        // SSH on a machine with a pool keeps its host key in the vault, and
+        // one that serves a network the CA's root its clock is certified
+        // from (Q-263).
+        if self.secrets || (pooled && has(&self.top, "ssh:")) || serving {
             self.top
                 .push(format!("vault:\n  unlock: {}\n", self.unlock));
         }

@@ -26,3 +26,8 @@ firewall:
       to: uplink
     - from: guests
       to: uplink
+
+# Its clock's certificate is issued from the instance's CA, which the vault
+# holds (Q-263).
+vault:
+  unlock: hypervisor

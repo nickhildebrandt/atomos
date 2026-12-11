@@ -13,6 +13,9 @@ use crate::common::refusals::{expect_contradiction, expect_invalid};
 fn two_networks_under_one_name_are_rejected_naming_both() {
     let c = expect_contradiction(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider
@@ -29,9 +32,9 @@ fn two_networks_under_one_name_are_rejected_naming_both() {
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
-    assert_eq!(c.primary.location.line, 7);
+    assert_eq!(c.primary.location.line, 10);
     assert_eq!(
-        c.related[0].location.line, 3,
+        c.related[0].location.line, 6,
         "the first one must be named too"
     );
 }
@@ -40,7 +43,8 @@ fn two_networks_under_one_name_are_rejected_naming_both() {
 fn a_provider_that_asks_for_an_address_is_rejected() {
     for address in ["dhcp", "pppoe"] {
         let c = expect_contradiction(&format!(
-            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: {address}\n"
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: {address}\n"
         ));
         assert_eq!(c.primary.field, "networks.role");
         assert_eq!(c.related[0].field, "networks.address");
@@ -102,7 +106,8 @@ fn an_upstream_resolver_cannot_be_this_machine() {
         ("192.168.10.255", "broadcast address"),
     ] {
         let c = expect_contradiction(&format!(
-            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
              address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, {resolver}]\n"
         ));
         assert!(
@@ -121,7 +126,8 @@ fn the_far_end_of_a_point_to_point_link_may_be_the_resolver() {
     // across the link from 100.64.0.0, and often its resolver too.
     let file = |resolver: &str| {
         format!(
-            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
              address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    \
              address: 100.64.0.0/31\n    internet: exposed\n    gateway: 100.64.0.1\ndns:\n  upstream: [{resolver}, 9.9.9.9]\n"
         )
@@ -135,7 +141,8 @@ fn the_far_end_of_a_point_to_point_link_may_be_the_resolver() {
 fn a_provider_needs_room_to_hand_out_addresses() {
     for address in ["192.168.10.1/31", "192.168.10.1/32"] {
         let c = expect_contradiction(&format!(
-            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: {address}\n"
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: lan\n    role: provider\n    vlan: 30\n    address: {address}\n"
         ));
         assert!(
             c.primary.note.contains("no room"),
@@ -151,6 +158,9 @@ fn a_subnet_inside_another_network_is_an_overlap() {
     // first, and they have different prefix lengths.
     let c = expect_contradiction(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider
@@ -168,14 +178,15 @@ fn a_subnet_inside_another_network_is_an_overlap() {
           upstream: [9.9.9.9, 149.112.112.112]
     "});
     assert!(c.problem.contains("same addresses"), "{}", c.problem);
-    assert_eq!(c.primary.location.line, 10);
-    assert_eq!(c.related[0].location.line, 6);
+    assert_eq!(c.primary.location.line, 13);
+    assert_eq!(c.related[0].location.line, 9);
 }
 
 #[test]
 fn networks_that_do_not_overlap_are_accepted() {
     accepts(indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: private
             role: provider
@@ -204,6 +215,12 @@ fn networks_that_do_not_overlap_are_accepted() {
 
 fn nets(body: &str) -> String {
     format!("name: gw\n{body}")
+}
+
+/// The same, on a machine that serves a network, which needs the instance's
+/// domain (Q-278) -- and with it the vault its CA's root is in.
+fn under_the_domain(body: &str) -> String {
+    format!("name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n{body}")
 }
 
 #[test]
@@ -299,6 +316,65 @@ fn a_subdomain_needs_a_network_we_run_and_a_domain() {
           upstream: [9.9.9.9, 149.112.112.112]
     "}));
     assert!(c.problem.contains("no domain"), "{}", c.problem);
+    assert_eq!(
+        c.primary.field, "networks.subdomain",
+        "said of the subdomain, not of the network served"
+    );
+}
+
+#[test]
+fn a_machine_that_serves_a_network_needs_the_instance_s_domain() {
+    // Q-278: the names it hands out there -- its own, its clients' -- and the
+    // certificates the internal CA issues for them are under the instance's
+    // domain; a name made up beside it would be one nobody owns.
+    let c = expect_contradiction(indoc! {"
+        name: gw
+        networks:
+          - name: wan
+            role: consumer
+            address: dhcp
+            internet: exposed
+          - name: private
+            role: provider
+            vlan: 10
+            address: 192.168.10.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+    "});
+    assert_eq!(c.primary.field, "networks.role");
+    assert_eq!(c.primary.location.line, 8, "the role of the network served");
+    assert!(c.related.is_empty(), "{:?}", c.related);
+    assert_eq!(
+        c.problem,
+        "this machine serves \"private\", and the instance has no domain"
+    );
+    assert!(
+        c.remedy.contains("`domain:`") && c.remedy.contains("`home.arpa` (RFC 8375)"),
+        "{}",
+        c.remedy
+    );
+    // With the domain, and the vault its CA's root is read from, it holds.
+    accepts(&under_the_domain(
+        "networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: \
+         exposed\n  - name: private\n    role: provider\n    vlan: 10\n    address: \
+         192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+    ));
+}
+
+#[test]
+fn a_machine_that_only_joins_networks_needs_no_domain() {
+    // Somebody else's names on each: nothing of the instance's is handed out.
+    accepts(indoc! {"
+        name: desk
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            internet: outbound
+          - name: lab
+            role: consumer
+            address: 10.0.0.5/24
+    "});
 }
 
 #[test]
@@ -348,7 +424,7 @@ fn a_dhcp_range_outside_its_own_network_is_refused() {
         "192.168.10.100-192.168.11.20",
         "192.168.9.250-192.168.10.20",
     ] {
-        let c = expect_contradiction(&nets(&format!(
+        let c = expect_contradiction(&under_the_domain(&format!(
             "networks:\n  - name: private\n    role: provider\n    vlan: 220\n    \
              address: 192.168.10.1/24\n    dhcp:\n      range: {range}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
@@ -376,7 +452,7 @@ fn a_dhcp_range_containing_the_gateway_is_refused() {
         ("192.168.10.254", "192.168.10.100-192.168.10.254"),
         ("192.168.10.150", "192.168.10.100-192.168.10.200"),
     ] {
-        let c = expect_contradiction(&nets(&format!(
+        let c = expect_contradiction(&under_the_domain(&format!(
             "networks:\n  - name: private\n    role: provider\n    vlan: 230\n    \
              address: {address}/24\n    dhcp:\n      range: {range}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
@@ -398,7 +474,7 @@ fn a_dhcp_range_holds_no_network_or_broadcast_address() {
             "ends at the network's broadcast address",
         ),
     ] {
-        let c = expect_contradiction(&nets(&format!(
+        let c = expect_contradiction(&under_the_domain(&format!(
             "networks:\n  - name: private\n    role: provider\n    vlan: 230\n    \
              address: 192.168.10.1/24\n    dhcp:\n      range: {range}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
@@ -406,7 +482,7 @@ fn a_dhcp_range_holds_no_network_or_broadcast_address() {
         assert!(c.problem.contains(expected), "for {range}: {}", c.problem);
         assert_eq!(c.primary.field, "networks.dhcp.range");
     }
-    accepts(&nets(
+    accepts(&under_the_domain(
         "networks:\n  - name: private\n    role: provider\n    vlan: 230\n    \
          address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.2-192.168.10.254\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
@@ -415,7 +491,7 @@ fn a_dhcp_range_holds_no_network_or_broadcast_address() {
 
 #[test]
 fn being_a_wireless_access_point_is_refused_rather_than_ignored() {
-    let c = expect_contradiction(&nets(indoc! {"
+    let c = expect_contradiction(&under_the_domain(indoc! {"
         networks:
           - name: private
             role: provider
@@ -430,8 +506,6 @@ fn being_a_wireless_access_point_is_refused_rather_than_ignored() {
             internet: exposed
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
-        vault:
-          unlock: passphrase
     "}));
     assert!(c.remedy.contains("does not run one"), "{}", c.remedy);
 }
@@ -670,7 +744,8 @@ fn whether_clients_reach_each_other_is_said_where_this_machine_runs_the_network(
     assert!(joined.problem.contains("we do not run it"), "{joined:?}");
     for clients in ["together", "isolated"] {
         accepts(&format!(
-            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\n    clients: {clients}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         ));
     }

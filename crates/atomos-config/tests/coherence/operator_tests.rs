@@ -10,7 +10,8 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
     // Q-186: the prober stands on the machine's wires, and on nothing else.
     let with = |tests: &str| {
         format!(
-            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+            "name: gw\ndomain: home.arpa\n\
+             networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
              internet: exposed\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
              192.168.10.1/24\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nwireguard:\n  - network: vpn\n    \

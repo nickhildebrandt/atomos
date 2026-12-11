@@ -441,6 +441,7 @@ networks:
 machines:
   - name: gw
     instances: one
+domain: office.example.com
 ";
     let machine = "\
 packages: [vim]
@@ -450,6 +451,8 @@ networks:
   - network: dmz
     role: consumer
     address: 10.0.0.5
+vault:
+  unlock: passphrase
 ";
     let project = project::read("atomos.project.yaml", source).expect("the project reads");
     let entry = &project.machines[0];

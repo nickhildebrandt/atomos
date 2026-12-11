@@ -69,9 +69,14 @@ fn apart(config: &Config) -> Vec<Expectation> {
         .collect()
 }
 
-/// What this machine answers of the others, on each network it runs.
+/// What this machine answers of the others, on each network it runs: by
+/// their names, and their whole names under the instance's domain, which a
+/// machine that runs a network has (Q-278) -- one without runs none.
 fn answered(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
+    let Some(domain) = &config.domain else {
+        return out;
+    };
     for network in config
         .networks
         .iter()
@@ -82,10 +87,10 @@ fn answered(config: &Config) -> Vec<Expectation> {
             let Some(address) = neighbour.address() else {
                 continue;
             };
-            let mut names = vec![neighbour.name.clone()];
-            if let Some(domain) = &config.domain {
-                names.push(format!("{}.{}", neighbour.name, domain.value));
-            }
+            let names = [
+                neighbour.name.clone(),
+                format!("{}.{}", neighbour.name, domain.value),
+            ];
             for name in names {
                 // Derived from the project's entry of the machine: a line of
                 // the project file.

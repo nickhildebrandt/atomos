@@ -4,6 +4,9 @@
 # them (round 15).
 
 name: wired
+# The instance's one name, which a machine that serves a network needs
+# (Q-278).
+domain: home.arpa
 
 sites:
   - name: lab

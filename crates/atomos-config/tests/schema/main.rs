@@ -65,8 +65,10 @@ fn expect_unreadable(body: &str) -> String {
     }
 }
 
-/// A network this machine runs, which a resolver is for.
-const SERVING: &str = "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+/// A network this machine runs, which a resolver is for -- with the domain
+/// a machine serving a network needs (Q-278), and the vault its CA is in.
+const SERVING: &str = "domain: home.arpa\nvault:\n  unlock: passphrase\n\
+                       networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
                        address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    \
                        address: dhcp\n    internet: exposed\n";
 

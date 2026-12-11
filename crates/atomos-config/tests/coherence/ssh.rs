@@ -14,6 +14,9 @@ use crate::common::refusals::expect_contradiction;
 fn ssh_cannot_answer_on_an_undeclared_network() {
     let c = expect_contradiction(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         users:
           - name: nick
         networks:
@@ -45,6 +48,9 @@ fn ssh_cannot_answer_on_an_undeclared_network() {
 fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
     let c = expect_contradiction(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         users:
           - name: nick
         networks:
@@ -78,7 +84,8 @@ fn root_logs_in_by_a_generated_key_or_by_a_key_of_its_own() {
     // keys are the ones the ssh block gives it, as everybody's are.
     let root = |keys: &str| {
         format!(
-            "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: private\n    role: provider\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             users:\n  - name: nick\nnetworks:\n  - name: private\n    role: provider\n    \
              vlan: 90\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    \
              address: dhcp\n    internet: exposed\nssh:\n  reachable_from: [private]\n  users:\n    \
              - user: nick\n      keys: [generate]\n    - user: root\n      keys: {keys}\ndns:\n  \
@@ -114,6 +121,7 @@ fn an_ssh_block_reachable_from_nowhere_is_rejected() {
 fn a_coherent_file_is_accepted() {
     accepts(indoc! {"
         name: gw
+        domain: home.arpa
         users:
           - name: nick
         networks:
@@ -193,6 +201,9 @@ fn an_empty_file_says_so_rather_than_listing_nothing() {
 fn granting_access_with_no_accounts_at_all_says_so() {
     let c = expect_contradiction(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider
@@ -223,6 +234,9 @@ fn the_missing_account_is_reported_once_not_twice() {
     // account, which is what the reader has to fix.
     let c = expect_contradiction(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         users:
           - name: nick
         networks:
@@ -252,6 +266,9 @@ fn ssh_reachable_from_the_internet_is_an_ordinary_setting() {
     // other; the build warns, with the reason (`reached-from-the-internet`).
     accepts(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider
@@ -278,6 +295,9 @@ fn ssh_reachable_from_the_internet_is_an_ordinary_setting() {
 fn ssh_on_an_inward_network_is_accepted_even_when_a_public_one_exists() {
     accepts(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider

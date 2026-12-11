@@ -31,6 +31,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     subdomains_belong_to_networks_we_serve(path, config)?;
     subdomains_are_unique(path, config)?;
     a_subdomain_needs_a_domain(path, config)?;
+    a_served_network_needs_a_domain(path, config)?;
     dhcp_belongs_to_networks_we_serve(path, config)?;
     clients_belong_to_networks_we_serve(path, config)?;
     dhcp_ranges_sit_inside_their_network(path, config)?;
@@ -462,6 +463,40 @@ fn a_subdomain_needs_a_domain(path: &str, config: &Config) -> Result<(), Error> 
         .at());
     }
     Ok(())
+}
+
+/// A network this machine serves needs the instance's domain (Q-278): the
+/// names it hands out there, its own and its clients', and the certificates
+/// the internal CA issues for them, are under it -- a name made up on the
+/// side would be one nobody owns.
+fn a_served_network_needs_a_domain(path: &str, config: &Config) -> Result<(), Error> {
+    if config.domain.is_some() {
+        return Ok(());
+    }
+    let Some(served) = config
+        .networks
+        .iter()
+        .find(|network| network.role.value == Role::Provider)
+    else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "this machine serves {:?}, and the instance has no domain",
+            served.name.value
+        ),
+        primary: Anchor {
+            location: location(&served.role),
+            field: "networks.role".to_owned(),
+            note: "provider: the names on it are this instance's".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: "write `domain:`, the one name of the instance: `home.arpa` (RFC 8375) for a \
+                 home, a subdomain of the company's own for an office"
+            .to_owned(),
+    }
+    .at())
 }
 
 fn dhcp_belongs_to_networks_we_serve(path: &str, config: &Config) -> Result<(), Error> {

@@ -87,7 +87,8 @@ impl Sandbox for OpensshPackaging {
 /// the block, and therefore cannot log in. It carries no keys, because
 /// declaring keys for an account nothing lets in is itself a contradiction the
 /// check step refuses -- which is the same rule seen from the other side.
-const GRANTED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
+const GRANTED: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                       networks:\n  - name: private\n    role: provider\n    vlan: \
                        10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
                        149.112.112.112]\nusers:\n  - name: nick\n  - name: \
                        archivist\nssh:\n  reachable_from: [private]\n  users:\n    - user: \
@@ -95,7 +96,8 @@ const GRANTED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provide
                        AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@x\n";
 
 /// The same machine, without the block -- and so without the keys either.
-const WITHOUT: &str = "name: gw\nnetworks:\n  - name: private\n    \
+const WITHOUT: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                       networks:\n  - name: private\n    \
                        role: provider\n    vlan: 20\n    address: 192.168.10.1/24\nusers:\n  - name: nick\n";
 
 const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
@@ -359,7 +361,8 @@ fn the_port_is_open_where_the_block_said_and_nowhere_else() {
 // --- what is refused ---------------------------------------------------
 
 /// A machine whose one account gets a key pair from the build.
-const GENERATED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
+const GENERATED: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+     networks:\n  - name: private\n    role: provider\n    vlan: \
      30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
      149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
      [private]\n  users:\n    - user: nick\n      keys: [generate]\n";
@@ -592,7 +595,7 @@ fn keeping() -> String {
     format!(
         "{GRANTED}storage:\n  pools:\n    - name: data\n      disks: 1\n      \
          mirrored: false\n      subvolumes:\n        - name: home\n          \
-         path: /srv/home\nvault:\n  unlock: passphrase\n"
+         path: /srv/home\n"
     )
 }
 

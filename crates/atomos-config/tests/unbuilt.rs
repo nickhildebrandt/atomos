@@ -84,6 +84,32 @@ fn a_secret_is_missing_only_where_nothing_opens_the_vault_at_boot() {
 }
 
 #[test]
+fn a_tpm_s_vault_keeps_the_root_of_a_served_clock_and_says_it_is_plain_ntp_until_then() {
+    // A machine that serves a network, with nothing else in its vault: the
+    // CA's root its clock is certified from is the vault's whether a TPM
+    // opens it or not, so the vault is not one opened for nothing -- and,
+    // not opened at boot yet, the clock is served over plain NTP (Q-263).
+    let source = "name: gw\ndomain: home.arpa\ntarget: installation\nnetworks:\n  - name: lan\n    \
+                  role: provider\n    vlan: 10\n    address: 192.168.10.1/24\nvault:\n  unlock: \
+                  tpm\n";
+    let config = read("gw.yaml", source).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        config
+            .references()
+            .iter()
+            .map(|reference| reference.entry.as_ref())
+            .collect::<Vec<_>>(),
+        ["ca_root"]
+    );
+    assert_eq!(atomos_config::schema::time::served_names(&config), None);
+    let vault = derive(&config)
+        .into_iter()
+        .find(|part| part.about == "vault: references")
+        .expect("said");
+    assert!(vault.instead.contains("plain NTP"), "{}", vault.instead);
+}
+
+#[test]
 fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
     // SSH and a pool: the key is kept in the vault's runtime half, which the
     // keyring that opens the vault keeps (Q-128). Where a TPM opens it, nothing

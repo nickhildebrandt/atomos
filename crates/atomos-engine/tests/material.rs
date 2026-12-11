@@ -16,13 +16,15 @@ use atomos_engine::material::{Error, Given, Material, Want};
 use zeroize::Zeroizing;
 
 /// A configuration whose one account gets its key from the build.
-const GENERATED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
+const GENERATED: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+     networks:\n  - name: private\n    role: provider\n    vlan: \
      30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
      149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
      [private]\n  users:\n    - user: nick\n      keys: [generate]\n";
 
 /// The same machine, with the key written in the file instead.
-const DECLARED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
+const DECLARED: &str = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+     networks:\n  - name: private\n    role: provider\n    vlan: \
      30\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, \
      149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
      [private]\n  users:\n    - user: nick\n      keys:\n        - \"ssh-ed25519 \

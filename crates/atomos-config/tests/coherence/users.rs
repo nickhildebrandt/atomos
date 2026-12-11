@@ -183,6 +183,9 @@ fn a_service_user_granted_ssh_access_is_refused() {
     // not do.
     let error = expect_contradiction(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider

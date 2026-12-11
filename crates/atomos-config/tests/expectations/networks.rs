@@ -48,8 +48,9 @@ fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_an
     };
     assert_eq!(
         ports("private"),
-        ["tcp/22", "tcp/53", "udp/53", "udp/123"],
-        "SSH, the resolver both ways, the clock: no DHCP where nothing is handed out"
+        ["tcp/22", "tcp/53", "tcp/4460", "udp/53", "udp/123"],
+        "SSH, the resolver both ways, the clock and its NTS keys: no DHCP where nothing is \
+         handed out"
     );
     assert!(
         ports("external").is_empty(),
@@ -245,7 +246,8 @@ fn the_way_out_is_asked_of_an_address_no_network_here_holds() {
     assert_eq!(asked(&format!("name: gw\nnetworks:\n{wan}")), "192.0.2.1");
     assert_eq!(
         asked(&format!(
-            "name: gw\nnetworks:\n{wan}  - name: lab\n    role: provider\n    vlan: 9\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n{wan}  - name: lab\n    role: provider\n    vlan: 9\n    \
              address: 192.0.2.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         )),
         "198.51.100.1"
@@ -261,6 +263,7 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
     // about.
     let source = indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: private
             role: provider
@@ -314,6 +317,7 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
 fn the_way_out_is_claimed_to_carry_the_default_route() {
     let expectations = derive(&config(indoc! {"
         name: gw
+        domain: home.arpa
         networks:
           - name: private
             role: provider
@@ -520,7 +524,8 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
     // Q-199: together by default, the ruleset's accept from the network back
     // into it there; isolated, claimed absent -- the negative counterpart of
     // the same claim, from the same line.
-    let source = "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+    let source = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                  networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
                   address: 192.168.10.1/24\n  - name: uplink\n    role: consumer\n    \
                   address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
     let together = derive(&config(source));
@@ -588,7 +593,8 @@ fn a_network_handed_no_addresses_is_broken_by_ten_at_the_top_of_it() {
     // the network has, never its own address or its broadcast address.
     let pool = |address: &str| -> String {
         let source = format!(
-            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: {address}\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
         );
         let claim = derive(&config(&source))

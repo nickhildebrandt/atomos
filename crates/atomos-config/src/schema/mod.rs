@@ -457,12 +457,17 @@ impl Config {
     }
 
     /// Where a `WireGuard` peer reaches this machine from the internet
-    /// (Q-158): the instance's `domain`, which `dyndns` keeps pointing here,
-    /// else the exposed network's address where it is fixed -- none where
-    /// neither says.
+    /// (Q-158): the instance's `domain`, which `dyndns` keeps pointing here --
+    /// unless it is one of the [`SPECIAL_USE`] names, which nothing on the
+    /// internet answers -- else the exposed network's address where it is
+    /// fixed; none where neither says.
     #[must_use]
     pub fn reached_at(&self) -> Option<String> {
-        if let Some(domain) = &self.domain {
+        if let Some(domain) = self
+            .domain
+            .as_ref()
+            .filter(|domain| !special_use(&domain.value))
+        {
             return Some(domain.value.clone());
         }
         let written = &self.exposed_network()?.address.value;
@@ -603,6 +608,33 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
         "reaches os-release and the cache, and is the host name unless system.hostname says \
          another",
     )
+}
+
+/// The names set aside for use inside a network, which no resolver on the
+/// internet answers, and so never a way in from it: `home.arpa` for a home
+/// (RFC 8375), `local` for multicast DNS (RFC 6762), `internal` for a
+/// private network (ICANN, 2024), and `localhost`, `test`, `invalid` and
+/// `example` (RFC 6761, RFC 2606). A domain under one of them names the
+/// instance inside, and a device outside is pointed somewhere else.
+pub const SPECIAL_USE: &[&str] = &[
+    "home.arpa",
+    "local",
+    "internal",
+    "localhost",
+    "test",
+    "invalid",
+    "example",
+];
+
+/// Whether `domain` is one of the [`SPECIAL_USE`] names or under one.
+#[must_use]
+pub fn special_use(domain: &str) -> bool {
+    SPECIAL_USE.iter().any(|name| {
+        domain == *name
+            || domain
+                .strip_suffix(name)
+                .is_some_and(|above| above.ends_with('.'))
+    })
 }
 
 /// A fully qualified domain name: dot-separated labels, at most 253 characters.
@@ -843,8 +875,10 @@ impl Config {
         // The internal CA's root, which `atomos vault ca` puts in the vault
         // and the keyring issues the servers' intermediate from (Q-201): read
         // for the clock this machine serves over NTS, whose keys the keyring
-        // issues a certificate for from it (Q-263).
-        if time::served_names(self).is_some()
+        // issues a certificate for from it (Q-263) -- the vault's even where
+        // a TPM opens it, which is not built yet: until it is, the clock is
+        // served over plain NTP, and the root waits for the installer.
+        if time::certified_names(self).is_some()
             && let Some(provider) = self
                 .networks
                 .iter()

@@ -236,6 +236,9 @@ fn a_copy_into_an_accounts_ssh_directory_leaves_it_the_accounts_and_closed() {
     shipped.file("ssh_config", b"Host *\n", 0o600);
     let source = "\
 name: gw
+domain: home.arpa
+vault:
+  unlock: passphrase
 networks:
   - name: private
     role: provider

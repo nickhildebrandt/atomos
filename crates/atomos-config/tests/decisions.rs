@@ -26,6 +26,9 @@ fn about<'a>(decisions: &'a [Decision], what: &str) -> &'a Decision {
 fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
     let decisions = decided(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider
@@ -52,6 +55,9 @@ fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
     assert!(dnssec.because.contains("its clients ask it"), "{dnssec:?}");
     let unchecked = decided(indoc! {"
         name: gw
+        domain: home.arpa
+        vault:
+          unlock: passphrase
         networks:
           - name: private
             role: provider
@@ -67,7 +73,7 @@ fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
     "});
     let dnssec = about(&unchecked, "dnssec");
     assert_eq!(dnssec.decided, "answers passed on unchecked");
-    assert_eq!(dnssec.because, "`dns.dnssec` at line 13 says so");
+    assert_eq!(dnssec.because, "`dns.dnssec` at line 16 says so");
     // A machine that runs no resolver decides nothing about it.
     assert!(
         !decided("name: gw\n")

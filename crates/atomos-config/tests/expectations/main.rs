@@ -38,6 +38,7 @@ fn config(source: &str) -> atomos_config::schema::Config {
 
 const COHERENT: &str = indoc! {"
     name: gw
+    domain: home.arpa
     users:
       - name: nick
       - name: archivist

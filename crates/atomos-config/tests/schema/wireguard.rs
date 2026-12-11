@@ -8,10 +8,11 @@ use atomos_config::read;
 use super::{expect_invalid_body, with_preamble};
 
 /// An access to a network of the VPN's own, with `peers` in place of the
-/// marker; everything else about it holds.
+/// marker; everything else about it holds but the vault.
 fn wireguard_peers(peers: &str) -> String {
     format!(
-        "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    internet: exposed\n  \
+        "domain: home.arpa\n\
+         networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    internet: exposed\n  \
          - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          users:\n  - name: nick\n\
@@ -66,8 +67,8 @@ fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
     }
     // And the two forms of a key it takes reach the rest of the checks: a
     // key the build makes gets as far as where the device's file says the
-    // machine is reached (Q-158), and a written one as far as the vault its
-    // server key is in.
+    // machine is reached (Q-158) -- which `home.arpa` does not say -- and a
+    // written one as far as the vault its server key is in.
     let generated = with_preamble(&wireguard_peers(&peer_with("key", "generate")))
         + "vault:\n  unlock: passphrase\n";
     match read("test.yaml", &generated) {

@@ -98,9 +98,10 @@ fn way_out(config: &Config, network: &str, address: &str) -> bool {
 
 /// A device whose pair the build makes is handed a file that says where it
 /// reaches this machine (Q-158): the instance's `domain`, which `dyndns` keeps
-/// pointing here, else the exposed network's fixed address -- and where the
-/// file can say neither, the build refuses rather than hand over a file that
-/// leads nowhere.
+/// pointing here -- where it is no name set aside for use inside a network,
+/// which nothing on the internet answers -- else the exposed network's fixed
+/// address. Where the file can say neither, there is no way in, and the build
+/// refuses rather than hand over a file that leads nowhere.
 fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<(), Error> {
     if config.reached_at().is_some() {
         return Ok(());
@@ -114,6 +115,19 @@ fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<
     let Some((access, peer)) = generated else {
         return Ok(());
     };
+    let related = config
+        .domain
+        .as_ref()
+        .map(|domain| Anchor {
+            location: location(domain),
+            field: "domain".to_owned(),
+            note: format!(
+                "{}: a name for inside, which nothing on the internet answers",
+                domain.value
+            ),
+        })
+        .into_iter()
+        .collect();
     Err(Contradiction {
         path: path.to_owned(),
         problem: format!(
@@ -126,9 +140,10 @@ fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<
             field: "wireguard.peers.key".to_owned(),
             note: "generate: the build makes its pair and its file".to_owned(),
         },
-        related: Vec::new(),
-        remedy: "write the instance's `domain` -- `dyndns` keeps it pointing here where the \
-                 address changes -- or give the exposed network a fixed address; or write the \
+        related,
+        remedy: "make the instance's `domain` a public one, which `dyndns` keeps pointing here \
+                 where the address changes -- not one set aside for inside, such as \
+                 `home.arpa` -- or give the exposed network a fixed address; or write the \
                  public key the device made, whose file is the device's own"
             .to_owned(),
     }
@@ -464,7 +479,8 @@ mod tests {
         // without a prefix and a peer's that is no address.
         for (network, peer) in [("dhcp", "10.99.0.2"), ("10.99.0.1/24", "a.b.c.d")] {
             let config: Config = serde_saphyr::from_str(&format!(
-                "name: gw\nnetworks:\n  - name: vpn\n    role: provider\n    address: \
+                "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                 networks:\n  - name: vpn\n    role: provider\n    address: \
                  {network}\nwireguard:\n  - network: vpn\n    peers:\n      - name: phone\n        \
                  address: {peer}\n        key: generate\n"
             ))

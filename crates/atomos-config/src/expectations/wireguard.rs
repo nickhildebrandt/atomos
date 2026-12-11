@@ -411,7 +411,8 @@ mod tests {
         // no room: a /31 and a /32 hold no host address to count.
         for address in ["10.99.0.0/31", "255.255.255.255/32"] {
             let config: Config = serde_saphyr::from_str(&format!(
-                "name: gw\nnetworks:\n  - name: vpn\n    role: provider\n    vlan: 10\n    \
+                "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                 networks:\n  - name: vpn\n    role: provider\n    vlan: 10\n    \
                  address: {address}\nwireguard:\n  - network: vpn\n    peers: []\n"
             ))
             .expect("a configuration");

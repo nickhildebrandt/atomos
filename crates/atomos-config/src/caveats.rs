@@ -326,7 +326,8 @@ mod tests {
         // says so; a network of WireGuard's own has no wire to say it of.
         let wired = crate::read(
             "w.yaml",
-            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\n    clients: isolated\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         )
         .expect("parses");
@@ -340,7 +341,8 @@ mod tests {
         assert_eq!(said[0].id(), "clients-isolated-on-a-wire");
         let together = crate::read(
             "w.yaml",
-            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+            "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+             networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         )
         .expect("parses");
@@ -349,7 +351,8 @@ mod tests {
 
     #[test]
     fn what_the_internet_reaches_is_said_where_it_has_no_business_there() {
-        let uplink = "name: gw\ndomain: example.org\nvault:\n  unlock: passphrase\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
+        let uplink = "name: gw\ndomain: example.org\nvault:\n  unlock: passphrase\n\
+                      networks:\n  - name: uplink\n    role: consumer\n    address: \
                       dhcp\n    internet: exposed\n  - name: home\n    role: provider\n    \
                       address: 192.168.1.1/24\n    vlan: 10\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
         let said = |more: &str| -> Vec<String> {
@@ -452,13 +455,14 @@ mod tests {
     #[test]
     fn answers_passed_on_unchecked_are_said_at_every_build() {
         let said = |source: &str| super::derive(&crate::read("gw.yaml", source).expect("parses"));
-        let gateway = "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+        let gateway = "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                       networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
                        address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
         let unchecked = said(&format!("{gateway}  dnssec: false\n"));
         assert_eq!(unchecked.len(), 1, "{unchecked:?}");
         assert_eq!(unchecked[0].id(), "dns-without-dnssec");
         assert!(
-            unchecked[0].text.contains("(dns.dnssec, line 13)"),
+            unchecked[0].text.contains("(dns.dnssec, line 16)"),
             "{}",
             unchecked[0].text
         );
@@ -474,7 +478,8 @@ mod tests {
             crate::read(
                 "gw.yaml",
                 &format!(
-                    "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \
+                    "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+                     users:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \
                      provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    \
                      role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: \
                      [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    \
@@ -489,7 +494,7 @@ mod tests {
         assert!(
             said[0]
                 .text
-                .starts_with("root may log in over SSH (ssh.users, line 20)"),
+                .starts_with("root may log in over SSH (ssh.users, line 23)"),
             "{}",
             said[0].text
         );

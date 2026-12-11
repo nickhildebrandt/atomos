@@ -22,7 +22,8 @@ fn refusal(source: &str) -> String {
 /// `clients-isolated-on-a-wire`, with `acknowledge` as given.
 fn isolated(acknowledge: &str) -> String {
     format!(
-        "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\n\
+         networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
          192.168.10.1/24\n    clients: isolated\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: exposed\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          {acknowledge}"
     )
@@ -159,8 +160,8 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
     // Rule 3.1 of round 15: each of these is a build error at its setting
     // until the configuration acknowledges it, with a reason -- where the
     // factors on its own path weigh enough (M3.30), as each here does.
-    let lan = "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
-               192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: \
+    let lan = "domain: home.arpa\nvault:\n  unlock: passphrase\nnetworks:\n  - name: lan\n    \
+               role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: \
                exposed\n";
     for (id, body, field, line) in [
         (
@@ -175,7 +176,7 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
             "dns-without-dnssec",
             format!("{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n{PUBLIC}"),
             "dns.dnssec",
-            13,
+            16,
         ),
         (
             "root-over-ssh",
@@ -184,7 +185,7 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
                  [lan, wan]\n  users:\n    - user: root\n      keys: [generate]\n"
             ),
             "ssh.users.user",
-            16,
+            19,
         ),
     ] {
         let source = format!("name: gw\n{body}");
@@ -212,8 +213,8 @@ fn where_its_own_path_weighs_little_a_weakening_setting_is_a_warning_and_says_wh
     // Q-338, M3.30: weighed by the factors on its own path, never by the
     // machine's level -- root over SSH from the LAN alone, on a machine
     // with a public service, is not required.
-    let lan = "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
-               192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: \
+    let lan = "domain: home.arpa\nvault:\n  unlock: passphrase\nnetworks:\n  - name: lan\n    \
+               role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: \
                exposed\n";
     let source = format!(
         "name: gw\n{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: \

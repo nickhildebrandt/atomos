@@ -10,28 +10,16 @@ use super::{KIOSK, ROUTER, SERVER, TUNNEL_END, TUNNELLED, assembled, office, on_
 /// A single machine on `lan` that writes no address there.
 const NAMED: &str = "networks:\n  - network: lan\n    role: consumer\n";
 
-/// The router that provides `lan`, in a project without a domain: no clock
-/// served over NTS, and so no vault to open.
-const LAN_ROUTER: &str = "\
-networks:
-  - network: lan
-    role: provider
-  - network: uplink
-    role: consumer
-    address: dhcp
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
-";
-
 /// A project whose router `gw` provides `lan` -- 192.168.10.0/24, handing
 /// out .100 to .200 -- beside `lab`, which nobody in it provides, and the
 /// single machines `machines` after it, each with its file: entered from
-/// line 18 on, two lines each.
+/// line 19 on, two lines each.
 fn on_a_provided_lan(
     machines: &[(&str, &str)],
 ) -> Result<Vec<atomos_config::schema::Config>, Error> {
     let source = "\
 name: office
+domain: office.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
@@ -51,7 +39,7 @@ machines:
 "
     .to_owned()
         + &single_machines(machines.iter().map(|(name, _)| *name));
-    let files: Vec<&str> = std::iter::once(LAN_ROUTER)
+    let files: Vec<&str> = std::iter::once(ROUTER)
         .chain(machines.iter().map(|(_, file)| *file))
         .collect();
     assembled(&source, &files)
@@ -118,7 +106,7 @@ fn a_single_machine_s_address_is_derived_from_its_name_in_the_range_outside_the_
     // Said of the machine's entry in the project file, whose name it is.
     let desk = named(&machines, "desk");
     assert!(desk.from_the_project.iter().any(|owned| {
-        owned.field == "networks.address" && owned.written == "machines.name" && owned.at.line == 20
+        owned.field == "networks.address" && owned.written == "machines.name" && owned.at.line == 21
     }));
     // A machine that writes its address derives none.
     assert!(
@@ -219,6 +207,7 @@ fn a_range_with_no_host_left_for_a_name_is_refused() {
     let source = |names: &[&str]| {
         "\
 name: office
+domain: office.example.com
 sites:
   - name: berlin
     timezone: Europe/Berlin
@@ -236,16 +225,16 @@ machines:
             + &single_machines(names.iter().copied())
     };
     // A /30 has two hosts: the provider's, the first, and one more.
-    let one = assembled(&source(&["alpha"]), &[LAN_ROUTER, NAMED]).expect("one host is left");
+    let one = assembled(&source(&["alpha"]), &[ROUTER, NAMED]).expect("one host is left");
     assert_eq!(on_lan_at(&one[1]), "10.0.0.2/30");
     let refused = refused(assembled(
         &source(&["beta", "alpha"]),
-        &[LAN_ROUTER, NAMED, NAMED],
+        &[ROUTER, NAMED, NAMED],
     ));
     assert_eq!(refused.path, "atomos.project.yaml");
     assert_eq!(
         (refused.field.as_str(), refused.location.line),
-        ("networks.range", 9)
+        ("networks.range", 10)
     );
     // The names in their order: `alpha` holds the host, `beta` finds none.
     assert_eq!(
