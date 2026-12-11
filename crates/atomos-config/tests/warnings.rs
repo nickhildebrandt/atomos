@@ -157,7 +157,8 @@ fn databases_are_warned_of_where_no_pool_keeps_them() {
 #[test]
 fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
     // Rule 3.1 of round 15: each of these is a build error at its setting
-    // until the configuration acknowledges it, with a reason.
+    // until the configuration acknowledges it, with a reason -- where the
+    // factors on its own path weigh enough (M3.30), as each here does.
     let lan = "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
                192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: \
                exposed\n";
@@ -172,7 +173,7 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
         ),
         (
             "dns-without-dnssec",
-            format!("{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n"),
+            format!("{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n{PUBLIC}"),
             "dns.dnssec",
             13,
         ),
@@ -180,7 +181,7 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
             "root-over-ssh",
             format!(
                 "{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: \
-                 [lan]\n  users:\n    - user: root\n      keys: [generate]\n"
+                 [lan, wan]\n  users:\n    - user: root\n      keys: [generate]\n"
             ),
             "ssh.users.user",
             16,
@@ -200,6 +201,61 @@ fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
         let config = read("gw.yaml", &acknowledged).expect("acknowledged");
         warnings::weakening("gw.yaml", &config).unwrap_or_else(|error| panic!("{id}: {error}"));
     }
+}
+
+/// A public service on `wan`: the internet reaches the machine.
+const PUBLIC: &str = "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
+                      [tcp/443]\n    reachable_from: [wan]\n";
+
+#[test]
+fn where_its_own_path_weighs_little_a_weakening_setting_is_a_warning_and_says_why() {
+    // Q-338, M3.30: weighed by the factors on its own path, never by the
+    // machine's level -- root over SSH from the LAN alone, on a machine
+    // with a public service, is not required.
+    let lan = "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+               192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    internet: \
+               exposed\n";
+    let source = format!(
+        "name: gw\n{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: \
+         [lan]\n  users:\n    - user: root\n      keys: [generate]\n{PUBLIC}"
+    );
+    let config = read("gw.yaml", &source).unwrap_or_else(|error| panic!("{error}"));
+    warnings::weakening("gw.yaml", &config).unwrap_or_else(|error| panic!("{error}"));
+    let root = atomos_config::caveats::derive(&config)
+        .into_iter()
+        .find(|warning| warning.id() == "root-over-ssh")
+        .expect("still said");
+    assert!(!root.weakens());
+    assert!(
+        root.text.ends_with(
+            "a warning, not required, here: SSH is reached from networks of the machine's own \
+             alone; it keeps no data an image does not make again"
+        ),
+        "{}",
+        root.text
+    );
+    // Acknowledged all the same: carried, and said to be no longer needed.
+    let acknowledged = read(
+        "gw.yaml",
+        &format!(
+            "{source}acknowledge:\n  - warning: root-over-ssh\n    because: this machine is \
+             right anyway\n"
+        ),
+    )
+    .expect("acknowledged");
+    let said = warnings::said(
+        &acknowledged,
+        atomos_config::caveats::derive(&acknowledged),
+        false,
+    );
+    let root = said
+        .iter()
+        .find(|said| said.warning.id() == "root-over-ssh")
+        .expect("said");
+    assert_eq!(
+        root.because.as_deref(),
+        Some("this machine is right anyway -- acknowledged, but not required at this risk")
+    );
 }
 
 #[test]

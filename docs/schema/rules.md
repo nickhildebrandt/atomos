@@ -304,7 +304,10 @@ acknowledge:
   data has none, a second disk where a pool has one -- and never requires;
   `atomos validate` shows it as its own section.
 - **A setting that weakens security where the analysis finds it critical is
-  a build error until it is acknowledged** (rule 3.1) — the warning's
+  a build error until it is acknowledged** (rule 3.1): weighed by the
+  factors on its own path, never by the machine's level (M3.30) -- two or
+  more is critical; each warning names the factors, and an acknowledgement
+  the weighing no longer asks for is said to be no longer needed — the warning's
   identifier and `because`, a sentence. Acknowledged, it is said as a warning
   with its reason at every build.
 - **What cannot work is an error and never acknowledgeable**; neither is

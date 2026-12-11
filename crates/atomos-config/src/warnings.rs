@@ -74,6 +74,9 @@ pub struct Warning {
     pub text: String,
     /// The field that raised it, and where it was written.
     pub at: Option<(String, crate::error::Location)>,
+    /// Whether it weakens the machine here, as the risk analysis weighed it
+    /// (M3.30): where it was weighed, instead of its entry's `weakens`.
+    pub required: Option<bool>,
 }
 
 impl Warning {
@@ -84,7 +87,26 @@ impl Warning {
             entry,
             text: text.into(),
             at: None,
+            required: None,
         }
+    }
+
+    /// The same, weighed by the factors on its own path (M3.30, Q-338): a
+    /// build error until acknowledged where they are heavy enough, a warning
+    /// where they are not -- and saying which, by which factors.
+    #[must_use]
+    pub fn weighed(self, weighed: &crate::risk::Weighed) -> Self {
+        Self {
+            text: format!("{} -- {}", self.text, weighed.said()),
+            required: Some(weighed.required()),
+            ..self
+        }
+    }
+
+    /// Whether it weakens the machine here: as weighed, or as its entry says.
+    #[must_use]
+    pub fn weakens(&self) -> bool {
+        self.required.unwrap_or(self.entry.weakens)
     }
 
     /// The same, raised by `field` where it was written.
@@ -243,7 +265,18 @@ pub fn said(config: &crate::schema::Config, raised: Vec<Warning>, every: bool) -
             .iter()
             .find(|acknowledged| acknowledged.warning.value == warning.id())
             .filter(|_| warning.entry.acknowledgeable)
-            .map(|acknowledged| acknowledged.because.value.clone())
+            .map(|acknowledged| {
+                // Carried where the weighing no longer asks for it, and said
+                // so: the file shows which exceptions are still deliberate.
+                if warning.required == Some(false) && warning.entry.weakens {
+                    format!(
+                        "{} -- acknowledged, but not required at this risk",
+                        acknowledged.because.value
+                    )
+                } else {
+                    acknowledged.because.value.clone()
+                }
+            })
     };
     let unanswered: Vec<Warning> = if every {
         config
@@ -304,7 +337,7 @@ pub fn weakening(path: &str, config: &crate::schema::Config) -> Result<(), crate
     // refused: a test holds each of them to it.
     let Some(((field, location), warning)) = crate::caveats::derive(config)
         .into_iter()
-        .filter(|warning| warning.entry.weakens && !acknowledged(warning.id()))
+        .filter(|warning| warning.weakens() && !acknowledged(warning.id()))
         .find_map(|warning| Some((warning.at.clone()?, warning)))
     else {
         return Ok(());

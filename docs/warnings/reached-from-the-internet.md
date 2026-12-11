@@ -3,6 +3,14 @@
 **The internet reaches something that has no business there.** · Category:
 security · Acknowledgeable: Yes, with a reason.
 
+## How much it weighs here
+
+Weighed by the factors on its own path (Q-338, M3.30), never by the
+machine's level: the internet reaching it, one, and data behind it -- a database always, SSH and a service where the machine keeps any -- one. Where they add up to two or more, it is a
+build error until it is acknowledged; below, a warning. It says which, by
+which factors -- and an acknowledgement the weighing no longer asks for is
+said to be no longer needed.
+
 ## What it says
 
 The network marked `internet: exposed` is named in a `reachable_from` like

@@ -4,6 +4,14 @@
 security · Acknowledgeable: Yes, with a reason, and a build error until it is — [settings
 that weaken the machine](README.md#settings-that-weaken-the-machine).
 
+## How much it weighs here
+
+Weighed by the factors on its own path (Q-338, M3.30), never by the
+machine's level: whether the machine resolves for others -- a network it serves, one -- and how it is reached: a service the internet reaches two, WireGuard alone one. Where they add up to two or more, it is a
+build error until it is acknowledged; below, a warning. It says which, by
+which factors -- and an acknowledgement the weighing no longer asks for is
+said to be no longer needed.
+
 ## What it says
 
 The machine runs the resolver for the networks it serves, and the

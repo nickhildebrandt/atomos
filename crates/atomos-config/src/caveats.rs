@@ -134,7 +134,8 @@ fn unproved(config: &Config) -> Vec<Warning> {
                     dnssec.defined.line()
                 ),
             )
-            .at("dns.dnssec", crate::schema::at(dnssec)),
+            .at("dns.dnssec", crate::schema::at(dnssec))
+            .weighed(&crate::risk::without_dnssec(config)),
         );
     }
     out
@@ -160,6 +161,7 @@ fn pools_without_integrity(config: &Config) -> Vec<Warning> {
                 ),
             )
             .at("storage.pools.mirrored", crate::schema::at(&pool.mirrored))
+            .weighed(&crate::risk::without_integrity(config))
         })
         .collect()
 }
@@ -168,9 +170,8 @@ fn pools_without_integrity(config: &Config) -> Vec<Warning> {
 /// CIS 5.1.20 has it off -- whoever holds the key holds the whole machine,
 /// and the journal names no account of a person's for what was done.
 fn root_over_ssh(config: &Config) -> Option<Warning> {
-    let root = config
-        .ssh
-        .as_ref()?
+    let ssh = config.ssh.as_ref()?;
+    let root = ssh
         .users
         .value
         .iter()
@@ -193,7 +194,8 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
                 root.user.defined.line()
             ),
         )
-        .at("ssh.users.user", crate::schema::at(&root.user)),
+        .at("ssh.users.user", crate::schema::at(&root.user))
+        .weighed(&crate::risk::root_over_ssh(config, ssh)),
     )
 }
 
@@ -259,7 +261,8 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
                     named.defined.line()
                 ),
             )
-            .at("ssh.reachable_from", crate::schema::at(named)),
+            .at("ssh.reachable_from", crate::schema::at(named))
+            .weighed(&crate::risk::reached_from_the_internet(config, false)),
         );
     }
     if let Some(postgres) = &config.postgres {
@@ -276,7 +279,8 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
                             named.defined.line()
                         ),
                     )
-                    .at("postgres.clients.reachable_from", crate::schema::at(named)),
+                    .at("postgres.clients.reachable_from", crate::schema::at(named))
+                    .weighed(&crate::risk::reached_from_the_internet(config, true)),
                 );
             }
         }
@@ -303,7 +307,11 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
                         written.defined.line()
                     ),
                 )
-                .at("services.ports", crate::schema::at(written)),
+                .at("services.ports", crate::schema::at(written))
+                .weighed(&crate::risk::reached_from_the_internet(
+                    config,
+                    what.contains("database"),
+                )),
             );
         }
     }

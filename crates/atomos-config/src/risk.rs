@@ -263,6 +263,183 @@ fn recommendations(config: &Config) -> Vec<Recommendation> {
     out
 }
 
+/// The weight on a warning's own path from which it is required: a build
+/// error until acknowledged (M3.30, rule 3.1).
+pub const REQUIRED: u8 = 2;
+
+/// One warning, weighed by the factors on its own path -- never by the
+/// machine's level, which mixes what has nothing to do with it (Q-338).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Weighed {
+    /// What its factors add up to.
+    pub weight: u8,
+    /// Each factor, as it holds here.
+    pub reasons: Vec<String>,
+}
+
+impl Weighed {
+    /// Factors and their weights, added up.
+    fn of(parts: Vec<(u8, String)>) -> Self {
+        Self {
+            weight: parts.iter().map(|(weight, _)| weight).sum(),
+            reasons: parts.into_iter().map(|(_, why)| why).collect(),
+        }
+    }
+
+    /// Whether it is required here.
+    #[must_use]
+    pub fn required(&self) -> bool {
+        self.weight >= REQUIRED
+    }
+
+    /// Which, and by which factors.
+    #[must_use]
+    pub fn said(&self) -> String {
+        format!(
+            "{} here: {}",
+            if self.required() {
+                "required"
+            } else {
+                "a warning, not required,"
+            },
+            self.reasons.join("; ")
+        )
+    }
+}
+
+/// The weights of the factors, apart from where they are read: what the
+/// monotonicity test holds every warning's weighing to.
+pub mod weights {
+    /// Root over SSH: how SSH is reached, and the data root holds with it.
+    #[must_use]
+    pub fn root_over_ssh(ssh_reach: u8, data: u8) -> u8 {
+        ssh_reach + data
+    }
+
+    /// Names passed on unchecked: to how many others, and how the machine
+    /// is reached.
+    #[must_use]
+    pub fn without_dnssec(traffic: u8, reach: u8) -> u8 {
+        traffic + reach
+    }
+
+    /// Errors found and not repaired: the data, and less where a backup
+    /// keeps another copy.
+    #[must_use]
+    pub fn without_integrity(data: u8, backed_up: bool) -> u8 {
+        data.saturating_sub(u8::from(backed_up))
+    }
+
+    /// What has no business on the internet, reached from it: the reach
+    /// itself, and the data behind it.
+    #[must_use]
+    pub fn reached_from_the_internet(data: u8) -> u8 {
+        1 + data
+    }
+}
+
+/// How SSH is reached: from the internet two, from a `WireGuard` network
+/// one, from networks of one's own none.
+fn ssh_reach(config: &Config, ssh: &crate::schema::Ssh) -> (u8, String) {
+    let named = |name: &str| {
+        config
+            .networks
+            .iter()
+            .find(|network| network.name.value == name)
+    };
+    let reach = ssh
+        .reachable_from
+        .value
+        .iter()
+        .filter_map(|name| named(&name.value))
+        .map(|network| {
+            if network.marked_exposed().is_some() {
+                2
+            } else {
+                u8::from(config.is_tunnel(network))
+            }
+        })
+        .max()
+        .unwrap_or(0);
+    let why = match reach {
+        2 => "SSH is reached from the internet",
+        1 => "SSH is reached through WireGuard",
+        _ => "SSH is reached from networks of the machine's own alone",
+    };
+    (reach, why.to_owned())
+}
+
+/// Root over SSH (`root-over-ssh`) on `ssh`, weighed.
+#[must_use]
+pub fn root_over_ssh(config: &Config, ssh: &crate::schema::Ssh) -> Weighed {
+    let (reach, by) = ssh_reach(config, ssh);
+    let data = data(config);
+    Weighed {
+        weight: weights::root_over_ssh(reach, data.weight),
+        ..Weighed::of(vec![(reach, by), (data.weight, data.why)])
+    }
+}
+
+/// Names passed on unchecked (`dns-without-dnssec`), weighed.
+#[must_use]
+pub fn without_dnssec(config: &Config) -> Weighed {
+    let traffic = traffic(config);
+    let reach = reach(config);
+    Weighed {
+        weight: weights::without_dnssec(traffic.weight, reach.weight),
+        ..Weighed::of(vec![
+            (traffic.weight, traffic.why),
+            (reach.weight, reach.why),
+        ])
+    }
+}
+
+/// A pool that finds its errors and does not repair them
+/// (`pool-without-integrity`), weighed: a pool is data, two, and a backup
+/// keeps another copy of it.
+#[must_use]
+pub fn without_integrity(config: &Config) -> Weighed {
+    let backed_up = config.backup.is_some();
+    Weighed {
+        weight: weights::without_integrity(2, backed_up),
+        ..Weighed::of(vec![
+            (2, "the pool holds the machine's data".to_owned()),
+            (
+                0,
+                if backed_up {
+                    "a backup keeps another copy, which counts one less".to_owned()
+                } else {
+                    "nothing backs it up".to_owned()
+                },
+            ),
+        ])
+    }
+}
+
+/// What has no business on the internet, reached from it
+/// (`reached-from-the-internet`), weighed: `behind` is whether data lies
+/// behind it -- a database always, SSH and a service where the machine
+/// keeps any.
+#[must_use]
+pub fn reached_from_the_internet(config: &Config, database: bool) -> Weighed {
+    let data = data(config);
+    let behind = u8::from(database || data.weight > 0);
+    Weighed {
+        weight: weights::reached_from_the_internet(behind),
+        ..Weighed::of(vec![
+            (1, "the internet reaches it".to_owned()),
+            (
+                behind,
+                if database {
+                    "a database is behind it".to_owned()
+                } else {
+                    data.why
+                },
+            ),
+        ])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Level, assess};
@@ -335,5 +512,74 @@ mod tests {
         assert!(all.said().contains("it keeps 1 database"));
         assert_eq!(all.recommendations.len(), 1, "{:?}", all.recommendations);
         assert_eq!(all.recommendations[0].what, "backup");
+    }
+
+    proptest::proptest! {
+        /// Raising any factor never lowers a warning's weight, and so never
+        /// its tier; a backup never raises it (M3.30).
+        #[test]
+        fn a_heavier_factor_never_makes_a_warning_lighter(
+            reach in 0u8..3, data in 0u8..3, traffic in 0u8..3, more in 0u8..3, backed_up: bool,
+        ) {
+            use super::weights::{
+                reached_from_the_internet, root_over_ssh, without_dnssec, without_integrity,
+            };
+            proptest::prop_assert!(root_over_ssh(reach + more, data) >= root_over_ssh(reach, data));
+            proptest::prop_assert!(root_over_ssh(reach, data + more) >= root_over_ssh(reach, data));
+            proptest::prop_assert!(
+                without_dnssec(traffic + more, reach) >= without_dnssec(traffic, reach)
+            );
+            proptest::prop_assert!(
+                without_dnssec(traffic, reach + more) >= without_dnssec(traffic, reach)
+            );
+            proptest::prop_assert!(
+                without_integrity(data + more, backed_up) >= without_integrity(data, backed_up)
+            );
+            proptest::prop_assert!(without_integrity(data, true) <= without_integrity(data, false));
+            proptest::prop_assert!(
+                reached_from_the_internet(data + more) >= reached_from_the_internet(data)
+            );
+        }
+    }
+
+    #[test]
+    fn each_warning_is_required_where_its_own_factors_weigh_two() {
+        use super::REQUIRED;
+        use super::weights::{
+            reached_from_the_internet, root_over_ssh, without_dnssec, without_integrity,
+        };
+        // Root over SSH: from the LAN, or through WireGuard with no data, a
+        // warning; from the internet, or through WireGuard to data, required.
+        assert!(root_over_ssh(0, 1) < REQUIRED);
+        assert!(root_over_ssh(1, 0) < REQUIRED);
+        assert!(root_over_ssh(1, 1) >= REQUIRED);
+        assert!(root_over_ssh(2, 0) >= REQUIRED);
+        // Names unchecked: for others on a machine reached by nothing, a
+        // warning; for others where the internet reaches it, required.
+        assert!(without_dnssec(1, 0) < REQUIRED);
+        assert!(without_dnssec(0, 1) < REQUIRED);
+        assert!(without_dnssec(1, 1) >= REQUIRED);
+        // A pool unrepaired: required, unless a backup keeps another copy.
+        assert!(without_integrity(2, false) >= REQUIRED);
+        assert!(without_integrity(2, true) < REQUIRED);
+        // Reached from the internet: a warning, required with data behind.
+        assert!(reached_from_the_internet(0) < REQUIRED);
+        assert!(reached_from_the_internet(1) >= REQUIRED);
+    }
+
+    #[test]
+    fn root_over_ssh_through_wireguard_with_no_data_weighs_one() {
+        let source = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
+                      internet: exposed\n  - name: vpn\n    role: provider\n    address: \
+                      10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+                      unlock: passphrase\nwireguard:\n  - network: vpn\n    peers:\n      - \
+                      name: phone\n        address: 10.99.0.2\n        key: \
+                      AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nssh:\n  reachable_from: \
+                      [vpn]\n  users:\n    - user: root\n      keys: [generate]\n";
+        let config = crate::read("t.yaml", source).unwrap_or_else(|error| panic!("{error}"));
+        let ssh = config.ssh.as_ref().expect("ssh");
+        let weighed = super::root_over_ssh(&config, ssh);
+        assert_eq!(weighed.weight, 1);
+        assert_eq!(weighed.reasons[0], "SSH is reached through WireGuard");
     }
 }

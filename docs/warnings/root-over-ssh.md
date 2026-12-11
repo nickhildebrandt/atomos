@@ -4,6 +4,14 @@
 Yes, with a reason, and a build error until it is — [settings that weaken the
 machine](README.md#settings-that-weaken-the-machine).
 
+## How much it weighs here
+
+Weighed by the factors on its own path (Q-338, M3.30), never by the
+machine's level: how SSH is reached -- from the internet two, through WireGuard one, from the machine's own networks none -- and whether the machine keeps data, one. Where they add up to two or more, it is a
+build error until it is acknowledged; below, a warning. It says which, by
+which factors -- and an acknowledgement the weighing no longer asks for is
+said to be no longer needed.
+
 ## What it says
 
 The `ssh` block names `root` among its users, which lets root in by its keys
