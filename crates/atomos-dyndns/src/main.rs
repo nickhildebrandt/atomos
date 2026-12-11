@@ -133,11 +133,41 @@ fn say(priority: Priority, text: impl std::fmt::Display) {
     eprintln!("{priority}atomos-dyndns: {text}");
 }
 
-/// [`say`], the words written as `format!` takes them.
+/// [`say`], the words written as `format!` takes them; `to journal;`
+/// before them says them to that [`Journal`] instead.
 macro_rules! say {
+    (to $journal:expr; $priority:expr, $($words:tt)+) => {
+        $journal.line($priority, format_args!($($words)+))
+    };
     ($priority:expr, $($words:tt)+) => {
         say($priority, format_args!($($words)+))
     };
+}
+
+/// Where the loop's lines go: the journal, through [`say`], in the service;
+/// what a test reads, in a test.
+trait Journal {
+    /// One line, at `priority`.
+    fn line(&mut self, priority: Priority, text: std::fmt::Arguments<'_>);
+}
+
+/// The journal itself.
+struct Journald;
+
+impl Journal for Journald {
+    fn line(&mut self, priority: Priority, text: std::fmt::Arguments<'_>) {
+        say(priority, text);
+    }
+}
+
+/// What the loop looks at the record with: the source of the address, for
+/// what it says it learned, and the name kept.
+#[derive(Clone, Copy)]
+struct Kept<'a> {
+    /// Where the address is learned.
+    source: &'a Source,
+    /// The name whose record it is.
+    domain: &'a str,
 }
 
 fn main() -> ExitCode {
@@ -163,38 +193,18 @@ fn run() -> Result<Infallible, Error> {
     };
     let agent = agent();
     let mut record = Record::default();
+    let kept = Kept {
+        source: &settings.source,
+        domain: &settings.domain,
+    };
     loop {
-        let learned = learn(&settings.source, &agent);
-        if let Ok(now) = learned {
-            let now = now.map_or(Seen::Nothing, Seen::Address);
-            if record.seen != Some(now) {
-                match now {
-                    Seen::Address(address) => {
-                        say!(Priority::Info, "{}", settings.source.learned(address));
-                    }
-                    Seen::Nothing => {
-                        say!(Priority::Info, "the public network has no address yet");
-                    }
-                }
-                record.seen = Some(now);
-            }
-        }
-        match learned {
-            Err(error) => say!(
-                Priority::Error,
-                "the address could not be learned: {error}; the record stays {}",
-                said(record.address)
-            ),
-            Ok(None) => {}
-            Ok(Some(address)) if address::private(address) => say!(
-                Priority::Warning,
-                "the public network's address {address} is a private one: this machine is behind \
-                 somebody else's NAT, and nothing outside can reach it there. Say where to ask for \
-                 the public address with address_from"
-            ),
-            Ok(Some(address)) if Some(address) == record.address => {}
-            Ok(Some(address)) => record.learned(address, &mut keeper, &settings.domain, &agent),
-        }
+        record.looked(
+            learn(&settings.source, &agent),
+            kept,
+            Instant::now(),
+            &mut |address| keeper.keep(&settings.domain, address, &agent),
+            &mut Journald,
+        );
         let until_retry = record
             .not_before
             .map(|when| when.saturating_duration_since(Instant::now()));
@@ -238,20 +248,69 @@ enum Seen {
     Address(Ipv4Addr),
 }
 
+/// How the record is kept, once: what the provider answered.
+type Keep<'a> = dyn FnMut(Ipv4Addr) -> Result<Outcome, Error> + 'a;
+
 impl Record {
-    /// What becomes of `address`, learned now and not the one the record
+    /// One look at the address, `learned` at `now`: what changed said once,
+    /// a private address or one that could not be learned said each time,
+    /// and a public one that is not the record's handed to [`Self::learned`].
+    fn looked(
+        &mut self,
+        learned: Result<Option<Ipv4Addr>, Error>,
+        kept: Kept<'_>,
+        now: Instant,
+        keep: &mut Keep<'_>,
+        journal: &mut dyn Journal,
+    ) {
+        if let Ok(address) = learned {
+            let seen = address.map_or(Seen::Nothing, Seen::Address);
+            if self.seen != Some(seen) {
+                match seen {
+                    Seen::Address(address) => {
+                        say!(to journal; Priority::Info, "{}", kept.source.learned(address));
+                    }
+                    Seen::Nothing => {
+                        say!(to journal; Priority::Info, "the public network has no address yet");
+                    }
+                }
+                self.seen = Some(seen);
+            }
+        }
+        match learned {
+            Err(error) => say!(
+                to journal;
+                Priority::Error,
+                "the address could not be learned: {error}; the record stays {}",
+                said(self.address)
+            ),
+            Ok(None) => {}
+            Ok(Some(address)) if address::private(address) => say!(
+                to journal;
+                Priority::Warning,
+                "the public network's address {address} is a private one: this machine is behind \
+                 somebody else's NAT, and nothing outside can reach it there. Say where to ask for \
+                 the public address with address_from"
+            ),
+            Ok(Some(address)) if Some(address) == self.address => {}
+            Ok(Some(address)) => self.learned(address, kept.domain, now, keep, journal),
+        }
+    }
+
+    /// What becomes of `address`, learned at `now` and not the one the record
     /// is: kept now, kept once the spacing or the provider's wait is over,
     /// or not at all where the provider said to stop.
     fn learned(
         &mut self,
         address: Ipv4Addr,
-        keeper: &mut Keeper,
         domain: &str,
-        agent: &ureq::Agent,
+        now: Instant,
+        keep: &mut Keep<'_>,
+        journal: &mut dyn Journal,
     ) {
-        let now = Instant::now();
         if let Some(why) = self.stopped {
             say!(
+                to journal;
                 Priority::Error,
                 "the address is {address}, and the record is not kept any more: {why}"
             );
@@ -261,6 +320,7 @@ impl Record {
             .filter(|next| now < *next && self.not_before.is_none())
         {
             say!(
+                to journal;
                 Priority::Info,
                 "the address is {address}, kept {} seconds from now, a minute after the last \
                  update",
@@ -270,17 +330,18 @@ impl Record {
         } else if self.not_before.is_none_or(|when| now >= when) {
             self.not_before = None;
             self.updated = Some(now);
-            match keeper.keep(domain, address, agent) {
+            match keep(address) {
                 Ok(Outcome::Kept | Outcome::Unchanged) => {
-                    say!(Priority::Info, "{}", atomos_dyndns::kept(domain, address));
+                    say!(to journal; Priority::Info, "{}", atomos_dyndns::kept(domain, address));
                     self.address = Some(address);
                 }
                 Ok(Outcome::Stop(why)) => {
-                    say!(Priority::Error, "stopped until it starts anew: {why}");
+                    say!(to journal; Priority::Error, "stopped until it starts anew: {why}");
                     self.stopped = Some(why);
                 }
                 Ok(Outcome::Later(wait, why)) => {
                     say!(
+                        to journal;
                         Priority::Warning,
                         "asked again in {} minutes: {why}",
                         wait.as_secs() / 60
@@ -289,6 +350,7 @@ impl Record {
                 }
                 Err(error) => {
                     say!(
+                        to journal;
                         Priority::Warning,
                         "{error}; the record stays {}, asked again in a minute",
                         said(self.address)
@@ -424,4 +486,209 @@ fn now() -> u64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+    use std::time::{Duration, Instant};
+
+    use atomos_dyndns::dyndns2::Outcome;
+    use atomos_dyndns::settings::Source;
+    use atomos_journal::Priority;
+
+    use super::{Error, Journal, Kept, RETRY, Record, SPACING};
+
+    /// The lines said, each with its priority's digits in front.
+    #[derive(Default)]
+    struct Heard(Vec<String>);
+
+    impl Journal for Heard {
+        fn line(&mut self, priority: Priority, text: std::fmt::Arguments<'_>) {
+            self.0.push(format!("{priority}{text}"));
+        }
+    }
+
+    impl Heard {
+        /// The lines said since the last call, taken.
+        fn taken(&mut self) -> Vec<String> {
+            std::mem::take(&mut self.0)
+        }
+    }
+
+    const PUBLIC: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
+    const NEXT: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 8);
+
+    fn source() -> Source {
+        Source::Interface("wan".to_owned())
+    }
+
+    /// A provider that answers each address with what `answers` holds next,
+    /// counting how often it was asked.
+    fn provider(
+        answers: Vec<Result<Outcome, Error>>,
+    ) -> (
+        impl FnMut(Ipv4Addr) -> Result<Outcome, Error>,
+        std::rc::Rc<std::cell::Cell<usize>>,
+    ) {
+        let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+        let counting = std::rc::Rc::clone(&asked);
+        let mut answers = answers.into_iter();
+        let keep = move |_| {
+            counting.set(counting.get() + 1);
+            answers.next().expect("asked no more often than answered")
+        };
+        (keep, asked)
+    }
+
+    #[test]
+    fn an_address_is_kept_once_and_said_once() {
+        let source = source();
+        let kept = Kept {
+            source: &source,
+            domain: "home.example.org",
+        };
+        let (mut keep, asked) = provider(vec![Ok(Outcome::Kept)]);
+        let (mut record, mut heard, now) = (Record::default(), Heard::default(), Instant::now());
+        record.looked(Ok(Some(PUBLIC)), kept, now, &mut keep, &mut heard);
+        let said = heard.taken();
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(
+            said[0].starts_with("<6>the address is 203.0.113.7"),
+            "{said:?}"
+        );
+        assert!(
+            said[1].starts_with("<6>") && said[1].contains("home.example.org"),
+            "{said:?}"
+        );
+        assert_eq!((record.address, asked.get()), (Some(PUBLIC), 1));
+        // The same again: nothing said, nobody asked.
+        record.looked(Ok(Some(PUBLIC)), kept, now + SPACING, &mut keep, &mut heard);
+        assert_eq!((heard.taken(), asked.get()), (Vec::<String>::new(), 1));
+    }
+
+    #[test]
+    fn a_change_within_the_spacing_waits_for_it_and_is_kept_after() {
+        let source = source();
+        let kept = Kept {
+            source: &source,
+            domain: "home.example.org",
+        };
+        let (mut keep, asked) = provider(vec![Ok(Outcome::Kept), Ok(Outcome::Unchanged)]);
+        let (mut record, mut heard, now) = (Record::default(), Heard::default(), Instant::now());
+        record.looked(Ok(Some(PUBLIC)), kept, now, &mut keep, &mut heard);
+        heard.taken();
+        let soon = now + Duration::from_secs(1);
+        record.looked(Ok(Some(NEXT)), kept, soon, &mut keep, &mut heard);
+        let said = heard.taken();
+        assert!(
+            said.iter()
+                .any(|line| line.starts_with("<6>") && line.contains("seconds from now")),
+            "{said:?}"
+        );
+        assert_eq!((record.address, asked.get()), (Some(PUBLIC), 1));
+        assert_eq!(record.not_before, Some(now + SPACING));
+        // Before the spacing is over, asked again: nothing.
+        record.looked(Ok(Some(NEXT)), kept, soon, &mut keep, &mut heard);
+        assert_eq!(asked.get(), 1);
+        record.looked(Ok(Some(NEXT)), kept, now + SPACING, &mut keep, &mut heard);
+        assert_eq!(
+            (record.address, asked.get(), record.not_before),
+            (Some(NEXT), 2, None)
+        );
+    }
+
+    #[test]
+    fn a_provider_that_says_stop_is_asked_no_more_and_one_that_says_wait_is_waited_for() {
+        let source = source();
+        let kept = Kept {
+            source: &source,
+            domain: "home.example.org",
+        };
+        let (mut keep, asked) = provider(vec![
+            Ok(Outcome::Later(
+                Duration::from_mins(30),
+                "the provider is busy",
+            )),
+            Ok(Outcome::Stop("the account is blocked")),
+        ]);
+        let (mut record, mut heard, now) = (Record::default(), Heard::default(), Instant::now());
+        record.looked(Ok(Some(PUBLIC)), kept, now, &mut keep, &mut heard);
+        let said = heard.taken();
+        assert!(
+            said.iter()
+                .any(|line| line == "<4>asked again in 30 minutes: the provider is busy"),
+            "{said:?}"
+        );
+        assert_eq!(record.address, None);
+        let later = now + Duration::from_mins(30);
+        record.looked(Ok(Some(PUBLIC)), kept, later, &mut keep, &mut heard);
+        let said = heard.taken();
+        assert!(
+            said.iter()
+                .any(|line| line == "<3>stopped until it starts anew: the account is blocked"),
+            "{said:?}"
+        );
+        record.looked(Ok(Some(NEXT)), kept, later + SPACING, &mut keep, &mut heard);
+        let said = heard.taken();
+        assert!(
+            said.iter().any(|line| line.starts_with(
+                "<3>the address is 203.0.113.8, and the \
+                                                      record is not kept any more"
+            )),
+            "{said:?}"
+        );
+        assert_eq!((record.address, asked.get()), (None, 2));
+    }
+
+    #[test]
+    fn a_provider_out_of_reach_is_asked_again_a_minute_later() {
+        let source = source();
+        let kept = Kept {
+            source: &source,
+            domain: "home.example.org",
+        };
+        let (mut keep, asked) = provider(vec![Err(Error::Unrandom), Ok(Outcome::Kept)]);
+        let (mut record, mut heard, now) = (Record::default(), Heard::default(), Instant::now());
+        record.looked(Ok(Some(PUBLIC)), kept, now, &mut keep, &mut heard);
+        let said = heard.taken();
+        assert!(
+            said.iter().any(|line| line.starts_with("<4>")
+                && line.ends_with("the record stays as it was, asked again in a minute")),
+            "{said:?}"
+        );
+        assert_eq!(record.not_before, Some(now + RETRY));
+        record.looked(Ok(Some(PUBLIC)), kept, now + RETRY, &mut keep, &mut heard);
+        assert_eq!((record.address, asked.get()), (Some(PUBLIC), 2));
+    }
+
+    #[test]
+    fn no_address_a_private_one_and_one_not_learned_are_said_and_nothing_is_kept() {
+        let source = source();
+        let kept = Kept {
+            source: &source,
+            domain: "home.example.org",
+        };
+        let (mut keep, asked) = provider(Vec::new());
+        let (mut record, mut heard, now) = (Record::default(), Heard::default(), Instant::now());
+        record.looked(Ok(None), kept, now, &mut keep, &mut heard);
+        record.looked(Ok(None), kept, now, &mut keep, &mut heard);
+        assert_eq!(heard.taken(), ["<6>the public network has no address yet"]);
+        let private = Ipv4Addr::new(192, 168, 1, 2);
+        record.looked(Ok(Some(private)), kept, now, &mut keep, &mut heard);
+        let said = heard.taken();
+        assert!(
+            said[1].starts_with("<4>") && said[1].contains("NAT"),
+            "{said:?}"
+        );
+        record.looked(Err(Error::Unrandom), kept, now, &mut keep, &mut heard);
+        assert_eq!(
+            heard.taken(),
+            [
+                "<3>the address could not be learned: the machine's randomness could not be \
+              had; the record stays as it was"
+            ]
+        );
+        assert_eq!((record.address, asked.get()), (None, 0));
+    }
 }

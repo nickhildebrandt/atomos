@@ -33,7 +33,7 @@ crates/atomos-config/src/project/links.rs	5
 crates/atomos-config/src/project/mod.rs	27
 crates/atomos-config/src/schema/units.rs	35
 crates/atomos-dyndns/src/address.rs	9
-crates/atomos-dyndns/src/main.rs	170
+crates/atomos-dyndns/src/main.rs	118
 crates/atomos-dyndns/src/settings.rs	1
 crates/atomos-dyndns/src/tsig.rs	2
 crates/atomos-dyndns/src/update.rs	6

@@ -14,6 +14,8 @@ crates/atomos-cli/src/write_image.rs	Duration::from_secs(1)	the time a progress 
 crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	a window: the screen is never to show the colour within it
 crates/atomos-cli/tests/acceptance/reproducible.rs	Duration::from_mins(1)	the claim: a build whose every step is kept takes less
 crates/atomos-config/src/advisories.rs	Duration::from_secs(3)	the claim: silence runs out within it
+crates/atomos-dyndns/src/main.rs	Duration::from_mins(30)	a value handed to the code: the provider's wait, and the time computed with it
+crates/atomos-dyndns/src/main.rs	Duration::from_secs(1)	a time computed with: a change of address a second after the last update
 crates/atomos-dyndns/src/settings.rs	Duration::from_secs(300)	a value the settings are read as
 crates/atomos-dyndns/tests/announced.rs	Duration::from_secs(59)	the claim: an update a minute after the last, and not before
 crates/atomos-dyndns/tests/announced.rs	Duration::from_secs(65)	the claim: an update a minute after the last, and not much after
