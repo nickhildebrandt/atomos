@@ -52,7 +52,7 @@ crates/atomos-engine/src/progress.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
 crates/atomos-engine/src/sandbox/mod.rs	264
-crates/atomos-engine/src/sandbox/owners/answering.rs	149
+crates/atomos-engine/src/sandbox/owners/answering.rs	149	varies: whether a child that asks before its starter's clone is through is held until the start settles depends on which of the two makes a system call first; leaves with switching.rs's probe that holds the child's first call until the start is known
 crates/atomos-engine/src/sandbox/owners/asked.rs	32
 crates/atomos-engine/src/sandbox/owners/changing.rs	13
 crates/atomos-engine/src/sandbox/owners/creating.rs	44
