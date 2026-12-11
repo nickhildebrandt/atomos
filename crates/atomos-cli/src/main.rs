@@ -527,12 +527,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             config,
             expectations,
             plan,
-        } => {
-            for place in reading::places(config.as_deref())? {
-                validate::validate(&place, *expectations, *plan, output)?;
-            }
-            Ok(())
-        }
+        } => validate::every(config.as_deref(), *expectations, *plan, output),
         Command::Render { config } => render(&reading::found(config.as_deref())?),
         Command::WriteImage {
             source,

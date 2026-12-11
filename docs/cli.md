@@ -84,6 +84,12 @@ Create vault ./atomos.project.vault · 2 steps
 
 Reads a configuration, checks it, and says what it describes. Builds nothing.
 
+Validating a project's machines together ends with one more box, **what the
+internet reaches, across the project**: each machine with a network the
+internet reaches into, and what it reaches there, service by service -- its
+`exposure` decision (Q-336) -- or that no machine has one. A public service
+is never found only by reading every machine's summary.
+
 It is **not** a pure text check. Three levels run in order — syntax, coherence,
 then inputs — and the third resolves every path the configuration names and
 looks at it. So `validate` answers "would this build run through, here and

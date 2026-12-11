@@ -30,13 +30,35 @@ fn long_limits<'a>(
         .collect()
 }
 
+/// Check every machine `config` names -- one, or a project's -- and, for
+/// more than one, what the internet reaches of them all, in one place.
+pub(crate) fn every(
+    config: Option<&std::path::Path>,
+    show_expectations: bool,
+    show_plan: bool,
+    output: &Output,
+) -> Result<()> {
+    let places = crate::reading::places(config)?;
+    let mut public = Vec::new();
+    for place in &places {
+        public.extend(validate(place, show_expectations, show_plan, output)?);
+    }
+    if places.len() > 1 {
+        output.summary(&across(&public));
+    }
+    Ok(())
+}
+
 /// Check a configuration, and say what it is and what a build of it would do.
+///
+/// Answers the machine's name and what the internet reaches of it (Q-336),
+/// for the project's list: its `exposure` decision, where it has an internet.
 pub(crate) fn validate(
     place: &Place,
     show_expectations: bool,
     show_plan: bool,
     output: &Output,
-) -> Result<()> {
+) -> Result<Option<(String, String)>> {
     let route = output.route(format!("Validate {}", place.file().display()));
     let reading = Reading::on(&route);
     let gathering = route.add("Gather the files and values the build reads");
@@ -159,14 +181,34 @@ pub(crate) fn validate(
             advisory.noticed, advisory.because
         ));
     }
-    Ok(())
+    Ok(atomos_config::decisions::derive(config)
+        .into_iter()
+        .find(|decision| decision.about == "exposure")
+        .map(|decision| (config.name.value.clone(), decision.decided)))
+}
+
+/// What the internet reaches across a project's machines (Q-336): one list,
+/// so that a public service is never found only by reading every machine.
+pub(crate) fn across(public: &[(String, String)]) -> Summary {
+    let mut summary = Summary::new("What the internet reaches, across the project");
+    if public.is_empty() {
+        summary.row([
+            "Nothing",
+            "no machine has a network the internet reaches into",
+        ]);
+    }
+    for (machine, reached) in public {
+        summary.row([machine.as_str(), reached.as_str()]);
+    }
+    summary
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_modulekit::limit::Limit;
+    use atomos_output::Summary;
 
-    use super::long_limits;
+    use super::{across, long_limits};
 
     #[test]
     fn only_a_long_limit_is_listed_with_its_reason() {
@@ -192,5 +234,30 @@ mod tests {
             long_limits(steps[..1].iter().copied()),
             Vec::<[String; 4]>::new()
         );
+    }
+
+    #[test]
+    fn what_the_internet_reaches_is_listed_machine_by_machine_or_said_to_be_nothing() {
+        let mut nothing = Summary::new("What the internet reaches, across the project");
+        nothing.row([
+            "Nothing",
+            "no machine has a network the internet reaches into",
+        ]);
+        assert_eq!(across(&[]), nothing);
+
+        let public = [
+            (
+                "gw".to_owned(),
+                "WireGuard into lan on udp/51820, and nothing else".to_owned(),
+            ),
+            (
+                "web".to_owned(),
+                "web on tcp/443, and nothing else".to_owned(),
+            ),
+        ];
+        let mut listed = Summary::new("What the internet reaches, across the project");
+        listed.row(["gw", "WireGuard into lan on udp/51820, and nothing else"]);
+        listed.row(["web", "web on tcp/443, and nothing else"]);
+        assert_eq!(across(&public), listed);
     }
 }

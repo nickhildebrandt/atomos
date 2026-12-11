@@ -514,8 +514,9 @@ administration -- the build warns with the reason
 ([`reached-from-the-internet`](../warnings/reached-from-the-internet.md)).
 WireGuard's port needs no line: reaching it from outside is what an access is
 for. Every build lists what the internet reaches among its decisions, and
-nothing else is reached: services, never ports, and never a network -- a
-route from it is refused.
+`atomos validate` lists it for every machine of a project together. Nothing
+else is reached: services, never ports, and never a network -- a route from
+it is refused.
 
 `domains`, plural, is gone rather than pending: there is **one** domain for the
 whole instance, inside and out, and networks take subdomains below it.
