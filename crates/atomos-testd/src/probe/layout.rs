@@ -33,15 +33,21 @@ pub(crate) fn networks(text: &str) -> Result<Vec<Network>, String> {
             _socket,
             _tagged,
             subnet,
+            priority,
         ] = &fields[..]
         else {
             return Err(format!(
-                "networks, line {}: {} field(s), and a network is nine",
+                "networks, line {}: {} field(s), and a network is ten",
                 index + 1,
                 fields.len()
             ));
         };
         let bad = |what: &str| format!("networks, line {}: {what}", index + 1);
+        // Its place among several ways out (Q-272): the test's to fail the
+        // first of, and nothing the prober stands differently for.
+        if priority != "-" && !priority.parse::<u8>().is_ok_and(|place| place > 0) {
+            return Err(bad(&format!("{priority:?} is no place among ways out")));
+        }
         out.push(Network {
             name: name.clone(),
             provider: match role.as_str() {
@@ -325,20 +331,21 @@ mod tests {
         assert!(!read[1].exposed() && !read[1].way_out());
         assert_eq!(read[0].subnet, None);
         // Behind somebody else's router, with the range it hands out of.
-        let behind =
-            networks("home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0/24\n").expect("read");
+        let behind = networks("home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0/24\t-\n")
+            .expect("read");
         assert_eq!(behind[0].internet, Internet::Outbound);
         assert!(behind[0].way_out() && !behind[0].exposed());
         assert_eq!(behind[0].subnet, Some((Ipv4Addr::new(192, 168, 1, 0), 24)));
         for bad in [
             "a\tprovider\t10.0.0.1/24\t-\t-\t-\t-\t-",
-            "a\trouter\t10.0.0.1/24\t-\t-\t-\t-\t-\t-",
-            "a\tprovider\t10.0.0.1/33\t-\t-\t-\t-\t-\t-",
-            "a\tprovider\t10.0.0.1/24\tten\t-\t-\t-\t-\t-",
-            "a\tprovider\t10.0.0.1/24\t-\t-\t10.0.0.5\t-\t-\t-",
-            "a\tconsumer\tdhcp\t-\tpublic\t-\t-\t-\t-",
-            "a\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0",
-            "a\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0/31",
+            "a\trouter\t10.0.0.1/24\t-\t-\t-\t-\t-\t-\t-",
+            "a\tprovider\t10.0.0.1/33\t-\t-\t-\t-\t-\t-\t-",
+            "a\tprovider\t10.0.0.1/24\tten\t-\t-\t-\t-\t-\t-",
+            "a\tprovider\t10.0.0.1/24\t-\t-\t10.0.0.5\t-\t-\t-\t-",
+            "a\tconsumer\tdhcp\t-\tpublic\t-\t-\t-\t-\t-",
+            "a\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0\t-",
+            "a\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0/31\t-",
+            "a\tconsumer\tdhcp\t-\texposed\t-\t-\t-\t-\tfirst",
         ] {
             assert!(networks(bad).is_err(), "{bad}");
         }
@@ -464,8 +471,8 @@ mod tests {
         // Q-275: the world, where the machine sends what is for anywhere
         // else -- and only on a way out at a fixed address.
         let networks = networks(
-            "uplink\tconsumer\t198.51.100.20/24\t-\texposed\t-\t-\t-\t-\n\
-             lan\tconsumer\t192.168.10.5/24\t-\t-\t-\t-\t-\t-\n",
+            "uplink\tconsumer\t198.51.100.20/24\t-\texposed\t-\t-\t-\t-\t-\n\
+             lan\tconsumer\t192.168.10.5/24\t-\t-\t-\t-\t-\t-\t-\n",
         )
         .expect("read");
         let wire = |network: &str| Wire {

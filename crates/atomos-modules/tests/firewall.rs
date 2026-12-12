@@ -1358,6 +1358,33 @@ const TUNNELLED: &str = "name: gw\ndomain: home.arpa\n\
      address: 10.99.0.2\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
 
 #[test]
+fn several_ways_out_each_open_the_access_and_each_translate_what_leaves() {
+    // Multi-WAN (Q-272): the access is reached by whichever way out the
+    // internet reaches the machine by, and what the network behind sends
+    // leaves as this machine by whichever is taken.
+    let ordered = TUNNELLED
+        .replace(
+            "internet: exposed\n",
+            "internet: exposed\n    priority: 1\n  - name: dsl\n    role: consumer\n    \
+             address: dhcp\n    internet: exposed\n    priority: 2\n",
+        )
+        .replace(
+            "wireguard:",
+            "firewall:\n  routes:\n    - from: private\n      to: external\n    - from: \
+             private\n      to: dsl\nwireguard:",
+        );
+    let baseline = rules(&build(&ordered, &Recording::default()));
+    for rule in [
+        "iifname \"external\" udp dport 51821 accept\t# WireGuard into vpn",
+        "iifname \"dsl\" udp dport 51821 accept\t# WireGuard into vpn",
+        "oifname \"external\" masquerade",
+        "oifname \"dsl\" masquerade",
+    ] {
+        assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
+    }
+}
+
+#[test]
 fn a_wireguard_access_is_reached_from_the_public_network_alone() {
     let baseline = rules(&build(TUNNELLED, &Recording::default()));
     for rule in [

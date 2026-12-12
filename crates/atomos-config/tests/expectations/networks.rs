@@ -230,6 +230,98 @@ fn a_fixed_address_s_way_out_is_through_the_router_it_names() {
 }
 
 #[test]
+fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_place() {
+    // Multi-WAN (Q-272): the route the kernel takes is the fibre's, of its
+    // `priority`'s line; each way out has its default route at the metric
+    // its place derives, and one whose cable is out is left aside.
+    let expectations = derive(&config(
+        "name: gw\nnetworks:\n  - name: fibre\n    role: consumer\n    address: \
+         198.51.100.20/24\n    gateway: 198.51.100.1\n    internet: exposed\n    priority: 1\n  \
+         - name: lte\n    role: consumer\n    address: dhcp\n    internet: outbound\n    \
+         priority: 2\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+    ));
+    let ids: Vec<&str> = expectations
+        .iter()
+        .map(|claim| claim.id.as_str())
+        .filter(|id| {
+            id.starts_with("networks:way_out/")
+                || id.starts_with("networks:priority/")
+                || id.starts_with("networks:linkdown_ignored/")
+        })
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "networks:priority/fibre",
+            "networks:linkdown_ignored/fibre",
+            "networks:way_out/fibre",
+            "networks:priority/lte",
+            "networks:linkdown_ignored/lte",
+        ]
+    );
+    let claim = |id: &str| {
+        expectations
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    // The fibre's route is the one taken, through its router; said of the
+    // gateway's line, which names it.
+    assert_eq!(claim("networks:way_out/fibre").origin.line, Some(6));
+    // LTE's route is there at 200, and a whole word of the line.
+    let Check::CommandSucceeds { argv } = &claim("networks:priority/lte").check else {
+        panic!("expected a command");
+    };
+    assert_eq!(
+        argv[2],
+        "ip -4 route show default dev lte | grep -Eq ' metric 200( |$)'"
+    );
+    assert_eq!(
+        (
+            claim("networks:priority/lte").origin.field.as_str(),
+            claim("networks:priority/lte").origin.line
+        ),
+        ("networks.priority", Some(13))
+    );
+    let Breaker::Commands { breaks, mends } = &claim("networks:priority/lte").breaker else {
+        panic!("expected commands");
+    };
+    assert_eq!(
+        (breaks.as_str(), mends.as_str()),
+        (
+            "ip -4 route del default dev lte metric 200",
+            "nmcli connection up lte"
+        )
+    );
+    assert_eq!(
+        claim("networks:linkdown_ignored/fibre").check,
+        Check::FileEquals {
+            path: "/proc/sys/net/ipv4/conf/fibre/ignore_routes_with_linkdown".to_owned(),
+            content: "1".to_owned(),
+        }
+    );
+    // Nothing is claimed of what crosses between them: the internet joins
+    // them, whatever the machine forwards.
+    assert!(
+        !expectations
+            .iter()
+            .any(|claim| claim.id.starts_with("firewall:closed/")),
+        "{expectations:?}"
+    );
+    // One way out has no place, and claims none.
+    let one = derive(&config(
+        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
+         internet: exposed\n",
+    ));
+    assert!(
+        !one.iter()
+            .any(|claim| claim.id.starts_with("networks:priority/")
+                || claim.id.starts_with("networks:linkdown_ignored/")),
+        "{one:?}"
+    );
+}
+
+#[test]
 fn the_way_out_is_asked_of_an_address_no_network_here_holds() {
     // A route asked for an address on one of the machine's own networks is
     // answered on that network, or by the machine itself -- never by the

@@ -297,9 +297,10 @@ mod tests {
         // As `atomos test` hands it: the sensor on the VPN the machine runs
         // at 10.99.0.1, a tunnel of the world's, and a device on a network the
         // machine dials, which the prober cannot stand where.
-        let networks =
-            networks("external\tconsumer\tpppoe\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\n")
-                .expect("networks");
+        let networks = networks(
+            "external\tconsumer\tpppoe\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\t-\n",
+        )
+        .expect("networks");
         let tunnels = crate::probe::world::world("tunnel\tvpn\t10.99.0.1/24\t51820\t-\n")
             .expect("the world")
             .tunnels;

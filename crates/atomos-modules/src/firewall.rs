@@ -1179,11 +1179,10 @@ fn ipv6_sender(config: &Config, network: &str) -> (String, &'static str) {
     }
 }
 
-/// Whether `network` is the one the internet reaches into.
+/// Whether `network` is one the internet reaches into -- one of several,
+/// where the machine goes out by several (Q-272).
 fn is_exposed(config: &Config, network: &str) -> bool {
-    config
-        .exposed_network()
-        .is_some_and(|exposed| exposed.name.value == network)
+    config.is_exposed(network)
 }
 
 /// What an IPv6 per-sender set's name ends in: the set beside its IPv4 one.

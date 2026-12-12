@@ -448,12 +448,44 @@ impl Config {
     }
 
     /// The network the internet reaches into, the public address's, if the
-    /// machine has one (Q-330).
+    /// machine has one (Q-330): of several, the one its ways out take first
+    /// (Q-272), where the address it is reached at is while that one is up.
     #[must_use]
     pub fn exposed_network(&self) -> Option<&Network> {
+        self.ways_out()
+            .into_iter()
+            .find(|network| network.marked_exposed().is_some())
+    }
+
+    /// Whether the internet reaches into the network called `name`: the
+    /// machine's one such network, or one of several ways out (Q-272).
+    #[must_use]
+    pub fn is_exposed(&self, name: &str) -> bool {
         self.networks
             .iter()
-            .find(|network| network.marked_exposed().is_some())
+            .any(|network| network.name.value == name && network.marked_exposed().is_some())
+    }
+
+    /// Its ways out, the networks of somebody else's the internet is behind
+    /// (Q-330), in the order its default route takes them (Q-272): by their
+    /// `priority`, the first first -- a machine with one has no priority to
+    /// say, and one with several says each.
+    #[must_use]
+    pub fn ways_out(&self) -> Vec<&Network> {
+        let mut out: Vec<&Network> = self
+            .networks
+            .iter()
+            .filter(|network| network.is_way_out())
+            .collect();
+        out.sort_by_key(|network| network.priority.as_ref().map(|priority| priority.value));
+        out
+    }
+
+    /// Whether it goes out by several networks, each with its priority
+    /// (Q-272): one failing, the next takes over.
+    #[must_use]
+    pub fn multi_wan(&self) -> bool {
+        self.ways_out().len() > 1
     }
 
     /// Where a `WireGuard` peer reaches this machine from the internet

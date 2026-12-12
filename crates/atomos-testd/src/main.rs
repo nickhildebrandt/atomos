@@ -49,6 +49,7 @@ mod provider;
 mod radios;
 mod tls;
 mod tunnels;
+mod way;
 
 use std::process::ExitCode;
 
@@ -212,9 +213,13 @@ fn main() -> ExitCode {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |since| since.as_secs())
         ),
+        // Which way out the world is reached by now (Q-272).
+        asked::Command::Way(address) => way::tell(address),
+        // One claim asked once, as the round asks it: what a link carries
+        // while a way out is gone (Q-274).
+        asked::Command::Ask(id) => asked_once(&claims, &id),
         asked::Command::Breaking
         | asked::Command::Clock(Some(_))
-        | asked::Command::Ask(_)
         | asked::Command::At(..)
         | asked::Command::Gone(_)
         | asked::Command::Back(_) => {}
@@ -362,6 +367,14 @@ fn round(
     (held, failed)
 }
 
+/// The claim `id` asked once and said, or said to be none of the machine's.
+fn asked_once(claims: &[claim::Claim], id: &str) {
+    match claim::by_id(claims, id) {
+        Some(claim) => tell(claim, &answer::about(claim)),
+        None => println!("TESTD failed {id} [-]\tnot asked: no such claim"),
+    }
+}
+
 /// One claim's answer, said as the daemon says it. The origin travels with
 /// the answer: a claim that failed is a line somebody wrote, and the first
 /// question is always which one (§6).
@@ -485,6 +498,17 @@ fn answering(arguments: &[String]) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn one_claim_is_asked_once_by_its_id_and_none_that_is_not_there() {
+        let (claims, _) =
+            crate::claim::read("links:carries/ber-ham\t4\tlinks.between:3\tfile-exists\t/\n");
+        // Said on the daemon's line: that it holds, and that the other is
+        // none of the machine's.
+        super::asked_once(&claims, "links:carries/ber-ham");
+        super::asked_once(&claims, "links:carries/ber-muc");
+        assert_eq!(claims.len(), 1);
+    }
+
     #[test]
     fn a_server_for_one_request_exits_as_it_answered() {
         let exit = |code: std::process::ExitCode| format!("{code:?}");

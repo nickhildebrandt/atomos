@@ -180,7 +180,7 @@ A test image carries a second file beside the claims,
 each, escaped as the claims are —
 
 ```
-<name>	<provider or consumer>	<address>	<VLAN id or ->	<exposed, outbound or ->	<range or ->	<socket or ->	<tagged, untagged or ->	<own range or ->
+<name>	<provider or consumer>	<address>	<VLAN id or ->	<exposed, outbound or ->	<range or ->	<socket or ->	<tagged, untagged or ->	<own range or ->	<priority or ->
 ```
 
 — the address as the configuration writes it: `dhcp`, `pppoe`, or an address
@@ -188,13 +188,15 @@ with its prefix; what the internet is to the network, its `internet` (Q-330),
 `-` for `none`; the range it hands out, where the machine runs it; the socket
 as the settings or the configuration name it, a hardware address, a PCI slot
 or a bond, where the image is bound to one; and the network's own `range`,
-where somebody else hands the machine an address out of it. For example, a
+where somebody else hands the machine an address out of it; and its place
+among several ways out, its `priority` (Q-272), which the test fails the
+first of ([disturbing it](../cli.md#disturbing-it)). For example, a
 router that joins the network it reaches the world through on one socket and
 runs one of its own on another, neither bound yet:
 
 ```
-uplink	consumer	dhcp	-	exposed	-	-	-	-
-private	provider	192.168.10.1/24	10	-	192.168.10.100-192.168.10.200	-	-	-
+uplink	consumer	dhcp	-	exposed	-	-	-	-	-
+private	provider	192.168.10.1/24	10	-	192.168.10.100-192.168.10.200	-	-	-	-
 ```
 
 The daemon on the machine itself does not read it: it is for the prober on the
@@ -463,6 +465,7 @@ air on
 full
 clock
 clock 1793750000
+way 9.9.9.9
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -497,7 +500,10 @@ TESTD broke system:locale/live	the daemon's own environment, which systemd gave 
 
 A line after the id says why nothing was broken, or mended. **`ask <id>`**,
 to the prober, asks that one claim once, as it asked it the first time, and
-says so in a line of its own: `TESTD probed ok ssh:reachable/private [...]`.
+says so in a line of its own: `TESTD probed ok ssh:reachable/private [...]`;
+to the machine's own daemon, the same of one of its claims, `TESTD ok
+links:carries/ber-ham [...]` -- or `TESTD failed <id> [-]` and why, where it
+has no such claim.
 **`ask`**, to the prober, is its round again: every claim it was handed
 asked, with the same settling as the first, after a line that numbers it
 from two, `TESTD probed round 2`, and with its summary.
@@ -554,6 +560,15 @@ prober's, which keeps the real one; the world is set to the machine's time
 before it asks again, as a network keeps the time its machine serves -- a
 certificate the machine issued by its own is not yet valid by a clock behind
 it.
+
+**`way <address>`** says which of the machine's ways out a packet to the
+address leaves by, as the kernel routes it, and whether the world answers
+there: a question for a name, sent to the address's port 53 from a port of
+its own, answered within two seconds. It says `TESTD way 9.9.9.9 lte`, or
+after a tab why the world did not answer, `-` for the way where no route
+leads there. It is how [the disturbance](../cli.md#disturbing-it) of a
+machine with several ways out (Q-272) sees its traffic leave by the next
+when the first fails, and by the first again when it is back.
 
 `atomos test` gives the prober its line on every run, as that is how it asks
 the operator's own tests, and the machine under test its own wherever it is

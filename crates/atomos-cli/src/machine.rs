@@ -428,6 +428,8 @@ fn declared(config: &Config) -> Vec<Declared> {
             vlan: network.vlan.as_ref().map(|vlan| vlan.value),
             // A network this machine runs is never its way out.
             way_out: network.role.value == Role::Consumer && network.reaches_internet().is_some(),
+            // Its place among several ways out (Q-272).
+            metric: network.route_metric(),
             gateway: network
                 .gateway
                 .as_ref()
@@ -490,6 +492,7 @@ fn linked(link: &atomos_config::project::LinkEnd) -> Declared {
         }),
         vlan: None,
         way_out: false,
+        metric: None,
         gateway: None,
         resolvers: Vec::new(),
         wlan: None,
@@ -647,6 +650,48 @@ mod tests {
             ),
         )
         .expect("parses")
+    }
+
+    #[test]
+    fn a_link_is_a_tunnel_to_its_other_end_and_no_way_out() {
+        let at = atomos_config::error::Location { line: 3, column: 5 };
+        let link = atomos_config::project::LinkEnd {
+            name: "ber-ham".to_owned(),
+            entered: at,
+            entry: "wireguard_ber-ham_gw-berlin".to_owned(),
+            address: "192.168.38.1/32".to_owned(),
+            port: 51820,
+            port_at: None,
+            sends: vec!["lan-ber".to_owned()],
+            keepalive: true,
+            peer: atomos_config::project::LinkPeer {
+                name: "gw-hamburg".to_owned(),
+                named: at,
+                address: "192.168.39.1".to_owned(),
+                endpoint: Some("198.51.100.30:51820".to_owned()),
+                carries: vec!["192.168.39.0/24".to_owned()],
+                key: None,
+            },
+        };
+        let declared = super::linked(&link);
+        // Its traffic leaves by the machine's ways out, and is none of them.
+        assert!(!declared.way_out && declared.metric.is_none());
+        let Address::Tunnel(tunnel) = declared.address else {
+            panic!("a tunnel: {:?}", declared.address);
+        };
+        assert_eq!(
+            (tunnel.interface.as_str(), tunnel.to.as_deref()),
+            ("ber-ham", Some("gw-hamburg"))
+        );
+        assert_eq!(
+            tunnel.peers,
+            [Peer {
+                public: String::new(),
+                allowed: vec!["192.168.39.0/24".to_owned()],
+                endpoint: Some("198.51.100.30:51820".to_owned()),
+                keepalive: true,
+            }]
+        );
     }
 
     #[test]
@@ -1160,6 +1205,22 @@ mod tests {
         .expect("parses");
         assert!(super::declared(&behind)[0].way_out, "a way out");
         assert_eq!(super::declared(&behind)[0].resolvers, Vec::<String>::new());
+        assert_eq!(super::declared(&behind)[0].metric, None, "its only one");
+        // Of several, each at the metric its place derives (Q-272).
+        let several = atomos_config::read(
+            "desk.yaml",
+            "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
+             internet: outbound\n    priority: 2\n  - name: lte\n    role: consumer\n    \
+             address: dhcp\n    internet: outbound\n    priority: 1\n",
+        )
+        .expect("parses");
+        assert_eq!(
+            super::declared(&several)
+                .iter()
+                .map(|network| network.metric)
+                .collect::<Vec<_>>(),
+            [Some(200), Some(100)]
+        );
         // A fixed address there is told no resolver: it asks its own.
         let fixed = atomos_config::read(
             "desk.yaml",

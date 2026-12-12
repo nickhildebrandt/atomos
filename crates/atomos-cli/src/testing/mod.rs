@@ -14,6 +14,7 @@ mod booting;
 mod breaking;
 mod building;
 mod disturbing;
+mod failing_over;
 mod handing;
 mod leaving;
 mod plan;
@@ -264,6 +265,7 @@ impl Carried {
         plan::world(
             &networks,
             &self.wires,
+            &self.world,
             !self.providers.is_empty(),
             !self.radios.is_empty(),
         )
@@ -914,7 +916,9 @@ mod tests {
 
     use super::report::{Answer, Claim};
     use super::running::lines_of;
-    use super::{Report, a_configuration, prober_doubts_itself, qemu_format, summary, testable};
+    use super::{
+        Report, a_configuration, artefact, prober_doubts_itself, qemu_format, summary, testable,
+    };
 
     #[test]
     fn a_disk_is_handed_to_qemu_in_the_format_it_is_and_ids_a_line_each() {
@@ -930,6 +934,17 @@ mod tests {
             .map(qemu_format),
             ["qcow2", "qcow2", "raw", "vpc", "vmdk"]
         );
+        // Each the word a configuration's `outputs` names it by, and each
+        // its own.
+        let named = [
+            Format::Uki,
+            Format::Qcow2,
+            Format::Raw,
+            Format::Vhd,
+            Format::Vmdk,
+        ]
+        .map(artefact);
+        assert_eq!(named, ["uki", "qcow2", "raw", "vhd", "vmdk"]);
         let ids = ["mounts:mounted/srv".to_owned(), "ssh:runs".to_owned()];
         assert_eq!(lines_of(ids.iter()), "mounts:mounted/srv\nssh:runs\n");
         assert_eq!(lines_of(std::iter::empty()), "");

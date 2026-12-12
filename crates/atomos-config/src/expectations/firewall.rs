@@ -51,6 +51,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             if from.name.value == to.name.value {
                 continue;
             }
+            // Two ways out (Q-272) are joined by the internet, whatever the
+            // machine forwards: a host on one reaches the other without it,
+            // as the prober's world joins them -- so whether the machine
+            // itself forwards between them is nothing a host on either can
+            // tell. The forward chain drops it all the same, no route naming
+            // either as `from` (Q-336).
+            if from.is_way_out() && to.is_way_out() {
+                continue;
+            }
             out.push(routing(config, &from.name.value, &to.name.value));
         }
     }

@@ -826,6 +826,7 @@ pub(super) fn asked_by_both(
                 cards: image.cards.len(),
                 prober: prober_running.as_mut(),
                 dialled,
+                failover: super::plan::failover(&carried.networks, &carried.wires, &carried.world),
             },
             &held,
             disturbing,
@@ -836,6 +837,27 @@ pub(super) fn asked_by_both(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_neighbour_s_way_out_is_a_network_the_internet_is_behind_that_it_joins() {
+        let networks = "lan\tprovider\t192.168.42.1/24\t42\t-\t-\t52:54:00:00:42:03\ttagged\t-\t-\n\
+                        fibre\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:41:01\tuntagged\t-\t1\n\
+                        dsl\tconsumer\tpppoe\t-\texposed\t-\t52:54:00:00:41:02\tuntagged\t-\t2\n\
+                        office\tconsumer\tdhcp\t-\t-\t-\t52:54:00:00:41:03\tuntagged\t-\t-\n";
+        assert_eq!(
+            super::way_out(networks, "fibre"),
+            networks.lines().nth(1),
+            "joined by DHCP"
+        );
+        // A session it dials is not stood for beside it; a network the
+        // internet is not behind is no way out; a network it runs neither.
+        for network in ["dsl", "office", "lan", "lte"] {
+            assert_eq!(super::way_out(networks, network), None, "{network}");
+        }
+        assert!(super::runs(networks, "lan"));
+        assert!(!super::runs(networks, "fibre"));
+        assert!(!super::runs(networks, "lte"));
+    }
+
     #[test]
     fn the_world_answers_what_its_neighbours_ask_of_it_once_and_certifies_their_servers() {
         // The desk behind the router: its clocks and its page, beside the

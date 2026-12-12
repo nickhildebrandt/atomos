@@ -156,6 +156,7 @@ networks:
 | `port`, `tagged` | Where every machine of this entry has the same socket (Q-119) |
 | `way_out` | `true` on the network that is this machine's way out, where it is on several a provider routes to an exposed network (Q-272) — and only there |
 | `gateway` | The provider's router, beside a fixed address on an exposed network (Q-275), and only there |
+| `priority` | Its place among the machine's several ways out (Q-272, multi-WAN), from 1, the one taken while it can be -- on each of several, and nowhere else ([networks](../modules/networks.md#parameters)) |
 
 **A machine's way out** — its default route — is derived: a network it is on
 that the internet is behind; else the one network it is on whose provider
@@ -164,7 +165,10 @@ routes it to such a network, said of its entry in the project file, as
 internet does not reach in. Where there are several, the machine says which
 with `way_out: true`; where there is one, saying it is refused as the
 derivation said twice, and it is never said of a network it provides, of
-one the internet is behind already, or beside one. Built (Q-272): the router and
+one the internet is behind already, or beside one. A router on several
+networks the internet is behind goes out by them in the order each one's
+`priority` says (multi-WAN): the first while it is up, the next when it is
+gone, the first again when it is back -- built (M5.6). Built (Q-272): the router and
 client of the acceptance tests are one project, the client's way out the one
 of the router's two networks it names.
 
@@ -428,6 +432,19 @@ address and the router its provider named, which `gateway` says
 ([Q-275](../QUESTIONS.md); `two_sites_are_linked_and_the_link_carries_each_to_the_other`).
 An end tested alone, with no machine of its project beside it, is refused,
 saying so: the link's claims have no other end to answer them.
+
+An end that dials and goes out by several ways (Q-272) takes the link
+along when its first is gone: the tunnel leaves by the next way out, from
+its address there, and the other end takes that address from what arrives
+-- WireGuard's roaming, nothing dialled again, within the keepalive. The
+`linked-uplinks` fixture's Berlin router has a fibre and an LTE way out;
+`atomos test`'s `uplink` disturbance pulls its fibre cable and asks the
+link's echo once a second until it holds by LTE, within a minute, and every
+claim of both ends once the fibre is back
+(`a_link_follows_the_dialling_end_to_its_next_way_out_and_back`). The end
+that is dialled keeps one address the other reaches it at: several ways
+out there need the name the domain keeps to follow the way out, which is
+open.
 
 ## Building a project
 

@@ -57,6 +57,13 @@ pub struct Network {
     #[serde(default)]
     pub gateway: Option<Spanned<String>>,
 
+    /// Its place among the machine's ways out, where it has several
+    /// (Q-272, multi-WAN): `1` the one it goes out by while it can, `2` the
+    /// next, and so on -- fibre before DSL before LTE. Written on each of
+    /// several, and on no way out that is the machine's only one.
+    #[serde(default)]
+    pub priority: Option<Spanned<u8>>,
+
     /// What the internet is to this network (Q-330): not behind it, the
     /// default; behind it without reaching in; or reaching in.
     ///
@@ -151,6 +158,11 @@ pub struct Network {
     pub from_the_name: Option<crate::project::AddressFromName>,
 }
 
+/// How far apart two ways out's default routes are for one place between
+/// their priorities (Q-272): a round hundred, NetworkManager's own for a
+/// wired network.
+pub const METRIC_PER_PLACE: u32 = 100;
+
 /// What the internet is to a network (Q-330).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -237,6 +249,28 @@ impl Network {
         self.internet
             .as_ref()
             .filter(|internet| internet.value != Internet::None)
+    }
+
+    /// Whether it is a way out: the internet behind it, reaching in or not
+    /// -- a network of somebody else's, as no network this machine runs has
+    /// the internet behind it (Q-330).
+    #[must_use]
+    pub fn is_way_out(&self) -> bool {
+        self.reaches_internet().is_some()
+    }
+
+    /// The metric of its default route, which its `priority` says (Q-272):
+    /// a hundred for each place, the first's 100, the next's 200 -- the
+    /// kernel takes the lowest of the routes it has, so that the next is
+    /// taken when the first is gone, and the first again when it is back.
+    /// None where it says no priority: NetworkManager's own, for a machine's
+    /// one way out.
+    #[must_use]
+    pub fn route_metric(&self) -> Option<u32> {
+        self.priority
+            .as_ref()
+            .filter(|_| self.is_way_out())
+            .map(|priority| u32::from(priority.value) * METRIC_PER_PLACE)
     }
 
     /// The subnet an inward service on it is accepted from where the

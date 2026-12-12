@@ -40,6 +40,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     routes_name_declared_networks(path, config)?;
     routes_have_two_ends(path, config)?;
     no_route_comes_from_the_internet(path, config)?;
+    a_route_out_crosses_every_way_out(path, config)?;
     routes_name_declared_groups(path, config)?;
     a_rate_has_a_route_to_limit(path, config)?;
     a_ceiling_has_connections_to_hold(path, config)?;
@@ -367,6 +368,53 @@ fn routes_have_two_ends(path: &str, config: &Config) -> Result<(), Error> {
             )),
             "traffic within one network does not pass through this host, so the route has no \
              effect -- and reads as though it does",
+        ));
+    }
+    Ok(())
+}
+
+/// A route to one of a machine's several ways out is a route to the
+/// internet, and its traffic leaves by whichever is taken (Q-272): when the
+/// first fails, by the next. A network routed to one and not to another is
+/// cut off the moment the other is taken -- one routing table, one default
+/// route -- so a route out names every way out, or none.
+fn a_route_out_crosses_every_way_out(path: &str, config: &Config) -> Result<(), Error> {
+    let ways = config.ways_out();
+    if ways.len() < 2 {
+        return Ok(());
+    }
+    for route in &config.firewall.routes {
+        if !ways.iter().any(|way| way.name.value == route.to.value) {
+            continue;
+        }
+        let Some(missing) = ways.iter().find(|way| {
+            !config.firewall.routes.iter().any(|other| {
+                other.from.value == route.from.value && other.to.value == way.name.value
+            })
+        }) else {
+            continue;
+        };
+        return Err(pair(
+            path,
+            format!(
+                "a route from {:?} to {:?}, one of the machine's ways out, and none to {:?}",
+                route.from.value, route.to.value, missing.name.value
+            ),
+            (
+                location(&route.to),
+                "firewall.routes.to",
+                format!("routes {:?} out by {:?}", route.from.value, route.to.value),
+            ),
+            Some((
+                location(&missing.name),
+                "networks.name",
+                format!(
+                    "{:?}, the way out taken when {:?} is not",
+                    missing.name.value, route.to.value
+                ),
+            )),
+            "a route out is a route to the internet, and leaves by whichever way out is taken: \
+             route the network to each of them alike, or to none",
         ));
     }
     Ok(())

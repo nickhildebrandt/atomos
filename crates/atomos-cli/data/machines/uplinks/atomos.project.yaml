@@ -1,0 +1,31 @@
+# A router that goes out by two ways (Q-272, multi-WAN): fibre at the fixed
+# address its provider gave it first, and LTE behind its carrier's address
+# translation next. The test pulls the fibre's cable, sees the router's
+# traffic leave by LTE, plugs it back and sees it leave by the fibre again
+# (docs/cli.md#disturbing-it), the prober standing as both providers and the
+# internet behind them.
+
+name: uplinks
+# The instance's one name, which a machine that serves a network needs
+# (Q-278).
+domain: home.arpa
+
+sites:
+  - name: lab
+    timezone: UTC
+
+networks:
+  - name: fibre
+    internet: exposed
+  # The carrier's addresses, out of the shared space RFC 6598 keeps for it.
+  - name: lte
+    internet: outbound
+    range: 100.70.0.0/24
+  - name: lan
+    range: 192.168.42.0/24
+    vlan: 42
+    dhcp: 192.168.42.100-192.168.42.200
+
+machines:
+  - name: router
+    instances: one

@@ -17,6 +17,12 @@ pub(crate) const BEHIND: &str = "data/machines/behind";
 
 /// Two sites' routers joined by a link between them (round 15, Q-274).
 pub(crate) const LINKED: &str = "data/machines/linked";
+/// Two sites linked, the end that dials going out by two ways (Q-274,
+/// Q-272).
+pub(crate) const LINKED_UPLINKS: &str = "data/machines/linked-uplinks";
+
+/// A router that goes out by two ways, fibre before LTE (Q-272, multi-WAN).
+pub(crate) const UPLINKS: &str = "data/machines/uplinks";
 
 /// The machine `atomos install` writes onto its disk (V4).
 pub(crate) const INSTALLED: &str = "data/machines/installed";

@@ -121,18 +121,17 @@ pub fn assess(config: &Config) -> Assessment {
 /// reaches weighs most, `WireGuard` alone less -- an access is what a
 /// machine on the internet is for, and it answers nobody without a key.
 fn reach(config: &Config) -> Factor {
-    let Some(exposed) = config.exposed_network() else {
+    if config.exposed_network().is_none() {
         return Factor {
             about: "reach",
             weight: 0,
             why: "no network the internet reaches into".to_owned(),
         };
-    };
-    let name = &exposed.name.value;
+    }
     let every = openings(config);
-    let public: Vec<String> = every
+    let mut public: Vec<String> = every
         .iter()
-        .filter(|opening| &opening.from == name)
+        .filter(|opening| config.is_exposed(&opening.from))
         .filter(|opening| !matches!(opening.of, Of::WireGuard(_) | Of::Link(_)))
         .map(|opening| {
             format!(
@@ -143,6 +142,9 @@ fn reach(config: &Config) -> Factor {
             )
         })
         .collect();
+    // A service named for each of several ways out the internet reaches
+    // into (Q-272) is one service: its openings are side by side.
+    public.dedup();
     if !public.is_empty() {
         return Factor {
             about: "reach",
@@ -150,7 +152,7 @@ fn reach(config: &Config) -> Factor {
             why: format!("the internet reaches {}", public.join(", ")),
         };
     }
-    let tunnelled = every.iter().any(|opening| &opening.from == name);
+    let tunnelled = every.iter().any(|opening| config.is_exposed(&opening.from));
     Factor {
         about: "reach",
         weight: u8::from(tunnelled),
@@ -513,6 +515,39 @@ mod tests {
         assert!(all.said().contains("it keeps 1 database"));
         assert_eq!(all.recommendations.len(), 1, "{:?}", all.recommendations);
         assert_eq!(all.recommendations[0].what, "backup");
+    }
+
+    #[test]
+    fn a_service_the_internet_reaches_by_the_next_way_out_is_reached_and_said_once() {
+        // Two ways out the internet reaches into (Q-272): a service named
+        // for the second is reached as one named for the first, and a
+        // service named for both is one service.
+        let second = "  - name: dsl\n    role: consumer\n    address: dhcp\n    internet: \
+                      exposed\n    priority: 2\n";
+        let ordered = |more: &str| {
+            crate::read(
+                "t.yaml",
+                &format!(
+                    "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
+                     dhcp\n    internet: exposed\n    priority: 1\n{second}{more}"
+                ),
+            )
+            .unwrap_or_else(|error| panic!("{error}"))
+        };
+        let web = |from: &str| {
+            format!(
+                "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: \
+                 [tcp/443]\n    reachable_from: [{from}]\n"
+            )
+        };
+        assert_eq!(
+            assess(&ordered(&web("dsl"))).factors[0].why,
+            "the internet reaches service web, which this file asked for on tcp/443"
+        );
+        assert_eq!(
+            assess(&ordered(&web("uplink, dsl"))).factors[0].why,
+            "the internet reaches service web, which this file asked for on tcp/443"
+        );
     }
 
     proptest::proptest! {

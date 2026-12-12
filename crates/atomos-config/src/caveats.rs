@@ -243,13 +243,15 @@ const NOT_FOR_THE_INTERNET: &[(u16, &str)] = &[
 /// ports. A public service that belongs there -- HTTPS, mail -- is said
 /// nowhere. Each with the reason, and acknowledgeable with one's own.
 fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
-    let Some(exposed) = config.exposed_network() else {
+    if config.exposed_network().is_none() {
         return Vec::new();
-    };
-    let name = &exposed.name.value;
+    }
+    // Each network the internet reaches into: one, or each of several
+    // ways out (Q-272).
+    let reached = |named: &crate::Spanned<String>| config.is_exposed(&named.value);
     let mut out = Vec::new();
     if let Some(ssh) = &config.ssh
-        && let Some(named) = ssh.reachable_from.value.iter().find(|n| &n.value == name)
+        && let Some(named) = ssh.reachable_from.value.iter().find(|n| reached(n))
     {
         out.push(
             Warning::new(
@@ -267,7 +269,7 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
     }
     if let Some(postgres) = &config.postgres {
         for client in &postgres.value.clients {
-            if let Some(named) = client.reachable_from.iter().find(|n| &n.value == name) {
+            if let Some(named) = client.reachable_from.iter().find(|n| reached(n)) {
                 out.push(
                     Warning::new(
                         &warnings::REACHED_FROM_THE_INTERNET,
@@ -286,7 +288,7 @@ fn reached_from_the_internet(config: &Config) -> Vec<Warning> {
         }
     }
     for service in &config.services {
-        if !service.reachable_from.iter().any(|n| &n.value == name) {
+        if !service.reachable_from.iter().any(reached) {
             continue;
         }
         for (port, written) in service.ports() {
@@ -392,6 +394,29 @@ mod tests {
         );
         assert_eq!(database.len(), 1, "{database:?}");
         assert!(database[0].contains("\"reporting\""));
+        // By the next of several ways out the internet reaches into (Q-272)
+        // as by the first.
+        let ordered = uplink
+            .replace(
+                "internet: exposed\n",
+                "internet: exposed\n    priority: 1\n  - name: dsl\n    role: consumer\n    \
+                 address: dhcp\n    internet: exposed\n    priority: 2\n",
+            )
+            .replace("dns:", "users:\n  - name: nick\ndns:");
+        let config = crate::read(
+            "t.yaml",
+            &format!(
+                "{ordered}ssh:\n  reachable_from: [dsl]\n  users:\n    - user: nick\n      \
+                 keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n"
+            ),
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+        assert!(
+            super::derive(&config)
+                .iter()
+                .any(|warning| warning.text.starts_with("SSH is reached from the internet")),
+            "by dsl"
+        );
     }
 
     #[test]

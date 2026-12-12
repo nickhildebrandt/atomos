@@ -62,6 +62,11 @@ pub struct Declared {
     /// Whether it is a way out: the machine's default route leaves through it,
     /// on a network the internet is behind (Q-330).
     pub way_out: bool,
+    /// The metric of its default route, where it is one of several ways out
+    /// (Q-272): the kernel takes the lowest of those it has, the next when
+    /// that one is gone. None for a machine's one way out, which takes
+    /// NetworkManager's own.
+    pub metric: Option<u32>,
     /// The router it leaves through, beside a fixed address on a way out
     /// (Q-275).
     pub gateway: Option<String>,
@@ -711,6 +716,10 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
     }
     if !network.way_out {
         contents.push_str("never-default=true\n");
+    } else if let Some(metric) = network.metric {
+        // Its place among several ways out (Q-272): the first's route the
+        // one taken, the next's while the first is gone.
+        let _ = writeln!(contents, "route-metric={metric}");
     }
     contents.push_str("\n[ipv6]\nmethod=disabled\n");
     File {

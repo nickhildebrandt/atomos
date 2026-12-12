@@ -272,10 +272,10 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        c14bfa70f7a7  2 min  Upgrade the base image's packages
-│ 2.   bus        f2c51c1d3e1f  2 min  Install the system bus (dbus)
-│ 3.   firewall   2a2177b2513a  2 min  Configure firewall (nftables): deny everything
-│ 4.   health     056ae2ef90ca  2 min  Watch the hardware's health (smartmontools)
+│ 1.   apt        fbe61ef737d8  2 min  Upgrade the base image's packages
+│ 2.   bus        e8d618aff0d0  2 min  Install the system bus (dbus)
+│ 3.   firewall   db0d7a2c5e3c  2 min  Configure firewall (nftables): deny everything
+│ 4.   health     43a0ee8dee77  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -1054,6 +1054,7 @@ machine depends on it:
 | `cables` | Every cable pulled out, and plugged back after ten seconds | Every machine |
 | `provider` | Every provider it dials hangs up, and its line stays dead for 45 seconds — longer than the machine's keepalive takes to notice — before it is back | A machine that dials PPPoE |
 | `air` | The access point of every WLAN it joins, which the test stands for, off the air for a minute — nothing broadcast, nothing joined — and on it again | A machine that joins a WLAN |
+| `uplink` | The cable of its first way out pulled out, and the machine asked once a second which way a question to the world's resolver leaves by ([`way`](boot/testd.md#asked-on-its-line)), until it is the next's and answered -- within 30 seconds -- and, where it is an end of a link between sites, the link's echo asked until it holds by the next, within a minute; plugged back, until it is the first's again -- within a minute. How long each took is said beside the summary's row | A machine with several ways out (Q-272), each on a socket of its own, that forwards to the world's resolvers |
 | `dhcp` | The DHCP server of every network it joins by DHCP gone for a minute and a half, longer than the prober's lease of a minute, and back with the leases it kept | A machine that joins a network by DHCP |
 | `dns` | The world's resolvers, and the one each such network names, gone for half a minute, and back | A machine that joins a network by DHCP or PPPoE |
 | `disk` | Its root's writable layer, then each pool, filled as root with what does not compress until a write is refused, held full five seconds and emptied (Q-265) -- the places it writes to, and never its ESP. A place that cannot be filled, or is not full in five minutes, fails it | Every machine |
@@ -1234,7 +1235,7 @@ that is removed.
 | `--cache-size <size>` | How much that cache may keep, as `build`'s |
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
 | `--report junit=<file>` | JUnit's XML of every claim and its answer, for a CI to read |
-| `--leave-out <what>` | Leave out what is done to the machine once every claim held: `breaking`, the image booted again to [break each claim](#breaking-what-it-claims), which runs unless left out (Q-239) -- an image made for a test already is booted as it is and not broken, and says so; [`disturbing`](#disturbing-it), all of it; `time`, `cables`, `provider`, `air`, `dhcp`, `dns`, `disk`, `reset` or `reboot`, one each. Or [claims](#leaving-out-what-it-asks), which neither machine asks: an id, or every claim it begins where it ends in `:` or `/`. Given again for each |
+| `--leave-out <what>` | Leave out what is done to the machine once every claim held: `breaking`, the image booted again to [break each claim](#breaking-what-it-claims), which runs unless left out (Q-239) -- an image made for a test already is booted as it is and not broken, and says so; [`disturbing`](#disturbing-it), all of it; `time`, `cables`, `provider`, `air`, `uplink`, `dhcp`, `dns`, `disk`, `reset` or `reboot`, one each. Or [claims](#leaving-out-what-it-asks), which neither machine asks: an id, or every claim it begins where it ends in `:` or `/`. Given again for each |
 | `--unbroken <claims>` | Claims the breaking run answers and does not break -- one by its id, or every claim whose id begins so where it ends in `:` or `/` (`firewall:answers/`) -- said among what was not broken, with the flag that said it. For a run that leaves to another the proof that they can fail: the merge tier's tests leave `firewall:answers/`, a scan of every port twice for each network, to the gateway's ([measurement 0073](measurements/0073-where-a-breaking-boot-spends-its-time.md)). One that names no claim the image makes is refused, and so is any beside `--leave-out breaking`; given again for each |
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keys <dir>` | The keys directory: for a machine of a project, the one its build keeps its material in, `atomos.project.keys/<machine>/` unless said; for an image, the one it was built with. The instance's root there, `ca-root.crt`, is handed to the prober, which asks every server of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |

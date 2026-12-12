@@ -1,0 +1,46 @@
+# Two sites joined by a WireGuard link, the end that dials going out by two
+# ways (Q-274, Q-272): Berlin's router takes an address from its fibre
+# provider first and from its LTE carrier next, and dials Hamburg's, which
+# has a fixed one. The test pulls Berlin's fibre cable: Berlin goes out by
+# LTE, and the link carries again by it -- Hamburg takes the address it
+# arrives from -- and again by the fibre once it is back
+# (docs/planning/projects.md#links-between-sites).
+
+name: linked
+# The instance's one name, which a machine that serves a network needs
+# (Q-278).
+domain: home.arpa
+
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+  - name: hamburg
+    timezone: Europe/Berlin
+
+networks:
+  - name: uplink-ber
+    internet: exposed
+  # The carrier's addresses, out of the shared space RFC 6598 keeps for it.
+  - name: lte-ber
+    internet: outbound
+    range: 100.70.0.0/24
+  - name: uplink-ham
+    internet: exposed
+  - name: lan-ber
+    range: 192.168.38.0/24
+    vlan: 38
+  - name: lan-ham
+    range: 192.168.39.0/24
+    vlan: 39
+
+machines:
+  - name: gw-berlin
+    site: berlin
+    instances: one
+  - name: gw-hamburg
+    site: hamburg
+    instances: one
+
+links:
+  - name: ber-ham
+    between: [gw-berlin, gw-hamburg]

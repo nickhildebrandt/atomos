@@ -219,6 +219,10 @@ pub struct Attachment {
     /// (Q-275).
     #[serde(default)]
     pub gateway: Option<Spanned<String>>,
+    /// Its place among the machine's ways out, where it has several
+    /// (Q-272, multi-WAN).
+    #[serde(default)]
+    pub priority: Option<Spanned<u8>>,
 }
 
 impl crate::schema::former::Spelled for Attachment {
@@ -1370,6 +1374,7 @@ fn network(
         wlan: None,
         pppoe: attachment.pppoe,
         gateway: attachment.gateway,
+        priority: attachment.priority,
         port: attachment.port,
         tagged: attachment.tagged,
         clients: declared.clients.clone().filter(|_| runs),

@@ -766,8 +766,18 @@ fn way_out(config: &Config, network: &Network) -> Vec<Expectation> {
     let Some(internet) = network.reaches_internet() else {
         return Vec::new();
     };
+    let mut out = ordered(network);
+    // Of several, the route the kernel takes is the first's (Q-272): each
+    // other is there, at its metric, to take over.
+    let first = config
+        .ways_out()
+        .first()
+        .is_some_and(|first| first.name.value == network.name.value);
+    if !first {
+        return out;
+    }
     let away = nobodys(config);
-    vec![Expectation {
+    out.push(Expectation {
         // The one address asked about sent nowhere.
         breaker: unreachable(&away),
         id: format!("networks:way_out/{}", network.name.value),
@@ -775,10 +785,14 @@ fn way_out(config: &Config, network: &Network) -> Vec<Expectation> {
         // Of the router's line, where a fixed address names it (Q-275); of
         // the machine's `way_out`, where a machine of a project says which of
         // its networks it is (Q-272).
-        origin: match (&network.gateway, network.way_out) {
-            (Some(gateway), _) => Origin::declared("networks.gateway", gateway.defined.line()),
-            (None, Some(said)) => Origin::declared("networks.way_out", said.line),
-            (None, None) => Origin::declared("networks.internet", internet.defined.line()),
+        // Of its `priority`, where it is the first of several (Q-272).
+        origin: match (&network.gateway, &network.priority, network.way_out) {
+            (Some(gateway), ..) => Origin::declared("networks.gateway", gateway.defined.line()),
+            (None, Some(priority), _) => {
+                Origin::declared("networks.priority", priority.defined.line())
+            }
+            (None, None, Some(said)) => Origin::declared("networks.way_out", said.line),
+            (None, None, None) => Origin::declared("networks.internet", internet.defined.line()),
         },
         // The route the kernel takes, not the routes it has: a second default
         // of a worse metric is not the way out. To an address that is nobody's,
@@ -793,7 +807,57 @@ fn way_out(config: &Config, network: &Network) -> Vec<Expectation> {
                 None => format!(" dev {} ", network.name.value),
             },
         },
-    }]
+    });
+    out
+}
+
+/// Each of several ways out in its place (Q-272): its default route at the
+/// metric its `priority` derives, so that the kernel takes the first while
+/// it is up and the next when it is not -- and a way out whose cable is out
+/// left aside at once, though it keeps its address, which a fixed one does
+/// (`ignore-carrier`).
+fn ordered(network: &Network) -> Vec<Expectation> {
+    let (Some(priority), Some(metric)) = (&network.priority, network.route_metric()) else {
+        return Vec::new();
+    };
+    let name = &network.name.value;
+    let origin = Origin::declared("networks.priority", priority.defined.line());
+    vec![
+        Expectation {
+            // Its default route taken away, and NetworkManager bringing the
+            // profile up again, which sets it as before.
+            breaker: Breaker::Commands {
+                breaks: format!("ip -4 route del default dev {name} metric {metric}"),
+                mends: format!("nmcli connection up {name}"),
+            },
+            id: format!("networks:priority/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            // A whole word of the line: `metric 100` is not `metric 1000`.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "ip -4 route show default dev {name} | grep -Eq ' metric {metric}( |$)'"
+                    ),
+                ],
+            },
+        },
+        Expectation {
+            breaker: super::reassigned(
+                &format!("net/ipv4/conf/{name}/ignore_routes_with_linkdown"),
+                "1",
+            ),
+            id: format!("networks:linkdown_ignored/{name}"),
+            level: Level::Two,
+            origin,
+            check: Check::FileEquals {
+                path: format!("/proc/sys/net/ipv4/conf/{name}/ignore_routes_with_linkdown"),
+                content: "1".to_owned(),
+            },
+        },
+    ]
 }
 
 /// An address only the default route leads to: the first of the three the

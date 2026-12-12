@@ -1055,11 +1055,11 @@ mod tests {
 
     /// The networks of a router that joins the world by DHCP and runs one
     /// network, as its test image carries them.
-    pub(super) const ROUTER: &str = "uplink\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\n\
-        private\tprovider\t192.168.10.1/24\t10\t-\t192.168.10.100-192.168.10.200\ttrunk\ttagged\t-\n\
-        dmz\tprovider\t172.16.0.1/28\t20\t-\t-\tpci-0000:00:12.0\tuntagged\t-\n\
-        office\tconsumer\t10.20.0.5/16\t-\t-\t-\t-\t-\t-\n\
-        isp\tconsumer\tpppoe\t7\t-\t-\t-\t-\t-\n";
+    pub(super) const ROUTER: &str = "uplink\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\t-\n\
+        private\tprovider\t192.168.10.1/24\t10\t-\t192.168.10.100-192.168.10.200\ttrunk\ttagged\t-\t-\n\
+        dmz\tprovider\t172.16.0.1/28\t20\t-\t-\tpci-0000:00:12.0\tuntagged\t-\t-\n\
+        office\tconsumer\t10.20.0.5/16\t-\t-\t-\t-\t-\t-\t-\n\
+        isp\tconsumer\tpppoe\t7\t-\t-\t-\t-\t-\t-\n";
 
     #[test]
     fn what_each_network_asks_is_asked_beside_the_others_and_said_in_order() {

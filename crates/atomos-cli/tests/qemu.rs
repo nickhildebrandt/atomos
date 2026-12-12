@@ -59,7 +59,9 @@ use acceptance::prober::{
     GATEWAY_WIRES, PROBER_CONFIGURATION, gateway_as_it_ships, gateway_with_wireguard,
     handed_to_the_prober, the_prober_asked_every_one,
 };
-use acceptance::projects::{BEHIND, INSTALLED, LINKED, NEIGHBOURS, SAMPLED, with_its_vault};
+use acceptance::projects::{
+    BEHIND, INSTALLED, LINKED, LINKED_UPLINKS, NEIGHBOURS, SAMPLED, UPLINKS, with_its_vault,
+};
 use acceptance::record::every_file_is_the_one_the_record_names;
 use acceptance::reproducible::{
     archive_state, every_account_was_made_on_the_archive_s_day, record_of,
@@ -2284,6 +2286,130 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
         "links:loose/ber-ham",
         "links:carries/ber-ham",
         "vault:holds/wireguard_ber-ham_gw-berlin",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim}:\n{said}"
+        );
+    }
+}
+
+#[test]
+fn a_router_goes_out_by_its_next_way_when_the_first_fails_and_by_the_first_again() {
+    // Multi-WAN (Q-272): fibre at the fixed address its provider gave it
+    // first, LTE behind its carrier's address translation next, the prober
+    // both providers and the internet behind them. Once every claim held,
+    // the fibre's cable is pulled out: the router's traffic -- a question to
+    // the world's resolver, answered -- leaves by LTE within half a minute;
+    // plugged back, by the fibre again within a minute; and every claim
+    // holds again. A merge leaves out the rest of what is done to a machine,
+    // which the router's and the desk's own tests do (Q-189); the release
+    // tier does it beside this.
+    let at = workspace("atomos-test-uplinks");
+    let project = with_its_vault(
+        UPLINKS,
+        &["atomos.project.yaml", "router.atomos.yaml"],
+        &at.join("uplinks"),
+    );
+    let (said, passed) = atomos_test_told(
+        &project.join("router.atomos.yaml"),
+        &at,
+        &[
+            "--yes",
+            "--leave-out",
+            "breaking",
+            "--leave-out",
+            "time",
+            "--leave-out",
+            "cables",
+            "--leave-out",
+            "dhcp",
+            "--leave-out",
+            "dns",
+            "--leave-out",
+            "disk",
+            "--leave-out",
+            "reset",
+            "--leave-out",
+            "reboot",
+        ],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(said.contains("Disturbing passed"), "{said}");
+    assert!(
+        said.contains("its first way out gone and back") && said.contains("out by lte in"),
+        "{said}"
+    );
+    for claim in [
+        "networks:way_out/fibre",
+        "networks:priority/fibre",
+        "networks:priority/lte",
+        "networks:linkdown_ignored/fibre",
+        "networks:linkdown_ignored/lte",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim}:\n{said}"
+        );
+    }
+}
+
+#[test]
+fn a_link_follows_the_dialling_end_to_its_next_way_out_and_back() {
+    // A link between sites whose dialling end goes out by two ways (Q-274,
+    // Q-272): Berlin's router by its fibre first and by LTE next, Hamburg's
+    // beside it at its fixed address. Once every claim held, Berlin's fibre
+    // cable is pulled out: Berlin goes out by LTE within half a minute, and
+    // the link carries again by it within a minute -- Hamburg takes the
+    // address it arrives from, as WireGuard does, nothing dialled again;
+    // plugged back, Berlin goes out by the fibre again, and every claim on
+    // both ends holds again. A merge leaves out the rest of what is done to a
+    // machine (Q-189).
+    let at = workspace("atomos-test-linked-uplinks");
+    let project = with_its_vault(
+        LINKED_UPLINKS,
+        &[
+            "atomos.project.yaml",
+            "gw-berlin.atomos.yaml",
+            "gw-hamburg.atomos.yaml",
+        ],
+        &at.join("linked"),
+    );
+    let (said, passed) = atomos_test_told(
+        &project.join("gw-berlin.atomos.yaml"),
+        &at,
+        &[
+            "--yes",
+            "--leave-out",
+            "breaking",
+            "--leave-out",
+            "time",
+            "--leave-out",
+            "cables",
+            "--leave-out",
+            "dhcp",
+            "--leave-out",
+            "dns",
+            "--leave-out",
+            "disk",
+            "--leave-out",
+            "reset",
+            "--leave-out",
+            "reboot",
+        ],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(said.contains("Disturbing passed"), "{said}");
+    assert!(
+        said.contains("out by lte-ber in") && said.contains("its links carrying again"),
+        "{said}"
+    );
+    for claim in [
+        "links:carries/ber-ham",
+        "networks:priority/uplink-ber",
+        "networks:priority/lte-ber",
     ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),

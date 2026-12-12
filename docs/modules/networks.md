@@ -34,6 +34,7 @@ The build log shows it as these steps, in this order:
 | `Install NetworkManager to manage the interfaces` | `networks` is not empty | One for the machine: a second network does not install the backend again |
 | `Configure DNS forwarding (dnsmasq): <a>, <b>` | A `dns` block exists | Where the machine asks is one fact about the machine |
 | `Configure DHCP and DNS for network <name>` | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
+| `Order the ways out: <first>, then <next>` | The machine goes out by several networks (Q-272, multi-WAN) | One file for the machine, `/etc/sysctl.d/70-atomos-ways-out.conf`: a way out whose link is down is left off the routes (`ignore_routes_with_linkdown`), each by name |
 | `Bind networks to the interfaces of <machine>` | Built with `--settings`, or a network names its `port:` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again. A WireGuard network of its own is on no socket, and its profile is bound whichever networks the settings put where; a network with a wire that an access joins gets the tunnel's profile beside the wire's |
 
 ## Parameters
@@ -52,7 +53,7 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `name` | [a name](../schema/rules.md#names): lowercase letters, digits and hyphens, at most 15 | — | yes | The logical name — `private`, never `eth0`. It becomes the interface name, the name in the ruleset and the dnsmasq file, which is why it is short; names are unique among the project's networks and links | Yes |
 | `range` | IPv4 network, `192.168.10.0/24` | none | for a network a machine of the project provides | Its addresses. A provider's address is its first host unless the provider writes another, and an address a machine writes on it is the address alone, the prefix being the range's. Absent for a network somebody else runs and hands an address on. No two of the project's networks' ranges share an address: a route, or a link between two sites, would carry it to one of them | Yes |
 | `vlan` | integer, 1–4094 | none | on a network a machine of the project provides with a wire | The VLAN id the network is carried under, which every machine on it and the switch agree on. A provided network without one is refused unless it is a [WireGuard](wireguard.md) network of its own. It belongs to the network, not to a machine's wiring; whether a machine's port carries it tagged or untagged is the settings' question. Unique among the networks the machines of one site are on -- a site's switches carry one id as one broadcast domain; two sites' wires are apart, and each may use an id the other does, as two lines of a provider that asks for VLAN 7 | Bound |
-| `internet` | `none` \| `outbound` \| `exposed` | `none` | no | What the internet is to the network (Q-330). `none`: it is not behind it. `outbound`: it is behind it and does not reach in -- a router of somebody else's translates the addresses; every machine on it takes its default route there, and it is an inward network, whose inward services -- SSH, and everything `reachable_from` names -- are accepted from its own `range` (or a machine's fixed address's subnet) and IPv6 link-local alone. `exposed`: the internet reaches in -- PPPoE, a public address; nothing inward answers there, and at most one network of a machine is it. Only a network the machines join: one a machine of the project provides is behind it, never the internet. A machine's way out is derived from it (Q-272). `public: true` is read as `exposed` and `public: false` as `none`, its old spelling; both on one network is refused | Bound |
+| `internet` | `none` \| `outbound` \| `exposed` | `none` | no | What the internet is to the network (Q-330). `none`: it is not behind it. `outbound`: it is behind it and does not reach in -- a router of somebody else's translates the addresses; every machine on it takes its default route there, and it is an inward network, whose inward services -- SSH, and everything `reachable_from` names -- are accepted from its own `range` (or a machine's fixed address's subnet) and IPv6 link-local alone. `exposed`: the internet reaches in -- PPPoE, a public address; nothing inward answers there. A machine on two that are `exposed` says which it goes out by first, each's `priority` (Q-272): which one an opening, a certificate or a peer's endpoint means is never the order of the file. Only a network the machines join: one a machine of the project provides is behind it, never the internet. A machine's way out is derived from it (Q-272). `public: true` is read as `exposed` and `public: false` as `none`, its old spelling; both on one network is refused | Bound |
 | `subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below the project's `domain`, by its provider. Only with a `domain`, and one network's among the project's | Yes |
 | `dhcp` | `first-last`, two IPv4 addresses | none | no | The addresses its provider hands out. Inside the `range`, and only beside one; not containing the provider's address, the network's own or its broadcast address, nor any machine's fixed address or WireGuard peer's on the network | Yes |
 | `clients` | `together` \| `isolated` | `together` | no | Whether the clients of the network reach each other through its provider — WireGuard's peers among them (Q-199). What passes through the provider is all it can keep apart: on a wire, isolation is the switch's job too, and the build says so ([firewall](firewall.md)) | Yes |
@@ -69,6 +70,7 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `networks.role` | `consumer` \| `provider` | — | yes | `consumer`: somebody else runs this network and the machine is on it. `provider`: the machine runs it — addresses it, serves DHCP, answers DNS. One provider per network in the project; a class never provides | Yes |
 | `networks.address` | `dhcp`, `pppoe`, or an IPv4 address | a provider's: the range's first host; a single machine's on a network with a `range` that a machine of the project provides: derived from its name | but for a provider, and a single machine on a network the project provides | How this machine gets its address. A provider's is the range's first host unless written. A single machine's (`instances: one`) on a network with a `range` that a machine of the project provides is derived from its name unless written: the first eight bytes of the name's SHA-256, modulo the number of the range's hosts outside the `dhcp` run, pick one of them, counted in order (as an account's id is, Q-125); where that host is held -- the provider's, a fixed address another machine writes, a WireGuard peer's, or one derived from a name that sorts first -- it takes the next free one, round to the first again. The names are taken in their order, never the files', so the address moves only when another takes its host, and a range with no free host left is refused. The machine sets it itself, its provider's resolver answers its name with it, and the build says it among its decisions (`address`), with the host its name leads to and whose that is where it took the next. A class is handed its addresses by DHCP; on a network nobody in the project provides, every machine writes its own. A fixed one is a host's: not the network's own or broadcast address (a `/31` has neither), not loopback, multicast or reserved. On a network with a `range` it is the address alone; on one without, with its prefix length. One host's on the network, across the project: not another machine's, not its provider's -- the range's first host unless written -- and not a WireGuard peer's; and outside the run its provider hands out | Yes, for a `provider` |
 | `networks.gateway` | IPv4 address | — | beside a fixed address on a network whose `internet` is `outbound` or `exposed` | The router the internet is behind, which a provider that hands out a fixed address names with it (Q-275): an address of the network's, a host's, not this machine's own. The profile's `gateway=`, and `networks:way_out` asks that the way out leads through it. Refused anywhere else: an address taken by DHCP or a session dialled comes with its router | Bound |
+| `networks.priority` | a count, from 1 | — | on each of several networks the internet is behind; refused on a machine's one way out, on a network that is no way out, and at 0 | Its place among the machine's ways out (Q-272, multi-WAN): 1 the one it goes out by while it can, 2 the next, and so on -- fibre before DSL before LTE. Each way out has its default route at a metric a hundred apart per place, 100 for the first (the profile's `route-metric=`), so the kernel takes the first while it is up, the next when the first is gone, and the first again when it is back. Two at one place are refused, naming both: one default route is taken, and which would be whichever came up first. A route `firewall.routes` writes to one of them it writes to each, or is refused at its `to` ([firewall](firewall.md)) | Bound, and the sysctl file |
 | `networks.range` | IPv4 network, `192.168.1.0/24` | none | where an inward service answers on a network the internet is behind, taken by DHCP | Its addresses, as the project's `range` says them (Q-330), on a network somebody else runs and hands this machine an address on: what the firewall accepts an inward service from. Beside `address: dhcp` alone: a fixed address says its network with its prefix length, a PPPoE session has none, and a network this machine runs is its own address. In a project, a machine handed an address on a network with a `range` has it | Yes |
 | `networks.way_out` | `true` | — | where the machine is on several networks a provider routes out | The network that is this machine's way out (Q-272), and only there: where it is derived, saying it is refused. `networks:way_out` is said of its line | Bound |
 | `networks.pppoe.username` | 1–255 printable characters, no spaces, quotes or backslashes | — | with `pppoe` | The account the provider issued. The block is required with `address: pppoe` and refused without it | Bound |
@@ -137,8 +139,11 @@ that only joins does not ([`hardening`](hardening.md)).
 - **IPv4 only.** An address is an IPv4 address with a prefix length. IPv6 is
   off as a stack rather than partly supported.
 - **The internet is behind a network we join.** A network whose `internet` is
-  `outbound` or `exposed` is a `consumer`. At most one is `exposed`, and
-  [`ssh`](ssh.md) and services may not name it in `reachable_from`.
+  `outbound` or `exposed` is a `consumer`. Several are ordered by their
+  `priority`, each its own place (Q-272), and two that are `exposed` are
+  refused without one: which address the internet reaches the machine at is
+  the first's, never the file's order. A route to one of them is a route to
+  each, or is refused: one routing table takes whichever is up.
 - **An inward service behind somebody else's router knows its subnet.** On a
   network whose `internet` is `outbound`, an inward service is accepted from
   the network's own subnet alone: behind a router that translates addresses,
@@ -162,6 +167,7 @@ sandbox. Besides the served-network assertions listed on the
 | A providing machine gets `nameserver 127.0.0.1`, the loopback file, and `dns=none` with `rc-manager=unmanaged` | It asks itself, and NetworkManager keeps its hands off |
 | A machine that only joins gets `dns=default` with `rc-manager=symlink`, `/etc/resolv.conf` as a link to `../run/NetworkManager/resolv.conf`, and no loopback file | The other right answer — written where NetworkManager's confinement lets it write |
 | A machine that serves nothing writes no upstream file | The check refuses resolvers there; this is the same rule from the other side |
+| Of several ways out, each is left off the routes while its link is down, in `/etc/sysctl.d/70-atomos-ways-out.conf`; a machine with one has no such file | A fixed address keeps its route while its cable is out (`ignore-carrier`), and the kernel would go on sending by it |
 
 **Derived claims** from `networks`, asked on the running machine
 ([§7](../../CONTRIBUTING.md#expectations-derived-from-the-configuration)). The
@@ -185,7 +191,9 @@ level is the one the code assigns:
 | `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
 | `networks:bonded/<network>` | L3 | For a machine whose settings put the network on a bond (Q-116): `/proc/net/bonding/<network>` says the mode and lists every socket, each with its link up |
 | `networks:aggregated/<network>` | L4 | A bond in LACP: its active aggregator holds every socket and names a partner — which a bond whose switch never answered does not have, each socket then being an aggregator of its own. The switch's answer as much as the machine's |
-| `networks:way_out/<network>` | L3 | For a network whose `internet` is `outbound` or `exposed`: `ip route get` — the route the kernel takes, not a list of routes — to the first of RFC 5737's documentation addresses no declared network holds, leaves by ` dev <network> `, the name whole so that `wan` cannot pass on `wan_lte` |
+| `networks:way_out/<network>` | L3 | For a network whose `internet` is `outbound` or `exposed` -- of several, the first (Q-272): `ip route get` — the route the kernel takes, not a list of routes — to the first of RFC 5737's documentation addresses no declared network holds, leaves by ` dev <network> `, the name whole so that `wan` cannot pass on `wan_lte`. Said of the `gateway`'s line, else the `priority`'s, the `way_out`'s or the `internet`'s |
+| `networks:priority/<network>` | L3 | Each of several ways out (Q-272): `ip -4 route show default dev <network>` has its default route at the metric its place derives, ` metric 200` a whole word so that 200 cannot pass on 2000. Broken by taking the route away, mended by bringing the profile up again |
+| `networks:linkdown_ignored/<network>` | L2 | Each of several ways out: `/proc/sys/net/ipv4/conf/<network>/ignore_routes_with_linkdown` is `1` -- a way out whose cable is out is left aside, and the next taken |
 | `networks:wifi/<network>` | L2 | The SSID `nmcli` shows is the declared one, compared whole, with the backslashes and colons `nmcli -g` escapes escaped alike |
 | `networks:wifi_secret_not_in_image/<network>` | L1 | No keyfile under `/etc/NetworkManager/system-connections` has a `psk=` line: the passphrase did not become a literal on the way into the image. Every keyfile, not one by a name the installer may write differently |
 | `networks:pppoe_user/<network>` | L2 | The account name `nmcli` shows is the declared one, compared whole, a colon escaped as `nmcli -g` escapes it |
@@ -231,6 +239,17 @@ its cards and with no settings file at all (Q-119). The client, booted
 second, claims `networks:aggregated/lan` and holds it — the two bonds agreed on
 one aggregator across both wires. The router asks the same before the client
 is up, and excuses it by name for that reason.
+
+A router that goes out by **two ways** (Q-272, multi-WAN) -- fibre at the
+fixed address its provider gave it first, LTE behind its carrier's address
+translation next, the prober both providers and the internet behind them --
+holds every claim, the two ways' among them; then `atomos test` pulls the
+fibre's cable and asks the router, once a second, which way a question to
+the world's resolver leaves by, until it is LTE's and answered; plugs it back,
+and asks until it is the fibre's again; and asks every claim once more
+(`a_router_goes_out_by_its_next_way_when_the_first_fails_and_by_the_first_again`,
+[disturbing it](../cli.md#disturbing-it)). Over LTE within 30 seconds, back
+over the fibre within a minute, or the test fails.
 
 `tests/networks.rs` binds the gateway's `private` network to a socket and reads
 back its keyfile, at mode 0600, and its `.link` file, at 0644; the profiles
@@ -376,6 +395,16 @@ with no free host left is refused at its `range` line. The machine sets the
 address itself, its provider's resolver answers its name with it, and the
 build prints it among the decisions, with the host its name leads to and whose
 that is where it took the next. A class is handed its addresses by DHCP.
+
+**Several ways out fail over when one is gone, not when it is silent.**
+The next way out is taken when the first's link is down -- its cable out, its
+session hung up, its lease run out -- as the kernel and NetworkManager see it.
+A provider whose line stays up and carries nothing leaves the first's route in
+place: no connectivity check runs, as it is an HTTP request to somebody else's
+server ([networkmanager](networkmanager.md)). What crossed the first when it
+went keeps its translation by it and starts again; the internet reaches the
+machine by the way out taken, and the domain [`dyndns`](dyndns.md) keeps is
+the first's address that the internet reaches into.
 
 **The name is short.** At most fifteen characters, because it becomes an
 interface name, and a name as every name is: `private-upstairs` is fine,

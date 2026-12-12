@@ -52,6 +52,31 @@ fn a_network_we_run_is_served_on_that_network_and_no_other() {
     assert!(!served.contains("external"), "{served}");
 }
 
+#[test]
+fn of_several_ways_out_one_whose_cable_is_out_is_left_off_the_routes() {
+    // Multi-WAN (Q-272): the kernel leaves a route whose link is down aside
+    // on each way out, so that the next is taken -- a fixed address keeps
+    // its route while its cable is out otherwise. One way out has nothing
+    // to be left aside for.
+    let ordered = GATEWAY.replace(
+        "    internet: exposed\n",
+        "    internet: exposed\n    priority: 1\n  - name: lte\n    role: consumer\n    \
+         address: dhcp\n    internet: outbound\n    priority: 2\n",
+    );
+    let image = build(&ordered, &Nothing);
+    assert_eq!(
+        text(&image, "/etc/sysctl.d/70-atomos-ways-out.conf")
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .collect::<Vec<_>>(),
+        [
+            "net.ipv4.conf.external.ignore_routes_with_linkdown = 1",
+            "net.ipv4.conf.lte.ignore_routes_with_linkdown = 1",
+        ]
+    );
+    assert!(!build(GATEWAY, &Nothing).exists("/etc/sysctl.d/70-atomos-ways-out.conf"));
+}
+
 /// What makes the gateway's private network one a `WireGuard` access joins
 /// (Q-132).
 const JOINED: &str = "users:\n  - name: nick\nwireguard:\n  - \

@@ -56,6 +56,10 @@ pub(crate) enum Command {
     /// time the machine does, after the long run on the virtual clock has
     /// raced the machine's ahead of it (Q-266).
     Clock(Option<i64>),
+    /// `way <address>`: which of the machine's ways out a packet to
+    /// `address` leaves by, and whether the world answers there -- asked
+    /// while one way out fails and is back (Q-272, multi-WAN).
+    Way(std::net::Ipv4Addr),
 }
 
 /// What of the world the prober serves that a disturbance takes away.
@@ -92,6 +96,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             _ => None,
         },
         Some(("clock", seconds)) => Some(Command::Clock(Some(seconds.parse().ok()?))),
+        Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
         Some(("at", rest)) => {
             let (network, address) = rest.split_once(' ')?;
             if network.is_empty() || network.contains(char::is_whitespace) {
@@ -205,6 +210,7 @@ mod tests {
                 Some(Command::Full),
                 Some(Command::Clock(None)),
                 Some(Command::Clock(Some(1_793_750_000))),
+                Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
             ]
         );
     }

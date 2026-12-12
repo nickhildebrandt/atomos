@@ -9,6 +9,49 @@ use atomos_config::schema::networks::Internet;
 use super::routed;
 
 #[test]
+fn a_router_of_a_project_goes_out_by_its_ways_in_the_order_its_file_says() {
+    // Multi-WAN (Q-272), as the acceptance test's router is written: each
+    // way out's `priority` is the machine's own, in its file, and its first
+    // is the one the internet reaches it by.
+    let at = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../atomos-cli/data/machines/uplinks"
+    );
+    let read = |file: &str| {
+        std::fs::read_to_string(format!("{at}/{file}"))
+            .unwrap_or_else(|why| panic!("{file}: {why}"))
+    };
+    let router = read("router.atomos.yaml");
+    let machines = super::assembled(&read("atomos.project.yaml"), &[&router]).expect("assembles");
+    let ways: Vec<(&str, Option<u8>)> = machines[0]
+        .ways_out()
+        .iter()
+        .map(|network| {
+            (
+                network.name.value.as_str(),
+                network.priority.as_ref().map(|priority| priority.value),
+            )
+        })
+        .collect();
+    assert_eq!(ways, [("fibre", Some(1)), ("lte", Some(2))]);
+    assert_eq!(
+        machines[0]
+            .exposed_network()
+            .map(|network| network.name.value.as_str()),
+        Some("fibre")
+    );
+    // The priority is the machine's to write, at its line in its file.
+    let unordered = router.replace("    priority: 2\n", "");
+    let Err(Error::Contradiction(refused)) =
+        super::assembled(&read("atomos.project.yaml"), &[&unordered])
+    else {
+        panic!("refused");
+    };
+    assert_eq!(refused.path, "router.atomos.yaml");
+    assert_eq!(refused.primary.note, "\"lte\", a way out with no priority");
+}
+
+#[test]
 fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_several() {
     let way_out = |machine: &atomos_config::schema::Config| {
         machine

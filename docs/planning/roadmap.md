@@ -144,9 +144,9 @@ Blocked items are interleaved while a block waits.
 | M5.3a | Client certificates per site through Traefik, with tests (Q-314) | 1 | 0 | Q-314 |
 | M5.4 | Kea DHCP and Unbound DNS; dnsmasq retired | 4 | 0 | 0047 |
 | M5.5 | keepalived VIPs: routers and the cluster entry | 2 | 0 | 0047 |
-| M5.6 | Bonding; multi-WAN with priorities, failover and failback | 3 | 0 | Q-272 |
+| M5.6 | Bonding; multi-WAN with priorities, failover and failback. Built: bonding (Q-116); `priority` on each of several ways out, ordered and refused at its lines, a default route each at the metric its place derives, a way out whose link is down left aside, routes and openings by every way out, the claims, and `atomos test`'s `uplink` disturbance -- the first's cable pulled, traffic over the next within 30 s and back within a minute (`a_router_goes_out_by_its_next_way_when_the_first_fails_and_by_the_first_again`). Open: a provider whose line stays up and carries nothing (owner), the domain following the way out | 3 | 75 | Q-272 |
 | M5.7 | chrony with several sources; PTP-KVM in VMs, where the hypervisor is KVM | 1 | 100 | round 16 |
-| M5.8 | Site links following the VIP and the uplinks | 1.5 | 70 | Q-274 |
+| M5.8 | Site links following the VIP and the uplinks. Built: the dialling end's link follows it to its next way out and back by WireGuard's roaming, nothing dialled again (`a_link_follows_the_dialling_end_to_its_next_way_out_and_back`). Open: the VIP (M5.5), a dialled end with several ways out (the domain following the way out) | 1.5 | 80 | Q-274 |
 | M5.9 | CloudNativePG; the native postgres module reworked | 5 | 0 | 0047 |
 | M5.10 | Rook/Ceph, three machines or more | 5 | 0 | 0047 |
 | M5.11 | Automatic tiers by machine count, growth migrates data | 4 | 0 | analysis point 2 |

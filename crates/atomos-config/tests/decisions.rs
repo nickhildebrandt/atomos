@@ -261,6 +261,46 @@ fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
 }
 
 #[test]
+fn several_ways_out_are_said_in_their_order_and_each_reached_once() {
+    // Multi-WAN (Q-272): fibre first, DSL next, each one the internet reaches
+    // into -- its order said with the metrics its places derive, and what
+    // the internet reaches said once, though it is opened on each.
+    let source = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: dsl\n    \
+                  role: consumer\n    address: dhcp\n    internet: exposed\n    priority: 2\n  \
+                  - name: fibre\n    role: consumer\n    address: dhcp\n    internet: exposed\n    \
+                  priority: 1\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+                  192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+                  unlock: passphrase\nwireguard:\n  - network: lan\n    peers:\n      - name: \
+                  phone\n        address: 192.168.10.30\n        key: \
+                  AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+    let all = decided(source);
+    let ways = about(&all, "ways out");
+    assert!(
+        ways.decided
+            .starts_with("fibre (metric 100), then dsl (metric 200): the first while it is up"),
+        "{ways:?}"
+    );
+    assert!(ways.because.contains("at lines 13 and 8"), "{ways:?}");
+    let exposure = about(&all, "exposure");
+    assert_eq!(
+        exposure.decided,
+        "WireGuard into lan on udp/51820, and nothing else"
+    );
+    assert!(
+        exposure
+            .because
+            .contains("the internet reaches into fibre and dsl"),
+        "{exposure:?}"
+    );
+    // One way out has no order to say.
+    assert!(
+        !decided("name: gw\n")
+            .iter()
+            .any(|decision| decision.about == "ways out")
+    );
+}
+
+#[test]
 fn the_order_is_settled_so_two_runs_print_the_same_log() {
     let source = "name: gw\n";
     assert_eq!(decided(source), decided(source));

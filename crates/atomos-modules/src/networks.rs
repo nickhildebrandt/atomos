@@ -16,6 +16,8 @@
 //!
 //! [§5b]: ../../../CONTRIBUTING.md
 
+use std::fmt::Write as _;
+
 use atomos_config::schema::networks::{Network, Role};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -242,6 +244,72 @@ fn alone() -> Step {
     .with("dnssec", "checked")
 }
 
+/// Where the kernel is told to leave a way out whose cable is out aside
+/// (Q-272): beside the hardening's own settings, applied to each interface
+/// as it appears.
+const SYSCTL: &str = "/etc/sysctl.d/70-atomos-ways-out.conf";
+
+/// The input of the step that orders several ways out: their names, the
+/// first first.
+const WAYS_OUT: &str = "ways_out";
+
+/// The step that orders several ways out (Q-272, multi-WAN): each one's
+/// default route is at the metric its priority derives, in its profile,
+/// and a way out whose cable is out is left off the routes at once -- the
+/// kernel's `ignore_routes_with_linkdown` -- though it keeps its address,
+/// as a fixed one does (`ignore-carrier`), so that the next is taken; and
+/// taken again when the cable is back.
+fn ordered(config: &Config) -> Step {
+    let ways: Vec<&str> = config
+        .ways_out()
+        .iter()
+        .map(|network| network.name.value.as_str())
+        .collect();
+    Step::new(
+        ID,
+        format!("Order the ways out: {}", ways.join(", then ")),
+        crate::limits::WRITES,
+    )
+    .reads_nothing()
+    .writes(Place::path(SYSCTL))
+    .declared(
+        "networks",
+        config
+            .ways_out()
+            .first()
+            .and_then(|first| first.priority.as_ref())
+            .map(at),
+    )
+    .with(WAYS_OUT, ways.join(" "))
+}
+
+/// Write the sysctl drop-in for the ways out the step names, apart by
+/// spaces.
+fn leave_aside_when_down(build: &mut Build<'_>, ways: &str) -> Result<(), Error> {
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: SYSCTL.to_owned(),
+            contents: linkdown(ways.split_whitespace()),
+            because: "a way out whose cable is out is left aside for the next (Q-272)".to_owned(),
+        },
+    )
+}
+
+/// The sysctl drop-in that leaves a way out whose cable is out aside, for
+/// each of `ways`.
+fn linkdown<'a>(ways: impl Iterator<Item = &'a str>) -> String {
+    let mut out = String::from(
+        "# Written by atomos: of several ways out (Q-272), one whose cable is out is\n\
+         # left off the routes at once, though it keeps its address, and the next\n\
+         # is taken; with the cable back, it is taken again.\n",
+    );
+    for way in ways {
+        let _ = writeln!(out, "net.ipv4.conf.{way}.ignore_routes_with_linkdown = 1");
+    }
+    out
+}
+
 /// The module.
 #[derive(Debug)]
 pub struct Networks;
@@ -404,6 +472,12 @@ impl Module for Networks {
             );
         }
 
+        // Several ways out (Q-272): one whose cable is out left off the
+        // routes at once, so that the next is taken.
+        if config.multi_wan() {
+            steps.push(ordered(config));
+        }
+
         // Which socket each network is on, when the build is for one machine
         // whose wiring it was given (Q-052): the profiles the installer would
         // write, written now. Each one is in the step, so a changed binding
@@ -480,6 +554,12 @@ impl Module for Networks {
                         .to_owned(),
                 },
             );
+        }
+
+        // The step that orders several ways out, which names no network it
+        // serves.
+        if let Some(ways) = step.inputs.get(WAYS_OUT) {
+            return leave_aside_when_down(build, ways);
         }
 
         // The step that says where to ask, which names no network.

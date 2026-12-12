@@ -90,9 +90,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             format!(", asked every {} seconds", dyndns.every_seconds()),
         ));
     } else if let Some((network, public)) = config
-        .networks
-        .iter()
-        .find_map(|network| Some((network, network.marked_exposed()?)))
+        .exposed_network()
+        .and_then(|network| Some((network, network.marked_exposed()?)))
     {
         let name = &network.name.value;
         out.push(said(

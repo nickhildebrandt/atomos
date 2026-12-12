@@ -372,12 +372,81 @@ pub(crate) struct World {
     /// the resolver it is told of -- and the world's, where that network is
     /// its way out.
     pub(crate) resolves: bool,
+    /// It goes out by several ways, each on a wire of its own, in the order
+    /// their priorities say (Q-272): the first can fail, and the next take
+    /// over.
+    pub(crate) ways_out: bool,
+}
+
+/// What the test fails of a machine with several ways out (Q-272), and how
+/// it sees the machine go out by the next: the card of the first, the
+/// first's name and the next's, and an address of the world's -- a
+/// resolver it forwards to, which the world answers at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Failover {
+    /// The index of the first way out's card among the image's.
+    pub(crate) card: usize,
+    /// The way out taken while it can be.
+    pub(crate) first: String,
+    /// The one taken when it cannot.
+    pub(crate) next: String,
+    /// Where the world answers, through whichever is taken.
+    pub(crate) world: std::net::Ipv4Addr,
+}
+
+/// The ways out of a networks file on the wires the test gives it, in their
+/// order: each a consumer's network with its place among several, its
+/// `priority` (Q-272), and the index of the wire it is on.
+fn ways_out<'a>(networks: &'a str, wires: &[Wire]) -> Vec<(u8, &'a str, usize)> {
+    let mut out: Vec<(u8, &str, usize)> = networks
+        .lines()
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let [name, "consumer", .., priority] = fields[..] else {
+                return None;
+            };
+            let place = priority.parse::<u8>().ok()?;
+            let card = wires
+                .iter()
+                .position(|wire| wire.carries.iter().any(|(on, _)| on == name))?;
+            Some((place, name, card))
+        })
+        .collect();
+    out.sort_unstable();
+    out
+}
+
+/// What the test fails of a machine whose networks file is `networks` and
+/// whose world file is `world`, where it goes out by several ways, each on
+/// a wire of its own, and forwards to a resolver of the world's: none
+/// elsewhere.
+pub(crate) fn failover(networks: &str, wires: &[Wire], world: &str) -> Option<Failover> {
+    let ways = ways_out(networks, wires);
+    let [(_, first, card), (_, next, theirs), ..] = ways[..] else {
+        return None;
+    };
+    let resolver = world.lines().find_map(|line| {
+        line.strip_prefix("resolver\t")
+            .and_then(|address| address.parse().ok())
+    })?;
+    (card != theirs).then(|| Failover {
+        card,
+        first: first.to_owned(),
+        next: next.to_owned(),
+        world: resolver,
+    })
 }
 
 /// What of the world the machine depends on: from its networks file, as
-/// the image carries it, the wires the test gives it, whether it dials and
-/// whether it joins a WLAN.
-pub(crate) fn world(networks: &str, wires: &[Wire], dials: bool, aired: bool) -> World {
+/// the image carries it, the wires the test gives it, its world file,
+/// whether it dials and whether it joins a WLAN.
+pub(crate) fn world(
+    networks: &str,
+    wires: &[Wire],
+    beyond: &str,
+    dials: bool,
+    aired: bool,
+) -> World {
     let on_a_wire = |name: &str| {
         wires
             .iter()
@@ -399,6 +468,7 @@ pub(crate) fn world(networks: &str, wires: &[Wire], dials: bool, aired: bool) ->
         world.leases |= address == "dhcp";
         world.resolves |= matches!(address, "dhcp" | "pppoe");
     }
+    world.ways_out = failover(networks, wires, beyond).is_some();
     world
 }
 
@@ -637,6 +707,57 @@ mod tests {
     }
 
     #[test]
+    fn the_first_of_several_ways_out_is_failed_and_the_world_asked_at_its_resolver() {
+        // Fibre before LTE (Q-272), each on a socket of its own, written in
+        // another order than their places.
+        let wired = wires(&[
+            bound("lte", Some("52:54:00:00:41:02"), false),
+            bound("fibre", Some("52:54:00:00:41:01"), false),
+            bound("lan", Some("52:54:00:00:41:03"), false),
+        ])
+        .expect("wired");
+        let networks = "lte\tconsumer\tdhcp\t-\toutbound\t-\t52:54:00:00:41:02\tuntagged\t\
+                        100.70.0.0/24\t2\n\
+                        fibre\tconsumer\t198.51.100.20/24\t-\texposed\t-\t52:54:00:00:41:01\t\
+                        untagged\t-\t1\n\
+                        lan\tprovider\t192.168.41.1/24\t41\t-\t-\t52:54:00:00:41:03\tuntagged\t-\t-\n";
+        let world_file = "clock\tptbtime1.ptb.de\nresolver\t9.9.9.9\nresolver\t149.112.112.112\n";
+        assert!(world(networks, &wired, world_file, false, false).ways_out);
+        let fibre = wired
+            .iter()
+            .position(|wire| wire.carries.iter().any(|(on, _)| on == "fibre"))
+            .expect("fibre's wire");
+        assert_eq!(
+            super::failover(networks, &wired, world_file),
+            Some(super::Failover {
+                card: fibre,
+                first: "fibre".to_owned(),
+                next: "lte".to_owned(),
+                world: std::net::Ipv4Addr::new(9, 9, 9, 9),
+            })
+        );
+        // Nothing to ask the world at, and nothing failed.
+        assert_eq!(
+            super::failover(networks, &wired, "clock\tptbtime1.ptb.de\n"),
+            None
+        );
+        // One way out has no next.
+        let one = "fibre\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:41:01\tuntagged\t-\t-\n";
+        assert!(!world(one, &wired, world_file, false, false).ways_out);
+        assert_eq!(super::failover(one, &wired, world_file), None);
+        // Two ways out on one socket go down together: neither is the next.
+        let trunk = wires(&[
+            bound("fibre", Some("52:54:00:00:41:01"), false),
+            bound("lte", Some("52:54:00:00:41:01"), true),
+        ])
+        .expect("one trunk");
+        let tagged = "fibre\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:41:01\tuntagged\t-\t1\n\
+                      lte\tconsumer\tdhcp\t42\toutbound\t-\t52:54:00:00:41:01\ttagged\t-\t2\n";
+        assert_eq!(super::failover(tagged, &trunk, world_file), None);
+        assert!(!world(tagged, &trunk, world_file, false, false).ways_out);
+    }
+
+    #[test]
     fn what_of_the_world_a_machine_depends_on_is_read_from_its_networks_on_wires() {
         // The prober serves DHCP where the machine joins a network by it,
         // and names a resolver there and beyond a provider; a network the
@@ -646,34 +767,37 @@ mod tests {
             bound("private", Some("52:54:00:00:30:02"), false),
         ])
         .expect("wired");
-        let networks = "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\n\
+        let networks = "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n\
                         private\tprovider\t192.168.10.1/24\t-\t-\t192.168.10.100-192.168.10.200\t\
-                        52:54:00:00:30:02\tuntagged\t-\n\
-                        lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\t-\n";
+                        52:54:00:00:30:02\tuntagged\t-\t-\n\
+                        lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\t-\t-\n";
         assert_eq!(
-            world(networks, &wired, false, false),
+            world(networks, &wired, "", false, false),
             World {
                 dials: false,
                 aired: false,
                 leases: true,
-                resolves: true
+                resolves: true,
+                ways_out: false
             }
         );
-        let dialling = "uplink\tconsumer\tpppoe\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\n";
+        let dialling = "uplink\tconsumer\tpppoe\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n";
         assert_eq!(
-            world(dialling, &wired, true, true),
+            world(dialling, &wired, "", true, true),
             World {
                 dials: true,
                 aired: true,
                 leases: false,
-                resolves: true
+                resolves: true,
+                ways_out: false
             }
         );
         // The DHCP network on no wire is nobody's to take away.
         assert_eq!(
             world(
-                "lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\t-\n",
+                "lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\t-\t-\n",
                 &wired,
+                "",
                 false,
                 false
             ),

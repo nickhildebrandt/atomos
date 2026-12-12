@@ -1,0 +1,23 @@
+# Hamburg's router: its network, and the internet at the fixed address its
+# provider gave it, beside the provider's router -- the end of the link that
+# is dialled.
+
+target: vm
+
+networks:
+  - network: lan-ham
+    role: provider
+    port: "52:54:00:00:39:01"
+    tagged: false
+  - network: uplink-ham
+    role: consumer
+    address: 198.51.100.20/24
+    gateway: 198.51.100.1
+    port: "52:54:00:00:39:02"
+    tagged: false
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+vault:
+  unlock: hypervisor

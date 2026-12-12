@@ -210,8 +210,14 @@ pub fn openings(config: &Config) -> Vec<Opening> {
     }
 
     // Each WireGuard access, from the network the internet reaches into and
-    // nowhere else: its port is what the outside reaches it on (Q-132).
-    if let Some(public) = config.exposed_network() {
+    // nowhere else: its port is what the outside reaches it on (Q-132) --
+    // from each, where the machine goes out by several (Q-272), as the one
+    // it is reached by is the one its way out is.
+    for public in config
+        .networks
+        .iter()
+        .filter(|network| network.marked_exposed().is_some())
+    {
         for access in &config.wireguard {
             out.push(Opening {
                 from: public.name.value.clone(),

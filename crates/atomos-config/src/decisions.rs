@@ -39,6 +39,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(addresses_from_names(config));
     out.extend(neighbours(config));
     out.extend(trust(config));
+    out.extend(ways_out(config));
     out.extend(exposure(config));
     out.extend(services(config));
     out.extend(output(config));
@@ -346,15 +347,51 @@ fn trust(config: &Config) -> Option<Decision> {
     })
 }
 
+/// The order a machine with several ways out takes them in (Q-272,
+/// multi-WAN): the first while it is up, the next when it is not, each by
+/// the metric of its default route, which its `priority` derives.
+fn ways_out(config: &Config) -> Option<Decision> {
+    if !config.multi_wan() {
+        return None;
+    }
+    let ways = config.ways_out();
+    // Each with its metric: a way out of several says its priority, or the
+    // configuration was refused before it was decided about.
+    let order: Vec<String> = ways
+        .iter()
+        .filter_map(|network| {
+            let metric = network.route_metric()?;
+            Some(format!("{} (metric {metric})", network.name.value))
+        })
+        .collect();
+    Some(Decision {
+        about: "ways out",
+        decided: format!(
+            "{}: the first while it is up, the next when its cable is out or it is gone, \
+             and the first again when it is back",
+            order.join(", then ")
+        ),
+        because: format!(
+            "`networks.priority` orders them, at lines {}: a default route each, a hundred \
+             apart per place, and one whose link is down left aside",
+            ways.iter()
+                .filter_map(|network| network.priority.as_ref())
+                .map(|priority| priority.defined.line().to_string())
+                .collect::<Vec<_>>()
+                .join(" and ")
+        ),
+    })
+}
+
 /// What the internet reaches, on a machine with an exposed network (Q-336):
 /// every opening on it, service by service -- `WireGuard`'s access, and
 /// whatever else the configuration names the network for -- and, said in so
 /// many words, nothing else.
 fn exposure(config: &Config) -> Option<Decision> {
-    let public = config.exposed_network()?;
+    config.exposed_network()?;
     let reached: Vec<String> = crate::openings::openings(config)
         .iter()
-        .filter(|opening| opening.from == public.name.value)
+        .filter(|opening| config.is_exposed(&opening.from))
         .map(|opening| {
             format!(
                 "{} on {}/{}",
@@ -363,7 +400,14 @@ fn exposure(config: &Config) -> Option<Decision> {
                 opening.port
             )
         })
-        .collect();
+        .fold(Vec::new(), |mut once, said| {
+            // An opening of every way out the internet reaches into is said
+            // once (Q-272).
+            if !once.contains(&said) {
+                once.push(said);
+            }
+            once
+        });
     let decided = if reached.is_empty() {
         "nothing".to_owned()
     } else {
@@ -374,7 +418,13 @@ fn exposure(config: &Config) -> Option<Decision> {
         decided,
         because: format!(
             "the internet reaches into {}, and reaches what is named for it there",
-            public.name.value
+            config
+                .ways_out()
+                .iter()
+                .filter(|network| network.marked_exposed().is_some())
+                .map(|network| network.name.value.as_str())
+                .collect::<Vec<_>>()
+                .join(" and ")
         ),
     })
 }

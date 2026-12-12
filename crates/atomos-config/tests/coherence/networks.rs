@@ -247,7 +247,9 @@ fn two_networks_on_one_vlan_are_refused() {
 }
 
 #[test]
-fn only_one_network_can_be_the_one_the_internet_reaches_into() {
+fn two_networks_the_internet_reaches_into_say_which_is_taken_first() {
+    // Two places a public address comes from, and no priority (Q-272):
+    // which one an opening or a peer's endpoint means is nobody's choice.
     let c = expect_contradiction(&nets(indoc! {"
         networks:
           - name: wan-a
@@ -258,13 +260,123 @@ fn only_one_network_can_be_the_one_the_internet_reaches_into() {
             role: consumer
             address: dhcp
             internet: exposed
+            priority: 2
     "}));
     assert!(
-        c.problem
-            .contains("two networks say the internet reaches into them"),
+        c.problem.contains(
+            "two networks the internet reaches into, and no priority says which one the machine \
+             goes out by first"
+        ),
         "{}",
         c.problem
     );
+    assert_eq!(c.primary.field, "networks.internet");
+    assert_eq!(
+        (c.primary.location.line, c.related[0].location.line),
+        (10, 6)
+    );
+    assert!(
+        c.remedy.contains("write `priority:` on each"),
+        "{}",
+        c.remedy
+    );
+}
+
+/// A machine with two ways out: `first` and `second` are what each says
+/// beside its address.
+fn two_ways_out(first: &str, second: &str) -> String {
+    nets(&format!(
+        "networks:\n  - name: fibre\n    role: consumer\n    address: dhcp\n    \
+         internet: exposed\n{first}  - name: lte\n    role: consumer\n    address: dhcp\n    \
+         internet: outbound\n{second}"
+    ))
+}
+
+#[test]
+fn several_ways_out_each_with_its_own_place_are_multi_wan() {
+    accepts(&two_ways_out("    priority: 1\n", "    priority: 2\n"));
+    // Two the internet reaches into, ordered.
+    accepts(&nets(indoc! {"
+        networks:
+          - name: fibre
+            role: consumer
+            address: dhcp
+            internet: exposed
+            priority: 1
+          - name: dsl
+            role: consumer
+            address: pppoe
+            internet: exposed
+            priority: 2
+            pppoe:
+              username: isp-user
+              password: vault:pppoe-isp
+        vault:
+          unlock: passphrase
+    "}));
+}
+
+#[test]
+fn a_way_out_among_several_with_no_priority_is_refused_naming_both() {
+    let c = expect_contradiction(&two_ways_out("    priority: 1\n", ""));
+    assert_eq!(
+        c.problem,
+        "2 ways out, and no priority says which one the machine goes out by first"
+    );
+    assert_eq!(c.primary.field, "networks.name");
+    assert_eq!(c.primary.note, "\"lte\", a way out with no priority");
+    assert_eq!(c.related[0].note, "and \"fibre\"");
+}
+
+#[test]
+fn two_ways_out_at_one_place_are_refused_naming_both() {
+    let c = expect_contradiction(&two_ways_out("    priority: 1\n", "    priority: 1\n"));
+    assert_eq!(c.problem, "two ways out at priority 1");
+    assert_eq!(c.primary.field, "networks.priority");
+    assert_eq!(
+        (c.primary.location.line, c.related[0].location.line),
+        (12, 7)
+    );
+    assert!(
+        c.remedy.contains("the default route is one"),
+        "{}",
+        c.remedy
+    );
+}
+
+#[test]
+fn a_priority_where_there_is_nothing_to_order_is_refused_at_its_line() {
+    // On the one way out.
+    let one = expect_invalid(&nets(indoc! {"
+        networks:
+          - name: fibre
+            role: consumer
+            address: dhcp
+            internet: exposed
+            priority: 1
+    "}));
+    assert_eq!(one.field, "networks.priority");
+    assert_eq!(one.location.line, 7);
+    assert!(
+        one.problem.contains("the machine's one way out"),
+        "{}",
+        one.problem
+    );
+    // On a network the internet is not behind.
+    let none = expect_invalid(&two_ways_out(
+        "    priority: 1\n",
+        "    priority: 2\n  - name: office\n    role: consumer\n    address: dhcp\n    \
+         priority: 3\n",
+    ));
+    assert!(
+        none.problem.contains("\"office\", which is no way out"),
+        "{}",
+        none.problem
+    );
+    // And at 0, which is no place.
+    let zero = expect_invalid(&two_ways_out("    priority: 0\n", "    priority: 1\n"));
+    assert_eq!(zero.problem, "priority 0 on \"fibre\"");
+    assert!(zero.remedy.contains("count from 1"), "{}", zero.remedy);
 }
 
 #[test]

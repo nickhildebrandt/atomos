@@ -48,8 +48,9 @@ pub fn write(claims: &[Expectation]) -> String {
 /// the internet is to it -- `exposed`, `outbound` or `-` (Q-330) -- the range
 /// it hands out or `-`, the socket it is bound to as the settings name it or
 /// `-`, `tagged`, `untagged` or `-`, and its own `range` where somebody else
-/// hands it an address out of one, or `-` -- tab-separated and escaped as
-/// the claims are.
+/// hands it an address out of one, or `-`, and its place among several ways
+/// out, its `priority` (Q-272), or `-` -- tab-separated and escaped as the
+/// claims are.
 ///
 /// What a claim cannot say: which networks there are, and what this machine
 /// is on each, which a machine standing on the other end of every wire needs
@@ -109,6 +110,11 @@ pub fn networks(config: &Config) -> String {
                 .range
                 .as_ref()
                 .map_or_else(|| "-".to_owned(), |range| range.value.clone()),
+            network
+                .priority
+                .as_ref()
+                .filter(|_| network.is_way_out())
+                .map_or_else(|| "-".to_owned(), |priority| priority.value.to_string()),
         ];
         out.push_str(
             &fields
@@ -140,8 +146,8 @@ pub struct Binding {
 /// one, and what is wrong with it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// A networks line of another number of fields than nine.
-    #[error("line {line}: {count} fields, and a network is nine")]
+    /// A networks line of another number of fields than ten.
+    #[error("line {line}: {count} fields, and a network is ten")]
     Fields {
         /// The line.
         line: usize,
@@ -198,14 +204,14 @@ pub enum Error {
 ///
 /// # Errors
 ///
-/// [`Error`] for a line that is not nine fields, or whose eighth says
+/// [`Error`] for a line that is not ten fields, or whose eighth says
 /// neither `tagged`, `untagged` nor `-`.
 pub fn bindings(text: &str) -> Result<Vec<Binding>, Error> {
     text.lines()
         .enumerate()
         .map(|(index, line)| {
             let fields: Vec<String> = line.split('\t').map(unescape).collect();
-            let [network, _, _, _, _, _, socket, tagged, _] = &fields[..] else {
+            let [network, _, _, _, _, _, socket, tagged, _, _] = &fields[..] else {
                 return Err(Error::Fields {
                     line: index + 1,
                     count: fields.len(),
@@ -1220,7 +1226,7 @@ mod tests {
         .expect("parses");
         assert_eq!(
             super::networks(&config),
-            "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\n"
+            "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n"
         );
         // Behind somebody else's router, with the range it hands out of.
         let behind = crate::read(
@@ -1231,7 +1237,20 @@ mod tests {
         .expect("parses");
         assert_eq!(
             super::networks(&behind),
-            "home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0/24\n"
+            "home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0/24\t-\n"
+        );
+        // Each of several ways out with its place (Q-272).
+        let ordered = crate::read(
+            "desk.yaml",
+            "name: desk\nnetworks:\n  - name: home\n    role: consumer\n    address: dhcp\n    \
+             internet: outbound\n    priority: 1\n  - name: lte\n    role: consumer\n    \
+             address: dhcp\n    internet: outbound\n    priority: 2\n",
+        )
+        .expect("parses");
+        assert_eq!(
+            super::networks(&ordered),
+            "home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t1\n\
+             lte\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t2\n"
         );
     }
 
@@ -1259,8 +1278,8 @@ mod tests {
             ]
         );
         let bound = super::bindings(
-            "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\n\
-             lan\tprovider\t10.0.0.1/24\t10\t-\t-\t52:54:00:00:30:02\ttagged\t-\n",
+            "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n\
+             lan\tprovider\t10.0.0.1/24\t10\t-\t-\t52:54:00:00:30:02\ttagged\t-\t-\n",
         )
         .expect("read");
         assert_eq!(bound[0].socket.as_deref(), Some("pci-0000:00:10.0"));
@@ -1273,10 +1292,10 @@ mod tests {
     fn a_networks_line_that_is_not_one_is_refused_by_its_number() {
         assert_eq!(
             super::bindings("uplink\tconsumer\n").map_err(|error| error.to_string()),
-            Err("line 1: 2 fields, and a network is nine".to_owned())
+            Err("line 1: 2 fields, and a network is ten".to_owned())
         );
         assert_eq!(
-            super::bindings("a\tb\tc\td\te\tf\tg\tsometimes\t-\n")
+            super::bindings("a\tb\tc\td\te\tf\tg\tsometimes\t-\t-\n")
                 .map_err(|error| error.to_string()),
             Err("line 1: \"sometimes\" is neither tagged, untagged nor -".to_owned())
         );

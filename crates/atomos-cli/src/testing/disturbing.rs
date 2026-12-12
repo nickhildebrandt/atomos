@@ -16,6 +16,7 @@ use std::time::Duration;
 use anyhow::Result;
 use atomos_output::{Output, Summary};
 
+use super::failing_over;
 use super::leaving::LeftOut;
 use super::plan::World;
 use super::qemu::{self, Running};
@@ -29,7 +30,8 @@ pub(crate) enum Disturbance {
     /// idles -- a day and a half of its own, every short period of it run
     /// dozens of times.
     Time,
-    /// Every cable pulled out, and plugged back after [`PULLED`].
+    /// Every cable pulled out, and plugged back after
+    /// [`PULLED`](failing_over::PULLED).
     Cables,
     /// Every provider it dials hanging up, its line dead for [`DEAD`] and
     /// back: noticed by the machine, which dials again.
@@ -38,6 +40,11 @@ pub(crate) enum Disturbance {
     /// [`SILENT`], and on it again: noticed by the machine, which joins
     /// again.
     Air,
+    /// The first of several ways out (Q-272) gone, its cable pulled out:
+    /// the machine's traffic leaves by the next within
+    /// [`FAILING_OVER`](failing_over::FAILING_OVER); and plugged back, by the
+    /// first again within [`FAILING_BACK`](failing_over::FAILING_BACK).
+    Uplink,
     /// The DHCP server of every network it joins by DHCP gone for
     /// [`LEASELESS`], longer than a lease, and back.
     Dhcp,
@@ -59,11 +66,12 @@ impl Disturbance {
     /// Every disturbance, in the order they are done: what the world does to
     /// the machine before what is done to the machine itself, whose boot
     /// asks once more whether it came back from them.
-    const ALL: [Self; 9] = [
+    const ALL: [Self; 10] = [
         Self::Time,
         Self::Cables,
         Self::Provider,
         Self::Air,
+        Self::Uplink,
         Self::Dhcp,
         Self::Dns,
         Self::Disk,
@@ -95,6 +103,7 @@ impl Disturbance {
             Self::Cables | Self::Disk | Self::Reset | Self::Reboot => true,
             Self::Provider => world.dials,
             Self::Air => world.aired,
+            Self::Uplink => world.ways_out,
             Self::Dhcp => world.leases,
             Self::Dns => world.resolves,
         }
@@ -107,6 +116,7 @@ impl Disturbance {
             Self::Cables => LeftOut::Cables,
             Self::Provider => LeftOut::Provider,
             Self::Air => LeftOut::Air,
+            Self::Uplink => LeftOut::Uplink,
             Self::Dhcp => LeftOut::Dhcp,
             Self::Dns => LeftOut::Dns,
             Self::Disk => LeftOut::Disk,
@@ -124,6 +134,10 @@ impl Disturbance {
                 "Hang its provider up, leave the line dead a while, and ask every claim again"
             }
             Self::Air => "Take its access points off the air a while, and ask every claim again",
+            Self::Uplink => {
+                "Pull the cable of its first way out, see it go out by the next, plug it back, \
+                 see it come back, and ask every claim again"
+            }
             Self::Dhcp => "Take DHCP away for longer than a lease, and ask every claim again",
             Self::Dns => "Take the world's resolvers away a while, and ask every claim again",
             Self::Disk => {
@@ -141,6 +155,7 @@ impl Disturbance {
             Self::Cables => "every cable pulled out and plugged back",
             Self::Provider => "its provider hung up, its line dead",
             Self::Air => "its access points off the air",
+            Self::Uplink => "its first way out gone and back",
             Self::Dhcp => "DHCP gone for longer than a lease",
             Self::Dns => "the world's resolvers gone",
             Self::Disk => "its writable layer and each pool filled and emptied",
@@ -159,10 +174,6 @@ const RECOVERING: Duration = Duration::from_mins(5);
 /// the virtual clock a machine's hour of idling passes in about two minutes
 /// (measurement 0061): some thirty of its hours, a day and a half.
 const LIVED: Duration = Duration::from_mins(45);
-
-/// How long its cables stay out: long enough that every link is seen down
-/// and what runs over it lets go.
-const PULLED: Duration = Duration::from_secs(10);
 
 /// How long an operator's own test is given, asked once more.
 const A_TEST: Duration = Duration::from_mins(2);
@@ -195,6 +206,9 @@ const FILLED: Duration = Duration::from_mins(15);
 pub(crate) struct Disturbed {
     what: Disturbance,
     lost: Vec<(String, String)>,
+    /// What was measured of it, where something was: how long the machine
+    /// took to go out by the next way out, and by the first again.
+    took: Option<String>,
 }
 
 impl Disturbed {
@@ -211,6 +225,8 @@ pub(crate) struct Machines<'a> {
     pub(crate) cards: usize,
     pub(crate) prober: Option<&'a mut Running>,
     pub(crate) dialled: &'a [(&'a str, &'a atomos_pppoe::Concentrator)],
+    /// What is failed of several ways out, where it has them (Q-272).
+    pub(crate) failover: Option<super::plan::Failover>,
 }
 
 /// Do each of `chosen` to the machine, one after the other, each followed by
@@ -285,18 +301,17 @@ fn once(
         .iter()
         .map(|(_, provider)| provider.machine_at())
         .collect();
+    let mut took = None;
     match what {
         Disturbance::Time => lived(image, machines.prober.as_deref_mut())?,
-        Disturbance::Cables => {
-            for card in 0..machines.cards {
-                image.cable(card, false)?;
-            }
-            std::thread::sleep(PULLED);
-            for card in 0..machines.cards {
-                image.cable(card, true)?;
-            }
-            image.tell("ask")?;
+        Disturbance::Uplink => {
+            took = Some(failing_over::failed_over(
+                image,
+                machines.failover.as_ref(),
+                held,
+            )?);
         }
+        Disturbance::Cables => failing_over::unplugged(image, machines.cards)?,
         Disturbance::Provider => {
             hung_up(machines.dialled);
             image.tell("ask")?;
@@ -381,7 +396,7 @@ fn once(
         .filter(|(id, _)| !again.contains_key(*id))
         .map(|(id, origin)| (id.clone(), origin.clone()))
         .collect();
-    Ok(Disturbed { what, lost })
+    Ok(Disturbed { what, lost, took })
 }
 
 /// Each place the machine writes to filled and emptied by its daemon
@@ -389,7 +404,12 @@ fn once(
 fn filled(image: &mut Running, from: usize) -> Result<()> {
     let line = image.told("full", FILLED, |line| line.contains("TESTD full done"))?;
     let said = image.said();
-    let since = said.get(from..).unwrap_or(&line);
+    unfilled(said.get(from..).unwrap_or(&line))
+}
+
+/// Whether every place the daemon said of in `since` was filled: each it
+/// could not fill says so after a tab, which is why.
+fn unfilled(since: &str) -> Result<()> {
     let unfilled: Vec<&str> = since
         .lines()
         .filter_map(|line| line.split_once("TESTD full ").map(|(_, after)| after))
@@ -538,11 +558,14 @@ pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
     });
     summary.row(["Image", display]);
     for done in disturbed {
-        let came = if done.recovered() {
+        let mut came = if done.recovered() {
             "every claim held again".to_owned()
         } else {
             format!("{} did not hold again", done.lost.len())
         };
+        if let Some(took) = &done.took {
+            came = format!("{took}; {came}");
+        }
         summary.row([done.what.done(), &came]);
     }
     if !recovered {
@@ -554,6 +577,34 @@ pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
         }
     }
     summary
+}
+
+/// A machine under QEMU, as a disturbance of its ways out asks it.
+impl failing_over::Wire for Running {
+    fn cable(&mut self, card: usize, plugged: bool) -> Result<()> {
+        Running::cable(self, card, plugged)
+    }
+
+    fn tell(&mut self, line: &str) -> Result<()> {
+        Running::tell(self, line)
+    }
+
+    fn told(
+        &mut self,
+        line: &str,
+        patience: Duration,
+        answered: &dyn Fn(&str) -> bool,
+    ) -> Result<String> {
+        Running::told(self, line, patience, answered)
+    }
+
+    fn now(&self) -> std::time::Instant {
+        std::time::Instant::now()
+    }
+
+    fn pause(&mut self, how_long: Duration) {
+        std::thread::sleep(how_long);
+    }
 }
 
 #[cfg(test)]
@@ -573,6 +624,54 @@ mod tests {
     }
 
     #[test]
+    fn a_place_the_daemon_could_not_fill_is_said_with_why() {
+        let filled = "[ 9.1] atomos-testd[1]: TESTD full upper 1073741824\r\n\
+                      TESTD full pool at /srv/home 1006632960\nTESTD full done\n";
+        assert!(super::unfilled(filled).is_ok());
+        let why = super::unfilled(
+            "TESTD full upper 1073741824\nTESTD full pool at /srv/home\tno space taken\n\
+             TESTD full done\n",
+        )
+        .expect_err("the pool was not filled");
+        assert_eq!(
+            why.to_string(),
+            "a place it writes to was not filled: pool at /srv/home: no space taken"
+        );
+    }
+
+    #[test]
+    fn each_disturbance_is_a_step_of_its_own_said_as_done_and_left_out_by_its_own_word() {
+        let steps: Vec<&str> = Disturbance::ALL.iter().map(|what| what.step()).collect();
+        let done: Vec<&str> = Disturbance::ALL.iter().map(|what| what.done()).collect();
+        let words: Vec<LeftOut> = Disturbance::ALL
+            .iter()
+            .map(|what| what.left_out_by())
+            .collect();
+        for (index, step) in steps.iter().enumerate() {
+            // Each step ends where every one does: every claim asked again.
+            assert!(step.ends_with(", and ask every claim again"), "{step}");
+            assert!(!steps[..index].contains(step), "{step} twice");
+            assert!(
+                !done[..index].contains(&done[index]),
+                "{} twice",
+                done[index]
+            );
+            assert!(
+                !words[..index].contains(&words[index]),
+                "{:?} twice",
+                words[index]
+            );
+        }
+        assert_eq!(
+            Disturbance::Uplink.step(),
+            "Pull the cable of its first way out, see it go out by the next, plug it back, see \
+             it come back, and ask every claim again"
+        );
+        assert_eq!(Disturbance::Time.left_out_by(), LeftOut::Time);
+        assert_eq!(Disturbance::Reboot.done(), "rebooted");
+    }
+
+    #[test]
     fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
         // What the world does to the machine where it depends on it, then
         // what is done to the machine itself.
@@ -581,6 +680,7 @@ mod tests {
             aired: true,
             leases: true,
             resolves: true,
+            ways_out: true,
         };
         assert_eq!(
             Disturbance::chosen(&[], everything),
@@ -588,6 +688,7 @@ mod tests {
                 Disturbance::Cables,
                 Disturbance::Provider,
                 Disturbance::Air,
+                Disturbance::Uplink,
                 Disturbance::Dhcp,
                 Disturbance::Dns,
                 Disturbance::Disk,
@@ -596,7 +697,10 @@ mod tests {
             ]
         );
         assert_eq!(
-            Disturbance::chosen(&[LeftOut::Reset, LeftOut::Dhcp, LeftOut::Air], everything),
+            Disturbance::chosen(
+                &[LeftOut::Reset, LeftOut::Dhcp, LeftOut::Air, LeftOut::Uplink],
+                everything
+            ),
             [
                 Disturbance::Cables,
                 Disturbance::Provider,
@@ -646,6 +750,22 @@ mod tests {
             ),
             [Disturbance::Air]
         );
+        // And one that goes out by several ways (Q-272), its first failed.
+        assert_eq!(
+            Disturbance::chosen(
+                &[
+                    LeftOut::Cables,
+                    LeftOut::Disk,
+                    LeftOut::Reset,
+                    LeftOut::Reboot
+                ],
+                World {
+                    ways_out: true,
+                    ..World::default()
+                }
+            ),
+            [Disturbance::Uplink]
+        );
     }
 
     #[test]
@@ -654,6 +774,7 @@ mod tests {
             Disturbed {
                 what: Disturbance::Cables,
                 lost: Vec::new(),
+                took: None,
             },
             Disturbed {
                 what: Disturbance::Reset,
@@ -661,6 +782,12 @@ mod tests {
                     "services:resolver/office".to_owned(),
                     "networks.role:41".to_owned(),
                 )],
+                took: None,
+            },
+            Disturbed {
+                what: Disturbance::Uplink,
+                lost: Vec::new(),
+                took: Some("out by lte in 2.1 s, back by fibre in 1.0 s".to_owned()),
             },
         ];
         let mut expected = Summary::new("Disturbing FAILED");
@@ -671,6 +798,10 @@ mod tests {
                 "every claim held again",
             ])
             .row(["its reset button pressed", "1 did not hold again"])
+            .row([
+                "its first way out gone and back",
+                "out by lte in 2.1 s, back by fibre in 1.0 s; every claim held again",
+            ])
             .section("Not held again")
             .row([
                 "services:resolver/office",

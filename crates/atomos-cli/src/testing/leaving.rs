@@ -22,6 +22,8 @@ pub(crate) enum LeftOut {
     Provider,
     /// Its access points off the air.
     Air,
+    /// The first of its several ways out gone and back (Q-272).
+    Uplink,
     /// DHCP gone.
     Dhcp,
     /// The world's resolvers gone.
@@ -39,13 +41,14 @@ pub(crate) enum LeftOut {
 
 /// The words that leave out the breaking run or a disturbance, and what
 /// each leaves out.
-const DISTURBANCES: [(&str, LeftOut); 11] = [
+const DISTURBANCES: [(&str, LeftOut); 12] = [
     ("breaking", LeftOut::Breaking),
     ("disturbing", LeftOut::Disturbing),
     ("time", LeftOut::Time),
     ("cables", LeftOut::Cables),
     ("provider", LeftOut::Provider),
     ("air", LeftOut::Air),
+    ("uplink", LeftOut::Uplink),
     ("dhcp", LeftOut::Dhcp),
     ("dns", LeftOut::Dns),
     ("disk", LeftOut::Disk),
@@ -197,6 +200,7 @@ mod tests {
         assert_eq!("disturbing".parse(), Ok(LeftOut::Disturbing));
         assert_eq!("dhcp".parse(), Ok(LeftOut::Dhcp));
         assert_eq!("air".parse(), Ok(LeftOut::Air));
+        assert_eq!("uplink".parse(), Ok(LeftOut::Uplink));
         assert_eq!(
             "time:nts_audited/".parse(),
             Ok(LeftOut::Claims("time:nts_audited/".to_owned()))
@@ -207,7 +211,10 @@ mod tests {
         );
         for refused in ["cable", "", "sites", "a: b"] {
             let said = refused.parse::<LeftOut>().expect_err("refused");
-            assert!(said.contains("cables, provider, air, dhcp"), "{said}");
+            assert!(
+                said.contains("cables, provider, air, uplink, dhcp"),
+                "{said}"
+            );
         }
     }
 

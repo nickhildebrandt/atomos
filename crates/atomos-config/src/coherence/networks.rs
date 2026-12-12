@@ -19,8 +19,9 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     named_once(path, config)?;
     sessions_run_over_devices_named_apart(path, config)?;
     vlan_ids_are_unique(path, config)?;
-    at_most_one_exposed(path, config)?;
     the_internet_is_behind_a_network_we_join(path, config)?;
+    exposed_networks_say_their_order(path, config)?;
+    ways_out_say_their_order(path, config)?;
     providers_have_a_fixed_address(path, config)?;
     // After the role rules: a network this machine *runs* cannot dial PPPoE at
     // all, and "a provider that asks somebody else for its address" is the
@@ -193,32 +194,161 @@ fn vlan_ids_are_unique(path: &str, config: &Config) -> Result<(), Error> {
     Ok(())
 }
 
-fn at_most_one_exposed(path: &str, config: &Config) -> Result<(), Error> {
+/// Two networks the internet reaches into are two places a public address
+/// comes from: which one a firewall opening, a certificate or a peer's
+/// endpoint means is decided by their `priority` (Q-272, multi-WAN) -- the
+/// way out taken first -- and never by the order the file lists them in.
+/// Refused where either says none.
+fn exposed_networks_say_their_order(path: &str, config: &Config) -> Result<(), Error> {
     let public: Vec<(&Network, &Spanned<Internet>)> = config
         .networks
         .iter()
         .filter_map(|n| Some((n, n.marked_exposed()?)))
         .collect();
-    let (Some((first, first_at)), Some((second, second_at))) = (public.first(), public.get(1))
+    let Some(((first, first_at), (second, second_at))) = public
+        .iter()
+        .enumerate()
+        .flat_map(|(index, one)| public[index + 1..].iter().map(move |other| (one, other)))
+        .find(|((one, _), (other, _))| one.priority.is_none() || other.priority.is_none())
     else {
         return Ok(());
     };
     Err(two_of_a_kind(
         path,
-        "two networks say the internet reaches into them".to_owned(),
+        "two networks the internet reaches into, and no priority says which one the machine \
+         goes out by first"
+            .to_owned(),
         (
-            location(second_at),
+            location(*second_at),
             "networks.internet",
             format!("{:?}", second.name.value),
         ),
         (
-            location(first_at),
+            location(*first_at),
             "networks.internet",
             format!("and {:?}", first.name.value),
         ),
-        "the public address comes from one place; with two, which one a firewall rule or a \
-         certificate meant is decided by ordering",
+        "the public address comes from the way out taken first: write `priority:` on each, 1 \
+         on the one the machine goes out by while it can -- fibre before DSL before LTE -- and \
+         the next takes over when it fails. Or take `internet: exposed` off the one the \
+         internet does not reach into",
     ))
+}
+
+/// A machine's ways out -- the networks of somebody else's the internet is
+/// behind (Q-330) -- in the order their `priority` says (Q-272, multi-WAN):
+/// one way out says none, as it has nothing to come before; several say
+/// each, each its own place, from 1.
+fn ways_out_say_their_order(path: &str, config: &Config) -> Result<(), Error> {
+    let ways = config.ways_out();
+    for network in &config.networks {
+        let Some(priority) = &network.priority else {
+            continue;
+        };
+        let (problem, remedy) = if !network.is_way_out() {
+            (
+                format!(
+                    "a priority on {:?}, which is no way out",
+                    network.name.value
+                ),
+                "take it out: a priority orders the networks the internet is behind, which the \
+                 machine goes out by",
+            )
+        } else if priority.value == 0 {
+            (
+                format!("priority 0 on {:?}", network.name.value),
+                "count from 1, the way out taken while it can be",
+            )
+        } else if ways.len() == 1 {
+            (
+                format!(
+                    "a priority on {:?}, the machine's one way out",
+                    network.name.value
+                ),
+                "take it out: a way out with no other has nothing to come before",
+            )
+        } else {
+            continue;
+        };
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: location(priority),
+            field: "networks.priority".to_owned(),
+            problem,
+            expected: "a priority from 1 on each of several ways out, and on nothing else"
+                .to_owned(),
+            found: format!("priority: {}", priority.value),
+            remedy: remedy.to_owned(),
+        }
+        .at());
+    }
+    each_way_out_has_its_own_place(path, &ways)
+}
+
+/// Of several ways out, each says its place, and no two say one.
+fn each_way_out_has_its_own_place(path: &str, ways: &[&Network]) -> Result<(), Error> {
+    // A way out a machine's file of a project says (`way_out`) is said only
+    // where none is derived, and beside one is refused as said twice, at
+    // its line, by the project that knows the other (Q-272).
+    if ways.len() < 2 || ways.iter().any(|network| network.way_out.is_some()) {
+        return Ok(());
+    }
+    if let Some(unordered) = ways.iter().find(|network| network.priority.is_none()) {
+        let other = ways
+            .iter()
+            .find(|other| other.name.value != unordered.name.value)
+            .unwrap_or(unordered);
+        return Err(two_of_a_kind(
+            path,
+            format!(
+                "{} ways out, and no priority says which one the machine goes out by first",
+                ways.len()
+            ),
+            (
+                location(&unordered.name),
+                "networks.name",
+                format!("{:?}, a way out with no priority", unordered.name.value),
+            ),
+            (
+                location(&other.name),
+                "networks.name",
+                format!("and {:?}", other.name.value),
+            ),
+            "write `priority:` on each way out, 1 on the one the machine goes out by while it \
+             can -- fibre before DSL before LTE: the default route follows it, and the next \
+             takes over when it fails",
+        ));
+    }
+    // Each says its place by now.
+    let placed: Vec<(&Network, &Spanned<u8>)> = ways
+        .iter()
+        .filter_map(|network| Some((*network, network.priority.as_ref()?)))
+        .collect();
+    for (index, (network, priority)) in placed.iter().enumerate() {
+        let Some((twin, theirs)) = placed[..index]
+            .iter()
+            .find(|(_, theirs)| theirs.value == priority.value)
+        else {
+            continue;
+        };
+        return Err(two_of_a_kind(
+            path,
+            format!("two ways out at priority {}", priority.value),
+            (
+                location(priority),
+                "networks.priority",
+                format!("{:?}", network.name.value),
+            ),
+            (
+                location(theirs),
+                "networks.priority",
+                format!("and {:?}", twin.name.value),
+            ),
+            "give each its own place: the default route is one, and two at one place would \
+             leave which is taken to whichever came up first",
+        ));
+    }
+    Ok(())
 }
 
 /// A network we serve has the address we gave it, and is behind this

@@ -80,6 +80,46 @@ fn a_route_from_a_network_the_internet_reaches_into_is_refused() {
     accepts(&fw("  routes:\n    - from: private\n      to: wan\n"));
 }
 
+/// A router that goes out by fibre first and LTE next (Q-272), with `routes`.
+fn routed_out_by_two_ways(routes: &str) -> String {
+    format!(
+        "name: gw\ndomain: home.arpa\nvault:\n  unlock: passphrase\nnetworks:\n  - name: lan\n    \
+         role: provider\n    vlan: 170\n    address: 192.168.10.1/24\n  - name: fibre\n    \
+         role: consumer\n    address: dhcp\n    internet: exposed\n    priority: 1\n  - name: lte\n    \
+         role: consumer\n    address: dhcp\n    internet: outbound\n    priority: 2\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  routes:\n{routes}"
+    )
+}
+
+#[test]
+fn a_route_out_by_one_of_several_ways_out_and_not_the_next_is_refused() {
+    // Its traffic leaves by whichever way out is taken: routed to the fibre
+    // alone, the network is cut off the moment LTE is (Q-272).
+    let c = expect_contradiction(&routed_out_by_two_ways(
+        "    - from: lan\n      to: fibre\n",
+    ));
+    assert_eq!(
+        c.problem,
+        "a route from \"lan\" to \"fibre\", one of the machine's ways out, and none to \"lte\""
+    );
+    assert_eq!(
+        (c.primary.field.as_str(), c.related[0].field.as_str()),
+        ("firewall.routes.to", "networks.name")
+    );
+    assert!(c.remedy.contains("to each of them alike"), "{}", c.remedy);
+    // To each alike; and a route between two networks of its own is no
+    // route out, whatever ways out the machine has.
+    accepts(&routed_out_by_two_ways(
+        "    - from: lan\n      to: fibre\n    - from: lan\n      to: lte\n",
+    ));
+    let beside = routed_out_by_two_ways("    - from: guests\n      to: lan\n").replace(
+        "networks:\n",
+        "networks:\n  - name: guests\n    role: provider\n    vlan: 180\n    address: \
+         192.168.20.1/24\n",
+    );
+    accepts(&beside);
+}
+
 #[test]
 fn a_route_to_itself_is_refused() {
     let c = expect_contradiction(&fw("  routes:\n    - from: private\n      to: private\n"));

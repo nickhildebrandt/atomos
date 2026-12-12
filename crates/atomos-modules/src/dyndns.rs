@@ -125,11 +125,9 @@ impl Module for Dyndns {
             step = step
                 .with("address_from", from.value.as_str())
                 .with("every", dyndns.every_seconds().to_string());
-        } else if let Some(public) = config
-            .networks
-            .iter()
-            .find(|network| network.marked_exposed().is_some())
-        {
+        } else if let Some(public) = config.exposed_network() {
+            // Of several ways out the internet reaches into, the first's
+            // (Q-272): the address the machine is reached at while it is up.
             step = step.with("interface", public.name.value.as_str());
         } else {
             return Ok(Vec::new());
