@@ -35,6 +35,7 @@
 
 pub mod administrator;
 pub mod authority;
+mod early;
 mod format;
 pub mod project;
 mod seal;
@@ -45,6 +46,7 @@ use secrecy::{ExposeSecret as _, SecretBox};
 
 use format::Half;
 
+pub use early::{EARLY_KEY, EarlyKey};
 pub use format::Error;
 
 /// Whether a name is one a vault can hold — asked before anything is typed,

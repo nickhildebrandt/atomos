@@ -120,6 +120,55 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=local-fs.target
+== /etc/systemd/system/atomos-pool-reserve-system.service  file, 0644, 0:0
+# Written by atomos: the atomos-pool-reserve-system service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Keep room on the pool system for the journal and the runtime vault
+DefaultDependencies=no
+Requires=atomos-pool-import-system.service
+After=atomos-pool-import-system.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c "failed=0; size=$$(/usr/sbin/zpool get -Hp -o value size system) || exit 1; tenth=$$((size / 10)); [ \"$$tenth\" -le 4294967296 ] || tenth=4294967296; reserve() { /usr/sbin/zfs set reservation=\"$$2\" \"$$1\" || { echo \"<3>$$1 keeps no room of its own: the pool system has not $$2 bytes left for it\"; failed=1; }; }; reserve system/atomos-journal $$tenth; exit $$failed"
+Restart=no
+DynamicUser=yes
+TimeoutStartSec=1min
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+RestrictAddressFamilies=none
+CapabilityBoundingSet=CAP_SYS_ADMIN
+AmbientCapabilities=CAP_SYS_ADMIN
+DeviceAllow=/dev/zfs rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=local-fs.target
 == /etc/systemd/system/atomos-pool-room-system.service  file, 0644, 0:0
 # Written by atomos: the atomos-pool-room-system service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -291,6 +340,7 @@ Unit=atomos-trim-system.service
 [Install]
 WantedBy=timers.target
 == /etc/systemd/system/local-fs.target.wants/atomos-pool-import-system.service  link to ../atomos-pool-import-system.service, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/atomos-pool-reserve-system.service  link to ../atomos-pool-reserve-system.service, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/srv.mount  link to ../srv.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-lib-postgresql.mount  link to ../var-lib-postgresql.mount, 0777, 0:0
 == /etc/systemd/system/local-fs.target.wants/var-log-journal.mount  link to ../var-log-journal.mount, 0777, 0:0

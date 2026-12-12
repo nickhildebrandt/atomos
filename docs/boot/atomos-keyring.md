@@ -86,6 +86,26 @@ a machine under test on the virtual clock: an image as built never has it.
 It is not read off `/proc/cmdline`, which `ProcSubset=pid` does not show the
 keyring.
 
+## The early key
+
+On a machine whose first pool is encrypted, the keyring is started once more
+before it opens the vault, as `atomos-keyring early <way> <sealed>`, by
+`atomos-early-unlock.service` (Q-399): it opens the machine's early key, which
+the pool keeps sealed in its property `atomos:early-key`, the way the vault
+opens — the passphrase asked through the password agents, asked again where
+it is wrong, or the hypervisor's credential tried once — and tells systemd it
+is ready. Then it answers at `/run/atomos-early/give`:
+`atomos-early-key.service` alone is given the key, as the credential `key`
+its `LoadCredential=` names, and `atomos-keyring.service` alone the
+passphrase a person typed, which the keyring opens the vault with rather than
+asking again — trying it once, and asking where it does not open the vault.
+Each is given once; it ends when both are, or after five minutes, saying what
+was not taken. A key that does not open halts the machine with the reason on
+its console, as a vault that does not open does. Its unit is the keyring's,
+confined the same way, with `/dev/zfs` to read the property through, held
+under the same ceiling. Where the TPM opens the vault, the installer writes
+what opens the early key (M8.4).
+
 ## Its unit
 
 `/etc/systemd/system/atomos-keyring.service`, written by the build: root — what

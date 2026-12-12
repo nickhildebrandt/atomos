@@ -886,8 +886,9 @@ fn fit_the_vault(
         .map_err(tree)?;
     let runtime = config.runtime_vault_pool();
     if let Some(pool) = runtime {
-        keep_on(rootfs, &pool.name.value).map_err(tree)?;
+        keep_on(rootfs, &pool.name.value, config.early_key_pool().is_some()).map_err(tree)?;
     }
+    early_written(config, way, rootfs).map_err(tree)?;
     rootfs
         .write(
             KEYRING_UNIT,
@@ -918,17 +919,21 @@ fn fit_the_vault(
 /// The runtime vault's place (Q-128): a directory root's alone, and in it
 /// the mount of its dataset of the pool `pool`, at boot, once the pool is
 /// imported -- by its unit, which has a time limit of its own (decision
-/// 0054). Never ZFS-encrypted, so never waiting for a key: the file is
-/// sealed by the runtime vault, and the keyring the mount is for gives an
-/// encrypted pool its key.
-fn keep_on(rootfs: &mut Rootfs, pool: &str) -> Result<(), rootfs::Error> {
+/// 0054) -- and, where the pool is `encrypted`, once its early key is loaded
+/// (Q-399): never a key the vault derives, which the keyring the mount is
+/// for gives.
+fn keep_on(rootfs: &mut Rootfs, pool: &str, encrypted: bool) -> Result<(), rootfs::Error> {
     use atomos_config::schema::mounts::escaped_path;
-    use atomos_config::schema::storage::{dataset, import_unit};
+    use atomos_config::schema::storage::{EARLY_KEY_UNIT, dataset, import_unit};
     use atomos_config::schema::vault::{RUNTIME_DATASET, RUNTIME_DIRECTORY, RUNTIME_MOUNT};
     rootfs.directory(RUNTIME_DIRECTORY, 0o700, rootfs::Owner::ROOT)?;
     rootfs.directory(RUNTIME_MOUNT, 0o700, rootfs::Owner::ROOT)?;
     let mount = format!("{}.mount", escaped_path(RUNTIME_MOUNT));
-    let imported = import_unit(pool);
+    let imported = if encrypted {
+        format!("{} {EARLY_KEY_UNIT}", import_unit(pool))
+    } else {
+        import_unit(pool)
+    };
     rootfs.write(
         &format!("/etc/systemd/system/{mount}"),
         format!(
@@ -954,6 +959,102 @@ fn keep_on(rootfs: &mut Rootfs, pool: &str) -> Result<(), rootfs::Error> {
     rootfs.link(
         &format!("/etc/systemd/system/local-fs.target.wants/{mount}"),
         &format!("../{mount}"),
+    )
+}
+
+/// The early unit, where the first pool is encrypted (Q-399): the early key
+/// opened `way`, the way the vault is, before the local filesystems are
+/// mounted. Nothing where it is plain.
+fn early_written(
+    config: &Config,
+    way: atomos_config::schema::vault::Unlock,
+    rootfs: &mut Rootfs,
+) -> Result<(), rootfs::Error> {
+    match config.early_key_pool() {
+        Some(pool) => rootfs.write(
+            EARLY_UNIT_FILE,
+            early_unit(way, &pool.name.value).as_bytes(),
+            0o644,
+        ),
+        None => Ok(()),
+    }
+}
+
+/// The early unit (Q-399): `atomos-keyring early`, opening the early key
+/// the pool `pool` keeps sealed the way the vault opens -- `way` -- before
+/// the local filesystems are mounted, and giving it to the unit that loads
+/// it, and the passphrase a person typed to the keyring.
+///
+/// Written here, as the keyring's is, for the same reason: it runs as root,
+/// holding a key, which the unit module offers no service to do (§12). It is
+/// confined as the keyring is, with what it needs beside: the one device
+/// `zfs get` reads the sealed key through, before the program starts, into
+/// a runtime directory of its own. Ready once the key is open; a key that
+/// does not open stops the machine, the reason on its console, as a vault
+/// that does not open does (decision 0031): no other way, and no retry.
+fn early_unit(way: atomos_config::schema::vault::Unlock, pool: &str) -> String {
+    use atomos_config::schema::storage::{EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, import_unit};
+    use atomos_config::schema::vault::{EARLY_SEALED, Unlock};
+    let (credential, questions, patience) = match way {
+        // The passphrase the hypervisor passed: no person, so a time limit
+        // of its own -- the derivation, with room.
+        Unlock::Hypervisor => ("ImportCredential=atomos.vault\n", "", "1min"),
+        // A person at the console may be a while, as for the vault.
+        _ => ("", "ReadWritePaths=/run/systemd/ask-password\n", "infinity"),
+    };
+    let imported = import_unit(pool);
+    format!(
+        "[Unit]\n\
+         Description=Open this machine's early key, which its vault needs first (Q-399)\n\
+         DefaultDependencies=no\n\
+         Requires={imported}\n\
+         After={imported}\n\
+         Before={EARLY_KEY_UNIT}\n\
+         # A key that does not open is never worked around: the machine stops,\n\
+         # with the reason on its console.\n\
+         FailureAction=halt\n\
+         \n\
+         [Service]\n\
+         Type=notify\n\
+         NotifyAccess=main\n\
+         # The early key as the pool keeps it, sealed: never the key itself.\n\
+         ExecStartPre=/bin/sh -c '/usr/sbin/zfs get -H -o value {EARLY_KEY_PROPERTY} {pool} > \
+         {EARLY_SEALED}'\n\
+         ExecStart={KEYRING} early {way} {EARLY_SEALED}\n\
+         {credential}\
+         TimeoutStartSec={patience}\n\
+         StandardError=journal+console\n\
+         RuntimeDirectory=atomos-early\n\
+         RuntimeDirectoryMode=0700\n\
+         UMask=0077\n\
+         LimitCORE=0\n\
+         ProtectSystem=strict\n\
+         {questions}\
+         ProtectHome=yes\n\
+         # /dev/zfs alone of the devices, which zfs get reads the pool through.\n\
+         DevicePolicy=closed\n\
+         DeviceAllow=/dev/zfs rw\n\
+         PrivateNetwork=yes\n\
+         IPAddressDeny=any\n\
+         ProcSubset=pid\n\
+         ProtectKernelTunables=yes\n\
+         ProtectKernelModules=yes\n\
+         ProtectKernelLogs=yes\n\
+         ProtectControlGroups=yes\n\
+         ProtectClock=yes\n\
+         ProtectHostname=yes\n\
+         RestrictAddressFamilies=AF_UNIX\n\
+         RestrictNamespaces=yes\n\
+         RestrictRealtime=yes\n\
+         RestrictSUIDSGID=yes\n\
+         LockPersonality=yes\n\
+         MemoryDenyWriteExecute=yes\n\
+         NoNewPrivileges=yes\n\
+         CapabilityBoundingSet=\n\
+         SystemCallArchitectures=native\n\
+         SystemCallFilter=@system-service\n\
+         SystemCallFilter=~@privileged @resources\n",
+        way = way.word(),
     )
 }
 
@@ -1078,6 +1179,9 @@ const VAULT: &str = atomos_config::schema::vault::CARRIED;
 
 /// The keyring's unit.
 const KEYRING_UNIT: &str = "/etc/systemd/system/atomos-keyring.service";
+
+/// The early unit's (Q-399): [`atomos_config::schema::vault::EARLY_UNIT`].
+const EARLY_UNIT_FILE: &str = "/etc/systemd/system/atomos-early-unlock.service";
 
 /// Where the unit goes that asks for the passphrase on the serial line too.
 const SERIAL_ASKING: &str = "/etc/systemd/system/atomos-ask-password-serial.service";
@@ -1703,7 +1807,7 @@ mod tests {
 
         use atomos_config::schema::vault::Unlock;
 
-        use crate::build::keyring_unit;
+        use crate::build::{EARLY_UNIT_FILE, early_unit, early_written, keyring_unit};
 
         #[test]
         fn the_keyring_opens_the_vault_the_one_way_its_unit_names() {
@@ -1754,6 +1858,129 @@ mod tests {
             }
         }
 
+        #[test]
+        fn the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems() {
+            assert!(EARLY_UNIT_FILE.ends_with(atomos_config::schema::vault::EARLY_UNIT));
+            for way in [Unlock::Hypervisor, Unlock::Passphrase] {
+                let unit = early_unit(way, "data");
+                let line = |line: &str| unit.lines().any(|written| written == line);
+                // Before the local filesystems, once the pool is imported, and
+                // before the unit that loads the key it gives.
+                for wanted in [
+                    "DefaultDependencies=no",
+                    "Requires=atomos-pool-import-data.service",
+                    "After=atomos-pool-import-data.service",
+                    "Before=atomos-early-key.service",
+                    // Ready once the key is open, and a key that does not
+                    // open stops the machine, the reason on its console.
+                    "Type=notify",
+                    "FailureAction=halt",
+                    "StandardError=journal+console",
+                    "RuntimeDirectory=atomos-early",
+                    "RuntimeDirectoryMode=0700",
+                    // The sealed key read from the pool, and opened.
+                    "ExecStartPre=/bin/sh -c '/usr/sbin/zfs get -H -o value atomos:early-key \
+                     data > /run/atomos-early/sealed'",
+                    &format!(
+                        "ExecStart=/usr/lib/atomos/atomos-keyring early {} \
+                         /run/atomos-early/sealed",
+                        way.word()
+                    ),
+                    // Root, and nothing a root process could otherwise do but
+                    // reach the one device the pool is read through.
+                    "CapabilityBoundingSet=",
+                    "NoNewPrivileges=yes",
+                    "ProtectSystem=strict",
+                    "DevicePolicy=closed",
+                    "DeviceAllow=/dev/zfs rw",
+                    "RestrictAddressFamilies=AF_UNIX",
+                    "LimitCORE=0",
+                ] {
+                    assert!(line(wanted), "{wanted:?} in:\n{unit}");
+                }
+                // The hypervisor's credential for the one way, with a time
+                // limit; a person, who may be a while, for the other.
+                assert_eq!(
+                    line("ImportCredential=atomos.vault"),
+                    way == Unlock::Hypervisor,
+                    "{unit}"
+                );
+                assert_eq!(
+                    line("ReadWritePaths=/run/systemd/ask-password"),
+                    way == Unlock::Passphrase,
+                    "{unit}"
+                );
+                assert_eq!(
+                    line("TimeoutStartSec=1min"),
+                    way == Unlock::Hypervisor,
+                    "{unit}"
+                );
+                // Pulled in by what needs it, never started for nothing.
+                assert!(!unit.contains("[Install]"), "{unit}");
+            }
+        }
+
+        /// Every unit the build writes the keyring's program into, as each
+        /// way of opening writes it: the keyring's and the early unit's
+        /// (Q-399), each held to the keyring's ceiling.
+        fn confined_units() -> Vec<(String, String)> {
+            let mut out: Vec<(String, String)> = [
+                (Unlock::Hypervisor, false),
+                (Unlock::Passphrase, false),
+                (Unlock::Hypervisor, true),
+            ]
+            .into_iter()
+            .map(|(way, runtime)| {
+                (
+                    format!("the keyring, {} {runtime}", way.word()),
+                    keyring_unit(way, runtime),
+                )
+            })
+            .collect();
+            for way in [Unlock::Hypervisor, Unlock::Passphrase] {
+                out.push((
+                    format!("the early unit, {}", way.word()),
+                    early_unit(way, "data"),
+                ));
+            }
+            out
+        }
+
+        #[test]
+        fn the_early_unit_is_written_where_the_first_pool_is_encrypted_alone() {
+            use atomos_modulekit::rootfs::Rootfs;
+            let written = |encrypted: bool| {
+                let config = atomos_config::read(
+                    "gw.yaml",
+                    &format!(
+                        "name: gw\n{vault}storage:\n  pools:\n    \
+                         - name: data\n      disks: 1\n      mirrored: false\n      \
+                         encrypted: {encrypted}\n      subvolumes:\n        - name: srv\n          \
+                         path: /srv\n",
+                        // A vault nothing reads is refused.
+                        vault = if encrypted {
+                            "vault:\n  unlock: passphrase\n"
+                        } else {
+                            ""
+                        },
+                    ),
+                )
+                .expect("parses");
+                let mut rootfs = Rootfs::new();
+                early_written(&config, Unlock::Passphrase, &mut rootfs).expect("written");
+                rootfs
+                    .read(EARLY_UNIT_FILE)
+                    .map(|unit| String::from_utf8_lossy(unit).into_owned())
+            };
+            let unit = written(true).expect("the early unit");
+            assert_eq!(unit, early_unit(Unlock::Passphrase, "data"));
+            assert!(written(false).is_none());
+            // And every unit the oracle scores is one of the ways written.
+            let units = confined_units();
+            assert_eq!(units.len(), 5);
+            assert!(units.iter().any(|(_, written)| *written == unit));
+        }
+
         /// The unit as `systemd-analyze security` scores it offline, in tenths.
         fn scored(unit: &str) -> u32 {
             let temporary = tempfile::Builder::new()
@@ -1791,16 +2018,11 @@ mod tests {
             // (`hardening:confined/atomos-keyring.service`), asked of every way
             // the unit is written.
             use atomos_config::expectations::KEYRING_EXPOSURE;
-            for (way, runtime) in [
-                (Unlock::Hypervisor, false),
-                (Unlock::Passphrase, false),
-                (Unlock::Hypervisor, true),
-            ] {
-                let score = scored(&keyring_unit(way, runtime));
+            for (what, unit) in confined_units() {
+                let score = scored(&unit);
                 assert!(
                     score <= KEYRING_EXPOSURE,
-                    "{} {runtime}: {score} over {KEYRING_EXPOSURE}",
-                    way.word()
+                    "{what}: {score} over {KEYRING_EXPOSURE}"
                 );
             }
         }
@@ -1838,7 +2060,7 @@ mod tests {
         fn the_runtime_vault_is_mounted_from_its_dataset_once_the_pool_is_imported() {
             use atomos_modulekit::rootfs::{Content, Rootfs};
             let mut rootfs = Rootfs::new();
-            crate::build::keep_on(&mut rootfs, "data").expect("written");
+            crate::build::keep_on(&mut rootfs, "data", false).expect("written");
             let mount = String::from_utf8(
                 rootfs
                     .read("/etc/systemd/system/var-lib-atomos\\x2dkeyring-vault.mount")
@@ -1861,8 +2083,29 @@ mod tests {
                     "{line} in:\n{mount}"
                 );
             }
-            // Never waiting for a key: the keyring it is for gives the keys.
+            // Never waiting for a key the vault derives: the keyring it is
+            // for gives those -- and on a plain pool, for none.
             assert!(!mount.contains("pool-key"), "{mount}");
+            assert!(!mount.contains("early"), "{mount}");
+            // On an encrypted pool, for the early key (Q-399).
+            let mut encrypted = Rootfs::new();
+            crate::build::keep_on(&mut encrypted, "data", true).expect("written");
+            let mount = String::from_utf8(
+                encrypted
+                    .read("/etc/systemd/system/var-lib-atomos\\x2dkeyring-vault.mount")
+                    .expect("the mount")
+                    .to_vec(),
+            )
+            .expect("text");
+            for line in [
+                "Requires=atomos-pool-import-data.service atomos-early-key.service",
+                "After=atomos-pool-import-data.service atomos-early-key.service",
+            ] {
+                assert!(
+                    mount.lines().any(|written| written == line),
+                    "{line} in:\n{mount}"
+                );
+            }
             assert!(matches!(
                 rootfs
                     .entry(

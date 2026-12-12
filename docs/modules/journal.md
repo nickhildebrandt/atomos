@@ -109,6 +109,7 @@ What was decided:
 | Security | The journal's files as systemd's own rules make them: readable by `root`, `adm` and `systemd-journal` | CIS 6.1.1.1.2 asks for exactly that, and atomos changes nothing of it |
 | Security | Ninety days unless `keep` says otherwise | Long enough to look back at an attack found weeks later; what the journal knows about people is not kept longer by default |
 | Stability | At most 64 MiB in memory; on a pool journald's share, 15 % always free | A machine never runs out of memory or of its pool for its own log; CIS 6.1.1.1.3 leaves the numbers to the site, and these are atomos's |
+| Stability | The journal's dataset keeps room of its own, a ZFS `reservation` of `size` or a tenth of the pool at most 4 GiB ([storage](storage.md), Q-287) | A pool another writer filled once left journald unable to make a new file, and the rest of the boot unkept; now the journal's share is the journal's |
 | Stability | Kept on the first pool where there is one, in memory where not | CIS 6.1.1.1.5 asks for persistent storage; a machine without a pool has nowhere persistent, and says so in its summary |
 | Speed | `ForwardToSyslog=no` | journald does half the work for a short line: 250 ms against 540 for 100,000 |
 | Speed | `Compress=yes`, written rather than inherited | A sixth more processor time on long lines for a journal a third of the size; CIS 6.1.1.1.6 |
@@ -170,6 +171,7 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | `journal:kept` | L3 | With a pool, journald said it moved the journal to `/var/log/journal/`; without one, that it never kept a journal anywhere but in memory |
 | `journal:read_whole` | L3 | journald never names one of the files in `journald.conf.d`, which it does only to say a line was not read |
 | `journal:dataset`, `journal:noexec` | L3 | `/var/log/journal` is the dataset `<pool>/atomos-journal`, mounted `noexec` |
+| `journal:boot_kept` | L3 | A line said now, and synced, is in the kept journal under `/var/log/journal`, of this boot: journald writes there still. Broken by `journalctl --relinquish-var`, which sends it to memory; mended by `journalctl --flush` (Q-287) |
 | `journal:not_forwarded` | L2 | What systemd makes of journald's configuration has `ForwardToSyslog` in effect as anything but `yes`: the last a file assigns, as later files override earlier ones |
 | `journal:in_memory_at_most`, `journal:compressed`, `journal:keep`, `journal:size` | L2 | The same view has `RuntimeMaxUse=64M`, `Compress=yes`, the days and the size in effect — not only written somewhere in it, where a later file could say otherwise |
 
@@ -177,7 +179,10 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 `atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s` keeps its
 journal on its pool, and loses its power while journald writes there — its
 reset button, as `atomos test` presses it. In the boot after, the journal is
-kept on the pool again and its configuration read whole.
+kept on the pool again and its configuration read whole. And it has its
+writable layer and its pool filled and emptied (Q-265): the journal's
+reservation keeps its room, so `journal:boot_kept` holds after it — journald
+wrote the boot to the pool throughout.
 
 Stopped short of, on purpose: journald does not say how long it keeps anything,
 and waiting ninety days is not a test; and the limit it does say is the smaller

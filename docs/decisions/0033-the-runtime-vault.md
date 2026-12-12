@@ -123,8 +123,10 @@ Ed25519 key both times, and no key of another kind.
 ## Consequences
 
 **The subvolume** -- a dataset since decision 0054, `<pool>/atomos-keyring`,
-never ZFS-encrypted: the keyring it is for gives an encrypted pool its key,
-and the runtime vault seals what is in it. Where the vault opens at boot and
+never encrypted with a key the vault derives, which the keyring it is for
+gives: on an encrypted pool it has the machine's early key, opened the way the
+vault is before the vault opens (Q-399), and the runtime vault seals what is
+in it besides. Where the vault opens at boot and
 the machine has a pool, the first pool has one more: `atomos-keyring`, a name
 with a hyphen, which no dataset a configuration declares can have. A virtual machine's is
 made by the build with the pool, so a virtual machine's first pool holds at

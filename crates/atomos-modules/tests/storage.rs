@@ -245,9 +245,120 @@ fn an_encrypted_pool_s_key_is_loaded_as_a_credential_and_written_nowhere() {
     ] {
         assert!(mount.contains(line), "{line:?} in:\n{mount}");
     }
-    // The first pool's, plain, are what they were.
+    // The first pool's, plain, are what they were -- and with it plain,
+    // there is no early key (Q-399).
     let srv = text(&image, "/etc/systemd/system/srv.mount");
     assert!(!srv.contains("pool-key"), "{srv}");
+    assert!(
+        image
+            .read("/etc/systemd/system/atomos-early-key.service")
+            .is_none()
+    );
+    let journal = text(&image, "/etc/systemd/system/var-log-journal.mount");
+    assert!(!journal.contains("early"), "{journal}");
+}
+
+/// An encrypted first pool: the journal's and the runtime vault's datasets
+/// on it need a key before the vault is open (Q-399).
+const ENCRYPTED_FIRST: &str = "\
+name: gw
+vault:
+  unlock: passphrase
+storage:
+  pools:
+    - name: system
+      disks: 1
+      mirrored: false
+      encrypted: true
+      subvolumes:
+        - name: srv
+          path: /srv
+";
+
+#[test]
+fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_the_rest() {
+    let image = build(ENCRYPTED_FIRST, &Recording::default());
+    let early = text(&image, "/etc/systemd/system/atomos-early-key.service");
+    for line in [
+        // Before the local filesystems, once the pool is imported and the
+        // early unit has opened the key -- never the keyring, which needs
+        // one of these datasets first.
+        "DefaultDependencies=no\n",
+        "Requires=atomos-pool-import-system.service atomos-early-unlock.service\n",
+        "After=atomos-pool-import-system.service atomos-early-unlock.service\n",
+        "LoadCredential=key:/run/atomos-early/give\n",
+        // A key that does not load stops the machine, said on its console.
+        "FailureAction=halt\n",
+        "StandardError=journal+console\n",
+        "Type=oneshot\n",
+        "TimeoutStartSec=1min\n",
+        "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
+        "DeviceAllow=/dev/zfs rw\n",
+    ] {
+        assert!(early.contains(line), "{line:?} in:\n{early}");
+    }
+    assert!(!early.contains("atomos-keyring.service"), "{early}");
+    assert!(
+        early.contains("for dataset in system/atomos-journal system/atomos-keyring;"),
+        "{early}"
+    );
+    assert!(
+        early.contains("load-key -L \\\"file://$$CREDENTIALS_DIRECTORY/key\\\""),
+        "{early}"
+    );
+    // The journal's dataset waits for it, and stays among the local
+    // filesystems: what gives its key waits for nothing that waits for them.
+    let journal = text(&image, "/etc/systemd/system/var-log-journal.mount");
+    assert!(
+        journal.contains("Requires=atomos-pool-import-system.service atomos-early-key.service\n"),
+        "{journal}"
+    );
+    assert!(!journal.contains("DefaultDependencies=no"), "{journal}");
+    assert!(links(
+        &image,
+        "/etc/systemd/system/local-fs.target.wants/var-log-journal.mount",
+        "../var-log-journal.mount"
+    ));
+    // The declared dataset has the pool's own key, which the keyring gives
+    // once the vault is open -- and only it.
+    let key = text(&image, "/etc/systemd/system/atomos-pool-key-system.service");
+    assert!(key.contains("for dataset in system/srv;"), "{key}");
+    assert!(!key.contains("FailureAction"), "{key}");
+    let srv = text(&image, "/etc/systemd/system/srv.mount");
+    assert!(
+        srv.contains("Requires=atomos-pool-import-system.service atomos-pool-key-system.service\n"),
+        "{srv}"
+    );
+    assert!(srv.contains("DefaultDependencies=no\n"), "{srv}");
+    // Room kept for both early datasets, once the pool is imported, at
+    // every boot (Q-287): the journal's sized by the pool, the runtime
+    // vault's 64 MiB.
+    let reserve = text(
+        &image,
+        "/etc/systemd/system/atomos-pool-reserve-system.service",
+    );
+    for line in [
+        "DefaultDependencies=no\n",
+        "Requires=atomos-pool-import-system.service\n",
+        "After=atomos-pool-import-system.service\n",
+        "Type=oneshot\n",
+        "TimeoutStartSec=1min\n",
+        "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
+        "DeviceAllow=/dev/zfs rw\n",
+    ] {
+        assert!(reserve.contains(line), "{line:?} in:\n{reserve}");
+    }
+    assert!(
+        reserve.contains(
+            "reserve system/atomos-journal $$tenth; reserve system/atomos-keyring 67108864;"
+        ),
+        "{reserve}"
+    );
+    assert!(links(
+        &image,
+        "/etc/systemd/system/local-fs.target.wants/atomos-pool-reserve-system.service",
+        "../atomos-pool-reserve-system.service"
+    ));
 }
 
 #[test]
@@ -438,6 +549,32 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
             ][..],
             "the mount at /srv says",
         ),
+        // Room said as no number, or without its dataset (Q-287).
+        (
+            &[
+                ("pool:data", "plain"),
+                ("arc", "50"),
+                ("reserve:data", "data/atomos-journal many"),
+            ][..],
+            "the room of data/atomos-journal said as",
+        ),
+        (
+            &[
+                ("pool:data", "plain"),
+                ("arc", "50"),
+                ("reserve:data", "data/atomos-journal"),
+            ][..],
+            "the room of data said as",
+        ),
+        // A key no dataset is encrypted with (Q-399).
+        (
+            &[
+                ("pool:data", "encrypted"),
+                ("arc", "50"),
+                ("mount:/srv", "data\nsrv\n0\nvault\nwhy"),
+            ][..],
+            "the mount at /srv says",
+        ),
     ] {
         let Err(error) = pools_set_up(inputs) else {
             panic!("{inputs:?} should be refused");
@@ -452,6 +589,15 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
     }
     // And a pool with nothing mounted from it is a pool still.
     pools_set_up(&[("pool:data", "plain"), ("arc", "50")]).expect("set up");
+    // Each key a dataset can have is read as the planner writes it.
+    for key in ["plain", "pool", "early"] {
+        pools_set_up(&[
+            ("pool:data", "encrypted"),
+            ("arc", "50"),
+            ("mount:/srv", &format!("data\nsrv\n0\n{key}\nwhy")),
+        ])
+        .unwrap_or_else(|error| panic!("{key}: {error}"));
+    }
 }
 
 #[test]

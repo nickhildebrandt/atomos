@@ -410,3 +410,283 @@ fn a_machine_without_a_pool_claims_nothing_of_zfs_and_mounts_no_dataset() {
         );
     }
 }
+
+/// An encrypted first pool, its dataset's key the vault's and its own two --
+/// the journal's and the runtime vault's -- the early key's (Q-399); and a
+/// second pool encrypted beside it.
+const EARLY: &str = indoc! {"
+    name: gw
+    vault:
+      unlock: passphrase
+    storage:
+      pools:
+        - name: data
+          disks: 1
+          mirrored: false
+          encrypted: true
+          subvolumes:
+            - name: srv
+              path: /srv
+        - name: safe
+          disks: 1
+          mirrored: false
+          encrypted: true
+          subvolumes:
+            - name: papers
+              path: /var/papers
+"};
+
+/// Whether `check` holds where each of `tools` is a script of its own, with
+/// `moments` -- lines of a unit, a property and its value -- in a file the
+/// scripts may read as `$MOMENTS`.
+fn holds_with(check: &Check, tools: &[(&str, &str)], moments: &str) -> bool {
+    let Check::CommandSucceeds { argv } = check else {
+        panic!("a yes or no: {check:?}");
+    };
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-early-claim-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the call's own");
+    let directory = temporary.path();
+    for (tool, script) in tools {
+        let stand_in = directory.join(tool);
+        std::fs::write(&stand_in, format!("#!/bin/sh\n{script}\n")).expect("written");
+        let mut permissions = std::fs::metadata(&stand_in).expect("there").permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+        std::fs::set_permissions(&stand_in, permissions).expect("executable");
+    }
+    std::fs::write(directory.join("moments"), moments).expect("written");
+    std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .env("PATH", format!("{}:/usr/bin:/bin", directory.display()))
+        .env("MOMENTS", directory.join("moments"))
+        .status()
+        .expect("sh runs")
+        .success()
+}
+
+#[test]
+fn an_encrypted_first_pool_claims_its_early_datasets_encrypted_each_its_own_root() {
+    let claims = derive(&config(EARLY));
+    let early = claim(&claims, "storage:early_encrypted/data");
+    assert_eq!(early.origin.field, "storage.pools.encrypted");
+    assert!(matches!(early.breaker, Breaker::Unbreakable(..)));
+    let check = inside(&early.check);
+    let Check::CommandSucceeds { argv } = check else {
+        panic!("{check:?}");
+    };
+    assert!(
+        argv[2].contains("for dataset in 'data/atomos-journal' 'data/atomos-keyring';"),
+        "{argv:?}"
+    );
+    // Each its own encryption root, the key loaded, raw.
+    let zfs = |answer: &str| [("zfs", answer.to_owned())];
+    let own = "for last; do :; done; printf 'aes-256-gcm\\navailable\\nraw\\n%s\\n' \"$last\"";
+    assert!(holds_with(check, &[("zfs", own)], ""));
+    for not in [
+        // A key it inherits from the pool's root, not one of its own.
+        "printf 'aes-256-gcm\\navailable\\nraw\\ndata\\n'",
+        "for last; do :; done; printf 'aes-256-gcm\\nunavailable\\nraw\\n%s\\n' \"$last\"",
+        "for last; do :; done; printf 'off\\n-\\nnone\\n%s\\n' \"$last\"",
+    ] {
+        let [(tool, script)] = zfs(not);
+        assert!(!holds_with(check, &[(tool, &script)], ""), "{not}");
+    }
+    // The journal is among the pool's encrypted datasets now, as the
+    // declared one is.
+    let encrypted = inside(&claim(&claims, "storage:encrypted/data").check).clone();
+    let Check::CommandSucceeds { argv } = &encrypted else {
+        panic!("{encrypted:?}");
+    };
+    assert!(
+        argv[2].starts_with("for dataset in 'data/srv' 'data/atomos-journal';"),
+        "{argv:?}"
+    );
+}
+
+#[test]
+fn the_early_key_is_claimed_sealed_where_the_pool_keeps_it_and_in_no_file() {
+    let claims = derive(&config(EARLY));
+    let sealed = claim(&claims, "storage:early_key_sealed/data");
+    let check = inside(&sealed.check);
+    let answering = |property: &str, location: &str| {
+        format!(
+            "case \"$*\" in *atomos:early-key*) printf '%s\\n' '{property}' ;; \
+             *keylocation*) echo {location} ;; *) exit 2 ;; esac"
+        )
+    };
+    let kept = "atomos-early-key $argon2id$v=19$m=131072,t=3,p=4$c2FsdHNhbHRzYWx0c2FsdA 9qLx";
+    assert!(holds_with(
+        check,
+        &[("zfs", &answering(kept, "prompt"))],
+        ""
+    ));
+    for (property, location) in [
+        // Nothing kept, or the key itself in its place.
+        ("-", "prompt"),
+        (
+            "8f3a1c2b8f3a1c2b8f3a1c2b8f3a1c2b8f3a1c2b8f3a1c2b8f3a1c2b8f3a1c2b",
+            "prompt",
+        ),
+        // Read from a file.
+        (kept, "file:///etc/zfs/early.key"),
+    ] {
+        assert!(
+            !holds_with(check, &[("zfs", &answering(property, location))], ""),
+            "{property} {location}"
+        );
+    }
+    let Check::CommandSucceeds { argv } = check else {
+        panic!("{check:?}");
+    };
+    // Held by nothing once the machine is up: the unit that loaded it, and
+    // the early unit, ended.
+    assert!(
+        argv[2].ends_with(
+            "[ ! -e '/run/credentials/atomos-early-key.service' ] && [ ! -e /run/atomos-early ]"
+        ),
+        "{argv:?}"
+    );
+    let Breaker::Commands { breaks, mends } = &sealed.breaker else {
+        panic!("{:?}", sealed.breaker);
+    };
+    assert!(breaks.contains("keylocation=file://"), "{breaks}");
+    assert_eq!(mends, "zfs set keylocation=prompt 'data/atomos-journal'");
+}
+
+#[test]
+fn the_order_is_claimed_the_early_key_then_its_datasets_then_the_vault_then_the_rest() {
+    let claims = derive(&config(EARLY));
+    let order = claim(&claims, "storage:early_order/data");
+    assert!(matches!(
+        order.breaker,
+        Breaker::Unbreakable(atomos_config::expectations::Why::Elsewhere, _)
+    ));
+    let check = inside(&order.check);
+    // systemctl, answering as this boot had it.
+    let systemctl = "grep -F -- \"$4 ${2#--property=} \" \"$MOMENTS\" | cut -d' ' -f3";
+    let boot = |moments: &[(&str, &str, u64)]| {
+        moments
+            .iter()
+            .map(|(unit, property, at)| format!("{unit} {property} {at}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let in_order = [
+        (
+            "atomos-early-unlock.service",
+            "ActiveEnterTimestampMonotonic",
+            10,
+        ),
+        (
+            "atomos-early-key.service",
+            "ExecMainExitTimestampMonotonic",
+            20,
+        ),
+        ("var-log-journal.mount", "ActiveEnterTimestampMonotonic", 30),
+        (
+            "var-lib-atomos\\x2dkeyring-vault.mount",
+            "ActiveEnterTimestampMonotonic",
+            31,
+        ),
+        (
+            "atomos-keyring.service",
+            "ActiveEnterTimestampMonotonic",
+            40,
+        ),
+        (
+            "atomos-pool-key-data.service",
+            "ExecMainStartTimestampMonotonic",
+            50,
+        ),
+        (
+            "atomos-pool-key-safe.service",
+            "ExecMainStartTimestampMonotonic",
+            51,
+        ),
+    ];
+    assert!(holds_with(
+        check,
+        &[("systemctl", systemctl)],
+        &boot(&in_order)
+    ));
+    // Each moment out of its place, or never reached, fails it.
+    for (at, moment) in [
+        // The key loaded before the early unit opened it.
+        (1, 5),
+        // The journal mounted before the early key was loaded.
+        (2, 15),
+        // The runtime vault mounted after the vault was opened.
+        (3, 45),
+        // The vault opened before its dataset was there.
+        (4, 25),
+        // A key the vault derives loaded before the vault was open.
+        (6, 35),
+        // A unit that never got there.
+        (5, 0),
+    ] {
+        let mut moments = in_order;
+        moments[at].2 = moment;
+        assert!(
+            !holds_with(check, &[("systemctl", systemctl)], &boot(&moments)),
+            "{moments:?}"
+        );
+    }
+}
+
+#[test]
+fn no_early_key_is_claimed_for_a_plain_first_pool_nor_where_a_tpm_opens_the_vault() {
+    let early = |claims: &[Expectation]| {
+        claims
+            .iter()
+            .any(|expectation| expectation.id.starts_with("storage:early_"))
+    };
+    assert!(!early(&derive(&config(&two_pools(true)))));
+    assert!(!early(&derive(&config(MIRRORED))));
+    assert!(!early(&derive(&config(
+        &EARLY.replace("unlock: passphrase", "unlock: tpm")
+    ))));
+}
+
+#[test]
+fn the_journal_and_the_runtime_vault_are_claimed_to_keep_room_of_their_own() {
+    // Q-287: what journal.size says for the journal -- at least a byte
+    // where the machine sizes it from the pool -- and 64 MiB for the
+    // runtime vault, each its dataset's reservation.
+    let sized = derive(&config(
+        &EARLY.replace("\nstorage:\n", "\njournal:\n  size: 1GiB\nstorage:\n"),
+    ));
+    let reserved = claim(&sized, "storage:reserved/data");
+    let check = inside(&reserved.check);
+    let zfs = |journal: u64, keyring: u64| {
+        format!(
+            "case \"$*\" in *atomos-journal) echo {journal} ;; *atomos-keyring) echo {keyring} ;; \
+             *) exit 2 ;; esac"
+        )
+    };
+    assert!(holds_with(check, &[("zfs", &zfs(1 << 30, 64 << 20))], ""));
+    for (journal, keyring) in [((1 << 30) - 1, 64 << 20), (1 << 30, 0), (0, 0)] {
+        assert!(
+            !holds_with(check, &[("zfs", &zfs(journal, keyring))], ""),
+            "{journal} {keyring}"
+        );
+    }
+    let Breaker::Commands { breaks, mends } = &reserved.breaker else {
+        panic!("{:?}", reserved.breaker);
+    };
+    assert_eq!(
+        breaks,
+        "zfs set reservation=none 'data/atomos-journal' && zfs set reservation=none \
+         'data/atomos-keyring'"
+    );
+    assert_eq!(
+        mends,
+        "systemctl restart 'atomos-pool-reserve-data.service'"
+    );
+    // Sized by the machine: any room at all, and none fails.
+    let machine = derive(&config(MIRRORED));
+    let check = inside(&claim(&machine, "storage:reserved/data").check).clone();
+    let journal_only = |bytes: u64| format!("echo {bytes}");
+    assert!(holds_with(&check, &[("zfs", &journal_only(1))], ""));
+    assert!(!holds_with(&check, &[("zfs", &journal_only(0))], ""));
+}

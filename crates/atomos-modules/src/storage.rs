@@ -30,6 +30,12 @@
 //!   derived from the vault by the keyring, given to the unit that loads it
 //!   in memory of its own, and written nowhere; its datasets are mounted
 //!   once it is loaded.
+//! - **An encrypted first pool's early key too** (Q-399): the key of the
+//!   runtime vault's and the journal's datasets, which are needed before
+//!   the vault is open -- opened by the early unit the way the vault opens,
+//!   given to a unit of this module's before the local filesystems are
+//!   mounted, and written nowhere either. A key that does not load stops the
+//!   machine, as a vault that does not open does.
 //! - **No `/etc/fstab`** (master prompt D-30): mount units, named as systemd
 //!   names them after their paths.
 //! - **The ARC's share of the memory is derived** ([`Config::arc_share`]):
@@ -52,8 +58,11 @@
 use std::fmt::Write as _;
 
 use atomos_config::schema::mounts::escaped_path;
-use atomos_config::schema::storage::{ZED, dataset, import_unit, key_unit};
-use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
+use atomos_config::schema::storage::{
+    EARLY_KEY_UNIT, JOURNAL_RESERVATION_MOST, Key, Pool, ZED, dataset, import_unit, key_unit,
+    reserve_unit,
+};
+use atomos_config::schema::vault::{CREDENTIAL_TABLES, EARLY_GIVE, EARLY_UNIT, GIVE};
 use atomos_config::schema::{Config, Target, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -74,8 +83,28 @@ pub const ID: &str = "storage";
 const POOL: &str = "pool:";
 
 /// The input a dataset's mount is under: `mount:/srv`, saying
-/// `<pool>\n<dataset>\n<noexec>\n<encrypted>\n<why>`, each flag `0` or `1`.
+/// `<pool>\n<dataset>\n<noexec>\n<key>\n<why>`, `noexec` `0` or `1` and
+/// `key` the word of its [`Key`] -- or `plain`.
 const MOUNT: &str = "mount:";
+
+/// The input the early key is under (Q-399), where the first pool is
+/// encrypted: `early:<pool>`, saying the datasets it opens, apart by spaces.
+const EARLY: &str = "early:";
+
+/// What a dataset of a pool that is not encrypted is keyed with.
+const PLAIN: &str = "plain";
+
+/// The input the first pool's reservations are under (Q-287):
+/// `reserve:<pool>`, a line per dataset, `<dataset> <bytes>` -- or
+/// [`SIZED_BY_THE_POOL`] for the bytes.
+const RESERVE: &str = "reserve:";
+
+/// The bytes a reservation the machine sizes from its pool is said as: a
+/// tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`].
+const SIZED_BY_THE_POOL: &str = "tenth";
+
+/// How long setting the reservations may take: two properties written.
+const RESERVE_LIMIT: &str = "1min";
 
 /// The input the ARC's share of the memory is under, in per cent.
 const ARC: &str = "arc";
@@ -236,6 +265,15 @@ fn pools(config: &Config) -> Option<Step> {
                 .writes(Place::path(format!("{CREDENTIAL_TABLES}/{ID}")));
         }
     }
+    if let Some(pool) = config.early_key_pool() {
+        step = step
+            .with(
+                format!("{EARLY}{}", pool.name.value),
+                config.early_datasets().join(" "),
+            )
+            .writes(unit(EARLY_KEY_UNIT));
+    }
+    step = with_room(step, config, first);
     for one in &datasets {
         let mount = format!("{}.mount", escaped_path(one.path));
         step = step
@@ -250,12 +288,34 @@ fn pools(config: &Config) -> Option<Step> {
                 one.pool.name.value,
                 one.name,
                 u8::from(one.noexec),
-                u8::from(one.encrypted),
+                one.encrypted.map_or(PLAIN, Key::word),
                 one.because
             ),
         );
     }
     Some(step)
+}
+
+/// `step`, with the room the first pool keeps for the journal's and the
+/// runtime vault's datasets (Q-287), `first` the pool they are on, and the
+/// unit that keeps it.
+fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
+    let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
+    let reserving = reserve_unit(&first.name.value);
+    let room = config
+        .reserved()
+        .iter()
+        .map(|(one, size)| {
+            format!(
+                "{one} {}",
+                size.map_or_else(|| SIZED_BY_THE_POOL.to_owned(), |size| size.to_string())
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    step.with(format!("{RESERVE}{}", first.name.value), room)
+        .writes(unit(&reserving))
+        .writes(unit(&format!("local-fs.target.wants/{reserving}")))
 }
 
 /// The step that mounts what `mounts` names, found by its UUID or label: no
@@ -345,8 +405,8 @@ struct Mounted<'a> {
     name: &'a str,
     /// Whether nothing on it runs.
     noexec: bool,
-    /// Whether ZFS encrypts it.
-    encrypted: bool,
+    /// The key ZFS encrypts it with, where it does.
+    encrypted: Option<Key>,
     /// Why.
     because: &'a str,
 }
@@ -359,20 +419,22 @@ fn mounted(step: &Step) -> Result<Vec<Mounted<'_>>, Error> {
         .map(|(path, value)| {
             let parts: Vec<&str> = value.splitn(5, '\n').collect();
             match parts[..] {
-                [
-                    pool,
-                    name,
-                    noexec @ ("0" | "1"),
-                    encrypted @ ("0" | "1"),
-                    because,
-                ] => Ok(Mounted {
-                    path,
-                    pool,
-                    name,
-                    noexec: noexec == "1",
-                    encrypted: encrypted == "1",
-                    because,
-                }),
+                [pool, name, noexec @ ("0" | "1"), key, because] => {
+                    let encrypted = match key {
+                        PLAIN => None,
+                        "pool" => Some(Key::Pool),
+                        "early" => Some(Key::Early),
+                        _ => return Err(unplanned(&format!("the mount at {path} says {value:?}"))),
+                    };
+                    Ok(Mounted {
+                        path,
+                        pool,
+                        name,
+                        noexec: noexec == "1",
+                        encrypted,
+                        because,
+                    })
+                }
                 _ => Err(unplanned(&format!("the mount at {path} says {value:?}"))),
             }
         })
@@ -418,19 +480,38 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         imported(build.image, pool)?;
         let keyed: Vec<String> = datasets
             .iter()
-            .filter(|one| one.pool == *pool && one.encrypted)
+            .filter(|one| one.pool == *pool && one.encrypted == Some(Key::Pool))
             .map(|one| dataset(pool, one.name))
             .collect();
         if *encrypted && !keyed.is_empty() {
-            key_loaded(build.image, pool, &keyed)?;
+            key_loaded(
+                build.image,
+                &Loading {
+                    unit: &key_unit(pool),
+                    pool,
+                    what: format!("Load the pool {pool}'s key"),
+                    datasets: &keyed,
+                    from: ("atomos-keyring.service", GIVE),
+                    early: false,
+                },
+            )?;
             let _ = writeln!(table, "pool\t{}\t{KEY}\t{pool}", key_unit(pool));
         }
         looked_after(build.image, pool)?;
     }
+    for (key, value) in &step.inputs {
+        if let Some(pool) = key.strip_prefix(EARLY) {
+            early_loaded(build.image, pool, value)?;
+        } else if let Some(pool) = key.strip_prefix(RESERVE) {
+            reserving(build.image, pool, &room_of(pool, value)?)?;
+        }
+    }
     for one in &datasets {
         let mut needs = vec![import_unit(one.pool)];
-        if one.encrypted {
-            needs.push(key_unit(one.pool));
+        match one.encrypted {
+            Some(Key::Pool) => needs.push(key_unit(one.pool)),
+            Some(Key::Early) => needs.push(EARLY_KEY_UNIT.to_owned()),
+            None => {}
         }
         systemd::dataset(
             build.image,
@@ -443,7 +524,9 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
                     Vec::new()
                 },
                 needs,
-                keyed: one.encrypted,
+                // The early key's are among the local filesystems: what
+                // gives it waits for nothing that waits for them.
+                keyed: one.encrypted == Some(Key::Pool),
                 because: one.because.to_owned(),
             },
         )?;
@@ -558,31 +641,136 @@ fn import(pool: &str) -> String {
     )
 }
 
-/// An encrypted pool's key loaded into each of its `datasets` that does not
-/// have it yet: given by the keyring as a credential, in memory of the
-/// unit's own that systemd takes away as the unit ends, and written nowhere.
-/// A oneshot, so that it does end.
-fn key_loaded(image: &mut Rootfs, pool: &str, datasets: &[String]) -> Result<(), Error> {
+/// The room `value` says the datasets of `pool` keep, as [`with_room`]
+/// writes it: a line each, the dataset and its bytes.
+fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>, Error> {
+    value
+        .lines()
+        .map(|line| match line.split_once(' ') {
+            Some((one, SIZED_BY_THE_POOL)) => Ok((one, None)),
+            Some((one, size)) => size
+                .parse::<u64>()
+                .map(|size| (one, Some(size)))
+                .map_err(|_| unplanned(&format!("the room of {one} said as {size:?}"))),
+            None => Err(unplanned(&format!("the room of {pool} said as {line:?}"))),
+        })
+        .collect()
+}
+
+/// The room the journal's and the runtime vault's datasets keep on the
+/// first pool `pool` (Q-287): set as each one's `reservation` at every boot,
+/// once the pool is imported, by a unit of its own -- `room` the datasets
+/// and their bytes, none for a tenth of the pool, at most
+/// [`JOURNAL_RESERVATION_MOST`], as journald sizes a journal it is told
+/// nothing about. The rest of the pool filled, they still have theirs:
+/// journald keeps writing, and the keyring keeps what it is handed. A
+/// reservation the pool has no room for is said at the error level, and
+/// the unit fails; nothing waits for it.
+fn reserving(image: &mut Rootfs, pool: &str, room: &[(&str, Option<u64>)]) -> Result<(), Error> {
+    let script = reserve(pool, room);
+    let mut service = Service::new(
+        reserve_unit(pool).trim_end_matches(".service"),
+        format!("Keep room on the pool {pool} for the journal and the runtime vault"),
+    )
+    .running(&["/bin/sh", "-c", &script])
+    .wanted_by("local-fs.target");
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service.early = true;
+    service.capabilities = vec![Capability::Administer];
+    service.devices = vec![Device::Zfs];
+    let import = import_unit(pool);
+    service.requires = vec![import.clone()];
+    service.after = vec![import];
+    service.limits.time = Some(RESERVE_LIMIT.to_owned());
+    systemd::install(image, &service)
+}
+
+/// What sets the reservations of [`reserving`], as `sh` runs it.
+fn reserve(pool: &str, room: &[(&str, Option<u64>)]) -> String {
+    let mut script = format!(
+        "failed=0; \
+         size=$({ZPOOL} get -Hp -o value size {pool}) || exit 1; \
+         tenth=$((size / 10)); [ \"$tenth\" -le {JOURNAL_RESERVATION_MOST} ] || \
+         tenth={JOURNAL_RESERVATION_MOST}; \
+         reserve() {{ {ZFS} set reservation=\"$2\" \"$1\" || {{ echo \"<3>$1 keeps no room of \
+         its own: the pool {pool} has not $2 bytes left for it\"; failed=1; }}; }};"
+    );
+    for (one, size) in room {
+        let bytes = size.map_or_else(|| "$tenth".to_owned(), |size| size.to_string());
+        let _ = write!(script, " reserve {one} {bytes};");
+    }
+    script.push_str(" exit $failed");
+    script
+}
+
+/// The early key's unit (Q-399), for the datasets of `pool` that `early`
+/// names, apart by spaces: before the local filesystems, given the key by
+/// the early unit.
+fn early_loaded(image: &mut Rootfs, pool: &str, early: &str) -> Result<(), Error> {
+    let early: Vec<String> = early.split(' ').map(str::to_owned).collect();
+    key_loaded(
+        image,
+        &Loading {
+            unit: EARLY_KEY_UNIT,
+            pool,
+            what: format!("Load the pool {pool}'s early key"),
+            datasets: &early,
+            from: (EARLY_UNIT, EARLY_GIVE),
+            early: true,
+        },
+    )
+}
+
+/// A key to load, and where from.
+struct Loading<'a> {
+    /// The unit that loads it.
+    unit: &'a str,
+    /// The pool its datasets are of.
+    pool: &'a str,
+    /// What the unit says it does.
+    what: String,
+    /// The datasets, as ZFS names them.
+    datasets: &'a [String],
+    /// The unit that gives it, and the socket it gives it on.
+    from: (&'a str, &'a str),
+    /// Whether it is the early key (Q-399): loaded before the local
+    /// filesystems are mounted -- two of them need it -- and stopping the
+    /// machine where it does not load, as a vault that does not open does.
+    early: bool,
+}
+
+/// A key loaded into each of the `datasets` that does not have it yet:
+/// given as a credential -- by the keyring, an encrypted pool's, or by the
+/// early unit, the early key (Q-399) -- in memory of the unit's own that
+/// systemd takes away as the unit ends, and written nowhere. A oneshot, so
+/// that it does end.
+fn key_loaded(image: &mut Rootfs, loading: &Loading<'_>) -> Result<(), Error> {
     let script = format!(
         "for dataset in {}; do \
            [ \"$({ZFS} get -H -o value keystatus \"$dataset\")\" = available ] || \
            {ZFS} load-key -L \"file://$CREDENTIALS_DIRECTORY/{KEY}\" \"$dataset\" || exit 1; \
          done",
-        datasets.join(" ")
+        loading.datasets.join(" ")
     );
-    let import = import_unit(pool);
+    let import = import_unit(loading.pool);
+    let (giver, socket) = loading.from;
     let mut service = Service::new(
-        key_unit(pool).trim_end_matches(".service"),
-        format!("Load the pool {pool}'s key"),
+        loading.unit.trim_end_matches(".service"),
+        loading.what.clone(),
     )
     .running(&["/bin/sh", "-c", &script]);
     service.kind = Kind::Oneshot;
     service.restart = Restart::Never;
     service.capabilities = vec![Capability::Administer];
     service.devices = vec![Device::Zfs];
-    service.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
-    service.requires = vec![import.clone(), "atomos-keyring.service".to_owned()];
-    service.after = vec![import, "atomos-keyring.service".to_owned()];
+    service.credentials = vec![(KEY.to_owned(), socket.to_owned())];
+    service.requires = vec![import.clone(), giver.to_owned()];
+    service.after = vec![import, giver.to_owned()];
+    service.early = loading.early;
+    if loading.early {
+        service.failing = systemd::Failing::Halts;
+    }
     service.limits.time = Some(KEY_LIMIT.to_owned());
     systemd::install(image, &service)
 }
@@ -787,6 +975,84 @@ mod tests {
             .output()
             .expect("sh runs");
         (output, Path::new(&calls).exists())
+    }
+
+    /// The reservations of the pool `data` set where `zfs` refuses the
+    /// sizes in `refused` and the pool is `size` bytes: what it said, what
+    /// `zfs` was asked, and whether it succeeded.
+    fn reserved(size: &str, refused: &str) -> (Output, String) {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let calls = at.join("calls");
+        for (name, script) in [
+            (
+                "zpool",
+                "#!/bin/sh
+[ \"$*\" = 'get -Hp -o value size data' ] && [ -n \"$SIZE\" ] && echo \"$SIZE\"
+",
+            ),
+            (
+                "zfs",
+                "#!/bin/sh
+echo \"$*\" >> \"$CALLS\"
+case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
+",
+            ),
+        ] {
+            let path = at.join(name);
+            std::fs::write(&path, script).expect("written");
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                .expect("executable");
+        }
+        let script = super::reserve(
+            "data",
+            &[
+                ("data/atomos-journal", None),
+                ("data/atomos-keyring", Some(67_108_864)),
+            ],
+        )
+        .replace(super::ZPOOL, &at.join("zpool").display().to_string())
+        .replace(super::ZFS, &at.join("zfs").display().to_string());
+        let output = Command::new("sh")
+            .args(["-c", &script])
+            .env("SIZE", size)
+            .env("REFUSED", refused)
+            .env("CALLS", &calls)
+            .output()
+            .expect("sh runs");
+        (output, std::fs::read_to_string(&calls).unwrap_or_default())
+    }
+
+    #[test]
+    fn the_journal_keeps_a_tenth_of_the_pool_at_most_four_gib_and_the_keyring_its_own() {
+        // A pool of 10 GiB: a tenth of it for the journal.
+        let (output, asked) = reserved("10737418240", "");
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(
+            asked,
+            "set reservation=1073741824 data/atomos-journal\n\
+             set reservation=67108864 data/atomos-keyring\n"
+        );
+        // A pool of a terabyte: journald's most, 4 GiB.
+        let (output, asked) = reserved("1099511627776", "");
+        assert!(output.status.success(), "{output:?}");
+        assert!(
+            asked.starts_with("set reservation=4294967296 data/atomos-journal\n"),
+            "{asked}"
+        );
+        // A pool too full for the keyring's: said, the other kept, and failed.
+        let (output, asked) = reserved("10737418240", "67108864");
+        assert!(!output.status.success());
+        assert_eq!(asked.lines().count(), 2, "{asked}");
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            said.starts_with("<3>data/atomos-keyring keeps no room of its own"),
+            "{said}"
+        );
+        // A pool not there to size: nothing set.
+        let (output, asked) = reserved("", "");
+        assert!(!output.status.success());
+        assert!(asked.is_empty(), "{asked}");
     }
 
     #[test]

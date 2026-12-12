@@ -2677,6 +2677,44 @@ fn a_dataset_is_mounted_once_what_it_needs_has_started_and_not_waited_for_before
 }
 
 #[test]
+fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_console() {
+    // The early key's (Q-399): a key that does not load is never worked
+    // around, as a vault that does not open is not.
+    let mut rootfs = Rootfs::new();
+    let mut halting =
+        Service::new("atomos-early-key", "Load the early key").running(&["/usr/bin/true"]);
+    halting.kind = systemd::Kind::Oneshot;
+    halting.failing = systemd::Failing::Halts;
+    systemd::install(&mut rootfs, &halting).unwrap_or_else(|error| panic!("{error}"));
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/atomos-early-key.service")
+            .expect("the unit")
+            .to_vec(),
+    )
+    .expect("text");
+    let (unit_section, service_section) = unit.split_once("[Service]").expect("two sections");
+    assert!(unit_section.contains("FailureAction=halt\n"), "{unit}");
+    assert!(
+        service_section.contains("StandardError=journal+console\n"),
+        "{unit}"
+    );
+    // And one that does not, neither.
+    let mut plain = Rootfs::new();
+    let quiet = Service::new("atomos-quiet", "Do nothing").running(&["/usr/bin/true"]);
+    systemd::install(&mut plain, &quiet).unwrap_or_else(|error| panic!("{error}"));
+    let unit = String::from_utf8(
+        plain
+            .read("/etc/systemd/system/atomos-quiet.service")
+            .expect("the unit")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(!unit.contains("FailureAction"), "{unit}");
+    assert!(!unit.contains("journal+console"), "{unit}");
+}
+
+#[test]
 fn a_dataset_that_cannot_be_said_is_refused() {
     for (dataset, named) in [
         (
@@ -2781,6 +2819,8 @@ fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
     import.kind = systemd::Kind::Standing;
     import.restart = systemd::Restart::Never;
     import.early = true;
+    // Verified as a unit that halts the machine, as the early key's does.
+    import.failing = systemd::Failing::Halts;
     import.devices = vec![Device::Zfs, Device::Disks];
     import.limits.time = Some("3min".to_owned());
     systemd::install(&mut rootfs, &import).unwrap_or_else(|error| panic!("{error}"));

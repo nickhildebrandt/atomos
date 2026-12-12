@@ -120,4 +120,5 @@ a pool filling up, warned at 90 % -- **built**, `atomos-pool-room-<pool>`
 good where there is no watchdog, rebooted after ten seconds -- **built**,
 `kernel.panic=10` ([`hardening`](../modules/hardening.md)); power lost, through a
 UPS a configuration names, later; and the journal outliving a full pool,
-[Q-287](../QUESTIONS.md#settled).
+[Q-287](../QUESTIONS.md#settled) -- **built**, a ZFS reservation of the
+journal's dataset ([`storage`](../modules/storage.md)).

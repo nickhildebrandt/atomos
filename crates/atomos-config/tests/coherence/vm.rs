@@ -16,6 +16,17 @@ fn a_virtual_machine_with_its_pools_sized_at_the_image_is_valid() {
     // And the stateless one, with no storage at all.
     atomos_config::read("vm.yaml", "name: runner\ntarget: vm\n")
         .expect("a VM needs no data partition");
+    // And one whose pool is encrypted, its keys reaching it as its vault
+    // does, from the hypervisor: the machine makes the pool and its keys,
+    // never the build (Q-370, Q-399).
+    atomos_config::read(
+        "vm.yaml",
+        &format!(
+            "{}vault:\n  unlock: hypervisor\n",
+            VM.replace("disks: 1", "disks: 1\n      encrypted: true")
+        ),
+    )
+    .expect("an encrypted pool on a virtual machine");
 }
 
 #[test]
@@ -92,10 +103,6 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
         ),
         (VM.replace("disks: 1", "disks: 2"), "more than one disk"),
         // What the build cannot make of the pool it makes (Q-118).
-        (
-            VM.replace("disks: 1", "disks: 1\n      encrypted: true"),
-            "an encrypted pool on a virtual machine",
-        ),
         (
             VM.replace("      subvolumes:\n", &seventeen),
             "more subvolumes than a virtual machine's pool",

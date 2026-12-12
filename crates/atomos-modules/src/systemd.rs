@@ -159,6 +159,20 @@ pub struct Service {
     /// default dependencies, which would order it after them, so that it is
     /// ordered by [`Service::after`] and [`Service::before`] alone.
     pub early: bool,
+    /// What its failing does to the machine.
+    pub failing: Failing,
+}
+
+/// What a service failing does to the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failing {
+    /// Nothing but the unit failed, said in the journal: what depends on it
+    /// does not start, and the rest of the machine runs on.
+    Said,
+    /// The machine stops (`FailureAction=halt`), the reason on its console:
+    /// for what nothing may be worked around, as a vault that does not open
+    /// is not (decision 0031) -- the early key that does not load (Q-399).
+    Halts,
 }
 
 /// How systemd decides a service has started.
@@ -496,6 +510,7 @@ impl Service {
             exception: None,
             session: None,
             early: false,
+            failing: Failing::Said,
         }
     }
 
@@ -684,6 +699,9 @@ fn what_it_is(out: &mut String, service: &Service) {
     if service.early {
         let _ = writeln!(out, "DefaultDependencies=no");
     }
+    if service.failing == Failing::Halts {
+        let _ = writeln!(out, "FailureAction=halt");
+    }
     for (directive, units) in [
         ("Requires", &service.requires),
         ("Wants", &service.wants),
@@ -711,6 +729,10 @@ fn what_it_is(out: &mut String, service: &Service) {
 fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
     let _ = writeln!(out, "Type={}", service.kind.directive());
+    if service.failing == Failing::Halts {
+        // The reason the machine stops, where somebody at it reads it.
+        let _ = writeln!(out, "StandardError=journal+console");
+    }
     if service.kind == Kind::Standing {
         let _ = writeln!(out, "RemainAfterExit=yes");
     }

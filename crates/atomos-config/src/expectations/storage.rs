@@ -14,6 +14,12 @@
 //! none is, so that "we thought this pool was encrypted" is a question a
 //! test can answer.
 //!
+//! An encrypted first pool claims its early key besides (Q-399): the
+//! runtime vault's and the journal's datasets encrypted, each its own
+//! encryption root, the key sealed where the pool keeps it and in no file,
+//! and the order the machine opened them in -- the early key first, then
+//! those two mounted, then the vault, then every other key of the pools.
+//!
 //! And what a machine with a pool is beside its pools: its host ID, which
 //! every pool it imports carries, of its machine ID; the ARC held to its
 //! share of the memory; and `zed`, which says in the journal what the pools
@@ -21,12 +27,19 @@
 //!
 //! [decision 0054]: ../../../../docs/decisions/0054-zfs-the-one-filesystem.md
 
+use std::fmt::Write as _;
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,
     started,
 };
 use crate::schema::Config;
-use crate::schema::storage::{ENCRYPTION, Mounted, Pool, dataset, key_unit};
+use crate::schema::mounts::escaped_path;
+use crate::schema::storage::{
+    EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, Mounted, Pool, dataset, key_unit,
+    reserve_unit,
+};
+use crate::schema::vault::{EARLY_DIRECTORY, EARLY_UNIT, RUNTIME_MOUNT};
 
 /// Why a pool's being imported is not broken: everything mounted from it is
 /// mounted from what is imported.
@@ -56,16 +69,61 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         let own: Vec<(String, bool)> = datasets
             .iter()
             .filter(|one| std::ptr::eq(one.pool, pool))
-            .map(|one| (one.zfs_name(), one.encrypted))
+            .map(|one| (one.zfs_name(), one.encrypted.is_some()))
             .collect();
         out.extend(pool_claims(pool, &own));
         out.extend(health_claims(pool));
     }
+    // Where the vault opens at boot: a TPM opens nothing yet, as the
+    // vault's own claims say (the installer seals both, and is not built).
+    if let Some(pool) = config
+        .early_key_pool()
+        .filter(|_| config.runtime_vault_pool().is_some())
+    {
+        out.extend(early_claims(config, pool));
+    }
     out.extend(storage.mounted().iter().flat_map(dataset_claims));
     if let Some(first) = storage.pools.first() {
         out.extend(machine_claims(config, first));
+        out.push(reserved(config, first));
     }
     out
+}
+
+/// The room the journal's and the runtime vault's datasets keep on the
+/// first pool (Q-287): each a `reservation` of what it is sized to -- at
+/// least a byte where the machine sizes it from the pool -- so that the rest
+/// of the pool filled leaves them theirs. Broken by taking the reservations
+/// away; mended by the unit that sets them, run again.
+fn reserved(config: &Config, first: &Pool) -> Expectation {
+    let name = &first.name.value;
+    let reserved = config.reserved();
+    let mut check = String::new();
+    for (one, size) in &reserved {
+        let _ = write!(
+            check,
+            "[ \"$(zfs get -Hp -o value reservation {})\" -ge {} ] && ",
+            quoted(one),
+            size.unwrap_or(1)
+        );
+    }
+    check.push_str("true");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: reserved
+                .iter()
+                .map(|(one, _)| format!("zfs set reservation=none {}", quoted(one)))
+                .collect::<Vec<_>>()
+                .join(" && "),
+            mends: format!("systemctl restart {}", quoted(&reserve_unit(name))),
+        },
+        id: format!("storage:reserved/{name}"),
+        level: Level::Three,
+        origin: Origin::declared("storage.pools.name", first.name.defined.line()),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), check],
+        },
+    }
 }
 
 /// Whether the pool keeps its data mirrored or not, as asked: whether a
@@ -224,6 +282,152 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
         });
     }
     out
+}
+
+/// What an encrypted first pool claims of its early key (Q-399): the
+/// datasets it opens encrypted, it sealed and in no file, and the order the
+/// machine opened everything in.
+fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
+    let name = &pool.name.value;
+    let origin = Origin::written(
+        "storage.pools.encrypted",
+        pool.encrypted
+            .as_ref()
+            .map(|written| written.defined.line()),
+    );
+    let early = config.early_datasets();
+    let listed = early
+        .iter()
+        .map(|one| quoted(one))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let journal = early
+        .first()
+        .map_or_else(String::new, |first| quoted(first));
+    vec![
+        Expectation {
+            breaker: Breaker::Unbreakable(
+                Why::Data,
+                "whether the runtime vault's and the journal's datasets are encrypted, which \
+                 only writing each again changes",
+            ),
+            id: format!("storage:early_encrypted/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            // Each its own encryption root -- keyed by a key of its own, not
+            // one it inherits -- with the cipher, its key loaded, raw.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "for dataset in {listed}; do \
+                         [ \"$(zfs get -H -o value encryption,keystatus,keyformat,encryptionroot \
+                         \"$dataset\" | tr '\\n' ' ')\" = \"{ENCRYPTION} available raw $dataset \" ] \
+                         || exit 1; done"
+                    ),
+                ],
+            },
+        },
+        Expectation {
+            // The journal's key's place written down as a file, for a
+            // moment, and taken back: nothing is written there, and the key
+            // stays loaded.
+            breaker: Breaker::Commands {
+                breaks: format!("zfs set keylocation=file:///run/atomos-broken.key {journal}"),
+                mends: format!("zfs set keylocation=prompt {journal}"),
+            },
+            id: format!("storage:early_key_sealed/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            // What the pool keeps is the key sealed, never the key; no
+            // dataset reads it from a file; and nothing holds it any more --
+            // the unit that loaded it ended, and so did the early unit.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "case \"$(zfs get -H -o value {EARLY_KEY_PROPERTY} {pool})\" in \
+                         'atomos-early-key $argon2id$'*) ;; *) exit 1 ;; esac; \
+                         for dataset in {listed}; do \
+                         [ \"$(zfs get -H -o value keylocation \"$dataset\")\" = prompt ] || exit 1; \
+                         done; [ ! -e {credentials} ] && [ ! -e {EARLY_DIRECTORY} ]",
+                        pool = quoted(name),
+                        credentials = quoted(&format!("/run/credentials/{EARLY_KEY_UNIT}")),
+                    ),
+                ],
+            },
+        },
+        Expectation {
+            breaker: Breaker::Unbreakable(
+                Why::Elsewhere,
+                "the order this boot opened the pool's keys in, which only another boot \
+                 changes: its check is shown failing on an order that does not hold by tests \
+                 of its own",
+            ),
+            id: format!("storage:early_order/{name}"),
+            level: Level::Three,
+            origin,
+            check: Check::CommandSucceeds {
+                argv: vec!["sh".to_owned(), "-c".to_owned(), early_order(config)],
+            },
+        },
+    ]
+}
+
+/// The order the machine opened its pools' keys in, as systemd says when
+/// each unit got there, as a script `sh` runs: the early key opened, then
+/// loaded, then the journal's and the runtime vault's datasets mounted, then
+/// the vault open -- the keyring ready -- and only then every key the vault
+/// derives loaded. Each moment is this boot's, in microseconds since it
+/// started, and one never reached is nought, which fails.
+#[must_use]
+fn early_order(config: &Config) -> String {
+    let at = |unit: &str, moment: &str| {
+        format!(
+            "$(systemctl show --property={moment} --value {})",
+            quoted(unit)
+        )
+    };
+    let entered = "ActiveEnterTimestampMonotonic";
+    // Both: claimed only where the machine keeps a runtime vault, on this
+    // pool.
+    let mounted = [
+        at(
+            &format!("{}.mount", escaped_path(crate::schema::journal::DIRECTORY)),
+            entered,
+        ),
+        at(&format!("{}.mount", escaped_path(RUNTIME_MOUNT)), entered),
+    ];
+    let mut keyed: Vec<String> = config
+        .datasets()
+        .iter()
+        .filter(|one| one.encrypted == Some(Key::Pool))
+        .map(|one| key_unit(&one.pool.name.value))
+        .collect();
+    keyed.dedup();
+    let mut script = format!(
+        "after() {{ [ \"$1\" -gt 0 ] && [ \"$2\" -gt 0 ] && [ \"$2\" -ge \"$1\" ]; }}; \
+         unlocked={}; loaded={}; opened={}; after \"$unlocked\" \"$loaded\"",
+        at(EARLY_UNIT, entered),
+        at(EARLY_KEY_UNIT, "ExecMainExitTimestampMonotonic"),
+        at("atomos-keyring.service", entered),
+    );
+    for mount in &mounted {
+        let _ = write!(
+            script,
+            " && mounted={mount} && after \"$loaded\" \"$mounted\" && after \"$mounted\" \"$opened\""
+        );
+    }
+    for unit in &keyed {
+        let _ = write!(
+            script,
+            " && after \"$opened\" {}",
+            at(unit, "ExecMainStartTimestampMonotonic")
+        );
+    }
+    script
 }
 
 /// A pool looked after: its scrub's, its trim's, its error counters' and

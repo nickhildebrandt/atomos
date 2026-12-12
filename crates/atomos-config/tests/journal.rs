@@ -288,3 +288,63 @@ fn the_retention_is_broken_to_a_day_or_to_two_where_a_day_is_kept() {
         assert!(breaks.contains(broken), "{broken} in {breaks}");
     }
 }
+
+#[test]
+fn what_journald_writes_now_is_claimed_found_in_the_kept_journal() {
+    // Q-287: a line of this boot's, said and synced, read back from the
+    // journal on the pool -- not from the one in memory journald falls back
+    // to when the pool has no room. Broken by telling journald to write to
+    // memory, mended by moving it back.
+    use atomos_config::expectations::Breaker;
+    let pooled = claims(WITH_A_POOL);
+    let kept = claim(&pooled, "journal:boot_kept");
+    assert_eq!(kept.level, Level::Three);
+    let Breaker::Commands { breaks, mends } = &kept.breaker else {
+        panic!("{:?}", kept.breaker);
+    };
+    assert_eq!(
+        (breaks.as_str(), mends.as_str()),
+        ("journalctl --relinquish-var", "journalctl --flush")
+    );
+    let Check::CommandSucceeds { argv } = &kept.check else {
+        panic!("{:?}", kept.check);
+    };
+    let holds = |kept_on_the_pool: bool| {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-boot-kept-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        for (tool, script) in [
+            ("systemd-cat", "cat >> \"$SAID\""),
+            (
+                "journalctl",
+                "case \"$*\" in --sync) ;; \
+                 '--directory=/var/log/journal --boot --quiet --output=cat \
+                 --identifier=atomos-claim') [ -n \"$KEPT\" ] && cat \"$SAID\" ;; \
+                 *) exit 2 ;; esac",
+            ),
+        ] {
+            let path = at.join(tool);
+            std::fs::write(&path, format!("#!/bin/sh\n{script}\n")).expect("written");
+            std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .expect("executable");
+        }
+        std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
+            .env("SAID", at.join("said"))
+            .env("KEPT", if kept_on_the_pool { "1" } else { "" })
+            .status()
+            .expect("sh runs")
+            .success()
+    };
+    assert!(holds(true));
+    assert!(!holds(false));
+    // A machine without a pool keeps nothing to claim it of.
+    assert!(
+        claims("name: gw\n")
+            .iter()
+            .all(|claim| claim.id != "journal:boot_kept")
+    );
+}

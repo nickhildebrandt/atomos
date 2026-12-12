@@ -160,6 +160,37 @@ pub fn key_unit(pool: &str) -> String {
     format!("atomos-pool-key-{pool}.service")
 }
 
+/// The unit that reserves room on the first pool `pool` for the datasets
+/// the machine cannot do without -- the journal's and the runtime vault's
+/// -- so that nothing else filling the pool takes it (Q-287).
+#[must_use]
+pub fn reserve_unit(pool: &str) -> String {
+    format!("atomos-pool-reserve-{pool}.service")
+}
+
+/// The room the runtime vault's dataset keeps, in bytes: the runtime vault
+/// is a file of a few kilobytes, rewritten whole beside itself, and ZFS's
+/// copies of its metadata take more than it does; 64 MiB is all of that
+/// many times over, and nothing on a pool.
+pub const KEYRING_RESERVATION: u64 = 64 << 20;
+
+/// The most room the journal's dataset keeps where `journal.size` is not
+/// written, in bytes: journald's own most for a journal it sizes itself,
+/// which is otherwise a tenth of the filesystem (Q-136).
+pub const JOURNAL_RESERVATION_MOST: u64 = 4 << 30;
+
+/// The unit that loads the early key (Q-399) into the datasets an encrypted
+/// first pool holds for what starts before the vault opens -- the runtime
+/// vault's and the journal's -- given to it as a credential by the early
+/// unit, [`super::vault::EARLY_UNIT`].
+pub const EARLY_KEY_UNIT: &str = "atomos-early-key.service";
+
+/// The property of an encrypted first pool -- of its root dataset, which
+/// holds nothing -- that keeps its early key, sealed (Q-399): the way the
+/// vault opens on the machine, never in the clear. A user property, as ZFS
+/// names them: a module, a colon, a name.
+pub const EARLY_KEY_PROPERTY: &str = "atomos:early-key";
+
 /// The dataset `name` of the pool `pool`, as ZFS names it.
 #[must_use]
 pub fn dataset(pool: &str, name: &str) -> String {
@@ -179,11 +210,37 @@ pub struct Dataset<'a> {
     /// Whether nothing on it is run: what atomos keeps there is read, never
     /// executed.
     pub noexec: bool,
-    /// Whether ZFS encrypts it: every dataset of an encrypted pool but the
-    /// journal's (decision 0054).
-    pub encrypted: bool,
+    /// The key ZFS encrypts it with, where its pool is encrypted: the
+    /// pool's own for every dataset but the journal's, which has the
+    /// machine's early key (Q-399).
+    pub encrypted: Option<Key>,
     /// Why it is mounted, in one line.
     pub because: String,
+}
+
+/// The key a dataset of an encrypted pool is encrypted with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    /// The pool's own, derived from the vault (Q-131, Q-369): given by the
+    /// keyring once the vault is open.
+    Pool,
+    /// The machine's early key (Q-399): for the datasets of the first pool
+    /// that are needed before the vault is open -- the runtime vault's,
+    /// which the keyring opens the vault beside, and the journal's, which
+    /// journald writes to before the keyring starts. Made with the pool,
+    /// kept sealed the way the vault opens, never by the vault.
+    Early,
+}
+
+impl Key {
+    /// The word for it, as a step's input carries it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Pool => "pool",
+            Self::Early => "early",
+        }
+    }
 }
 
 impl Dataset<'_> {
@@ -230,12 +287,11 @@ impl super::Config {
     /// configuration declares, at its `path`; and on the first pool, the
     /// journal's (Q-136) and, where PostgreSQL runs, its databases' (Q-141),
     /// neither of which anything runs from. Each encrypted where its pool
-    /// is, but the journal's: journald moves the journal onto it while the
-    /// machine starts, before the keyring that gives the pool its key can
-    /// (decision 0054). Not the runtime vault's, which the keyring's unit mounts
-    /// (Q-128) and which ZFS does not encrypt: the file is sealed by the
-    /// runtime vault itself, and the keyring that gives the pool its key
-    /// keeps it.
+    /// is, with the pool's key -- but the journal's, with the early key
+    /// ([`Key::Early`]): journald moves the journal onto it while the
+    /// machine starts, before the keyring that gives the pool its key can.
+    /// Not the runtime vault's, which the keyring's unit mounts (Q-128), and
+    /// which has the early key too ([`Self::early_datasets`]).
     #[must_use]
     pub fn datasets(&self) -> Vec<Dataset<'_>> {
         let Some(storage) = &self.storage else {
@@ -250,7 +306,7 @@ impl super::Config {
                     name: &subvolume.name.value,
                     path: &subvolume.path.value,
                     noexec: false,
-                    encrypted: pool.is_encrypted(),
+                    encrypted: pool.is_encrypted().then_some(Key::Pool),
                     because: format!(
                         "The dataset {} of the pool {}",
                         subvolume.name.value, pool.name.value
@@ -264,7 +320,7 @@ impl super::Config {
                 name: super::journal::DATASET,
                 path: super::journal::DIRECTORY,
                 noexec: true,
-                encrypted: false,
+                encrypted: pool.is_encrypted().then_some(Key::Early),
                 because: format!(
                     "The journal, in a dataset of its own on the pool {}",
                     pool.name.value
@@ -277,12 +333,63 @@ impl super::Config {
                 name: super::postgres::DATASET,
                 path: super::postgres::DIRECTORY,
                 noexec: true,
-                encrypted: pool.is_encrypted(),
+                encrypted: pool.is_encrypted().then_some(Key::Pool),
                 because: format!(
                     "PostgreSQL's databases, in a dataset of their own on the pool {}",
                     pool.name.value
                 ),
             });
+        }
+        out
+    }
+
+    /// The pool whose early key opens the datasets needed before the vault
+    /// is (Q-399): the first, where it is encrypted. None where it is not,
+    /// or where there is none.
+    #[must_use]
+    pub fn early_key_pool(&self) -> Option<&Pool> {
+        self.journal_pool().filter(|pool| pool.is_encrypted())
+    }
+
+    /// The datasets of the first pool that keep room of their own (Q-287),
+    /// as ZFS names them, and how much: the journal's, what `journal.size`
+    /// says -- none where it says nothing, which the machine sizes as a
+    /// tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`] -- and the
+    /// runtime vault's where the machine keeps one, [`KEYRING_RESERVATION`].
+    /// None without a pool.
+    #[must_use]
+    pub fn reserved(&self) -> Vec<(String, Option<u64>)> {
+        let Some(pool) = self.journal_pool() else {
+            return Vec::new();
+        };
+        let name = &pool.name.value;
+        let size = self
+            .journal
+            .as_ref()
+            .and_then(|journal| journal.value.size_bytes());
+        let mut out = vec![(dataset(name, super::journal::DATASET), size)];
+        if self.runtime_vault_pool().is_some() {
+            out.push((
+                dataset(name, super::vault::RUNTIME_DATASET),
+                Some(KEYRING_RESERVATION),
+            ));
+        }
+        out
+    }
+
+    /// The datasets the early key opens (Q-399), as ZFS names them: the
+    /// journal's, and the runtime vault's where the machine keeps one --
+    /// each needed before the vault is open. None where no pool has an
+    /// early key.
+    #[must_use]
+    pub fn early_datasets(&self) -> Vec<String> {
+        let Some(pool) = self.early_key_pool() else {
+            return Vec::new();
+        };
+        let name = &pool.name.value;
+        let mut out = vec![dataset(name, super::journal::DATASET)];
+        if self.runtime_vault_pool().is_some() {
+            out.push(dataset(name, super::vault::RUNTIME_DATASET));
         }
         out
     }

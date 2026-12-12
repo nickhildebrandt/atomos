@@ -107,7 +107,7 @@ fn one_line(text: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs;
     use std::os::unix::net::UnixDatagram;
     use std::path::PathBuf;
@@ -137,7 +137,10 @@ mod tests {
 
     /// Plays a password agent: waits for the question, reads where to answer
     /// and what is asked, and sends each of `answers` in turn.
-    fn agent(questions: PathBuf, answers: Vec<Vec<u8>>) -> std::thread::JoinHandle<String> {
+    pub(crate) fn agent(
+        questions: PathBuf,
+        answers: Vec<Vec<u8>>,
+    ) -> std::thread::JoinHandle<String> {
         std::thread::spawn(move || {
             let question = loop {
                 let found = fs::read_dir(&questions)

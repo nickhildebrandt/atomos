@@ -202,6 +202,7 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
     };
 
     let on_the_pool = Origin::declared("storage.pools.name", pool.name.defined.line());
+    out.push(boot_kept(on_the_pool.clone()));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(Why::Said, SAID_AT_BOOT),
         id: "journal:kept".to_owned(),
@@ -274,4 +275,33 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
         });
     }
     out
+}
+
+/// What journald writes now goes to the kept journal (Q-287): a line of this
+/// boot's, said and synced, found there. A pool filled once left journald
+/// writing nowhere for the rest of the boot. Broken by telling journald to
+/// write to memory, mended by moving it back.
+fn boot_kept(origin: Origin) -> Expectation {
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: "journalctl --relinquish-var".to_owned(),
+            mends: "journalctl --flush".to_owned(),
+        },
+        id: "journal:boot_kept".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "mark=\"kept $(cat /proc/sys/kernel/random/uuid)\"; \
+                     echo \"$mark\" | systemd-cat -t atomos-claim && journalctl --sync && \
+                     journalctl --directory={} --boot --quiet --output=cat \
+                     --identifier=atomos-claim | grep -qxF \"$mark\"",
+                    quoted(DIRECTORY)
+                ),
+            ],
+        },
+    }
 }

@@ -27,6 +27,14 @@
 //! unit runs to hand a file over, which is taken from where it was once the
 //! keyring has kept it.
 //!
+//! `atomos-keyring early <way> <file>` runs before all of it, as a unit of
+//! its own, on a machine whose first pool is encrypted (Q-399): it opens the
+//! early key the pool keeps sealed in `<file>` with the vault's passphrase,
+//! taken the way the vault's is, and gives the key to the unit that loads it
+//! into the runtime vault's and the journal's datasets -- and the passphrase
+//! a person typed to the keyring, so that they type it once
+//! ([`atomos_keyring::early`]).
+//!
 //! This is the thirteenth crate, and it exists because the responsibility is
 //! genuinely new. Folding it into `atomos-vault` would have put a process that
 //! answers other processes behind a name nobody would think to audit for it
@@ -50,16 +58,26 @@ use atomos_keyring::credentials::{self, TABLES};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::runtime::{self, Kept, MARKS, Place};
 use atomos_keyring::secrets::{self, TABLE};
-use atomos_keyring::{VAULT, give, issue, keep, networkmanager, peer, say, watch};
+use atomos_keyring::{VAULT, early, give, issue, keep, networkmanager, peer, say, watch};
 use atomos_vault::Vault;
+use secrecy::SecretBox;
 
 /// Where the answer to a question for the passphrase comes to: the keyring's
 /// runtime directory, which only root may enter -- and its sockets.
 const PRIVATE: &str = "/run/atomos-keyring";
 
-/// The filesystem a pool is, as the kernel calls it: a runtime vault's
-/// directory on anything else is not on the pool.
-const BTRFS: i128 = 0x9123_683E;
+/// Where the early unit answers a question for the passphrase: its runtime
+/// directory, which only root may enter.
+const EARLY_PRIVATE: &str = "/run/atomos-early";
+
+/// What a person is asked, for the vault and for the early key alike: the
+/// one passphrase that opens both.
+const ASKED: &str = "atomos: the passphrase of this machine's vault";
+
+/// The filesystem a pool is, as the kernel calls it -- ZFS's, `ZFS_SUPER_MAGIC`
+/// (decision 0054): a runtime vault's directory on anything else is not on
+/// the pool.
+const ZFS: i128 = 0x2FC1_2FC1;
 
 /// Why the vault did not open.
 #[derive(Debug, thiserror::Error)]
@@ -103,6 +121,15 @@ enum Failure {
     /// A socket could not be made.
     #[error("the socket at {0} cannot be made")]
     Socket(&'static str, #[source] std::io::Error),
+    /// The early key the pool keeps cannot be read.
+    #[error("the early key at {0} cannot be read")]
+    Sealed(String, #[source] std::io::Error),
+    /// Nor opened.
+    #[error(transparent)]
+    Early(#[from] early::Unopened),
+    /// Nor held while it is given.
+    #[error("the early key could not be given")]
+    Giving(#[source] std::io::Error),
 }
 
 fn main() -> ExitCode {
@@ -113,6 +140,11 @@ fn main() -> ExitCode {
         return hand_over(Path::new(keep::SOCKET), entry, Path::new(file));
     }
     let notify_socket = std::env::var("NOTIFY_SOCKET").ok();
+    if let [command, way, sealed] = arguments.as_slice()
+        && command == "early"
+    {
+        return early_at_boot(way, Path::new(sealed), notify_socket.as_deref());
+    }
     let runtime = arguments.get(1).map(PathBuf::from);
     let held = open(
         arguments.first().map(String::as_str),
@@ -196,33 +228,155 @@ fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, usize)
             let passphrase = hypervisor::passphrase(directory.as_deref().map(Path::new))?;
             Vault::open(&written, &passphrase)?
         }
-        Some("passphrase") => loop {
+        Some("passphrase") => {
             status("Asking for the vault's passphrase");
-            let answer = ask::ask(
-                Path::new(ask::QUESTIONS),
-                Path::new(PRIVATE),
-                "atomos: the passphrase of this machine's vault",
-            )
-            .map_err(Failure::Asking)?;
-            let ask::Answer::Given(passphrase) = answer else {
-                return Err(Failure::Withdrawn);
-            };
-            status("Opening the vault");
-            match Vault::open(&written, &passphrase) {
-                Ok(vault) => break vault,
-                Err(atomos_vault::Error::Passphrase) => {
-                    say!(
-                        Priority::Warning,
-                        "that passphrase does not open the vault; asked again"
-                    );
-                }
-                Err(other) => return Err(Failure::Vault(other)),
-            }
-        },
+            by_passphrase(
+                &written,
+                early::fetch(Path::new(early::SOCKET)),
+                || asked(Path::new(ask::QUESTIONS), Path::new(PRIVATE)),
+                &status,
+            )?
+        }
         other => return Err(Failure::Way(other.unwrap_or_default().to_owned())),
     };
     let entries = Vault::names(&written).map_or_default(|names| names.len());
     Ok((vault, entries))
+}
+
+/// Asks the password agents watching `questions` for the passphrase, its
+/// answer coming to a socket in `private`: none where asking was given up.
+fn asked(questions: &Path, private: &Path) -> std::io::Result<Option<SecretBox<str>>> {
+    Ok(match ask::ask(questions, private, ASKED)? {
+        ask::Answer::Given(passphrase) => Some(passphrase),
+        ask::Answer::Withdrawn => None,
+    })
+}
+
+/// The vault `written`, opened with the passphrase the early unit `handed`
+/// over where it did (Q-399) -- the one a person typed for the early key --
+/// and otherwise with what `next` asks for, until one opens it: a wrong one
+/// is asked again, the derivation being the delay (decision 0031).
+fn by_passphrase(
+    written: &str,
+    handed: Option<SecretBox<str>>,
+    mut next: impl FnMut() -> std::io::Result<Option<SecretBox<str>>>,
+    status: &dyn Fn(&str),
+) -> Result<Vault, Failure> {
+    if let Some(passphrase) = handed {
+        status("Opening the vault with the passphrase the early key opened with");
+        match Vault::open(written, &passphrase) {
+            Ok(vault) => return Ok(vault),
+            Err(atomos_vault::Error::Passphrase) => say!(
+                Priority::Warning,
+                "the passphrase the early key opened with does not open the vault; asked again"
+            ),
+            Err(other) => return Err(Failure::Vault(other)),
+        }
+    }
+    loop {
+        let passphrase = next().map_err(Failure::Asking)?.ok_or(Failure::Withdrawn)?;
+        status("Opening the vault");
+        match Vault::open(written, &passphrase) {
+            Ok(vault) => return Ok(vault),
+            Err(atomos_vault::Error::Passphrase) => say!(
+                Priority::Warning,
+                "that passphrase does not open the vault; asked again"
+            ),
+            Err(other) => return Err(Failure::Vault(other)),
+        }
+    }
+}
+
+/// The early unit as systemd starts it: the hypervisor's credential where
+/// systemd put it, the socket the units it gives to connect to, and
+/// [`early::PATIENCE`] from now.
+fn early_at_boot(way: &str, sealed: &Path, notify_socket: Option<&str>) -> ExitCode {
+    let credentials = std::env::var_os("CREDENTIALS_DIRECTORY");
+    let until = std::time::Instant::now() + early::PATIENCE;
+    early_unlocked(
+        way,
+        sealed,
+        notify_socket,
+        credentials.as_deref().map(Path::new),
+        (Path::new(early::SOCKET), until),
+    )
+}
+
+/// The early unit (Q-399): opens the early key sealed at `sealed` the way
+/// `way` names -- the hypervisor's credential in `credentials`, or a person
+/// asked -- gives it and the passphrase each once at `socket`, and ends, by
+/// `until` at the latest; or says why not, and fails, which stops the
+/// machine as a vault that does not open does.
+fn early_unlocked(
+    way: &str,
+    sealed: &Path,
+    notify_socket: Option<&str>,
+    credentials: Option<&Path>,
+    (socket, until): (&Path, std::time::Instant),
+) -> ExitCode {
+    let given = early_giving(way, sealed, credentials, || {
+        asked(Path::new(ask::QUESTIONS), Path::new(EARLY_PRIVATE))
+    })
+    .and_then(|giving| early_given(giving, socket, notify_socket, until));
+    match given {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(failure) => {
+            say!(Priority::Critical, "{}", atomos_journal::said(&failure));
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// What the early unit gives: the early key sealed at `sealed`, opened with
+/// the hypervisor's credential in `credentials` -- which the keyring takes
+/// itself -- or with the passphrase `next` asks a person for, which it is
+/// given.
+fn early_giving(
+    way: &str,
+    sealed: &Path,
+    credentials: Option<&Path>,
+    next: impl FnMut() -> std::io::Result<Option<SecretBox<str>>>,
+) -> Result<early::Giving, Failure> {
+    let read = std::fs::read_to_string(sealed)
+        .map_err(|error| Failure::Sealed(sealed.display().to_string(), error))?;
+    let (key, passphrase) = match way {
+        // Handed over once, and never asked again: a credential that does
+        // not open it stops the machine.
+        "hypervisor" => {
+            let passphrase = hypervisor::passphrase(credentials)?;
+            let key = atomos_vault::EarlyKey::open(read.trim_end_matches('\n'), &passphrase)
+                .map_err(early::Unopened::Sealed)?;
+            (key, None)
+        }
+        "passphrase" => {
+            let (key, passphrase) = early::opened(&read, next)?;
+            (key, Some(passphrase))
+        }
+        other => return Err(Failure::Way(other.to_owned())),
+    };
+    Ok(early::Giving {
+        key: Some(key),
+        passphrase,
+        user: give::ROOT,
+        unit_of: peer::unit_of,
+    })
+}
+
+/// Gives what `giving` holds on a socket at `socket`, said ready once it
+/// is there, until each is given or `until`.
+fn early_given(
+    giving: early::Giving,
+    socket: &Path,
+    notify_socket: Option<&str>,
+    until: std::time::Instant,
+) -> Result<(), Failure> {
+    let listener =
+        UnixListener::bind(socket).map_err(|error| Failure::Socket(early::SOCKET, error))?;
+    let _ = notify::notify(
+        notify_socket,
+        "READY=1\nSTATUS=The early key is open, and given to the unit that loads it",
+    );
+    early::serve(&listener, giving, until).map_err(Failure::Giving)
 }
 
 /// Opens the machine's runtime vault in `runtime` -- or in memory, where
@@ -323,10 +477,11 @@ fn place(runtime: Option<&Path>, pooled: impl Fn(&Path) -> bool) -> Place {
     }
 }
 
-/// Whether `directory` is on a pool -- a btrfs filesystem, which the image's
-/// own is not -- rather than the empty directory its mount would cover.
+/// Whether `directory` is on a pool -- a ZFS dataset, which the image's own
+/// file system is not -- rather than the empty directory its mount would
+/// cover.
 fn on_a_pool(directory: &Path) -> bool {
-    rustix::fs::statfs(directory).is_ok_and(|found| i128::from(found.f_type) == BTRFS)
+    rustix::fs::statfs(directory).is_ok_and(|found| i128::from(found.f_type) == ZFS)
 }
 
 /// The tables of credentials, every file in `directory` -- [`TABLES`] -- in
@@ -397,10 +552,18 @@ mod tests {
     use std::os::unix::net::UnixListener;
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
+    use std::sync::Mutex;
 
+    use atomos_keyring::early;
     use atomos_keyring::runtime::{self, Place};
+    use atomos_testkit::timeout::Timeout;
+    use atomos_vault::{Cost, EarlyKey, Vault};
+    use secrecy::{ExposeSecret, SecretBox};
 
-    use super::{Failure, hand_over, place, tables};
+    use super::{
+        ASKED, Failure, asked, by_passphrase, early_at_boot, early_given, early_giving,
+        early_unlocked, hand_over, place, tables,
+    };
 
     fn directory() -> tempfile::TempDir {
         tempfile::Builder::new()
@@ -495,5 +658,255 @@ mod tests {
         std::fs::create_dir(at.path().join("40-directory")).expect("made");
         std::fs::remove_file(at.path().join("30-broken")).expect("removed");
         assert!(matches!(tables(at.path()), Err(Failure::Tables(_))));
+    }
+
+    fn phrase(text: &str) -> SecretBox<str> {
+        SecretBox::new(text.into())
+    }
+
+    /// Passphrases given one after another, the first first; none after.
+    fn answers(given: &[&str]) -> impl FnMut() -> std::io::Result<Option<SecretBox<str>>> + use<> {
+        let mut left: Vec<String> = given.iter().rev().map(|one| (*one).to_owned()).collect();
+        move || Ok(left.pop().map(|one| phrase(&one)))
+    }
+
+    #[test]
+    fn the_vault_opens_with_the_passphrase_the_early_key_opened_with_or_asks() {
+        let written = Vault::create(&phrase("right"), Cost::FLOOR)
+            .and_then(|vault| vault.written())
+            .expect("a vault");
+        let statuses = Mutex::new(Vec::new());
+        let status = |said: &str| statuses.lock().expect("held").push(said.to_owned());
+        // Handed over: opened with it, and nobody asked.
+        by_passphrase(&written, Some(phrase("right")), || panic!("asked"), &status)
+            .expect("opened");
+        // Handed over and not the vault's: asked, until one opens it.
+        by_passphrase(
+            &written,
+            Some(phrase("old")),
+            answers(&["wrong", "right"]),
+            &status,
+        )
+        .expect("opened");
+        assert!(
+            statuses
+                .lock()
+                .expect("held")
+                .iter()
+                .any(|said| said.contains("the early key opened with"))
+        );
+        // Asking given up, or failing; and a file that is no vault.
+        assert!(matches!(
+            by_passphrase(&written, None, answers(&[]), &status),
+            Err(Failure::Withdrawn)
+        ));
+        assert!(matches!(
+            by_passphrase(
+                &written,
+                None,
+                || Err(std::io::Error::other("no agent")),
+                &status
+            ),
+            Err(Failure::Asking(_))
+        ));
+        for handed in [Some(phrase("right")), None] {
+            assert!(matches!(
+                by_passphrase("not a vault", handed, answers(&["right"]), &status),
+                Err(Failure::Vault(atomos_vault::Error::Damaged { .. }))
+            ));
+        }
+    }
+
+    #[test]
+    fn the_early_unit_opens_the_sealed_key_the_way_the_vault_opens() {
+        let at = directory();
+        let key = EarlyKey::create().expect("a key");
+        let sealed = at.path().join("sealed");
+        std::fs::write(
+            &sealed,
+            format!(
+                "{}\n",
+                key.sealed(&phrase("right"), Cost::FLOOR).expect("sealed")
+            ),
+        )
+        .expect("written");
+        let credentials = at.path().join("credentials");
+        std::fs::create_dir(&credentials).expect("made");
+        std::fs::write(credentials.join("atomos.vault"), "right\n").expect("written");
+
+        // The hypervisor's: opened, and the keyring takes it itself.
+        let giving =
+            early_giving("hypervisor", &sealed, Some(&credentials), answers(&[])).expect("opened");
+        assert_eq!(giving.key.as_ref().map(EarlyKey::bytes), Some(key.bytes()));
+        assert!(giving.passphrase.is_none());
+        assert_eq!(giving.user, 0);
+        // A person's: asked until it opens, and handed to the keyring.
+        let giving = early_giving("passphrase", &sealed, None, answers(&["wrong", "right"]))
+            .expect("opened");
+        assert_eq!(
+            giving.passphrase.as_ref().map(ExposeSecret::expose_secret),
+            Some("right")
+        );
+        // A credential that does not open it is never asked again.
+        std::fs::write(credentials.join("atomos.vault"), "wrong").expect("written");
+        assert!(matches!(
+            early_giving(
+                "hypervisor",
+                &sealed,
+                Some(&credentials),
+                answers(&["right"])
+            ),
+            Err(Failure::Early(early::Unopened::Sealed(
+                atomos_vault::Error::Passphrase
+            )))
+        ));
+        assert!(matches!(
+            early_giving("hypervisor", &sealed, None, answers(&[])),
+            Err(Failure::Credential(_))
+        ));
+        assert!(matches!(
+            early_giving("passphrase", &sealed, None, answers(&[])),
+            Err(Failure::Early(early::Unopened::Withdrawn))
+        ));
+        // A way it does not know, and a key the pool does not keep.
+        assert!(matches!(
+            early_giving("tpm", &sealed, None, answers(&[])),
+            Err(Failure::Way(way)) if way == "tpm"
+        ));
+        assert!(matches!(
+            early_giving("passphrase", &at.path().join("absent"), None, answers(&[])),
+            Err(Failure::Sealed(..))
+        ));
+    }
+
+    #[test]
+    fn the_password_agents_answer_or_withdraw_the_question_asked() {
+        let at = directory();
+        let (questions, private) = (at.path().join("questions"), at.path().join("private"));
+        for made in [&questions, &private] {
+            std::fs::create_dir(made).expect("made");
+        }
+        let playing = crate::ask::tests::agent(questions.clone(), vec![b"+right\0".to_vec()]);
+        let answer = asked(&questions, &private).expect("asked");
+        assert_eq!(
+            answer.as_ref().map(ExposeSecret::expose_secret),
+            Some("right")
+        );
+        let question = playing.join().expect("the agent");
+        assert!(
+            question.contains(&format!("\nMessage={ASKED}\n")),
+            "{question}"
+        );
+        let playing = crate::ask::tests::agent(questions.clone(), vec![b"-".to_vec()]);
+        assert!(asked(&questions, &private).expect("asked").is_none());
+        playing.join().expect("the agent");
+    }
+
+    #[test]
+    fn the_early_unit_ends_once_its_time_is_up_and_fails_where_the_key_does_not_open() {
+        let at = directory();
+        let key = EarlyKey::create().expect("a key");
+        let sealed = at.path().join("sealed");
+        std::fs::write(
+            &sealed,
+            key.sealed(&phrase("right"), Cost::FLOOR).expect("sealed"),
+        )
+        .expect("written");
+        let credentials = at.path().join("credentials");
+        std::fs::create_dir(&credentials).expect("made");
+        std::fs::write(credentials.join("atomos.vault"), "right").expect("written");
+        // Opened and offered; nobody asks before its time is up, which is
+        // said, and the unit that loads it fails without it.
+        let socket = at.path().join("give");
+        let now = std::time::Instant::now();
+        assert_eq!(
+            early_unlocked(
+                "hypervisor",
+                &sealed,
+                None,
+                Some(&credentials),
+                (&socket, now)
+            ),
+            ExitCode::SUCCESS
+        );
+        // A way it does not know is said, and fails.
+        assert_eq!(
+            early_unlocked("tpm", &sealed, None, Some(&credentials), (&socket, now)),
+            ExitCode::FAILURE
+        );
+        // As systemd starts it: a way it does not know fails before any
+        // socket is made.
+        assert_eq!(early_at_boot("tpm", &sealed, None), ExitCode::FAILURE);
+    }
+
+    /// The unit the early unit's tests say the kernel puts the asker in.
+    static ASKING_AS: Mutex<&str> = Mutex::new("");
+
+    #[test]
+    fn the_early_unit_gives_the_key_and_the_passphrase_once_each_and_ends() {
+        let at = directory();
+        let socket = at.path().join("give");
+        let key = EarlyKey::create().expect("a key");
+        let expected = key.bytes().to_vec();
+        let giving = early::Giving {
+            key: Some(key),
+            passphrase: Some(phrase("right")),
+            user: rustix::process::getuid().as_raw(),
+            unit_of: |_| Some((*ASKING_AS.lock().expect("held")).to_owned()),
+        };
+        let until = std::time::Instant::now() + Timeout::Answer.duration();
+        let served = {
+            let socket = socket.clone();
+            std::thread::spawn(move || early_given(giving, &socket, None, until))
+        };
+        let waited = std::time::Instant::now();
+        while !socket.exists() {
+            assert!(waited.elapsed() < Timeout::Answer.duration(), "no socket");
+            std::thread::yield_now();
+        }
+        // systemd, for the unit that loads it, its end named as it names it.
+        *ASKING_AS.lock().expect("held") = early::KEY_UNIT;
+        let end = rustix::net::socket(
+            rustix::net::AddressFamily::UNIX,
+            rustix::net::SocketType::STREAM,
+            None,
+        )
+        .expect("a socket");
+        rustix::net::bind(
+            &end,
+            &rustix::net::SocketAddrUnix::new_abstract_name(
+                format!("{:016x}/unit/{}/key", std::process::id(), early::KEY_UNIT).as_bytes(),
+            )
+            .expect("a name"),
+        )
+        .expect("bound");
+        rustix::net::connect(
+            &end,
+            &rustix::net::SocketAddrUnix::new(&*socket).expect("a path"),
+        )
+        .expect("connected");
+        let mut given = Vec::new();
+        std::os::unix::net::UnixStream::from(end)
+            .read_to_end(&mut given)
+            .expect("read");
+        assert_eq!(given, expected);
+        // The keyring, which names no end.
+        *ASKING_AS.lock().expect("held") = early::KEYRING_UNIT;
+        let handed = early::fetch(&socket).expect("the passphrase");
+        assert_eq!(handed.expose_secret(), "right");
+        // Both given, it ends.
+        served.join().expect("served").expect("given");
+        assert!(early::fetch(&socket).is_none());
+        // And where its socket cannot be made, it says so.
+        let giving = early::Giving {
+            key: None,
+            passphrase: None,
+            user: 0,
+            unit_of: |_| None,
+        };
+        assert!(matches!(
+            early_given(giving, &at.path().join("absent/give"), None, until),
+            Err(Failure::Socket(..))
+        ));
     }
 }

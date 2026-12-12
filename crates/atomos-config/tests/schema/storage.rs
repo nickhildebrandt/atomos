@@ -98,3 +98,66 @@ fn enforce_integrity_is_read_as_the_former_spelling_of_mirrored() {
         Err(atomos_config::error::Error::Contradiction(_))
     ));
 }
+
+#[test]
+fn the_early_key_opens_the_journal_s_dataset_and_the_runtime_vault_s_where_there_is_one() {
+    // Q-399: the datasets of an encrypted first pool needed before the
+    // vault is open, as ZFS names them.
+    let early = |unlock: &str, encrypted: bool| {
+        super::read(
+            "t.yaml",
+            &with_preamble(&format!(
+                "{vault}storage:\n  pools:\n    - name: data\n      \
+                 disks: 1\n      mirrored: false\n      encrypted: {encrypted}\n      \
+                 subvolumes:\n        - name: srv\n          path: /srv\n",
+                // A vault nothing reads is refused.
+                vault = if encrypted {
+                    format!("vault:\n  unlock: {unlock}\n")
+                } else {
+                    String::new()
+                },
+            )),
+        )
+        .expect("should parse")
+        .early_datasets()
+    };
+    assert_eq!(
+        early("passphrase", true),
+        ["data/atomos-journal", "data/atomos-keyring"]
+    );
+    // A vault the TPM opens keeps no runtime vault the image knows of.
+    assert_eq!(early("tpm", true), ["data/atomos-journal"]);
+    // A plain first pool has no early key.
+    assert_eq!(early("passphrase", false), Vec::<String>::new());
+}
+
+#[test]
+fn the_first_pool_keeps_room_for_the_journal_and_the_runtime_vault() {
+    // Q-287: the journal's what journal.size says, or sized by the machine;
+    // the runtime vault's 64 MiB where the machine keeps one.
+    let reserved = |source: &str| {
+        super::read("t.yaml", &with_preamble(source))
+            .expect("should parse")
+            .reserved()
+    };
+    let pool = "storage:\n  pools:\n    - name: data\n      disks: 1\n      mirrored: false\n      \
+                subvolumes:\n        - name: srv\n          path: /srv\n";
+    assert_eq!(reserved(pool), [("data/atomos-journal".to_owned(), None)]);
+    assert_eq!(
+        reserved(&format!(
+            "journal:\n  size: 1GiB\nvault:\n  unlock: passphrase\n{}",
+            pool.replace(
+                "mirrored: false\n",
+                "mirrored: false\n      encrypted: true\n"
+            )
+        )),
+        [
+            ("data/atomos-journal".to_owned(), Some(1 << 30)),
+            (
+                "data/atomos-keyring".to_owned(),
+                Some(atomos_config::schema::storage::KEYRING_RESERVATION)
+            ),
+        ]
+    );
+    assert_eq!(reserved(""), Vec::new());
+}

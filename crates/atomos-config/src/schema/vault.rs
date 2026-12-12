@@ -15,9 +15,28 @@ use serde_saphyr::Spanned;
 /// The dataset of a machine's first pool its runtime vault is kept in
 /// (Q-128): the keyring's alone, made where the pool is made. A name atomos
 /// keeps for its own, which no dataset a configuration declares can have.
-/// Never encrypted by ZFS: the file in it is sealed by the runtime vault, and
-/// the keyring that gives an encrypted pool its key keeps it.
+/// On an encrypted pool, encrypted with the machine's early key (Q-399),
+/// never with one the vault derives: the keyring that opens the vault keeps
+/// the runtime vault in it, and gives the pool its keys.
 pub const RUNTIME_DATASET: &str = "atomos-keyring";
+
+/// The early unit (Q-399): `atomos-keyring early`, which opens the early
+/// key the first pool keeps sealed the way the vault opens -- before the
+/// local filesystems are mounted -- and gives it to
+/// [`super::storage::EARLY_KEY_UNIT`], and the passphrase a person typed to
+/// the keyring. Root's, as the keyring is.
+pub const EARLY_UNIT: &str = "atomos-early-unlock.service";
+
+/// The early unit's runtime directory: root's alone.
+pub const EARLY_DIRECTORY: &str = "/run/atomos-early";
+
+/// Where the early unit gives the early key, and the passphrase: what the
+/// unit that loads the key names in its `LoadCredential=`.
+pub const EARLY_GIVE: &str = "/run/atomos-early/give";
+
+/// Where the early unit has the early key as the pool keeps it, sealed,
+/// read from the pool's property before the unit's program starts.
+pub const EARLY_SEALED: &str = "/run/atomos-early/sealed";
 
 /// The directory, root's alone, the runtime vault's dataset is mounted in.
 pub const RUNTIME_DIRECTORY: &str = "/var/lib/atomos-keyring";

@@ -265,11 +265,12 @@ pub(crate) fn names_in(directory: &Path) -> Vec<String> {
     names
 }
 
-/// What leaves a machine that neither dials nor joins a WLAN one
-/// disturbance, its power lost: the reset button. And not its disk filled
-/// (Q-265), in a merge, until Q-287 says how its journal outlives that: a
-/// pool filled by another writer leaves the journal file it rotates corrupt,
-/// and what the boot said before with it.
+/// What leaves a machine that neither dials nor joins a WLAN two
+/// disturbances: its power lost -- the reset button -- and its writable
+/// layer and pool filled and emptied (Q-265). The journal outlives the full
+/// pool since Q-287 is built: its dataset keeps room of its own, a
+/// `reservation`, which nothing else written to the pool takes, so journald
+/// goes on writing this boot to it (`journal:boot_kept`).
 pub(crate) const LOSES_ITS_POWER: &[&str] = &[
     "--leave-out",
     "cables",
@@ -277,8 +278,6 @@ pub(crate) const LOSES_ITS_POWER: &[&str] = &[
     "dhcp",
     "--leave-out",
     "dns",
-    "--leave-out",
-    "disk",
     "--leave-out",
     "reboot",
 ];

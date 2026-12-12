@@ -195,15 +195,32 @@ initramfs needs no ZFS and no key is unlocked early.
   level; datasets `mountpoint=legacy`, mounted by atomos's units; an
   encrypted pool's datasets `aes-256-gcm`, `keyformat=raw`, each its own
   encryption root, the key the vault derives for the pool given by the
-  keyring as a credential and written nowhere -- but the runtime vault's
-  dataset, which the keyring that gives the key needs first, and the
-  journal's, which journald needs before the keyring can give a key, both
-  plain on an encrypted pool; scrub monthly, trim weekly, health and room
+  keyring as a credential and written nowhere; scrub monthly, trim weekly, health and room
   daily; `zed` confined, its events in the journal; the ARC half the
   memory, half of what PostgreSQL's buffers leave, or a quarter beside
   buffers of a size, said as the `arc` decision. The balance timer and the
   backup's top-level mount went with btrfs; the backup is not built until it
   takes ZFS's snapshots (M19.6), and the pools are not until the machine
   creates them (M19.5).
+- **The early key** (Q-399, decided by the builder, 2026-12-12): the two
+  datasets an encrypted first pool needs before the vault is open -- the
+  runtime vault's, which the keyring opens the vault with, and the
+  journal's, which journald moves onto while the machine starts -- are
+  encrypted too, with a key of their own: 32 random bytes per machine, made
+  at its first start (M19.5) or by the installer (M8.4), never in an image.
+  The pool keeps it sealed in its root's property `atomos:early-key`, the
+  way the vault is opened and never by the vault: by the TPM through
+  `systemd-creds` under the same measurements, or under the passphrase a
+  person types or the hypervisor passes. The boot is: the pool imported, the
+  early key opened (`atomos-early-unlock.service`), loaded into the two
+  datasets (`atomos-early-key.service`, a minute) and they mounted, the vault
+  opened, the pool's other keys given -- each step with a time limit but a
+  person's typing. A key that does not open or load halts the machine with
+  the reason on its console, as a vault that does not open does. A person is
+  asked the passphrase once: the early unit hands it to the keyring. Every
+  other dataset keeps the key the vault derives (Q-369). Nothing of an
+  encrypted pool lies on it in clear, and the claims say so
+  (`storage:early_encrypted`, `storage:early_key_sealed`,
+  `storage:early_order`).
 - Reversing it means a filesystem of the pools again, a writer for VM pools
   and the migration of every pool's data.

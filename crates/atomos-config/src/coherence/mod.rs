@@ -1324,29 +1324,13 @@ fn a_vm_is_sized_by_its_image(path: &str, config: &Config) -> Result<(), Error> 
 const VM_SUBVOLUMES: usize = 16;
 
 /// A virtual machine's pool is made by the build (Q-114, Q-118): an empty
-/// btrfs filesystem with its subvolumes, and nothing the build cannot make --
-/// no encryption, which needs a key the machine is given rather than one the
-/// build would have to keep, and no more subvolumes than the filesystem it
-/// writes holds.
+/// filesystem with its subvolumes, and no more subvolumes than the
+/// filesystem it writes holds. An encrypted one is the machine's to make, as
+/// every pool is since Q-370 -- with keys the vault derives and the early
+/// key the machine makes (Q-399), none of which the build ever holds -- and
+/// its keys reach it the way its vault opens, from the hypervisor.
 fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Result<(), Error> {
     for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
-        if let Some(encrypted) = pool.encrypted.as_ref().filter(|encrypted| encrypted.value) {
-            return Err(Contradiction {
-                path: path.to_owned(),
-                problem: "an encrypted pool on a virtual machine".to_owned(),
-                primary: Anchor {
-                    location: location(encrypted),
-                    field: "storage.pools.encrypted".to_owned(),
-                    note: format!("pool {:?}", pool.name.value),
-                },
-                related: target_anchor(config, "vm: the build makes the pool"),
-                remedy: "the build makes a virtual machine's pool, and a key it encrypted one \
-                         with would be a key the build keeps: leave `encrypted` out, and let \
-                         the hypervisor encrypt the disk"
-                    .to_owned(),
-            }
-            .at());
-        }
         // The first pool holds atomos's own beside them: the journal's
         // (Q-136), and the runtime vault's where the vault opens at boot
         // (Q-128).

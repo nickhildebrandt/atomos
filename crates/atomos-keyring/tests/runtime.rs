@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The machine's runtime vault and the two sockets that give and keep its
-//! entries (decision 0033), held to what they say over real sockets: systemd's
+//! entries (decision 0033), and the early unit's, which gives the early key
+//! and the passphrase it was opened with (Q-399), held to what they say over
+//! real sockets: systemd's
 //! way of asking for a credential -- its end named for the unit -- and a unit
 //! handing something over. Who asks is the test itself: the kernel's word on
 //! the other end is what the keyring checks, and here that is this process, as
@@ -13,12 +15,13 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_keyring::credentials::Table;
+use atomos_keyring::early::{self, Giving};
 use atomos_keyring::give::{self, Giver};
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::keep::{self, Keeper};
 use atomos_keyring::runtime::{self, Kept, Place};
 use atomos_testkit::timeout::Timeout;
-use atomos_vault::{Cost, Runtime, Vault};
+use atomos_vault::{Cost, EarlyKey, Runtime, Vault};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 /// A vault with one entry, at the floor's cost.
@@ -800,5 +803,169 @@ fn the_postgresql_clients_authority_is_issued_as_a_root_of_its_own_and_no_key() 
         format!("{:?}", certificate.subject_name()),
         format!("{:?}", certificate.issuer_name()),
         "its own root"
+    );
+}
+
+/// The unit the early unit's tests say the kernel puts the asker in.
+static EARLY_ASKER: Mutex<&str> = Mutex::new("");
+
+/// The early unit, answering at `socket` until it has given all it holds or
+/// `until`: whatever the test says the kernel says of the asker.
+fn early_unit(
+    socket: &Path,
+    key: Option<EarlyKey>,
+    passphrase: Option<&str>,
+    user: u32,
+    until: std::time::Instant,
+) -> std::thread::JoinHandle<std::io::Result<()>> {
+    let _ = std::fs::remove_file(socket);
+    let listener = UnixListener::bind(socket).expect("bound");
+    let giving = Giving {
+        key,
+        passphrase: passphrase.map(|one| SecretBox::new(one.into())),
+        user,
+        unit_of: |_| {
+            let unit = *EARLY_ASKER.lock().expect("held");
+            (!unit.is_empty()).then(|| unit.to_owned())
+        },
+    };
+    std::thread::spawn(move || early::serve(&listener, giving, until))
+}
+
+/// Asked of the early unit as `unit`, in the kernel's word.
+fn asking_as(unit: &'static str) {
+    *EARLY_ASKER.lock().expect("held") = unit;
+}
+
+#[test]
+fn the_early_key_and_its_passphrase_are_given_once_each_to_their_units_alone() {
+    let temporary = directory("early");
+    let open = std::fs::File::open(temporary.path()).expect("the directory opened");
+    let socket = socket_in(&open, "give");
+    let key = EarlyKey::create().expect("a key");
+    let expected = key.bytes().to_vec();
+    let me = rustix::process::getuid().as_raw();
+    let until = std::time::Instant::now() + Timeout::Answer.duration();
+    let served = early_unit(&socket, Some(key), Some("typed once"), me, until);
+
+    // A unit it gives nothing, a process in none, and the keyring naming
+    // its end for the key: nothing, and nothing taken.
+    asking_as("evil.service");
+    assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, early::KEY), b"");
+    assert!(early::fetch(&socket).is_none());
+    asking_as("");
+    assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, early::KEY), b"");
+    asking_as(early::KEYRING_UNIT);
+    assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, early::KEY), b"");
+    // The unit that loads the key, asking unnamed or for another
+    // credential: nothing.
+    asking_as(early::KEY_UNIT);
+    assert!(early::fetch(&socket).is_none());
+    assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, "other"), b"");
+    // A unit that reads nothing more before its key is written costs it
+    // nothing: asked again, it is given it. The early unit is held at who
+    // asks -- the lock the test's kernel answers under -- until the asker
+    // has shut its reading side, so the write is refused every time.
+    let held = EARLY_ASKER.lock().expect("held");
+    let gone = connected_as_systemd(&socket, early::KEY_UNIT, early::KEY);
+    gone.shutdown(std::net::Shutdown::Read).expect("shut");
+    drop(held);
+    let mut nothing = Vec::new();
+    std::io::Read::read_to_end(&mut &gone, &mut nothing).expect("read");
+    assert_eq!(nothing, b"");
+    drop(gone);
+    // As systemd asks: the key -- once.
+    assert_eq!(
+        asked_as_systemd(&socket, early::KEY_UNIT, early::KEY),
+        expected
+    );
+    assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, early::KEY), b"");
+    // The keyring: the passphrase, and then the early unit ends.
+    asking_as(early::KEYRING_UNIT);
+    let handed = early::fetch(&socket).expect("the passphrase");
+    assert_eq!(handed.expose_secret(), "typed once");
+    served.join().expect("served").expect("all given");
+    assert!(early::fetch(&socket).is_none(), "nothing answers any more");
+
+    // One test, not two: the kernel's word the tests stand in for is one
+    // for the whole binary, and two tests at once would each change it.
+    //
+    // Its patience run out before anybody asked: the key, or the
+    // passphrase, is given to nobody, and it ends.
+    for (key, passphrase) in [
+        (Some(EarlyKey::create().expect("a key")), None),
+        (None, Some("p")),
+    ] {
+        early_unit(&socket, key, passphrase, me, std::time::Instant::now())
+            .join()
+            .expect("served")
+            .expect("ended");
+    }
+    // A passphrase nobody holds -- the hypervisor's, which the keyring takes
+    // itself -- is not given; and another user than root is given nothing.
+    let until = std::time::Instant::now() + Timeout::Answer.duration();
+    let served = early_unit(
+        &socket,
+        Some(EarlyKey::create().expect("a key")),
+        None,
+        me.wrapping_add(1),
+        until,
+    );
+    asking_as(early::KEY_UNIT);
+    assert_eq!(asked_as_systemd(&socket, early::KEY_UNIT, early::KEY), b"");
+    drop(served);
+    let served = early_unit(
+        &socket,
+        Some(EarlyKey::create().expect("a key")),
+        None,
+        me,
+        until,
+    );
+    asking_as(early::KEYRING_UNIT);
+    assert!(early::fetch(&socket).is_none());
+    asking_as(early::KEY_UNIT);
+    assert_eq!(
+        asked_as_systemd(&socket, early::KEY_UNIT, early::KEY).len(),
+        atomos_vault::EARLY_KEY
+    );
+    served.join().expect("served").expect("all given");
+    // Nothing answering, or an answer of nothing, is no passphrase.
+    assert!(early::fetch(&temporary.path().join("absent")).is_none());
+    let silent = UnixListener::bind(socket_in(&open, "silent")).expect("bound");
+    let answered = std::thread::spawn(move || drop(silent.accept()));
+    assert!(early::fetch(&socket_in(&open, "silent")).is_none());
+    answered.join().expect("answered");
+}
+
+#[test]
+fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
+    // Bound and never listening: accept(2) refuses at once, and the early
+    // unit says so rather than waiting out its patience.
+    let temporary = directory("early-refused");
+    let open = std::fs::File::open(temporary.path()).expect("the directory opened");
+    let end = rustix::net::socket(
+        rustix::net::AddressFamily::UNIX,
+        rustix::net::SocketType::STREAM,
+        None,
+    )
+    .expect("a socket");
+    rustix::net::bind(
+        &end,
+        &rustix::net::SocketAddrUnix::new(socket_in(&open, "deaf")).expect("a path"),
+    )
+    .expect("bound");
+    let giving = Giving {
+        key: Some(EarlyKey::create().expect("a key")),
+        passphrase: None,
+        user: 0,
+        unit_of: |_| None,
+    };
+    assert!(
+        early::serve(
+            &UnixListener::from(end),
+            giving,
+            std::time::Instant::now() + Timeout::Answer.duration()
+        )
+        .is_err()
     );
 }

@@ -904,6 +904,176 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     );
 }
 
+/// `bytes` as octal escapes `printf` turns back into them: how a key is
+/// handed to root's shell on the machine without a tool to decode it.
+fn as_printf(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::new(), |mut out, byte| {
+        let _ = write!(out, "\\{byte:03o}");
+        out
+    })
+}
+
+#[test]
+fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after() {
+    // Q-399 on a booted machine: the kept machine's pool encrypted, its
+    // vault opened by its hypervisor. Made on a boot of its own as the
+    // machine is to at its first start (M19.5): the early key 32 random
+    // bytes, the journal's and the runtime vault's datasets encrypted with
+    // it, the rest with the key the vault derives for the pool, and the
+    // early key sealed under the machine's own passphrase in the pool's
+    // property. The boot after opens the early key the way the vault opens,
+    // loads it and mounts its two datasets, opens the vault, and gives the
+    // rest its key: every claim of the early key's holds, and every other.
+    use secrecy::SecretBox;
+    let at = workspace("built-early");
+    let configuration = kept_in_its_project(&at, |fixture| {
+        fixture.replace(
+            "      mirrored: false\n",
+            "      mirrored: false\n      encrypted: true\n",
+        )
+    });
+    let disk = built_answering(
+        &at,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
+    let own = vault_secret(&at, "passphrase_kept");
+    let file = at.join("early.qcow2");
+    std::fs::write(&file, &disk).expect("a writable disk file");
+    let passphrase: SecretBox<str> = SecretBox::from(own.clone());
+    let vault = atomos_vault::Vault::open(
+        &std::fs::read_to_string(at.join("keys/vault")).expect("the machine's vault"),
+        &passphrase,
+    )
+    .unwrap_or_else(|why| panic!("the machine's vault: {why}"));
+    let pool_key = vault.pool_key("data").expect("the pool's key");
+    let early = atomos_vault::EarlyKey::create().expect("an early key");
+    made_encrypted_on_a_boot_of_its_own(&at, &file, &own, &early, &pool_key);
+
+    let workspace = at.join("opened");
+    std::fs::create_dir_all(&workspace).expect("a directory for the machine");
+    let port = a_free_port();
+    let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
+    let machine = Machine::boot_disk_credited(
+        &Firmware::find(),
+        tested(&file, &started_from(&at)),
+        &workspace,
+        2048,
+        &[Card {
+            mac: "52:54:00:00:04:05",
+            netdev: &netdev,
+            slot: Some(0x10),
+        }],
+        &[("atomos.vault", own.as_str())],
+    );
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    it_handed_over(&said);
+    let answers = reported(&said);
+    for claim in [
+        "storage:early_encrypted/data",
+        "storage:early_key_sealed/data",
+        "storage:early_order/data",
+        "storage:encrypted/data",
+        "storage:key_not_on_disk/data",
+        "storage:reserved/data",
+        "journal:dataset",
+        "journal:boot_kept",
+    ]
+    .iter()
+    .chain(KEPT_CLAIMS)
+    {
+        assert!(
+            answers
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(&said)
+        );
+    }
+    every_claim_it_makes_about_itself(&said, &[], 20);
+    drop(machine);
+}
+
+/// The kept machine's disk `file`, booted once with its passphrase `own`,
+/// and its pool made encrypted by root as the machine is to at its first
+/// start (M19.5, Q-399): the journal's and the runtime vault's datasets with
+/// the early key `early`, which the pool keeps sealed under `own`, and the
+/// rest with the key the vault derives for it, `pool_key`.
+fn made_encrypted_on_a_boot_of_its_own(
+    at: &Path,
+    file: &Path,
+    own: &str,
+    early: &atomos_vault::EarlyKey,
+    pool_key: &secrecy::SecretBox<[u8; 32]>,
+) {
+    use secrecy::ExposeSecret as _;
+    let sealed = early
+        .sealed(
+            &secrecy::SecretBox::from(own.to_owned()),
+            atomos_vault::Cost::DEFAULT,
+        )
+        .expect("sealed");
+    let workspace = at.join("made");
+    std::fs::create_dir_all(&workspace).expect("a directory for the machine");
+    let port = a_free_port();
+    let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
+    let mut machine = Machine::boot_disk_credited(
+        &Firmware::find(),
+        tested(file, &started_from(at)),
+        &workspace,
+        2048,
+        &[Card {
+            mac: "52:54:00:00:04:05",
+            netdev: &netdev,
+            slot: Some(0x10),
+        }],
+        &[("atomos.vault", own)],
+    );
+    // No pool yet: the early key's units wait for its import, which
+    // fails, and so never start -- nothing halts.
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    assert!(
+        !said.contains("atomos-early-unlock.service: Failed"),
+        "{}",
+        tail(&said)
+    );
+    let key = at.join("keys/ssh-root");
+    root_logs_in(&machine, port, &key);
+    let (made, answered) = logged_in_as(
+        "root",
+        port,
+        &key,
+        &format!(
+            "set -e; umask 077; part=$(blkid -L data); wipefs -a -q \"$part\"; \
+             printf '{early}' > /run/early.key; printf '{pool}' > /run/pool.key; \
+             zpool create -o ashift=12 -O mountpoint=none -O canmount=off \
+             -O compression=lz4 -O atime=off -O xattr=sa -O acltype=posixacl data \"$part\"; \
+             for dataset in atomos-journal atomos-keyring; do zfs create \
+             -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=file:///run/early.key \
+             -o mountpoint=legacy \"data/$dataset\"; \
+             zfs set keylocation=prompt \"data/$dataset\"; done; \
+             for dataset in home atomos-postgresql; do zfs create \
+             -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=file:///run/pool.key \
+             -o mountpoint=legacy \"data/$dataset\"; \
+             zfs set keylocation=prompt \"data/$dataset\"; done; \
+             zfs set atomos:early-key='{sealed}' data; \
+             rm /run/early.key /run/pool.key; zpool export data",
+            early = as_printf(early.bytes()),
+            pool = as_printf(pool_key.expose_secret()),
+        ),
+    );
+    assert!(
+        made,
+        "the pool was not made:\n{answered}\n{}",
+        tail(&plain(&machine.said()))
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
 /// The kept machine's disk `file`, booted once with its passphrase `own`,
 /// and its pool made by root with every dataset it mounts, as the machine is
 /// to at its first start (M19.5): what that boot said, its machine ID made.
@@ -1856,6 +2026,16 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         if unlock == "hypervisor" {
             assert!(said.contains("Disturbing passed"), "{said}");
             assert!(said.contains("its reset button pressed"), "{said}");
+            // Its pool filled and emptied (Q-265), the journal whole after
+            // it (Q-287): the journal's room is its own, and journald writes
+            // this boot to the kept journal still -- asked again after the
+            // disturbance, and holding, or the run would not have passed.
+            assert!(
+                said.contains("Fill its writable layer and each pool"),
+                "{said}"
+            );
+            assert!(said.contains("journal:boot_kept"), "{said}");
+            assert!(said.contains("storage:reserved/data"), "{said}");
         }
         for claim in ["vault:held_open", "vault:opened_by"] {
             assert!(
