@@ -46,39 +46,47 @@ cd "$REPO_ROOT"
 
 # Stages in execution order: cheap and fast first, so a typo fails in seconds
 # rather than after a QEMU boot.
-STAGES=(commit contract format lint unsafe deps docs affected mechanism coverage fuzz effect distros outstanding mutation)
+STAGES=(commit format lint unsafe deps secrets docs contract clippy docbuild affected mechanism coverage fuzz effect distros outstanding mutation)
 
-# Three tiers of work and the night (F11, the owner's decision of 2026-12-08).
-# Each tier only adds to the one below it; the cheap checks come first and stop
-# the run early.
+# The three stages of the test strategy (decision 0059, Nick's of 2026-12-12),
+# and nothing besides. Each tier only adds to the one below it; the cheap checks
+# come first and stop the run early.
 #
-# - commit, every commit: the checks that read the tree, and the tests of the
-#   crates a change touches and of every crate that depends on one, so that
-#   every commit is tested and a bisect lands where a test broke.
-# - merge, once a feature is done and goes onto develop: every test of every
-#   crate, property tests, short fuzz runs, coverage, and the images booted in
-#   QEMU. No fixed limit on its time (F14).
-# - release, on the test laptop and at night where it suits: all of that, the
-#   acceptance tests with nothing left out (every pairwise variant, and ageing:
-#   a machine left to itself on the virtual clock, held to fixed bounds of
-#   growth against its first day, P3), the other distributions, each booted in
-#   a virtual machine (M15.8), and the mutants of what changed since the last
-#   release (Q-326).
-# Exactly these three (Q-326): long fuzzing and the mutants of all the code run
-# on a development machine of their own, by naming the stage -- never as a
-# tier.
+# - commit, stage 1, every commit, on the developer's machine: what reads the
+#   tree and compiles nothing -- the message, the formatting, the rules of
+#   order and structure, unsafe, the dependencies, no secret, the structure
+#   of the documentation. A commit may hold code that does not work yet. One
+#   minute, three at most.
+# - feature, stage 2, a block done before it goes onto develop: stage 1 again
+#   over the whole block, clippy, the contract, the tests of the crates the
+#   block touches and of every crate that depends on one, coverage, and the
+#   documentation built (rustdoc, the documented examples, the transcripts).
+#   No virtual machine.
+# - release, stage 3, continuously on the test laptop against the newest
+#   develop: all of that over the whole tree, every test of every crate, the
+#   images booted in QEMU with nothing left out (every pairwise variant, and
+#   ageing: a machine left to itself on the virtual clock, held to fixed
+#   bounds of growth against its first day, P3), and the other distributions,
+#   each booted in a virtual machine (M15.8).
+#
+# Fuzzing and the mutants run in no tier, not even briefly: the router VM runs
+# them round the clock (decision 0059), and a crash it finds becomes an
+# ordinary regression test of its crate. Their stages stay, run by naming them.
+# `--tier merge`, the name of what is now the release tier's core, is taken
+# for `--tier release` while scripts and notes still say it.
 stage_tiers() {
     case "$1" in
-        # The merge tier runs every test, which these are a part of.
-        affected) printf 'commit' ;;
-        mechanism|coverage) printf 'merge release' ;;
-        effect|fuzz) printf 'merge release' ;;
-        distros|outstanding|mutation) printf 'release' ;;
-        # The checks that read the tree: every tier.
-        *) printf 'commit merge release' ;;
+        # Stage 1: read the tree, compile nothing.
+        commit|format|lint|unsafe|deps|secrets|docs) printf 'commit feature release' ;;
+        # Stage 2: compile, and test what the block changed.
+        contract|clippy|docbuild|coverage) printf 'feature release' ;;
+        affected) printf 'feature' ;;
+        # Stage 3: every test of every crate, the images, the distributions.
+        mechanism|effect|distros|outstanding) printf 'release' ;;
+        fuzz|mutation) printf 'none: the router VM runs it, by its name' ;;
     esac
 }
-TIERS=(commit merge release)
+TIERS=(commit feature release)
 
 # The acceptance tests of ageing, which the release tier boots with every other
 # (P3), and the merge tier leaves out.
@@ -329,6 +337,15 @@ stage_commit() {
             [ -z "$sha" ] && continue
             check_one_commit_message "${sha:0:8}" "$(git log -1 --format='%B' "$sha")"
         done < <(git rev-list "$1")
+    elif [ "$TIER" = feature ] && git rev-parse HEAD >/dev/null 2>&1; then
+        # Stage 2 reads every message of the block, as stage 1 read each.
+        local base sha
+        base="$(affected_base)"
+        while IFS= read -r sha; do
+            [ -z "$sha" ] && continue
+            check_one_commit_message "${sha:0:8}" "$(git log -1 --format='%B' "$sha")"
+        done < <(git rev-list "$base..HEAD" 2>/dev/null)
+        note "every message since $(git rev-parse --short "$base") read"
     elif git rev-parse HEAD >/dev/null 2>&1; then
         check_one_commit_message "HEAD" "$(git log -1 --format='%B')"
     else
@@ -3755,11 +3772,15 @@ check_import_groups() {
 
 stage_format() {
     cargo_step "cargo fmt" cargo cargo fmt --all -- --check
+}
+
+# The project's own rules of order, read from the sources: nothing compiled.
+stage_lint() {
     check_derive_order
     check_import_groups
 }
 
-stage_lint() {
+stage_clippy() {
     # --all-features, because a test behind a feature is a test that is not
     # compiled and therefore not linted. The acceptance tests live behind one.
     cargo_step "cargo clippy" cargo \
@@ -3919,6 +3940,46 @@ print(len(manifests))
     if [ "$findings" -eq 0 ]; then
         note "$count member manifest(s): every dependency from the workspace, in order of its name, the sections in order, the description as in §5"
     fi
+}
+
+# Stage: secrets — no key, password or token in the repository, and a vault
+# only sealed (decision 0059). ci/secrets.py says what counts, and asks itself
+# its fixed cases first; ci/secrets-allowed.tsv names the test fixtures that
+# hold one on purpose. Stages 1 and 2 read what changed since the tree parted
+# from develop (as affected does), the release tier every file.
+stage_secrets() {
+    have_python "the secrets scan" || return
+    local paths said line scanned=0
+    if [ "$TIER" = commit ] || [ "$TIER" = feature ]; then
+        local base
+        base="$(affected_base)"
+        if ! paths="$(git -C "$REPO_ROOT" diff --name-only --diff-filter=d "$base" --)"; then
+            fail "secrets: git cannot compare the tree with $base"
+            action "name a base that exists in ATOMOS_AFFECTED_BASE"
+            return
+        fi
+        paths+=$'\n'"$(git -C "$REPO_ROOT" ls-files --others --exclude-standard)"
+    else
+        paths="$(git -C "$REPO_ROOT" ls-files --cached --others --exclude-standard)"
+    fi
+    if ! said="$(python3 -I "$REPO_ROOT/ci/secrets.py" "$REPO_ROOT" <<<"$paths")"; then
+        while IFS= read -r line; do
+            [[ "$line" == FAIL$'\t'* ]] && fail "secrets: ${line#FAIL$'\t'}"
+        done <<<"$said"
+        fail "secrets: ci/secrets.py failed"
+        action "its FIXED cases say what it must answer; mend the rule, not the case"
+        return
+    fi
+    while IFS= read -r line; do
+        [ -z "$line" ] && continue
+        if [[ "$line" == "scanned "* ]]; then
+            scanned="${line#scanned }"
+            continue
+        fi
+        fail "$line"
+        action "take it out of the repository and out of its history; a test's own key goes into ci/secrets-allowed.tsv with why it is there"
+    done <<<"$said"
+    note "$scanned file(s) read, no key, password or token in them, every vault sealed"
 }
 
 stage_deps() {
@@ -4247,7 +4308,11 @@ stage_docs() {
 
     check_cut_to_atomos
     check_links
+}
 
+# The documentation built (stage 2): rustdoc without a warning, every
+# documented example read by the atomos just built, every transcript run again.
+stage_docbuild() {
     check_documented_examples
     check_documented_transcripts
 
@@ -5273,9 +5338,9 @@ stage_coverage() {
 # never stabilised, and §2 is not bent for it. See Q-003.
 # ---------------------------------------------------------------------------
 
-# How long each target is fuzzed, all of them at once, one core each: a few
-# minutes in the merge and release tiers (Q-326), and as long as a machine
-# given to long fuzzing names (ATOMOS_FUZZ_SECONDS) -- which is no tier.
+# How long each target is fuzzed, all of them at once, one core each, when the
+# stage is named: as long as the machine given to long fuzzing names
+# (ATOMOS_FUZZ_SECONDS). The stage is in no tier (decision 0059).
 FUZZ_SECONDS="${ATOMOS_FUZZ_SECONDS:-120}"
 
 stage_fuzz() {
@@ -5343,7 +5408,7 @@ stage_fuzz() {
         return
     fi
 
-    # A short run in the merge and release tiers: enough to prove each target
+    # A short run, where nothing names a longer one: enough to prove each target
     # still runs under AFL and that nothing in the corpus has started crashing
     # it. The release tier's regression run is the seed check above: every
     # input kept, and every crash found once, is a seed of its corpus for good.
@@ -5397,7 +5462,7 @@ stage_fuzz() {
 # ---------------------------------------------------------------------------
 
 # L3 and L4: the setting is effective, and the whole stack does what it should.
-# A machine is booted, which is why this is merge tier.
+# A machine is booted, which is why this is the release tier.
 stage_effect() {
     if ! have_workspace; then skip "L3-L4 tests: no workspace yet"; return; fi
     # The acceptance tests are the test targets named qemu*, and nothing else.
@@ -6231,19 +6296,21 @@ said_the_whole() {
 }
 
 usage() {
-    printf 'usage: ci/run-all.sh [--strict] [--tier commit|merge|release] [stage ...]\n\n'
+    printf 'usage: ci/run-all.sh [--strict] [--tier commit|feature|release] [stage ...]\n\n'
     printf 'stages, in execution order, and the tiers that run them:\n'
     local stage
     for stage in "${STAGES[@]}"; do
         printf '  %-12s %s\n' "$stage" "$(stage_tiers "$stage")"
     done
     printf '\n  --strict          a skipped stage is a failure (release builds, pipeline)\n'
-    printf '  --tier commit     every commit, the default: the tree, and the tests of what changed\n'
-    printf '  --tier merge      a feature done: every test, coverage, fuzz, the images in QEMU\n'
-    printf '  --tier release    on the test laptop: all of that, every variant, ageing, the other\n'
-    printf '                    distributions, the mutants of what changed since the last release\n'
-    printf '\nATOMOS_AFFECTED_BASE: what the commit tier compares with (default: HEAD for\n'
-    printf 'a tree with changes, else HEAD~1)\n'
+    printf '  --tier commit     stage 1, every commit, the default: the tree read, nothing compiled\n'
+    printf '  --tier feature    stage 2, a block done: clippy, contract, the tests of what changed\n'
+    printf '                    and what depends on it, coverage, the documentation built\n'
+    printf '  --tier release    stage 3, on the test laptop: all of that over the whole tree, every\n'
+    printf '                    test, the images in QEMU with every variant and ageing, the\n'
+    printf '                    other distributions (--tier merge is taken for it)\n'
+    printf '\nATOMOS_AFFECTED_BASE: what the commit and feature tiers compare with (default:\n'
+    printf 'where HEAD parted from develop; on develop, HEAD for a tree with changes, else HEAD~1)\n'
     printf '\nci/run-all.sh commit <file>   check a single commit message\n'
     printf '\nexit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n'
 }
@@ -6268,7 +6335,10 @@ while [ $# -gt 0 ]; do
         --tier)
             shift
             case "${1:-}" in
-                commit|merge|release) TIER="$1"; shift ;;
+                commit|feature|release) TIER="$1"; shift ;;
+                merge)
+                    printf 'the merge tier is the release tier now (decision 0059): running that\n' >&2
+                    TIER=release; shift ;;
                 *) printf 'unknown tier: %s (expected %s)\n' "${1:-}" "${TIERS[*]}" >&2; exit 3 ;;
             esac ;;
         --list|-l|--help|-h) usage; exit 0 ;;
@@ -6282,7 +6352,7 @@ done
 # of more in the release tier is measured; ATOMOS_PROPTEST_CASES overrides it
 # for a run by hand.
 case "$TIER" in
-    commit|merge|release) PROPTEST_CASES="${ATOMOS_PROPTEST_CASES:-256}" ;;
+    commit|feature|release) PROPTEST_CASES="${ATOMOS_PROPTEST_CASES:-256}" ;;
 esac
 export PROPTEST_CASES
 
