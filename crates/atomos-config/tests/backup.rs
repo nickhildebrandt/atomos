@@ -76,11 +76,16 @@ fn a_machine_backs_up_to_the_target_its_project_names() {
         .collect();
     assert!(referenced.contains(&"backup.key"), "{referenced:?}");
     assert!(referenced.contains(&"backup.repository"), "{referenced:?}");
-    // Built, with the vault opened at boot: nothing says otherwise.
+    // Not built with the vault opened at boot either: the backup takes
+    // btrfs's snapshots, and the pools are ZFS's (decision 0054, M19.6).
+    let said: Vec<&str> = atomos_config::unbuilt::derive(&config)
+        .iter()
+        .filter(|unbuilt| unbuilt.entry.id == "unbuilt-backup")
+        .map(|unbuilt| unbuilt.instead)
+        .collect();
     assert!(
-        !atomos_config::unbuilt::derive(&config)
-            .iter()
-            .any(|unbuilt| unbuilt.entry.id == "unbuilt-backup")
+        matches!(said[..], [instead] if instead.contains("ZFS's, whose own snapshots")),
+        "{said:?}"
     );
 }
 
@@ -251,8 +256,21 @@ fn an_sftp_address_is_its_user_its_host_its_port_and_its_directory() {
 #[test]
 fn every_claim_of_the_backup_is_derived_and_not_built_where_the_vault_does_not_open() {
     use atomos_config::expectations::{Check, derive};
-    // Where the vault opens at boot, each claim is asked as it is.
-    let opened = derive(&machine(PROJECT, "files", &files(NAMED)).expect("assembles"));
+    // Where the vault opens at boot, each claim is asked as it is -- said to
+    // be not built while the backup takes no snapshot of ZFS's (M19.6).
+    let opened: Vec<_> = derive(&machine(PROJECT, "files", &files(NAMED)).expect("assembles"))
+        .into_iter()
+        .map(|mut claim| {
+            if claim.id.starts_with("backup:") {
+                let Check::Unbuilt { why, claim: asked } = claim.check else {
+                    panic!("{} is said to be built", claim.id);
+                };
+                assert!(why.contains("(M19.6)"), "{}: {why}", claim.id);
+                claim.check = *asked;
+            }
+            claim
+        })
+        .collect();
     for id in ["backup:scheduled/data", "backup:ran/data", "backup:target"] {
         let claim = opened.iter().find(|claim| claim.id == id).expect("claimed");
         assert!(!matches!(claim.check, Check::Unbuilt { .. }), "{id}");
@@ -358,8 +376,12 @@ fn the_timer_is_asked_for_the_calendar_its_interval_is_as_systemd_shows_it() {
             .iter()
             .find(|claim| claim.id == "backup:scheduled/data")
             .expect("claimed");
-        let Check::CommandSucceeds { argv } = &scheduled.check else {
-            panic!("asked by a command: {:?}", scheduled.check);
+        // Not built while the pools are ZFS's (M19.6), and asked as it is.
+        let Check::Unbuilt { claim, .. } = &scheduled.check else {
+            panic!("not built: {:?}", scheduled.check);
+        };
+        let Check::CommandSucceeds { argv } = &**claim else {
+            panic!("asked by a command: {claim:?}");
         };
         assert!(
             argv.last().is_some_and(|script| script.contains(shown)),

@@ -505,6 +505,27 @@ fn the_runtime_key_is_the_vault_s_own_and_no_other() {
     assert_eq!(format!("{runtime:?}"), "Runtime { entries: 0, .. }");
 }
 
+#[test]
+fn a_pool_s_key_is_the_vault_s_own_for_that_pool_and_no_other() {
+    // Q-131, Q-369: thirty-two bytes, the raw key ZFS takes; the same for
+    // one vault and one pool however often it is asked and however the vault
+    // was opened -- the keyring derives it again at every boot -- and another
+    // for another pool, another vault, or the runtime vault.
+    use secrecy::ExposeSecret as _;
+    let (vault, written) = two_entries();
+    let key = |vault: &Vault, pool: &str| *vault.pool_key(pool).expect("a key").expose_secret();
+    let data = key(&vault, "data");
+    assert_eq!(data.len(), atomos_vault::POOL_KEY);
+    let reopened = Vault::open(&written, &phrase("a long passphrase")).expect("it opens");
+    assert_eq!(key(&reopened, "data"), data);
+    assert_ne!(key(&vault, "system"), data);
+    // A name that is a prefix of another's is another pool all the same.
+    assert_ne!(key(&vault, "dat"), data);
+    let other = Vault::create(&phrase("a long passphrase"), Cost::FLOOR).expect("a vault");
+    assert_ne!(key(&other, "data"), data);
+    assert!(data.iter().any(|byte| *byte != 0));
+}
+
 /// What the vaults in `fixtures/` were written with.
 const PASSPHRASE: &str = "the passphrase of a vault written with RustCrypto";
 

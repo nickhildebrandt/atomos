@@ -228,9 +228,9 @@ entries! {
     /// `output: live_installer`, which nothing builds yet.
     UNBUILT_LIVE_INSTALLER = "unbuilt-live-installer", Unbuilt, true, false,
         "The live installer is not built yet";
-    /// An installation's pools, which nobody makes yet.
+    /// A machine's pools, which nothing creates yet (Q-370, M19.5).
     UNBUILT_STORAGE_POOLS = "unbuilt-storage-pools", Unbuilt, true, false,
-        "An installation's pools are not made yet";
+        "A machine's pools are not created yet";
     /// A network without `port:`, whose socket only the installer knows.
     UNBUILT_NETWORK_PORTS = "unbuilt-network-ports", Unbuilt, true, false,
         "A network without a port does not come up";

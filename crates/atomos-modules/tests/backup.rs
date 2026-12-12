@@ -81,18 +81,13 @@ fn a_pool_is_backed_up_by_a_unit_given_its_keys_on_its_top_level() {
     }
     let timer = text(&image, "/etc/systemd/system/atomos-backup-data.timer");
     assert!(timer.contains("OnCalendar=weekly\n"), "{timer}");
-    // The pool's top level, mounted by the storage module with its others.
-    let top = text(
-        &image,
-        "/etc/systemd/system/run-atomos\\x2dpools-data.mount",
-    );
+    // No top level mounted for it: the pools are ZFS's (decision 0054), and
+    // the backup takes no snapshot of theirs yet (M19.6).
     assert!(
-        top.contains("Options=nodev,nosuid,subvolid=5,noexec\n"),
-        "{top}"
+        image
+            .read("/etc/systemd/system/run-atomos\\x2dpools-data.mount")
+            .is_none()
     );
-    // In directories root's alone: below the top level a subvolume is
-    // guarded by its own mode, not by those above where it is mounted.
-    assert!(top.contains("DirectoryMode=0700\n"), "{top}");
     // And its restore (Q-300): the restore itself, nothing starts but the
     // operator or the installer, and its check, each given the two keys.
     for unit in [

@@ -102,7 +102,9 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   microcode for both vendors, and Debian's static busybox as the rescue shell
   that only `atomos.rescue` opens ([the initramfs](../output/initramfs.md)).
 - **The machine ID** on the ESP the machine booted from, `EFI/atomos/machine.id`,
-  made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id)).
+  made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id)),
+  and the **host ID**, `/etc/hostid`, made of it at every boot
+  ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
 
 ## What a block brings beyond its fields
 
@@ -113,8 +115,8 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `ssh` | `openssh-server`, its units and drop-ins, TCP 22 opened where `reachable_from` says; the host key made at the first boot and kept in the runtime vault where there is a pool | [`ssh`](../modules/ssh.md) |
 | `wireguard` | `wireguard-tools`, UDP 51820 unless written on the public network, loose reverse-path filtering on the tunnel and proxy ARP on the wire beside it | [`wireguard`](../modules/wireguard.md) |
 | an end of a project's link between sites | `wireguard-tools` and `iputils-ping`; the link's tunnel and its port on the public network, as an access's; what its networks and the other site's send each other let through, and the other end's echo to this one | [`wireguard`](../modules/wireguard.md), [`firewall`](../modules/firewall.md) |
-| `vault` opening at boot | `atomos-keyring` and its unit, `libssl3t64` and `libdbus-1-3` it is linked against, the vault file, the runtime vault's subvolume and mount on the first pool; with `unlock: passphrase`, `atomos-ask-password-serial.service` asking on the serial line | [`keyring`](../modules/keyring.md), [`atomos-keyring`](../boot/atomos-keyring.md), [decision 0031](../decisions/0031-the-vault-opened-at-boot.md) |
-| `storage` | the subvolumes `atomos-keyring` and `atomos-journal` on the first pool, with their mounts | [`storage`](../modules/storage.md), [`journal`](../modules/journal.md) |
+| `vault` opening at boot | `atomos-keyring` and its unit, `libssl3t64` and `libdbus-1-3` it is linked against, the vault file, the runtime vault's dataset and mount on the first pool; with `unlock: passphrase`, `atomos-ask-password-serial.service` asking on the serial line | [`keyring`](../modules/keyring.md), [`atomos-keyring`](../boot/atomos-keyring.md), [decision 0031](../decisions/0031-the-vault-opened-at-boot.md) |
+| `storage` | OpenZFS, built and signed for the kernel (`atomos-openzfs`), loaded at boot with its ARC's share; each pool's import unit, its key's where it is encrypted, `zed` confined, a scrub, a trim, a health check and a room check per pool; the datasets `atomos-keyring` and `atomos-journal` on the first pool, with their mounts | [`storage`](../modules/storage.md), [`zfs`](../modules/zfs.md), [`journal`](../modules/journal.md) |
 | `kiosk` | `weston` (or nothing, on the console), `chromium` for a page, `libpam-systemd`, its PAM file, `weston.ini`, Chromium's managed policy, `/var/lib/atomos-kiosk` and `/run/atomos-kiosk` | [`kiosk`](../modules/kiosk.md) |
 | a clock served over NTS from the internal CA on any machine of the project | on every machine of the project, `ca-certificates`, the instance's root in `/usr/local/share/ca-certificates/` and in the bundle every client reads | [`trust`](../modules/trust.md) |
 | `dyndns` | `atomos-dyndns` and its unit, `libssl3t64` it is linked against, `ca-certificates` for HTTPS | [`dyndns`](../modules/dyndns.md) |

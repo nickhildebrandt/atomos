@@ -253,7 +253,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  230                                                                                │
+│ Expectations  234                                                                                │
 │ Build steps   29                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -269,9 +269,12 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │              image's kernel                  compiles the OpenZFS release this atomos pins, once │
 │                                              per kernel, and signs its module with the machine's │
 │                                              Secure Boot db key                                  │
+│ arc          at most 50 % of the memory      because half the memory caches the pools, and half  │
+│                                              is left to what the machine runs, whose own caches  │
+│                                              a cache that grows into all of it would push out    │
 │ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
-│              days, a tenth of the pool at    subvolume of its own there; the 90 days are         │
-│              most                            atomos's own, as `journal.keep` is not written      │
+│              days, a tenth of the pool at    dataset of its own there; the 90 days are atomos's  │
+│              most                            own, as `journal.keep` is not written               │
 │ clock        kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers  │
 │              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
 │              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
@@ -283,7 +286,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │                                              reaches what is named for it there                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
-warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
+warning[unbuilt-storage-pools]: storage is not built yet: each pool is imported at boot and its datasets mounted from it, and nothing creates the pool or its datasets yet, so the import fails at boot, a service that keeps its state there does not start and the journal stays in memory; the machine is to create them at its first start (Q-370)
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
 warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
@@ -342,10 +345,10 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        5fd0d44e8fa7  2 min   Upgrade the base image's packages
-│ 2.   bus        4ebd7772addc  2 min   Install the system bus (dbus)
-│ 3.   firewall   0dcb4319e289  2 min   Configure firewall (nftables): deny everything
-│ 4.   health     1beaeb86d95e  2 min   Watch the hardware's health (smartmontools)
+│ 1.   apt        bb27d8c1b7e2  2 min   Upgrade the base image's packages
+│ 2.   bus        0fd5b1ca2814  2 min   Install the system bus (dbus)
+│ 3.   firewall   2a3394fa8d59  2 min   Configure firewall (nftables): deny everything
+│ 4.   health     6dcc3fce9c44  2 min   Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -587,9 +590,12 @@ Build examples/office/gateway.atomos.yaml · 50 steps
 │              image's kernel                  compiles the OpenZFS release this atomos pins, once │
 │                                              per kernel, and signs its module with the machine's │
 │                                              Secure Boot db key                                  │
+│ arc          at most 50 % of the memory      because half the memory caches the pools, and half  │
+│                                              is left to what the machine runs, whose own caches  │
+│                                              a cache that grows into all of it would push out    │
 │ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
-│              days, a tenth of the pool at    subvolume of its own there; the 90 days are         │
-│              most                            atomos's own, as `journal.keep` is not written      │
+│              days, a tenth of the pool at    dataset of its own there; the 90 days are atomos's  │
+│              most                            own, as `journal.keep` is not written               │
 │ clock        kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers  │
 │              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
 │              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
@@ -605,7 +611,7 @@ Build examples/office/gateway.atomos.yaml · 50 steps
 │ sbom                                 gw.cdx.json                                                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
-warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
+warning[unbuilt-storage-pools]: storage is not built yet: each pool is imported at boot and its datasets mounted from it, and nothing creates the pool or its datasets yet, so the import fails at boot, a service that keeps its state there does not start and the journal stays in memory; the machine is to create them at its first start (Q-370)
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the clock is served over plain NTP, not NTS, as the internal CA's root is not read
 warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot

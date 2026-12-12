@@ -21,6 +21,13 @@ const KNOWN_HOSTS: &str = "/etc/atomos/backup/known_hosts";
 const UNBUILT: &str = "the backup is given its keys from the vault, which a TPM opens, and the \
                        installer that seals it to the machine is not built";
 
+/// Why each claim is not built on a machine whose pools are ZFS's (decision
+/// 0054): the backup snapshots a pool's top level as btrfs does, and ZFS's
+/// own snapshots are not built (M19.6).
+const UNBUILT_ON_ZFS: &str = "the backup takes btrfs's snapshots of a pool's top level, and the \
+                              pools are ZFS's, whose own snapshots the backup does not take yet \
+                              (M19.6)";
+
 /// What a machine's backup claims: a timer per pool, the target, its host
 /// key, and the secrets.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -51,13 +58,17 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if config.postgres.is_some() {
         out.extend(the_databases(backup));
     }
-    if !built {
-        for claim in &mut out {
-            claim.check = unbuilt(std::mem::replace(
+    // Not built where the vault does not open at boot; and, until the
+    // backup takes ZFS's snapshots, nowhere.
+    let why = if built { UNBUILT_ON_ZFS } else { UNBUILT };
+    for claim in &mut out {
+        claim.check = unbuilt(
+            why,
+            std::mem::replace(
                 &mut claim.check,
                 Check::CommandSucceeds { argv: Vec::new() },
-            ));
-        }
+            ),
+        );
     }
     out
 }
@@ -292,10 +303,10 @@ fn normalised(days: u64) -> String {
     }
 }
 
-/// A claim of the backup's, said to be not built.
-fn unbuilt(claim: Check) -> Check {
+/// A claim of the backup's, said to be not built, and why.
+fn unbuilt(why: &str, claim: Check) -> Check {
     Check::Unbuilt {
-        why: UNBUILT.to_owned(),
+        why: why.to_owned(),
         claim: Box::new(claim),
     }
 }

@@ -262,6 +262,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
             memory: Some("512M".to_owned()),
             tasks: Some(64),
             cpu: Some("50%".to_owned()),
+            time: Some("90s".to_owned()),
         },
         after: vec!["network-online.target".to_owned()],
         before: vec!["chrony.service".to_owned()],
@@ -283,6 +284,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["MemoryMax"], "512M");
     assert_eq!(rendered["TasksMax"], "64");
     assert_eq!(rendered["CPUQuota"], "50%");
+    assert_eq!(rendered["TimeoutStartSec"], "90s");
     assert_eq!(rendered["After"], "network-online.target");
     assert_eq!(rendered["Before"], "chrony.service");
     assert_eq!(rendered["ConditionVirtualization"], "kvm");
@@ -712,6 +714,11 @@ fn every_device_in_the_list_names_a_path_the_kernel_has() {
         (Device::Virtualisation, "/dev/kvm rw"),
         (Device::Tpm, "/dev/tpmrm0 rw"),
         (Device::GraphicsCompute, "/dev/dri/renderD128 rw"),
+        (Device::Zfs, "/dev/zfs rw"),
+        (
+            Device::Disks,
+            "block-sd rw\nDeviceAllow=block-virtblk rw\nDeviceAllow=block-blkext rw",
+        ),
     ] {
         let unit = unit_of(&Service {
             devices: vec![device],
@@ -910,6 +917,13 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
         credentials: vec![(name.to_owned(), source.to_owned())],
         ..plain()
     };
+    let time = |time: &str| Service {
+        limits: Limits {
+            time: Some(time.to_owned()),
+            ..Limits::default()
+        },
+        ..plain()
+    };
     for (service, named) in [
         (plain().running(&["/usr/bin/printf", "a\0b"]), "NUL"),
         (
@@ -983,6 +997,12 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
         ),
         (credential("secret", "run/give"), "\"run/give\""),
         (credential("secret", "/run/a give"), "\"/run/a give\""),
+        // A time limit systemd would read as another, or as none.
+        (time("0s"), "\"0s\" is not a span"),
+        (time("90"), "\"90\" is not a span"),
+        (time("s"), "\"s\" is not a span"),
+        (time("1w"), "\"1w\" is not a span"),
+        (time("1 min"), "\"1 min\" is not a span"),
     ] {
         let mut rootfs = Rootfs::new();
         let error = systemd::install(&mut rootfs, &service).expect_err("it cannot be said");
@@ -1230,6 +1250,7 @@ fn every_shape() -> Vec<Service> {
                 memory: Some("512M".to_owned()),
                 tasks: Some(64),
                 cpu: Some("50%".to_owned()),
+                time: Some("90s".to_owned()),
             },
             after: vec!["network-online.target".to_owned()],
             wants: vec!["network-online.target".to_owned()],
@@ -1245,6 +1266,8 @@ fn every_shape() -> Vec<Service> {
                 Device::Virtualisation,
                 Device::Tpm,
                 Device::GraphicsCompute,
+                Device::Zfs,
+                Device::Disks,
             ],
             network: Network::Internet,
             ..program("rich")
@@ -2576,5 +2599,211 @@ fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
     assert!(
         out.status.success() && said.trim().is_empty(),
         "systemd-analyze verify:\n{said}"
+    );
+}
+
+/// A dataset of the pool `data` at `/srv/papers`, needing its import.
+fn papers() -> systemd::Dataset {
+    systemd::Dataset {
+        name: "data/papers".to_owned(),
+        path: "/srv/papers".to_owned(),
+        options: vec!["noexec".to_owned()],
+        needs: vec!["atomos-pool-import-data.service".to_owned()],
+        keyed: false,
+        because: "The dataset papers of the pool data".to_owned(),
+    }
+}
+
+#[test]
+fn a_dataset_is_mounted_once_what_it_needs_has_started_and_not_waited_for_before() {
+    let mut rootfs = Rootfs::new();
+    systemd::dataset(&mut rootfs, &papers()).unwrap_or_else(|error| panic!("{error}"));
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/srv-papers.mount")
+            .expect("the unit")
+            .to_vec(),
+    )
+    .expect("text");
+    for line in [
+        "Requires=atomos-pool-import-data.service\n",
+        "After=atomos-pool-import-data.service\n",
+        "What=data/papers\n",
+        "Where=/srv/papers\n",
+        "Type=zfs\n",
+        "Options=nodev,nosuid,noexec\n",
+        // From when it starts, not from when it was asked for: the import
+        // before it waits for the disks.
+        "TimeoutSec=10s\n",
+        "WantedBy=local-fs.target\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in:\n{unit}");
+    }
+    assert!(!unit.contains("JobTimeoutSec"), "{unit}");
+    assert!(!unit.contains("DefaultDependencies"), "{unit}");
+    assert!(rootfs.exists("/etc/systemd/system/local-fs.target.wants/srv-papers.mount"));
+
+    // One that waits for a key: not among the local filesystems everything
+    // waits for, and stopped as every mount is.
+    let mut rootfs = Rootfs::new();
+    systemd::dataset(
+        &mut rootfs,
+        &systemd::Dataset {
+            needs: vec![
+                "atomos-pool-import-data.service".to_owned(),
+                "atomos-pool-key-data.service".to_owned(),
+            ],
+            keyed: true,
+            ..papers()
+        },
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/srv-papers.mount")
+            .expect("the unit")
+            .to_vec(),
+    )
+    .expect("text");
+    for line in [
+        "DefaultDependencies=no\n",
+        "Requires=atomos-pool-import-data.service atomos-pool-key-data.service\n",
+        "After=local-fs-pre.target atomos-pool-import-data.service atomos-pool-key-data.service\n",
+        "Conflicts=umount.target\n",
+        "Before=umount.target\n",
+    ] {
+        assert!(unit.contains(line), "{line:?} in:\n{unit}");
+    }
+}
+
+#[test]
+fn a_dataset_that_cannot_be_said_is_refused() {
+    for (dataset, named) in [
+        (
+            systemd::Dataset {
+                path: "srv".to_owned(),
+                ..papers()
+            },
+            "not an absolute path",
+        ),
+        (
+            systemd::Dataset {
+                name: "papers".to_owned(),
+                ..papers()
+            },
+            "is not a dataset of a pool",
+        ),
+        (
+            systemd::Dataset {
+                name: "data//papers".to_owned(),
+                ..papers()
+            },
+            "is not a dataset of a pool",
+        ),
+        (
+            systemd::Dataset {
+                name: "data/pa pers".to_owned(),
+                ..papers()
+            },
+            "is not a dataset of a pool",
+        ),
+        (
+            systemd::Dataset {
+                name: "/papers".to_owned(),
+                ..papers()
+            },
+            "is not a dataset of a pool",
+        ),
+        (
+            systemd::Dataset {
+                needs: Vec::new(),
+                ..papers()
+            },
+            "no unit is named that imports it",
+        ),
+        (
+            systemd::Dataset {
+                needs: vec!["import".to_owned()],
+                ..papers()
+            },
+            "\"import\" is not a unit's name",
+        ),
+        (
+            systemd::Dataset {
+                needs: vec!["a b.service".to_owned()],
+                ..papers()
+            },
+            "is not a unit's name",
+        ),
+        (
+            systemd::Dataset {
+                options: vec!["noexec,exec".to_owned()],
+                ..papers()
+            },
+            "is not one mount option",
+        ),
+        (
+            systemd::Dataset {
+                options: vec![String::new()],
+                ..papers()
+            },
+            "is not one mount option",
+        ),
+        (
+            systemd::Dataset {
+                because: "a\nb".to_owned(),
+                ..papers()
+            },
+            "cannot be one line of a unit",
+        ),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let error = systemd::dataset(&mut rootfs, &dataset).expect_err("it cannot be said");
+        let said = error.to_string();
+        assert!(said.contains(named), "{named}: {said}");
+        assert!(!rootfs.exists("/etc/systemd/system/srv-papers.mount"));
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_verifies_a_dataset_s_mount_and_the_import_it_waits_for() {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-dataset-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let mut rootfs = Rootfs::new();
+    systemd::dataset(&mut rootfs, &papers()).unwrap_or_else(|error| panic!("{error}"));
+    let mut import = Service::new("atomos-pool-import-data", "Import the pool data")
+        .running(&["/usr/bin/true"])
+        .wanted_by("local-fs.target");
+    import.kind = systemd::Kind::Standing;
+    import.restart = systemd::Restart::Never;
+    import.early = true;
+    import.devices = vec![Device::Zfs, Device::Disks];
+    import.limits.time = Some("3min".to_owned());
+    systemd::install(&mut rootfs, &import).unwrap_or_else(|error| panic!("{error}"));
+    let mut files = Vec::new();
+    for name in ["srv-papers.mount", "atomos-pool-import-data.service"] {
+        let file = at.join(name);
+        std::fs::write(
+            &file,
+            rootfs
+                .read(&format!("/etc/systemd/system/{name}"))
+                .expect("the unit"),
+        )
+        .expect("written");
+        files.push(file);
+    }
+    let verified = std::process::Command::new("systemd-analyze")
+        .args(["verify", "--man=no"])
+        .args(&files)
+        .output()
+        .expect("systemd-analyze runs");
+    assert!(
+        verified.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verified.stderr)
     );
 }

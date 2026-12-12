@@ -21,12 +21,19 @@
 //! issue\tchrony.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com
 //! ```
 //!
-//! and `postgres` a unit the certificate of the authority the machine's
+//! `postgres` a unit the certificate of the authority the machine's
 //! PostgreSQL's clients are issued by (Q-264) -- which only checks what it
 //! signed, so never its key:
 //!
 //! ```text
 //! postgres\tatomos-postgresql.service\tclients.pem
+//! ```
+//!
+//! and `pool` a unit the key a pool is encrypted with (Q-131, Q-369),
+//! derived from the vault for the pool it names and stored nowhere:
+//!
+//! ```text
+//! pool\tatomos-pool-key-data.service\tkey\tdata
 //! ```
 //!
 //! Names only, never a secret. Nothing not in the table is given or kept,
@@ -65,6 +72,16 @@ pub const ISSUED: &str = "issued/";
 /// as (Q-264): a name with a slash in it, which no vault's entry can have,
 /// and none [`issued_as`] makes.
 pub const POSTGRES_CLIENTS: &str = "postgres/clients";
+
+/// What the entries a pool's key is given as begin with, the pool's name
+/// after it: a name with a slash in it, which no vault's entry can have.
+pub const POOL_KEY: &str = "pool/";
+
+/// The entry the key of the pool `pool` is given as (Q-131).
+#[must_use]
+pub fn pool_key_as(pool: &str) -> String {
+    format!("{POOL_KEY}{pool}")
+}
 
 /// A line of a table that is not one.
 #[derive(Debug, thiserror::Error)]
@@ -180,6 +197,15 @@ impl Table {
                     self.give(unit, certificate, POSTGRES_CLIENTS.to_owned())
                         .map_err(|error| malformed(error.to_string()))?;
                 }
+                ["pool", unit, credential, pool] => {
+                    unit_name(unit).map_err(|error| malformed(error.to_string()))?;
+                    credential_name(credential).map_err(|error| malformed(error.to_string()))?;
+                    if !pool_name(pool) {
+                        return Err(malformed(format!("{pool:?} is no pool's name")));
+                    }
+                    self.give(unit, credential, pool_key_as(pool))
+                        .map_err(|error| malformed(error.to_string()))?;
+                }
                 ["keep", unit, entry] => {
                     unit_name(unit).map_err(|error| malformed(error.to_string()))?;
                     atomos_vault::usable_name(entry)
@@ -189,8 +215,9 @@ impl Table {
                 _ => {
                     return Err(malformed(
                         "a line is `give`, a unit, a credential and an entry, `keep`, a unit \
-                         and an entry, `issue`, a unit, two credentials and names, or \
-                         `postgres`, a unit and a credential, apart by tabs"
+                         and an entry, `issue`, a unit, two credentials and names, \
+                         `postgres`, a unit and a credential, or `pool`, a unit, a credential \
+                         and a pool, apart by tabs"
                             .to_owned(),
                     ));
                 }
@@ -244,6 +271,16 @@ impl Table {
 /// What the entry a server's key is given as ends with, after its
 /// certificate's.
 pub(crate) const KEY: &str = "/key";
+
+/// Whether `name` is a pool's name, as the configuration gives one:
+/// lowercase letters, digits and hyphens, a letter first and no hyphen last.
+fn pool_name(name: &str) -> bool {
+    name.starts_with(|first: char| first.is_ascii_lowercase())
+        && !name.ends_with('-')
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
 
 /// Whether `name` is a server's name a certificate can be for: labels of
 /// letters, digits and hyphens, apart by dots.
@@ -421,6 +458,36 @@ mod tests {
                 "given twice",
             ),
             ("postgres\ta.service\tc.pem\tc.key\n", "a line is"),
+        ] {
+            let refused = Table::default().read("t", line).expect_err("refused");
+            assert!(refused.to_string().contains(why), "{line}: {refused}");
+        }
+    }
+
+    #[test]
+    fn a_table_says_which_unit_loads_a_pool_s_key() {
+        let mut table = Table::default();
+        table
+            .read("storage", "pool\tatomos-pool-key-data.service\tkey\tdata\n")
+            .expect("a table");
+        assert_eq!(
+            table.given("atomos-pool-key-data.service", "key"),
+            Some("pool/data")
+        );
+        assert_eq!(super::pool_key_as("data"), "pool/data");
+        for (line, why) in [
+            ("pool\tatomos-pool-key-data\tkey\tdata\n", "no unit's name"),
+            ("pool\ta.service\ta/b\tdata\n", "no credential's name"),
+            ("pool\ta.service\tkey\tData\n", "no pool's name"),
+            ("pool\ta.service\tkey\tdata/srv\n", "no pool's name"),
+            ("pool\ta.service\tkey\t-data\n", "no pool's name"),
+            ("pool\ta.service\tkey\tdata-\n", "no pool's name"),
+            ("pool\ta.service\tkey\t\n", "no pool's name"),
+            (
+                "pool\ta.service\tkey\tdata\npool\ta.service\tkey\tdata\n",
+                "given twice",
+            ),
+            ("pool\ta.service\tkey\n", "a line is"),
         ] {
             let refused = Table::default().read("t", line).expect_err("refused");
             assert!(refused.to_string().contains(why), "{line}: {refused}");

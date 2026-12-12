@@ -229,23 +229,27 @@ pub(crate) fn nothing_failed_to_start(said: &str, not_mounted: &[(&str, &str)]) 
     }
 }
 
-/// What systemd says of a mount that did not happen: its own wait ran out, the
-/// device's did first, or the filesystem refused.
+/// What systemd says of a mount that did not happen: its own wait ran out,
+/// what it needs did not start -- the pool's import -- or the filesystem
+/// refused; and of the import itself, which failed.
 const UNMOUNTED: &[&str] = &[
     "Timed out mounting",
     "Dependency failed for",
     "Failed to mount",
+    "Failed to start",
 ];
 
-/// What the gateway does not mount yet, and why: the pool is made by the
-/// installer, which is not built, and each of its mounts fails at boot --
-/// within seconds and visibly, because a machine whose data is not there is
-/// broken (Q-061). The list falls away the day the installer makes a pool.
+/// What the gateway does not mount yet, and why: nothing creates its pool
+/// yet -- the machine is to, at its first start (Q-370, M19.5) -- so its
+/// import fails at boot, and each of its mounts with it, within the import's
+/// time limit and visibly, because a machine whose data is not there is
+/// broken (Q-061). The list falls away the day the machine creates its pool.
 pub(crate) const NOT_MOUNTED_YET: &[(&str, &str)] = &[
     (
-        "srv.mount",
-        "the pool `system` is made by the installer, which is not built",
+        "atomos-pool-import-system.service",
+        "nothing creates the pool `system` yet (M19.5)",
     ),
+    ("srv.mount", "the same pool"),
     ("var-lib-postgresql.mount", "the same pool"),
     (
         "var-log-journal.mount",

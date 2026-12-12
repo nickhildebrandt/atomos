@@ -391,21 +391,21 @@ fn pool_partition(
                 config
                     .runtime_vault_pool()
                     .filter(|first| std::ptr::eq(*first, pool))
-                    .map(|_| atomos_config::schema::vault::RUNTIME_SUBVOLUME),
+                    .map(|_| atomos_config::schema::vault::RUNTIME_DATASET),
             )
             // The journal's, on the first pool too (Q-136).
             .chain(
                 config
                     .journal_pool()
                     .filter(|first| std::ptr::eq(*first, pool))
-                    .map(|_| atomos_config::schema::journal::SUBVOLUME),
+                    .map(|_| atomos_config::schema::journal::DATASET),
             )
             // And PostgreSQL's, where it runs (Q-141).
             .chain(
                 config
                     .postgres_pool()
                     .filter(|first| std::ptr::eq(*first, pool))
-                    .map(|_| atomos_config::schema::postgres::SUBVOLUME),
+                    .map(|_| atomos_config::schema::postgres::DATASET),
             )
             .map(|name| atomos_image::btrfs::Subvolume {
                 name,
@@ -544,7 +544,7 @@ storage:
                 .pieces
                 .iter()
                 .any(|(_, bytes)| {
-                    let name = atomos_config::schema::vault::RUNTIME_SUBVOLUME.as_bytes();
+                    let name = atomos_config::schema::vault::RUNTIME_DATASET.as_bytes();
                     bytes.windows(name.len()).any(|window| window == name)
                 })
         };

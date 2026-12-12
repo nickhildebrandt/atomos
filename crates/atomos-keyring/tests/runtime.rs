@@ -440,6 +440,55 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
 }
 
 #[test]
+fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
+    // Q-131, Q-369: the key of the pool the table names, derived from the
+    // vault each time it is asked -- the same each time, and the vault's own
+    // for that pool -- and stored nowhere; another pool's, or another unit's
+    // asking, gets nothing in its place.
+    let temporary = directory("pool");
+    let open = std::fs::File::open(temporary.path()).expect("the directory opened");
+    let socket = socket_in(&open, "give");
+    let vault = Arc::new(a_vault());
+    let kept = Kept::open(
+        Place::Memory,
+        vault.runtime_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("a runtime vault");
+    let mut table = Table::default();
+    table
+        .read("storage", "pool\tatomos-pool-key-data.service\tkey\tdata\n")
+        .expect("a table");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let giver = Giver {
+        table,
+        vault: Arc::clone(&vault),
+        kept: Arc::new(Mutex::new(kept)),
+        issued: Arc::new(RwLock::new(Issued::default())),
+        user: rustix::process::getuid().as_raw(),
+        unit_of: |_| Some("atomos-pool-key-data.service".to_owned()),
+    };
+    std::thread::spawn(move || give::serve(&listener, &giver));
+
+    let derived = vault.pool_key("data").expect("a key");
+    for _ in 0..2 {
+        assert_eq!(
+            asked_as_systemd(&socket, "atomos-pool-key-data.service", "key"),
+            derived.expose_secret().to_vec()
+        );
+    }
+    assert_eq!(
+        asked_as_systemd(&socket, "atomos-pool-key-data.service", "other"),
+        b""
+    );
+    assert_eq!(
+        asked_as_systemd(&socket, "atomos-pool-key-system.service", "key"),
+        b""
+    );
+}
+
+#[test]
 fn a_unit_the_table_names_hands_over_what_is_kept_once() {
     let temporary = directory("keep");
     let at = temporary.path();

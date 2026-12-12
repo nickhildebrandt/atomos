@@ -15,10 +15,11 @@
 //! given and what the filesystem leaves -- on a machine with little memory,
 //! less than 64 MiB -- so the number it says is not the number it was told.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Why, answers, quoted};
 use crate::schema::Config;
 use crate::schema::journal::Journal;
-use crate::schema::journal::{DIRECTORY, SUBVOLUME, for_journald};
+use crate::schema::journal::{DATASET, DIRECTORY, for_journald};
+use crate::schema::storage::dataset;
 
 /// The one login record a machine keeps under `/var/log` (Q-145): `sshd`'s,
 /// through libwtmpdb, at every login -- the named exception to everything
@@ -224,41 +225,42 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
             entry: "group:adm:r-x".to_owned(),
         },
     });
-    // The pool's subvolume, and nothing on it that runs: the journal's files
-    // are read, never executed.
-    for (facet, option) in [
-        ("subvol", format!("subvol=/{SUBVOLUME}")),
-        ("noexec", "noexec".to_owned()),
-    ] {
-        out.push(Expectation {
-            breaker: if facet == "noexec" {
-                Breaker::Commands {
-                    breaks: format!("mount -o remount,exec {}", quoted(DIRECTORY)),
-                    mends: format!("mount -o remount,noexec {}", quoted(DIRECTORY)),
-                }
-            } else {
-                Breaker::Unbreakable(
-                    Why::StoodOn,
-                    "which subvolume is mounted there is the mount itself: another would move \
-                     the journal from under journald",
-                )
-            },
-            id: format!("journal:{facet}"),
-            level: Level::Three,
-            origin: on_the_pool.clone(),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "findmnt -n -o OPTIONS {} | tr , '\\n' | grep -qx {}",
-                        quoted(DIRECTORY),
-                        quoted(&option)
-                    ),
-                ],
-            },
-        });
-    }
+    // The pool's dataset, whole -- `data/atomos-journal` is not
+    // `data/atomos-journal-old` -- and nothing on it that runs: the
+    // journal's files are read, never executed.
+    out.push(Expectation {
+        breaker: Breaker::Unbreakable(
+            Why::StoodOn,
+            "which dataset is mounted there is the mount itself: another would move the journal \
+             from under journald",
+        ),
+        id: "journal:dataset".to_owned(),
+        level: Level::Three,
+        origin: on_the_pool.clone(),
+        check: answers(
+            &format!("findmnt -n -o SOURCE {}", quoted(DIRECTORY)),
+            &dataset(&pool.name.value, DATASET),
+        ),
+    });
+    out.push(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("mount -o remount,exec {}", quoted(DIRECTORY)),
+            mends: format!("mount -o remount,noexec {}", quoted(DIRECTORY)),
+        },
+        id: "journal:noexec".to_owned(),
+        level: Level::Three,
+        origin: on_the_pool.clone(),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "findmnt -n -o OPTIONS {} | tr , '\\n' | grep -qx noexec",
+                    quoted(DIRECTORY)
+                ),
+            ],
+        },
+    });
     if let Some((size, bytes)) = written
         .and_then(|journal| journal.size.as_ref())
         .zip(written.and_then(Journal::size_bytes))

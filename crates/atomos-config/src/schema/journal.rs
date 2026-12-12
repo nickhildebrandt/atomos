@@ -42,9 +42,9 @@ const LONGEST: u32 = 3650;
 /// mounted.
 pub const IN_MEMORY: u64 = 64 << 20;
 
-/// The subvolume the journal is kept in, on the first pool: a name with a
-/// hyphen, which no subvolume a configuration declares can have.
-pub const SUBVOLUME: &str = "atomos-journal";
+/// The dataset the journal is kept in, on the first pool: a name atomos
+/// keeps for its own, which no dataset a configuration declares can have.
+pub const DATASET: &str = "atomos-journal";
 
 /// Where journald keeps a journal that outlives a boot.
 pub const DIRECTORY: &str = "/var/log/journal";

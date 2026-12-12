@@ -1,0 +1,16 @@
+# OpenZFS's zfs-zed.service, from OpenZFS 2.4 as its build installs it with
+# the paths the zfs module configures: the unit atomos lays its hardening
+# drop-in over (decision 0054).
+[Unit]
+Description=ZFS Event Daemon (zed)
+Documentation=man:zed(8)
+ConditionPathIsDirectory=/sys/module/zfs
+
+[Service]
+EnvironmentFile=-/etc/default/zfs
+ExecStart=/usr/sbin/zed -F
+Restart=always
+
+[Install]
+Alias=zed.service
+WantedBy=zfs.target

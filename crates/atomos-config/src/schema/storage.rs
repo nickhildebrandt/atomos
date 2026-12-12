@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Pools and the subvolumes mounted from them.
+//! Pools and the datasets mounted from them.
 //!
-//! btrfs only, and no swap. The root filesystem is a RAM overlay from the UKI
-//! and is not described here at all: this block is about the data that has to
-//! survive an image being replaced.
+//! ZFS only ([decision 0054]), and no swap. The root filesystem is a RAM
+//! overlay from the UKI and is not described here at all: this block is about
+//! the data that has to survive an image being replaced. What a pool holds is
+//! a dataset, mounted where atomos mounts it (`mountpoint=legacy`); the
+//! configuration still calls one a `subvolume`, a word that goes with Btrfs
+//! (M19.12).
 //!
 //! **No device paths and no serial numbers.** A pool says how many disks it
 //! needs; which disks those are is decided by the installer against the machine
 //! in front of it, and recorded in the settings file on disk. A configuration
 //! that named `/dev/sda` would be a configuration for one machine.
+//!
+//! [decision 0054]: ../../../../docs/decisions/0054-zfs-the-one-filesystem.md
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -25,12 +30,12 @@ pub struct Storage {
     pub pools: Vec<Pool>,
 }
 
-/// A set of disks managed as one btrfs filesystem.
+/// A set of disks managed as one ZFS pool.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Pool {
-    /// Pool name. Becomes the filesystem label, and is how the installer and
-    /// the settings file refer to it.
+    /// Pool name. Becomes the ZFS pool's name, which `zpool import` finds it
+    /// by, and is how the installer and the settings file refer to it.
     pub name: Spanned<String>,
 
     /// How many disks this pool needs. The installer refuses an assignment
@@ -41,7 +46,7 @@ pub struct Pool {
     /// error is *repaired* from the other copy, not merely found.
     ///
     /// Defaults to **true**, which is why a single-disk pool has to say
-    /// `mirrored: false` by name: btrfs can only heal from a second good
+    /// `mirrored: false` by name: ZFS can only heal a block from a second good
     /// copy, so one disk means errors are found and not fixed. §12 says the
     /// safe setting is the default and the unsafe one is explicit.
     #[serde(default = "default_mirrored")]
@@ -52,9 +57,11 @@ pub struct Pool {
     #[serde(default)]
     pub enforce_integrity: Option<Spanned<bool>>,
 
-    /// Encryption, below btrfs so that checksums and self-healing survive.
-    /// Off unless asked for. Kept with where it was written, so that a claim
-    /// about it can point there; read it through [`Pool::is_encrypted`].
+    /// ZFS's own encryption (Q-369): `aes-256-gcm`, with a key of the
+    /// pool's own derived from the vault (Q-131), loaded as a credential and
+    /// written nowhere. Off unless asked for. Kept with where it was written,
+    /// so that a claim about it can point there; read it through
+    /// [`Pool::is_encrypted`].
     #[serde(default)]
     pub encrypted: Option<Spanned<bool>>,
 
@@ -73,11 +80,12 @@ impl Pool {
     }
 }
 
-/// One subvolume and its mount point.
+/// One dataset of a pool and its mount point: `<pool>/<name>`, mounted at
+/// `path`. Called a subvolume, as the configuration still writes it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Subvolume {
-    /// Subvolume name inside the pool.
+    /// The dataset's name inside the pool.
     pub name: Spanned<String>,
 
     /// Absolute path it is mounted at: `path`, as a mount's is.
@@ -130,6 +138,62 @@ impl super::former::Spelled for Storage {
     }
 }
 
+/// The cipher every encrypted dataset is written with (Q-369): AES-256 in
+/// Galois/Counter Mode, which authenticates what it decrypts.
+pub const ENCRYPTION: &str = "aes-256-gcm";
+
+/// ZFS's event daemon's unit, as OpenZFS names it: what says in the journal
+/// what the pools go through.
+pub const ZED: &str = "zfs-zed.service";
+
+/// The unit that imports the pool `pool` (decision 0054): of its own, with a
+/// time limit, never forced.
+#[must_use]
+pub fn import_unit(pool: &str) -> String {
+    format!("atomos-pool-import-{pool}.service")
+}
+
+/// The unit that loads the key of the encrypted pool `pool` (Q-369), given
+/// to it as a credential by the keyring.
+#[must_use]
+pub fn key_unit(pool: &str) -> String {
+    format!("atomos-pool-key-{pool}.service")
+}
+
+/// The dataset `name` of the pool `pool`, as ZFS names it.
+#[must_use]
+pub fn dataset(pool: &str, name: &str) -> String {
+    format!("{pool}/{name}")
+}
+
+/// A dataset of a pool's that atomos mounts at boot: one the configuration
+/// declares, or one of atomos's own (the journal's, PostgreSQL's).
+#[derive(Debug)]
+pub struct Dataset<'a> {
+    /// The pool it is in.
+    pub pool: &'a Pool,
+    /// Its name inside the pool.
+    pub name: &'a str,
+    /// Where it is mounted.
+    pub path: &'a str,
+    /// Whether nothing on it is run: what atomos keeps there is read, never
+    /// executed.
+    pub noexec: bool,
+    /// Whether ZFS encrypts it: every dataset of an encrypted pool but the
+    /// journal's (decision 0054).
+    pub encrypted: bool,
+    /// Why it is mounted, in one line.
+    pub because: String,
+}
+
+impl Dataset<'_> {
+    /// Its name as ZFS says it: `<pool>/<name>`.
+    #[must_use]
+    pub fn zfs_name(&self) -> String {
+        dataset(&self.pool.name.value, self.name)
+    }
+}
+
 /// A subvolume, and the path it is mounted at: where its own `path` says.
 #[derive(Debug)]
 pub struct Mounted<'a> {
@@ -160,6 +224,101 @@ impl Storage {
             .collect()
     }
 }
+
+impl super::Config {
+    /// Every dataset atomos mounts at boot, pool by pool: each one the
+    /// configuration declares, at its `path`; and on the first pool, the
+    /// journal's (Q-136) and, where PostgreSQL runs, its databases' (Q-141),
+    /// neither of which anything runs from. Each encrypted where its pool
+    /// is, but the journal's: journald moves the journal onto it while the
+    /// machine starts, before the keyring that gives the pool its key can
+    /// (decision 0054). Not the runtime vault's, which the keyring's unit mounts
+    /// (Q-128) and which ZFS does not encrypt: the file is sealed by the
+    /// runtime vault itself, and the keyring that gives the pool its key
+    /// keeps it.
+    #[must_use]
+    pub fn datasets(&self) -> Vec<Dataset<'_>> {
+        let Some(storage) = &self.storage else {
+            return Vec::new();
+        };
+        let mut out: Vec<Dataset<'_>> = storage
+            .pools
+            .iter()
+            .flat_map(|pool| {
+                pool.subvolumes.iter().map(move |subvolume| Dataset {
+                    pool,
+                    name: &subvolume.name.value,
+                    path: &subvolume.path.value,
+                    noexec: false,
+                    encrypted: pool.is_encrypted(),
+                    because: format!(
+                        "The dataset {} of the pool {}",
+                        subvolume.name.value, pool.name.value
+                    ),
+                })
+            })
+            .collect();
+        if let Some(pool) = self.journal_pool() {
+            out.push(Dataset {
+                pool,
+                name: super::journal::DATASET,
+                path: super::journal::DIRECTORY,
+                noexec: true,
+                encrypted: false,
+                because: format!(
+                    "The journal, in a dataset of its own on the pool {}",
+                    pool.name.value
+                ),
+            });
+        }
+        if let Some(pool) = self.postgres_pool() {
+            out.push(Dataset {
+                pool,
+                name: super::postgres::DATASET,
+                path: super::postgres::DIRECTORY,
+                noexec: true,
+                encrypted: pool.is_encrypted(),
+                because: format!(
+                    "PostgreSQL's databases, in a dataset of their own on the pool {}",
+                    pool.name.value
+                ),
+            });
+        }
+        out
+    }
+
+    /// How much of the machine's memory ZFS's cache, the ARC, may hold at
+    /// most, in per cent ([`ARC_SHARE`]): half -- and where PostgreSQL runs
+    /// beside it, half of what its shared buffers leave, or a quarter where
+    /// they are a size rather than a share. Derived, never written (§6a).
+    #[must_use]
+    pub fn arc_share(&self) -> u8 {
+        use super::units::Memory;
+        match self
+            .postgres
+            .as_ref()
+            .map(|postgres| postgres.value.memory())
+        {
+            None => ARC_SHARE,
+            Some(Memory::Share(share)) => (100 - share.percent().min(100)) / 2,
+            Some(Memory::Size(_)) => ARC_SHARE_BESIDE_A_SIZE,
+        }
+    }
+}
+
+/// The ARC's share of the machine's memory where nothing else runs that
+/// keeps a cache of its own: half. OpenZFS's own default on Linux was that
+/// until 2.3, which raised it to all but a gibibyte; atomos keeps the half,
+/// because the ARC is not the kernel's page cache and gives memory back
+/// later than the page cache does, and a machine that keeps half its memory
+/// for zRAM's compressed swap (Q-229) would otherwise have its programs
+/// pushed out by a cache.
+pub const ARC_SHARE: u8 = 50;
+
+/// The ARC's share where PostgreSQL runs beside it with shared buffers of a
+/// size, whose share of the machine is not known before it starts: a
+/// quarter.
+pub const ARC_SHARE_BESIDE_A_SIZE: u8 = 25;
 
 /// `Location::UNKNOWN` reports line 0, which is how everything downstream
 /// tells a default apart from something the file actually says — and why a
@@ -237,21 +396,54 @@ pub(super) fn validate(path: &str, storage: &Storage) -> Result<(), Error> {
     Ok(())
 }
 
-/// The name becomes a filesystem label, which has its own character set and a
-/// length limit of 255 -- kept much shorter here so it stays readable in
-/// `lsblk` output.
+/// The name becomes the pool's, which ZFS allows more characters than this
+/// grammar and 255 of them -- kept to one grammar and much shorter here so it
+/// stays readable in `zpool list`. Not one of the words ZFS reads as a kind
+/// of device in a pool's layout, nor a name that begins with one, nor one
+/// that begins as a Solaris disk's (`c0`): `zpool create` refuses each.
 fn validate_pool_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     super::units::named(
         path,
         "storage.pools.name",
         name,
         super::units::NAME,
-        "becomes the filesystem's label, in lsblk; name the pool by what it holds",
-    )
+        "becomes the pool's name, in zpool list; name the pool by what it holds",
+    )?;
+    let word = &name.value;
+    let reserved = RESERVED_POOL_NAMES
+        .iter()
+        .find(|reserved| word.starts_with(**reserved))
+        .map(|reserved| format!("a name ZFS keeps: it begins with {reserved:?}"))
+        .or_else(|| {
+            (word.len() > 1 && word.starts_with('c') && word.as_bytes()[1].is_ascii_digit()).then(
+                || "a name ZFS keeps: it begins as a Solaris disk's, c and a digit".to_owned(),
+            )
+        })
+        .or_else(|| (word == "log").then(|| "a name ZFS keeps for a pool's log".to_owned()));
+    let Some(problem) = reserved else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(name),
+        field: "storage.pools.name".to_owned(),
+        problem,
+        expected: "a name that is no word of a pool's layout and does not begin with one"
+            .to_owned(),
+        found: format!("{word:?}"),
+        remedy: "zpool create refuses the words of a pool's layout as a pool's name; name the \
+                 pool by what it holds"
+            .to_owned(),
+    }
+    .at())
 }
 
+/// The words of a pool's layout, which ZFS refuses as the start of a pool's
+/// name.
+const RESERVED_POOL_NAMES: &[&str] = &["mirror", "raidz", "draid", "spare"];
+
 /// A name by the one grammar, and none of atomos's own: the journal,
-/// PostgreSQL and the vault's runtime half keep subvolumes named `atomos-` on
+/// PostgreSQL and the vault's runtime half keep datasets named `atomos-` on
 /// the first pool.
 fn validate_subvolume_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
     super::units::named(
@@ -259,7 +451,7 @@ fn validate_subvolume_name(path: &str, name: &Spanned<String>) -> Result<(), Err
         "storage.pools.subvolumes.name",
         name,
         super::units::NAME,
-        "appears in the mount source as subvol=<name>",
+        "names the dataset <pool>/<name>, which is mounted",
     )?;
     if !name.value.starts_with("atomos-") {
         return Ok(());
@@ -268,11 +460,11 @@ fn validate_subvolume_name(path: &str, name: &Spanned<String>) -> Result<(), Err
         path: path.to_owned(),
         location: at(name),
         field: "storage.pools.subvolumes.name".to_owned(),
-        problem: "a name atomos keeps for its own subvolumes".to_owned(),
+        problem: "a name atomos keeps for its own datasets".to_owned(),
         expected: "a name that does not begin with atomos-".to_owned(),
         found: format!("{:?}", name.value),
         remedy: "atomos keeps the journal, PostgreSQL's data and the vault's runtime half in \
-                 subvolumes named atomos- on the first pool; name this one by what it holds"
+                 datasets named atomos- on the first pool; name this one by what it holds"
             .to_owned(),
     }
     .at())

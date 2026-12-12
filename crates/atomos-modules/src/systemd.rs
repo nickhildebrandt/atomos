@@ -154,6 +154,11 @@ pub struct Service {
     /// What pulls it in. Empty means nothing starts it, which is right for a
     /// service a timer or a socket activates.
     pub wanted_by: Vec<String>,
+    /// Whether it runs before the local filesystems are mounted, as what they
+    /// are mounted from has to be -- a pool imported: none of systemd's
+    /// default dependencies, which would order it after them, so that it is
+    /// ordered by [`Service::after`] and [`Service::before`] alone.
+    pub early: bool,
 }
 
 /// How systemd decides a service has started.
@@ -390,16 +395,27 @@ pub enum Device {
     /// `/dev/dri/renderD128`: a graphics card, for something that computes on
     /// one rather than draws with it.
     GraphicsCompute,
+    /// `/dev/zfs`: what ZFS's programs ask its module through (decision
+    /// 0054).
+    Zfs,
+    /// The machine's disks, to read and to write: SCSI and SATA disks,
+    /// virtio's, and `NVMe`'s with every partition past a disk's fifteenth
+    /// (`blkext`) -- what a pool is looked for on, and what ZFS opens to
+    /// write as it imports one, which the kernel holds to the device policy
+    /// of the process that asks.
+    Disks,
 }
 
 impl Device {
-    /// What the unit says, path and access.
-    fn directive(self) -> &'static str {
+    /// What the unit says, path and access: a line of `DeviceAllow=` each.
+    fn directives(self) -> &'static [&'static str] {
         match self {
-            Self::Tunnel => "/dev/net/tun rw",
-            Self::Virtualisation => "/dev/kvm rw",
-            Self::Tpm => "/dev/tpmrm0 rw",
-            Self::GraphicsCompute => "/dev/dri/renderD128 rw",
+            Self::Tunnel => &["/dev/net/tun rw"],
+            Self::Virtualisation => &["/dev/kvm rw"],
+            Self::Tpm => &["/dev/tpmrm0 rw"],
+            Self::GraphicsCompute => &["/dev/dri/renderD128 rw"],
+            Self::Zfs => &["/dev/zfs rw"],
+            Self::Disks => &["block-sd rw", "block-virtblk rw", "block-blkext rw"],
         }
     }
 }
@@ -433,6 +449,10 @@ pub struct Limits {
     pub tasks: Option<u32>,
     /// A share of one core, as a percentage: `50%` is half a core.
     pub cpu: Option<String>,
+    /// How long it may take to start -- a oneshot, to run to its end -- as
+    /// systemd writes a span: `30s`, `6h`. Past it the unit fails, said as
+    /// a timeout (decision 0051's rule, on the machine).
+    pub time: Option<String>,
 }
 
 impl Service {
@@ -475,6 +495,7 @@ impl Service {
             wanted_by: Vec::new(),
             exception: None,
             session: None,
+            early: false,
         }
     }
 
@@ -660,6 +681,9 @@ fn what_it_is(out: &mut String, service: &Service) {
         "Description={}",
         service.description.replace('%', "%%")
     );
+    if service.early {
+        let _ = writeln!(out, "DefaultDependencies=no");
+    }
     for (directive, units) in [
         ("Requires", &service.requires),
         ("Wants", &service.wants),
@@ -760,6 +784,9 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
     if let Some(tasks) = service.limits.tasks {
         let _ = writeln!(out, "TasksMax={tasks}");
+    }
+    if let Some(time) = &service.limits.time {
+        let _ = writeln!(out, "TimeoutStartSec={time}");
     }
 }
 
@@ -964,7 +991,9 @@ fn unsayable(service: &Service) -> Option<String> {
              second time, and there a double quote cannot be escaped"
         ));
     }
-    if let Some(problem) = unsayable_conditions(&service.conditions) {
+    if let Some(problem) = unsayable_conditions(&service.conditions)
+        .or_else(|| unsayable_time(service.limits.time.as_deref()))
+    {
         return Some(problem);
     }
     if service.private_devices && (!service.devices.is_empty() || service.session.is_some()) {
@@ -990,6 +1019,23 @@ fn unsayable(service: &Service) -> Option<String> {
             .iter()
             .map(|(name, source)| (name.as_str(), source.as_str())),
     )
+}
+
+/// What is wrong with a time limit a unit cannot say, if anything.
+fn unsayable_time(time: Option<&str>) -> Option<String> {
+    time.filter(|time| !is_span(time)).map(|time| {
+        format!("{time:?} is not a span of time a unit says: a number and s, min, h or d")
+    })
+}
+
+/// Whether `time` is a span systemd reads as it is written: a number, not
+/// nought, and one unit of time.
+fn is_span(time: &str) -> bool {
+    let digits = time.bytes().take_while(u8::is_ascii_digit).count();
+    let (number, unit) = time.split_at(digits);
+    !number.is_empty()
+        && number.bytes().any(|digit| digit != b'0')
+        && matches!(unit, "s" | "min" | "h" | "d")
 }
 
 /// The first of a service's conditions a unit cannot say as it was given,
@@ -1073,8 +1119,8 @@ fn what_was_decided(out: &mut String, service: &Service) {
     let mut devices: Vec<Device> = service.devices.clone();
     devices.sort_unstable();
     devices.dedup();
-    for device in devices {
-        let _ = writeln!(out, "DeviceAllow={}", device.directive());
+    for directive in devices.into_iter().flat_map(Device::directives) {
+        let _ = writeln!(out, "DeviceAllow={directive}");
     }
     if service.private_devices {
         let _ = writeln!(out, "PrivateDevices=yes");
@@ -1171,22 +1217,6 @@ const MOUNT_PATIENCE: &str = "10s";
 /// that is not a device, a line that is not one, or an option a mount unit
 /// cannot list as given; [`Error::Tree`], naming the unit.
 pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
-    mounted(rootfs, mount, false)
-}
-
-/// Write a mount unit as [`mount`] does, its mount point in directories root's
-/// alone: what is mounted there is reached by nobody else, whatever it holds
-/// -- a pool's top level, whose subvolumes below are each guarded where they
-/// are mounted by the directories above them, and here would not be (V6).
-///
-/// # Errors
-///
-/// As [`mount`].
-pub fn mount_privately(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
-    mounted(rootfs, mount, true)
-}
-
-fn mounted(rootfs: &mut Rootfs, mount: &Mount, private: bool) -> Result<(), Error> {
     let refused = |problem: String| Error::Unsupported {
         module: ID,
         problem: format!("the mount at {}: {problem}", mount.path),
@@ -1203,7 +1233,7 @@ fn mounted(rootfs: &mut Rootfs, mount: &Mount, private: bool) -> Result<(), Erro
     }
     if !mount.what.starts_with("/dev/") {
         return Err(refused(format!(
-            "{:?} is not a device: what is mounted here is a pool",
+            "{:?} is not a device: what is mounted here is a filesystem found by its UUID or its label",
             mount.what
         )));
     }
@@ -1234,7 +1264,121 @@ fn mounted(rootfs: &mut Rootfs, mount: &Mount, private: bool) -> Result<(), Erro
         &mount.because,
         (&mount.what, &mount.kind),
         &options.join(","),
-        private,
+        Waits::OnItsDevice,
+    )
+}
+
+/// What a mount unit waits for, and how long.
+#[derive(Clone, Copy)]
+enum Waits<'a> {
+    /// Its device, [`MOUNT_PATIENCE`] from when it is asked for.
+    OnItsDevice,
+    /// Nothing but itself: memory.
+    Nothing,
+    /// These units, apart by spaces, each required and waited for; then the
+    /// mount, [`DATASET_PATIENCE`] at most -- and, where it waits for a key,
+    /// none of a mount's default dependencies, which would order it before
+    /// the local filesystems are said to be mounted.
+    For(&'a str, bool),
+}
+
+/// A ZFS dataset mounted at boot (decision 0054): `mountpoint=legacy`, so
+/// that the unit, not ZFS, says where -- once what it needs has started: the
+/// pool imported, its key loaded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dataset {
+    /// The dataset, as ZFS names it: `data/srv`.
+    pub name: String,
+    /// Where: an absolute path, which also names the unit.
+    pub path: String,
+    /// Its options, beside the ones every mount here has.
+    pub options: Vec<String>,
+    /// The units it cannot be mounted without, each required and waited
+    /// for: the pool's import, and its key's.
+    pub needs: Vec<String>,
+    /// Whether it waits for a key, which the keyring gives once the machine
+    /// has started what it starts first: then it is not among the local
+    /// filesystems everything else waits for, which would wait for the
+    /// keyring that waits for them. A service that keeps its state there
+    /// waits for it all the same.
+    pub keyed: bool,
+    /// Why, in one line, for the unit's description and the build log.
+    pub because: String,
+}
+
+/// How long the mount of a dataset may take, once what it needs has
+/// started: the import waited for the pool's disks, and a mount of what is
+/// imported is no wait.
+const DATASET_PATIENCE: &str = "10s";
+
+/// Write a mount unit for a ZFS dataset, `Type=zfs` and the dataset as what
+/// is mounted, and enable it for the local filesystems.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a path that is not absolute, a name that is no
+/// dataset of a pool, a unit it needs that is no unit's name, a line that is
+/// not one, or an option a mount unit cannot list as given; [`Error::Tree`],
+/// naming the unit.
+pub fn dataset(rootfs: &mut Rootfs, dataset: &Dataset) -> Result<(), Error> {
+    let refused = |problem: String| Error::Unsupported {
+        module: ID,
+        problem: format!("the mount at {}: {problem}", dataset.path),
+    };
+    if let Some(problem) = unmountable(
+        &dataset.path,
+        [dataset.name.as_str(), dataset.because.as_str()],
+    ) {
+        return Err(refused(problem));
+    }
+    let is_dataset = dataset.name.split_once('/').is_some_and(|(pool, name)| {
+        !pool.is_empty()
+            && !name.is_empty()
+            && dataset
+                .name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.:/".contains(&b))
+            && !dataset.name.split('/').any(str::is_empty)
+    });
+    if !is_dataset {
+        return Err(refused(format!(
+            "{:?} is not a dataset of a pool: what is mounted here is <pool>/<name>",
+            dataset.name
+        )));
+    }
+    if dataset.needs.is_empty() {
+        return Err(refused(
+            "a dataset is mounted once its pool is imported, and no unit is named that imports \
+             it"
+            .to_owned(),
+        ));
+    }
+    if let Some(unit) = dataset.needs.iter().find(|unit| {
+        unit.is_empty()
+            || !unit.contains('.')
+            || !unit
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.@\\:".contains(&b))
+    }) {
+        return Err(refused(format!("{unit:?} is not a unit's name")));
+    }
+    if let Some(option) = dataset
+        .options
+        .iter()
+        .find(|option| option.is_empty() || option.contains([',', ' ', '%']))
+    {
+        return Err(refused(format!("{option:?} is not one mount option")));
+    }
+    let mut options: Vec<&str> = MOUNT_OPTIONS.to_vec();
+    options.extend(dataset.options.iter().map(String::as_str));
+    let needs = dataset.needs.join(" ");
+    mount_unit(
+        rootfs,
+        &dataset.path,
+        &dataset.because,
+        (&dataset.name, "zfs"),
+        &options.join(","),
+        Waits::For(&needs, dataset.keyed),
     )
 }
 
@@ -1269,7 +1413,7 @@ pub fn in_memory(rootfs: &mut Rootfs, path: &str, share: u8, because: &str) -> R
         because,
         ("tmpfs", "tmpfs"),
         &format!("{},size={share}%%,mode=0700", MOUNT_OPTIONS.join(",")),
-        false,
+        Waits::Nothing,
     )
 }
 
@@ -1301,7 +1445,7 @@ fn mount_unit(
     because: &str,
     (what, kind): (&str, &str),
     options: &str,
-    private: bool,
+    waits: Waits<'_>,
 ) -> Result<(), Error> {
     // systemd refuses a mount whose `Where=` is not the path its name says,
     // so both are the path as systemd writes it: no empty part, no `.`.
@@ -1320,7 +1464,7 @@ fn mount_unit(
             contents: format!(
                 "[Unit]\n\
                  Description={because}\n\
-                 JobTimeoutSec={MOUNT_PATIENCE}\n\
+                 {}\
                  \n\
                  [Mount]\n\
                  What={what}\n\
@@ -1330,14 +1474,33 @@ fn mount_unit(
                  \n\
                  [Install]\n\
                  WantedBy=local-fs.target\n",
+                match waits {
+                    Waits::OnItsDevice | Waits::Nothing => {
+                        format!("JobTimeoutSec={MOUNT_PATIENCE}\n")
+                    }
+                    // Not from when it is asked for: the import before it
+                    // waits for the pool's disks, and a key for whoever
+                    // types the vault's passphrase.
+                    Waits::For(units, false) => format!("Requires={units}\nAfter={units}\n"),
+                    // Stopped before the machine's own filesystems are, as
+                    // every mount is; not ordered before them.
+                    Waits::For(units, true) => format!(
+                        "DefaultDependencies=no\n\
+                         Requires={units}\n\
+                         After=local-fs-pre.target {units}\n\
+                         Conflicts=umount.target\n\
+                         Before=umount.target\n"
+                    ),
+                },
                 if kind.is_empty() {
                     String::new()
                 } else {
                     format!("Type={kind}\n")
                 },
-                // The mount point's directories, where systemd makes them:
-                // root's alone, for nobody else to reach what is below.
-                if private { "DirectoryMode=0700\n" } else { "" },
+                match waits {
+                    Waits::For(..) => format!("TimeoutSec={DATASET_PATIENCE}\n"),
+                    Waits::OnItsDevice | Waits::Nothing => String::new(),
+                },
             ),
             because: format!("the mount at {path}"),
         },

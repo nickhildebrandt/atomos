@@ -11,7 +11,7 @@
 
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
 use crate::schema::Config;
-use crate::schema::vault::{CARRIED, PROGRAM, RUNTIME_MOUNT, RUNTIME_SUBVOLUME};
+use crate::schema::vault::{CARRIED, PROGRAM, RUNTIME_DATASET, RUNTIME_MOUNT};
 
 /// The unit that opens the vault and holds it.
 const KEYRING: &str = "atomos-keyring.service";
@@ -97,7 +97,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
     // What the machine keeps is kept on its first pool (Q-128): the keyring
     // says so once it opened the runtime vault there, and not where the pool
-    // was not mounted -- and the pool's subvolume is what is mounted there.
+    // was not mounted -- and the pool's dataset is what is mounted there.
     if let Some(pool) = config.runtime_vault_pool() {
         let origin = || Origin::declared("storage.pools", pool.name.defined.line());
         claims.push(Expectation {
@@ -111,15 +111,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             "vault:runtime_on_pool".to_owned(),
             origin(),
             RUNTIME_MOUNT,
-            "LABEL",
-            &pool.name.value,
+            "FSTYPE",
+            "zfs",
         ));
         claims.push(super::mounts::answered(
-            "vault:runtime_subvolume".to_owned(),
+            "vault:runtime_dataset".to_owned(),
             origin(),
             RUNTIME_MOUNT,
-            "FSROOT",
-            &format!("/{RUNTIME_SUBVOLUME}"),
+            "SOURCE",
+            &crate::schema::storage::dataset(&pool.name.value, RUNTIME_DATASET),
         ));
     }
     if let Some((field, line)) = secret {

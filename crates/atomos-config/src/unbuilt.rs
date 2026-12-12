@@ -51,21 +51,17 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
                       the installer that would be on it is the installer phase",
         });
     }
-    // An installation mounts its pools, which nobody makes yet; a virtual
-    // machine's are made by the build (Q-114, Q-118).
-    if config.target_or_default() == crate::schema::Target::Installation
-        && config
-            .storage
-            .as_ref()
-            .is_some_and(|storage| !storage.pools.is_empty())
-    {
+    // A machine with pools imports them, and nothing makes them yet: the
+    // machine is to, at its first start (Q-370, M19.5).
+    if config.is_persistent() {
         out.push(Unbuilt {
             entry: &warnings::UNBUILT_STORAGE_POOLS,
             about: "storage",
-            instead: "each subvolume is mounted from its pool, and no pool is made or encrypted \
-                      yet, so each mount fails at boot, a service that keeps its state there \
-                      does not start and the journal stays in memory; making the pool is the \
-                      installer phase",
+            instead: "each pool is imported at boot and its datasets mounted from it, and \
+                      nothing creates the pool or its datasets yet, so the import fails at \
+                      boot, a service that keeps its state there does not start and the \
+                      journal stays in memory; the machine is to create them at its first \
+                      start (Q-370)",
         });
     }
     // Bound to a machine, its networks have their profiles; otherwise the
@@ -135,6 +131,16 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
             instead: "it is given its keys from the vault, which is not opened at boot: a TPM \
                       opens what the installer seals to it, and the installer is not built -- \
                       until then nothing is backed up",
+        });
+    } else if config.backup.is_some() {
+        // And it takes btrfs's snapshots, where the pools are ZFS's
+        // (decision 0054).
+        out.push(Unbuilt {
+            entry: &warnings::UNBUILT_BACKUP,
+            about: "backup",
+            instead: "it takes btrfs's snapshots of a pool's top level, and the pools are \
+                      ZFS's, whose own snapshots it does not take yet -- until then nothing is \
+                      backed up",
         });
     }
     out

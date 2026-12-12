@@ -5,7 +5,8 @@
 //! The kernel unpacks the initramfs, finds this, and runs it. What it does is
 //! short and in one order: load the three drivers it needs, put the root
 //! filesystem behind a loop device, mount it read-only, stack a tmpfs over it,
-//! put the machine's ID in place from the ESP it booted from, move the
+//! put the machine's ID in place from the ESP it booted from -- and the name
+//! and the host ID that follow from it -- move the
 //! pseudo-filesystems across, and hand the machine to the real init.
 //!
 //! **If any of that fails, the machine stops.** There is no shell. A root
@@ -225,6 +226,8 @@ fn run() -> Result<(), Failure> {
     machine_id::keep(Path::new(LOWER), Path::new(MERGED));
     // A class's device named of it, before systemd reads its name.
     machine_id::name(Path::new(MERGED));
+    // And its host ID, before a pool is imported (decision 0054).
+    machine_id::hostid(Path::new(MERGED));
     carry_over_pseudo_filesystems()?;
     // Kept whole when the rescue shell was asked for: it lives here, for a
     // failure to enter the new root. Once that is entered, this lies under it

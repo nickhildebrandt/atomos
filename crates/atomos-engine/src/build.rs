@@ -867,38 +867,37 @@ fn fit_the_vault(
 }
 
 /// The runtime vault's place (Q-128): a directory root's alone, and in it
-/// the mount of its subvolume of the pool `label`, at boot, as every mount
-/// here is made -- waited for no longer than the pools' are.
-fn keep_on(rootfs: &mut Rootfs, label: &str) -> Result<(), rootfs::Error> {
+/// the mount of its dataset of the pool `pool`, at boot, once the pool is
+/// imported -- by its unit, which has a time limit of its own (decision
+/// 0054). Never ZFS-encrypted, so never waiting for a key: the file is
+/// sealed by the runtime vault, and the keyring the mount is for gives an
+/// encrypted pool its key.
+fn keep_on(rootfs: &mut Rootfs, pool: &str) -> Result<(), rootfs::Error> {
     use atomos_config::schema::mounts::escaped_path;
-    use atomos_config::schema::vault::{RUNTIME_DIRECTORY, RUNTIME_MOUNT, RUNTIME_SUBVOLUME};
+    use atomos_config::schema::storage::{dataset, import_unit};
+    use atomos_config::schema::vault::{RUNTIME_DATASET, RUNTIME_DIRECTORY, RUNTIME_MOUNT};
     rootfs.directory(RUNTIME_DIRECTORY, 0o700, rootfs::Owner::ROOT)?;
     rootfs.directory(RUNTIME_MOUNT, 0o700, rootfs::Owner::ROOT)?;
-    let what = format!("/dev/disk/by-label/{label}");
     let mount = format!("{}.mount", escaped_path(RUNTIME_MOUNT));
-    rootfs.write(
-        &format!(
-            "/etc/systemd/system/{}.device.d/10-atomos-patience.conf",
-            escaped_path(&what)
-        ),
-        b"[Unit]\nJobRunningTimeoutSec=10s\n",
-        0o644,
-    )?;
+    let imported = import_unit(pool);
     rootfs.write(
         &format!("/etc/systemd/system/{mount}"),
         format!(
             "[Unit]\n\
              Description=This machine's runtime vault, on its first pool (Q-128)\n\
-             JobTimeoutSec=10s\n\
+             Requires={imported}\n\
+             After={imported}\n\
              \n\
              [Mount]\n\
-             What={what}\n\
+             What={}\n\
              Where={RUNTIME_MOUNT}\n\
-             Type=btrfs\n\
-             Options=nodev,nosuid,noexec,subvol={RUNTIME_SUBVOLUME}\n\
+             Type=zfs\n\
+             Options=nodev,nosuid,noexec\n\
+             TimeoutSec=10s\n\
              \n\
              [Install]\n\
-             WantedBy=local-fs.target\n"
+             WantedBy=local-fs.target\n",
+            dataset(pool, RUNTIME_DATASET)
         )
         .as_bytes(),
         0o644,
@@ -1784,6 +1783,52 @@ mod tests {
                 "{unit}"
             );
             assert!(line("ProtectSystem=strict"), "{unit}");
+        }
+
+        #[test]
+        fn the_runtime_vault_is_mounted_from_its_dataset_once_the_pool_is_imported() {
+            use atomos_modulekit::rootfs::{Content, Rootfs};
+            let mut rootfs = Rootfs::new();
+            crate::build::keep_on(&mut rootfs, "data").expect("written");
+            let mount = String::from_utf8(
+                rootfs
+                    .read("/etc/systemd/system/var-lib-atomos\\x2dkeyring-vault.mount")
+                    .expect("the mount")
+                    .to_vec(),
+            )
+            .expect("text");
+            for line in [
+                "Requires=atomos-pool-import-data.service",
+                "After=atomos-pool-import-data.service",
+                "What=data/atomos-keyring",
+                "Where=/var/lib/atomos-keyring/vault",
+                "Type=zfs",
+                "Options=nodev,nosuid,noexec",
+                "TimeoutSec=10s",
+                "WantedBy=local-fs.target",
+            ] {
+                assert!(
+                    mount.lines().any(|written| written == line),
+                    "{line} in:\n{mount}"
+                );
+            }
+            // Never waiting for a key: the keyring it is for gives the keys.
+            assert!(!mount.contains("pool-key"), "{mount}");
+            assert!(matches!(
+                rootfs
+                    .entry(
+                        "/etc/systemd/system/local-fs.target.wants/\
+                         var-lib-atomos\\x2dkeyring-vault.mount"
+                    )
+                    .map(|entry| &entry.content),
+                Some(Content::Symlink(_))
+            ));
+            assert_eq!(
+                rootfs
+                    .entry("/var/lib/atomos-keyring")
+                    .map(|entry| entry.mode & 0o777),
+                Some(0o700)
+            );
         }
     }
 

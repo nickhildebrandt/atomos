@@ -21,7 +21,8 @@ Nobody chooses it in a configuration.
 ## Parameters
 
 None. A machine with a pool (`storage.pools`) gets it; one without gets none,
-and the build says which (`filesystem` among the decisions, §6a).
+and the build says which (`filesystem` among the decisions, §6a) -- and,
+with it, the ARC's share of the memory (`arc`, [`storage`](storage.md#the-arc)).
 
 | Target | What it writes |
 | --- | --- |
@@ -106,8 +107,14 @@ that is not the build's does not load
 ([`hardening:modules/signed_only`](hardening.md)). The db key never enters
 the sandbox; the compile runs with no network and under subordinate ids
 ([decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md)).
-Its units are OpenZFS's own, started by nothing yet: hardening them is the
-storage module's, with `zed` (M19.4).
+Its units are OpenZFS's own, and none of them is enabled by it: what starts
+is the [`storage`](storage.md) module's (M19.4) -- its own import, key and
+mount units in place of OpenZFS's `zfs-import-*`, `zfs-mount`,
+`zfs-load-key` and `zfs-share`, which nothing starts, and `zed`, enabled for
+`multi-user.target` and confined by a drop-in of atomos's, under 2.5
+(`hardening:confined/zfs-zed.service`). `storage` loads the module at boot
+and sets its ARC's most as it loads; the host ID every pool is imported under
+is `atomos-init`'s ([its host ID](../boot/atomos-init.md#the-machines-host-id)).
 
 ## Tests
 

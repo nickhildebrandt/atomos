@@ -212,6 +212,14 @@ pub const SUPPLICANT_EXPOSURE: u32 = 28;
 /// read (V5). 2.5 leaves the room a systemd update moving a weight needs.
 pub const SMART_EXPOSURE: u32 = 25;
 
+/// The ceiling for ZFS's event daemon, `zed`, in tenths (decision 0054):
+/// OpenZFS's unit scores 9.4, root with everything root has; the drop-in
+/// brings it to 2.0 -- root still, with what reading the pools' events
+/// takes, `/dev/zfs` and the disks, and netlink, over which udev says that a
+/// disk came or went. 2.5 leaves the room a systemd update moving a weight
+/// needs.
+pub const ZED_EXPOSURE: u32 = 25;
+
 /// The services that run as their packages ship them, each with why (Q-091).
 ///
 /// Every other service running on a machine is confined: by the baseline, when
@@ -484,6 +492,10 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         .any(|network| network.role.value == crate::schema::networks::Role::Provider)
     {
         daemons.push(("dnsmasq.service".to_owned(), RESOLVER_EXPOSURE));
+    }
+    // And ZFS's event daemon, where there is a pool (decision 0054).
+    if config.is_persistent() {
+        daemons.push((crate::schema::storage::ZED.to_owned(), ZED_EXPOSURE));
     }
     // And PostgreSQL's server, where it runs: under a ceiling of its own
     // where a client reaches it over a network (Q-264).

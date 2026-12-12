@@ -79,8 +79,9 @@ use acceptance::vaulted::{
     vaulted_built,
 };
 use acceptance::vm::{
-    ANSWERED_ON_ITS_DISK, CACHE_UUID, VM_CONFIGURATION, as_a_project, assembled, broken_again,
-    empty_disk, filesystem, in_its_project, smartd_watches_both, the_pool_on, the_watchdog_is_kept,
+    ANSWERED_ON_ITS_DISK, CACHE_UUID, NOT_IMPORTED_YET, VM_CONFIGURATION, as_a_project, assembled,
+    broken_again, common_name, empty_disk, every_pool_claim_holds, filesystem, in_its_project,
+    root_logs_in, root_makes_the_pool, smartd_watches_both, the_watchdog_is_kept,
 };
 
 #[test]
@@ -116,8 +117,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // The vm target end to end (Q-070, Q-071): the configuration becomes one
     // qcow2 file, and a hypervisor with nothing but that file on a virtio disk
     // starts it -- firmware, partition table, ESP, UKI, kernel, systemd -- and
-    // the machine answers its own claims, including its console and the size
-    // of its pool's partition.
+    // the machine answers its own claims, including its console.
     let at = workspace("built-vm");
     // The runner as it ships, and two filesystems somebody else made for it,
     // mounted by what they are (Q-114): one by its UUID, and a subvolume of a
@@ -179,9 +179,6 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
         );
     }
 
-    // The pool as the build made it: whole, and the generation it starts at.
-    let made = the_pool_on(&file, &at);
-
     let (sata, nvme) = (empty_disk(&at, "sata.img"), empty_disk(&at, "nvme.img"));
     let beside = [
         Beside::Virtio(&cache),
@@ -221,25 +218,18 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
             tail(&said)
         );
     }
-    // Nothing failed to start, and every mount was made: the pool's, and
-    // both filesystems somebody else made.
-    nothing_failed_to_start(&said, &[]);
+    // Nothing failed to start but the pool's import, which finds no pool
+    // on the partition the build still writes as btrfs -- the machine is to
+    // create it at its first start (Q-370, M19.5) -- and its mount with it;
+    // every other mount was made, both filesystems somebody else made.
+    nothing_failed_to_start(&said, NOT_IMPORTED_YET);
     every_claim_it_makes_about_itself(&said, &[], 30);
-
-    // And the pool the build made is one the kernel kept using: shut down by
-    // its power button, the machine has written to it -- a generation past
-    // the one it was made in -- and `btrfs check` finds it whole (Q-118).
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
-    let left = the_pool_on(&file, &at);
-    assert!(
-        left > made,
-        "the kernel committed to the pool: generation {made} when made, {left} when left"
-    );
 
-    // Booted once more, made to break what it claims (Q-230): its pool's
-    // mounts, the filesystems somebody else made, the kiosk on its console.
+    // Booted once more, made to break what it claims (Q-230): the
+    // filesystems somebody else made, the kiosk on its console.
     broken_again(&file, &beside, &at);
 }
 
@@ -810,8 +800,9 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // Ed25519 alone -- hands it to the keyring, which keeps it in the vault's
     // runtime half on the pool, and sshd is given it as a credential. The
     // second boot makes none, and a client is shown the same key. And Q-130:
-    // the first boot makes the machine's ID on the ESP it booted from, the
-    // second reads the same one there.
+    // the boot before them, which makes the pool as the machine is to at its
+    // first start (M19.5), makes the machine's ID on the ESP it booted from,
+    // and both read the same one there.
     //
     // A machine of a project (round 15): its build makes the vault it
     // carries from the project's, under a passphrase of its own -- which its
@@ -873,6 +864,12 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         (said, keys[0].clone())
     };
 
+    // The pool as the machine is to create it at its first start (Q-370,
+    // M19.5), with every dataset this machine mounts: made by root, on a
+    // boot of its own before the two this test is about -- the one that
+    // makes the machine's ID, which both read after.
+    let prepared = made_on_a_boot_of_its_own(&at, &file, &own);
+
     let (first, key) = boot("first");
     assert!(
         first.contains("Finished sshd-keygen.service"),
@@ -887,22 +884,63 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
 
     let (again, kept) = boot("again");
     assert_eq!(kept, key, "the second boot answered with another host key");
-    let (id, made) = machine_id(&first);
+    let (id, made) = machine_id(&prepared);
     assert!(
         made,
-        "the first boot found an ID it had not made:\n{}",
-        tail(&first)
+        "the boot that made the pool found an ID it had not made:\n{}",
+        tail(&prepared)
     );
-    assert_eq!(
-        machine_id(&again),
-        (id, false),
-        "the second boot did not read the first boot's ID off the ESP"
-    );
+    for (name, said) in [("first", &first), ("second", &again)] {
+        assert_eq!(
+            machine_id(said),
+            (id.clone(), false),
+            "the {name} boot did not read the ID made before it off the ESP"
+        );
+    }
     assert!(
         !again.contains("Finished sshd-keygen.service"),
         "the second boot made a key again:\n{}",
         tail(&again)
     );
+}
+
+/// The kept machine's disk `file`, booted once with its passphrase `own`,
+/// and its pool made by root with every dataset it mounts, as the machine is
+/// to at its first start (M19.5): what that boot said, its machine ID made.
+fn made_on_a_boot_of_its_own(at: &Path, file: &Path, own: &str) -> String {
+    let workspace = at.join("made");
+    std::fs::create_dir_all(&workspace).expect("a directory for the machine");
+    let port = a_free_port();
+    let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
+    let mut machine = Machine::boot_disk_credited(
+        &Firmware::find(),
+        tested(file, &started_from(at)),
+        &workspace,
+        2048,
+        &[Card {
+            mac: "52:54:00:00:04:01",
+            netdev: &netdev,
+            slot: Some(0x10),
+        }],
+        &[("atomos.vault", own)],
+    );
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    root_makes_the_pool(
+        &machine,
+        port,
+        &at.join("keys/ssh-root"),
+        &[
+            "home",
+            "atomos-journal",
+            "atomos-keyring",
+            "atomos-postgresql",
+        ],
+        "true",
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    said
 }
 
 #[test]
@@ -1364,7 +1402,7 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     );
     let port = a_free_port();
     let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
-    let machine = Machine::boot_disk_wired(
+    let mut machine = Machine::boot_disk_wired(
         &Firmware::snakeoil(),
         tested(&output(&at, "qcow2"), &started_from(&at)).asked(&at),
         &at,
@@ -1384,15 +1422,7 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     every_claim_it_makes_about_itself(&said, &[], 20);
 
     let root = at.join("keys/ssh-root");
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    while !logged_in_as("root", port, &root, "true").0 {
-        assert!(
-            std::time::Instant::now() < until,
-            "root could not log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        std::thread::sleep(Duration::from_secs(3));
-    }
+    root_logs_in(&machine, port, &root);
     let (loaded, answered) = logged_in_as(
         "root",
         port,
@@ -1416,18 +1446,11 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     };
     assert!(line("version").starts_with("2.4.5"), "{answered}");
     assert_eq!(line("enforced"), "Y", "{answered}");
-    let subject = Command::new("openssl")
-        .args(["x509", "-noout", "-subject", "-nameopt", "multiline", "-in"])
-        .arg(SNAKEOIL_CERTIFICATE)
-        .output()
-        .expect("openssl runs");
-    let common = String::from_utf8_lossy(&subject.stdout)
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("commonName"))
-        .and_then(|rest| rest.split_once('='))
-        .map(|(_, name)| name.trim().to_owned())
-        .expect("the certificate's common name");
-    assert_eq!(line("signer"), common, "signed by the db key");
+    assert_eq!(
+        line("signer"),
+        common_name(SNAKEOIL_CERTIFICATE),
+        "signed by the db key"
+    );
     // TAINT_UNSIGNED_MODULE, `E`: a module that loaded without a signature
     // the kernel believes. OpenZFS taints as out of tree and by its licence,
     // which says nothing of its signature.
@@ -1441,6 +1464,27 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
         answered.contains("zfs-2.4.5") && answered.contains("zfs-kmod-2.4.5"),
         "the programs and the module are not of one build:\n{answered}"
     );
+
+    // M19.4: the pool as the machine is to create it at its first start
+    // (Q-370, M19.5), made here by root on the pool's partition -- which the
+    // build still writes as btrfs, and the import found no pool on -- and
+    // imported and mounted by the image's own units: every claim about it
+    // then holds, its scrub and its trim run under their confinement among
+    // them.
+    let answered = root_makes_the_pool(
+        &machine,
+        port,
+        &root,
+        &["srv", "atomos-journal"],
+        "systemctl restart atomos-pool-import-data.service; \
+         systemctl start srv.mount var-log-journal.mount; \
+         systemctl restart systemd-journal-flush.service; findmnt -n -o SOURCE,FSTYPE /srv",
+    );
+    assert!(
+        answered.contains("data/srv zfs"),
+        "not mounted:\n{answered}"
+    );
+    every_pool_claim_holds(&plain(&machine.ask_again(Timeout::Scenario.duration())));
     drop(machine);
 }
 

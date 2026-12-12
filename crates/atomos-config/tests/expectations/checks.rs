@@ -5,7 +5,7 @@
 use atomos_config::expectations::{Check, derive};
 use indoc::indoc;
 
-use super::{argv, check_of, config, inside};
+use super::{argv, check_of, config};
 
 #[test]
 fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
@@ -60,20 +60,8 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
             needle: " dev external ".to_owned(),
         }
     );
-    for (integrity, profile) in [(true, "Data, RAID1"), (false, "Data, single")] {
-        let expectations = derive(&config(&format!(
-            "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
-             mirrored: {integrity}\n      subvolumes:\n        - name: srv\n          \
-             path: /srv\n"
-        )));
-        assert_eq!(
-            inside(&check_of(&expectations, "storage:integrity/data")),
-            &Check::CommandOutputContains {
-                argv: argv(&["btrfs", "filesystem", "df", "/srv"]),
-                needle: profile.to_owned(),
-            }
-        );
-    }
+    // A mirror's line in a pool's layout whole, not a device's name with
+    // `mirror-` inside it: the storage claims' own test asks it.
 }
 
 #[test]

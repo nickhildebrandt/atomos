@@ -71,7 +71,7 @@ pub(crate) const KEPT_CLAIMS: &[&str] = &[
     "vault:opened_by/hypervisor",
     "vault:runtime_kept",
     "vault:runtime_on_pool",
-    "vault:runtime_subvolume",
+    "vault:runtime_dataset",
     "ssh:host_key_ed25519",
     "ssh:host_key_kept",
 ];
