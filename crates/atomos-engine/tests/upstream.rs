@@ -261,6 +261,9 @@ impl Module for &'static TestArchive {
 /// One of the verifier's fixtures: Debian's keyring, and its signed release
 /// files.
 fn openpgp(name: &str) -> Vec<u8> {
+    if name == "debian-archive-keyring.pgp" {
+        return common::debian_keyring();
+    }
     std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/openpgp")

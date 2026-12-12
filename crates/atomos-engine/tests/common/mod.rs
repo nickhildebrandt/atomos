@@ -78,6 +78,14 @@ pub(crate) fn then() -> SystemTime {
     moment(1_791_450_000)
 }
 
+/// Debian's archive keyring, as the archive publishes it: kept in the crate's
+/// `data/`, since another crate's tests verify Debian's archive against it too
+/// (§5d rule 7).
+pub(crate) fn debian_keyring() -> Vec<u8> {
+    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("data/debian-archive-keyring.pgp"))
+        .expect("Debian's keyring")
+}
+
 /// One of the fixtures of a topic, `tests/fixtures/<topic>/<name>`.
 pub(crate) fn fixture(topic: &str, name: &str) -> Vec<u8> {
     std::fs::read(

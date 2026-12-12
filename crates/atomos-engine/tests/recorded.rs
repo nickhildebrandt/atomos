@@ -67,7 +67,7 @@ impl Module for Debian {
         Some(Upstream {
             source: "Debian's archive".to_owned(),
             asking: Ok(atomos_modulekit::upstream::Archive {
-                keyring: common::fixture("openpgp", "debian-archive-keyring.pgp"),
+                keyring: common::debian_keyring(),
                 releases: vec![release(TRIXIE), release(SECURITY)],
             }),
         })
