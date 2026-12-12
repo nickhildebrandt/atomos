@@ -408,6 +408,10 @@ enum Administrators {
         /// The project -- by its file, its directory or one of its
         /// machines' -- the one in the working directory where none is named.
         config: Option<PathBuf>,
+        /// Renew nothing, and take away the key before, kept for the other
+        /// projects you administer: once each of them is renewed.
+        #[arg(long)]
+        forget_previous: bool,
     },
     /// Show every administrator the project lists, and when each key
     /// expires. No passphrase: the list is in the clear.
@@ -758,9 +762,15 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             let (config, words) = reading::with_words(words, 1)?;
             admin::remove(&config, &words[0], &asking, output)
         }
-        Administrators::Renew { config } => {
-            admin::renew::renew(&reading::found(config.as_deref())?, &asking, output)
-        }
+        Administrators::Renew {
+            config,
+            forget_previous,
+        } => admin::renew::renew(
+            &reading::found(config.as_deref())?,
+            *forget_previous,
+            &asking,
+            output,
+        ),
         Administrators::List { config } => admin::list(&reading::found(config.as_deref())?, output),
     }
 }

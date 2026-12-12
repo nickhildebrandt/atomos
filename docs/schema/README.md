@@ -1696,10 +1696,10 @@ administrators:
 | --- | --- |
 | `name` | The administrator's name in the project: a name by the rules, each once |
 | `key` | Their public key as OpenSSH writes it, `ssh-ed25519 <base64>`: an Ed25519 key, each once -- a key is one person's |
-| `created` | The day the key was made, `YYYY-MM-DD` |
-| `expires` | The day it stops signing: it signs from `created` to the day before. A year after `created` unless said otherwise (Q-389). Every command that builds or validates says, at this field, a key that expires within thirty days, and refuses one past the thirty days after it, in which it renews itself still |
+| `created` | The day the key was made, `YYYY-MM-DD`: today or a day before, as `validate`, `build` and `test` judge it |
+| `expires` | The day it stops signing: it signs from `created` to the day before. A year after `created` at most (Q-389). Every command that builds or validates says, at this field, a key that expires within thirty days, and refuses one past the thirty days after it, in which it renews itself still |
 | `admitted` | Who admitted them: `by`, an administrator of the list, and `signature`, their key's signature over the entry -- its name, key and days, or, where the key was renewed since, those of the first of `renewed` -- as `ssh-keygen -Y sign -n atomos-administrator` writes it. The project's first administrator admits themselves; every other admission leads back to them |
-| `renewed` | The keys the administrator held before this one, oldest first, as `atomos admin renew` writes them ([renewing a key](../planning/administrators.md#renewing-a-key)): each its `key`, `created` and `expires`, and `signature`, that key's over the entry of the next -- the next of the list, or the entry itself -- as `ssh-keygen -Y sign -n atomos-administrator-renewal` writes it, made on a day it renewed on: before its `expires`, or within thirty days after |
+| `renewed` | The keys the administrator held before this one, oldest first, as `atomos admin renew` writes them ([renewing a key](../planning/administrators.md#renewing-a-key)): each its `key`, `created` and `expires`, and `signature`, that key's over the entry of the next -- the next of the list, or the entry itself -- as `ssh-keygen -Y sign -n atomos-administrator-renewal` writes it, made on a day it renewed on: no earlier than its own `created`, and before its `expires` or within thirty days after. Each key, here or as an entry's `key`, is in the list once: a key renews to one successor |
 
 A renewed entry names the new key, and keeps the old one under `renewed`:
 
@@ -1730,8 +1730,9 @@ and the vault is not encrypted to it until an administrator runs `atomos admin
 add bert`. Each of these is refused at its field: a key written twice, a key
 that is not an Ed25519 key, a day the calendar does not have, an `expires`
 not after `created`, an admission whose signature is not the admitter's over
-this entry, a second administrator who admits themselves, a key held before
-held again, a renewal of an entry nobody admitted, and a renewal whose
+this entry, a second administrator who admits themselves, a key good for longer than a
+year, a key made on a day to come, a key held before held again -- named
+with the place it was first -- a renewal of an entry nobody admitted, and a renewal whose
 signature is not the key before's over the next entry, made while it
 renewed.
 
