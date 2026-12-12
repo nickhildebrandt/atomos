@@ -386,6 +386,11 @@ enum Administrators {
         /// yet.
         #[arg(long)]
         key: Option<String>,
+        /// The fingerprint of the key the file lists for them, `SHA256:…`, as
+        /// they read it to you: what a run nobody watches, or one under
+        /// `--yes`, vouches for the key with.
+        #[arg(long)]
+        fingerprint: Vec<String>,
     },
     /// Remove an administrator: the vault encrypted anew to those who stay,
     /// and every secret they could read said, to be changed.
@@ -406,6 +411,24 @@ enum Secrets {
         /// one of its machines' -- the one in the working directory where none
         /// is named.
         config: Option<PathBuf>,
+        /// The fingerprint of each administrator the vault is encrypted to,
+        /// `SHA256:…`: what a run nobody watches, or one under `--yes`,
+        /// vouches for the list with.
+        #[arg(long)]
+        fingerprint: Vec<String>,
+    },
+    /// Encrypt a vault sealed under a passphrase, as a project's vault was
+    /// before, to every administrator the project admits -- each said by name
+    /// and fingerprint, and vouched for, first.
+    Move {
+        /// The project whose secrets these are -- by its file, its directory or
+        /// one of its machines' -- the one in the working directory where none
+        /// is named.
+        config: Option<PathBuf>,
+        /// The fingerprint of each administrator, `SHA256:…`: what a run
+        /// nobody watches, or one under `--yes`, vouches for the list with.
+        #[arg(long)]
+        fingerprint: Vec<String>,
     },
     /// Put a secret in, or replace the one that is there: typed, read from
     /// standard input under `--yes`, or read from a file.
@@ -699,9 +722,19 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             let (config, words) = reading::with_words(words, 1)?;
             admin::init(&config, &words[0], *sign_commits, &asking, output)
         }
-        Administrators::Add { words, key } => {
+        Administrators::Add {
+            words,
+            key,
+            fingerprint,
+        } => {
             let (config, words) = reading::with_words(words, 1)?;
-            admin::add(&config, &words[0], key.as_deref(), &asking, output)
+            admin::add(
+                &config,
+                &words[0],
+                (key.as_deref(), fingerprint),
+                &asking,
+                output,
+            )
         }
         Administrators::Remove { words } => {
             let (config, words) = reading::with_words(words, 1)?;
@@ -717,7 +750,14 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
     let asking = vault::Asking::new(yes);
     let found = |config: &Option<PathBuf>| reading::found(config.as_deref());
     match what {
-        Secrets::Init { config } => vault::create(&found(config)?, output),
+        Secrets::Init {
+            config,
+            fingerprint,
+        } => vault::create(&found(config)?, fingerprint, &asking, output),
+        Secrets::Move {
+            config,
+            fingerprint,
+        } => vault::move_to_administrators(&found(config)?, fingerprint, &asking, output),
         Secrets::Set { words, file } => {
             let (config, words) = reading::with_words(words, 1)?;
             vault::set(&config, &words[0], file.as_deref(), &asking, output)

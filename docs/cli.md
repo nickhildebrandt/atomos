@@ -93,7 +93,7 @@ project's file is the one list of who is one.
 | Verb | |
 | --- | --- |
 | `init <name>` | List yourself: your key, made where you have none -- at `ATOMOS_ADMIN_KEY`, or `~/.ssh/id_atomos` beside OpenSSH's own keys, under a passphrase asked twice and held to twelve characters at least, not one or two repeated -- and your entry in the project's file, its public key, the day it was made and the day it expires, a year later (Q-389). One key for the person, whatever project they administer: where it is there, its passphrase is asked once and nothing is made. Where the project has no administrator yet, you are its first, admitted by yourself, and its vault is made for your key -- or, sealed under a passphrase as a project's vault was before, moved to it, which asks that passphrase once. Otherwise the entry asks to be admitted: commit it, and an administrator runs `add`. With `--sign-commits`, the project's Git repository is told to sign every commit and tag with the key (`gpg.format ssh`, `user.signingKey`, `commit.gpgSign`, `tag.gpgSign`), written into its configuration -- a worktree's, its repository's -- and found before anything is made |
-| `add <name>` | Admit one who asked: your key signs their entry, and the vault is encrypted to their key as well. With `--key 'ssh-ed25519 …'`, one who is not listed yet is listed and admitted at once. Refused for a key that is no administrator's of the project, or has expired |
+| `add <name>` | Admit one who asked: their key as the file lists it said by its fingerprint, and vouched for before anything is signed -- `yes` typed on the terminal, or, where nobody is asked or under `--yes`, `--fingerprint SHA256:…` as they read it to you; a key swapped into their entry is refused there -- then your key signs their entry, and the vault is encrypted to their key as well. With `--key 'ssh-ed25519 …'`, one who is not listed yet is listed and admitted at once. Refused for a key that is no administrator's of the project, or has expired |
 | `remove <name>` | Take an administrator out: the vault encrypted anew, to a new key, to those who stay; those they admitted admitted again by you -- you the first, where they were; and every entry of the vault said, as each could be read by them: what atomos makes with `atomos vault rotate`, a machine's own passphrase made anew when the machine is installed anew, and what a person put in with `atomos vault set` once it is changed where it is used. An administrator is removed by another, never by themselves |
 
 ```
@@ -112,6 +112,7 @@ the same passphrase again:
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 
 $ atomos admin add anna
+anna will be admitted with anna (SHA256:WuwjAHPd4CL85E1jluoJVuwr2OV9itnO3dHdZqoArcw). Is each fingerprint the one its holder has? Type yes to go on: yes
 the passphrase of your administrator key:
 ┌─ Administrator admitted ─────────────────────────────────────────────────────────────────────────┐
 │ Name         anna                                                                                │
@@ -135,6 +136,15 @@ the passphrase of your administrator key:
 The project's file is changed as text, line by line, so that its comments
 and its order stay as they were, and read again before it is written:
 nothing is written that does not read as a project.
+
+**Whom the vault is encrypted to is the vault's to say.** The project's file
+is anyone's who can write to the repository; the vault's recipients change
+only by a holder of its key. `add` and `remove` therefore compare the two
+before they change anything: an administrator the file admits whom the
+vault is not encrypted to, or a key the vault is encrypted to that the file
+does not admit, is refused, each named with its fingerprint -- a list
+changed behind the vault's back is never signed, nor re-encrypted to.
+`remove` encrypts anew to the vault's own recipients, the one leaving aside.
 
 ## `atomos validate [config]`
 
@@ -388,22 +398,28 @@ follows: a passphrase typed wrong is found by opening the key, after the
 secret has been typed too, rather than in the middle of a route.
 
 **A vault sealed under a passphrase** -- as a project's vault was before
-decision 0057 -- is moved to the administrators' keys by the first verb that
-opens it, or by the first administrator's `atomos admin init`: that
-passphrase is asked once more, every entry is put into a vault encrypted to
-every administrator the project lists, that vault is opened again with your
-key and each entry held to the old one's, and only then is it written in the
-old one's place -- a run cut short, or an entry that differs, leaves the old
-one as it was. The summary says `Moved`. A vault sealed before 2026-10-28
+decision 0057 -- is opened by no verb until it is moved to the
+administrators' keys: by the first administrator's `atomos admin init`, to
+their own key alone, or by `atomos vault move`, to every administrator the
+project admits. The project's file is anyone's who can write to the
+repository, so `move` says each administrator by name and fingerprint first
+and moves nothing until they are vouched for -- `yes` typed on the terminal,
+or, where nobody is asked or under `--yes`, `--fingerprint SHA256:…` given
+for each of them and for no other. Then that passphrase is asked once more,
+every entry is put into a vault encrypted to them, that vault is opened
+again with your key and each entry held to the old one's, and only then is
+it written in the old one's place -- a run cut short, or an entry that
+differs, leaves the old one as it was. A vault sealed before 2026-10-28
 (Q-236) is moved the same way, read with the cipher it was sealed with.
 
 | Verb | |
 | --- | --- |
-| `init` | Make a vault that does not exist yet, encrypted to every administrator the project lists -- which asks nothing, as encrypting needs their public keys alone. A project that lists none is refused, saying `atomos admin init`, which makes the first administrator's vault itself. A second one where one exists is refused: it would take every secret in the old one with no way back |
+| `init` | Make a vault that does not exist yet, encrypted to every administrator the project admits, each said by name and fingerprint and vouched for first as `move` has them vouched for (below) -- which asks no passphrase, as encrypting needs their public keys alone. A project that lists none is refused, saying `atomos admin init`, which makes the first administrator's vault itself. A second one where one exists is refused: it would take every secret in the old one with no way back |
 | `set` | Put a secret in, or replace the one that is there: typed, or read from standard input under `--yes`, or with `--file <file>` the file's content as it is -- a key, a certificate, a token handed over in one |
 | `generate` | Put a secret nobody chose in: `--length` letters and digits, 32 unless said, 16 to 4096, each drawn from the machine's randomness -- and never shown |
 | `rename <from> <to>` | Give an entry another name, its secret as it was. A name taken already is refused; where the configuration still says `vault:<from>`, the summary names the lines that have to say `vault:<to>` |
 | `remove` | Take an entry out |
+| `move` | Encrypt a vault sealed under a passphrase to every administrator the project admits, once each is vouched for (below) |
 | `list` | Show what is in it — **without a passphrase**, because the names are stored in the clear on purpose |
 | `check` | Open the vault and each entry in it, and say so -- or which does not open -- and how many administrators' keys it is encrypted to |
 | `show <entry> --reveal` | Print one secret on standard output, as it was put in and nothing added -- in base64, said beside it, where it is no text. Without `--reveal` it is refused before anything is asked |

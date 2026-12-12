@@ -219,7 +219,7 @@ pub(crate) fn renewed(
         .map(|key| key.entry.as_str())
         .collect::<Vec<_>>()
         .join(", ");
-    let (mut vault, _) = crate::vault::opened(project, asking)?;
+    let mut vault = crate::vault::opened(project, asking)?;
     let mut public = Vec::with_capacity(keys.len());
     for key in keys {
         let (secret, shown) = key.made(project)?;

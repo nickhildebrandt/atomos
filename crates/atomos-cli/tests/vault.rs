@@ -1090,6 +1090,16 @@ fn filled(name: &str) -> Workspace {
     at
 }
 
+/// The fingerprint of the administrator key at `key`, as its `.pub` says it.
+fn fingerprint_of(key: &Path) -> String {
+    let mut public = key.as_os_str().to_owned();
+    public.push(".pub");
+    let line = std::fs::read_to_string(public).expect("the public key");
+    atomos_vault::administrator::PublicKey::read(&line)
+        .expect("a key")
+        .fingerprint()
+}
+
 /// What `vault show --reveal` prints of `entry`, opened with `phrase`.
 fn revealed(at: &Path, entry: &str, phrase: &str) -> (bool, String) {
     let output = Command::new(env!("CARGO_BIN_EXE_atomos"))
@@ -1259,14 +1269,43 @@ fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
     assert!(ok && said.contains("atomos admin add anna"), "{said}");
     let (ok, said) = as_anna(&["vault", "check"], &[PHRASE]);
     assert!(!ok && said.contains("not encrypted to the key"), "{said}");
-    let (ok, said) = as_anna(&["admin", "add", "anna"], &[PHRASE]);
+    let (ok, said) = as_anna(
+        &[
+            "admin",
+            "add",
+            "anna",
+            "--fingerprint",
+            &fingerprint_of(&anna),
+        ],
+        &[PHRASE],
+    );
     assert!(!ok && said.contains("is no administrator's"), "{said}");
 
-    let (ok, said) = run(&at, &["admin", "add", "anna"], &[PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "anna",
+            "--fingerprint",
+            &fingerprint_of(&anna),
+        ],
+        &[PHRASE],
+    );
     assert!(ok && said.contains("Administrator admitted"), "{said}");
     let (ok, said) = as_anna(&["vault", "show", "pppoe-isp", "--reveal"], &[PHRASE]);
     assert!(ok && said.contains("hunter2"), "{said}");
-    let (ok, said) = run(&at, &["admin", "add", "anna"], &[PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "anna",
+            "--fingerprint",
+            &fingerprint_of(&anna),
+        ],
+        &[PHRASE],
+    );
     assert!(!ok && said.contains("admits \"anna\" already"), "{said}");
 
     // One admitted by a key given, and one nobody listed.
@@ -1321,7 +1360,17 @@ fn the_first_administrator_removed_leaves_the_remover_first() {
     let anna = at.join("anna/id_atomos");
     let (ok, said) = common::run_as(&at, &anna, &["admin", "init", "anna"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
-    let (ok, said) = run(&at, &["admin", "add", "anna"], &[PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "anna",
+            "--fingerprint",
+            &fingerprint_of(&anna),
+        ],
+        &[PHRASE],
+    );
     assert!(ok, "{said}");
     let (ok, said) = common::run_as(&at, &anna, &["admin", "remove", "ada"], &[PHRASE]);
     assert!(ok, "{said}");
@@ -1697,10 +1746,7 @@ fn a_vault_sealed_under_a_passphrase_is_moved_to_its_first_administrator_s_key()
     .expect("the old vault");
     let (ok, said) = run(&at, &["vault", "set", "token"], &[PHRASE, "a secret"]);
     assert!(!ok, "{said}");
-    assert!(
-        said.contains("lists no administrator to encrypt it to"),
-        "{said}"
-    );
+    assert!(said.contains("`atomos vault move"), "{said}");
     let (ok, said) = run(&at, &["admin", "init", "ada"], &[PHRASE, PHRASE, "not it"]);
     assert!(!ok, "{said}");
     assert!(
@@ -1720,35 +1766,38 @@ fn a_vault_sealed_under_a_passphrase_is_moved_to_its_first_administrator_s_key()
 }
 
 #[test]
-fn a_vault_sealed_under_a_passphrase_is_moved_by_the_first_verb_that_opens_it() {
-    // Administrators listed before the vault was moved: whichever verb
-    // opens it first moves it, once, and says so.
-    let at = filled("moved-by-a-verb");
-    let phrase = "the passphrase of a vault written with RustCrypto";
-    std::fs::write(
-        at.join("atomos.project.vault"),
-        include_str!("../../atomos-vault/data/before-openssl.vault"),
-    )
-    .expect("the old vault");
-    let (ok, said) = run(&at, &["vault", "check"], &[PHRASE, phrase]);
-    assert!(ok, "{said}");
-    assert!(said.contains("Moved"), "{said}");
-    let (ok, said) = run(&at, &["vault", "check"], &[PHRASE]);
-    assert!(ok && !said.contains("Moved"), "{said}");
-}
-
-#[test]
 fn an_admission_that_would_lose_its_admitter_is_refused_and_one_removed_is_admitted_again() {
     let at = filled("orphaned");
     let anna = at.join("anna/id_atomos");
     let bert = at.join("bert/id_atomos");
     let (ok, said) = common::run_as(&at, &anna, &["admin", "init", "anna"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
-    let (ok, said) = run(&at, &["admin", "add", "anna"], &[PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "anna",
+            "--fingerprint",
+            &fingerprint_of(&anna),
+        ],
+        &[PHRASE],
+    );
     assert!(ok, "{said}");
     let (ok, said) = common::run_as(&at, &bert, &["admin", "init", "bert"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
-    let (ok, said) = common::run_as(&at, &anna, &["admin", "add", "bert"], &[PHRASE]);
+    let (ok, said) = common::run_as(
+        &at,
+        &anna,
+        &[
+            "admin",
+            "add",
+            "bert",
+            "--fingerprint",
+            &fingerprint_of(&bert),
+        ],
+        &[PHRASE],
+    );
     assert!(ok, "{said}");
 
     // Bert cannot remove the one who admitted him: his admission would be
@@ -1795,6 +1844,12 @@ fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out
     assert!(ok, "{said}");
     std::fs::remove_file(at.join("atomos.project.vault")).expect("the vault taken away");
     let (ok, said) = run(&at, &["vault", "init"], &[]);
+    assert!(
+        !ok && said.contains("--fingerprint"),
+        "nobody vouched: {said}"
+    );
+    let ada = fingerprint_of(&common::administrator_key(&at));
+    let (ok, said) = run(&at, &["vault", "init", "--fingerprint", &ada], &[]);
     assert!(ok, "{said}");
     assert!(
         said.contains("Vault created") && said.contains("ada"),
@@ -1821,31 +1876,20 @@ fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out
     let anna = at.join("anna/id_atomos");
     let (ok, said) = common::run_as(&at, &anna, &["admin", "init", "anna"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
-    let (ok, said) = run(&at, &["admin", "add", "anna"], &[PHRASE]);
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "anna",
+            "--fingerprint",
+            &fingerprint_of(&anna),
+        ],
+        &[PHRASE],
+    );
     assert!(ok, "{said}");
     let (ok, said) = run(&at, &["admin", "remove", "anna"], &[PHRASE]);
     assert!(ok && said.contains("the vault holds no entry"), "{said}");
-}
-
-#[test]
-fn a_vault_sealed_under_a_passphrase_is_moved_by_show_which_says_so() {
-    let at = filled("moved-by-show");
-    std::fs::write(
-        at.join("atomos.project.vault"),
-        include_str!("../../atomos-vault/data/before-openssl.vault"),
-    )
-    .expect("the old vault");
-    let phrase = "the passphrase of a vault written with RustCrypto";
-    let (ok, said) = run(
-        &at,
-        &["vault", "show", "pppoe-isp", "--reveal"],
-        &[PHRASE, phrase],
-    );
-    assert!(ok && said.contains("hunter2"), "{said}");
-    assert!(
-        said.contains("encrypted to every administrator's key now"),
-        "{said}"
-    );
 }
 
 #[test]
@@ -1869,4 +1913,214 @@ fn admin_init_tells_the_repository_to_sign_with_the_key() {
             )),
         "{config}"
     );
+}
+
+#[test]
+fn a_vault_sealed_under_a_passphrase_moves_only_to_a_list_vouched_for() {
+    // Administrators listed before the vault was moved: no verb opens it
+    // until `vault move` has, and that encrypts it to the list only once each
+    // fingerprint is vouched for -- the file is anyone's who can write to it.
+    let at = filled("moved-when-vouched");
+    let phrase = "the passphrase of a vault written with RustCrypto";
+    std::fs::write(
+        at.join("atomos.project.vault"),
+        include_str!("../../atomos-vault/data/before-openssl.vault"),
+    )
+    .expect("the old vault");
+    let (ok, said) = run(&at, &["vault", "show", "pppoe-isp", "--reveal"], &[PHRASE]);
+    assert!(!ok && said.contains("`atomos vault move"), "{said}");
+    // Its names are read as they are, needing nothing.
+    let (ok, said) = run(&at, &["vault", "list"], &[]);
+    assert!(ok && said.contains("pppoe-isp"), "{said}");
+    let ada = fingerprint_of(&common::administrator_key(&at));
+
+    // Nobody there to ask, and no fingerprint: refused.
+    let (ok, said) = run(&at, &["vault", "move"], &[PHRASE, phrase]);
+    assert!(!ok && said.contains("--fingerprint"), "{said}");
+    // The list swapped for one whose first administrator is Eve: Ada's
+    // fingerprint is nobody's in it, and Eve's was never given.
+    let mine = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    let elsewhere = project_of_gw("moved-eve");
+    let eve = elsewhere.join("eve/id_atomos");
+    let (ok, said) = common::run_as(
+        &elsewhere,
+        &eve,
+        &["admin", "init", "eve"],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    std::fs::copy(
+        elsewhere.join("atomos.project.yaml"),
+        at.join("atomos.project.yaml"),
+    )
+    .expect("the list swapped");
+    let (ok, said) = run(
+        &at,
+        &["vault", "move", "--fingerprint", &ada],
+        &[PHRASE, phrase],
+    );
+    assert!(!ok && said.contains("none of those given"), "{said}");
+    assert!(
+        std::fs::read_to_string(at.join("atomos.project.vault"))
+            .expect("the vault")
+            .starts_with("atomos vault\n"),
+        "moved to nobody"
+    );
+
+    // The list as it was, and Ada's fingerprint: moved, every entry as it was.
+    std::fs::write(at.join("atomos.project.yaml"), mine).expect("the list put back");
+    let (ok, said) = run(
+        &at,
+        &["vault", "move", "--fingerprint", &ada],
+        &[PHRASE, phrase],
+    );
+    assert!(ok && said.contains("Vault moved"), "{said}");
+    assert_eq!(
+        revealed(&at, "pppoe-isp", PHRASE),
+        (true, "hunter2".to_owned())
+    );
+    let (ok, said) = run(
+        &at,
+        &["vault", "move", "--fingerprint", &ada],
+        &[PHRASE, phrase],
+    );
+    assert!(!ok && said.contains("nothing to move"), "{said}");
+}
+
+#[test]
+fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitted() {
+    let at = filled("swapped-key");
+    let anna = at.join("anna/id_atomos");
+    let eve = at.join("eve/id_atomos");
+    let (ok, said) = common::run_as(&at, &anna, &["admin", "init", "anna"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    let asked = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+
+    // Nobody there to ask, with or without --yes, and no fingerprint.
+    let (ok, said) = run(&at, &["admin", "add", "anna"], &[PHRASE]);
+    assert!(!ok && said.contains("--fingerprint"), "{said}");
+    let (ok, said) = run(&at, &["--yes", "admin", "add", "anna"], &[PHRASE]);
+    assert!(!ok && said.contains("--fingerprint"), "{said}");
+
+    // Eve's key put into Anna's entry: Anna's fingerprint does not match.
+    let (ok, said) = common::run_as(&at, &eve, &["admin", "init", "eve"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    let eve_s = std::fs::read_to_string(eve.with_extension("pub")).expect("eve's key");
+    let anna_s = std::fs::read_to_string(anna.with_extension("pub")).expect("anna's key");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        asked.replace(anna_s.trim(), eve_s.trim()),
+    )
+    .expect("the key swapped");
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "anna",
+            "--fingerprint",
+            &fingerprint_of(&anna),
+        ],
+        &[PHRASE],
+    );
+    assert!(!ok && said.contains("none of those given"), "{said}");
+    let (ok, said) = common::run_as(&at, &eve, &["vault", "check"], &[PHRASE]);
+    assert!(!ok && said.contains("not encrypted to the key"), "{said}");
+
+    // The entry as Anna made it, and her fingerprint: admitted.
+    std::fs::write(at.join("atomos.project.yaml"), &asked).expect("put back");
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "anna",
+            "--fingerprint",
+            &fingerprint_of(&anna),
+            "--fingerprint",
+            "SHA256:x",
+        ],
+        &[PHRASE],
+    );
+    assert!(
+        !ok && said.contains("SHA256:x was given, and is nobody's"),
+        "{said}"
+    );
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "anna",
+            "--fingerprint",
+            &fingerprint_of(&anna),
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+}
+
+#[test]
+fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
+    const BERT: &str =
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk";
+    let at = filled("swapped-list");
+    let anna = at.join("anna/id_atomos");
+    let (ok, said) = common::run_as(&at, &anna, &["admin", "init", "anna"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    let anna_s = fingerprint_of(&anna);
+    let without_anna = std::fs::read(at.join("atomos.project.vault")).expect("the vault");
+    let (ok, said) = run(
+        &at,
+        &["admin", "add", "anna", "--fingerprint", &anna_s],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+
+    // The vault put back as it was before her: the file admits her, and the
+    // vault is not encrypted to her.
+    let with_anna = std::fs::read(at.join("atomos.project.vault")).expect("the vault");
+    std::fs::write(at.join("atomos.project.vault"), &without_anna).expect("put back");
+    let (ok, said) = run(&at, &["admin", "add", "bert", "--key", BERT], &[PHRASE]);
+    assert!(
+        !ok && said.contains("the vault is not encrypted to: anna (") && said.contains(&anna_s),
+        "{said}"
+    );
+    std::fs::write(at.join("atomos.project.vault"), &with_anna).expect("as it is");
+    let (ok, said) = run(&at, &["admin", "add", "bert", "--key", BERT], &[PHRASE]);
+    assert!(ok, "{said}");
+
+    // Anna's entry taken out of the file, the vault still encrypted to her.
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    let (from, to) = (
+        project.find("  - name: anna").expect("her entry"),
+        project.find("  - name: bert").expect("his entry"),
+    );
+    let changed = format!("{}{}", &project[..from], &project[to..]);
+    std::fs::write(at.join("atomos.project.yaml"), &changed).expect("the list changed");
+    let elsewhere = project_of_gw("swapped-list-eve");
+    let eve = elsewhere.join("eve/id_atomos");
+    let (ok, said) = common::run_as(
+        &elsewhere,
+        &eve,
+        &["admin", "init", "eve"],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    let eve_s = std::fs::read_to_string(eve.with_extension("pub")).expect("eve's key");
+    for arguments in [
+        &["admin", "add", "eve", "--key", eve_s.trim()][..],
+        &["admin", "remove", "bert"][..],
+    ] {
+        let (ok, said) = run(&at, arguments, &[PHRASE]);
+        assert!(
+            !ok && said.contains("the file does not list: ") && said.contains(&anna_s),
+            "{arguments:?}: {said}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project"),
+            changed,
+            "nothing written"
+        );
+    }
 }
