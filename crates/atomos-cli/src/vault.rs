@@ -1562,6 +1562,19 @@ mod tests {
     }
 
     #[test]
+    fn a_vault_s_lock_held_by_another_is_waited_for_and_taken_once_it_is_let_go() {
+        let (_at, project, ..) = a_project_s_vault();
+        let project = beside(&project);
+        let held = locked(&project, std::time::Duration::ZERO).expect("taken");
+        let other = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(held);
+        });
+        locked(&project, super::LOCK_WAIT).expect("waited for, and taken once let go");
+        other.join().expect("the other let it go");
+    }
+
+    #[test]
     fn a_machine_s_vault_holds_what_it_refers_to_under_a_passphrase_of_its_own() {
         let (at, project, theirs, key) = a_project_s_vault();
         let keys = at.path().join("atomos.project.keys/gw");
