@@ -187,7 +187,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  229                                                                                │
+│ Expectations  230                                                                                │
 │ Build steps   28                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -272,10 +272,10 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        751ac160a457  2 min  Upgrade the base image's packages
-│ 2.   bus        49ea2fd7c2e9  2 min  Install the system bus (dbus)
-│ 3.   firewall   9a81e5acd8f0  2 min  Configure firewall (nftables): deny everything
-│ 4.   health     ad9b3361b15b  2 min  Watch the hardware's health (smartmontools)
+│ 1.   apt        dee28abcaa23  2 min  Upgrade the base image's packages
+│ 2.   bus        fea0777df494  2 min  Install the system bus (dbus)
+│ 3.   firewall   f7acfbe80ae4  2 min  Configure firewall (nftables): deny everything
+│ 4.   health     413e5218f92f  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 

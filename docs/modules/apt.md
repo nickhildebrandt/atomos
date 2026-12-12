@@ -237,7 +237,10 @@ memory: in this mode it asks nothing.
 The root file system an atomos machine runs on is the image under a writable
 layer in memory ([atomos-init](../boot/atomos-init.md)): `/etc` is writable at
 the start and forgets at the stop, so the pair is made at every start, as the
-SSH host key of a machine without a pool is.
+SSH host key of a machine without a pool is. On the running machine,
+[`hardening:snakeoil_owned`](hardening.md) asks that the key is
+`root:ssl-cert 0640`, the certificate and its hash links root's, and that
+nothing under `/etc/ssl` belongs to an id the image gives nobody.
 
 **Material the catalogue does not know** is what the build's audit finds at
 its end, when it is a private key: it refuses the image, naming the file
