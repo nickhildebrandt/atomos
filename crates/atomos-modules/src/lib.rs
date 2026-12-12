@@ -19,6 +19,7 @@ pub mod account;
 pub mod apt;
 pub mod backup;
 pub mod bus;
+pub mod deb;
 pub mod dnsmasq;
 pub mod drivers;
 pub mod dyndns;
@@ -54,6 +55,7 @@ pub mod timezone;
 pub mod trust;
 pub mod users;
 pub mod wireguard;
+pub mod zfs;
 
 mod epochs {
     //! What invalidates each module's cached results (§13).
@@ -112,6 +114,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(postgres::Postgres))?;
     registry.add(Box::new(services::Services))?;
     registry.add(Box::new(trust::TrustModule))?;
+    registry.add(Box::new(zfs::Zfs))?;
     Ok(registry)
 }
 
@@ -188,6 +191,7 @@ mod tests {
             "ssh",
             "storage",
             "time",
+            "zfs",
         ],
         &["kiosk", "networks"],
     ];

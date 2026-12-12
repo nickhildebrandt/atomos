@@ -1,0 +1,724 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The build facility's engine half (decision 0056): an environment's
+//! packages named from the verified indexes and held to; a pinned source
+//! held to its project's signature, on OpenZFS's own list of checksums and
+//! its release key (`fixtures/facility`, as `github.com/openzfs/zfs` and
+//! `keyserver.ubuntu.com` serve them); a result kept and found again; and a
+//! module signed with the db key, or left unsigned without one (Q-164).
+
+use std::fmt::Write as _;
+use std::time::{Duration, SystemTime};
+
+use atomos_engine::facility::{self, Recipes};
+use atomos_engine::index::Catalogue;
+use atomos_engine::store::Cache;
+use atomos_engine::upstream::Unfetched;
+use atomos_modulekit::facility::{Package, Pinned};
+use atomos_modulekit::rootfs::Rootfs;
+
+/// OpenZFS 2.4.5's clear-signed list of checksums.
+const CHECKSUMS: &[u8] = include_bytes!("fixtures/facility/zfs-2.4.5.sha256.asc");
+
+/// The key OpenZFS signs its releases with, and its fingerprint.
+const KEY: &[u8] = include_bytes!("fixtures/facility/release-key.asc");
+const FINGERPRINT: &str = "4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027";
+
+/// What the list names for the tarball.
+const SHA256: &str = "d67b9492c4457e0825fe9265e5a5fd4d7563b0d0a75ca91e5bcf9674f1d3dfec";
+
+/// What fetches a file, given its address and the most it may be.
+type Download = dyn Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + Sync;
+
+/// A day after the release was signed.
+fn after_the_release() -> SystemTime {
+    SystemTime::UNIX_EPOCH + Duration::from_hours(498_984)
+}
+
+fn the_release<'a>(sha256: &'a str, fingerprint: &'a str) -> Pinned<'a> {
+    Pinned {
+        url: "https://example.org/zfs-2.4.5.tar.gz",
+        sha256,
+        size: 35_165_348,
+        checksums: "https://example.org/zfs-2.4.5.sha256.asc",
+        key: KEY,
+        fingerprint,
+    }
+}
+
+/// A catalogue line, as the build keeps an index: name, version,
+/// architecture, checksum, file, size, installed size, depends.
+fn line(name: &str, version: &str, architecture: &str, depends: &str) -> String {
+    let sha256 = hex::encode(openssl::sha::sha256(format!("{name} {version}").as_bytes()));
+    format!(
+        "{name}\t{version}\t{architecture}\t{sha256}\tpool/{name}_{version}.deb\t1\t1\t{depends}\n"
+    )
+}
+
+/// A tree whose dpkg holds `installed`: each a name, an architecture and a
+/// version.
+fn with_dpkg_holding(installed: &[(&str, &str, &str)]) -> Rootfs {
+    let status = installed.iter().fold(
+        String::new(),
+        |mut status, (name, architecture, version)| {
+            let _ = write!(
+                status,
+                "Package: {name}\nStatus: install ok installed\nArchitecture: \
+                 {architecture}\nVersion: {version}\n\n"
+            );
+            status
+        },
+    );
+    let mut tree = Rootfs::new();
+    tree.write("/var/lib/dpkg/status", status.as_bytes(), 0o644)
+        .expect("written");
+    tree
+}
+
+/// A db key and its self-signed certificate, both PEM, the key PKCS #8.
+fn db_key() -> (String, String) {
+    let rsa = openssl::rsa::Rsa::generate(3072).expect("a key");
+    let key = openssl::pkey::PKey::from_rsa(rsa).expect("a key");
+    let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
+    name.append_entry_by_text("CN", "db").expect("a name");
+    let name = name.build();
+    let mut certificate = openssl::x509::X509Builder::new().expect("a certificate");
+    certificate.set_subject_name(&name).expect("named");
+    certificate.set_issuer_name(&name).expect("named");
+    certificate.set_pubkey(&key).expect("its key");
+    let days = |days| openssl::asn1::Asn1Time::days_from_now(days).expect("a time");
+    certificate
+        .set_not_before(&days(0))
+        .expect("valid from now");
+    certificate.set_not_after(&days(30)).expect("for a month");
+    certificate
+        .sign(&key, openssl::hash::MessageDigest::sha256())
+        .expect("signed");
+    (
+        String::from_utf8(key.private_key_to_pem_pkcs8().expect("PKCS #8")).expect("PEM"),
+        String::from_utf8(certificate.build().to_pem().expect("PEM")).expect("PEM"),
+    )
+}
+
+fn package(catalogue: &Catalogue, name: &str, version: &str, architecture: &str) -> Package {
+    Package {
+        name: name.to_owned(),
+        version: version.to_owned(),
+        architecture: architecture.to_owned(),
+        sha256: catalogue
+            .entry(name, version, architecture)
+            .map_or_else(String::new, |entry| entry.sha256.clone()),
+    }
+}
+
+#[test]
+fn an_environment_is_its_base_brought_up_to_the_archive_and_what_its_packages_need() {
+    let table = [
+        line("libc6", "2.41-1", "amd64", "libgcc-s1"),
+        line("libc6", "2.41-12", "amd64", "libgcc-s1"),
+        line("libgcc-s1", "14.2.0-19", "amd64", ""),
+        line("base-files", "13.8", "amd64", ""),
+        line(
+            "gcc-14",
+            "14.2.0-19",
+            "amd64",
+            "libc6,binutils|binutils-gold",
+        ),
+        line("binutils", "2.44-3", "amd64", "awk"),
+        line("make", "4.4.1-2", "amd64", "libc6"),
+        line("tzdata", "2025b", "all", ""),
+    ]
+    .concat();
+    let catalogue = Catalogue::of(&table, "http://deb.debian.org/debian").expect("a table");
+    let base = with_dpkg_holding(&[
+        ("libc6", "amd64", "2.41-1"),
+        ("base-files", "amd64", "13.8"),
+        ("gone", "amd64", "1"),
+    ]);
+    let names = ["gcc-14".to_owned(), "make".to_owned(), "tzdata".to_owned()];
+    let packages = facility::packages(&catalogue, &base, &names).expect("named");
+    assert_eq!(
+        packages,
+        [
+            package(&catalogue, "base-files", "13.8", "amd64"),
+            package(&catalogue, "binutils", "2.44-3", "amd64"),
+            package(&catalogue, "gcc-14", "14.2.0-19", "amd64"),
+            package(&catalogue, "gone", "1", "amd64"),
+            package(&catalogue, "libc6", "2.41-12", "amd64"),
+            package(&catalogue, "libgcc-s1", "14.2.0-19", "amd64"),
+            package(&catalogue, "make", "4.4.1-2", "amd64"),
+            package(&catalogue, "tzdata", "2025b", "all"),
+        ],
+        "the base's libc6 at the archive's version, what it needs with it; `gone`, which no \
+         index names, as the base has it; `awk`, a virtual package, left to what provides it"
+    );
+    assert!(packages[3].sha256.is_empty(), "no index names `gone`");
+
+    let refused = facility::packages(&catalogue, &base, &["clang".to_owned()])
+        .expect_err("a package no index names");
+    assert!(refused.0.contains("asks for clang"), "{}", refused.0);
+
+    // Held to: what it names, and nothing more or other.
+    assert!(
+        facility::holds_only(
+            &with_dpkg_holding(&[("make", "amd64", "4.4.1-2")]),
+            &packages
+        )
+        .is_ok()
+    );
+    for (installed, said) in [
+        (("make", "amd64", "4.4.1-1"), "make 4.4.1-1 (amd64)"),
+        (("clang", "amd64", "19"), "clang 19 (amd64)"),
+    ] {
+        let refused = facility::holds_only(&with_dpkg_holding(&[installed]), &packages)
+            .expect_err("a package it did not name");
+        assert!(refused.0.contains(said), "{}", refused.0);
+    }
+}
+
+#[test]
+fn openzfs_s_list_of_checksums_names_its_release_under_its_key_and_nothing_else() {
+    let name = "zfs-2.4.5.tar.gz";
+    let now = after_the_release();
+    assert!(
+        facility::signed_for(&the_release(SHA256, FINGERPRINT), name, CHECKSUMS, now).is_ok(),
+        "OpenZFS's own list, by OpenZFS's own key"
+    );
+    let refused = |pinned: Pinned<'_>, name: &str, checksums: &[u8], why: &str| {
+        let refusal = facility::signed_for(&pinned, name, checksums, now).expect_err("refused");
+        assert!(refusal.0.contains(why), "{why}: {}", refusal.0);
+    };
+    refused(
+        the_release(SHA256, FINGERPRINT),
+        "zfs-2.4.4.tar.gz",
+        CHECKSUMS,
+        "does not name",
+    );
+    let other = SHA256.replace('d', "e");
+    refused(
+        the_release(&other, FINGERPRINT),
+        name,
+        CHECKSUMS,
+        "does not name",
+    );
+    refused(
+        the_release(SHA256, "0000000000000000000000000000000000000000"),
+        name,
+        CHECKSUMS,
+        "is not the key of",
+    );
+    let mut garbled = the_release(SHA256, FINGERPRINT);
+    garbled.key = b"not a key";
+    refused(garbled, name, CHECKSUMS, "the release key atomos carries");
+    let changed = String::from_utf8_lossy(CHECKSUMS).replace("d67b", "d67c");
+    refused(
+        the_release(SHA256, FINGERPRINT),
+        name,
+        changed.as_bytes(),
+        "the signed list of checksums",
+    );
+}
+
+#[test]
+fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_hash() {
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let cache = Cache::at(directory.path()).expect("a store");
+    let now = after_the_release();
+    let unasked = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+        Err(Unfetched::from(atomos_oci::archive::Error::Refused {
+            url: url.to_owned(),
+            status: 404,
+        }))
+    };
+
+    // Kept: from the store, nothing fetched.
+    let small = hex::encode(openssl::sha::sha256(b"release"));
+    let digest = atomos_oci::digest::Digest::read(&format!("sha256:{small}")).expect("a digest");
+    cache.keep_blob(&digest, b"release").expect("kept");
+    assert_eq!(
+        facility::source(&cache, &unasked, &the_release(&small, FINGERPRINT), now).expect("kept"),
+        b"release"
+    );
+
+    let refused = |download: &Download, pinned: Pinned<'_>, why: &str| {
+        let refusal = facility::source(
+            &cache,
+            &|url: &str, limit: u64| download(url, limit),
+            &pinned,
+            now,
+        )
+        .expect_err("refused");
+        assert!(refusal.0.contains(why), "{why}: {}", refusal.0);
+    };
+    refused(
+        &unasked,
+        the_release("not hex", FINGERPRINT),
+        "the pinned SHA-256",
+    );
+    let mut nameless = the_release(SHA256, FINGERPRINT);
+    nameless.url = "https://example.org/";
+    refused(&unasked, nameless, "names no file");
+    refused(&unasked, the_release(SHA256, FINGERPRINT), "answered 404");
+    // The list holds, and what comes as the release is not it.
+    let answering = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+        Ok(if url.ends_with(".sha256.asc") {
+            CHECKSUMS.to_vec()
+        } else {
+            b"not the release".to_vec()
+        })
+    };
+    refused(
+        &answering,
+        the_release(SHA256, FINGERPRINT),
+        "and atomos pins",
+    );
+    // And a list that does not hold costs no download of the release.
+    let forged = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
+        assert!(
+            url.ends_with(".sha256.asc"),
+            "{url} fetched past a list that does not hold"
+        );
+        Ok(String::from_utf8_lossy(CHECKSUMS)
+            .replace("d67b", "d67c")
+            .into_bytes())
+    };
+    refused(&forged, the_release(SHA256, FINGERPRINT), "the signed list");
+}
+
+#[test]
+fn a_result_is_kept_under_its_key_and_found_whole_or_not_at_all() {
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let cache = Cache::at(directory.path()).expect("a store");
+    let mut result = Rootfs::new();
+    result
+        .write("/modules/zfs.ko", b"\x7fELF", 0o644)
+        .expect("written");
+    result.link("/usr/sbin/zfs", "zpool").expect("linked");
+    let key = [7; 32];
+    assert!(facility::built(&cache, &key).is_none(), "nothing kept yet");
+    facility::keep(&cache, &key, &result);
+    let found = facility::built(&cache, &key).expect("kept");
+    assert_eq!(found.entries(), result.entries());
+    assert!(
+        found.changes().is_empty(),
+        "nothing of it marked as changed"
+    );
+    cache
+        .keep_recipe_result(&[8; 32], b"not a layer")
+        .expect("kept");
+    assert!(
+        facility::built(&cache, &[8; 32]).is_none(),
+        "a layer that does not read"
+    );
+    // A store that keeps nothing keeps nothing, and says nothing of it.
+    facility::keep(&Cache::none(), &key, &result);
+    assert!(
+        Cache::fresh(directory.path()).is_ok_and(|fresh| facility::built(&fresh, &key).is_none())
+    );
+}
+
+#[test]
+fn builds_that_keep_one_key_at_once_leave_one_whole_result_and_nothing_aside() {
+    // The acceptance tests share one store of recipe results: two of them
+    // that build the same OpenZFS at once both keep it, and what is found
+    // afterwards is the one or the other, whole.
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let (one, other) = (
+        Cache::at(directory.path()).expect("a store"),
+        Cache::at(directory.path()).expect("the same store"),
+    );
+    let made = |byte: u8| {
+        let mut result = Rootfs::new();
+        result
+            .write("/modules/zfs.ko", &vec![byte; 3 << 20], 0o644)
+            .expect("written");
+        result
+    };
+    let (first, second) = (made(1), made(2));
+    let key = [5; 32];
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            scope.spawn(|| facility::keep(&one, &key, &first));
+            scope.spawn(|| facility::keep(&other, &key, &second));
+        }
+    });
+    let found = facility::built(&Cache::at(directory.path()).expect("a store"), &key)
+        .expect("one whole result");
+    assert!(
+        found.entries() == first.entries() || found.entries() == second.entries(),
+        "the one or the other"
+    );
+    let aside = std::fs::read_dir(directory.path().join("recipes/staging"))
+        .expect("the staging folder")
+        .count();
+    assert_eq!(aside, 0, "nothing left half-written");
+}
+
+#[test]
+fn a_build_without_a_db_key_or_a_base_signs_and_makes_nothing() {
+    let cache = Cache::none();
+    let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
+    let unsigned = Recipes::new(None, &cache, None, &fetched);
+    assert!(
+        unsigned
+            .base()
+            .is_err_and(|refusal| refusal.0.contains("kept no base image"))
+    );
+    assert!(
+        unsigned
+            .sign_module(b"\x7fELF")
+            .is_ok_and(|module| module.is_none()),
+        "left as it was built, as the UKI is (Q-164)"
+    );
+    assert_eq!(unsigned.signed_by(), None);
+    assert!(format!("{unsigned:?}").contains("signed: false"));
+    let refused = unsigned
+        .source(&the_release(SHA256, FINGERPRINT))
+        .expect_err("an empty list holds nothing");
+    assert!(refused.0.contains("the signed list"), "{}", refused.0);
+
+    let (key, certificate) = db_key();
+    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
+    let base = with_dpkg_holding(&[("base-files", "amd64", "13.8")]).into_entries();
+    let keyed = Recipes::new(Some(&base), &cache, Some(&signer), &fetched);
+    assert_eq!(keyed.base().expect("the base").entries(), &base);
+    assert!(keyed.sign_module(b"\x7fELF").is_ok_and(|module| {
+        module.is_some_and(|module| module.ends_with(b"~Module signature appended~\n"))
+    }));
+    assert_eq!(
+        keyed.signed_by(),
+        Some(openssl::sha::sha256(
+            &openssl::x509::X509::from_pem(certificate.as_bytes())
+                .and_then(|certificate| certificate.to_der())
+                .expect("DER")
+        ))
+    );
+}
+
+/// What the recipe found of the facility it was given, part by part, and
+/// what the sandbox was asked to run.
+static FOUND: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+fn say(what: impl Into<String>) {
+    FOUND
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .push(what.into());
+}
+
+/// What was said since it was last asked.
+fn said() -> Vec<String> {
+    std::mem::take(
+        &mut *FOUND
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    )
+}
+
+/// A module whose step builds from source as a recipe does: every part of
+/// the facility asked once, and what each answered kept.
+struct Recipe;
+
+impl atomos_modulekit::module::Module for Recipe {
+    fn id(&self) -> &'static str {
+        "recipe"
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        true
+    }
+    fn signs_kernel_modules(&self) -> bool {
+        true
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
+        Ok(vec![
+            atomos_modulekit::step::Step::new(
+                "recipe",
+                "build from source",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .writes_anything(),
+        ])
+    }
+    fn run(
+        &self,
+        _: &atomos_modulekit::step::Step,
+        build: &mut atomos_modulekit::build::Build<'_>,
+    ) -> Result<(), atomos_modulekit::module::Error> {
+        // A program run in the image, as a step that installs runs one.
+        build
+            .sandbox
+            .run(
+                build.image,
+                &[vec!["true".to_owned()]],
+                &std::collections::BTreeMap::new(),
+            )
+            .expect("ran");
+        build
+            .image
+            .write("/recipe", b"installed", 0o644)
+            .expect("written");
+        let Some(facility) = build.sandbox.facility() else {
+            say("no facility");
+            return Ok(());
+        };
+        let mut base = facility.base().expect("the base");
+        say(format!("base of {} paths", base.len()));
+        let packages = facility
+            .packages(&base, &["make".to_owned()])
+            .expect("named");
+        say(format!("{} packages", packages.len()));
+        say(format!(
+            "held: {}",
+            facility.holds_only(&base, &packages).is_ok()
+        ));
+        let sha256 = hex::encode(openssl::sha::sha256(b"release"));
+        let source = facility
+            .source(&Pinned {
+                url: "https://example.org/release.tar.gz",
+                sha256: &sha256,
+                size: 7,
+                checksums: "https://example.org/release.sha256.asc",
+                key: KEY,
+                fingerprint: FINGERPRINT,
+            })
+            .expect("kept");
+        say(String::from_utf8_lossy(&source).into_owned());
+        let mut result = Rootfs::new();
+        result.write("/out", b"built", 0o644).expect("written");
+        say(format!(
+            "built before: {}",
+            facility.built(&[1; 32]).is_some()
+        ));
+        facility.keep(&[1; 32], &result);
+        say(format!(
+            "built after: {}",
+            facility.built(&[1; 32]).is_some()
+        ));
+        say(format!(
+            "signed: {:?}",
+            facility.sign_module(b"\x7fELF").map(|module| {
+                module.map(|module| module.ends_with(b"~Module signature appended~\n"))
+            })
+        ));
+        let environment = facility.environment();
+        let quiet = std::collections::BTreeMap::new();
+        environment
+            .run(&mut base, &[vec!["true".to_owned()]], &quiet)
+            .expect("ran");
+        environment
+            .ask(&mut base, &["true".to_owned()], &quiet)
+            .expect("asked");
+        environment.fetch(&[]).expect("nothing to fetch");
+        environment.running(&mut |_| {});
+        say(format!(
+            "environment: {:?} {:?} {}",
+            environment.kept_packages(),
+            environment.archives(),
+            environment.facility().is_none()
+        ));
+        Ok(())
+    }
+}
+
+/// A sandbox that runs nothing, and says what it was asked to run.
+struct Asked;
+
+impl atomos_modulekit::sandbox::Sandbox for Asked {
+    fn run(
+        &self,
+        _: &mut Rootfs,
+        commands: &[Vec<String>],
+        environment: &std::collections::BTreeMap<String, String>,
+    ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+        say(format!(
+            "ran {} dated {:?}",
+            commands.concat().join(" "),
+            environment.get("SOURCE_DATE_EPOCH")
+        ));
+        Ok(())
+    }
+}
+
+/// Where a build of the [`Recipe`] stands: its plan, a store with the
+/// release in it, the indexes and the base image.
+struct Bench {
+    registry: atomos_modulekit::registry::Registry,
+    plan: atomos_engine::plan::Plan,
+    directory: tempfile::TempDir,
+    catalogue: Catalogue,
+    base: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+}
+
+/// One test of the [`Recipe`] at a time: what it found is said to one list.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn bench() -> Bench {
+    let mut registry = atomos_modulekit::registry::Registry::new();
+    registry.add(Box::new(Recipe)).expect("registers");
+    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let plan =
+        atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
+            .expect("a plan");
+    let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let kept = hex::encode(openssl::sha::sha256(b"release"));
+    Cache::at(directory.path())
+        .expect("a store")
+        .keep_blob(
+            &atomos_oci::digest::Digest::read(&format!("sha256:{kept}")).expect("a digest"),
+            b"release",
+        )
+        .expect("kept");
+    let table = [
+        line("make", "4.4.1-2", "amd64", "libc6"),
+        line("libc6", "2.41-12", "amd64", ""),
+    ]
+    .concat();
+    Bench {
+        registry,
+        plan,
+        directory,
+        catalogue: Catalogue::of(&table, "http://deb.debian.org/debian").expect("a table"),
+        base: with_dpkg_holding(&[("libc6", "amd64", "2.41-12")]).into_entries(),
+    }
+}
+
+#[test]
+fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one() {
+    let _alone = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Bench {
+        registry,
+        plan,
+        directory,
+        catalogue,
+        base,
+    } = bench();
+    let cache = Cache::at(directory.path()).expect("a store");
+    let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
+    let (key, certificate) = db_key();
+    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
+    let recipes = Recipes::new(Some(&base), &cache, Some(&signer), &fetched);
+    let supplies = atomos_engine::run::Supplies {
+        catalogue: &catalogue,
+        fetch: &fetched,
+        epoch: Some(1_796_256_000),
+        admitted: None,
+        recipes: Some(&recipes),
+    };
+    let built = |supplies: Option<&atomos_engine::run::Supplies<'_>>| {
+        let mut image = Rootfs::new();
+        atomos_engine::run::watched(
+            &plan,
+            &registry,
+            &mut image,
+            &atomos_modulekit::sources::Sources::new("/nonexistent"),
+            (&Asked, supplies),
+            &Cache::none(),
+            &atomos_engine::progress::Silent,
+        )
+        .expect("built");
+        assert_eq!(image.read("/recipe"), Some(&b"installed"[..]));
+    };
+    built(Some(&supplies));
+    assert_eq!(
+        said(),
+        [
+            "ran true dated Some(\"1796256000\")",
+            "base of 4 paths",
+            "2 packages",
+            "held: true",
+            "release",
+            "built before: false",
+            "built after: true",
+            "signed: Ok(Some(true))",
+            "ran true dated Some(\"1796256000\")",
+            "environment: None None true",
+        ]
+    );
+    // Without what one is made of, the step is given none: a build of no
+    // such step, or a test's.
+    let without = atomos_engine::run::Supplies {
+        recipes: None,
+        ..supplies
+    };
+    built(Some(&without));
+    built(None);
+    assert_eq!(
+        said(),
+        [
+            "ran true dated Some(\"1796256000\")",
+            "no facility",
+            "ran true dated None",
+            "no facility"
+        ]
+    );
+}
+
+#[test]
+fn a_step_s_result_is_kept_apart_signed_and_unsigned() {
+    let _alone = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Bench {
+        registry,
+        plan,
+        directory,
+        catalogue,
+        base,
+    } = bench();
+    let cache = Cache::at(directory.path()).expect("a store");
+    let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
+    let (key, certificate) = db_key();
+    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
+    let recipes = Recipes::new(Some(&base), &cache, Some(&signer), &fetched);
+    let supplies = atomos_engine::run::Supplies {
+        catalogue: &catalogue,
+        fetch: &fetched,
+        epoch: Some(1_796_256_000),
+        admitted: None,
+        recipes: None,
+    };
+    said();
+    // Without a db key the module is left as it was built (Q-164), and the
+    // step's result is kept under "unsigned": never served to a build that
+    // signs, and a signed one never served to a build that does not.
+    let steps = cache.on("sha256:the-base");
+    let unsigned = Recipes::new(Some(&base), &cache, None, &fetched);
+    let reused = |recipes: &Recipes<'_>| {
+        let mut image = Rootfs::new();
+        let report = atomos_engine::run::watched(
+            &plan,
+            &registry,
+            &mut image,
+            &atomos_modulekit::sources::Sources::new("/nonexistent"),
+            (
+                &Asked,
+                Some(&atomos_engine::run::Supplies {
+                    recipes: Some(recipes),
+                    ..supplies
+                }),
+            ),
+            &steps,
+            &atomos_engine::progress::Silent,
+        )
+        .expect("built");
+        assert_eq!(image.read("/recipe"), Some(&b"installed"[..]));
+        !report.reused.is_empty()
+    };
+    assert!(!reused(&recipes), "built, signed");
+    assert!(said().contains(&"signed: Ok(Some(true))".to_owned()));
+    assert!(reused(&recipes), "the signed result again");
+    assert!(!reused(&unsigned), "not the signed result");
+    assert!(said().contains(&"signed: Ok(None)".to_owned()));
+    assert!(reused(&unsigned), "the unsigned result again");
+    assert!(reused(&recipes), "the signed result, still kept");
+    assert_eq!(said(), Vec::<String>::new(), "nothing ran again");
+}

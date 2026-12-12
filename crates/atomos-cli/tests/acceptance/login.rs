@@ -52,7 +52,7 @@ pub(crate) fn logged_in(port: u16, key: &Path, script: &str) -> (bool, String) {
 }
 
 /// [`logged_in`], as `user`.
-fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (bool, String) {
+pub(crate) fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (bool, String) {
     let at = format!("{user}@127.0.0.1");
     let out = Command::new("ssh")
         .args(["-q", "-n", "-i"])

@@ -143,6 +143,66 @@ fn a_build_that_cannot_install_stops_at_its_first_stage() {
     assert_eq!(recorded.said(), ["began 0"]);
 }
 
+/// A module whose step builds from source and signs what it installs, as
+/// OpenZFS's does.
+struct Signs;
+
+impl Module for Signs {
+    fn id(&self) -> &'static str {
+        "signs"
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        true
+    }
+    fn signs_kernel_modules(&self) -> bool {
+        true
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::module::Error> {
+        Ok(vec![
+            Step::new(
+                "signs",
+                "build and sign",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .writes_anything(),
+        ])
+    }
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_build_that_signs_a_module_without_a_db_key_goes_on_as_any_other() {
+    // Q-164: without a db key the UKI is not signed, and a module is not
+    // either -- the machine boots without Secure Boot, where Debian's kernel
+    // loads it. So such a plan is not refused for the key: it begins, and
+    // stops where any build does without a sandbox.
+    let mut registry = Registry::new();
+    registry.add(Box::new(Signs)).expect("registers");
+    let config = atomos_config::read("gw.yaml", "name: gw\n").expect("it parses");
+    let recorded = Recorded::default();
+    let refused = atomos_engine::build::assemble_signed(
+        (&config, &registry, &Sources::new("/nonexistent")),
+        (&atomos_modulekit::sandbox::Refusing, None),
+        &Cache::none(),
+        &atomos_engine::material::Given::new(),
+        &recorded,
+    );
+    let Err(error) = refused else {
+        panic!("a build without a sandbox");
+    };
+    assert!(!error.to_string().contains("secure-boot-db.key"), "{error}");
+    assert_eq!(recorded.said(), ["began 0"], "the sandbox asked, as ever");
+}
+
 #[test]
 fn every_stage_is_known_before_the_first_begins() {
     let mut registry = Registry::new();

@@ -35,10 +35,28 @@ name = "machine_unique"
 # The base image and the packages come from a registry and a mirror.
 required-features = ["network"]
 
+[[test]]
+# Both halves in one binary, as the apt test: OpenZFS built for real in the
+# sandbox, against Debian's headers and OpenZFS's own release.
+harness = false
+name = "zfs_built"
+required-features = ["network"]
+
 [dependencies]
 atomos-config = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-template = { workspace = true }
+# Bytes written as hexadecimal -- a digest, a key (decision 0053).
+hex = { workspace = true }
+# A signed kernel module compressed as Debian's are, by Debian's liblzma
+# (decision 0008): the zfs module.
+liblzma = { workspace = true }
+# The key a recipe's result is kept under, and the MD5 a package lists of
+# each file: OpenSSL's (decision 0040).
+openssl = { workspace = true }
+# The errors of a package atomos writes (src/deb.rs), as every library's
+# are (CONTRIBUTING §5d rule 22).
+thiserror = { workspace = true }
 # What it says about itself, for whoever asks with -v: decision 0023.
 tracing = { workspace = true }
 
@@ -59,13 +77,9 @@ atomos-oci = { workspace = true }
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations).
 atomos-testkit = { workspace = true }
-# Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
-# (decision 0053).
-hex = { workspace = true }
-# The servers a machine's `tls` test is asked of by its oracle, which end a
-# connection as no command-line server does: straight after the handshake,
-# without close_notify, as chrony's key exchange ends one.
-openssl = { workspace = true }
+# The OpenZFS recipe's key held to changing with every input, over inputs
+# no list of cases would think of.
+proptest = { workspace = true }
 # A configuration read as the schema reads it and checked by nothing, which
 # the in-file tests hand a module to see it refuse what the check would.
 serde-saphyr = { workspace = true }

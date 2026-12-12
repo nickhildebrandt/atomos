@@ -254,7 +254,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
 │ Expectations  230                                                                                │
-│ Build steps   28                                                                                 │
+│ Build steps   29                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
@@ -265,6 +265,10 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ persistence  on the pool system              because `target: installation` has a pool, so what  │
 │                                              it keeps there -- its journal, its runtime vault,   │
 │                                              the subvolumes it mounts -- outlives a boot         │
+│ filesystem   ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build    │
+│              image's kernel                  compiles the OpenZFS release this atomos pins, once │
+│                                              per kernel, and signs its module with the machine's │
+│                                              Secure Boot db key                                  │
 │ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
 │              days, a tenth of the pool at    subvolume of its own there; the 90 days are         │
 │              most                            atomos's own, as `journal.keep` is not written      │
@@ -338,10 +342,10 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        499709657355  2 min  Upgrade the base image's packages
-│ 2.   bus        34952e20f767  2 min  Install the system bus (dbus)
-│ 3.   firewall   66a297edf7eb  2 min  Configure firewall (nftables): deny everything
-│ 4.   health     303c2658c963  2 min  Watch the hardware's health (smartmontools)
+│ 1.   apt        067a032c24af  2 min   Upgrade the base image's packages
+│ 2.   bus        6294845af75d  2 min   Install the system bus (dbus)
+│ 3.   firewall   97d7850e11ae  2 min   Configure firewall (nftables): deny everything
+│ 4.   health     b9c047525f6a  2 min   Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -503,70 +507,71 @@ machine can be started from: a Unified Kernel Image.
 
 ```
 $ atomos build examples/office/gateway.atomos.yaml --output gw.efi
-Build examples/office/gateway.atomos.yaml · 49 steps
- ✓ [ 1/49] Read configuration and resolve variables                                            0.0 s
- ✓ [ 2/49] Check schema and coherence                                                          0.0 s
- ✓ [ 3/49] Check build inputs on this machine                                                  0.0 s
- ✓ [ 4/49] Check secret references against the vault                                           0.0 s
- ✓ [ 5/49] Bind networks to their sockets                                                      0.0 s
- ✓ [ 6/49] Check output paths and boot programs                                                0.0 s
- ✓ [ 7/49] Open build cache in /home/nick/.cache/atomos                                        0.0 s
- ✓ [ 8/49] Derive build plan                                                                   0.0 s
- ✓ [ 9/49] Check build sandbox                                                                 0.0 s
- ✓ [10/49] Fetch base image debian:trixie-slim                                                 0.6 s
- ✓ [11/49] Verify signed Debian archive release                                                0.2 s
- ✓ [12/49] Read package indexes                                                                0.2 s
- ✓ [13/49] Fetch rescue shell (busybox-static)                                                 0.0 s
- ✓ [14/49] Upgrade the base image's packages                                                  cached
- ✓ [15/49] Install the system bus (dbus)                                                      cached
- ✓ [16/49] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
- ✓ [17/49] Watch the hardware's health (smartmontools)                                        cached
- ✓ [18/49] Install Linux kernel and microcode                                                 cached
- ✓ [19/49] Install manual page viewer (man-db)                                                cached
- ✓ [20/49] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
- ✓ [21/49] Find the accounts systemd makes up by name (libnss-systemd)                        cached
- ✓ [22/49] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
- ✓ [23/49] Set keyboard layout: de                                                            cached
- ✓ [24/49] Install the libraries atomos-keyring links                                         cached
- ✓ [25/49] Set system locale: de_DE.UTF-8                                                     cached
- ✓ [26/49] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
- ✓ [27/49] Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112                       cached
- ✓ [28/49] Install packages: tcpdump, vim                                                     cached
- ✓ [29/49] Install OpenSSH server                                                             cached
- ✓ [30/49] Configure mounts: /var/lib/postgresql, /srv, /var/log/journal                      cached
- ✓ [31/49] Harden kernel settings, and enable IP forwarding                                   cached
- ✓ [32/49] Set hostname: gw01                                                                 cached
- ✓ [33/49] Configure the journal: on the pool system, 90 days                                 cached
- ✓ [34/49] Write OS identification: gw01                                                      cached
- ✓ [35/49] Configure DHCP and DNS for network private                                         cached
- ✓ [36/49] Allow SSH login: nick                                                              cached
- ✓ [37/49] Set timezone: Europe/Berlin                                                        cached
- ✓ [38/49] Create user account: nick                                                          cached
- ✓ [39/49] Copy file: ./motd to /etc/motd                                                     cached
- ✓ [40/49] Authorize SSH keys for nick: 2 keys                                                cached
- ✓ [41/49] Never sleep: lid, keys and idling ignored                                          cached
- ✓ [42/49] Extract kernel for boot image                                                       0.0 s
- ✓ [43/49] Audit root filesystem for shipping                                                  0.0 s
- ✓ [44/49] Record installed packages                                                           0.0 s
- ✓ [45/49] Compress root filesystem (squashfs, zstd)                                           0.4 s
- ✓ [46/49] Assemble initramfs and unified kernel image                                         1.2 s
- ✓ [47/49] Write unified kernel image                                                          0.1 s
- ✓ [48/49] Write build record and SBOM                                                         0.0 s
- ✓ [49/49] Move outputs into place                                                             0.2 s
+Build examples/office/gateway.atomos.yaml · 50 steps
+ ✓ [ 1/50] Read configuration and resolve variables                                            0.0 s
+ ✓ [ 2/50] Check schema and coherence                                                          0.0 s
+ ✓ [ 3/50] Check build inputs on this machine                                                  0.0 s
+ ✓ [ 4/50] Check secret references against the vault                                           0.0 s
+ ✓ [ 5/50] Bind networks to their sockets                                                      0.0 s
+ ✓ [ 6/50] Check output paths and boot programs                                                0.0 s
+ ✓ [ 7/50] Open build cache in /home/nick/.cache/atomos                                        0.0 s
+ ✓ [ 8/50] Derive build plan                                                                   0.0 s
+ ✓ [ 9/50] Check build sandbox                                                                 0.0 s
+ ✓ [10/50] Fetch base image debian:trixie-slim                                                 0.6 s
+ ✓ [11/50] Verify signed Debian archive release                                                0.2 s
+ ✓ [12/50] Read package indexes                                                                0.2 s
+ ✓ [13/50] Fetch rescue shell (busybox-static)                                                 0.0 s
+ ✓ [14/50] Upgrade the base image's packages                                                  cached
+ ✓ [15/50] Install the system bus (dbus)                                                      cached
+ ✓ [16/50] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
+ ✓ [17/50] Watch the hardware's health (smartmontools)                                        cached
+ ✓ [18/50] Install Linux kernel and microcode                                                 cached
+ ✓ [19/50] Install manual page viewer (man-db)                                                cached
+ ✓ [20/50] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
+ ✓ [21/50] Find the accounts systemd makes up by name (libnss-systemd)                        cached
+ ✓ [22/50] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
+ ✓ [23/50] Build OpenZFS 2.4.5 for the kernel, sign and install it                            cached
+ ✓ [24/50] Set keyboard layout: de                                                            cached
+ ✓ [25/50] Install the libraries atomos-keyring links                                         cached
+ ✓ [26/50] Set system locale: de_DE.UTF-8                                                     cached
+ ✓ [27/50] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
+ ✓ [28/50] Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112                       cached
+ ✓ [29/50] Install packages: tcpdump, vim                                                     cached
+ ✓ [30/50] Install OpenSSH server                                                             cached
+ ✓ [31/50] Configure mounts: /var/lib/postgresql, /srv, /var/log/journal                      cached
+ ✓ [32/50] Harden kernel settings, and enable IP forwarding                                   cached
+ ✓ [33/50] Set hostname: gw01                                                                 cached
+ ✓ [34/50] Configure the journal: on the pool system, 90 days                                 cached
+ ✓ [35/50] Write OS identification: gw01                                                      cached
+ ✓ [36/50] Configure DHCP and DNS for network private                                         cached
+ ✓ [37/50] Allow SSH login: nick                                                              cached
+ ✓ [38/50] Set timezone: Europe/Berlin                                                        cached
+ ✓ [39/50] Create user account: nick                                                          cached
+ ✓ [40/50] Copy file: ./motd to /etc/motd                                                     cached
+ ✓ [41/50] Authorize SSH keys for nick: 2 keys                                                cached
+ ✓ [42/50] Never sleep: lid, keys and idling ignored                                          cached
+ ✓ [43/50] Extract kernel for boot image                                                       0.0 s
+ ✓ [44/50] Audit root filesystem for shipping                                                  0.0 s
+ ✓ [45/50] Record installed packages                                                           0.0 s
+ ✓ [46/50] Compress root filesystem (squashfs, zstd)                                           0.4 s
+ ✓ [47/50] Assemble initramfs and unified kernel image                                         1.2 s
+ ✓ [48/50] Write unified kernel image                                                          0.1 s
+ ✓ [49/50] Write build record and SBOM                                                         0.0 s
+ ✓ [50/50] Move outputs into place                                                             0.2 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
 │ Configuration    examples/office/gateway.atomos.yaml                                             │
 │ Base image       sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d         │
 │ Debian           trixie, the one this atomos builds on                                           │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
-│ Steps            0 run, 28 from the cache                                                        │
+│ Steps            0 run, 29 from the cache                                                        │
 │ From base        3268 paths; 7 of its packages upgraded to the archive's                         │
 │ Root filesystem  19954 paths, 235.4 MiB (246788096 bytes)                                        │
 │ Boot image       273.6 MiB (286882304 bytes)                                                     │
 │ Memory           2048 MiB to boot and run: the boot image three times -- the                     │
 │                  firmware's copy, the initrd, the root filesystem -- and a gibibyte to           │
 │                  run in                                                                          │
-│ Secure Boot      NOT SIGNED: no db key in examples/office/atomos.project.keys/gw01               │
+│ Secure Boot      signed with the db key in examples/office/atomos.project.keys/gw01              │
 │ Took             3.2 s                                                                           │
 │ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
 │ Vault            opened by the TPM, sealed by the installer to this machine's boot measurements  │
@@ -578,6 +583,10 @@ Build examples/office/gateway.atomos.yaml · 49 steps
 │ persistence  on the pool system              because `target: installation` has a pool, so what  │
 │                                              it keeps there -- its journal, its runtime vault,   │
 │                                              the subvolumes it mounts -- outlives a boot         │
+│ filesystem   ZFS, OpenZFS built for this     because a pool is ZFS (decision 0054): the build    │
+│              image's kernel                  compiles the OpenZFS release this atomos pins, once │
+│                                              per kernel, and signs its module with the machine's │
+│                                              Secure Boot db key                                  │
 │ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
 │              days, a tenth of the pool at    subvolume of its own there; the 90 days are         │
 │              most                            atomos's own, as `journal.keep` is not written      │
@@ -809,10 +818,13 @@ PKCS #8, trusted as every private key there is, and its certificate
 whole, as Authenticode has firmware check it (Q-137): the signature covers
 every byte the firmware loads, the root filesystem among them, so one changed
 byte of it is an image the firmware refuses. The summary says `Secure Boot:
-signed with the db key in …`, or **`NOT SIGNED: no db key in …`** where there is
-none (Q-164). A key that is not its certificate's, and a certificate without its
-key, stop the build before it starts. How the keys are made is Q-163; until
-then they are the operator's, made with OpenSSL.
+signed with the db key in …`, or **`NOT SIGNED, neither the UKI nor its kernel modules: no
+db key in …`** where there is none (Q-164) -- the modules a build makes are the
+OpenZFS ones of a machine with a pool ([zfs](modules/zfs.md)): such a machine boots without
+Secure Boot, where Debian's kernel loads a module that is not signed. A key
+that is not its certificate's, and a certificate without its key, stop the
+build before it starts. How the keys are made is Q-163; until then they are
+the operator's, made with OpenSSL.
 
 | Option | |
 | --- | --- |

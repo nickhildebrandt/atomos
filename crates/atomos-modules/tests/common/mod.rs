@@ -118,6 +118,11 @@ pub(crate) fn image() -> Rootfs {
         "usr/share/zoneinfo/Etc",
         "usr/share/zoneinfo/Europe",
         "usr/share/zoneinfo/America",
+        // The kernel's tree, as `linux-image-amd64` leaves it by the time a
+        // step builds for that kernel: what such a step reads its release
+        // from, which a sandbox that installs nothing never leaves.
+        "usr/lib/modules",
+        "usr/lib/modules/6.12.121+deb13-amd64",
     ] {
         entries
             .entry(directory.to_owned())

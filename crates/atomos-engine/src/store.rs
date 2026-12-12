@@ -43,7 +43,10 @@ use crate::layer;
 /// Two stores, in two directories, because they hold two kinds of thing and
 /// the keys would otherwise share a space: a step's key and a blob's digest
 /// are both sixty-four hexadecimal characters and mean entirely different
-/// things.
+/// things. And a third, for what recipes built ([`crate::facility`]): kept
+/// under the hash of everything it depends on and nothing of the machine's,
+/// so that one directory can serve any build that asks for the same -- the
+/// acceptance tests' one, for every test.
 #[derive(Debug, Clone)]
 pub struct Cache {
     /// What steps produced. Absent means a build that neither reads nor
@@ -53,6 +56,8 @@ pub struct Cache {
     steps: Option<Store>,
     /// What the registry served, by the digest it was served under.
     blobs: Option<Store>,
+    /// What recipes built, by the recipe's own key.
+    recipes: Option<Store>,
     /// The manifest digest of the base image this build stands on, once it is
     /// known — see [`Cache::on`].
     base: Option<String>,
@@ -144,6 +149,7 @@ impl Cache {
         Self {
             steps: None,
             blobs: None,
+            recipes: None,
             base: None,
             beyond: Beyond::Nothing,
             serves: false,
@@ -182,6 +188,7 @@ impl Cache {
         Ok(Self {
             steps: Some(Store::within(root.join("steps"), &ceiling)?),
             blobs: Some(Store::within(root.join("blobs"), &ceiling)?),
+            recipes: Some(Store::within(root.join("recipes"), &ceiling)?),
             base: None,
             beyond: Beyond::Nothing,
             serves: true,
@@ -565,6 +572,35 @@ impl Cache {
         kept_in(store, &under, &sealed(&under, program))
     }
 
+    /// What a recipe built under `key` ([`crate::facility`]), if a build
+    /// kept it: the key is the recipe's own, the hash of everything its
+    /// result depends on.
+    #[must_use]
+    pub fn recipe_result(&self, key: &[u8; 32]) -> Option<Vec<u8>> {
+        if !self.serves {
+            return None;
+        }
+        let under = recipe_key(key);
+        let bytes = self.recipes.as_ref()?.get(&under).ok()??;
+        opened(&under, &bytes).map(<[u8]>::to_vec)
+    }
+
+    /// Keep what a recipe built under `key`, so that the next build with the
+    /// same inputs builds nothing. Two builds that keep the same key at once
+    /// leave one whole entry: each is written aside and renamed into place,
+    /// and what is read is checked against its seal.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave. Never fatal, like every other write to it.
+    pub fn keep_recipe_result(&self, key: &[u8; 32], result: &[u8]) -> Result<(), Error> {
+        let Some(store) = &self.recipes else {
+            return Ok(());
+        };
+        let under = recipe_key(key);
+        kept_in(store, &under, &sealed(&under, result))
+    }
+
     /// What the registry served under a digest, if it is still here.
     ///
     /// A blob is addressed by the digest of its contents, so an entry cannot
@@ -832,6 +868,12 @@ fn rescue_key(sha256: &str) -> String {
         &crate::epoch::RESCUE.to_le_bytes(),
         sha256.as_bytes(),
     ])
+}
+
+/// Where a recipe's result is kept: its own domain, and the key the recipe
+/// worked out -- which already names the code that built it.
+fn recipe_key(key: &[u8; 32]) -> String {
+    named(&[b"atomos recipe result", key])
 }
 
 /// Where the last answer about an outside is kept: its own domain, and the

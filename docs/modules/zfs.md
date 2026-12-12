@@ -1,0 +1,155 @@
+# zfs
+
+## Summary
+
+OpenZFS, the filesystem of every pool
+([decision 0054](../decisions/0054-zfs-the-one-filesystem.md)): its kernel
+module **built in the build sandbox against exactly the kernel the image
+carries**, signed with the machine's Secure Boot db key where it has one, and installed with
+the programs of the same build as a package atomos wrote, `atomos-openzfs`.
+The image never holds a compiler, a header or DKMS, and atomos never ships a
+module it built elsewhere: every operator's build makes its own, once per
+kernel, and keeps it.
+
+**Which OpenZFS is atomos's**: one release, pinned in this module by its
+version, its SHA-256 and the key its project signs releases with, carried by
+fingerprint -- today **2.4.5**, the newest of the stable series 2.4. A patch
+release of the same series comes with an atomos update; another series only
+with the migrations it needs; a pool's new features only by a migration.
+Nobody chooses it in a configuration.
+
+## Parameters
+
+None. A machine with a pool (`storage.pools`) gets it; one without gets none,
+and the build says which (`filesystem` among the decisions, §6a).
+
+| Target | What it writes |
+| --- | --- |
+| any, with a pool | `atomos-openzfs`, installed by dpkg: `zfs.ko` and `spl.ko` signed and compressed under `/usr/lib/modules/<kernel>/extra/`, the programs (`zpool`, `zfs`, `zed`, `zdb`, `zinject`, `zstream`, `zstreamdump`, `mount.zfs`, `fsck.zfs`, `zgenhostid`, `zfs_ids_to_path`, `zvol_wait`, `zfs_prepare_disk`), the libraries (`libzfs`, `libzfs_core`, `libnvpair`, `libuutil`, `libzpool`, `libzfsbootenv`), `zed`'s scripts, `/etc/zfs`, the units and the `udev` rules; and the Debian libraries they need, from the archive |
+| any, without a pool | nothing |
+
+## Prerequisites
+
+[`kernel`](kernel.md) first: the step builds for the release it installed,
+the one directory under `/usr/lib/modules`. [`apt`](apt.md) installs the
+libraries the package depends on and then the package itself, by dpkg, under
+the same rules as every package. The **db key**
+(`secure-boot-db.key` and `.crt`, [the CLI](../cli.md#signed-for-secure-boot))
+signs the modules; a machine without one has them unsigned, as it has its UKI
+(Q-164), and boots without Secure Boot, where Debian's kernel loads them. The
+build's summary says `NOT SIGNED` for both.
+
+## The recipe
+
+One step, `Build OpenZFS 2.4.5 for the kernel, sign and install it`, in the
+build facility ([decision 0056](../decisions/0056-the-build-sandbox-a-central-facility.md)):
+
+1. **The kernel**: its release, and the headers by exactly that name,
+   `linux-headers-<release>`. A name the archive does not have is a refusal,
+   never a build against another kernel.
+2. **The environment's packages**: the base image the build started from,
+   brought up to the archive, with the compiler, the autotools, the
+   libraries' development files and the headers -- by name, version and
+   checksum, as the build's verified indexes name them.
+3. **The key** of the result: SHA-256 over this module's epoch, the OpenZFS
+   version and the tarball's SHA-256, the kernel's release, and each of
+   those packages as `name version architecture sha256`, each field
+   length-prefixed. Not the archive's whole state: a security update to a
+   package the environment does not hold rebuilds nothing; one to the
+   compiler or the headers rebuilds exactly this. Not the db key either: the
+   result is signed after it is taken.
+4. **On a miss**: the environment made -- a copy of the base image, never
+   the image -- by `apt` in the sandbox, and held to the list its key was
+   made from; the release fetched over HTTPS from GitHub once, held to its
+   size, its SHA-256 and the signed list of checksums (OpenZFS's
+   `zfs-<version>.sha256.asc`, verified against the release key by
+   fingerprint), and kept with the downloads; then one sandbox run of fixed
+   commands, no shell: unpack, `configure`, `make`, `make install-strip`,
+   `strip --strip-debug` of the two modules taken from the build tree --
+   never through `modules_install`, whose signing with a key that is not
+   there fails and goes on -- and the tree removed, so only the results leave
+   the sandbox. The results are kept under the key.
+5. **Outside the sandbox**: each module signed with the db key, in the
+   kernel's own format (PKCS #7, the module's SHA-256, RSA) -- or left as
+   built where there is none, the step's result then kept under "unsigned"
+   rather than the certificate's digest -- then compressed
+   as Debian's are (xz, CRC32, a 1 MiB dictionary); the package written in
+   Rust -- `ar`, `control.tar` with `md5sums`, `conffiles`, a `postinst`
+   that runs `depmod` for the one kernel and an `ldconfig` trigger -- dated
+   by the release, owned by root; and installed by dpkg.
+
+The step's own key in the step cache adds the db certificate's digest: a
+machine signed with another key installs the same kept result signed anew.
+
+## What it leaves out
+
+Each on purpose: the Python statistics scripts (the image has no Python;
+what they print is under `/proc/spl/kstat/zfs`); `ztest`, `raidz_test`,
+`zhack` and the test suite; the headers, the static libraries and
+`pkg-config`'s files; the unit presets, the mount generator and
+`modules-load.d/zfs.conf` -- what starts, and when the module loads, is the
+[`storage`](storage.md) module's to decide (§12a: whether a unit starts is
+atomos's); the PAM module; the example configurations; and the hooks of
+initramfs generators this image has none of. Debian's own ZFS packages are
+named as conflicts.
+
+## Declared ports
+
+None.
+
+## Hardening
+
+With a db key, the module is signed with it and nothing else: Debian's kernel
+accepts a module signed by a certificate in db (its platform keyring), and
+atomos's command line has `module.sig_enforce=1` and lockdown, so a module
+that is not the build's does not load
+([`hardening:modules/signed_only`](hardening.md)). The db key never enters
+the sandbox; the compile runs with no network and under subordinate ids
+([decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md)).
+Its units are OpenZFS's own, started by nothing yet: hardening them is the
+storage module's, with `zed` (M19.4).
+
+## Tests
+
+| Test | Level | What it proves |
+| --- | --- | --- |
+| `zfs::tests` (unit) | L1 | One step on a machine with a pool, none without; the result built once and kept, or installed from the store without a build; every refusal says what it was doing; the package ships the signed, compressed modules and what it should, and leaves out what it should; without a db key the modules unsigned, and the package says so; the recipe's commands; the key the same for the same inputs and another for any other (property) |
+| `deb::tests` (unit) | L1 | The package's `control` paragraph, its tar headers, its `ar` layout, the same bytes twice |
+| `atomos-engine` `tests/facility.rs` | L1 | The environment's packages closed over what they need from the verified indexes, and held to; OpenZFS's own signed list of checksums believed under its key and nothing else; a source from the store or fetched and held to its hash; a result kept and found whole, and one whole result of builds that keep it at once; a step's result kept apart signed and unsigned |
+| `tests/zfs_built.rs` (`--features network`) | L3 | A real build against Debian's headers: the signature believed by `openssl cms -verify` with the db certificate alone and refused over a changed module; dpkg installs the package and `depmod` lists `zfs` with `spl`; every library the programs need, by `readelf`, is the package's or a dependency's; no compiler in the image; a second build in a store of its own makes the same modules byte for byte; a third with another db key builds nothing and signs anew |
+| `a_machine_with_a_pool_loads_the_openzfs_its_build_signed` (QEMU) | L4 | Under Secure Boot with only the firmware's keys, `modprobe zfs` loads it, its signer is the db certificate, nothing is tainted as unsigned, and `zpool version` names the same release for the programs and the module |
+
+## Pitfalls
+
+- **Without a db key the modules are not signed**, as the UKI is not: such a
+  machine boots without Secure Boot. Adding a key later builds nothing again
+  but signs anew.
+- **The first build of a kernel compiles for some three minutes** (measurement
+  [0087](../measurements/0087-openzfs-built-in-the-sandbox.md): a whole
+  build 200 to 250 s); every later one with the same kernel and compiler
+  takes the kept result -- 28 s for the whole build with another db key.
+- **The package is installed by dpkg, not apt**: what it depends on is
+  installed first from the archive, by name.
+
+## Example
+
+Minimal -- any machine with a pool:
+
+```yaml
+# gw01.atomos.yaml
+storage:
+  pools:
+    - name: data
+      disks: 2
+      subvolumes:
+        - name: srv
+          path: /srv
+```
+
+Realistic: [the office's file server](../../examples/office/files.atomos.yaml).
+
+## See also
+
+[`storage`](storage.md), [`kernel`](kernel.md), [`apt`](apt.md),
+[the cache](../build/cache.md), measurement
+[0087](../measurements/0087-openzfs-built-in-the-sandbox.md).

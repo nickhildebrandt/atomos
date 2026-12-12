@@ -1,0 +1,1512 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `zfs` -- OpenZFS, the filesystem of every pool ([decision 0054]): its
+//! kernel module built in the build sandbox against exactly the kernel the
+//! image carries, signed with the machine's Secure Boot db key, and
+//! installed with the programs of the same build as a package atomos built.
+//!
+//! Nothing in the configuration names it. A machine with a pool gets it, and
+//! one without gets none: the derivation is `atomos_config::decisions`',
+//! said on the command line with every other (§6a). Which OpenZFS it is is
+//! atomos's alone: one release, pinned here by its version, its SHA-256 and
+//! the key its project signs with, carried by fingerprint. A patch release
+//! of the same series comes with an atomos update; another series only with
+//! the migrations it needs; and a pool's new features only by a migration.
+//!
+//! ## The recipe
+//!
+//! One step, after the kernel's, in the build facility ([decision 0056]):
+//!
+//! 1. **The kernel**: the one release under `usr/lib/modules`, whose
+//!    headers -- `linux-headers-<release>`, by that exact name -- the
+//!    environment installs. A name the archive does not have is a refusal,
+//!    never a build against another kernel.
+//! 2. **The key** of the result: this module's code, the OpenZFS version and
+//!    its hash, the kernel's release, and every package of the environment
+//!    with its version and checksum, as the verified indexes name them. Not
+//!    the archive's whole state: a security update to a package the
+//!    environment does not hold rebuilds nothing, and one to the compiler or
+//!    the headers rebuilds exactly this.
+//! 3. **On a miss, the environment**: the base image the build started
+//!    from -- never the image, which no compiler and no header ever enters
+//!    -- brought up to the archive and given the build's packages, then held
+//!    to the list its key was made from. Into it the release, fetched once,
+//!    held to its hash and its project's signature, and kept with the
+//!    downloads.
+//! 4. **The build**, one sandbox run of fixed commands, no shell: unpack,
+//!    `configure`, `make`, `make install-strip` for the programs, then
+//!    `strip --strip-debug` of `zfs.ko` and `spl.ko`, taken from the build
+//!    tree -- never through `modules_install`, whose signing with a key that
+//!    is not there fails and goes on. The tree is taken away before the
+//!    sandbox hands back what changed, so only the results leave it. The
+//!    results are kept under the key: a second build against the same
+//!    kernel builds nothing.
+//! 5. **Outside the sandbox**: each module signed with the db key, then
+//!    compressed as Debian's are -- the kernel checks the signature over
+//!    what it decompressed -- and with the programs, the libraries, the
+//!    units and the `udev` rules written into `atomos-openzfs`, a `.deb`,
+//!    which dpkg installs into the image after the libraries it depends on
+//!    (§12a: a unit reaches `/usr/lib/systemd/system` only in a package).
+//!    Its `postinst` runs `depmod` for the one kernel, so that `modprobe`
+//!    finds what it added.
+//!
+//! What the package leaves out, each on purpose: the Python statistics
+//! scripts (the image has no Python, and what they print is under
+//! `/proc/spl/kstat/zfs`); `ztest`, `raidz_test`, `zhack` and the test
+//! suite; the headers, the static libraries and `pkg-config`'s files; the
+//! unit presets, the mount generator and `modules-load.d/zfs.conf`, since
+//! what starts and when the module loads is the storage module's to decide
+//! (§12a: whether a unit starts is atomos's); the PAM module; and the hooks
+//! of initramfs generators this image has none of.
+//!
+//! [decision 0054]: ../../../docs/decisions/0054-zfs-the-one-filesystem.md
+//! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::Write as _;
+
+use atomos_config::schema::Config;
+use atomos_modulekit::build::Build;
+use atomos_modulekit::facility::{Facility, Package, Pinned};
+use atomos_modulekit::limit::Limit;
+use atomos_modulekit::material::Generated;
+use atomos_modulekit::module::{Error, Module};
+use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
+use atomos_modulekit::step::Step;
+use atomos_modulekit::written::Written;
+
+use crate::apt::{self, Local, Request};
+use crate::deb::{self, Control, Scripts};
+
+/// The name the configuration and the build log use.
+pub const ID: &str = "zfs";
+
+/// The OpenZFS release this atomos builds: the newest of the current stable
+/// series, 2.4, released on 2026-12-03.
+pub const VERSION: &str = "2.4.5";
+
+/// Its release tarball's SHA-256, as its signed list of checksums names it.
+const SHA256: &str = "d67b9492c4457e0825fe9265e5a5fd4d7563b0d0a75ca91e5bcf9674f1d3dfec";
+
+/// Its release tarball's size, in bytes.
+const SIZE: u64 = 35_165_348;
+
+/// Where OpenZFS publishes its releases.
+const RELEASES: &str = "https://github.com/openzfs/zfs/releases/download";
+
+/// The fingerprint of the key OpenZFS signs its releases with: Tony
+/// Hutter's, RSA 4096 (measurement 0087).
+const FINGERPRINT: &str = "4F3BA9AB6D1F8D683DC2DFB56AD860EED4598027";
+
+/// That key, as `keyserver.ubuntu.com` serves it: the key atomos trusts is
+/// the one [`FINGERPRINT`] names, which the engine holds it to.
+const KEY: &[u8] = include_bytes!("../data/openzfs/release-key.asc");
+
+/// The moment the build stamps everything with -- `SOURCE_DATE_EPOCH` for
+/// the programs, and every entry of the package: the release's own date,
+/// 2026-12-03, so that the same inputs give the same bytes on any day, and
+/// a newer archive does not count as one (§13).
+const RELEASED: u64 = 1_796_256_000;
+
+/// What the build needs and the image never gets: the compiler Debian's
+/// kernel was built with, the autotools, and the development files of the
+/// libraries the programs link -- Debian's, as §3 asks of every C library.
+/// And the headers of the image's kernel, named for its release
+/// ([`headers`]). No Python: the statistics scripts are not built
+/// (measurement 0087).
+const ENVIRONMENT: &[&str] = &[
+    "autoconf",
+    "automake",
+    "build-essential",
+    "libaio-dev",
+    "libblkid-dev",
+    "libcurl4-openssl-dev",
+    "libelf-dev",
+    "libpam0g-dev",
+    "libssl-dev",
+    "libtirpc-dev",
+    "libtool",
+    "libudev-dev",
+    "pkgconf",
+    "uuid-dev",
+    "zlib1g-dev",
+];
+
+/// What the programs need on the machine: the libraries they link, from the
+/// archive, and `kmod`, whose `depmod` the package runs.
+const DEPENDS: &[&str] = &[
+    "kmod",
+    "libaio1t64",
+    "libblkid1",
+    "libc6",
+    "libcurl4t64",
+    "libssl3t64",
+    "libtirpc3t64",
+    "libudev1",
+    "libuuid1",
+    "zlib1g",
+];
+
+/// Debian's own OpenZFS packages, every one of which ships a file this
+/// package ships: dpkg refuses to put the two side by side, by name.
+const CONFLICTS: &[&str] = &[
+    "libnvpair3linux",
+    "libuutil3linux",
+    "libzfs6linux",
+    "libzpool6linux",
+    "zfs-dkms",
+    "zfs-zed",
+    "zfsutils-linux",
+];
+
+/// The package's name.
+const PACKAGE: &str = "atomos-openzfs";
+
+/// Where the build happens in the environment.
+const WORK: &str = "/usr/src/atomos-zfs";
+
+/// Where what was built is put, in the environment, and what of it leaves
+/// the sandbox.
+const OUT: &str = "/usr/src/atomos-zfs/out";
+
+/// Where the two kernel modules are among the results, by their names.
+const MODULES: &str = "modules";
+
+/// The two kernel modules, as Kbuild names them in the build tree.
+const KERNEL_MODULES: &[&str] = &["spl", "zfs"];
+
+/// How long the step may take: installing the environment, the compile and
+/// the package. Five times the slowest measured run, 4 minutes 2 seconds on
+/// a loaded machine (measurement 0087), rounded up. The packages the step
+/// installs into the image are allowed besides, as every step's are.
+const LIMIT: Limit = Limit::minutes(21);
+
+/// The programs a machine runs, by their paths: what speaks to the module,
+/// from the same build (measurement 0087).
+const PROGRAMS: &[&str] = &[
+    "usr/bin/zvol_wait",
+    "usr/libexec/zfs/zfs_prepare_disk",
+    "usr/sbin/fsck.zfs",
+    "usr/sbin/mount.zfs",
+    "usr/sbin/zdb",
+    "usr/sbin/zed",
+    "usr/sbin/zfs",
+    "usr/sbin/zfs_ids_to_path",
+    "usr/sbin/zgenhostid",
+    "usr/sbin/zinject",
+    "usr/sbin/zpool",
+    "usr/sbin/zstream",
+    "usr/sbin/zstreamdump",
+];
+
+/// The libraries, by the names of their files: the versioned ones and their
+/// `soname` links, never the link a compiler reads.
+const LIBRARIES: &[&str] = &[
+    "libnvpair.so.",
+    "libuutil.so.",
+    "libzfs.so.",
+    "libzfs_core.so.",
+    "libzfsbootenv.so.",
+    "libzpool.so.",
+];
+
+/// The places whose whole contents go into the package: `zed`'s scripts,
+/// the units, the `udev` rules and their helpers, and `/etc/zfs`.
+const PLACES: &[&str] = &[
+    "etc/zfs/",
+    "usr/lib/systemd/system/",
+    "usr/lib/udev/",
+    "usr/libexec/zfs/zed.d/",
+];
+
+/// The module.
+#[derive(Debug)]
+pub struct Zfs;
+
+impl Module for Zfs {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn cache_epoch(&self) -> u64 {
+        crate::epochs::of(ID)
+    }
+
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
+    fn signs_kernel_modules(&self) -> bool {
+        true
+    }
+
+    fn after(&self) -> &'static [&'static str] {
+        // After the kernel, whose release it builds for; and the conventions
+        // it installs through have to be registered.
+        &[apt::ID, crate::kernel::ID]
+    }
+
+    /// One step, on a machine with a pool (decision 0054: an image that
+    /// needs no local pool gets no ZFS).
+    fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
+        if !config.is_persistent() {
+            return Ok(Vec::new());
+        }
+        Ok(vec![
+            apt::installing(
+                Step::new(
+                    ID,
+                    format!("Build OpenZFS {VERSION} for the kernel, sign and install it"),
+                    LIMIT,
+                ),
+                // What reaches the image; the environment's packages are
+                // the facility's, keyed with the result and never installed
+                // here.
+                DEPENDS.iter().copied(),
+            )
+            .with("openzfs", VERSION)
+            .with("sha256", SHA256),
+        ])
+    }
+
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let started = std::time::Instant::now();
+        let Some(facility) = build.sandbox.facility() else {
+            return Err(unsupported(
+                "this build gives no build facility, which OpenZFS is built in (decision 0056)"
+                    .to_owned(),
+            ));
+        };
+        let kernel = kernel_of(build.image)?;
+        let refused = |doing: &str| {
+            let doing = doing.to_owned();
+            move |refusal| Error::sandboxed(ID, doing, refusal)
+        };
+        let base = facility.base().map_err(refused("making the environment"))?;
+        let named = environment(&kernel);
+        let packages = facility
+            .packages(&base, &named)
+            .map_err(refused("naming the environment's packages"))?;
+        let key = key(self.cache_epoch(), &kernel, &packages);
+        let (results, from) = if let Some(results) = facility.built(&key) {
+            (results, "kept")
+        } else {
+            let results = built(facility, (base, &named, &packages), build)?;
+            facility.keep(&key, &results);
+            (results, "built")
+        };
+        let compiled = started.elapsed();
+        let package = packaged(facility, &results, &kernel)?;
+        let bytes = package.deb.len();
+        let depends = DEPENDS.iter().map(|name| (*name).to_owned()).collect();
+        let installed = apt::install(build, &Request { packages: depends });
+        installed?;
+        apt::install_local(build, &package)?;
+        let said = format!(
+            "zfs: OpenZFS {VERSION} for {kernel}, {from} in {:.1} s ({}), installed as {} of \
+             {bytes} bytes in {:.1} s",
+            compiled.as_secs_f64(),
+            hex::encode(key),
+            package.file,
+            started.elapsed().saturating_sub(compiled).as_secs_f64(),
+        );
+        tracing::info!("{said}");
+        Ok(())
+    }
+}
+
+/// The one kernel the image carries, by its release: the directory under
+/// `usr/lib/modules`.
+fn kernel_of(image: &Rootfs) -> Result<String, Error> {
+    let kernels: BTreeSet<&str> = image
+        .entries()
+        .keys()
+        .filter_map(|path| path.strip_prefix("usr/lib/modules/"))
+        .filter_map(|rest| rest.split('/').next())
+        .filter(|name| !name.is_empty())
+        .collect();
+    let mut each = kernels.iter();
+    match (each.next(), each.next()) {
+        (Some(kernel), None) => Ok((*kernel).to_owned()),
+        _ => Err(unsupported(format!(
+            "the image carries {} kernels ({}); OpenZFS is built against exactly one",
+            kernels.len(),
+            kernels.iter().copied().collect::<Vec<_>>().join(", ")
+        ))),
+    }
+}
+
+/// The headers of exactly `kernel`, by the package Debian names for them.
+fn headers(kernel: &str) -> String {
+    format!("linux-headers-{kernel}")
+}
+
+/// The packages the environment is given: [`ENVIRONMENT`] and the kernel's
+/// headers.
+fn environment(kernel: &str) -> Vec<String> {
+    ENVIRONMENT
+        .iter()
+        .map(|name| (*name).to_owned())
+        .chain([headers(kernel)])
+        .collect()
+}
+
+/// What a result is kept under: this module's code, the release and its
+/// hash, the kernel, and every package of the environment -- and nothing
+/// else, so that what does not change the result does not miss.
+fn key(epoch: u64, kernel: &str, packages: &[Package]) -> [u8; 32] {
+    let mut hasher = openssl::sha::Sha256::new();
+    let mut field = |bytes: &[u8]| {
+        hasher.update(&(bytes.len() as u64).to_le_bytes());
+        hasher.update(bytes);
+    };
+    field(b"atomos openzfs");
+    field(&epoch.to_le_bytes());
+    field(VERSION.as_bytes());
+    field(SHA256.as_bytes());
+    field(kernel.as_bytes());
+    for package in packages {
+        field(package.line().as_bytes());
+    }
+    hasher.finish()
+}
+
+/// Build OpenZFS in an environment made of `base` with `named` installed,
+/// held to `packages`: the results -- the two modules, stripped and not yet
+/// signed, under [`MODULES`], and what the package ships of the rest, where
+/// it goes.
+fn built(
+    facility: &dyn Facility,
+    (mut environment, named, packages): (Rootfs, &[String], &[Package]),
+    build: &Build<'_>,
+) -> Result<Rootfs, Error> {
+    let refused = |doing: &'static str| move |refusal| Error::sandboxed(ID, doing, refusal);
+    {
+        let unwritten = Written::default();
+        let mut beside = Build {
+            image: &mut environment,
+            sources: build.sources,
+            sandbox: facility.environment(),
+            written: &unwritten,
+        };
+        apt::upgrade(&mut beside)?;
+        apt::install(
+            &mut beside,
+            &Request {
+                packages: named.to_vec(),
+            },
+        )?;
+    }
+    facility
+        .holds_only(&environment, packages)
+        .map_err(refused("holding the environment to its key"))?;
+    let (url, checksums) = (
+        format!("{RELEASES}/zfs-{VERSION}/{}", tarball_name()),
+        format!("{RELEASES}/zfs-{VERSION}/zfs-{VERSION}.sha256.asc"),
+    );
+    let tarball = facility
+        .source(&pinned(&url, &checksums))
+        .map_err(refused("fetching OpenZFS"))?;
+    let laid = environment.write(&format!("{WORK}/{}", tarball_name()), &tarball, 0o644);
+    laid.map_err(|source| Error::tree(ID, "laying the release down", source))?;
+    let (common, object) = header_trees(&environment, &headers_of(packages)?)?;
+    facility
+        .environment()
+        .run(&mut environment, &commands(&common, &object), &variables())
+        .map_err(|refusal| Error::sandboxed(ID, format!("building OpenZFS {VERSION}"), refusal))?;
+    results(&environment)
+}
+
+/// The release at `url`, as atomos pins it, and its list of checksums at
+/// `checksums`.
+fn pinned<'a>(url: &'a str, checksums: &'a str) -> Pinned<'a> {
+    Pinned {
+        url,
+        sha256: SHA256,
+        size: SIZE,
+        checksums,
+        key: KEY,
+        fingerprint: FINGERPRINT,
+    }
+}
+
+/// The tarball's file name.
+fn tarball_name() -> String {
+    format!("zfs-{VERSION}.tar.gz")
+}
+
+/// The kernel whose headers the environment has: `amd64`'s, the one
+/// architecture atomos builds for.
+fn headers_of(packages: &[Package]) -> Result<String, Error> {
+    match packages
+        .iter()
+        .find_map(|package| package.name.strip_prefix("linux-headers-"))
+    {
+        Some(kernel) if kernel.ends_with("-amd64") => Ok(kernel.to_owned()),
+        _ => Err(unsupported(
+            "the environment has no headers of an amd64 kernel".to_owned(),
+        )),
+    }
+}
+
+/// The kernel's two header trees in the environment -- the common sources
+/// and the architecture's build objects -- refused unless both are there.
+fn header_trees(environment: &Rootfs, kernel: &str) -> Result<(String, String), Error> {
+    let object = format!("/usr/src/linux-headers-{kernel}");
+    let common = format!(
+        "/usr/src/linux-headers-{}-common",
+        kernel.trim_end_matches("-amd64")
+    );
+    for tree in [&object, &common] {
+        if !environment.exists(tree) {
+            return Err(unsupported(format!(
+                "the headers of {kernel} are installed, and {tree} is not there: Debian's \
+                 headers have moved, and the recipe follows them"
+            )));
+        }
+    }
+    Ok((common, object))
+}
+
+/// The recipe's fixed commands: unpack, configure, compile, install the
+/// programs stripped into [`OUT`], strip the two modules of what they carry
+/// for a debugger and put them beside, and take the build tree away so that
+/// only the results come back out of the sandbox.
+fn commands(common: &str, object: &str) -> Vec<Vec<String>> {
+    let source = format!("{WORK}/zfs-{VERSION}");
+    let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    let owned = |command: &[&str]| -> Vec<String> {
+        command.iter().map(|part| (*part).to_owned()).collect()
+    };
+    let mut configure = owned(&["env", "-C", &source, "./configure"]);
+    configure.extend(owned(&[
+        "--prefix=/usr",
+        "--sysconfdir=/etc",
+        "--localstatedir=/var",
+        "--bindir=/usr/bin",
+        "--sbindir=/usr/sbin",
+        "--libdir=/usr/lib/x86_64-linux-gnu",
+        "--with-config=all",
+        &format!("--with-linux={common}"),
+        &format!("--with-linux-obj={object}"),
+        "--with-udevdir=/usr/lib/udev",
+        "--with-mounthelperdir=/usr/sbin",
+        "--with-systemdunitdir=/usr/lib/systemd/system",
+        "--with-systemdpresetdir=/usr/lib/systemd/system-preset",
+        "--with-systemdgeneratordir=/usr/lib/systemd/system-generators",
+        "--with-systemdmodulesloaddir=/usr/lib/modules-load.d",
+        "--enable-systemd",
+        "--disable-sysvinit",
+        "--disable-pyzfs",
+    ]));
+    let modules: Vec<String> = KERNEL_MODULES
+        .iter()
+        .map(|name| format!("{source}/module/{name}.ko"))
+        .collect();
+    let mut strip = owned(&["strip", "--strip-debug"]);
+    strip.extend(modules.iter().cloned());
+    let mut put = owned(&[
+        "install",
+        "-D",
+        "-m",
+        "0644",
+        "-t",
+        &format!("{OUT}/{MODULES}"),
+    ]);
+    put.extend(modules);
+    vec![
+        owned(&[
+            "tar",
+            "--no-same-owner",
+            "-xzf",
+            &format!("{WORK}/{}", tarball_name()),
+            "-C",
+            WORK,
+        ]),
+        configure,
+        owned(&["make", "-s", "-C", &source, &format!("-j{jobs}")]),
+        owned(&[
+            "make",
+            "-s",
+            "-C",
+            &source,
+            "install-strip",
+            &format!("DESTDIR={OUT}"),
+        ]),
+        strip,
+        put,
+        owned(&["rm", "-rf", &source, &format!("{WORK}/{}", tarball_name())]),
+    ]
+}
+
+/// The environment the recipe's commands run in: fixed, whatever the
+/// builder's own, and dated by the release rather than by the archive.
+fn variables() -> BTreeMap<String, String> {
+    [
+        ("PATH", "/usr/sbin:/usr/bin:/sbin:/bin"),
+        ("LC_ALL", "C.UTF-8"),
+        ("LANG", "C.UTF-8"),
+        ("KBUILD_BUILD_USER", "atomos"),
+        ("KBUILD_BUILD_HOST", "atomos"),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .chain([("SOURCE_DATE_EPOCH".to_owned(), RELEASED.to_string())])
+    .collect()
+}
+
+/// Whether the package ships `path`, as `make install` put it: a program of
+/// [`PROGRAMS`], a library of [`LIBRARIES`], or anything under [`PLACES`] --
+/// but an example configuration.
+fn shipped(path: &str) -> bool {
+    let library = path
+        .strip_prefix("usr/lib/x86_64-linux-gnu/")
+        .is_some_and(|file| {
+            !file.contains('/') && LIBRARIES.iter().any(|name| file.starts_with(name))
+        });
+    PROGRAMS.contains(&path)
+        || library
+        || (PLACES.iter().any(|place| path.starts_with(place)) && !path.ends_with(".example"))
+}
+
+/// What the build left under [`OUT`]: the two modules under [`MODULES`], and
+/// what the package ships of the rest at its place in the image. A hard link
+/// becomes the file it names.
+fn results(environment: &Rootfs) -> Result<Rootfs, Error> {
+    let out = OUT.trim_start_matches('/');
+    let mut results = Rootfs::new();
+    for (path, entry) in environment.entries() {
+        let Some(rest) = path
+            .strip_prefix(out)
+            .and_then(|rest| rest.strip_prefix('/'))
+        else {
+            continue;
+        };
+        let module = rest
+            .strip_prefix(MODULES)
+            .and_then(|name| name.strip_prefix('/'))
+            .is_some_and(|name| {
+                KERNEL_MODULES
+                    .iter()
+                    .any(|kernel| name == format!("{kernel}.ko"))
+            });
+        if !(module || shipped(rest)) {
+            continue;
+        }
+        let taken = match &entry.content {
+            Content::Directory => None,
+            Content::File(_) | Content::Symlink(_) => Some(entry.clone()),
+            Content::HardLink(target) => environment
+                .read(&format!("/{target}"))
+                .map(|contents| Entry::file(contents.to_vec(), entry.mode)),
+        };
+        let put = taken.map_or(Ok(()), |entry| results.put(&format!("/{rest}"), entry));
+        put.map_err(|source| Error::tree(ID, format!("taking {rest} out"), source))?;
+    }
+    for name in KERNEL_MODULES {
+        if results.read(&format!("/{MODULES}/{name}.ko")).is_none() {
+            return Err(unsupported(format!("the build made no {name}.ko")));
+        }
+    }
+    Ok(results)
+}
+
+/// The package of `results` for `kernel`: each module signed with the db key
+/// and compressed, at its place in the kernel's tree, and the rest as it is.
+/// A build without a db key leaves the modules unsigned, as it leaves the UKI
+/// (Q-164): such a machine boots without Secure Boot, where Debian's kernel
+/// loads a module that is not signed.
+fn packaged(facility: &dyn Facility, results: &Rootfs, kernel: &str) -> Result<Local, Error> {
+    let mut tree = Rootfs::new();
+    let mut conffiles = Vec::new();
+    let mut unsigned = false;
+    for (path, entry) in results.entries() {
+        let module = path
+            .strip_prefix(MODULES)
+            .and_then(|name| name.strip_prefix('/'))
+            .zip(match &entry.content {
+                Content::File(module) => Some(module),
+                _ => None,
+            });
+        let (path, entry) = match module {
+            Some((name, module)) => {
+                let signed = facility
+                    .sign_module(module)
+                    .map_err(|refusal| Error::sandboxed(ID, format!("signing {name}"), refusal))?;
+                unsigned |= signed.is_none();
+                let module = signed.as_deref().unwrap_or(module);
+                (
+                    format!("usr/lib/modules/{kernel}/extra/{name}.xz"),
+                    Entry::file(compressed(module, name)?, 0o644),
+                )
+            }
+            None if matches!(entry.content, Content::Directory) => continue,
+            None => (path.clone(), entry.clone()),
+        };
+        if path.starts_with("etc/") && matches!(entry.content, Content::File(_)) {
+            conffiles.push(format!("/{path}"));
+        }
+        let put = tree.put(&format!("/{path}"), entry);
+        put.map_err(|source| Error::tree(ID, format!("packaging {path}"), source))?;
+    }
+    let control = Control {
+        package: PACKAGE.to_owned(),
+        version: VERSION.to_owned(),
+        architecture: "amd64".to_owned(),
+        maintainer: "atomos <atomos@localhost>".to_owned(),
+        section: "kernel".to_owned(),
+        depends: DEPENDS.iter().map(|name| (*name).to_owned()).collect(),
+        conflicts: CONFLICTS.iter().map(|name| (*name).to_owned()).collect(),
+        summary: format!("OpenZFS {VERSION}, built by atomos for Linux {kernel}"),
+        description: format!(
+            "The kernel modules zfs and spl, {}, and the programs, libraries,\n\
+             units and udev rules of the same build of OpenZFS {VERSION}\n\
+             ({RELEASES}/zfs-{VERSION}).",
+            if unsigned {
+                "not signed, as this machine has no Secure Boot db key"
+            } else {
+                "signed with this machine's Secure Boot db key"
+            }
+        ),
+    };
+    let scripts = Scripts {
+        postinst: Some(postinst(kernel)),
+        triggers: Some("activate-noawait ldconfig\n".to_owned()),
+        conffiles,
+    };
+    let written = deb::written(&control, &scripts, &tree, RELEASED);
+    let deb = written.map_err(|error| unsupported(format!("writing {PACKAGE}: {error}")))?;
+    Ok(Local {
+        file: format!("{PACKAGE}_{VERSION}_amd64.deb"),
+        deb,
+    })
+}
+
+/// The package's `postinst`: `depmod` for the one kernel it adds to, so that
+/// `modprobe zfs` finds the module -- the kernel's own lists, made the way
+/// Debian makes them whenever a package adds a module.
+fn postinst(kernel: &str) -> String {
+    format!(
+        "#!/bin/sh\n\
+         # Written by atomos: the modules this package adds are found by modprobe\n\
+         # once depmod has listed them.\n\
+         set -e\n\
+         if [ \"$1\" = configure ]; then\n\
+         \tdepmod -a {kernel}\n\
+         fi\n"
+    )
+}
+
+/// `module`, signed, compressed as Kbuild compresses Debian's: xz with a
+/// CRC32 check and a dictionary of one mebibyte, which the kernel's own
+/// decompressor reads.
+fn compressed(module: &[u8], name: &str) -> Result<Vec<u8>, Error> {
+    let xz = || -> std::io::Result<Vec<u8>> {
+        let mut options = liblzma::stream::LzmaOptions::new_preset(6)?;
+        options.dict_size(1 << 20);
+        let mut filters = liblzma::stream::Filters::new();
+        filters.lzma2(&options);
+        let check = liblzma::stream::Check::Crc32;
+        let stream = liblzma::stream::Stream::new_stream_encoder(&filters, check)?;
+        let mut encoder = liblzma::write::XzEncoder::new_stream(Vec::new(), stream);
+        encoder.write_all(module)?;
+        encoder.finish()
+    };
+    xz().map_err(|error| unsupported(format!("compressing {name}: {error}")))
+}
+
+/// What this module cannot do, said as its own.
+fn unsupported(problem: String) -> Error {
+    Error::Unsupported {
+        module: ID,
+        problem,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::io::Read as _;
+    use std::sync::{Mutex, PoisonError};
+
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::facility::{Facility, Package, Pinned};
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::{Error, Module};
+    use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+    use atomos_modulekit::sandbox::{Refusal, Sandbox};
+    use atomos_modulekit::sources::Sources;
+    use atomos_modulekit::written::Written;
+    use proptest::prelude::*;
+
+    use super::{
+        OUT, RELEASED, VERSION, Zfs, commands, compressed, environment, key, packaged, postinst,
+        results, variables,
+    };
+
+    /// The kernel every case builds for.
+    const KERNEL: &str = "6.12.121+deb13-amd64";
+
+    /// The trailer of a signed module, which the stand-in signs with.
+    const SIGNED: &[u8] = b"~Module signature appended~\n";
+
+    /// A machine with one pool, which is what gets OpenZFS.
+    const POOLED: &str = "name: pooled\ntarget: vm\nstorage:\n  pools:\n    - name: data\n      \
+                          disks: 1\n      mirrored: false\n      subvolumes:\n        - name: srv\n\
+                          \x20         path: /srv\nvm:\n  pools:\n    - pool: data\n      \
+                          size: 2GiB\nacknowledge:\n  - warning: pool-without-integrity\n    \
+                          because: a test of the recipe\n";
+
+    /// What says which release a tree is, which apt reads first.
+    const OS_RELEASE: &[u8] = b"ID=debian\nVERSION_CODENAME=trixie\n";
+
+    /// The sandbox an environment is built in: apt's runs are nothing, and
+    /// the recipe's run leaves what a build of OpenZFS leaves -- or nothing,
+    /// or a refusal.
+    #[derive(Default)]
+    struct Compiler {
+        leaves_nothing: bool,
+        refuses: bool,
+        asked: Mutex<Vec<Vec<String>>>,
+        dated: Mutex<Option<String>>,
+    }
+
+    impl Sandbox for Compiler {
+        fn run(
+            &self,
+            image: &mut Rootfs,
+            commands: &[Vec<String>],
+            environment: &BTreeMap<String, String>,
+        ) -> Result<(), Refusal> {
+            if commands
+                .first()
+                .and_then(|command| command.first())
+                .map(String::as_str)
+                != Some("tar")
+            {
+                return Ok(());
+            }
+            self.asked
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend(commands.iter().cloned());
+            *self.dated.lock().unwrap_or_else(PoisonError::into_inner) =
+                environment.get("SOURCE_DATE_EPOCH").cloned();
+            if self.refuses {
+                return Err(Refusal("make: *** [Makefile:1] Error 2".to_owned()));
+            }
+            if !self.leaves_nothing {
+                laid(image);
+            }
+            Ok(())
+        }
+    }
+
+    /// What `make install` and the recipe's last commands leave under
+    /// [`OUT`]: what the package ships and what it leaves out.
+    fn laid(image: &mut Rootfs) {
+        let at = |path: &str| format!("{OUT}/{path}");
+        for (path, contents) in [
+            ("modules/spl.ko", &b"\x7fELF spl"[..]),
+            ("modules/zfs.ko", b"\x7fELF zfs"),
+            ("modules/zfs.mod.o", b"\x7fELF an object"),
+            ("usr/sbin/zpool", b"\x7fELF zpool"),
+            ("usr/sbin/zhack", b"\x7fELF zhack"),
+            ("usr/bin/arc_summary", b"#!/usr/bin/python3"),
+            ("etc/zfs/zfs-functions", b"# functions"),
+            ("etc/zfs/vdev_id.conf.example", b"# an example"),
+            (
+                "usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0",
+                b"\x7fELF libzfs",
+            ),
+            (
+                "usr/lib/x86_64-linux-gnu/security/pam_zfs_key.so",
+                b"\x7fELF pam",
+            ),
+            (
+                "usr/lib/systemd/system/zfs-zed.service",
+                b"# zed, as OpenZFS ships it\n",
+            ),
+            (
+                "usr/lib/udev/rules.d/90-zfs.rules",
+                b"# the module's rules\n",
+            ),
+            (
+                "usr/lib/systemd/system-preset/50-zfs.preset",
+                b"enable zfs.target\n",
+            ),
+        ] {
+            image.write(&at(path), contents, 0o755).expect("written");
+        }
+        for (path, target) in [
+            ("usr/lib/x86_64-linux-gnu/libzfs.so.7", "libzfs.so.7.0.0"),
+            ("usr/lib/x86_64-linux-gnu/libzfs.so", "libzfs.so.7.0.0"),
+        ] {
+            image.link(&at(path), target).expect("linked");
+        }
+        image
+            .put(
+                &at("usr/sbin/zfs"),
+                Entry {
+                    content: Content::HardLink("usr/src/atomos-zfs/out/usr/sbin/zpool".to_owned()),
+                    mode: 0o755,
+                    owner: Owner::ROOT,
+                    xattrs: BTreeMap::new(),
+                },
+            )
+            .expect("linked");
+    }
+
+    /// The build facility, standing in: each of its parts refuses where the
+    /// case says, a result is kept where it says, and a module is signed by
+    /// the trailer alone.
+    #[derive(Default)]
+    struct Workshop {
+        refusing: Option<&'static str>,
+        kept: Option<BTreeMap<String, Entry>>,
+        no_headers: bool,
+        occupied: bool,
+        unsigned: bool,
+        compiler: Compiler,
+        keys: Mutex<Vec<[u8; 32]>>,
+    }
+
+    impl Workshop {
+        fn at(&self, part: &str) -> Result<(), Refusal> {
+            if self.refusing == Some(part) {
+                return Err(Refusal(format!("refused at {part}")));
+            }
+            Ok(())
+        }
+    }
+
+    impl Facility for Workshop {
+        fn base(&self) -> Result<Rootfs, Refusal> {
+            self.at("base")?;
+            let mut base = Rootfs::new();
+            base.write("/usr/lib/os-release", OS_RELEASE, 0o644)
+                .expect("written");
+            if self.occupied {
+                base.write("/usr/src/atomos-zfs", b"a file", 0o644)
+                    .expect("written");
+            }
+            if !self.no_headers {
+                for tree in [
+                    format!("/usr/src/linux-headers-{KERNEL}"),
+                    "/usr/src/linux-headers-6.12.121+deb13-common".to_owned(),
+                ] {
+                    base.directory(&tree, 0o755, Owner::ROOT).expect("made");
+                }
+            }
+            Ok(base)
+        }
+
+        fn packages(&self, _: &Rootfs, names: &[String]) -> Result<Vec<Package>, Refusal> {
+            self.at("packages")?;
+            Ok(names
+                .iter()
+                .map(|name| Package {
+                    name: name.clone(),
+                    version: "1".to_owned(),
+                    architecture: "amd64".to_owned(),
+                    sha256: "ab".repeat(32),
+                })
+                .collect())
+        }
+
+        fn holds_only(&self, _: &Rootfs, _: &[Package]) -> Result<(), Refusal> {
+            self.at("holding")
+        }
+
+        fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+            self.at("source")?;
+            assert_eq!(
+                pinned.url,
+                format!(
+                    "https://github.com/openzfs/zfs/releases/download/zfs-{VERSION}/zfs-{VERSION}\
+                     .tar.gz"
+                )
+            );
+            Ok(b"the release".to_vec())
+        }
+
+        fn built(&self, _: &[u8; 32]) -> Option<Rootfs> {
+            self.kept
+                .clone()
+                .map(|kept| Rootfs::seeded(kept).expect("a tree"))
+        }
+
+        fn keep(&self, key: &[u8; 32], _: &Rootfs) {
+            self.keys
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(*key);
+        }
+
+        fn sign_module(&self, module: &[u8]) -> Result<Option<Vec<u8>>, Refusal> {
+            self.at("signing")?;
+            Ok((!self.unsigned).then(|| [module, SIGNED].concat()))
+        }
+
+        fn environment(&self) -> &dyn Sandbox {
+            &self.compiler
+        }
+    }
+
+    /// The image's sandbox: it runs nothing, keeps what it was asked, and
+    /// gives the facility, if any.
+    struct Machine<'a> {
+        facility: Option<&'a Workshop>,
+        refusing: Option<&'static str>,
+        asked: Mutex<Vec<String>>,
+    }
+
+    impl Sandbox for Machine<'_> {
+        fn run(
+            &self,
+            _: &mut Rootfs,
+            commands: &[Vec<String>],
+            _: &BTreeMap<String, String>,
+        ) -> Result<(), Refusal> {
+            let said: Vec<String> = commands.iter().map(|command| command.join(" ")).collect();
+            if let Some(word) = self.refusing
+                && said.iter().any(|command| command.contains(word))
+            {
+                return Err(Refusal(format!("{word} refused")));
+            }
+            self.asked
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend(said);
+            Ok(())
+        }
+
+        fn facility(&self) -> Option<&dyn Facility> {
+            self.facility.map(|facility| facility as &dyn Facility)
+        }
+    }
+
+    /// An image with the kernels named, and what says which release it is.
+    fn image_with(kernels: &[&str]) -> Rootfs {
+        let mut image = Rootfs::new();
+        image
+            .write("/usr/lib/os-release", OS_RELEASE, 0o644)
+            .expect("written");
+        for kernel in kernels {
+            image
+                .write(
+                    &format!("/usr/lib/modules/{kernel}/modules.order"),
+                    b"",
+                    0o644,
+                )
+                .expect("written");
+        }
+        image
+    }
+
+    /// The step run on `image` with `facility`: what it came to, and what the
+    /// image's sandbox was asked.
+    fn ran(facility: Option<&Workshop>, image: &mut Rootfs) -> (Result<(), Error>, Vec<String>) {
+        ran_refusing(facility, None, image)
+    }
+
+    /// [`ran`], the image's sandbox refusing every command with `refusing`
+    /// in it.
+    fn ran_refusing(
+        facility: Option<&Workshop>,
+        refusing: Option<&'static str>,
+        image: &mut Rootfs,
+    ) -> (Result<(), Error>, Vec<String>) {
+        let config = atomos_config::read("pooled.yaml", POOLED).expect("it parses");
+        let step = Zfs
+            .steps(&config, &Generated::default())
+            .expect("its steps")
+            .remove(0);
+        let machine = Machine {
+            facility,
+            refusing,
+            asked: Mutex::default(),
+        };
+        let (sources, written) = (Sources::new("."), Written::default());
+        let done = Zfs.run(
+            &step,
+            &mut Build {
+                image,
+                sources: &sources,
+                sandbox: &machine,
+                written: &written,
+            },
+        );
+        (
+            done,
+            machine
+                .asked
+                .into_inner()
+                .unwrap_or_else(PoisonError::into_inner),
+        )
+    }
+
+    fn package(name: &str, version: &str) -> Package {
+        Package {
+            name: name.to_owned(),
+            version: version.to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: "cd".repeat(32),
+        }
+    }
+
+    #[test]
+    fn a_machine_with_a_pool_builds_openzfs_and_one_without_builds_nothing() {
+        let pooled = atomos_config::read("pooled.yaml", POOLED).expect("it parses");
+        let steps = Zfs
+            .steps(&pooled, &Generated::default())
+            .expect("its steps");
+        assert_eq!(steps.len(), 1);
+        assert_eq!(
+            steps[0].summary,
+            format!("Build OpenZFS {VERSION} for the kernel, sign and install it")
+        );
+        let bare = atomos_config::read("bare.yaml", "name: bare\ntarget: vm\n").expect("parses");
+        assert_eq!(
+            Zfs.steps(&bare, &Generated::default()).expect("none"),
+            Vec::new()
+        );
+        assert!(
+            Zfs.signs_kernel_modules(),
+            "the step signs what it installs"
+        );
+        assert_eq!(Zfs.after(), [crate::apt::ID, crate::kernel::ID]);
+    }
+
+    #[test]
+    fn openzfs_is_built_once_and_installed_as_the_package_atomos_wrote() {
+        let workshop = Workshop::default();
+        let mut image = image_with(&[KERNEL]);
+        let (done, asked) = ran(Some(&workshop), &mut image);
+        done.expect("built and installed");
+        let keys = workshop.keys.lock().unwrap_or_else(PoisonError::into_inner);
+        assert_eq!(keys.len(), 1, "the result kept, once");
+        let names = environment(KERNEL);
+        let packages: Vec<Package> = names
+            .iter()
+            .map(|name| {
+                let mut package = package(name, "1");
+                package.sha256 = "ab".repeat(32);
+                package
+            })
+            .collect();
+        assert_eq!(
+            keys[0],
+            key(Zfs.cache_epoch(), KERNEL, &packages),
+            "under its key"
+        );
+        let compiled = workshop
+            .compiler
+            .asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        assert_eq!(
+            compiled,
+            commands(
+                "/usr/src/linux-headers-6.12.121+deb13-common",
+                &format!("/usr/src/linux-headers-{KERNEL}")
+            )
+        );
+        assert_eq!(
+            workshop
+                .compiler
+                .dated
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_deref(),
+            Some(RELEASED.to_string().as_str()),
+            "dated by the release"
+        );
+        assert!(
+            asked.iter().any(|command| command.contains(&format!(
+                "--install --force-confold /var/cache/atomos/atomos-openzfs_{VERSION}_amd64.deb"
+            ))),
+            "{asked:#?}"
+        );
+        assert!(
+            !image.exists("/var/cache/atomos"),
+            "the package's file is taken away again"
+        );
+    }
+
+    #[test]
+    fn a_kept_result_is_installed_without_a_build() {
+        let mut kept = Rootfs::new();
+        for name in ["spl", "zfs"] {
+            kept.write(&format!("/modules/{name}.ko"), b"\x7fELF", 0o644)
+                .expect("written");
+        }
+        let workshop = Workshop {
+            kept: Some(kept.into_entries()),
+            ..Workshop::default()
+        };
+        let (done, asked) = ran(Some(&workshop), &mut image_with(&[KERNEL]));
+        done.expect("installed");
+        assert!(
+            workshop
+                .compiler
+                .asked
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .is_empty(),
+            "nothing compiled"
+        );
+        assert!(
+            workshop
+                .keys
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .is_empty(),
+            "nothing kept again"
+        );
+        assert!(
+            asked
+                .iter()
+                .any(|command| command.contains("atomos-openzfs"))
+        );
+    }
+
+    #[test]
+    fn every_refusal_says_what_the_recipe_was_doing() {
+        let refused = |workshop: Option<&Workshop>, kernels: &[&str], said: &str| {
+            let (done, _) = ran(workshop, &mut image_with(kernels));
+            let error = done.expect_err("refused");
+            let whole = format!(
+                "{error}: {}",
+                std::error::Error::source(&error).map_or_else(String::new, ToString::to_string)
+            );
+            assert!(whole.contains(said), "{said}: {whole}");
+        };
+        refused(None, &[KERNEL], "gives no build facility");
+        let workshop = Workshop::default();
+        refused(Some(&workshop), &[], "carries 0 kernels ()");
+        refused(
+            Some(&workshop),
+            &[KERNEL, "6.12.122+deb13-amd64"],
+            "carries 2 kernels (6.12.121+deb13-amd64, 6.12.122+deb13-amd64)",
+        );
+        for (part, said) in [
+            ("base", "making the environment"),
+            ("packages", "naming the environment's packages"),
+            ("holding", "holding the environment to its key"),
+            ("source", "fetching OpenZFS"),
+            ("signing", "signing spl.ko"),
+        ] {
+            let workshop = Workshop {
+                refusing: Some(part),
+                ..Workshop::default()
+            };
+            refused(Some(&workshop), &[KERNEL], said);
+        }
+        let headless = Workshop {
+            no_headers: true,
+            ..Workshop::default()
+        };
+        refused(
+            Some(&headless),
+            &[KERNEL],
+            "is not there: Debian's headers have moved",
+        );
+        let failing = Workshop {
+            compiler: Compiler {
+                refuses: true,
+                ..Compiler::default()
+            },
+            ..Workshop::default()
+        };
+        refused(
+            Some(&failing),
+            &[KERNEL],
+            "building OpenZFS 2.4.5: make: ***",
+        );
+        let empty = Workshop {
+            compiler: Compiler {
+                leaves_nothing: true,
+                ..Compiler::default()
+            },
+            ..Workshop::default()
+        };
+        refused(Some(&empty), &[KERNEL], "the build made no spl.ko");
+        refused(
+            Some(&workshop),
+            &["6.12.121+deb13-arm64"],
+            "no headers of an amd64 kernel",
+        );
+        let occupied = Workshop {
+            occupied: true,
+            ..Workshop::default()
+        };
+        refused(Some(&occupied), &[KERNEL], "laying the release down");
+        // What the image's sandbox refuses: the libraries the package needs,
+        // and the package.
+        for (word, said) in [
+            ("apt-get", "kmod"),
+            (
+                "dpkg --install",
+                "atomos-openzfs_2.4.5_amd64.deb, which atomos built",
+            ),
+        ] {
+            let (done, _) = ran_refusing(Some(&workshop), Some(word), &mut image_with(&[KERNEL]));
+            let error = atomos_journal::said(&done.expect_err("refused"));
+            assert!(error.contains(said), "{word}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_file_that_is_no_package_s_name_is_not_installed() {
+        let machine = Machine {
+            facility: None,
+            refusing: None,
+            asked: Mutex::default(),
+        };
+        let (sources, written) = (Sources::new("."), Written::default());
+        let mut image = image_with(&[KERNEL]);
+        for file in [
+            "atomos-openzfs.deb",
+            "../atomos-openzfs_2.4.5_amd64.deb",
+            "a_b_c.tar",
+        ] {
+            let refused = crate::apt::install_local(
+                &mut Build {
+                    image: &mut image,
+                    sources: &sources,
+                    sandbox: &machine,
+                    written: &written,
+                },
+                &crate::apt::Local {
+                    file: file.to_owned(),
+                    deb: Vec::new(),
+                },
+            )
+            .expect_err("no package's name");
+            assert!(
+                refused.to_string().contains("is not a package's file name"),
+                "{refused}"
+            );
+        }
+        let mut occupied = image_with(&[KERNEL]);
+        occupied
+            .write("/var/cache/atomos", b"a file", 0o644)
+            .expect("written");
+        let refused = crate::apt::install_local(
+            &mut Build {
+                image: &mut occupied,
+                sources: &sources,
+                sandbox: &machine,
+                written: &written,
+            },
+            &crate::apt::Local {
+                file: "atomos-openzfs_2.4.5_amd64.deb".to_owned(),
+                deb: Vec::new(),
+            },
+        )
+        .expect_err("nowhere to lay it");
+        assert!(
+            refused.to_string().contains("laying atomos-openzfs"),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn the_package_ships_the_signed_modules_the_programs_and_nothing_left_out() {
+        let mut environment = Rootfs::new();
+        laid(&mut environment);
+        let results = results(&environment).expect("the results");
+        let taken: Vec<&str> = results.entries().keys().map(String::as_str).collect();
+        assert_eq!(
+            taken,
+            [
+                "etc",
+                "etc/zfs",
+                "etc/zfs/zfs-functions",
+                "modules",
+                "modules/spl.ko",
+                "modules/zfs.ko",
+                "usr",
+                "usr/lib",
+                "usr/lib/systemd",
+                "usr/lib/systemd/system",
+                "usr/lib/systemd/system/zfs-zed.service",
+                "usr/lib/udev",
+                "usr/lib/udev/rules.d",
+                "usr/lib/udev/rules.d/90-zfs.rules",
+                "usr/lib/x86_64-linux-gnu",
+                "usr/lib/x86_64-linux-gnu/libzfs.so.7",
+                "usr/lib/x86_64-linux-gnu/libzfs.so.7.0.0",
+                "usr/sbin",
+                "usr/sbin/zfs",
+                "usr/sbin/zpool",
+            ],
+            "an example, a test program, a Python script, a preset, the PAM module, the \
+             compiler's link left out"
+        );
+        assert_eq!(
+            results.read("/usr/sbin/zfs"),
+            Some(&b"\x7fELF zpool"[..]),
+            "a hard link a file"
+        );
+
+        let workshop = Workshop::default();
+        let local = packaged(&workshop, &results, KERNEL).expect("packaged");
+        assert_eq!(local.file, format!("atomos-openzfs_{VERSION}_amd64.deb"));
+        let shipped = atomos_engine::deb::read(&local.deb).expect("a package");
+        let paths: Vec<&str> = shipped.iter().map(|file| file.path.as_str()).collect();
+        for path in [
+            format!("usr/lib/modules/{KERNEL}/extra/spl.ko.xz"),
+            format!("usr/lib/modules/{KERNEL}/extra/zfs.ko.xz"),
+            "usr/sbin/zpool".to_owned(),
+            "etc/zfs/zfs-functions".to_owned(),
+        ] {
+            assert!(paths.contains(&path.as_str()), "{path}: {paths:?}");
+        }
+        assert!(
+            !paths.iter().any(|path| path.starts_with("modules")),
+            "{paths:?}"
+        );
+        assert!(
+            shipped.iter().all(|file| file.uid == 0 && file.gid == 0),
+            "owned by root"
+        );
+        assert_eq!(
+            zfs_module_in(&local.deb),
+            Some([&b"\x7fELF zfs"[..], SIGNED].concat()),
+            "signed, then compressed"
+        );
+        assert!(said_in(
+            &local.deb,
+            "signed with this machine's Secure Boot db key"
+        ));
+        assert_eq!(
+            packaged(&workshop, &results, KERNEL).expect("again").deb,
+            local.deb,
+            "the same bytes from the same results"
+        );
+    }
+
+    #[test]
+    fn a_build_without_a_db_key_ships_the_modules_unsigned_and_says_so() {
+        let mut environment = Rootfs::new();
+        laid(&mut environment);
+        let results = results(&environment).expect("the results");
+        let unsigned = Workshop {
+            unsigned: true,
+            ..Workshop::default()
+        };
+        let local = packaged(&unsigned, &results, KERNEL).expect("packaged");
+        assert_eq!(
+            zfs_module_in(&local.deb).as_deref(),
+            Some(&b"\x7fELF zfs"[..]),
+            "compressed as it was built"
+        );
+        assert!(said_in(
+            &local.deb,
+            "not signed, as this machine has no Secure Boot db key"
+        ));
+        assert_ne!(
+            local.deb,
+            packaged(&Workshop::default(), &results, KERNEL)
+                .expect("signed")
+                .deb,
+            "another package than the signed one"
+        );
+    }
+
+    /// The zfs module in the package `deb`, decompressed.
+    fn zfs_module_in(deb: &[u8]) -> Option<Vec<u8>> {
+        let mut data = atomos_engine::deb::contents(deb).expect("its data");
+        let mut module = None;
+        while let Some(member) = data.next_member().expect("a tar") {
+            let contents = data.contents(1 << 20).expect("its contents");
+            if member.name.ends_with(b"zfs.ko.xz") {
+                let mut decompressed = Vec::new();
+                liblzma::read::XzDecoder::new(contents.as_slice())
+                    .read_to_end(&mut decompressed)
+                    .expect("xz");
+                module = Some(decompressed);
+            }
+        }
+        module
+    }
+
+    /// Whether the package `deb` says `text`: its control member is not
+    /// compressed.
+    fn said_in(deb: &[u8], text: &str) -> bool {
+        deb.windows(text.len())
+            .any(|window| window == text.as_bytes())
+    }
+
+    #[test]
+    fn a_module_is_compressed_as_debian_s_are_and_listed_by_depmod_for_its_kernel() {
+        let module = b"\x7fELF".repeat(1000);
+        let xz = compressed(&module, "zfs.ko").expect("compressed");
+        assert_eq!(&xz[..6], b"\xfd7zXZ\x00", "an xz stream");
+        assert_eq!(
+            xz[7], 0x01,
+            "checked by CRC32, as the kernel's decompressor reads"
+        );
+        let mut back = Vec::new();
+        liblzma::read::XzDecoder::new(xz.as_slice())
+            .read_to_end(&mut back)
+            .expect("decompressed");
+        assert_eq!(back, module);
+        let script = postinst(KERNEL);
+        assert!(script.starts_with("#!/bin/sh\n"));
+        assert!(
+            script.contains(&format!("\tdepmod -a {KERNEL}\n")),
+            "{script}"
+        );
+    }
+
+    #[test]
+    fn the_recipe_unpacks_configures_builds_strips_and_takes_its_tree_away() {
+        let run = commands("/common", "/object");
+        let words: Vec<&str> = run.iter().map(|command| command[0].as_str()).collect();
+        assert_eq!(
+            words,
+            ["tar", "env", "make", "make", "strip", "install", "rm"]
+        );
+        assert!(run[1].contains(&"--with-linux=/common".to_owned()));
+        assert!(run[1].contains(&"--with-linux-obj=/object".to_owned()));
+        assert!(run[1].contains(&"--disable-pyzfs".to_owned()));
+        assert!(run[3].contains(&"install-strip".to_owned()));
+        assert_eq!(
+            run[4][..2],
+            ["strip".to_owned(), "--strip-debug".to_owned()]
+        );
+        assert!(!run.concat().iter().any(|word| word == "modules_install"));
+        assert_eq!(
+            variables().get("SOURCE_DATE_EPOCH"),
+            Some(&RELEASED.to_string())
+        );
+    }
+
+    proptest! {
+        #[test]
+        fn the_key_is_the_same_for_the_same_inputs_and_another_for_any_other(
+            epoch in any::<u64>(),
+            kernel in "[0-9a-z.+-]{1,24}",
+            versions in proptest::collection::vec("[0-9a-z.:~+-]{1,12}", 1..6),
+            changed in any::<prop::sample::Index>(),
+        ) {
+            let packages: Vec<Package> = versions
+                .iter()
+                .enumerate()
+                .map(|(at, version)| package(&format!("package{at}"), version))
+                .collect();
+            let once = key(epoch, &kernel, &packages);
+            prop_assert_eq!(once, key(epoch, &kernel, &packages));
+            prop_assert_ne!(once, key(epoch.wrapping_add(1), &kernel, &packages));
+            prop_assert_ne!(once, key(epoch, &format!("{kernel}x"), &packages));
+            let mut other = packages.clone();
+            other[changed.index(packages.len())].version.push('1');
+            prop_assert_ne!(once, key(epoch, &kernel, &other));
+            prop_assert_ne!(once, key(epoch, &kernel, &packages[1..]));
+        }
+    }
+}

@@ -247,6 +247,10 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
     ),
     ("packages", "it installs what the configuration lists"),
     ("keyring", "it installs the libraries atomos-keyring links"),
+    (
+        "zfs",
+        "it installs the package it built, atomos-openzfs, and what it depends on",
+    ),
 ];
 
 #[test]

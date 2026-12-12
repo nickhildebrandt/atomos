@@ -72,6 +72,7 @@ them.
 | [`trust`](trust.md) | The instance's own root among every client's authorities, on every machine of a project one of whose machines serves its clock over NTS from the internal CA | Nothing — derived from the project |
 | [`postgres`](postgres.md) | Debian's PostgreSQL under units of atomos's own: through its socket alone, by `peer`, each declared database owned by a role that logs in as nobody, the data area made at the first boot on the first pool | `postgres.databases` |
 | [`services`](services.md) | A program run as a native service of the operator's own: its package installed and the package's own units kept from starting, its unit under the baseline -- a user systemd makes up for it, a `/dev` of its own, the one capability that binds a port below 1024 where it needs it -- and its ports opened on the networks it names alone | `services` |
+| [`zfs`](zfs.md) | OpenZFS for the pools: its module built in the build sandbox for the image's kernel, signed with the db key, and installed with the programs of the same build as a package atomos wrote | `storage.pools` |
 
 A base module has two faces and they are deliberately different sizes
 ([§5b](../../CONTRIBUTING.md)): what the configuration can say is small and what

@@ -111,3 +111,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0084](0084-how-long-a-machine-settles.md) | How long a booted machine's claims take to hold, now that no Caddy waits for a certificate: what the test daemon's settling time is to be (F12)? |
 | [0085](0085-packages-fetched-at-once.md) | How a package step's `.deb` files are fetched fastest -- how many at once, in what order -- and what a build gains? |
 | [0086](0086-subordinate-ids.md) | With real subordinate ids instead of the owners emulation, what does a package-heavy build cost, and is its image the same, path for path (M15.23)? |
+| [0087](0087-openzfs-built-in-the-sandbox.md) | Can the build sandbox build upstream OpenZFS against the image's Debian kernel, how long does it take cold and from the cache, and how is the module signed (M19.1, decision 0054)? |

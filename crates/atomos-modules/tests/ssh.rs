@@ -79,6 +79,10 @@ impl Sandbox for OpensshPackaging {
             .expect("a tree the image can hold");
         Ok(())
     }
+
+    fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
+        Some(&common::sandboxes::StandIn)
+    }
 }
 
 /// A machine with two accounts and one way in.

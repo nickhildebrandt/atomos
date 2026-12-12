@@ -411,7 +411,7 @@ fn held(
     let watching = delivery.progress;
     let mut assembled = assembled(
         (config, registry, sources),
-        sandbox,
+        (sandbox, delivery.signer),
         cache,
         prepared,
         at,
@@ -1062,6 +1062,29 @@ pub fn assemble(
     given: &material::Given,
     progress: &dyn Progress,
 ) -> Result<Assembled, Error> {
+    assemble_signed(
+        (config, registry, sources),
+        (sandbox, None),
+        cache,
+        given,
+        progress,
+    )
+}
+
+/// [`assemble`], with the db key a step that signs what it installs signs
+/// with: the OpenZFS module (decision 0054). Without one, such a step leaves
+/// its modules unsigned, as the UKI is (Q-164).
+///
+/// # Errors
+///
+/// As [`assemble`].
+pub fn assemble_signed(
+    (config, registry, sources): (&Config, &Registry, &Sources),
+    (sandbox, signer): (&dyn Sandbox, Option<&crate::secure_boot::Signer>),
+    cache: &Cache,
+    given: &material::Given,
+    progress: &dyn Progress,
+) -> Result<Assembled, Error> {
     let material = Material::produced(&Material::wanted(config), given)?;
     let prepared = prepare(config, registry, sources, material)?;
     let stages = prepared.stages(config);
@@ -1069,7 +1092,7 @@ pub fn assemble(
         crate::watchdog::within(stages.bounds(), (progress, sandbox), None, |watching| {
             assembled(
                 (config, registry, sources),
-                sandbox,
+                (sandbox, signer),
                 cache,
                 prepared,
                 stages.at(),
@@ -1139,10 +1162,20 @@ fn superseded(catalogue: &crate::index::Catalogue, base: &manifest::Versions) ->
         .collect()
 }
 
+/// Whether a step of the plan builds from source, which is what signs a
+/// kernel module: the one kind of step that does (decision 0054).
+fn builds_from_source(plan: &plan::Plan, registry: &Registry) -> bool {
+    plan.steps.iter().any(|planned| {
+        registry
+            .get(planned.module)
+            .is_some_and(atomos_modulekit::module::Module::signs_kernel_modules)
+    })
+}
+
 /// [`assemble`], with the plan already derived and every stage's place known.
 fn assembled(
     (config, registry, sources): (&Config, &Registry, &Sources),
-    sandbox: &dyn Sandbox,
+    (sandbox, signer): (&dyn Sandbox, Option<&crate::secure_boot::Signer>),
     cache: &Cache,
     mut prepared: Prepared,
     at: &At,
@@ -1151,6 +1184,7 @@ fn assembled(
     let recorded = prepared.recorded.take();
     let locking = prepared.locking.take();
     let Prepared { material, plan, .. } = prepared;
+    let from_source = builds_from_source(&plan, registry);
     // Before the base image is fetched: a build whose first package step cannot
     // run should say so before anything is downloaded (§13: both paths).
     if let Some(stage) = at.sandbox {
@@ -1165,6 +1199,9 @@ fn assembled(
     let mut unkept = base.unkept;
     let mut rootfs = base.rootfs;
     let from_base = rootfs.len();
+    // The base image as it is before any step, for a plan with a step that
+    // builds from source: what its environment is made from (decision 0056).
+    let base_tree = from_source.then(|| rootfs.entries().clone());
     // What the base image holds, so that what the steps upgraded of it is
     // known whether they ran or came from the cache (Q-284).
     let base_versions = manifest::versions(&rootfs);
@@ -1206,11 +1243,16 @@ fn assembled(
     let downloaded = packages_from(&archive);
     let packages = crate::recorded::packages(recorded.as_ref(), &origin, &downloaded);
     let admitted = crate::lock::admitted(locking.as_ref());
+    // What a step that builds from source is given besides (decision 0056):
+    // the base image as it was before any step, the store, the db key, and
+    // its sources fetched over HTTPS as the packages are.
+    let recipes = crate::facility::Recipes::new(base_tree.as_ref(), &cache, signer, &downloaded);
     let supplies = run::Supplies {
         catalogue: &catalogue,
         fetch: &packages,
         epoch: upstream.epoch(),
         admitted: admitted.as_ref(),
+        recipes: base_tree.is_some().then_some(&recipes),
     };
     let started = std::time::Instant::now();
     let mut report = run::watched(
@@ -1229,12 +1271,8 @@ fn assembled(
     crate::recorded::held(recorded.as_ref(), &rootfs, &catalogue, rescue.as_ref())?;
     let shipped = (&catalogue, rescue.as_ref());
     let lock = crate::lock::held(locking.as_ref(), &rootfs, shipped, (&upstream, &digest))?;
-    tracing::info!(
-        "the steps: {} ran, {} from the cache, in {:.1?}",
-        report.ran.len(),
-        report.reused.len(),
-        started.elapsed()
-    );
+    let (ran, reused, took) = (report.ran.len(), report.reused.len(), started.elapsed());
+    tracing::info!("the steps: {ran} ran, {reused} from the cache, in {took:.1?}");
     let upgraded = upgraded(&base_versions, &rootfs);
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.

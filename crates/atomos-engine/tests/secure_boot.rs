@@ -213,3 +213,112 @@ fn openssl_made_db_key_signs_an_image_once() {
         Err(Error::Image(atomos_image::authenticode::Error::Signed))
     ));
 }
+
+/// A kernel module's bytes -- what is signed is opaque to the
+/// format, so any bytes do.
+fn a_module() -> Vec<u8> {
+    let mut module = b"\x7fELF".to_vec();
+    module.extend((0u32..40_000).map(|index| u8::try_from(index % 251).unwrap_or(0)));
+    module
+}
+
+/// The PKCS #7 a signed module carries, and the module it signs: split
+/// along the kernel's own trailer.
+fn split_module(signed: &[u8]) -> (&[u8], &[u8]) {
+    const MAGIC: &[u8] = b"~Module signature appended~\n";
+    let body = signed
+        .strip_suffix(MAGIC)
+        .expect("the kernel's magic string");
+    let (body, trailer) = body.split_at(body.len() - 12);
+    assert_eq!(
+        &trailer[..8],
+        &[0, 0, 2, 0, 0, 0, 0, 0],
+        "PKCS #7, nothing else said"
+    );
+    let length = u32::from_be_bytes(trailer[8..].try_into().expect("four bytes")) as usize;
+    body.split_at(body.len() - length)
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+fn openssl_believes_a_module_the_db_key_signs_and_nothing_else() {
+    // The signature a kernel module carries (decision 0054), held to
+    // OpenSSL's CMS verification, as the kernel's PKCS #7 parser checks it:
+    // detached, the certificate given from outside.
+    let scratch = Scratch::new("module");
+    let (key, certificate) = certified_key(&scratch, "db");
+    let db = Signer::new(&key, &certificate).expect("a key and its certificate");
+    let module = a_module();
+    let signed = db.sign_module(&module).expect("signed");
+    let (body, pkcs7) = split_module(&signed);
+    assert_eq!(body, module.as_slice(), "the module itself is untouched");
+    let verify = |content: &[u8]| {
+        std::fs::write(scratch.at("module.ko"), content).expect("written");
+        std::fs::write(scratch.at("module.p7s"), pkcs7).expect("written");
+        Command::new("openssl")
+            .args([
+                "cms",
+                "-verify",
+                "-binary",
+                "-inform",
+                "DER",
+                "-noverify",
+                "-nointern",
+            ])
+            .arg("-in")
+            .arg(scratch.at("module.p7s"))
+            .arg("-content")
+            .arg(scratch.at("module.ko"))
+            .arg("-certfile")
+            .arg(scratch.at("db.crt"))
+            .arg("-out")
+            .arg("/dev/null")
+            .output()
+            .expect("openssl is installed; the mechanism stage checks for it")
+    };
+    let believed = verify(body);
+    assert!(
+        believed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&believed.stderr)
+    );
+    let mut changed = module.clone();
+    changed[100] ^= 1;
+    assert!(
+        !verify(&changed).status.success(),
+        "a changed module is believed"
+    );
+    assert!(
+        db.sign_module(&signed).is_err(),
+        "a signed module is signed again"
+    );
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when ATOMOS_SIGN_FILE names the kernel's sign-file"]
+fn a_module_is_signed_byte_for_byte_as_sign_file_signs_it() {
+    // `sign-file` from Debian's `linux-kbuild`, the program
+    // the kernel's build signs with. RSA PKCS #1 v1.5 is deterministic, so
+    // the same key and module are the same bytes.
+    let sign_file = std::env::var_os("ATOMOS_SIGN_FILE")
+        .expect("ATOMOS_SIGN_FILE names linux-kbuild's scripts/sign-file");
+    let scratch = Scratch::new("sign-file");
+    let (key, certificate) = certified_key(&scratch, "db");
+    let db = Signer::new(&key, &certificate).expect("a key and its certificate");
+    let module = a_module();
+    std::fs::write(scratch.at("module.ko"), &module).expect("written");
+    let signed = Command::new(sign_file)
+        .arg("sha256")
+        .arg(scratch.at("db.key"))
+        .arg(scratch.at("db.crt"))
+        .arg(scratch.at("module.ko"))
+        .output()
+        .expect("sign-file runs");
+    assert!(
+        signed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&signed.stderr)
+    );
+    let theirs = std::fs::read(scratch.at("module.ko")).expect("signed in place");
+    assert_eq!(db.sign_module(&module).expect("signed"), theirs);
+}

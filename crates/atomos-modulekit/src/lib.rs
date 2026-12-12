@@ -10,6 +10,7 @@
 
 pub mod build;
 pub mod effects;
+pub mod facility;
 pub mod limit;
 pub mod material;
 pub mod module;

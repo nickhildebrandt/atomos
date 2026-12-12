@@ -34,6 +34,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     let mut out = Vec::new();
     out.extend(resolver_and_forwarding(config));
     out.push(persistence(config));
+    out.extend(filesystem(config));
     out.push(journal(config));
     out.push(clock(config));
     out.extend(addresses_from_names(config));
@@ -198,6 +199,20 @@ fn persistence(config: &Config) -> Decision {
              installer makes of the hardware do not run"
         ),
     }
+}
+
+/// The filesystem of the pools, for a machine with any: ZFS, the one
+/// (decision 0054), and with it a module built for the image's kernel. Not a
+/// field: which OpenZFS is atomos's, and a machine without a pool gets none.
+fn filesystem(config: &Config) -> Option<Decision> {
+    config.is_persistent().then(|| Decision {
+        about: "filesystem",
+        decided: "ZFS, OpenZFS built for this image's kernel".to_owned(),
+        because: "a pool is ZFS (decision 0054): the build compiles the OpenZFS release this \
+                  atomos pins, once per kernel, and signs its module with the machine's Secure \
+                  Boot db key"
+            .to_owned(),
+    })
 }
 
 /// Where the journal is kept, for how long and how much of it (Q-136).

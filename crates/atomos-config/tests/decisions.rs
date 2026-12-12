@@ -144,6 +144,24 @@ fn persistence_follows_the_pools_and_says_whether_the_target_was_written() {
 }
 
 #[test]
+fn a_machine_with_a_pool_is_told_its_filesystem_is_zfs_and_one_without_is_told_nothing() {
+    let pooled = decided(WITH_A_POOL);
+    let said = about(&pooled, "filesystem");
+    assert_eq!(said.decided, "ZFS, OpenZFS built for this image's kernel");
+    assert!(said.because.contains("decision 0054"), "{said:?}");
+    assert!(said.because.contains("Secure Boot db key"), "{said:?}");
+    assert!(
+        decided(
+            "name: gw
+"
+        )
+        .iter()
+        .all(|decision| decision.about != "filesystem"),
+        "a stateless image has no filesystem of its own to decide"
+    );
+}
+
+#[test]
 fn a_stateless_image_says_it_is_one_and_a_persistent_one_names_its_pool() {
     let stateless = decided("name: gw\n");
     let said = about(&stateless, "persistence");

@@ -43,7 +43,7 @@ use acceptance::booted::{
     nothing_failed_to_start, reported, tail, the_system_came_up,
 };
 use acceptance::building::{
-    CONFIGURATION, SIGNED_CONFIGURATION, around, atomos_build, build_for, build_from,
+    CONFIGURATION, SIGNED_CONFIGURATION, a_db_key, around, atomos_build, build_for, build_from,
     build_the_image, built, built_answering, output, shipped, started_from, tested, wire,
 };
 use acceptance::kept::{
@@ -54,7 +54,7 @@ use acceptance::kiosk::{
     ELSEWHERE, IN_ITS_LANGUAGE, ON_ITS_KEYBOARD, PAGE, REFUSED_A_DEVICE, SECURE, Secure,
     it_goes_only_where_it_may, kiosk_configuration, nothing_of_it_is_an_x_server, on_the_screen,
 };
-use acceptance::login::{a_machine_to_log_in_to, logged_in};
+use acceptance::login::{a_machine_to_log_in_to, logged_in, logged_in_as};
 use acceptance::prober::{
     GATEWAY_WIRES, PROBER_CONFIGURATION, gateway_as_it_ships, gateway_with_wireguard,
     handed_to_the_prober, the_prober_asked_every_one,
@@ -1288,6 +1288,160 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         "a changed UKI was not refused:\n{}",
         tail(&said)
     );
+}
+
+/// A virtual machine with a pool, which gets OpenZFS, that root logs in to
+/// by the key its build made.
+const POOLED_CONFIGURATION: &str = "\
+name: pooled
+target: vm
+outputs: [qcow2]
+
+networks:
+  - name: lan
+    role: consumer
+    address: dhcp
+    port: pci-0000:00:10.0
+    tagged: false
+
+ssh:
+  reachable_from: [lan]
+  users:
+    - user: root
+      keys: [generate]
+
+storage:
+  pools:
+    - name: data
+      disks: 1
+      mirrored: false
+      subvolumes:
+        - name: srv
+          path: /srv
+
+vm:
+  pools:
+    - pool: data
+      size: 2GiB
+
+acknowledge:
+  - warning: root-over-ssh
+    because: the test logs in as root with the key its build made
+  - warning: pool-without-integrity
+    because: the test's disk is thrown away with the test
+";
+
+#[test]
+fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
+    // Decision 0054, M19.2: the module built for the image's kernel and
+    // signed with the db key loads under Secure Boot -- lockdown and
+    // `module.sig_enforce=1` -- with only the firmware's keys in db; its
+    // signer is the db certificate's, nothing is tainted as unsigned, and
+    // the programs are of the same build as the module.
+    let at = workspace("built-pooled");
+    let configuration = as_a_project(&at, POOLED_CONFIGURATION);
+    a_db_key(&at.join("keys"));
+    built(&at, &configuration.display().to_string(), false, None);
+
+    // The image made from it for a test, signed with the same key, as the
+    // signed image's test signs its own.
+    let fitted = atomos_engine::deliver::tested(
+        &atomos_image::read::image(&output(&at, "qcow2"))
+            .unwrap_or_else(|why| panic!("the image the build wrote: {why}"))
+            .uki,
+        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+        atomos_engine::deliver::TestParts::default(),
+    )
+    .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
+    let signer = atomos_engine::secure_boot::Signer::new(
+        &std::fs::read_to_string(at.join("keys/secure-boot-db.key")).expect("the key"),
+        &std::fs::read_to_string(SNAKEOIL_CERTIFICATE).expect("the certificate"),
+    )
+    .unwrap_or_else(|why| panic!("the snakeoil key: {why}"));
+    around(
+        &started_from(&at),
+        &signer.sign(fitted).expect("the test image, signed"),
+    );
+    let port = a_free_port();
+    let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
+    let machine = Machine::boot_disk_wired(
+        &Firmware::snakeoil(),
+        tested(&output(&at, "qcow2"), &started_from(&at)).asked(&at),
+        &at,
+        2048,
+        &[Card {
+            mac: "52:54:00:00:04:03",
+            netdev: &netdev,
+            slot: Some(0x10),
+        }],
+    );
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    assert!(
+        said.contains("Secure boot enabled"),
+        "the kernel did not find Secure Boot on:\n{}",
+        tail(&said)
+    );
+    every_claim_it_makes_about_itself(&said, &[], 20);
+
+    let root = at.join("keys/ssh-root");
+    let until = std::time::Instant::now() + Timeout::Boot.duration();
+    while !logged_in_as("root", port, &root, "true").0 {
+        assert!(
+            std::time::Instant::now() < until,
+            "root could not log in:\n{}",
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(Duration::from_secs(3));
+    }
+    let (loaded, answered) = logged_in_as(
+        "root",
+        port,
+        &root,
+        "set -e; modprobe zfs; echo \"version $(cat /sys/module/zfs/version)\"; \
+         echo \"signer $(modinfo -F signer zfs)\"; echo \"tainted $(cat /proc/sys/kernel/tainted)\"; \
+         echo \"enforced $(cat /sys/module/module/parameters/sig_enforce)\"; zpool version",
+    );
+    assert!(
+        loaded,
+        "zfs did not load:\n{answered}\n{}",
+        tail(&plain(&machine.said()))
+    );
+    let line = |name: &str| {
+        answered
+            .lines()
+            .find_map(|line| line.strip_prefix(&format!("{name} ")))
+            .unwrap_or_else(|| panic!("no {name}:\n{answered}"))
+            .trim()
+            .to_owned()
+    };
+    assert!(line("version").starts_with("2.4.5"), "{answered}");
+    assert_eq!(line("enforced"), "Y", "{answered}");
+    let subject = Command::new("openssl")
+        .args(["x509", "-noout", "-subject", "-nameopt", "multiline", "-in"])
+        .arg(SNAKEOIL_CERTIFICATE)
+        .output()
+        .expect("openssl runs");
+    let common = String::from_utf8_lossy(&subject.stdout)
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("commonName"))
+        .and_then(|rest| rest.split_once('='))
+        .map(|(_, name)| name.trim().to_owned())
+        .expect("the certificate's common name");
+    assert_eq!(line("signer"), common, "signed by the db key");
+    // TAINT_UNSIGNED_MODULE, `E`: a module that loaded without a signature
+    // the kernel believes. OpenZFS taints as out of tree and by its licence,
+    // which says nothing of its signature.
+    let tainted: u64 = line("tainted").parse().expect("a number");
+    assert_eq!(
+        tainted & (1 << 13),
+        0,
+        "a module loaded unsigned: {tainted}"
+    );
+    assert!(
+        answered.contains("zfs-2.4.5") && answered.contains("zfs-kmod-2.4.5"),
+        "the programs and the module are not of one build:\n{answered}"
+    );
+    drop(machine);
 }
 
 // --- atomos test ------------------------------------------------------------

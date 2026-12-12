@@ -154,6 +154,17 @@ pub trait Module: Sync {
     /// does install is the silent pin this exists to prevent.
     fn installs_packages(&self) -> bool;
 
+    /// Whether this module's steps sign what they install with the
+    /// operator's Secure Boot db key ([`crate::facility::Facility::sign_module`]).
+    ///
+    /// The result of such a step is kept under the key's certificate as
+    /// well as under its own key, so that a step signed with one key is not
+    /// served to a build with another; and a build without a db key is
+    /// refused before it fetches anything, rather than at the step.
+    fn signs_kernel_modules(&self) -> bool {
+        false
+    }
+
     /// What to ask about the outside this module installs from, if it
     /// installs from one (Q-079).
     ///

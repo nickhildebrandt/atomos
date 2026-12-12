@@ -187,8 +187,8 @@ There is now exactly one such second module, and it is argued in
 ([decision 0016](docs/decisions/0016-the-resolution-phase.md)) may run a command
 to fill a variable, **never through a shell**, because a template that could reach one
 would reopen this door from inside the operator's own configuration. A
-third is decided and not yet built: the build facility, which runs foreign
-build systems from verified sources ([§15.11](#15-exceptions),
+third is the build facility, which runs foreign build systems from verified
+sources -- built for its first recipe, OpenZFS ([§15.11](#15-exceptions),
 [decision 0056](docs/decisions/0056-the-build-sandbox-a-central-facility.md)).
 
 Two things are unaffected. This governs our own code, not the software in the
@@ -3084,8 +3084,27 @@ not built yet, and the fifth narrows once apt leaves:
     first (§12c) -- in a sandbox of its own, its environment from the
     verified archive state alone, no network, no private key inside, and
     only its declared outputs leaving it; a configuration never supplies
-    the commands. Granted 2026-12-12; its conditions are written in full
-    when the facility is built (M15.24).
+    the commands. Granted 2026-12-12. As built for its first recipe
+    (M19.2, `atomos_modulekit::facility`, `atomos_engine::facility`):
+    - **The source** is pinned in the code by its version, its SHA-256 and
+      its size, and believed only through its project's signed list of
+      checksums, under the release key atomos carries and holds to a
+      fingerprint written beside it; fetched over HTTPS once, and kept
+      with the downloads.
+    - **The environment** is the base image the build started from --
+      never the image -- brought up to the archive and given the recipe's
+      packages by apt, under the same rules as every package step, then
+      held to exactly the packages, versions and checksums the verified
+      indexes named for it.
+    - **The commands** are the recipe's, fixed in the code: no shell, no
+      network, under subordinate ids, the step's time limit.
+    - **What leaves it** is what the recipe takes from its declared output
+      directory; the build tree is removed inside the sandbox first.
+    - **No private key enters it**: what is signed is signed outside, by
+      the engine, with the machine's db key.
+    - **The result is kept** under a key of the recipe's code, its source,
+      and every package of the environment -- not the archive's whole state
+      -- so a second build with the same inputs builds nothing.
 
 12. **A machine creates its ZFS pools at its first start** (Q-370, [decision
     0054](docs/decisions/0054-zfs-the-one-filesystem.md)), the one

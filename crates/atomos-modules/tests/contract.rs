@@ -431,6 +431,24 @@ const ROWS: &[Row] = &[
             "a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one",
         ]),
     },
+    Row {
+        id: "zfs",
+        claims: Claimed::Not(
+            "what it installs is loaded by the storage module on ZFS, whose claims ask the \
+             running module and its signer (M19.4); until then the kernel's own refusal of an \
+             unsigned module is hardening:modules/signed_only",
+        ),
+        // The module's signature by OpenSSL, the package by dpkg, the
+        // programs' libraries by readelf, and two builds compared.
+        oracle: Tests(&[
+            "openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice",
+        ]),
+        scenario: Tests(&["a_machine_with_a_pool_loads_the_openzfs_its_build_signed"]),
+        faults: Not(
+            "it runs nothing a machine could lose; a kernel update that the module must be \
+             built anew for is the pools' fault injection, M19.11",
+        ),
+    },
 ];
 
 /// Every test's source, where a row's tests are looked for: the modules',

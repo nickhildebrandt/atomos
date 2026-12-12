@@ -12,11 +12,17 @@
 //! trait can be tested against a sandbox that refuses, and the one that builds
 //! namespaces is not something a unit test should need.
 //!
-//! **Only the package module may use this** (§15.5). A second module that
-//! wanted to run a program would be a second exception, argued on its own.
+//! **The package module and the build facility use this, and nothing
+//! else**: §15.5 grants the one, §15.11 the other ([decision 0056]) -- a
+//! recipe's fixed commands over a verified source, in an environment of its
+//! own ([`crate::facility`]). A third module that wanted to run a program
+//! would be a third exception, argued on its own.
+//!
+//! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
 use std::collections::BTreeMap;
 
+use crate::facility::Facility;
 use crate::rootfs::Rootfs;
 
 /// What a sandbox could not do, in the words it said it in.
@@ -137,6 +143,12 @@ pub trait Sandbox: Sync {
     fn running(&self, with: &mut dyn FnMut(&[u32])) {
         with(&[]);
     }
+
+    /// The build facility a recipe is built with ([`crate::facility`]):
+    /// none for a sandbox that a build gives nothing more than itself.
+    fn facility(&self) -> Option<&dyn Facility> {
+        None
+    }
 }
 
 /// The sandbox a build has when it has none.
@@ -200,6 +212,7 @@ mod tests {
         assert!(Willing.ready().is_ok());
         assert!(Willing.fetch(&[]).is_ok());
         assert_eq!(Willing.archives(), None);
+        assert!(Willing.facility().is_none(), "nothing more than a sandbox");
         let mut started = None;
         Willing.running(&mut |ids| started = Some(ids.to_vec()));
         assert_eq!(started, Some(Vec::new()));

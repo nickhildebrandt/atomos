@@ -78,7 +78,8 @@ fn leaving_nothing_out<'a>(arguments: &[&'a str]) -> Vec<&'a str> {
     kept
 }
 
-/// A test's `cache`, with the downloads every run and test shares, and the
+/// A test's `cache`, with the downloads and recipe results every run and
+/// test shares, and the
 /// prober every acceptance test stands up: one directory all of a run's
 /// tests share, under `target/`, which the prober builds in with a cache of
 /// its own (measurement 0069). It is the test's, not what is
@@ -91,11 +92,19 @@ pub(crate) fn shared_with_every_test(cache: &Path) {
     // The downloads, shared across runs and tests (Q-081) -- and so the
     // prober's, which it links to where they really are.
     let downloads = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-downloads");
-    for kept in ["blobs", "packages"] {
-        std::fs::create_dir_all(downloads.join(kept)).expect("a place for the downloads");
+    // And what recipes built, kept under keys of their inputs alone, nothing
+    // of a machine's: the first test that builds a pool compiles OpenZFS for
+    // every other (docs/build/cache.md). The steps' results stay each test's.
+    let recipes = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-recipes");
+    for (kept, shared) in [
+        ("blobs", downloads.join("blobs")),
+        ("packages", downloads.join("packages")),
+        ("recipes", recipes),
+    ] {
+        std::fs::create_dir_all(&shared).expect("a place for what is shared");
         if std::fs::symlink_metadata(cache.join(kept)).is_err() {
-            std::os::unix::fs::symlink(downloads.join(kept), cache.join(kept))
-                .expect("the downloads, linked in");
+            std::os::unix::fs::symlink(&shared, cache.join(kept))
+                .expect("what is shared, linked in");
         }
     }
     let prober = cache.join("prober");

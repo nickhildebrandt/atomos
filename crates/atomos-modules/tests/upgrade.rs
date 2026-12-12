@@ -325,6 +325,7 @@ fn build_at(state: &State, apt: &TestApt, cache: &Path) -> (Rootfs, run::Report,
         fetch: &fetch,
         epoch: None,
         admitted: None,
+        recipes: None,
     };
     let cache = Cache::at(cache)
         .expect("a cache")
@@ -460,6 +461,7 @@ fn what_apt_wants_and_the_index_does_not_name_is_not_fetched_and_the_step_fails(
         fetch: &fetch,
         epoch: None,
         admitted: None,
+        recipes: None,
     };
     let said = run::watched(
         &plan,

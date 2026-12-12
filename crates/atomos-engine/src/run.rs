@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Places;
+use atomos_modulekit::facility::{Facility, Package, Pinned};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Looked, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
@@ -225,6 +226,7 @@ pub struct Report {
 /// What a build gives its steps' programs in place of a network (§15.5): the
 /// packages the indexes it verified name, by where each file is, and a way to
 /// fetch one -- given where and how large, answering the bytes.
+#[derive(Clone, Copy)]
 pub struct Supplies<'a> {
     /// What the indexes this build verified say of each package.
     pub catalogue: &'a Catalogue,
@@ -242,6 +244,9 @@ pub struct Supplies<'a> {
     /// package step that wants anything else is refused before apt installs
     /// it ([`crate::lock`]). None for any other build.
     pub admitted: Option<&'a crate::lock::Admitted>,
+    /// What a step that builds from source is given besides
+    /// ([`crate::facility`]); none for a build with no such step.
+    pub recipes: Option<&'a crate::facility::Recipes<'a>>,
 }
 
 /// The variable a program reads the moment to stamp from, as the
@@ -306,9 +311,118 @@ impl std::fmt::Debug for Supplied<'_> {
 /// The sandbox, and whether a step used it: a step that ran a program can
 /// have written anywhere, and has to have said so. Whether the sandbox is
 /// ready is asked of the real one, before any step runs.
+///
+/// And the build facility, for a step that builds from source: its
+/// environment's programs fetched for as the image's are, but not held to
+/// what the lock list pins for the image, which an environment is not.
 struct Watched<'a> {
     supplied: Supplied<'a>,
     used: AtomicBool,
+    environment: Option<Unadmitted<'a>>,
+}
+
+/// A sandbox an environment is built in: the image's, given what the build
+/// gives its programs, but for what the lock list admits into the image.
+struct Unadmitted<'a> {
+    sandbox: &'a dyn Sandbox,
+    supplies: Supplies<'a>,
+}
+
+impl Unadmitted<'_> {
+    /// The sandbox and the supplies as one.
+    fn supplied(&self) -> Supplied<'_> {
+        Supplied {
+            sandbox: self.sandbox,
+            supplies: Some(&self.supplies),
+        }
+    }
+}
+
+impl Sandbox for Unadmitted<'_> {
+    fn run(
+        &self,
+        image: &mut Rootfs,
+        commands: &[Vec<String>],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<(), Refusal> {
+        self.supplied().run(image, commands, environment)
+    }
+
+    fn ask(
+        &self,
+        image: &mut Rootfs,
+        command: &[String],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Vec<u8>, Refusal> {
+        self.supplied().ask(image, command, environment)
+    }
+
+    fn kept_packages(&self) -> Option<std::path::PathBuf> {
+        self.sandbox.kept_packages()
+    }
+
+    fn archives(&self) -> Option<std::path::PathBuf> {
+        self.sandbox.archives()
+    }
+
+    fn fetch(&self, wanted: &[Wanted]) -> Result<(), Refusal> {
+        self.supplied().fetch(wanted)
+    }
+
+    fn running(&self, with: &mut dyn FnMut(&[u32])) {
+        self.sandbox.running(with);
+    }
+}
+
+impl Watched<'_> {
+    /// What the build gives a recipe, where it gives anything.
+    fn recipes(&self) -> Result<(&Catalogue, &crate::facility::Recipes<'_>), Refusal> {
+        self.supplied
+            .supplies
+            .and_then(|supplies| Some((supplies.catalogue, supplies.recipes?)))
+            .ok_or_else(|| {
+                Refusal("this build gives no step anything to build from source with".to_owned())
+            })
+    }
+}
+
+impl Facility for Watched<'_> {
+    fn base(&self) -> Result<Rootfs, Refusal> {
+        self.recipes()?.1.base()
+    }
+
+    fn packages(&self, base: &Rootfs, names: &[String]) -> Result<Vec<Package>, Refusal> {
+        crate::facility::packages(self.recipes()?.0, base, names)
+    }
+
+    fn holds_only(&self, environment: &Rootfs, named: &[Package]) -> Result<(), Refusal> {
+        crate::facility::holds_only(environment, named)
+    }
+
+    fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+        self.recipes()?.1.source(pinned)
+    }
+
+    fn built(&self, key: &[u8; 32]) -> Option<Rootfs> {
+        let (_, recipes) = self.recipes().ok()?;
+        crate::facility::built(recipes.cache, key)
+    }
+
+    fn keep(&self, key: &[u8; 32], result: &Rootfs) {
+        let recipes = self.recipes().into_iter();
+        recipes.for_each(|(_, recipes)| crate::facility::keep(recipes.cache, key, result));
+    }
+
+    fn sign_module(&self, module: &[u8]) -> Result<Option<Vec<u8>>, Refusal> {
+        self.recipes()?.1.sign_module(module)
+    }
+
+    fn environment(&self) -> &dyn Sandbox {
+        let supplied: &dyn Sandbox = &self.supplied;
+        self.environment
+            .as_ref()
+            .map_or(supplied, |environment| environment)
+    }
 }
 
 impl Sandbox for Watched<'_> {
@@ -338,6 +452,15 @@ impl Sandbox for Watched<'_> {
 
     fn running(&self, with: &mut dyn FnMut(&[u32])) {
         self.supplied.running(with);
+    }
+
+    /// Its own, where the build gave what one is made of; else the one the
+    /// sandbox gives, if any -- a test's that builds nothing.
+    fn facility(&self) -> Option<&dyn Facility> {
+        match self.recipes() {
+            Ok(_) => Some(self),
+            Err(_) => self.supplied.facility(),
+        }
     }
 }
 
@@ -441,6 +564,10 @@ impl Sandbox for Supplied<'_> {
 
     fn running(&self, with: &mut dyn FnMut(&[u32])) {
         self.sandbox.running(with);
+    }
+
+    fn facility(&self) -> Option<&dyn Facility> {
+        self.sandbox.facility()
     }
 }
 
@@ -554,6 +681,13 @@ fn ran(
     let watched = Watched {
         supplied: Supplied { sandbox, supplies },
         used: AtomicBool::new(false),
+        environment: supplies.map(|supplies| Unadmitted {
+            sandbox,
+            supplies: Supplies {
+                admitted: None,
+                ..*supplies
+            },
+        }),
     };
     let mut build = Build {
         image,
@@ -670,6 +804,22 @@ fn one_writer(
     Ok(())
 }
 
+/// What signs the result of a step of `module`: none for a module that signs
+/// nothing; for one that does, the db certificate's digest, or a name of
+/// its own for a build without one, whose modules are left unsigned: a
+/// result is never served to a build that signs differently.
+fn signed_by(
+    module: &dyn atomos_modulekit::module::Module,
+    supplies: Option<&Supplies<'_>>,
+) -> Option<[u8; 32]> {
+    module.signs_kernel_modules().then(|| {
+        supplies
+            .and_then(|supplies| supplies.recipes)
+            .and_then(crate::facility::Recipes::signed_by)
+            .unwrap_or_else(|| openssl::sha::sha256(b"atomos unsigned"))
+    })
+}
+
 /// Run every step of a plan.
 ///
 /// # Errors
@@ -739,7 +889,6 @@ pub fn watched(
             installs,
         } = planned;
         past_packages |= *installs;
-        let stored = cache.stored_under(key, past_packages);
 
         let Some(implementation) = registry.get(module) else {
             return Err(Error::Unknown {
@@ -748,6 +897,15 @@ pub fn watched(
                 module,
             });
         };
+        // A step that signs what it installs is kept under the key that
+        // signed it as well: a result signed with one key is never served
+        // to a build with another.
+        let stored = cache.stored_under(key, past_packages).map(|stored| {
+            match signed_by(implementation, supplies) {
+                Some(signer) => stored.beyond(&signer),
+                None => stored,
+            }
+        });
 
         // Asked before the module is, because a step whose result is known is
         // a step whose module is never called at all.
@@ -899,6 +1057,7 @@ mod tests {
             fetch: &fetch,
             epoch: Some(1_796_774_400),
             admitted: None,
+            recipes: None,
         };
         let supplied = Supplied {
             sandbox: &answering,
@@ -949,6 +1108,7 @@ mod tests {
                 supplies: None,
             },
             used: AtomicBool::new(false),
+            environment: None,
         };
         let mut image = Rootfs::new();
         let asking = watched();
@@ -1077,6 +1237,7 @@ mod tests {
             fetch: &fetch,
             epoch: None,
             admitted: None,
+            recipes: None,
         };
         let keeping = Keeping(at.to_path_buf());
         let watched = Supplied {
@@ -1130,6 +1291,7 @@ mod tests {
                 fetch: &fetch,
                 epoch: None,
                 admitted: Some(&admitted),
+                recipes: None,
             };
             Supplied {
                 sandbox: &keeping,
@@ -1168,6 +1330,7 @@ mod tests {
                 fetch: &fetch,
                 epoch: None,
                 admitted: None,
+                recipes: None,
             };
             Supplied {
                 sandbox: &keeping,
@@ -1241,6 +1404,7 @@ mod tests {
             fetch: &fetch,
             epoch: None,
             admitted: None,
+            recipes: None,
         };
         let refused = |sandbox: &dyn Sandbox, wanted: Wanted| {
             Supplied {

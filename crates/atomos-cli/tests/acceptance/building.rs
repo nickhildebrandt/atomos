@@ -246,6 +246,37 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
     build
 }
 
+/// The snakeoil key as the db key in `keys`, its passphrase taken off as a
+/// build reads one, and its certificate beside it -- unless a db key is there
+/// already. What Debian's Secure Boot firmware for QEMU trusts, and nothing
+/// else does.
+pub(crate) fn a_db_key(keys: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use atomos_testkit::qemu::{SNAKEOIL_CERTIFICATE, SNAKEOIL_KEY, SNAKEOIL_PASSPHRASE};
+    let key = keys.join("secure-boot-db.key");
+    if key.exists() {
+        return;
+    }
+    std::fs::create_dir_all(keys).expect("a keys directory");
+    let unwrapped = Command::new("openssl")
+        .args(["pkey", "-in", SNAKEOIL_KEY, "-passin"])
+        .arg(format!("pass:{SNAKEOIL_PASSPHRASE}"))
+        .arg("-out")
+        .arg(&key)
+        .output()
+        .expect("openssl runs");
+    assert!(
+        unwrapped.status.success(),
+        "{}",
+        String::from_utf8_lossy(&unwrapped.stderr)
+    );
+    for (path, mode) in [(keys, 0o700), (key.as_path(), 0o600)] {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its own");
+    }
+    std::fs::copy(SNAKEOIL_CERTIFICATE, keys.join("secure-boot-db.crt")).expect("the certificate");
+}
+
 /// A virtual machine with nothing else to it, written as a disk and as its
 /// UKI on its own.
 pub(crate) const SIGNED_CONFIGURATION: &str = "name: signed\ntarget: vm\noutputs: [qcow2, uki]\n";

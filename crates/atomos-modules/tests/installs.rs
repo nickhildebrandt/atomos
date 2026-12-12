@@ -45,6 +45,10 @@ impl Sandbox for Installs {
         }
         Ok(())
     }
+
+    fn facility(&self) -> Option<&dyn atomos_modulekit::facility::Facility> {
+        Some(&common::sandboxes::StandIn)
+    }
 }
 
 /// What the steps of this configuration declare, step by step, and what they

@@ -129,6 +129,28 @@ old tree, and laid over the new one it would mix the two, an old package
 database over new files. A test evicts one such result and checks that the step
 after it runs too.
 
+### A recipe's result, under a key of its own
+
+What the build facility builds ([decision 0056](../decisions/0056-the-build-sandbox-a-central-facility.md))
+is kept as a layer too, in a store of its own, `recipes/` -- under a key
+that is not the chain's: the recipe's own inputs, and nothing else. For
+OpenZFS ([the zfs module](../modules/zfs.md)) that is the module's epoch, the
+release and its SHA-256, the kernel's release, and every package of the build
+environment by name, version, architecture and checksum. So a step whose own
+key changed -- an earlier step's result, the archive's state, the db key it
+signs with -- runs again and still takes the module from the store: what was
+compiled once for a kernel is compiled once, whoever signs it and whatever
+else changed in the image. The step's own result is kept under the db
+certificate's digest as well, or under "unsigned" for a build without one:
+never served to a build that signs otherwise.
+
+Nothing of one machine is in such a key, so one `recipes/` can serve many
+builds: the acceptance tests link theirs to one directory under `target/`,
+as they do the downloads, and the first test that builds a pool compiles
+OpenZFS for all. Two builds that keep the same key at once each write aside
+and rename into place; what is found is the one or the other, whole, and
+checked against its seal.
+
 ## And the image it was packed into
 
 Packing the tree is most of a warm build — compressing 240 MB at zstd level 15
@@ -174,10 +196,11 @@ is slow for a reason nobody can see.
 
 `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos` — each only when it is an
 absolute path; with neither, the build refuses and asks for `--cache`, rather
-than guessing a directory the machine may clear — and four directories in it:
+than guessing a directory the machine may clear — and five directories in it:
 `steps` for what steps produced (and the folded base image), `blobs` for what
-the registry served, `packages` for Debian's packages, and `sandbox` for every
-running build's working area. A cache belongs where the operating system
+the registry served, `recipes` for what the build facility built, `packages`
+for Debian's packages, and `sandbox` for every running build's working
+area. A cache belongs where the operating system
 expects one, because that is what makes "the system may clear it" true rather
 than a claim.
 

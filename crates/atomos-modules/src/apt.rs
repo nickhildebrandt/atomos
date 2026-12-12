@@ -104,6 +104,10 @@ const SOURCES: &str = "/etc/apt/sources.list.d/debian.sources";
 /// What apt is, in the image.
 const APT_GET: &str = "/usr/bin/apt-get";
 
+/// dpkg, which installs a package atomos built ([`install_local`]): from the
+/// image, by its absolute path.
+const DPKG: &str = "/usr/bin/dpkg";
+
 /// What is taken out again afterwards.
 ///
 /// None of it is part of a system with no package manager: the index is read
@@ -153,6 +157,7 @@ const NOT_SHIPPED: &[&str] = &[
     "/etc/group-",
     "/etc/shadow-",
     "/etc/gshadow-",
+    LOCAL_ARCHIVES,
 ];
 
 /// The one log file no package ships that stays: `wtmp.db`, `sshd`'s through
@@ -431,6 +436,65 @@ pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
     as_the_packages(build, Doing::Installing(&packages))
 }
 
+/// Bring the packages of the tree `build` holds up to the versions the
+/// archive's verified indexes name, as [`UPGRADE`] does for the image: what
+/// an environment a recipe is built in is brought to first (decision 0056).
+///
+/// # Errors
+///
+/// As [`install`].
+pub fn upgrade(build: &mut Build<'_>) -> Result<(), Error> {
+    as_the_packages(build, Doing::Upgrading)
+}
+
+/// A package atomos built itself (decision 0056): its file name, as dpkg
+/// names one -- `<name>_<version>_<architecture>.deb` -- and its bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Local {
+    /// Its file name.
+    pub file: String,
+    /// The package.
+    pub deb: Vec<u8>,
+}
+
+/// Where a package atomos built is laid for dpkg, and taken away again with
+/// the rest of [`NOT_SHIPPED`]. Not apt's archives, which the sandbox hands
+/// the programs a directory of the build's own as.
+const LOCAL_ARCHIVES: &str = "/var/cache/atomos";
+
+/// Install a package atomos built, as Debian's are installed: by dpkg, in the
+/// sandbox, under the standards above, its maintainer scripts run and the
+/// file it came in taken away again. What it depends on is the caller's to
+/// have installed first, by [`install`], so that every package from the
+/// archive is one a verified index names.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a file name that is not a package's, and as
+/// [`install`].
+pub fn install_local(build: &mut Build<'_>, local: &Local) -> Result<(), Error> {
+    let named = !local.file.contains('/')
+        && local.file.matches('_').count() == 2
+        && std::path::Path::new(&local.file)
+            .extension()
+            .is_some_and(|extension| extension == "deb");
+    if !named {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "{:?} is not a package's file name, <name>_<version>_<architecture>.deb",
+                local.file
+            ),
+        });
+    }
+    let path = format!("{LOCAL_ARCHIVES}/{}", local.file);
+    let before = build.image.by_modules().clone();
+    let laid = build.image.write(&path, &local.deb, 0o644);
+    build.image.by_modules_as_before(before);
+    laid.map_err(|source| Error::tree(ID, format!("laying {} down", local.file), source))?;
+    as_the_packages(build, Doing::Unpacking(&path))
+}
+
 /// What apt is asked to do.
 #[derive(Debug, Clone, Copy)]
 enum Doing<'a> {
@@ -438,6 +502,8 @@ enum Doing<'a> {
     Installing(&'a [String]),
     /// Bring the image's packages up to the archive: [`UPGRADE`].
     Upgrading,
+    /// Install the package atomos built at this path, with dpkg.
+    Unpacking(&'a str),
 }
 
 impl Doing<'_> {
@@ -446,6 +512,7 @@ impl Doing<'_> {
         match self {
             Self::Installing(packages) => format!("installing {}", packages.join(", ")),
             Self::Upgrading => "upgrading the base image's packages".to_owned(),
+            Self::Unpacking(path) => format!("installing {path}, which atomos built"),
         }
     }
 }
@@ -493,12 +560,16 @@ fn with_apt(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     // work, it says, and the build fetches each file for it, held to the
     // hash those indexes name; then it installs from what is there.
     let refused = |refusal| Error::sandboxed(ID, doing.said(), refusal);
-    let said = build
-        .sandbox
-        .ask(build.image, &asking(doing), &environment())
-        .map_err(refused)?;
-    let files = wanted(&said)?;
-    build.sandbox.fetch(&files).map_err(refused)?;
+    // A package atomos built is all there is to install: what it depends on
+    // was installed before, from the archive, by the caller.
+    if let Some(asking) = asking(doing) {
+        let said = build
+            .sandbox
+            .ask(build.image, &asking, &environment())
+            .map_err(refused)?;
+        let files = wanted(&said)?;
+        build.sandbox.fetch(&files).map_err(refused)?;
+    }
     // The image is what apt left, and what changed is what the filesystem it
     // ran on recorded -- so that the step's cached layer holds what this
     // step did and not a copy of a root filesystem.
@@ -798,31 +869,45 @@ pub(crate) fn suite_of(image: &Rootfs) -> Result<String, Error> {
 /// build's own, which goes with the build, and the build's pool keeps them
 /// under the cache's ceiling (Q-213, `docs/build/packages.md`).
 fn commands(doing: Doing<'_>) -> Vec<Vec<String>> {
-    vec![apt_get(doing, &[])]
+    match doing {
+        // dpkg by its absolute path, keeping a configuration file this
+        // project wrote before the package arrived, as apt is told to.
+        Doing::Unpacking(path) => vec![
+            [DPKG, "--install", "--force-confold", path]
+                .iter()
+                .map(|argument| (*argument).to_owned())
+                .collect(),
+        ],
+        Doing::Installing(_) | Doing::Upgrading => apt_get(doing, &[]).into_iter().collect(),
+    }
 }
 
 /// What apt is asked first: the files the work would download, each a line
 /// -- `'<url>' <file> <size> <hash>` -- and nothing for a file it has
 /// already. The same arguments as the work's own, so that what it answers is
 /// what the work then wants.
-fn asking(doing: Doing<'_>) -> Vec<String> {
+///
+/// Nothing for a package atomos built: it is all there is, and dpkg needs
+/// nothing fetched for it.
+fn asking(doing: Doing<'_>) -> Option<Vec<String>> {
     // Quieter than the work: apt says what it is reading on its standard
     // output otherwise, which here is the answer.
     apt_get(doing, &["--print-uris", "--quiet=2"])
 }
 
 /// `apt-get` for `doing`, with this project's arguments and `more` before
-/// the packages.
+/// the packages; none for what dpkg does alone.
 ///
 /// An upgrade is `upgrade --with-new-pkgs`: a fix that needs a library the
 /// image does not have yet brings it, where plain `upgrade` would hold the
 /// fix back without a word; and nothing is removed, which `full-upgrade` may
 /// do -- a package of the base image's taken away is a decision nobody wrote
 /// down.
-fn apt_get(doing: Doing<'_>, more: &[&str]) -> Vec<String> {
+fn apt_get(doing: Doing<'_>, more: &[&str]) -> Option<Vec<String>> {
     let (verb, packages, also): (&str, &[String], &[&str]) = match doing {
         Doing::Installing(packages) => ("install", packages, &[]),
         Doing::Upgrading => ("upgrade", &[], &["--with-new-pkgs"]),
+        Doing::Unpacking(_) => return None,
     };
     let mut command: Vec<String> = [
         APT_GET,
@@ -847,7 +932,7 @@ fn apt_get(doing: Doing<'_>, more: &[&str]) -> Vec<String> {
     .map(|argument| (*argument).to_owned())
     .collect();
     command.extend(packages.iter().cloned());
-    command
+    Some(command)
 }
 
 /// The files apt said an install would download, read from what it printed

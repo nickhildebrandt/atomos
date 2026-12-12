@@ -1,0 +1,395 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! OpenZFS built for real (decision 0054): a machine with a pool, built by
+//! the engine with the module standard library, in the real build sandbox,
+//! against Debian's own kernel headers and OpenZFS's own release -- and what
+//! came out held to the tools that read it.
+//!
+//! - **The signature**, as the kernel reads it: the module's trailer split
+//!   off, and the PKCS #7 in it believed by `openssl cms -verify` over the
+//!   module, with the db certificate alone -- the independent reader -- and
+//!   refused over the module with one bit changed.
+//! - **The package**, as dpkg reads it: installed, every file of it listed.
+//! - **The programs**, as the dynamic loader reads them: every library a
+//!   program or a library of the package needs is one of its own or one of
+//!   a package it depends on, asked of `readelf`.
+//! - **Reproducibility**: a second build, in a store of its own, makes the
+//!   same modules, byte for byte.
+//!
+//! Behind the `network` feature: it fetches a base image, Debian's packages
+//! and OpenZFS's release. Each build takes minutes the first time. Like the
+//! apt test, this binary is **both halves** -- run with the sentinel it is
+//! the inside of a sandbox -- so it has a `main` rather than the usual
+//! harness; and it asks `openssl` and `readelf`.
+
+use std::collections::BTreeSet;
+use std::io::Read as _;
+use std::path::Path;
+use std::process::{Command, ExitCode};
+
+use atomos_engine::build::{self, Assembled};
+use atomos_engine::secure_boot::Signer;
+use atomos_engine::store::Cache;
+use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_modulekit::sources::Sources;
+
+/// What this binary answers to when it is the inside rather than the test.
+const SENTINEL: &str = "__sandbox";
+
+/// A machine with one pool: what gets OpenZFS.
+const POOLED: &str = "name: pooled\ntarget: vm\nstorage:\n  pools:\n    - name: data\n      \
+                      disks: 1\n      mirrored: false\n      subvolumes:\n        - name: srv\n          \
+                      path: /srv\nvm:\n  pools:\n    - pool: data\n      size: 2GiB\nacknowledge:\n  \
+                      - warning: pool-without-integrity\n    because: a test of OpenZFS's build\n";
+
+/// The kernel's trailer on a signed module.
+const MAGIC: &[u8] = b"~Module signature appended~\n";
+
+/// A db key and its self-signed certificate, made by OpenSSL, in PEM: the
+/// key as PKCS #8, as the build reads it.
+fn db_key() -> (String, String) {
+    let rsa = openssl::rsa::Rsa::generate(3072).expect("an RSA key");
+    let key = openssl::pkey::PKey::from_rsa(rsa).expect("a key");
+    let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
+    name.append_entry_by_text("CN", "atomos test db")
+        .expect("a common name");
+    let name = name.build();
+    let mut certificate = openssl::x509::X509Builder::new().expect("a certificate");
+    certificate.set_version(2).expect("version 3");
+    let serial = openssl::bn::BigNum::from_u32(1)
+        .and_then(|serial| serial.to_asn1_integer())
+        .expect("a serial");
+    certificate.set_serial_number(&serial).expect("its serial");
+    certificate.set_subject_name(&name).expect("its subject");
+    certificate.set_issuer_name(&name).expect("its issuer");
+    certificate.set_pubkey(&key).expect("its key");
+    certificate
+        .set_not_before(&openssl::asn1::Asn1Time::days_from_now(0).expect("now"))
+        .expect("from now");
+    certificate
+        .set_not_after(&openssl::asn1::Asn1Time::days_from_now(30).expect("then"))
+        .expect("for a month");
+    certificate
+        .sign(&key, openssl::hash::MessageDigest::sha256())
+        .expect("self-signed");
+    let pem = |bytes: Vec<u8>| String::from_utf8(bytes).expect("PEM is text");
+    (
+        pem(key.private_key_to_pem_pkcs8().expect("PKCS #8")),
+        pem(certificate.build().to_pem().expect("PEM")),
+    )
+}
+
+/// `POOLED`, built with `signer` in a store and a sandbox under `at`, the
+/// downloads shared under `downloads`.
+fn built(at: &Path, downloads: &Path, signer: &Signer) -> Assembled {
+    let config = atomos_config::read("pooled.yaml", POOLED).expect("it parses");
+    let registry = atomos_modules::registry().expect("the standard library");
+    for kept in ["blobs", "packages"] {
+        std::fs::create_dir_all(downloads.join(kept)).expect("a place for the downloads");
+        if !at.join(kept).exists() {
+            std::os::unix::fs::symlink(downloads.join(kept), at.join(kept)).expect("linked in");
+        }
+    }
+    let cache = Cache::at(at).expect("a store");
+    let sandbox = atomos_engine::sandbox::Sandbox::with_helper(
+        at.join("sandbox"),
+        std::env::current_exe().expect("this binary"),
+        SENTINEL,
+    )
+    .expect("a sandbox")
+    .with_packages(at.join("packages"));
+    build::assemble_signed(
+        (&config, &registry, &Sources::new(".")),
+        (&sandbox, Some(signer)),
+        &cache,
+        &atomos_engine::material::Given::new(),
+        &atomos_engine::progress::Silent,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_journal::said(&error)))
+}
+
+/// The one kernel's release, and the two modules it was given, decompressed.
+fn modules(assembled: &Assembled) -> (String, Vec<(String, Vec<u8>)>) {
+    let mut kernel = None;
+    let mut found = Vec::new();
+    for (path, entry) in assembled.rootfs.entries() {
+        let Some(rest) = path.strip_prefix("usr/lib/modules/") else {
+            continue;
+        };
+        let Some((release, name)) = rest.split_once("/extra/") else {
+            continue;
+        };
+        let Content::File(compressed) = &entry.content else {
+            continue;
+        };
+        kernel = Some(release.to_owned());
+        let mut module = Vec::new();
+        liblzma::read::XzDecoder::new(compressed.as_slice())
+            .read_to_end(&mut module)
+            .expect("compressed as xz");
+        found.push((name.to_owned(), module));
+    }
+    (kernel.expect("a module in the kernel's tree"), found)
+}
+
+/// The module a signed module signs, and its PKCS #7: split along the
+/// kernel's trailer, as `extract-module-sig` splits it.
+fn split(signed: &[u8]) -> (&[u8], &[u8]) {
+    let body = signed.strip_suffix(MAGIC).expect("the kernel's trailer");
+    let (body, trailer) = body.split_at(body.len() - 12);
+    assert_eq!(&trailer[..8], &[0, 0, 2, 0, 0, 0, 0, 0], "PKCS #7");
+    let length = usize::try_from(u32::from_be_bytes(
+        trailer[8..].try_into().expect("four bytes"),
+    ))
+    .expect("a length");
+    body.split_at(body.len() - length)
+}
+
+/// Whether `openssl cms -verify` believes `pkcs7` over `module`, given the
+/// certificate alone.
+fn believed(at: &Path, module: &[u8], pkcs7: &[u8], certificate: &str) -> bool {
+    for (name, bytes) in [
+        ("module.ko", module),
+        ("module.p7s", pkcs7),
+        ("db.crt", certificate.as_bytes()),
+    ] {
+        std::fs::write(at.join(name), bytes).expect("written");
+    }
+    Command::new("openssl")
+        .args(["cms", "-verify", "-binary", "-inform", "DER", "-noverify"])
+        .arg("-in")
+        .arg(at.join("module.p7s"))
+        .arg("-content")
+        .arg(at.join("module.ko"))
+        .arg("-certfile")
+        .arg(at.join("db.crt"))
+        .args(["-nointern", "-out", "/dev/null"])
+        .output()
+        .expect("openssl runs")
+        .status
+        .success()
+}
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().collect();
+    if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
+        let work = std::path::PathBuf::from(&arguments[2]);
+        return match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("{}", atomos_journal::said(&error));
+                ExitCode::FAILURE
+            }
+        };
+    }
+    openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice();
+    println!("ok: OpenZFS is built for the image's kernel, signed and installed, the same twice");
+    ExitCode::SUCCESS
+}
+
+/// The claims, each an assertion: a failed one ends the test with what it
+/// found.
+fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice() {
+    let root = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let downloads = root.path().join("downloads");
+    let (key, certificate) = db_key();
+    let signer = Signer::new(&key, &certificate).expect("a key and its certificate");
+
+    let first = root.path().join("first");
+    std::fs::create_dir_all(&first).expect("a place");
+    let started = std::time::Instant::now();
+    let assembled = built(&first, &downloads, &signer);
+    let cold = started.elapsed();
+    println!("cold, a store of its own: {cold:.1?}");
+    let (kernel, modules) = modules(&assembled);
+    assert_eq!(
+        modules
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        ["spl.ko.xz", "zfs.ko.xz"]
+    );
+    believed_and_nothing_else(root.path(), &modules, &certificate);
+    let (status, listed) = installed_by_dpkg(&assembled.rootfs, &kernel);
+    every_library_is_depended_on(root.path(), &assembled.rootfs, &status, &listed);
+
+    // The same again, in a store of its own: the same modules.
+    let second = root.path().join("second");
+    std::fs::create_dir_all(&second).expect("a place");
+    let started = std::time::Instant::now();
+    let again = built(&second, &downloads, &signer);
+    println!("cold again, another store: {:.1?}", started.elapsed());
+    let (_, modules_again) = self::modules(&again);
+    for ((name, once), (_, twice)) in modules.iter().zip(&modules_again) {
+        assert!(once == twice, "{name} differs between two builds");
+    }
+
+    // Another db key, in the first store: the step runs again, since what it
+    // installs is signed by another key, and compiles nothing -- the result
+    // is kept per kernel, whoever signs it. Without the compile, which is
+    // most of a cold build, it takes less than half as long.
+    let (key, other) = db_key();
+    let another = Signer::new(&key, &other).expect("a key and its certificate");
+    let started = std::time::Instant::now();
+    let resigned = built(&first, &downloads, &another);
+    let kept = started.elapsed();
+    println!("the result kept, signed anew: {kept:.1?}");
+    assert!(
+        kept < cold / 2,
+        "the kept result was built again: {kept:.1?}"
+    );
+    for ((name, once), (_, again)) in modules.iter().zip(&self::modules(&resigned).1) {
+        let ((body, pkcs7), (body_again, pkcs7_again)) = (split(once), split(again));
+        assert!(
+            body == body_again,
+            "{name}: another module from the kept result"
+        );
+        assert!(pkcs7 != pkcs7_again, "{name}: not signed anew");
+        assert!(
+            believed(root.path(), body_again, pkcs7_again, &other),
+            "{name}: not believed under the other certificate"
+        );
+    }
+}
+
+/// Each module's signature, as the kernel reads it, believed by OpenSSL over
+/// the module and not over the module with one bit changed.
+fn believed_and_nothing_else(at: &Path, modules: &[(String, Vec<u8>)], certificate: &str) {
+    for (name, signed) in modules {
+        let (module, pkcs7) = split(signed);
+        assert!(
+            module.starts_with(b"\x7fELF"),
+            "{name}: the module before its signature"
+        );
+        assert!(
+            believed(at, module, pkcs7, certificate),
+            "{name}: OpenSSL does not believe its signature"
+        );
+        let mut changed = module.to_vec();
+        changed[module.len() / 2] ^= 1;
+        assert!(
+            !believed(at, &changed, pkcs7, certificate),
+            "{name}: a changed module is believed"
+        );
+    }
+}
+
+/// The package, as dpkg lists it, and the kernel's own lists of modules:
+/// dpkg's status and the package's list of its files.
+fn installed_by_dpkg(image: &Rootfs, kernel: &str) -> (String, String) {
+    let text = |path: &str| {
+        String::from_utf8_lossy(image.read(path).unwrap_or_else(|| panic!("{path}"))).into_owned()
+    };
+    let status = text("/var/lib/dpkg/status");
+    assert!(
+        status.contains("Package: atomos-openzfs\nStatus: install ok installed\n"),
+        "dpkg installed the package"
+    );
+    let listed = text("/var/lib/dpkg/info/atomos-openzfs.list");
+    for path in [
+        "/usr/sbin/zpool",
+        "/usr/sbin/zfs",
+        "/usr/sbin/zed",
+        "/usr/sbin/zdb",
+        "/usr/lib/systemd/system/zfs-zed.service",
+        "/usr/lib/udev/rules.d/90-zfs.rules",
+        &format!("/usr/lib/modules/{kernel}/extra/zfs.ko.xz"),
+    ] {
+        assert!(
+            listed.lines().any(|line| line == path),
+            "{path} is not dpkg's"
+        );
+    }
+    for left_out in [
+        "arc_summary",
+        "ztest",
+        "zhack",
+        "50-zfs.preset",
+        "zfs-mount-generator",
+    ] {
+        assert!(
+            !listed.contains(left_out),
+            "{left_out} is in the package: {listed}"
+        );
+    }
+    assert!(
+        text(&format!("/usr/lib/modules/{kernel}/modules.dep"))
+            .contains("extra/zfs.ko.xz: extra/spl.ko.xz"),
+        "depmod listed zfs and what it needs"
+    );
+    for absent in ["usr/bin/gcc", "usr/bin/make", "usr/src/atomos-zfs"] {
+        assert!(
+            !image.exists(&format!("/{absent}")),
+            "the image has {absent}"
+        );
+    }
+    (status, listed)
+}
+
+/// The packages whose lists of files end in `/<library>`.
+fn owners(image: &Rootfs, library: &str) -> Vec<String> {
+    image
+        .entries()
+        .iter()
+        .filter_map(|(path, entry)| {
+            let package = path
+                .strip_prefix("var/lib/dpkg/info/")?
+                .strip_suffix(".list")?;
+            let Content::File(list) = &entry.content else {
+                return None;
+            };
+            String::from_utf8_lossy(list)
+                .lines()
+                .any(|line| line.ends_with(&format!("/{library}")))
+                .then(|| package.split(':').next().unwrap_or_default().to_owned())
+        })
+        .collect()
+}
+
+/// Every library a program or a library of the package needs, as readelf
+/// says it, is the package's own or a package's it depends on.
+fn every_library_is_depended_on(at: &Path, image: &Rootfs, status: &str, listed: &str) {
+    let depended: BTreeSet<String> = status
+        .split("\n\n")
+        .find(|paragraph| paragraph.starts_with("Package: atomos-openzfs\n"))
+        .and_then(|paragraph| {
+            paragraph
+                .lines()
+                .find_map(|line| line.strip_prefix("Depends: "))
+        })
+        .expect("its Depends")
+        .split(", ")
+        .map(str::to_owned)
+        .collect();
+    let scratch = at.join("elf");
+    for path in listed
+        .lines()
+        .filter(|path| path.starts_with("/usr/sbin/") || path.contains("/x86_64-linux-gnu/lib"))
+    {
+        let Some(Content::File(bytes)) = image.entry(path).map(|entry| &entry.content) else {
+            continue;
+        };
+        if !bytes.starts_with(b"\x7fELF") {
+            continue;
+        }
+        std::fs::write(&scratch, bytes).expect("written");
+        let dynamic = Command::new("readelf")
+            .args(["--dynamic", "--wide"])
+            .arg(&scratch)
+            .output()
+            .expect("readelf runs");
+        for needed in String::from_utf8_lossy(&dynamic.stdout)
+            .lines()
+            .filter(|line| line.contains("(NEEDED)"))
+            .filter_map(|line| line.split('[').nth(1)?.split(']').next())
+        {
+            let packages = owners(image, needed);
+            assert!(
+                packages
+                    .iter()
+                    .any(|package| package == "atomos-openzfs" || depended.contains(package)),
+                "{path} needs {needed}, which {packages:?} ship and the package does not depend on"
+            );
+        }
+    }
+}

@@ -866,14 +866,7 @@ fn summary(
     ]);
     summary.row(["Boot image", &sized(built.bytes)]);
     summary.row(["Memory", &crate::testing::memory_said(built.bytes)]);
-    summary.row([
-        "Secure Boot",
-        &if signed {
-            format!("signed with the db key in {}", kept_in.display())
-        } else {
-            format!("NOT SIGNED: no db key in {}", kept_in.display())
-        },
-    ]);
+    summary.row(["Secure Boot", &secure_boot_said(kept_in, signed)]);
     summary.row(["Took", &atomos_output::duration(route.elapsed())]);
     read.told(&mut summary);
 
@@ -965,6 +958,20 @@ fn kept(
     summary
 }
 
+/// What the summary says of Secure Boot: whether the db key in `kept_in`
+/// signed the UKI and every kernel module the build made, or there was none
+/// and neither is signed (Q-164).
+fn secure_boot_said(kept_in: &Path, signed: bool) -> String {
+    if signed {
+        format!("signed with the db key in {}", kept_in.display())
+    } else {
+        format!(
+            "NOT SIGNED, neither the UKI nor its kernel modules: no db key in {}",
+            kept_in.display()
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::UNIX_EPOCH;
@@ -980,6 +987,19 @@ mod tests {
     use atomos_output::Summary;
 
     use super::{Made, archive_said, from_base_said, placing, ran_because, sized, why_ran};
+
+    #[test]
+    fn the_summary_says_the_uki_and_its_modules_are_signed_or_neither_is() {
+        let keys = std::path::Path::new("/srv/keys");
+        assert_eq!(
+            super::secure_boot_said(keys, true),
+            "signed with the db key in /srv/keys"
+        );
+        assert_eq!(
+            super::secure_boot_said(keys, false),
+            "NOT SIGNED, neither the UKI nor its kernel modules: no db key in /srv/keys"
+        );
+    }
 
     #[test]
     fn the_steps_that_ran_are_said_with_why_each_run_of_one_reason_a_row() {

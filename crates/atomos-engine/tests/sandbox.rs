@@ -1252,6 +1252,7 @@ fn handed_over_from_the_pool(work: &Path) {
         fetch: &fetch,
         epoch: None,
         admitted: None,
+        recipes: None,
     };
     let wanted = Wanted {
         url: "http://archive/debian/pool/main/o/one/one_1_all.deb".to_owned(),

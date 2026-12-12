@@ -3,10 +3,16 @@
 //! The sandboxes a test builds with that run nothing: one that does nothing
 //! at all, and one that keeps what it was asked. A sandbox that leaves
 //! behind what a package would is its test's own, as what it leaves is.
+//!
+//! Both give the build facility that builds nothing ([`StandIn`]): a machine
+//! with a pool has a step that builds OpenZFS, and a test that is not about
+//! it builds through it the way it installs through apt -- what a real build
+//! makes is `tests/zfs_built.rs`'s.
 
 use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
+use atomos_modulekit::facility::{Facility, Package, Pinned};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
 
@@ -26,6 +32,63 @@ impl Sandbox for Nothing {
         _: &BTreeMap<String, String>,
     ) -> Result<(), Refusal> {
         Ok(())
+    }
+
+    fn facility(&self) -> Option<&dyn Facility> {
+        Some(&StandIn)
+    }
+}
+
+/// A build facility that builds nothing: every package named is there, and
+/// what is asked to be built was built already -- the two modules and a
+/// program, a few bytes each -- and is signed by a mark at its end.
+pub(crate) struct StandIn;
+
+impl Facility for StandIn {
+    fn base(&self) -> Result<Rootfs, Refusal> {
+        Ok(Rootfs::new())
+    }
+
+    fn packages(&self, _: &Rootfs, names: &[String]) -> Result<Vec<Package>, Refusal> {
+        Ok(names
+            .iter()
+            .map(|name| Package {
+                name: name.clone(),
+                version: "1".to_owned(),
+                architecture: "amd64".to_owned(),
+                sha256: String::new(),
+            })
+            .collect())
+    }
+
+    fn holds_only(&self, _: &Rootfs, _: &[Package]) -> Result<(), Refusal> {
+        Ok(())
+    }
+
+    fn source(&self, _: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
+        Ok(Vec::new())
+    }
+
+    fn built(&self, _: &[u8; 32]) -> Option<Rootfs> {
+        let mut built = Rootfs::new();
+        for (path, contents) in [
+            ("/modules/spl.ko", &b"\x7fELF spl"[..]),
+            ("/modules/zfs.ko", b"\x7fELF zfs"),
+            ("/usr/sbin/zpool", b"\x7fELF zpool"),
+        ] {
+            built.write(path, contents, 0o755).ok()?;
+        }
+        Some(built)
+    }
+
+    fn keep(&self, _: &[u8; 32], _: &Rootfs) {}
+
+    fn sign_module(&self, module: &[u8]) -> Result<Option<Vec<u8>>, Refusal> {
+        Ok(Some([module, b"~Module signature appended~\n"].concat()))
+    }
+
+    fn environment(&self) -> &dyn Sandbox {
+        &Nothing
     }
 }
 
@@ -75,5 +138,9 @@ impl Sandbox for Recording {
     ) -> Result<(), Refusal> {
         self.asked().push(commands.to_vec());
         Ok(())
+    }
+
+    fn facility(&self) -> Option<&dyn Facility> {
+        Some(&StandIn)
     }
 }
