@@ -1,0 +1,803 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos admin`: the project's administrators (decision 0057, decision
+//! 0060) -- each a person with a key of their own, listed in the project's
+//! file, to whose keys the project's vault is encrypted.
+//!
+//! `init` makes a person's key, once for every project they administer, and
+//! lists them in a project: the first administrator of a project admits
+//! themselves and has its vault encrypted to their key; anyone after asks.
+//! `add` is an administrator admitting one who asked -- their signature over
+//! the entry, and the vault encrypted to the new key as well. `remove` takes
+//! one out: the vault encrypted anew to those who stay, and every secret
+//! they could read said, to be changed.
+//!
+//! The project's file is changed as text, line by line, so that what is
+//! written around the list -- comments, order, the rest of the file -- stays
+//! as it was; the file is read again before it is written, and nothing is
+//! written that does not read.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context as _, Result};
+use atomos_output::{Output, Summary};
+use atomos_vault::administrator::{self, Administrator, Day, PrivateKey, PublicKey};
+use atomos_vault::project;
+use secrecy::ExposeSecret as _;
+
+use crate::vault::{self, Asking};
+
+/// The project's file whose path is `project`, as atomos reads it: its
+/// administrators' list among the rest.
+///
+/// # Errors
+///
+/// A file that does not read, or a project that is not one.
+fn read(project: &Path) -> Result<atomos_config::project::Project> {
+    let display = project.display().to_string();
+    let source = crate::reading::hand_written(project)?;
+    let (_, rendered) = crate::reading::resolved(project, &display, &source)?;
+    Ok(atomos_config::project::read(&display, &rendered)?)
+}
+
+/// The administrators the project whose file is `project` admitted: what
+/// its vault is encrypted to.
+///
+/// # Errors
+///
+/// As [`read`].
+pub(crate) fn admitted(project: &Path) -> Result<Vec<Administrator>> {
+    let read = read(project)?;
+    Ok(atomos_config::schema::administrators::admitted(
+        &project.display().to_string(),
+        &read.administrators,
+    ))
+}
+
+/// Today, as the administrators' days are counted.
+fn today() -> Day {
+    Day::of(std::time::SystemTime::now())
+}
+
+/// The administrator's key, made where there is none yet -- under a
+/// passphrase asked twice -- and opened where there is one: one key for the
+/// person, whatever project they administer. Answers whether it was made.
+fn own_key(asking: &Asking) -> Result<(PrivateKey, PathBuf, bool)> {
+    let file = vault::key_file()?;
+    if file.exists() {
+        return Ok((vault::administrator_key(asking)?, file, false));
+    }
+    let passphrase = Asking::secret("a passphrase for your new administrator key")?;
+    vault::strong(&passphrase)?;
+    let again = Asking::secret("the same passphrase again")?;
+    anyhow::ensure!(
+        vault::same(&passphrase, &again),
+        "the two passphrases are not the same; no key was made"
+    );
+    let key = PrivateKey::generate().context("making the key")?;
+    let written = key.written(&passphrase).context("encrypting the key")?;
+    let kept = keep_key(&file, written.expose_secret(), &key.public()?)?;
+    let meanwhile = format!("{} was made meanwhile; run this again", file.display());
+    anyhow::ensure!(kept, meanwhile);
+    asking.holding_key(key.clone());
+    Ok((key, file, true))
+}
+
+/// `written`, the private key, kept at `file` for its owner alone, and the
+/// public key beside it as `<file>.pub` -- the private one written whole
+/// beside it first and linked into place, never over another: answers
+/// whether it was kept, which it is not where a key is there already, made
+/// meanwhile by another command.
+fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool> {
+    use std::io::Write as _;
+    use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
+
+    let directory = file.parent().unwrap_or_else(|| Path::new("."));
+    if !directory.as_os_str().is_empty() && !directory.is_dir() {
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(directory)
+            .with_context(|| format!("making {}", directory.display()))?;
+    }
+    let mut partial = file.as_os_str().to_owned();
+    partial.push(format!(".{}.partial", std::process::id()));
+    let partial = PathBuf::from(partial);
+    let _ = std::fs::remove_file(&partial);
+    let mut new = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&partial)
+        .context(format!("writing {}", partial.display()))?;
+    new.write_all(written.as_bytes())
+        .and_then(|()| new.sync_all())
+        .context(format!("writing {}", partial.display()))?;
+    let linked = std::fs::hard_link(&partial, file);
+    let _ = std::fs::remove_file(&partial);
+    match linked {
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
+        linked => linked.with_context(|| format!("writing {}", file.display()))?,
+    }
+    let public_file = public_file(file);
+    std::fs::write(&public_file, format!("{public}\n"))
+        .context(format!("writing {}", public_file.display()))?;
+    Ok(true)
+}
+
+/// Where the public half of the key at `file` is: `<file>.pub`, as OpenSSH
+/// keeps it.
+fn public_file(file: &Path) -> PathBuf {
+    let mut name = file.as_os_str().to_owned();
+    name.push(".pub");
+    PathBuf::from(name)
+}
+
+/// What `atomos admin init` asks, in order, of a person whose key is at
+/// `key` -- made where it is not there -- for the project whose vault is at
+/// `vault`.
+fn init_asks(key: &Path, founding: bool, vault_path: &Path) -> Vec<&'static str> {
+    let mut asks = if key.exists() {
+        vec!["the passphrase of your administrator key"]
+    } else {
+        vec!["a new passphrase", "the same passphrase again"]
+    };
+    if founding && vault::is_before(vault_path) {
+        asks.push("the vault's passphrase, from before it was encrypted to its administrators");
+    }
+    asks
+}
+
+/// `atomos admin init <name>`: the person's key, made where they have none,
+/// and their entry in the project's file -- admitted by themselves where the
+/// project has no administrator yet, which makes its vault theirs (or moves
+/// one sealed under a passphrase to their key), and otherwise asking to be
+/// admitted. With `sign_commits`, the project's Git repository is told to
+/// sign every commit with the key.
+///
+/// # Errors
+///
+/// A name that is listed already or no name, a key that does not open, a
+/// passphrase too weak, or a file that cannot be written.
+pub(crate) fn init(
+    project: &Path,
+    name: &str,
+    sign_commits: bool,
+    asking: &Asking,
+    output: &Output,
+) -> Result<()> {
+    let display = project.display().to_string();
+    let before = read(project)?;
+    anyhow::ensure!(
+        !before
+            .administrators
+            .iter()
+            .any(|entry| entry.name.value == name),
+        "{display} lists an administrator called {name:?} already"
+    );
+    let founding =
+        atomos_config::schema::administrators::admitted(&display, &before.administrators)
+            .is_empty();
+    let vault_path = vault::beside(project);
+    if founding && vault_path.exists() && !vault::is_before(&vault_path) {
+        anyhow::bail!(
+            "{} is encrypted to administrators' keys and {display} admits none: put back the \
+             list the vault was encrypted with, as the repository's history has it",
+            vault_path.display()
+        );
+    }
+    // The repository found before anything is made: one that is not there
+    // is said with nothing changed.
+    let repository = if sign_commits {
+        Some(crate::git_signing::config_of_project(project)?)
+    } else {
+        None
+    };
+    asking.ready(&init_asks(&vault::key_file()?, founding, &vault_path))?;
+    let (key, file, made) = own_key(asking)?;
+    let created = today();
+    let entry = Administrator {
+        name: name.to_owned(),
+        key: key.public()?,
+        created,
+        expires: created.years_later(administrator::YEARS),
+    };
+    let source = crate::reading::hand_written(project)?;
+    let admission = if founding {
+        Some((name, entry.admitted_by(&key)?.to_string()))
+    } else {
+        None
+    };
+    let changed = listed(&source, &entry, admission);
+    checked_write(project, &source, &changed)?;
+    if founding && let Err(error) = founded_vault(project, &entry.key, &key, asking) {
+        let (directory, name) = (directory_of(project), file_name(project));
+        crate::material::replace_file(directory, &name, &source, 0o644)?;
+        return Err(error);
+    }
+    if let Some(config) = &repository {
+        crate::git_signing::configure(config, &file)?;
+    }
+
+    let mut summary = Summary::new(if founding {
+        "Administrator"
+    } else {
+        "Administrator asked for"
+    });
+    summary.row(["Name", name]);
+    summary.row([
+        "Key",
+        &format!("{}{}", file.display(), if made { ", made now" } else { "" }),
+    ]);
+    summary.row(["Public key", &entry.key.to_string()]);
+    summary.row(["Fingerprint", &entry.key.fingerprint()]);
+    summary.row([
+        "Good",
+        &format!("from {} to the day before {}", entry.created, entry.expires),
+    ]);
+    if founding {
+        summary.row([
+            "Vault",
+            &format!("{}, encrypted to your key", vault_path.display()),
+        ]);
+    } else {
+        summary.section("Next");
+        summary.row([
+            "An administrator".to_owned(),
+            format!("runs `atomos admin add {name}` on this entry, once it is committed"),
+        ]);
+    }
+    if let Some(config) = repository {
+        summary.row(["Git signs with it", &config.display().to_string()]);
+    }
+    output.summary(&summary);
+    Ok(())
+}
+
+/// The vault of a project's first administrator, whose public key is
+/// `public`: made, where there is none, or moved to their key, where it is
+/// sealed under a passphrase.
+fn founded_vault(
+    project: &Path,
+    public: &PublicKey,
+    key: &PrivateKey,
+    asking: &Asking,
+) -> Result<()> {
+    let path = vault::beside(project);
+    if path.exists() {
+        // Moved as opening it moves it: the list just written is what it is
+        // encrypted to.
+        let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+        vault::opened(project, asking)?;
+        return Ok(());
+    }
+    let made = project::Vault::create(std::slice::from_ref(public)).context("making the vault")?;
+    project::Vault::open(&made.written()?, key).context("opening the vault just made")?;
+    vault::write_project(&path, &made)
+}
+
+/// `atomos admin add <name>`: the person `name`, who asked with `atomos
+/// admin init` -- or whose public key `key` is given, which lists them now --
+/// admitted by the administrator at the keyboard, whose key signs their
+/// entry and opens the vault, which is encrypted to the new key as well.
+///
+/// # Errors
+///
+/// An administrator who is none or whose key has expired, nobody of that
+/// name or one admitted already, a key that is not one, or a file that
+/// cannot be written.
+pub(crate) fn add(
+    project: &Path,
+    name: &str,
+    key: Option<&str>,
+    asking: &Asking,
+    output: &Output,
+) -> Result<()> {
+    let display = project.display().to_string();
+    let before = read(project)?;
+    let listed_entry = before
+        .administrators
+        .iter()
+        .find(|entry| entry.name.value == name);
+    let original = crate::reading::hand_written(project)?;
+    let (entry, source) = match (listed_entry, key) {
+        (Some(_), Some(_)) => anyhow::bail!(
+            "{display} lists {name:?} already, with their key: leave --key out to admit them"
+        ),
+        (Some(listed), None) => {
+            anyhow::ensure!(
+                listed.admitted.is_none(),
+                "{display} admits {name:?} already"
+            );
+            (
+                atomos_config::schema::administrators::read(&display, listed)?,
+                original.clone(),
+            )
+        }
+        (None, Some(line)) => {
+            let created = today();
+            let entry = Administrator {
+                name: name.to_owned(),
+                key: PublicKey::read(line).context("the key given with --key")?,
+                created,
+                expires: created.years_later(administrator::YEARS),
+            };
+            let changed = listed(&original, &entry, None);
+            (entry, changed)
+        }
+        (None, None) => anyhow::bail!(
+            "{display} lists nobody called {name:?}: they run `atomos admin init {name}` on \
+             their copy of the project, or their public key is given here with --key"
+        ),
+    };
+    asking.ready(&vault::opening_asks(project))?;
+    vault::asked_for_opening(project, asking)?;
+    let own = vault::administrator_key(asking)?;
+    let admitter = acting(project, &own)?;
+    let signature = entry.admitted_by(&own)?.to_string();
+    let changed = admitted_in(&source, name, &admitter.name, &signature)?;
+    checked_write(project, &original, &changed)?;
+    let path = vault::beside(project);
+    {
+        let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+        let (mut opened, _) = vault::opened(project, asking)?;
+        opened.admit(&entry.key)?;
+        vault::write_project(&path, &opened)?;
+    }
+
+    let mut summary = Summary::new("Administrator admitted");
+    summary.row(["Name", name]);
+    summary.row(["Fingerprint", &entry.key.fingerprint()]);
+    summary.row(["Admitted by", &admitter.name]);
+    summary.row([
+        "Vault",
+        &format!("{}, encrypted to their key as well", path.display()),
+    ]);
+    output.summary(&summary);
+    Ok(())
+}
+
+/// The administrator whose key `own` is, of the project whose file is
+/// `project`: admitted, and their key good today.
+fn acting(project: &Path, own: &PrivateKey) -> Result<Administrator> {
+    let public = own.public()?;
+    let admitted = admitted(project)?;
+    let Some(acting) = admitted.into_iter().find(|each| each.key == public) else {
+        anyhow::bail!(
+            "your key, {}, is no administrator's of {}: an administrator admits it with `atomos \
+             admin add`",
+            public.fingerprint(),
+            project.display()
+        );
+    };
+    acting.signs_on(today())?;
+    Ok(acting)
+}
+
+/// `atomos admin remove <name>`: the administrator `name` taken out of the
+/// list by another, who admits again those they admitted; the vault
+/// encrypted anew, to a new key, to those who stay; and every secret they
+/// could read said, to be changed -- what atomos made with the command that
+/// makes it anew.
+///
+/// # Errors
+///
+/// An administrator who is none or whose key has expired, nobody of that
+/// name, the last administrator or oneself, one whose own admission was the
+/// removed one's, or a file that cannot be written.
+pub(crate) fn remove(project: &Path, name: &str, asking: &Asking, output: &Output) -> Result<()> {
+    let display = project.display().to_string();
+    let before = read(project)?;
+    let entries: Vec<(String, Administrator, Option<String>)> = before
+        .administrators
+        .iter()
+        .filter_map(|entry| {
+            // Each reads: the project was read, and its list checked, above.
+            let record = atomos_config::schema::administrators::read(&display, entry).ok()?;
+            let by = entry.admitted.as_ref().map(|by| by.by.value.clone());
+            Some((entry.name.value.clone(), record, by))
+        })
+        .collect();
+    let Some((_, leaving, leaving_admitter)) = entries.iter().find(|(each, ..)| each == name)
+    else {
+        anyhow::bail!("{display} lists nobody called {name:?}");
+    };
+    asking.ready(&vault::opening_asks(project))?;
+    vault::asked_for_opening(project, asking)?;
+    let own = vault::administrator_key(asking)?;
+    let remover = acting(project, &own)?;
+    anyhow::ensure!(
+        remover.name != name,
+        "an administrator is removed by another: one who removes themselves leaves those they \
+         admitted admitted by nobody"
+    );
+    // Those `name` admitted, admitted again by the remover; the first
+    // administrator removed makes the remover the first, admitted by
+    // themselves.
+    let founder = leaving_admitter.as_deref() == Some(name);
+    let admitter_of_remover = entries
+        .iter()
+        .find(|(each, ..)| *each == remover.name)
+        .and_then(|(_, _, by)| by.as_deref());
+    anyhow::ensure!(
+        founder || admitter_of_remover != Some(name),
+        "{name} admitted you, and an administrator admitted otherwise removes them: your \
+         admission would be nobody's"
+    );
+    let original = crate::reading::hand_written(project)?;
+    let mut source = removed_from(&original, name)?;
+    if founder {
+        let signature = remover.admitted_by(&own)?.to_string();
+        source = admitted_in(&source, &remover.name, &remover.name, &signature)?;
+    }
+    for (each, entry, by) in &entries {
+        if by.as_deref() == Some(name) && each != name && *each != remover.name {
+            let signature = entry.admitted_by(&own)?.to_string();
+            source = admitted_in(&source, each, &remover.name, &signature)?;
+        }
+    }
+    let staying: Vec<PublicKey> = entries
+        .iter()
+        .filter(|(each, _, by)| each != name && by.is_some())
+        .map(|(_, entry, _)| entry.key.clone())
+        .collect();
+    let path = vault::beside(project);
+    let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
+    let (opened, _) = vault::opened(project, asking)?;
+    let rekeyed = opened.rekeyed(&staying)?;
+    let held: Vec<(String, bool)> = rekeyed
+        .names()
+        .map(|entry| (entry.to_owned(), rekeyed.is_generated(entry)))
+        .collect();
+    checked_write(project, &original, &source)?;
+    vault::write_project(&path, &rekeyed)?;
+
+    let mut summary = Summary::new("Administrator removed");
+    summary.row(["Name", name]);
+    summary.row(["Fingerprint", &leaving.key.fingerprint()]);
+    summary.row([
+        "Vault",
+        &format!(
+            "{}, encrypted anew to the {} who stay",
+            path.display(),
+            staying.len()
+        ),
+    ]);
+    summary.section("To rotate");
+    summary.row([
+        "Why",
+        &format!(
+            "{name} could read every entry, and a copy of the vault they kept opens with their \
+             key still"
+        ),
+    ]);
+    if held.is_empty() {
+        summary.row(["", "nothing: the vault holds no entry"]);
+    }
+    for (entry, generated) in held {
+        summary.row([entry.clone(), rotation(&entry, generated)]);
+    }
+    output.summary(&summary);
+    Ok(())
+}
+
+/// How the entry `entry` of a project's vault is made anew: what atomos
+/// derives by `atomos vault rotate`, a machine's own passphrase with the
+/// machine installed anew, and what a person put in by them.
+fn rotation(entry: &str, generated: bool) -> String {
+    if let Some(machine) = entry.strip_prefix("passphrase_") {
+        return format!(
+            "{machine}'s own passphrase, which the machine opens its vault with: kept, and made \
+             anew when {machine} is installed anew"
+        );
+    }
+    if generated || entry == "ca_root" || entry.starts_with("wireguard_") {
+        return format!("made by atomos: `atomos vault rotate {entry}`");
+    }
+    format!("put in by a person: change it where it is used, then `atomos vault set {entry}`")
+}
+
+/// The directory the file `path` is in: the working directory for a bare
+/// name.
+fn directory_of(path: &Path) -> &Path {
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent,
+        _ => Path::new("."),
+    }
+}
+
+/// A path's last part, as text.
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map_or_default(|name| name.to_string_lossy().into_owned())
+}
+
+/// `changed` written over the project's file at `project`, which said
+/// `source` -- only where it reads as a project, so that a change that would
+/// make the file one atomos refuses is never written.
+fn checked_write(project: &Path, source: &str, changed: &str) -> Result<()> {
+    let display = project.display().to_string();
+    let (_, rendered) = crate::reading::resolved(project, &display, changed)?;
+    let would_be = format!("the administrators' list as it would be; {display} was left as it was");
+    atomos_config::project::read(&display, &rendered).context(would_be)?;
+    let now = crate::reading::hand_written(project)?;
+    let meanwhile = format!("{display} changed while this ran; run it again");
+    anyhow::ensure!(now == source, meanwhile);
+    crate::material::replace_file(directory_of(project), &file_name(project), changed, 0o644)
+}
+
+/// The lines of the `administrators:` block of `source`: the index of its
+/// key's line and of the line after its last, and the indent of its list.
+fn block(lines: &[&str]) -> Option<(usize, usize, usize)> {
+    let start = lines.iter().position(|line| {
+        line.trim_end() == "administrators:" || line.trim_end() == "administrators: []"
+    })?;
+    let end = lines[start + 1..]
+        .iter()
+        .position(|line| !line.trim().is_empty() && !line.starts_with([' ', '#', '-']))
+        .map_or(lines.len(), |after| start + 1 + after);
+    // Blank lines and comments after the list are the next block's.
+    let mut end = end;
+    while end > start + 1 && {
+        let line = lines[end - 1].trim();
+        line.is_empty() || line.starts_with('#')
+    } {
+        end -= 1;
+    }
+    let indent = lines[start + 1..end]
+        .iter()
+        .find_map(|line| {
+            let trimmed = line.trim_start();
+            trimmed
+                .starts_with("- ")
+                .then(|| line.len() - trimmed.len())
+        })
+        .unwrap_or(2);
+    Some((start, end, indent))
+}
+
+/// `source` with `entry` at the end of its administrators' list -- the list
+/// begun where there is none -- and `admission`, who admitted them and the
+/// signature, under it where there is one.
+fn listed(source: &str, entry: &Administrator, admission: Option<(&str, String)>) -> String {
+    let mut lines: Vec<&str> = source.lines().collect();
+    let (at, indent) = if let Some((start, end, indent)) = block(&lines) {
+        if lines[start].trim_end() == "administrators: []" {
+            lines[start] = "administrators:";
+        }
+        (end, indent)
+    } else {
+        if lines.last().is_some_and(|line| !line.trim().is_empty()) {
+            lines.push("");
+        }
+        lines.push("administrators:");
+        (lines.len(), 2)
+    };
+    let dash = " ".repeat(indent);
+    let field = " ".repeat(indent + 2);
+    let mut written = vec![
+        format!("{dash}- name: {}", entry.name),
+        format!("{field}key: {}", entry.key),
+        format!("{field}created: {}", entry.created),
+        format!("{field}expires: {}", entry.expires),
+    ];
+    if let Some((by, signature)) = admission {
+        written.extend(admission_lines(&field, by, &signature));
+    }
+    let mut out: Vec<String> = lines[..at].iter().map(|line| (*line).to_owned()).collect();
+    out.extend(written);
+    out.extend(lines[at..].iter().map(|line| (*line).to_owned()));
+    out.join("\n") + "\n"
+}
+
+/// The lines of an admission, under an entry whose fields are indented by
+/// `field`.
+fn admission_lines(field: &str, by: &str, signature: &str) -> Vec<String> {
+    let mut lines = vec![
+        format!("{field}admitted:"),
+        format!("{field}  by: {by}"),
+        format!("{field}  signature: |"),
+    ];
+    lines.extend(signature.lines().map(|line| format!("{field}    {line}")));
+    lines
+}
+
+/// The lines of the entry `name` in the list `lines`, whose block `block`
+/// gives: the index of its first and of the line after its last.
+fn entry_of(
+    lines: &[&str],
+    (start, end, indent): (usize, usize, usize),
+    name: &str,
+) -> Option<(usize, usize)> {
+    let dash = format!("{}- ", " ".repeat(indent));
+    let starts: Vec<usize> = (start + 1..end)
+        .filter(|index| lines[*index].starts_with(&dash))
+        .collect();
+    starts.iter().enumerate().find_map(|(number, first)| {
+        let last = starts.get(number + 1).copied().unwrap_or(end);
+        lines[*first..last]
+            .iter()
+            .any(|line| {
+                let field = line.trim_start().trim_start_matches("- ");
+                field
+                    .strip_prefix("name:")
+                    .is_some_and(|value| value.trim().trim_matches(['"', '\'']) == name)
+            })
+            .then_some((*first, last))
+    })
+}
+
+/// `source` with the entry `name` admitted by `by` with `signature`, in
+/// place of any admission it had.
+fn admitted_in(source: &str, name: &str, by: &str, signature: &str) -> Result<String> {
+    let lines: Vec<&str> = source.lines().collect();
+    let found = block(&lines).context("the project's file has no administrators' list")?;
+    let (first, last) = entry_of(&lines, found, name)
+        .with_context(|| format!("the project's file lists nobody called {name:?}"))?;
+    let field = " ".repeat(found.2 + 2);
+    let admitted = format!("{field}admitted:");
+    let mut kept: Vec<String> = Vec::new();
+    let mut skipping = false;
+    for line in &lines[first..last] {
+        if line.trim_end() == admitted {
+            skipping = true;
+            continue;
+        }
+        if skipping && (line.starts_with(&format!("{field} ")) || line.trim().is_empty()) {
+            continue;
+        }
+        skipping = false;
+        kept.push((*line).to_owned());
+    }
+    while kept.last().is_some_and(|line| line.trim().is_empty()) {
+        kept.pop();
+    }
+    kept.extend(admission_lines(&field, by, signature));
+    let mut out: Vec<String> = lines[..first]
+        .iter()
+        .map(|line| (*line).to_owned())
+        .collect();
+    out.extend(kept);
+    out.extend(lines[last..].iter().map(|line| (*line).to_owned()));
+    Ok(out.join("\n") + "\n")
+}
+
+/// `source` without the entry `name`.
+fn removed_from(source: &str, name: &str) -> Result<String> {
+    let lines: Vec<&str> = source.lines().collect();
+    let found = block(&lines).context("the project's file has no administrators' list")?;
+    let (first, last) = entry_of(&lines, found, name)
+        .with_context(|| format!("the project's file lists nobody called {name:?}"))?;
+    let mut out: Vec<&str> = lines[..first].to_vec();
+    out.extend(&lines[last..]);
+    Ok(out.join("\n") + "\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_vault::administrator::{Administrator, PrivateKey};
+
+    use super::{admitted_in, block, keep_key, listed, public_file, removed_from, rotation};
+
+    fn entry(name: &str) -> Administrator {
+        Administrator {
+            name: name.to_owned(),
+            key: PrivateKey::generate()
+                .and_then(|key| key.public())
+                .expect("a key"),
+            created: "2026-12-12".parse().expect("a day"),
+            expires: "2027-12-12".parse().expect("a day"),
+        }
+    }
+
+    const PROJECT: &str = "name: office\n# the machines\nmachines:\n  - name: gw\n";
+
+    #[test]
+    fn a_list_is_begun_at_the_end_and_continued_in_its_own_indent() {
+        let nick = entry("nick");
+        let first = listed(PROJECT, &nick, None);
+        assert!(
+            first.starts_with(PROJECT) && first.contains("\nadministrators:\n  - name: nick\n"),
+            "{first}"
+        );
+        let other = "administrators:\n- name: anna\n  key: k\n\n# after\nmachines: []\n";
+        let second = listed(other, &nick, Some(("nick", "SIGNED\n".to_owned())));
+        assert_eq!(
+            second,
+            format!(
+                "administrators:\n- name: anna\n  key: k\n- name: nick\n  key: {}\n  created: \
+                 2026-12-12\n  expires: 2027-12-12\n  admitted:\n    by: nick\n    signature: \
+                 |\n      SIGNED\n\n# after\nmachines: []\n",
+                nick.key
+            )
+        );
+        let empty = listed("administrators: []\n", &nick, None);
+        assert!(
+            empty.starts_with("administrators:\n  - name: nick\n"),
+            "{empty}"
+        );
+    }
+
+    #[test]
+    fn an_admission_replaces_the_one_before_and_an_entry_is_removed_whole() {
+        let nick = entry("nick");
+        let anna = entry("anna");
+        let source = listed(
+            &listed(PROJECT, &nick, Some(("nick", "ONE\nTWO\n".to_owned()))),
+            &anna,
+            None,
+        );
+        let admitted = admitted_in(&source, "anna", "nick", "THREE\n").expect("admitted");
+        assert!(
+            admitted.ends_with("    expires: 2027-12-12\n    admitted:\n      by: nick\n      signature: |\n        THREE\n"),
+            "{admitted}"
+        );
+        let again = admitted_in(&admitted, "nick", "anna", "FOUR\n").expect("admitted");
+        assert!(
+            !again.contains("ONE") && again.contains("by: anna"),
+            "{again}"
+        );
+        let removed = removed_from(&again, "nick").expect("removed");
+        assert!(
+            !removed.contains("name: nick") && removed.contains("name: anna"),
+            "{removed}"
+        );
+        assert!(removed.starts_with(PROJECT), "{removed}");
+        assert!(admitted_in(PROJECT, "anna", "nick", "X").is_err());
+        assert!(admitted_in(&source, "nobody", "nick", "X").is_err());
+        // Blank lines after an admission are its own, and go with it.
+        let spaced = source.replace("TWO\n", "TWO\n\n");
+        let again = admitted_in(&spaced, "nick", "nick", "FIVE\n").expect("admitted");
+        assert!(again.contains("FIVE\n  - name: anna"), "{again}");
+        // An entry followed by a blank line keeps it after its admission.
+        let gap = "administrators:\n  - name: anna\n    key: k\n\n  - name: bert\n";
+        assert_eq!(
+            admitted_in(gap, "anna", "nick", "SIX\n").expect("admitted"),
+            "administrators:\n  - name: anna\n    key: k\n    admitted:\n      by: nick\n      \
+             signature: |\n        SIX\n  - name: bert\n"
+        );
+        // A file ending in a blank line is begun a list after it.
+        let after_blank = listed("name: office\n\n", &anna, None);
+        assert!(
+            after_blank.starts_with("name: office\n\nadministrators:\n"),
+            "{after_blank}"
+        );
+        assert_eq!(
+            super::directory_of(std::path::Path::new("atomos.project.yaml")),
+            std::path::Path::new(".")
+        );
+        assert!(removed_from(&removed, "nick").is_err());
+        assert_eq!(block(&["administrators:", "", "# end"]), Some((0, 1, 2)));
+    }
+
+    #[test]
+    fn a_key_is_kept_once_and_never_over_another() {
+        let at = tempfile::Builder::new()
+            .prefix("atomos-admin-key-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let file = at.path().join("ssh/id_atomos");
+        let public = entry("ada").key;
+        assert!(keep_key(&file, "the first", &public).expect("kept"));
+        assert!(!keep_key(&file, "the second", &public).expect("not kept"));
+        assert_eq!(std::fs::read_to_string(&file).expect("read"), "the first");
+        assert_eq!(
+            std::fs::read_to_string(public_file(&file)).expect("read"),
+            format!("{public}\n")
+        );
+        let refused = keep_key(&at.path().join("ssh/id_atomos.pub/x"), "x", &public);
+        assert!(refused.is_err());
+    }
+
+    #[test]
+    fn every_kind_of_entry_is_said_with_how_it_is_made_anew() {
+        assert!(rotation("passphrase_gw", true).contains("gw's own passphrase"));
+        assert!(rotation("ca_root", true).contains("atomos vault rotate ca_root"));
+        assert!(rotation("wireguard_vpn", false).contains("atomos vault rotate"));
+        assert!(rotation("isp", false).contains("atomos vault set isp"));
+        assert_eq!(
+            public_file(std::path::Path::new("/home/a/.ssh/id_atomos")),
+            std::path::Path::new("/home/a/.ssh/id_atomos.pub")
+        );
+    }
+}

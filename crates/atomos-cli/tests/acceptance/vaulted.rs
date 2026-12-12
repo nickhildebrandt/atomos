@@ -55,13 +55,22 @@ pub(crate) fn its_provider(at: &Path, proof: Proof) -> Concentrator {
     .unwrap_or_else(|why| panic!("the provider: {why}"))
 }
 
-/// The vault's passphrase in this test.
+/// The passphrase of the administrator key in this test, which opens the
+/// project's vault.
 pub(crate) const PASSPHRASE: &str = "a passphrase for an acceptance test";
+
+/// The acceptance tests' administrator key, one for every test: made by
+/// the first `atomos admin init`, and opened by every one after it.
+pub(crate) const ADMINISTRATOR_KEY: &str = concat!(
+    env!("CARGO_TARGET_TMPDIR"),
+    "/acceptance-administrator/id_atomos"
+);
 
 /// `atomos <arguments>`, with these lines on standard input.
 pub(crate) fn atomos_typed(arguments: &[&std::ffi::OsStr], typed: &[&str]) -> String {
     use std::io::Write as _;
     let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .env("ATOMOS_ADMIN_KEY", ADMINISTRATOR_KEY)
         .args(arguments)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -128,7 +137,12 @@ pub(crate) fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> Path
     .expect("a writable configuration");
     let project = at.as_os_str();
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), project],
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            project,
+            "tester".as_ref(),
+        ],
         &[PASSPHRASE, PASSPHRASE],
     );
     atomos_typed(

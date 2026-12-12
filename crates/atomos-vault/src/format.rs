@@ -13,9 +13,9 @@ use crate::Cost;
 /// Base64 without its padding, which is what a PHC string uses and what keeps a
 /// `=` out of a file that is read by people: OpenSSL's, the padding taken off
 /// and put back.
-mod base64 {
+pub(crate) mod base64 {
     /// `bytes`, written.
-    pub(super) fn encode(bytes: &[u8]) -> String {
+    pub(crate) fn encode(bytes: &[u8]) -> String {
         let mut text = openssl::base64::encode_block(bytes);
         text.truncate(text.trim_end_matches('=').len());
         text
@@ -26,7 +26,7 @@ mod base64 {
     /// padding, bits a writer leaves zero -- and a reader that accepted more
     /// shapes than this writes would be one accepting shapes nothing here
     /// produces.
-    pub(super) fn decode(text: &str) -> Option<Vec<u8>> {
+    pub(crate) fn decode(text: &str) -> Option<Vec<u8>> {
         let alphabet = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'+' || byte == b'/';
         if text.len() % 4 == 1 || !text.bytes().all(alphabet) {
             return None;
@@ -61,7 +61,7 @@ pub(crate) enum Half {
 /// What the last line of a vault starts with: its seal, over every
 /// line above it. A space, which an entry line never has before its tab, so the
 /// seal can never be read as an entry -- whatever an entry is called.
-const SEAL: &str = "sealed ";
+pub(crate) const SEAL: &str = "sealed ";
 
 /// What the seal is computed over, before the lines: so that it can never be
 /// taken for an entry's own seal, whose associated data is the entry's name.
@@ -71,7 +71,7 @@ const SEALED_AS: &[u8] = b"atomos vault seal\n";
 ///
 /// A tab, and a name may not contain one — so a line has exactly two parts
 /// however strange the name somebody chose.
-const SEPARATOR: char = '\t';
+pub(crate) const SEPARATOR: char = '\t';
 
 /// How long a name may be.
 const LONGEST_NAME: usize = 64;
@@ -161,6 +161,17 @@ pub enum Error {
          comes from that vault's, and another vault made it. Nothing in it is used"
     )]
     Foreign,
+
+    /// A project's vault that is not encrypted to the key it was opened
+    /// with (decision 0057).
+    #[error(
+        "this vault is not encrypted to the key {fingerprint}: an administrator admits its \
+         holder with `atomos admin add`, which encrypts the vault to it"
+    )]
+    Recipient {
+        /// The key's fingerprint.
+        fingerprint: String,
+    },
 
     /// No such entry.
     #[error("the vault holds no entry called {name:?}")]

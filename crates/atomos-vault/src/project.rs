@@ -1,0 +1,799 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The project's vault, encrypted per administrator (decision 0057, Q-350,
+//! Q-393): every secret of the project, opened by any administrator's own
+//! key, with no passphrase shared among them.
+//!
+//! The entries are sealed with the vault's key as a machine's vault seals
+//! them (AES-256-GCM-SIV, each bound to its name), and the file is sealed
+//! whole with it (decision 0019). What is new is how the key is kept: not
+//! under a passphrase but once for each administrator, encrypted to their
+//! public key ([`crate::administrator`], decision 0060). The file is
+//! committed in the project's repository, and nothing else keeps it.
+//!
+//! ```text
+//! atomos project vault
+//! recipient SHA256:08lq… <share> <key>   <- the key, for each administrator
+//! pppoe-isp\t3sT…                         <- an entry: name, tab, sealed value
+//! wlan-office\t9kd…\tgenerated            <- one atomos made, said so
+//! sealed 8kQw…                            <- every line above, sealed
+//! ```
+//!
+//! An administrator added is one line more, and nothing else changes. An
+//! administrator removed takes the key with them: the vault is sealed again
+//! under a new one, for those who stay -- and what the one who left could
+//! read before is what [`Vault::rekeyed`]'s caller lists for rotation.
+
+use std::collections::BTreeMap;
+
+use secrecy::{ExposeSecret as _, SecretBox};
+
+use crate::administrator::recipient::{self, KEY, Stanza};
+use crate::administrator::{PrivateKey, PublicKey};
+use crate::format::{self, Error};
+use crate::seal;
+
+/// The first line of a project's vault.
+pub const MAGIC: &str = "atomos project vault";
+
+/// What a recipient's line starts with.
+const RECIPIENT: &str = "recipient ";
+
+/// What an entry atomos made says after its value.
+const GENERATED: &str = "generated";
+
+/// One entry, sealed: its value, and whether atomos made it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Entry {
+    /// The value, sealed with the vault's key and bound to its name.
+    sealed: Vec<u8>,
+    /// Whether atomos made the value rather than a person: what can be made
+    /// again by itself when it has to change.
+    generated: bool,
+}
+
+/// A project's vault as it was read, before anything is opened: who it is
+/// encrypted to, and the names of its entries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sealed {
+    /// The key, for each administrator by the fingerprint of their key.
+    recipients: BTreeMap<String, Stanza>,
+    /// The entries, by name.
+    entries: BTreeMap<String, Entry>,
+    /// The seal over the whole file, and what it was made over.
+    seal: (Vec<u8>, Vec<u8>),
+}
+
+impl Sealed {
+    /// The fingerprints of the keys it is encrypted to, in order.
+    pub fn recipients(&self) -> impl Iterator<Item = &str> {
+        self.recipients.keys().map(String::as_str)
+    }
+
+    /// The names of its entries, in order.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.entries.keys().map(String::as_str)
+    }
+
+    /// Whether atomos made the entry `name`.
+    #[must_use]
+    pub fn is_generated(&self, name: &str) -> bool {
+        self.entries.get(name).is_some_and(|entry| entry.generated)
+    }
+}
+
+/// Read a project's vault, opening nothing: what `atomos validate` resolves
+/// a reference against, and how a file is told to be one.
+///
+/// # Errors
+///
+/// [`Error::Damaged`], saying what about the file is not a project's vault.
+pub fn read(written: &str) -> Result<Sealed, Error> {
+    let damaged = |what: String| Error::Damaged { what };
+    let mut start = 0;
+    let mut first = true;
+    let mut recipients = BTreeMap::new();
+    let mut entries = BTreeMap::new();
+    let mut seal = None;
+    for raw in written.split_inclusive('\n') {
+        let at = start;
+        start += raw.len();
+        let line = raw.strip_suffix('\n').unwrap_or(raw);
+        if first {
+            if line != MAGIC {
+                return Err(damaged(format!("the first line is not {MAGIC:?}")));
+            }
+            first = false;
+            continue;
+        }
+        if seal.is_some() {
+            return Err(damaged(
+                "there is something after the seal, which is the last line".to_owned(),
+            ));
+        }
+        if let Some(sealed) = line.strip_prefix(format::SEAL) {
+            let sealed = format::base64::decode(sealed)
+                .ok_or_else(|| damaged("the seal is not base64".to_owned()))?;
+            seal = Some((sealed, format::covered(&written[..at])));
+            continue;
+        }
+        if let Some(recipient) = line.strip_prefix(RECIPIENT) {
+            if !entries.is_empty() {
+                return Err(damaged(
+                    "a recipient comes after an entry, and every recipient comes first".to_owned(),
+                ));
+            }
+            let (fingerprint, stanza) = recipient_line(recipient)?;
+            if recipients.insert(fingerprint.clone(), stanza).is_some() {
+                return Err(damaged(format!(
+                    "the recipient {fingerprint} is in it twice"
+                )));
+            }
+            continue;
+        }
+        let (name, entry) = entry_line(line, recipients.len() + entries.len() + 2)?;
+        if entries.insert(name.clone(), entry).is_some() {
+            return Err(damaged(format!("the entry {name:?} is in it twice")));
+        }
+    }
+    if first {
+        return Err(damaged(format!("the first line is not {MAGIC:?}")));
+    }
+    let seal = seal.ok_or_else(|| {
+        damaged(
+            "a vault ends with its seal, and this one does not: it was cut short, or the seal \
+             was taken away"
+                .to_owned(),
+        )
+    })?;
+    if recipients.is_empty() {
+        return Err(damaged(
+            "it is encrypted to nobody, and a vault nobody can open is none".to_owned(),
+        ));
+    }
+    Ok(Sealed {
+        recipients,
+        entries,
+        seal,
+    })
+}
+
+/// A recipient's line, after `recipient `: its fingerprint and its stanza.
+fn recipient_line(recipient: &str) -> Result<(String, Stanza), Error> {
+    let damaged = |what: String| Error::Damaged { what };
+    let mut words = recipient.split(' ');
+    let (Some(fingerprint), Some(share), Some(body), None) =
+        (words.next(), words.next(), words.next(), words.next())
+    else {
+        return Err(damaged(
+            "a recipient's line is not its fingerprint, the share and the key".to_owned(),
+        ));
+    };
+    if !fingerprint.starts_with("SHA256:") {
+        return Err(damaged(format!(
+            "{fingerprint:?} is not a key's fingerprint, `SHA256:…`"
+        )));
+    }
+    let (Some(share), Some(body)) = (format::base64::decode(share), format::base64::decode(body))
+    else {
+        return Err(damaged(format!(
+            "the recipient {fingerprint}'s line is not base64"
+        )));
+    };
+    Ok((fingerprint.to_owned(), Stanza { share, body }))
+}
+
+/// An entry's line, the `number`th of the file: its name and its entry.
+fn entry_line(line: &str, number: usize) -> Result<(String, Entry), Error> {
+    let damaged = |what: String| Error::Damaged { what };
+    let mut parts = line.split(format::SEPARATOR);
+    let (Some(name), Some(sealed), marked, None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(damaged(format!(
+            "line {number} is neither a recipient nor an entry"
+        )));
+    };
+    crate::usable_name(name)?;
+    let generated = match marked {
+        None => false,
+        Some(GENERATED) => true,
+        Some(_) => {
+            return Err(damaged(format!(
+                "the entry {name:?} says something after its value other than {GENERATED:?}"
+            )));
+        }
+    };
+    let sealed = format::base64::decode(sealed)
+        .ok_or_else(|| damaged(format!("the entry {name:?} is not base64")))?;
+    Ok((name.to_owned(), Entry { sealed, generated }))
+}
+
+/// A project's vault, open.
+pub struct Vault {
+    /// The key its entries and its seal are made with.
+    key: SecretBox<[u8; KEY]>,
+    /// The key, for each administrator.
+    recipients: BTreeMap<String, Stanza>,
+    /// The entries, sealed.
+    entries: BTreeMap<String, Entry>,
+}
+
+impl std::fmt::Debug for Vault {
+    /// Without the key, and without the ciphertexts.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Vault")
+            .field("recipients", &self.recipients.keys().collect::<Vec<_>>())
+            .field("entries", &self.entries.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Vault {
+    /// A new vault, empty, encrypted to `administrators`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] for no administrator -- a vault nobody can open --
+    /// or a machine that cannot produce randomness.
+    pub fn create(administrators: &[PublicKey]) -> Result<Self, Error> {
+        let mut vault = Self {
+            key: new_key()?,
+            recipients: BTreeMap::new(),
+            entries: BTreeMap::new(),
+        };
+        vault.encrypted_to(administrators)?;
+        Ok(vault)
+    }
+
+    /// Open a vault with an administrator's key -- only if every line is the
+    /// one its seal was made over.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Recipient`] where it is not encrypted to `key`;
+    /// [`Error::Damaged`] where the line that is does not open, or the file
+    /// is no vault; [`Error::Unsealed`] where a line was changed.
+    pub fn open(written: &str, key: &PrivateKey) -> Result<Self, Error> {
+        let file = read(written)?;
+        let fingerprint = key.public().map_err(|error| said(&error))?.fingerprint();
+        let stanza = file
+            .recipients
+            .get(&fingerprint)
+            .ok_or_else(|| Error::Recipient {
+                fingerprint: fingerprint.clone(),
+            })?;
+        let opened = recipient::unwrap(key, stanza).ok_or_else(|| Error::Damaged {
+            what: format!("the line for {fingerprint} does not open with that key"),
+        })?;
+        let (sealed, over) = &file.seal;
+        seal::unseal(&opened, sealed, over).map_err(|()| Error::Unsealed)?;
+        Ok(Self {
+            key: opened,
+            recipients: file.recipients,
+            entries: file.entries,
+        })
+    }
+
+    /// The fingerprints of the keys it is encrypted to, in order.
+    pub fn recipients(&self) -> impl Iterator<Item = &str> {
+        self.recipients.keys().map(String::as_str)
+    }
+
+    /// The names of its entries, in order.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.entries.keys().map(String::as_str)
+    }
+
+    /// Whether it holds an entry by that name.
+    #[must_use]
+    pub fn holds(&self, name: &str) -> bool {
+        self.entries.contains_key(name)
+    }
+
+    /// Whether atomos made the entry `name`.
+    #[must_use]
+    pub fn is_generated(&self, name: &str) -> bool {
+        self.entries.get(name).is_some_and(|entry| entry.generated)
+    }
+
+    /// Put a secret a person gave in, or replace the one that is there.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Name`] for a name a vault cannot hold, [`Error::Unusable`] if
+    /// the machine cannot produce a nonce.
+    pub fn put(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Error> {
+        self.kept(name, secret, false)
+    }
+
+    /// Put a secret atomos made in: what it can make again by itself when it
+    /// has to change -- after an administrator left, above all.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::put`].
+    pub fn put_generated(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Error> {
+        self.kept(name, secret, true)
+    }
+
+    fn kept(
+        &mut self,
+        name: &str,
+        secret: &SecretBox<Vec<u8>>,
+        generated: bool,
+    ) -> Result<(), Error> {
+        crate::usable_name(name)?;
+        let sealed = seal::seal(&self.key, secret.expose_secret(), name.as_bytes())?;
+        self.entries
+            .insert(name.to_owned(), Entry { sealed, generated });
+        Ok(())
+    }
+
+    /// One secret, by name.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Missing`] when there is no such entry, [`Error::Damaged`]
+    /// when it does not open.
+    pub fn get(&self, name: &str) -> Result<SecretBox<Vec<u8>>, Error> {
+        let entry = self.entries.get(name).ok_or_else(|| Error::Missing {
+            name: name.to_owned(),
+        })?;
+        seal::unseal(&self.key, &entry.sealed, name.as_bytes()).map_err(|()| Error::Damaged {
+            what: format!("the entry {name:?} does not open with this vault's key"),
+        })
+    }
+
+    /// Take an entry out. Answers whether there was one.
+    pub fn remove(&mut self, name: &str) -> bool {
+        self.entries.remove(name).is_some()
+    }
+
+    /// Encrypt the key to `administrator` too: an administrator admitted.
+    /// Nothing else of the file changes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] where it cannot be encrypted to the key.
+    pub fn admit(&mut self, administrator: &PublicKey) -> Result<(), Error> {
+        let stanza = recipient::wrap(administrator, &self.key).map_err(|error| said(&error))?;
+        self.recipients.insert(administrator.fingerprint(), stanza);
+        Ok(())
+    }
+
+    /// The same entries under a new key, encrypted to `administrators` and
+    /// to nobody else: what follows an administrator's removal. Whoever held
+    /// the old key -- in a copy of the file, in the repository's history --
+    /// opens nothing written after it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Damaged`] where an entry does not open, [`Error::Unusable`]
+    /// for no administrator, or randomness the machine cannot produce.
+    pub fn rekeyed(&self, administrators: &[PublicKey]) -> Result<Self, Error> {
+        let mut vault = Self {
+            key: new_key()?,
+            recipients: BTreeMap::new(),
+            entries: BTreeMap::new(),
+        };
+        for (name, entry) in &self.entries {
+            vault.kept(name, &self.get(name)?, entry.generated)?;
+        }
+        vault.encrypted_to(administrators)?;
+        Ok(vault)
+    }
+
+    /// Every entry of the vault `written` once was -- a machine's form of it,
+    /// sealed under a passphrase, as a project's vault was before decision
+    /// 0057 -- opened with `passphrase` and put into a new vault for
+    /// `administrators`: the migration, which leaves the old file to its
+    /// caller. A vault sealed before Q-236 is read as it was sealed, too.
+    ///
+    /// # Errors
+    ///
+    /// What [`crate::Vault::open`] says of the old one -- [`Error::Passphrase`]
+    /// above all -- and what [`Self::create`] says of the new.
+    pub fn migrated(
+        written: &str,
+        passphrase: &SecretBox<str>,
+        administrators: &[PublicKey],
+    ) -> Result<Self, Error> {
+        let old = match crate::Vault::open(written, passphrase) {
+            Err(Error::Before) => crate::Vault::converted(written, passphrase)?,
+            opened => opened?,
+        };
+        let mut vault = Self::create(administrators)?;
+        for name in crate::Vault::names(written)? {
+            vault.put(&name, &old.get(&name)?)?;
+        }
+        Ok(vault)
+    }
+
+    /// The vault as it is written down: its recipients in the order of
+    /// their fingerprints, its entries in the order of their names, and the
+    /// seal over every line, made afresh.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the machine cannot produce a nonce for the
+    /// seal.
+    pub fn written(&self) -> Result<String, Error> {
+        let mut out = format!("{MAGIC}\n");
+        for (fingerprint, stanza) in &self.recipients {
+            for part in [
+                RECIPIENT,
+                fingerprint,
+                " ",
+                &format::base64::encode(&stanza.share),
+                " ",
+                &format::base64::encode(&stanza.body),
+                "\n",
+            ] {
+                out.push_str(part);
+            }
+        }
+        for (name, entry) in &self.entries {
+            out.push_str(name);
+            out.push(format::SEPARATOR);
+            out.push_str(&format::base64::encode(&entry.sealed));
+            if entry.generated {
+                out.push(format::SEPARATOR);
+                out.push_str(GENERATED);
+            }
+            out.push('\n');
+        }
+        let sealed = seal::seal(&self.key, &[], &format::covered(&out))?;
+        Ok(format::with_seal(out, &sealed))
+    }
+
+    /// Its key encrypted to every one of `administrators`.
+    fn encrypted_to(&mut self, administrators: &[PublicKey]) -> Result<(), Error> {
+        if administrators.is_empty() {
+            return Err(Error::Unusable {
+                what: "a vault is encrypted to its administrators, and there is none: \
+                       `atomos admin init` makes the first"
+                    .to_owned(),
+            });
+        }
+        for administrator in administrators {
+            self.admit(administrator)?;
+        }
+        Ok(())
+    }
+}
+
+/// What a key could not do, as the vault says it.
+fn said(error: &crate::administrator::Error) -> Error {
+    Error::Unusable {
+        what: error.to_string(),
+    }
+}
+
+/// A key nobody has seen, made in its box.
+fn new_key() -> Result<SecretBox<[u8; KEY]>, Error> {
+    let mut made = Ok(());
+    let key = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
+        made = seal::fill(key);
+    });
+    made?;
+    Ok(key)
+}
+
+#[cfg(test)]
+mod tests {
+    use secrecy::{ExposeSecret as _, SecretBox};
+
+    use super::{MAGIC, Vault, read, said};
+    use crate::administrator::PrivateKey;
+    use crate::{Cost, Error};
+
+    fn secret(text: &str) -> SecretBox<Vec<u8>> {
+        SecretBox::new(Box::new(text.as_bytes().to_vec()))
+    }
+
+    fn keys(count: usize) -> Vec<PrivateKey> {
+        (0..count)
+            .map(|_| PrivateKey::generate().expect("a key"))
+            .collect()
+    }
+
+    fn public(keys: &[PrivateKey]) -> Vec<crate::administrator::PublicKey> {
+        keys.iter()
+            .map(|key| key.public().expect("public"))
+            .collect()
+    }
+
+    #[test]
+    fn every_administrator_opens_the_vault_with_their_own_key() {
+        let admins = keys(2);
+        let outsider = keys(1);
+        let mut vault = Vault::create(&public(&admins)).expect("made");
+        vault.put("pppoe-isp", &secret("line")).expect("put");
+        vault
+            .put_generated("database", &secret("random"))
+            .expect("put");
+        let written = vault.written().expect("written");
+        assert!(written.starts_with(&format!("{MAGIC}\nrecipient SHA256:")));
+        assert!(written.contains("\tgenerated\n"));
+        for admin in &admins {
+            let opened = Vault::open(&written, admin).expect("it opens");
+            assert_eq!(
+                opened
+                    .get("pppoe-isp")
+                    .expect("held")
+                    .expose_secret()
+                    .as_slice(),
+                b"line"
+            );
+            assert!(opened.is_generated("database"));
+            assert!(!opened.is_generated("pppoe-isp"));
+        }
+        let refused = Vault::open(&written, &outsider[0]).expect_err("not theirs");
+        assert!(
+            matches!(&refused, Error::Recipient { fingerprint } if fingerprint.starts_with("SHA256:"))
+        );
+        // Read without a key: the names, the recipients, which atomos made.
+        let sealed = read(&written).expect("read");
+        assert_eq!(
+            sealed.names().collect::<Vec<_>>(),
+            ["database", "pppoe-isp"]
+        );
+        assert_eq!(sealed.recipients().count(), 2);
+        assert!(sealed.is_generated("database"));
+        assert!(!sealed.is_generated("missing"));
+        assert!(format!("{vault:?}").contains("entries: 2"));
+    }
+
+    #[test]
+    fn an_administrator_admitted_is_a_line_more_and_nothing_else_changes() {
+        let admins = keys(2);
+        let mut vault = Vault::create(&public(&admins[..1])).expect("made");
+        vault.put("tsig", &secret("zone")).expect("put");
+        let before = vault.written().expect("written");
+        vault
+            .admit(&admins[1].public().expect("public"))
+            .expect("admitted");
+        let after = vault.written().expect("written");
+        let entry = |text: &str| {
+            text.lines()
+                .find(|line| line.starts_with("tsig\t"))
+                .map(str::to_owned)
+        };
+        assert_eq!(entry(&before), entry(&after));
+        assert_eq!(after.lines().count(), before.lines().count() + 1);
+        assert!(
+            Vault::open(&after, &admins[1])
+                .expect("theirs now")
+                .holds("tsig")
+        );
+        assert_eq!(
+            Vault::open(&after, &admins[0])
+                .expect("still")
+                .recipients()
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn an_administrator_removed_opens_nothing_written_after() {
+        let admins = keys(2);
+        let mut vault = Vault::create(&public(&admins)).expect("made");
+        vault.put("tsig", &secret("zone")).expect("put");
+        vault
+            .put_generated("database", &secret("random"))
+            .expect("put");
+        let rekeyed = vault.rekeyed(&public(&admins[..1])).expect("rekeyed");
+        let written = rekeyed.written().expect("written");
+        assert!(matches!(
+            Vault::open(&written, &admins[1]),
+            Err(Error::Recipient { .. })
+        ));
+        let opened = Vault::open(&written, &admins[0]).expect("the one who stays");
+        assert_eq!(opened.names().collect::<Vec<_>>(), ["database", "tsig"]);
+        assert!(opened.is_generated("database"));
+        // A new key: the old one's lines open nothing of the new file.
+        let old = vault.written().expect("written");
+        let old_line = old.lines().nth(1).expect("a recipient").to_owned();
+        let mut forged: Vec<String> = written.lines().map(str::to_owned).collect();
+        forged.insert(1, old_line);
+        let forged = forged.join("\n") + "\n";
+        assert!(Vault::open(&forged, &admins[1]).is_err());
+        assert!(matches!(
+            rekeyed.rekeyed(&[]),
+            Err(Error::Unusable { what }) if what.contains("admin init")
+        ));
+    }
+
+    #[test]
+    fn a_vault_with_a_line_changed_opens_nothing() {
+        let admins = keys(1);
+        let mut vault = Vault::create(&public(&admins)).expect("made");
+        vault.put("tsig", &secret("zone")).expect("put");
+        vault.put("isp", &secret("line")).expect("put");
+        let written = vault.written().expect("written");
+        let without: String = written
+            .lines()
+            .filter(|line| !line.starts_with("isp\t"))
+            .flat_map(|line| [line, "\n"])
+            .collect();
+        assert!(matches!(
+            Vault::open(&without, &admins[0]),
+            Err(Error::Unsealed)
+        ));
+        // A recipient line whose key does not open.
+        let mut lines: Vec<String> = written.lines().map(str::to_owned).collect();
+        let words: Vec<&str> = lines[1].split(' ').collect();
+        let other = Vault::create(&public(&keys(1))).expect("another");
+        let other_written = other.written().expect("written");
+        let other_body = other_written
+            .lines()
+            .nth(1)
+            .and_then(|line| line.split(' ').nth(3))
+            .expect("a body")
+            .to_owned();
+        lines[1] = format!("{} {} {} {other_body}", words[0], words[1], words[2]);
+        let swapped = lines.join("\n") + "\n";
+        assert!(matches!(
+            Vault::open(&swapped, &admins[0]),
+            Err(Error::Damaged { what }) if what.contains("does not open")
+        ));
+        // An entry sealed with another key.
+        let mut opened = Vault::open(&written, &admins[0]).expect("opens");
+        opened.entries.get_mut("tsig").expect("held").sealed = vec![0; 40];
+        assert!(matches!(opened.get("tsig"), Err(Error::Damaged { .. })));
+        assert!(matches!(opened.get("nothing"), Err(Error::Missing { .. })));
+        assert!(opened.remove("isp"));
+        assert!(!opened.remove("isp"));
+    }
+
+    #[test]
+    fn what_is_no_project_vault_says_what_about_it_is_not() {
+        let admins = keys(1);
+        let vault = Vault::create(&public(&admins)).expect("made");
+        let good = vault.written().expect("written");
+        let recipient = good.lines().nth(1).expect("a recipient").to_owned();
+        let seal = good.lines().last().expect("the seal").to_owned();
+        for (text, said) in [
+            (String::new(), "first line"),
+            ("atomos vault\n".to_owned(), "first line"),
+            (format!("{MAGIC}\n{seal}\nmore\n"), "after the seal"),
+            (format!("{MAGIC}\nsealed !!\n"), "seal is not base64"),
+            (
+                format!("{MAGIC}\nisp\tAAAA\n{recipient}\n{seal}\n"),
+                "after an entry",
+            ),
+            (
+                format!("{MAGIC}\nrecipient SHA256:x y\n{seal}\n"),
+                "fingerprint, the share",
+            ),
+            (
+                format!("{MAGIC}\nrecipient MD5:x y z\n{seal}\n"),
+                "not a key's fingerprint",
+            ),
+            (
+                format!("{MAGIC}\nrecipient SHA256:x !! z\n{seal}\n"),
+                "not base64",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\n{recipient}\n{seal}\n"),
+                "twice",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nno tab here\n{seal}\n"),
+                "neither a recipient",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\tmade\n{seal}\n"),
+                "other than",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp\t!!\n{seal}\n"),
+                "is not base64",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\nisp\tAAAA\nisp\tAAAA\n{seal}\n"),
+                "in it twice",
+            ),
+            (format!("{MAGIC}\n{recipient}\n"), "ends with its seal"),
+            (format!("{MAGIC}\n{seal}\n"), "encrypted to nobody"),
+        ] {
+            let refused = read(&text).expect_err(said);
+            assert!(
+                matches!(&refused, Error::Damaged { what } if what.contains(said)),
+                "{said}: {refused}"
+            );
+        }
+        assert!(matches!(
+            read(&format!("{MAGIC}\n{recipient}\nNOT A NAME\tAAAA\n{seal}\n")),
+            Err(Error::Name { .. })
+        ));
+        assert!(matches!(Vault::create(&[]), Err(Error::Unusable { .. })));
+    }
+
+    #[test]
+    fn what_a_key_could_not_do_is_said_as_it_said_it() {
+        let error = said(&crate::administrator::Error::Passphrase);
+        assert!(matches!(&error, Error::Unusable { what } if what.contains("passphrase")));
+    }
+
+    #[test]
+    fn a_vault_sealed_before_q236_is_migrated_as_it_was_sealed() {
+        let admins = keys(1);
+        let passphrase = SecretBox::new(Box::from(
+            "the passphrase of a vault written with RustCrypto",
+        ));
+        let migrated = Vault::migrated(
+            include_str!("../data/before-openssl.vault"),
+            &passphrase,
+            &public(&admins),
+        )
+        .expect("migrated");
+        assert_eq!(
+            migrated
+                .get("pppoe-isp")
+                .expect("held")
+                .expose_secret()
+                .as_slice(),
+            b"hunter2"
+        );
+    }
+
+    #[test]
+    fn a_passphrase_vault_is_migrated_whole_to_its_administrators() {
+        let admins = keys(2);
+        let passphrase = SecretBox::new(Box::from("the old passphrase"));
+        let mut old = crate::Vault::create(&passphrase, Cost::FLOOR).expect("made");
+        old.put("isp", &secret("line")).expect("put");
+        old.put("passphrase_gw", &secret("machine")).expect("put");
+        let written = old.written().expect("written");
+        let migrated = Vault::migrated(&written, &passphrase, &public(&admins)).expect("migrated");
+        let written = migrated.written().expect("written");
+        for admin in &admins {
+            let opened = Vault::open(&written, admin).expect("opens");
+            assert_eq!(opened.names().collect::<Vec<_>>(), ["isp", "passphrase_gw"]);
+            assert_eq!(
+                opened
+                    .get("passphrase_gw")
+                    .expect("held")
+                    .expose_secret()
+                    .as_slice(),
+                b"machine"
+            );
+        }
+        let wrong = SecretBox::new(Box::from("not the passphrase"));
+        assert!(matches!(
+            Vault::migrated(&old.written().expect("written"), &wrong, &public(&admins)),
+            Err(Error::Passphrase)
+        ));
+    }
+
+    mod properties {
+        //! The reader against text nobody wrote (§7: every parser boundary).
+
+        use proptest::prelude::*;
+
+        use crate::project::{MAGIC, read};
+
+        fn line() -> impl Strategy<Value = String> {
+            prop_oneof![
+                Just(MAGIC.to_owned()),
+                "recipient SHA256:[A-Za-z0-9+/]{0,8} [A-Za-z0-9+/]{0,8} [A-Za-z0-9+/]{0,8}",
+                "sealed [A-Za-z0-9+/]{0,40}",
+                "[a-z0-9_-]{0,12}\t[A-Za-z0-9+/]{0,40}(\tgenerated)?",
+                ".{0,40}",
+            ]
+        }
+
+        proptest! {
+            #[test]
+            fn any_text_is_a_project_vault_or_refused(
+                lines in prop::collection::vec(line(), 0..8)
+            ) {
+                let _ = read(&lines.join("\n"));
+            }
+        }
+    }
+}

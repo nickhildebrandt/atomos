@@ -127,12 +127,17 @@ enum Command {
     },
 
     /// Make a project's first configuration (Q-223): named after the
-    /// directory, every block but the name commented out, its vault under a
-    /// passphrase strong enough to be committed, its keys directory, and the
-    /// lines `.gitignore` needs for the keys and the project's cache.
+    /// directory, every block but the name commented out, its first
+    /// administrator -- you, with your key, made where you have none -- its
+    /// vault encrypted to them, its keys directory, and the lines
+    /// `.gitignore` needs for the keys and the project's cache.
     Init {
         /// Where: the working directory where none is named.
         directory: Option<PathBuf>,
+        /// Your name as the project's first administrator: letters, digits
+        /// and hyphens. The login's name where none is given.
+        #[arg(long)]
+        administrator: Option<String>,
     },
 
     /// Print a configuration as it reads once its variables are resolved.
@@ -295,6 +300,14 @@ enum Command {
         what: Secrets,
     },
 
+    /// The project's administrators (decision 0057): each with a key of
+    /// their own, which signs and opens the project's vault.
+    Admin {
+        /// What to do.
+        #[command(subcommand)]
+        what: Administrators,
+    },
+
     /// Print what a shell needs to complete atomos's commands and options.
     ///
     /// For bash, `atomos completions bash > ~/.local/share/bash-completion/completions/atomos`;
@@ -342,6 +355,49 @@ enum Machine {
 }
 
 /// The things that can be done to a vault.
+/// The things that can be done to a project's administrators.
+#[derive(Debug, Subcommand)]
+enum Administrators {
+    /// List yourself as an administrator: your key, made under a passphrase
+    /// where you have none (`ATOMOS_ADMIN_KEY`, or `~/.ssh/id_atomos`), and
+    /// your entry in the project -- admitted by yourself where it has no
+    /// administrator yet, and asking to be otherwise.
+    #[command(override_usage = "atomos admin init [OPTIONS] [CONFIG] <NAME>")]
+    Init {
+        /// The project, or one of its machines -- left out where the working
+        /// directory is a project's -- and your name in it.
+        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "NAME"], hide = true)]
+        words: Vec<String>,
+        /// Tell the project's Git repository to sign every commit and tag
+        /// with the key.
+        #[arg(long)]
+        sign_commits: bool,
+    },
+    /// Admit one who asked with `atomos admin init`, or whose public key is
+    /// given: your key signs their entry, and the vault is encrypted to
+    /// theirs as well.
+    #[command(override_usage = "atomos admin add [OPTIONS] [CONFIG] <NAME>")]
+    Add {
+        /// The project, or one of its machines -- left out where the working
+        /// directory is a project's -- and their name.
+        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "NAME"], hide = true)]
+        words: Vec<String>,
+        /// Their public key, `ssh-ed25519 <base64>`, where they are not listed
+        /// yet.
+        #[arg(long)]
+        key: Option<String>,
+    },
+    /// Remove an administrator: the vault encrypted anew to those who stay,
+    /// and every secret they could read said, to be changed.
+    #[command(override_usage = "atomos admin remove [CONFIG] <NAME>")]
+    Remove {
+        /// The project, or one of its machines -- left out where the working
+        /// directory is a project's -- and their name.
+        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "NAME"], hide = true)]
+        words: Vec<String>,
+    },
+}
+
 #[derive(Debug, Subcommand)]
 enum Secrets {
     /// Make a vault that does not exist yet.
@@ -397,13 +453,6 @@ enum Secrets {
         /// and the name it is to have.
         #[arg(num_args = 2..=3, required = true, value_names = ["CONFIG", "FROM", "TO"], hide = true)]
         words: Vec<String>,
-    },
-    /// Change the passphrase: every entry sealed again under the new one.
-    Passphrase {
-        /// The project whose secrets these are -- by its file, its directory or
-        /// one of its machines' -- the one in the working directory where none
-        /// is named.
-        config: Option<PathBuf>,
     },
     /// Open the vault and every entry in it, and say whether each opens.
     Check {
@@ -491,8 +540,10 @@ enum Secrets {
     },
 }
 
+mod admin;
 mod build;
 mod derived;
+mod git_signing;
 mod init;
 mod install;
 mod lock;
@@ -620,11 +671,11 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
             Ok(())
         }
         Command::Vault { what } => secrets(what, cli.yes, output),
-        Command::Init { directory } => init::init(
-            directory.as_deref().unwrap_or(Path::new(".")),
-            &vault::Asking::new(cli.yes),
-            output,
-        ),
+        Command::Admin { what } => administrators(what, cli.yes, output),
+        Command::Init {
+            directory: place,
+            administrator: name,
+        } => init::init(place.as_deref(), name.as_deref(), cli.yes, output),
         Command::Settings { what } => match what {
             Machine::Check { settings } => machine::check(settings, output),
         },
@@ -636,6 +687,29 @@ fn run(cli: &Cli, output: &Output) -> Result<ExitCode> {
     ran.map(|()| ExitCode::SUCCESS)
 }
 
+/// `atomos admin <verb>`: each verb, with the project it names or the one in
+/// the working directory.
+fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<()> {
+    let asking = vault::Asking::new(yes);
+    match what {
+        Administrators::Init {
+            words,
+            sign_commits,
+        } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            admin::init(&config, &words[0], *sign_commits, &asking, output)
+        }
+        Administrators::Add { words, key } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            admin::add(&config, &words[0], key.as_deref(), &asking, output)
+        }
+        Administrators::Remove { words } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            admin::remove(&config, &words[0], &asking, output)
+        }
+    }
+}
+
 /// `atomos vault <verb>`: each verb, with the project it names -- by its
 /// file, its directory or one of its machines' -- or the one in the working
 /// directory.
@@ -643,7 +717,7 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
     let asking = vault::Asking::new(yes);
     let found = |config: &Option<PathBuf>| reading::found(config.as_deref());
     match what {
-        Secrets::Init { config } => vault::create(&found(config)?, &asking, output),
+        Secrets::Init { config } => vault::create(&found(config)?, output),
         Secrets::Set { words, file } => {
             let (config, words) = reading::with_words(words, 1)?;
             vault::set(&config, &words[0], file.as_deref(), &asking, output)
@@ -656,7 +730,6 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
             let (config, words) = reading::with_words(words, 2)?;
             vault::rename(&config, (&words[0], &words[1]), &asking, output)
         }
-        Secrets::Passphrase { config } => vault::passphrase(&found(config)?, &asking, output),
         Secrets::Check { config } => vault::check(&found(config)?, &asking, output),
         Secrets::Show { words, reveal } => {
             let (config, words) = reading::with_words(words, 1)?;

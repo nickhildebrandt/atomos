@@ -2,9 +2,10 @@
 
 //! `atomos init`: a project (Q-223, round 15) -- its file, named after the
 //! directory, with one site and one machine, and that machine's file, every
-//! block commented out; the project's vault beside it under a passphrase
-//! strong enough to be committed, the keys directory, and the line
-//! `.gitignore` needs so that the keys are not.
+//! block commented out; its first administrator, the person running it,
+//! with their key (decision 0057); the project's vault beside it, encrypted
+//! to that key; the keys directory, and the line `.gitignore` needs so that
+//! the keys are not.
 //! A single machine is a project of one: a second joins without anything of
 //! the first rewritten.
 //!
@@ -21,8 +22,16 @@ use atomos_output::{Output, Summary};
 /// # Errors
 ///
 /// A directory that holds a configuration already, a name that cannot be
-/// made of it, a passphrase too weak, or a file that cannot be written.
-pub(crate) fn init(directory: &Path, asking: &crate::vault::Asking, output: &Output) -> Result<()> {
+/// made of it or of the administrator, a passphrase too weak, or a file that
+/// cannot be written.
+pub(crate) fn init(
+    directory: Option<&Path>,
+    administrator: Option<&str>,
+    yes: bool,
+    output: &Output,
+) -> Result<()> {
+    let directory = directory.unwrap_or(Path::new("."));
+    let asking = &crate::vault::Asking::new(yes);
     let absolute = std::path::absolute(directory)
         .with_context(|| format!("finding {}", directory.display()))?;
     let held: Vec<String> = std::fs::read_dir(directory)
@@ -39,16 +48,17 @@ pub(crate) fn init(directory: &Path, asking: &crate::vault::Asking, output: &Out
         );
     }
     let name = named(&absolute)?;
+    let administrator = administrator_named(administrator, std::env::var("USER").ok())?;
     let project = directory.join(atomos_config::project::FILE);
     let machine = directory.join(format!("{name}.atomos.yaml"));
     std::fs::write(&project, project_file(&name))
         .with_context(|| format!("writing {}", project.display()))?;
     std::fs::write(&machine, machine_file(&name))
         .with_context(|| format!("writing {}", machine.display()))?;
-    // The vault, its passphrase asked for and held to what a committed vault
-    // needs; the files taken back out where it cannot be made, so that init
-    // can be run again.
-    if let Err(error) = crate::vault::create(&project, asking, output) {
+    // The first administrator, and the vault encrypted to their key; the
+    // files taken back out where it cannot be made, so that init can be run
+    // again.
+    if let Err(error) = crate::admin::init(&project, &administrator, false, asking, output) {
         let _ = std::fs::remove_file(&project);
         let _ = std::fs::remove_file(&machine);
         return Err(error);
@@ -104,6 +114,26 @@ fn named(directory: &Path) -> Result<String> {
             directory.display()
         );
     }
+    Ok(name)
+}
+
+/// The first administrator's name: `given`, or the login's, `login`, in
+/// lower case and of a name's characters -- a name by the rules'.
+fn administrator_named(given: Option<&str>, login: Option<String>) -> Result<String> {
+    let name = match given {
+        Some(given) => given.to_owned(),
+        None => login
+            .unwrap_or_default()
+            .chars()
+            .filter(|character| character.is_ascii_alphanumeric() || *character == '-')
+            .map(|character| character.to_ascii_lowercase())
+            .collect(),
+    };
+    anyhow::ensure!(
+        atomos_config::schema::units::is_name(&name, atomos_config::schema::units::NAME),
+        "{name:?} is no name an administrator can have -- letters, digits and hyphens, a letter \
+         first: say yours with --administrator"
+    );
     Ok(name)
 }
 
@@ -242,7 +272,7 @@ fn machine_file(name: &str) -> String {
 mod tests {
     use std::path::Path;
 
-    use super::{ignored, keys_directory, machine_file, named, project_file};
+    use super::{administrator_named, ignored, keys_directory, machine_file, named, project_file};
 
     #[test]
     fn a_gitignore_that_cannot_be_read_or_keys_that_cannot_be_made_say_where() {
@@ -264,6 +294,20 @@ mod tests {
         assert_eq!(error.to_string(), format!("making {}", keys.display()));
         // Where they are already, nothing is made.
         keys_directory(root).unwrap();
+    }
+
+    #[test]
+    fn the_first_administrator_is_named_as_given_or_after_the_login() {
+        assert_eq!(
+            administrator_named(Some("ada"), Some("root".to_owned())).ok(),
+            Some("ada".to_owned())
+        );
+        assert_eq!(
+            administrator_named(None, Some("Ada.Lovelace".to_owned())).ok(),
+            Some("adalovelace".to_owned())
+        );
+        let said = administrator_named(None, None).expect_err("no name");
+        assert!(said.to_string().contains("--administrator"), "{said}");
     }
 
     #[test]

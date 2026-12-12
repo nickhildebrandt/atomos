@@ -9,6 +9,10 @@ rust-version.workspace = true
 description = "Configuration schema, parsing and validation"
 
 [dependencies]
+# The administrators' keys, signatures and days (decision 0057): the list in
+# the project file is read with the vault's own reader of them, so that what
+# the configuration accepts is what opens the vault and checks a commit.
+atomos-vault = { workspace = true }
 # The digest an account's id is derived from (Q-125): SHA-256, OpenSSL's, the
 # one cryptography library (decision 0040).
 openssl = { workspace = true }

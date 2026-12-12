@@ -63,6 +63,13 @@ fn record(at: &Path, atomos: &str) {
 
 fn build(at: &Path, arguments: &[&str]) -> (bool, String) {
     let produced = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .env(
+            "ATOMOS_ADMIN_KEY",
+            concat!(
+                env!("CARGO_TARGET_TMPDIR"),
+                "/recorded-administrator/id_atomos"
+            ),
+        )
         .args(["--yes", "build"])
         .args(arguments)
         .args(["--init", "program", "--cache", "cache"])

@@ -569,7 +569,10 @@ check_dependency_direction() {
         # from the build side -- and that is unchanged: the edge points the
         # other way.
         "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe atomos-mounts"
-        "atomos-config:"
+        # The project file lists its administrators with their keys
+        # (decision 0057): read with the vault's reader of keys and
+        # signatures, a leaf that reaches nothing of the build.
+        "atomos-config: atomos-vault"
         "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-mounts atomos-epoch"
         "atomos-modulekit: atomos-config"
         "atomos-modules: atomos-config atomos-modulekit atomos-oci atomos-template atomos-epoch"

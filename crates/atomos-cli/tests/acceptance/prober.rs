@@ -71,7 +71,7 @@ pub(crate) fn gateway_with_wireguard(at: &Path) -> PathBuf {
     let configuration = as_a_project(at, &source);
     let named = configuration.as_os_str();
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), named],
+        &["admin".as_ref(), "init".as_ref(), named, "tester".as_ref()],
         &[PASSPHRASE, PASSPHRASE],
     );
     configuration
@@ -90,7 +90,12 @@ pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
     );
     let project = at.as_os_str();
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), project],
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            project,
+            "tester".as_ref(),
+        ],
         &[PASSPHRASE, PASSPHRASE],
     );
     built_answering(

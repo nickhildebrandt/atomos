@@ -133,6 +133,7 @@ pub(crate) fn atomos_test_run(
     use std::io::Write as _;
     shared_with_every_test(&at.join("cache"));
     let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .env("ATOMOS_TEST_CLOCK", clock)
         .arg("test")
         .arg(image)

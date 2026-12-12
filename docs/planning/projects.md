@@ -315,14 +315,15 @@ it is the same as the last one built from the same configuration otherwise.
 Its passphrase, `passphrase_<machine>`, is made by its first build and kept
 in the project's vault; `atomos vault show <project> passphrase_<machine>
 --reveal` gives it to whoever types it at a machine that asks. The build asks
-the project's vault's passphrase for it, before anything takes minutes, and
+the passphrase of the administrator's key, which opens the project's vault
+(decision 0057), before anything takes minutes, and
 `build --test` and `atomos test` open the test's copy by the passphrase the
 build had, asking nothing twice. A kept vault whose passphrase the project's
 vault lost is refused, naming both, and nothing is made in its place.
 Booted: the kept machine's host key, made at its first boot and kept in its
 runtime vault, is the same at the second, its hypervisor handed the
 machine's own passphrase; and `atomos test` of it, by hypervisor and by
-passphrase, opens a copy with the project's passphrase asked once. The build says each entry the machine's vault holds with the fields that
+passphrase, opens a copy with the administrator's key opened once. The build says each entry the machine's vault holds with the fields that
 refer to it, a line of the project file named as such; an entry of the
 project's vault no machine refers to -- the machines' passphrases aside -- is
 the warning [`vault-entry-unused`](../warnings/vault-entry-unused.md); and a

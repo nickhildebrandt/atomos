@@ -25,6 +25,10 @@ const EXAMPLE: &str = "../../examples/office/gateway.atomos.yaml";
 fn ran(arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_atomos"))
         .args(arguments)
+        .env(
+            "ATOMOS_ADMIN_KEY",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/says-administrator/id_atomos"),
+        )
         .output()
         .expect("run")
 }
@@ -192,6 +196,7 @@ fn with_verbose_everything_is_logged_between_the_steps() {
 /// ended in time, and what it said.
 fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .env("ATOMOS_ADMIN_KEY", at.join(".administrator/id_atomos"))
         .args(arguments)
         .arg("--yes")
         .current_dir(at)
@@ -251,7 +256,9 @@ fn every_command_runs_to_its_end_without_a_person() {
         &["vault", "list", "gw.atomos.yaml"],
         &["vault", "generate", "gw.atomos.yaml", "entry"],
         &["vault", "rename", "gw.atomos.yaml", "entry", "other"],
-        &["vault", "passphrase", "gw.atomos.yaml"],
+        &["admin", "init", "gw.atomos.yaml", "ada"],
+        &["admin", "add", "gw.atomos.yaml", "anna"],
+        &["admin", "remove", "gw.atomos.yaml", "anna"],
         &["vault", "check", "gw.atomos.yaml"],
         &["vault", "show", "gw.atomos.yaml", "entry", "--reveal"],
         &["vault", "rotate", "gw.atomos.yaml", "vpn"],
@@ -270,11 +277,13 @@ fn every_command_runs_to_its_end_without_a_person() {
         .map(|words| {
             words
                 .iter()
-                .take(if ["vault", "settings", "lock"].contains(&words[0]) {
-                    2
-                } else {
-                    1
-                })
+                .take(
+                    if ["vault", "admin", "settings", "lock"].contains(&words[0]) {
+                        2
+                    } else {
+                        1
+                    },
+                )
                 .copied()
                 .collect::<Vec<_>>()
                 .join(" ")

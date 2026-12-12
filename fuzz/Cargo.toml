@@ -132,6 +132,23 @@ path = "targets/render_operator_template.rs"
 [[bin]]
 name = "read_lock"
 path = "targets/read_lock.rs"
+
+[[bin]]
+name = "read_administrator_key"
+path = "targets/read_administrator_key.rs"
+
+[[bin]]
+name = "read_ssh_signature"
+path = "targets/read_ssh_signature.rs"
+
+[[bin]]
+name = "read_commit"
+path = "targets/read_commit.rs"
+
+[[bin]]
+name = "read_project_vault"
+path = "targets/read_project_vault.rs"
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 

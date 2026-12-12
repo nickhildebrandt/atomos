@@ -60,7 +60,7 @@ ARMOURED = re.compile(
 )
 
 KEY_DIRECTORY = "atomos.project.keys/"
-VAULT_MAGIC = ("atomos vault", "atomos runtime vault")
+VAULT_MAGIC = ("atomos vault", "atomos runtime vault", "atomos project vault")
 
 
 def entropy(text):
@@ -161,6 +161,7 @@ FIXED = [
     ("unit.txt", "LoadCredential=secret:/run/atomos-keyring/give", []),
     ("x.vault", "secret\tnot sealed\n", ["a vault file that does not open with a vault's magic line, so not sealed"]),
     ("x.vault", "atomos vault\nentry\tAAAA\n", []),
+    ("x.vault", "atomos project vault\nrecipient SHA256:AAAA AAAA AAAA\n", []),
 ]
 
 # The same, in files that are not text: a NUL among the bytes, or UTF-16.

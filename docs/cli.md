@@ -46,27 +46,29 @@ A project (Q-223, round 15), in the working directory or the one named: its
 file, `atomos.project.yaml`, named after the directory -- its letters, digits
 and hyphens, in lower case, a name by [the rules](schema/rules.md#names) --
 with one site and one machine of the same name; that machine's file,
-`<name>.atomos.yaml`, every block commented out, the schema's own words; the
-project's vault beside it, under a passphrase asked for twice and held to
-what a committed vault needs; its keys directory, for the operator alone; and
-the line `.gitignore` needs, added where it does not say it yet: the keys
-directory, whose private halves are in the clear. A single machine is a project of one: a second machine joins
-it with a line in the project's file and a file of its own. **The vault is
-committed, not ignored**: it is sealed, and whoever builds the project needs
-it -- which is why its passphrase is held to twelve characters at least, and
-not one or two repeated. A directory that holds a project or a configuration
-already is refused, and a passphrase too weak leaves nothing behind.
+`<name>.atomos.yaml`, every block commented out, the schema's own words; its
+first administrator, the person running it, as `atomos admin init` lists one
+(below) -- named `--administrator`, or after the login where that is a name;
+the project's vault beside it, encrypted to their key; its keys directory,
+for the operator alone; and the line `.gitignore` needs, added where it does
+not say it yet: the keys directory, whose private halves are in the clear. A
+single machine is a project of one: a second machine joins it with a line in
+the project's file and a file of its own. **The vault is committed, not
+ignored**: it is encrypted, and whoever builds the project needs it. A
+directory that holds a project or a configuration already is refused, and an
+administrator's key that cannot be made leaves nothing behind.
 
 ```
-$ mkdir office && cd office && atomos init
-a passphrase for the new vault:
+$ mkdir office && cd office && atomos init --administrator ada
+a passphrase for your new administrator key:
 the same passphrase again:
-Create vault ./atomos.project.vault · 2 steps
- ✓ [1/2] Derive the vault key from the passphrase (Argon2id)                                   1.7 s
- ✓ [2/2] Seal and write the vault                                                              0.0 s
-┌─ Vault created ──────────────────────────────────────────────────────────────────────────────────┐
-│ Vault    ./atomos.project.vault                                                                  │
-│ Entries  none yet                                                                                │
+┌─ Administrator ──────────────────────────────────────────────────────────────────────────────────┐
+│ Name         ada                                                                                 │
+│ Key          /home/ada/.ssh/id_atomos, made now                                                  │
+│ Public key   ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGYjmK9wPvfr8PY2yvbuC9zknKIo4t9Hz1GCG4HsHDjv    │
+│ Fingerprint  SHA256:CZeI4hikx7PaSAMSJxJfic/N/6VsJ9Ga70HhgNZQWZE                                  │
+│ Good         from 2026-12-12 to the day before 2027-12-12                                        │
+│ Vault        ./atomos.project.vault, encrypted to your key                                       │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Project made ───────────────────────────────────────────────────────────────────────────────────┐
 │ Project     ./atomos.project.yaml                                                                │
@@ -79,6 +81,60 @@ Create vault ./atomos.project.vault · 2 steps
 │ atomos vault set <entry>  a secret a block names as vault:<entry>                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+## `atomos admin <verb> [config] <name>`
+
+The project's administrators ([decision 0057](decisions/0057-the-administrators-trust-model.md),
+[the model as built](planning/administrators.md)): each a person listed in
+the project's file with a key of their own, which signs -- Git's commits
+among what it signs -- and to which the project's vault is encrypted. The
+project's file is the one list of who is one.
+
+| Verb | |
+| --- | --- |
+| `init <name>` | List yourself: your key, made where you have none -- at `ATOMOS_ADMIN_KEY`, or `~/.ssh/id_atomos` beside OpenSSH's own keys, under a passphrase asked twice and held to twelve characters at least, not one or two repeated -- and your entry in the project's file, its public key, the day it was made and the day it expires, a year later (Q-389). One key for the person, whatever project they administer: where it is there, its passphrase is asked once and nothing is made. Where the project has no administrator yet, you are its first, admitted by yourself, and its vault is made for your key -- or, sealed under a passphrase as a project's vault was before, moved to it, which asks that passphrase once. Otherwise the entry asks to be admitted: commit it, and an administrator runs `add`. With `--sign-commits`, the project's Git repository is told to sign every commit and tag with the key (`gpg.format ssh`, `user.signingKey`, `commit.gpgSign`, `tag.gpgSign`), written into its configuration -- a worktree's, its repository's -- and found before anything is made |
+| `add <name>` | Admit one who asked: your key signs their entry, and the vault is encrypted to their key as well. With `--key 'ssh-ed25519 …'`, one who is not listed yet is listed and admitted at once. Refused for a key that is no administrator's of the project, or has expired |
+| `remove <name>` | Take an administrator out: the vault encrypted anew, to a new key, to those who stay; those they admitted admitted again by you -- you the first, where they were; and every entry of the vault said, as each could be read by them: what atomos makes with `atomos vault rotate`, a machine's own passphrase made anew when the machine is installed anew, and what a person put in with `atomos vault set` once it is changed where it is used. An administrator is removed by another, never by themselves |
+
+```
+$ atomos admin init anna --sign-commits
+a passphrase for your new administrator key:
+the same passphrase again:
+┌─ Administrator asked for ────────────────────────────────────────────────────────────────────────┐
+│ Name         anna                                                                                │
+│ Key          /home/anna/.ssh/id_atomos, made now                                                 │
+│ Public key   ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB5osusUa99xJpyzfoU/O5Y1zWZ7EjVCZ6nLyjRUbW2h    │
+│ Fingerprint  SHA256:WuwjAHPd4CL85E1jluoJVuwr2OV9itnO3dHdZqoArcw                                  │
+│ Good         from 2026-12-12 to the day before 2027-12-12                                        │
+├─ Next ───────────────────────────────────────────────────────────────────────────────────────────┤
+│ An administrator   runs `atomos admin add anna` on this entry, once it is committed              │
+│ Git signs with it  ./.git/config                                                                 │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+$ atomos admin add anna
+the passphrase of your administrator key:
+┌─ Administrator admitted ─────────────────────────────────────────────────────────────────────────┐
+│ Name         anna                                                                                │
+│ Fingerprint  SHA256:WuwjAHPd4CL85E1jluoJVuwr2OV9itnO3dHdZqoArcw                                  │
+│ Admitted by  ada                                                                                 │
+│ Vault        atomos.project.vault, encrypted to their key as well                                │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+$ atomos admin remove anna
+the passphrase of your administrator key:
+┌─ Administrator removed ──────────────────────────────────────────────────────────────────────────┐
+│ Name         anna                                                                                │
+│ Fingerprint  SHA256:WuwjAHPd4CL85E1jluoJVuwr2OV9itnO3dHdZqoArcw                                  │
+│ Vault        atomos.project.vault, encrypted anew to the 1 who stay                              │
+├─ To rotate ──────────────────────────────────────────────────────────────────────────────────────┤
+│ Why  anna could read every entry, and a copy of the vault they kept opens with their key still   │
+│ isp  put in by a person: change it where it is used, then `atomos vault set isp`                 │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+The project's file is changed as text, line by line, so that its comments
+and its order stay as they were, and read again before it is written:
+nothing is written that does not read as a project.
 
 ## `atomos validate [config]`
 
@@ -272,10 +328,10 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        b4c4d079de6b  2 min  Upgrade the base image's packages
-│ 2.   bus        3b62f7f76cfc  2 min  Install the system bus (dbus)
-│ 3.   firewall   ed36a83860f9  2 min  Configure firewall (nftables): deny everything
-│ 4.   health     1eea026752ad  2 min  Watch the hardware's health (smartmontools)
+│ 1.   apt        723ea3947bf5  2 min  Upgrade the base image's packages
+│ 2.   bus        50b5d3b81da6  2 min  Install the system bus (dbus)
+│ 3.   firewall   28b20e51a195  2 min  Configure firewall (nftables): deny everything
+│ 4.   health     5cb7fd7fe3b1  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -297,25 +353,18 @@ where the secrets themselves are typed, into a file beside the project's,
 `atomos.project.vault`. One vault per project, for all its machines, because
 that is what a `vault:` reference means: the same name is the same secret in
 every file of the project. A project is named by its directory, its file or a
-machine's file in it, or by nothing in its directory.
+machine's file in it, or by nothing in its directory. **The vault is
+encrypted to every administrator's key** (Q-350, Q-393): no passphrase of its
+own, and each administrator opens it with theirs -- the passphrase a verb
+asks is that of your administrator key
+([the project's vault](planning/administrators.md#the-projects-vault)).
 
 ```
-$ atomos vault init examples/office
-a passphrase for the new vault:
-the same passphrase again:
-Create vault examples/office/atomos.project.vault · 2 steps
- ✓ [1/2] Derive the vault key from the passphrase (Argon2id)                                   1.8 s
- ✓ [2/2] Seal and write the vault                                                              0.0 s
-┌─ Vault created ──────────────────────────────────────────────────────────────────────────────────┐
-│ Vault    examples/office/atomos.project.vault                                                    │
-│ Entries  none yet                                                                                │
-└──────────────────────────────────────────────────────────────────────────────────────────────────┘
-
 $ atomos vault set examples/office pppoe-isp
-the vault's passphrase:
+the passphrase of your administrator key:
 the secret for "pppoe-isp":
 Store pppoe-isp in examples/office/atomos.project.vault · 3 steps
- ✓ [1/3] Open the vault (Argon2id)                                                             1.7 s
+ ✓ [1/3] Open the vault with your administrator key                                            1.5 s
  ✓ [2/3] Store entry pppoe-isp                                                                 0.0 s
  ✓ [3/3] Seal and write the vault                                                              0.0 s
 ┌─ Entry stored ───────────────────────────────────────────────────────────────────────────────────┐
@@ -335,19 +384,28 @@ List examples/office/atomos.project.vault · 1 step
 ```
 
 Everything a command asks is asked **before its first step**, and the work
-follows: a passphrase typed wrong is found by opening the vault, after the
+follows: a passphrase typed wrong is found by opening the key, after the
 secret has been typed too, rather than in the middle of a route.
+
+**A vault sealed under a passphrase** -- as a project's vault was before
+decision 0057 -- is moved to the administrators' keys by the first verb that
+opens it, or by the first administrator's `atomos admin init`: that
+passphrase is asked once more, every entry is put into a vault encrypted to
+every administrator the project lists, that vault is opened again with your
+key and each entry held to the old one's, and only then is it written in the
+old one's place -- a run cut short, or an entry that differs, leaves the old
+one as it was. The summary says `Moved`. A vault sealed before 2026-10-28
+(Q-236) is moved the same way, read with the cipher it was sealed with.
 
 | Verb | |
 | --- | --- |
-| `init` | Make a vault that does not exist yet, under a passphrase of twelve characters at least and not one or two repeated (Q-223): the vault is committed beside the project's file, where anybody with the repository can try passphrases against it. A second one where one exists is refused: it would take every secret in the old one with no way back |
+| `init` | Make a vault that does not exist yet, encrypted to every administrator the project lists -- which asks nothing, as encrypting needs their public keys alone. A project that lists none is refused, saying `atomos admin init`, which makes the first administrator's vault itself. A second one where one exists is refused: it would take every secret in the old one with no way back |
 | `set` | Put a secret in, or replace the one that is there: typed, or read from standard input under `--yes`, or with `--file <file>` the file's content as it is -- a key, a certificate, a token handed over in one |
 | `generate` | Put a secret nobody chose in: `--length` letters and digits, 32 unless said, 16 to 4096, each drawn from the machine's randomness -- and never shown |
 | `rename <from> <to>` | Give an entry another name, its secret as it was. A name taken already is refused; where the configuration still says `vault:<from>`, the summary names the lines that have to say `vault:<to>` |
 | `remove` | Take an entry out |
 | `list` | Show what is in it — **without a passphrase**, because the names are stored in the clear on purpose |
-| `passphrase` | Change the passphrase: the old one, the new one twice, held to what `init` holds it to; every entry sealed again under it, and the key a machine's runtime vault is wrapped with as it was |
-| `check` | Open the vault and each entry in it, and say so -- or which does not open. A vault sealed with the cipher a vault had before 2026-10-28 (XChaCha20-Poly1305), which every other verb refuses saying so, is sealed again with AES-256-GCM-SIV and written back -- every entry, the key and the passphrase as they were (Q-236) |
+| `check` | Open the vault and each entry in it, and say so -- or which does not open -- and how many administrators' keys it is encrypted to |
 | `show <entry> --reveal` | Print one secret on standard output, as it was put in and nothing added -- in base64, said beside it, where it is no text. Without `--reveal` it is refused before anything is asked |
 | `rotate <entry>` | Make anew what the project derives, in place of what the vault holds (M3.5): the internal CA's root or a WireGuard key, named by its entry -- `ca_root`, `wireguard_<network>`, `wireguard_<link>_<end>` -- or by the network its access is to, or by the link it is an end of, both ends' keys at once. Its entry into the vault and its public part into the project's keys directory, over the one there; the summary names the machines to build again, each of which trusts or carries the old one until it is, and a device or a peer given the public part by hand is given the new one. The keyring's [expiry watch](boot/atomos-keyring.md#the-expiry-watch) says every day from sixty days before the root ends that it is time. An entry the project does not derive is refused before anything is asked: what a person put in, `set` replaces. What is missing is not rotated but made, by the build |
 | `postgres <client>` | Issue a client of a machine's PostgreSQL its certificate (Q-264): a client `postgres.clients` declares on a machine of the project -- or on the one named -- by the authority the server trusts its clients' certificates of, whose key is derived from `ca_root` for that alone ([Q-285](QUESTIONS.md#settled)), for `--days`, 365 unless said, 1 to 3650 and never past the root. Written with its key and the instance's root into `--into <directory>`, made where it is not there -- one named as the client, in the working directory, unless said -- as libpq looks for them in `~/.postgresql/`: `postgresql.crt`, `postgresql.key` at 0600, `root.crt`; never over a file that is there. The vault is read, not written: a certificate issued again is another, as good as the first. The summary says how to connect: `host=<the machine's name> user=<client> sslmode=verify-full sslnegotiation=direct` |
@@ -554,7 +612,8 @@ secret of its own is not asked for the passphrase, and trusts the root once
 it is built after a machine that made it -- the server key of each WireGuard
 access it serves,
 and both ends' keys of each link it is an end of. Where the project's vault
-lacks one, the build asks the vault's passphrase -- once for the command --
+lacks one, the build asks the passphrase of your administrator key -- once
+for the command --
 and makes it before it reads anything of it, as `rotate` makes one: its
 entry into the vault, `ca_root`, `wireguard_<network>` or
 `wireguard_<link>_<end>`, and its public part into the project's keys
@@ -577,7 +636,8 @@ need first, as a route and a summary of its own, and builds the first machine
 after it: no machine is built before the root it trusts is there.
 
 **A machine of a project whose vault opens at boot carries a vault of its
-own**, not the project's: the build asks the project's vault's passphrase —
+own**, not the project's: the build asks the passphrase of your administrator
+key, which opens the project's vault —
 before anything takes minutes — and brings the machine's vault, `vault` in
 its key directory, up to date from it: the entries its configuration refers
 to and no other, under the machine's own passphrase, which the project's vault
@@ -1004,7 +1064,8 @@ run's other files when the test passed, and is kept with them when it did not.
 ### A project
 
 `atomos test` of a project with several machines builds each once -- the
-project's vault's passphrase asked once for all of them -- and then tests each
+passphrase of your administrator key asked once for all of them -- and then
+tests each
 **with the others booted beside it** ([the project's test
 world](planning/the-project-test-world.md)): on each network another machine
 is on, a switch the test runs joins its card, the machine under test's and the

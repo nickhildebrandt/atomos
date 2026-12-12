@@ -29,7 +29,12 @@ pub(crate) fn kept_in_its_project(at: &Path, changed: impl FnOnce(String) -> Str
     )
     .expect("a writable configuration");
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), at.as_os_str()],
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            at.as_os_str(),
+            "tester".as_ref(),
+        ],
         &[PASSPHRASE, PASSPHRASE],
     );
     configuration
@@ -40,6 +45,7 @@ pub(crate) fn kept_in_its_project(at: &Path, changed: impl FnOnce(String) -> Str
 pub(crate) fn vault_secret(project: &Path, entry: &str) -> String {
     use std::io::Write as _;
     let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY)
         .args(["--yes", "vault", "show"])
         .arg(project)
         .args([entry, "--reveal"])

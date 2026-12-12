@@ -31,12 +31,25 @@ impl std::ops::Deref for Workspace {
     }
 }
 
+/// Where a test's administrator key is, in `at`: never the key of the
+/// person running the tests, in their home.
+pub(crate) fn administrator_key(at: &Path) -> std::path::PathBuf {
+    at.join(".administrator/id_atomos")
+}
+
 /// Run `atomos <arguments>` in `at` with these lines on standard input:
-/// whether it succeeded, and what it said on standard output and error.
+/// whether it succeeded, and what it said on standard output and error. Its
+/// administrator key is the one in `at`, [`administrator_key`].
 pub(crate) fn run(at: &Path, arguments: &[&str], typed: &[&str]) -> (bool, String) {
+    run_as(at, &administrator_key(at), arguments, typed)
+}
+
+/// [`run`], with the administrator key at `key`.
+pub(crate) fn run_as(at: &Path, key: &Path, arguments: &[&str], typed: &[&str]) -> (bool, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
         .args(arguments)
         .current_dir(at)
+        .env("ATOMOS_ADMIN_KEY", key)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
