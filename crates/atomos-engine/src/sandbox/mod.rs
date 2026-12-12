@@ -26,29 +26,29 @@
 //! what changed, not what the image is -- and the kept tree is the image as of
 //! the last run, which [`Rootfs::mark`] lets this tell.
 //!
-//! ## Two processes, and one id
+//! ## Two processes, and a range of ids
 //!
 //! A build runs unprivileged, and inside a user namespace it can be `root`.
-//! Decision 0050: the namespace maps exactly one id,
-//! the person building, as root -- which needs no helper and no privilege,
-//! and works where `no_new_privs` is set. Every other owner the programs give
-//! is kept as data and answered for ([`owners`]). Mapping a range instead
-//! needed `CAP_SETUID` in the parent namespace, which only the set-user-ID
-//! `newuidmap` and `newgidmap` have, and `no_new_privs` takes away.
-//!
-//! The build maps the sandbox's process from outside, so there are two:
+//! Decision 0055: the namespace maps the person building to root and a range
+//! of subordinate ids -- the one `/etc/subuid` and `/etc/subgid` give them --
+//! to every other id an image can have (`subordinate.rs`). So dpkg and the
+//! maintainer scripts meet real ids, change owners themselves, and the kernel
+//! answers for them. Mapping more than one id needs `CAP_SETUID` in the
+//! *parent* namespace, which only the set-user-ID `newuidmap` and
+//! `newgidmap` have (§15's fourth exception) -- and they map somebody
+//! *else's* process, so there are two:
 //!
 //! ```text
 //!   the build                          the sandbox
 //!   ---------                          -----------
 //!   write the tree out, or what
 //!   changed since the last run
-//!   start the sandbox  ───────────▶    unshare(user, mount, uts, pid, ipc)
+//!   start the sandbox  ───────────▶    unshare(user, mount, uts, pid, ipc, net)
 //!   wait                    ◀───────   "I am in a namespace of my own"
-//!   map one id: ours, as root
+//!   newuidmap, newgidmap
 //!   "you are root now" ────────────▶   start the first process of the
 //!                                      PID namespace, which:
-//!                                        takes ownership of what was written
+//!                                        gives what was written its owners
 //!                                        lays the overlay, mounts /sys, /dev
 //!                                        starts the programs' own process,
 //!                                        first of a PID namespace of its own,
@@ -66,7 +66,7 @@
 //! that prints is a channel that deadlocks when it prints enough.
 
 mod kept;
-pub mod owners;
+mod subordinate;
 pub(crate) mod tree;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -80,9 +80,8 @@ use atomos_modulekit::rootfs::{Mark, Rootfs};
 use tree::empty;
 
 pub use kept::{Fingerprint, Staged, fold, stage, sync};
-pub use tree::{
-    Belongs, Changes, Manifest, materialise, read_upper, read_upper_with, take_ownership,
-};
+pub use subordinate::Unready;
+pub use tree::{Belongs, Changes, Manifest, materialise, read_upper, take_ownership};
 
 /// What the two halves call the files they share.
 ///
@@ -110,13 +109,6 @@ const LOCK: &str = "lock";
 /// Where the package cache is, when there is one: a path on the host, written
 /// down for the inside the way the manifest is.
 const PACKAGES: &str = "packages";
-/// The owners of the tree's links, kept from run to run beside it.
-const LINKS: &str = "links";
-/// The table as a run that succeeded left it, put in its place only then
-/// ([`replace_links`]): a run that failed changes no owner.
-const LINKS_RUN: &str = "links.run";
-/// What the programs' process answered about owners, read by the build.
-const OWNERS: &str = "owners";
 
 /// What of the package cache goes into the tree, and where.
 ///
@@ -183,9 +175,9 @@ const PROFILE: &str = "LLVM_PROFILE_FILE";
 /// with `--cfg=coverage`): keep the record of what the programs' process ran.
 ///
 /// That process stands in the sandbox's own `/dev` as it ends, so that its
-/// record is not the image's ([`runner`]) -- and so it was nobody's: the
-/// owners' answering thread runs there and nowhere else, and went unmeasured.
-/// So a file system of its own, nothing of the host's in it, is mounted in
+/// record is not the image's ([`runner`]) -- and so it was nobody's, and what
+/// it does before the programs start went unmeasured. So a file system of its
+/// own, nothing of the host's in it, is mounted in
 /// that `/dev` for the record, and the process told to write there; once it
 /// has ended, this process copies the records out to where the build keeps
 /// its own. Nothing of the host is writable from inside: a program in the
@@ -325,18 +317,19 @@ pub enum Error {
     /// A namespace could not be made, or could not be given ids.
     ///
     /// The common causes are worth naming: a kernel with unprivileged user
-    /// namespaces turned off, or without what answering for it needs
-    /// ([`owners::ready`]).
+    /// namespaces turned off, and a range of ids `newuidmap` or `newgidmap`
+    /// would not map.
     #[error("the sandbox could not be set up: {why}")]
     Unavailable {
         /// What was missing, and what to do about it.
         why: String,
     },
 
-    /// This machine cannot answer for its kernel as the sandbox needs
-    /// ([`owners::ready`]).
-    #[error("the sandbox could not be set up: {0}")]
-    Unready(owners::Unready),
+    /// This process cannot map the sandbox's subordinate ids, so no program
+    /// runs in it here: a step that installs packages needs its result in
+    /// the cache (decision 0055).
+    #[error("the sandbox cannot run here: {0}")]
+    Unready(Unready),
 
     /// The program inside said no.
     #[error("{program} in the sandbox: {status}")]
@@ -666,12 +659,6 @@ impl Sandbox {
         self.running_now().remove(&helper);
         let status = child.wait().map_err(at)?;
         let heard = listening.heard();
-        // What the programs' process answered about owners, for a person
-        // measuring the sandbox's cost (decision 0050): which calls, how
-        // many, and how long they took.
-        if let Ok(answered) = std::fs::read_to_string(self.work.join(OWNERS)) {
-            tracing::debug!("owners answered: {}", answered.trim());
-        }
 
         mapped.map_err(|error| match error {
             Error::Unavailable { why } => Error::Unavailable {
@@ -737,7 +724,9 @@ impl Sandbox {
     /// # Errors
     ///
     /// [`Error`], saying which of the three it was — setting the sandbox up,
-    /// the program inside, or the tree on the way in or out.
+    /// the program inside, or the tree on the way in or out -- and
+    /// [`Error::Unready`] before anything is written out, where this process
+    /// cannot map the sandbox's subordinate ids.
     pub fn run(
         &self,
         image: &mut Rootfs,
@@ -752,6 +741,9 @@ impl Sandbox {
                 program: command.first().cloned().unwrap_or_default(),
             });
         }
+        // Before the tree is written out: where the ids cannot be mapped, no
+        // program runs, and the step is refused saying why and what to do.
+        subordinate::ready().map_err(Error::Unready)?;
         let at = |source| Error::Io {
             path: self.work.display().to_string(),
             source,
@@ -950,6 +942,11 @@ fn claim(beside: &Path) -> Result<(PathBuf, std::fs::File), Error> {
             Err(error) => return Err(at(error)),
         }
     };
+    // The person building's alone: the tree in it holds files of the
+    // subordinate ids, set-user-ID ones among them, and another account of
+    // the machine that could reach one could run it as that id.
+    std::fs::set_permissions(&work, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .map_err(at)?;
     let held = lock_file(&work.join(LOCK), &work)?;
     held.try_lock().map_err(|error| {
         at(std::io::Error::other(format!(
@@ -1068,23 +1065,40 @@ fn map_the_ids(work: &Path, child: &mut std::process::Child) -> Result<(), Error
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
 
-    // One id, ours, as root -- which needs nobody's help; every
-    // other owner is kept as data (owners.rs).
-    let pid = child.id();
-    let own = |what: &str, text: String| {
-        std::fs::write(format!("/proc/{pid}/{what}"), text).map_err(|error| Error::Unavailable {
-            why: format!("this sandbox could not be given its {what}: {error}"),
-        })
-    };
-    own("setgroups", "deny".to_owned())?;
-    own(
-        "uid_map",
-        format!("0 {} 1", rustix::process::getuid().as_raw()),
-    )?;
-    own(
-        "gid_map",
-        format!("0 {} 1", rustix::process::getgid().as_raw()),
-    )?;
+    // §15's fourth exception: these two, at the path the distribution
+    // installs them, while the sandbox is set up, and nothing else. Each holds
+    // the range to /etc/subuid or /etc/subgid itself, and leaves the
+    // namespace able to set its groups, since what it maps is a range given
+    // to this user.
+    let ranges = subordinate::ready().map_err(Error::Unready)?;
+    let pid = child.id().to_string();
+    for (program, range) in [
+        (subordinate::NEWUIDMAP, ranges.uid()),
+        (subordinate::NEWGIDMAP, ranges.gid()),
+    ] {
+        let mapped = Command::new(program)
+            .arg(&pid)
+            .args(range.arguments())
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .output()
+            .map_err(|error| Error::Unavailable {
+                why: format!("{program} could not be started: {error}"),
+            })?;
+        if !mapped.status.success() {
+            return Err(Error::Unavailable {
+                why: format!(
+                    "{program} would not map this user's subordinate ids ({}): {}. It maps only \
+                     a range /etc/subuid and /etc/subgid give this user, and none another \
+                     user's range covers",
+                    mapped.status,
+                    one_line(String::from_utf8_lossy(&mapped.stderr).trim())
+                ),
+            });
+        }
+    }
     Ok(())
 }
 
@@ -1178,6 +1192,12 @@ fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
             why: "the build could not give this sandbox its ids".to_owned(),
         });
     }
+    // None of the build machine's supplementary groups: ids the namespace
+    // does not map, which every program would otherwise hold -- and with them
+    // whatever they open on the machine -- without the image saying so.
+    rustix::thread::set_thread_groups(&[]).map_err(|error| Error::Unavailable {
+        why: format!("this sandbox could not leave the build's groups: {error}"),
+    })?;
 
     // A PID namespace is for the children of the process that made it, not
     // for that process itself: so the programs run under a process of their
@@ -1207,45 +1227,6 @@ fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
             status: status.to_string(),
         })
     }
-}
-
-/// The owners kept by path beside the tree ([`owners::ByPath`]),
-/// none before the first run.
-fn kept_by_path(work: &Path) -> std::io::Result<owners::ByPath> {
-    match std::fs::read(work.join(LINKS)) {
-        Ok(bytes) => Ok(owners::decode_by_path(&bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(owners::ByPath::new()),
-        Err(error) => Err(error),
-    }
-}
-
-/// The owners the manifest gives the image's links, which cannot
-/// carry them on themselves, into the table kept beside the tree.
-fn links_of_the_image(work: &Path, base: &Path, manifest: &Manifest) -> std::io::Result<()> {
-    let mut links = kept_by_path(work)?;
-    for belonging in &manifest.entries {
-        if base
-            .join(&belonging.path)
-            .symlink_metadata()
-            .is_ok_and(|metadata| metadata.is_symlink())
-        {
-            let owner = (belonging.owner.uid, belonging.owner.gid);
-            if owner == (0, 0) {
-                links.remove(&belonging.path);
-            } else {
-                links.insert(belonging.path.clone(), owner);
-            }
-        }
-    }
-    let written = work.join(LINKS_RUN);
-    std::fs::write(&written, owners::encode_by_path(&links))?;
-    replace_links(work)
-}
-
-/// The table a run wrote, in place of the one kept: renamed over it, so it is
-/// the one or the other whatever stops the build in between.
-fn replace_links(work: &Path) -> std::io::Result<()> {
-    std::fs::rename(work.join(LINKS_RUN), work.join(LINKS))
 }
 
 /// The first process of the sandbox's PID namespace, which keeps the tree:
@@ -1299,7 +1280,6 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
         }
         Err(error) => return Err(at(error)),
     }
-    links_of_the_image(work, &base, &manifest).map_err(at)?;
     // The layer below, as it is before the programs run: theirs is the one
     // above, and this one is asked again once they are done (M15.6).
     let below = Fingerprint::of(&base).map_err(at)?;
@@ -1375,17 +1355,9 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
     let upper = root.join(UPPER);
     if let Err(failed) = ran {
         let _ = discard(&root);
-        match std::fs::remove_file(work.join(LINKS_RUN)) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                return Err(at(error));
-            }
-            _ => {}
-        }
         return Err(failed);
     }
-    replace_links(work).map_err(at)?;
-    let links = kept_by_path(work).map_err(at)?;
-    let changes = read_upper_with(&upper, &base, &links).map_err(at)?;
+    let changes = read_upper(&upper, &base).map_err(at)?;
 
     // No module wrote any of it: it is what the packages left. Written as it
     // is encoded, so it is not held a second time, written down; its length
@@ -1489,11 +1461,6 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     } else {
         None
     };
-    // The owners of links, and where they and the report go.
-    let links = kept_by_path(work).map_err(at)?;
-    let mut links_file = std::fs::File::create(work.join(LINKS_RUN)).map_err(at)?;
-    let mut report_file = std::fs::File::create(work.join(OWNERS)).map_err(at)?;
-
     // A session of its own, with no terminal: the one the build was started
     // from would otherwise be every program's `/dev/tty`, to write to and read
     // a person's keys from.
@@ -1538,19 +1505,9 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
         path: "/dev".to_owned(),
         source,
     })?;
-    // After the namespaces, the mounts and the root, never before: the
-    // answering thread takes this root and these mounts as the programs'
-    // (owners' `Home`), which none of them can change but by `chroot`.
-    let supervision = owners::Supervision::start(links).map_err(|source| Error::Io {
-        path: "the owners thread".to_owned(),
-        source,
-    })?;
-    supervision
-        .watch_this_thread()
-        .map_err(|source| Error::Io {
-            path: "the owners' filter".to_owned(),
-            source,
-        })?;
+    // After the namespaces, the mounts, the root and the name, which take
+    // what is withheld from here on.
+    withhold_from_the_programs(Path::new(USER_NAMESPACES))?;
     // Under the profile atomos ships, what it runs is not atomos: the
     // programs run under the profile without `userns`, `mount` or the
     // capabilities that reach the kernel's own code (sandbox-security.md, R5).
@@ -1558,35 +1515,66 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
         Path::new("/proc/thread-self/attr/apparmor/current"),
         Path::new("/proc/thread-self/attr/apparmor/exec"),
     )?;
-    let ran = run_in_order(commands, &mut status_file, answer.as_ref());
-    let report = supervision.finish().map_err(|source| Error::Io {
-        path: "the owners thread".to_owned(),
-        source,
-    })?;
-    // The owners kept by path are the tree's as much as its files are: a
-    // table that cannot be written is a run that cannot be trusted. Written
-    // only for programs that succeeded, as only their changes are kept.
-    let kept = |source| Error::Io {
-        path: LINKS_RUN.to_owned(),
-        source,
+    run_in_order(commands, &mut status_file, answer.as_ref())
+}
+
+/// How many user namespaces may be made in the sandbox's, as its own `/proc`
+/// says it: a limit of the namespace's own, which its root may lower, and
+/// raise again only with `CAP_SYS_RESOURCE` (`user_namespaces(7)`).
+const USER_NAMESPACES: &str = "/proc/sys/user/max_user_namespaces";
+
+/// The capabilities the namespace's root holds that no maintainer script
+/// needs, and that reach kernel code an unprivileged program cannot: over the
+/// sandbox's own mounts and namespaces (`CAP_SYS_ADMIN`), its empty network,
+/// the kernel's modules, raw devices, the clock, a reboot, BPF and
+/// performance counters, a security module's policy -- the set the `AppArmor`
+/// profile `atomos-sandboxed` denies too -- and `CAP_SYS_RESOURCE`, which
+/// would raise the limit [`USER_NAMESPACES`] sets.
+const WITHHELD: rustix::thread::CapabilitySet = rustix::thread::CapabilitySet::SYS_ADMIN
+    .union(rustix::thread::CapabilitySet::NET_ADMIN)
+    .union(rustix::thread::CapabilitySet::NET_RAW)
+    .union(rustix::thread::CapabilitySet::SYS_MODULE)
+    .union(rustix::thread::CapabilitySet::SYS_RAWIO)
+    .union(rustix::thread::CapabilitySet::SYS_TIME)
+    .union(rustix::thread::CapabilitySet::SYS_BOOT)
+    .union(rustix::thread::CapabilitySet::BPF)
+    .union(rustix::thread::CapabilitySet::PERFMON)
+    .union(rustix::thread::CapabilitySet::MAC_ADMIN)
+    .union(rustix::thread::CapabilitySet::MAC_OVERRIDE)
+    .union(rustix::thread::CapabilitySet::SYS_RESOURCE);
+
+/// What the namespace's root could do and the programs may not, taken away
+/// for good before the first of them starts (sandbox-security.md, R6), each
+/// by the kernel:
+///
+/// - **another user namespace**, which takes no capability and in which a
+///   program would be root again: its namespace's limit, at `limit`, is 0;
+/// - **the capabilities [`WITHHELD`]**: out of the bounding set, so no
+///   program regains one, by `execve` or otherwise -- mounting and every
+///   other kind of namespace among them;
+/// - **privilege gained by running a file**: `no_new_privs`, so a program
+///   that became an account of the image becomes nobody else by a
+///   set-user-ID or set-group-ID file or file capabilities.
+fn withhold_from_the_programs(limit: &Path) -> Result<(), Error> {
+    let namespaces = || std::fs::write(limit, b"0");
+    let capabilities = || {
+        WITHHELD.iter().try_for_each(|capability| {
+            rustix::thread::remove_capability_from_bounding_set(capability)
+                .map_err(std::io::Error::from)
+        })
     };
-    if ran.is_ok() {
-        links_file
-            .write_all(&owners::encode_by_path(&report.by_path))
-            .map_err(kept)?;
-        links_file.sync_all().map_err(kept)?;
+    let privileges = || rustix::thread::set_no_new_privs(true).map_err(std::io::Error::from);
+    let steps: [(&str, &dyn Fn() -> std::io::Result<()>); 3] = [
+        ("making another user namespace", &namespaces),
+        ("the capabilities the namespace's root has", &capabilities),
+        ("gaining privileges by running a file", &privileges),
+    ];
+    for (what, step) in steps {
+        step().map_err(|error| Error::Unavailable {
+            why: format!("the programs could not be kept from {what}: {error}"),
+        })?;
     }
-    let total: u64 = report.answered.values().sum();
-    let _ = writeln!(
-        report_file,
-        "{total} answered in {} ms\nanswered: {:?}\nswitched: {:?}\nwalked: {}\nby path: {}",
-        report.nanos / 1_000_000,
-        report.answered,
-        report.switched,
-        report.walked,
-        report.by_path.len()
-    );
-    ran
+    Ok(())
 }
 
 /// Make the tree the root, with the build machine's root gone rather than
@@ -2341,17 +2329,22 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
             .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_journal::said(&error)))
     }
 
-    /// What can be checked without starting anything: a kernel that hands a
-    /// program's system calls over to be answered, looks paths up with
-    /// `openat2` and lets one process read another's memory, and that has not
-    /// turned unprivileged user namespaces off. Each is the usual reason a
-    /// first package step fails on a new build machine.
+    /// What can be checked without starting anything: a kernel that has not
+    /// turned unprivileged user namespaces off, and an `AppArmor` that lets
+    /// atomos have one. Each is the usual reason a first package step fails
+    /// on a new build machine.
+    ///
+    /// Not whether the subordinate ids can be mapped: where they cannot --
+    /// `no_new_privs`, no `newuidmap`, no range -- a build whose package
+    /// steps are all in the cache still finishes, and one that has to run
+    /// one is refused there, naming why ([`Sandbox::run`]). Said here, at the
+    /// start, as what the build will do.
     fn ready(&self) -> Result<(), atomos_modulekit::sandbox::Refusal> {
         let refused =
             |error: Error| atomos_modulekit::sandbox::Refusal(atomos_journal::said(&error));
-        // One id and the owners kept as data (owners.rs) -- no
-        // range of ids, no helper to map one.
-        owners::ready().map_err(|error| refused(Error::Unready(error)))?;
+        if let Err(unready) = subordinate::ready() {
+            tracing::info!("a package step runs here only from the cache: {unready}");
+        }
         for (switch, means) in [
             (
                 "/proc/sys/kernel/unprivileged_userns_clone",
@@ -2556,7 +2549,38 @@ mod tests {
         );
     }
 
-    use super::{confine_the_programs, refusers, restricted_by_apparmor};
+    use super::{
+        confine_the_programs, refusers, restricted_by_apparmor, withhold_from_the_programs,
+    };
+
+    #[test]
+    fn what_cannot_be_withheld_from_the_programs_stops_the_run_naming_it() {
+        // A limit that cannot be written: here a directory, in the sandbox a
+        // `/proc` without the namespace's sysctls.
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-withheld-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let said = withhold_from_the_programs(temporary.path())
+            .expect_err("a directory is no limit")
+            .to_string();
+        assert!(
+            said.contains("could not be kept from making another user namespace"),
+            "{said}"
+        );
+        // And capabilities this process may not drop, outside a namespace of
+        // its own -- asked on a thread of its own, which nothing else runs on.
+        let limit = temporary.path().join("limit");
+        let said = std::thread::spawn(move || withhold_from_the_programs(&limit))
+            .join()
+            .expect("a thread")
+            .expect_err("unprivileged, out here")
+            .to_string();
+        assert!(
+            said.contains("the capabilities the namespace's root has"),
+            "{said}"
+        );
+    }
 
     #[test]
     fn the_programs_are_put_under_the_sandboxed_profile_only_from_atomos_s_own() {

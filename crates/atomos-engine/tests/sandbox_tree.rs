@@ -552,6 +552,31 @@ fn what_modules_changed_between_two_runs_brings_the_tree_on_disk_up_to_date() {
     assert_eq!(meaning(&on_disk), meaning(&tree));
 }
 
+/// An access control list naming this test's group, as a program sets one:
+/// the kernel keeps it, the image's filesystem cannot (Q-305). Version 2,
+/// then the owner, the group, the group named, the mask and the others.
+fn given_an_acl(path: &std::path::Path) {
+    let mut acl = 2u32.to_le_bytes().to_vec();
+    for (tag, permissions, id) in [
+        (0x01u16, 6u16, u32::MAX),
+        (0x04, 4, u32::MAX),
+        (0x08, 4, rustix_gid()),
+        (0x10, 4, u32::MAX),
+        (0x20, 4, u32::MAX),
+    ] {
+        acl.extend(tag.to_le_bytes());
+        acl.extend(permissions.to_le_bytes());
+        acl.extend(id.to_le_bytes());
+    }
+    rustix::fs::lsetxattr(
+        path,
+        "system.posix_acl_access",
+        &acl,
+        rustix::fs::XattrFlags::empty(),
+    )
+    .expect("an access control list");
+}
+
 #[test]
 fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_saw_it() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -602,9 +627,11 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
     )
     .expect("opaque");
     left(&upper.join("var/lib/pkg/new"), "new");
-    // Two names the programs gave one new file.
+    // Two names the programs gave one new file, and an access control list
+    // a program set on it.
     left(&upper.join("srv/a"), "linked");
     fs::hard_link(upper.join("srv/a"), upper.join("srv/b")).expect("a second name");
+    given_an_acl(&upper.join("srv/a"));
     std::os::unix::fs::symlink("usr/sbin", upper.join("bin")).expect("a link");
     // Whatever made the directories in this test made them with the
     // builder's umask; the image's are 0755 unless said otherwise.
@@ -631,8 +658,8 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
         changes.kept.entries().values().all(|entry| entry
             .xattrs
             .keys()
-            .all(|name| !name.starts_with("user.overlay."))),
-        "overlayfs's marks are not the image's"
+            .all(|name| !name.starts_with("user.overlay.") && !name.starts_with("system."))),
+        "overlayfs's marks are not the image's, nor is an access control list"
     );
 
     let mut expected = Rootfs::seeded(tree.entries().clone()).expect("the same tree");
@@ -652,14 +679,16 @@ fn what_the_programs_changed_is_read_off_the_upper_layer_and_folded_in_as_they_s
         "the name nobody changed kept what the file held"
     );
     assert!(!on_disk.exists("/etc/conf.d/x"));
+    let carries = |path: &str, name: &str| {
+        rustix::fs::lgetxattr(base.join(path), name, &mut [0u8; 64]).is_ok()
+    };
     assert!(
-        rustix::fs::lgetxattr(
-            base.join("etc/hostname"),
-            "user.overlay.origin",
-            &mut [0u8; 16]
-        )
-        .is_err(),
+        !carries("etc/hostname", "user.overlay.origin"),
         "and the marks stayed with the overlay"
+    );
+    assert!(
+        !carries("srv/a", "system.posix_acl_access"),
+        "and the access control list too: the next run's programs see the image"
     );
 }
 

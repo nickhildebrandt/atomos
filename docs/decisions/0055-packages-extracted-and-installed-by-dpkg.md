@@ -4,7 +4,8 @@
 Q-375; the daily check for security updates, Q-390); the nightly raise of
 the lock list within the pinned release (Q-372), the base image from the
 extractor and each build's own copy from the global cache the builder's,
-as implementation details; not built (M15.20-M15.23, M15.28) ·
+as implementation details; the subordinate ids built and the emulation
+removed (M15.20, M15.23); the extractor not built (M15.21, M15.28) ·
 **Supersedes:** [0050](0050-owners-as-data.md), and in part
 [0034](0034-apt-reaches-no-network.md) (apt's path) and
 [0044](0044-one-debian-trixie.md) (`debian:trixie-slim` as the base) ·

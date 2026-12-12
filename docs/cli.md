@@ -272,10 +272,10 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   apt        d28667e6f49a  2 min  Upgrade the base image's packages
-│ 2.   bus        729c704695cc  2 min  Install the system bus (dbus)
-│ 3.   firewall   674c96ac5066  2 min  Configure firewall (nftables): deny everything
-│ 4.   health     a09008d3f056  2 min  Watch the hardware's health (smartmontools)
+│ 1.   apt        b4c4d079de6b  2 min  Upgrade the base image's packages
+│ 2.   bus        3b62f7f76cfc  2 min  Install the system bus (dbus)
+│ 3.   firewall   ed36a83860f9  2 min  Configure firewall (nftables): deny everything
+│ 4.   health     1eea026752ad  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -763,10 +763,18 @@ release is configurable from ([§12c](../CONTRIBUTING.md), [decision
 recorded in the manifest, because a tag can be moved under a build and a digest
 cannot: it is what says, later, which image this one was built on.
 
-**What it needs, the first time it installs packages:** a user namespace, and
-a kernel that hands a program's system calls over to be answered (Linux 5.6),
-which is what the [sandbox](build/sandbox.md) runs in. A machine without them
-is told so by name.
+**What it needs, the first time it installs packages:** a user namespace
+(Linux 5.11, for the overlay in it), `newuidmap` and `newgidmap` -- Debian's
+and Ubuntu's `uidmap`, Fedora's `shadow-utils` -- and a range of at least
+65,536 subordinate ids for the person building in `/etc/subuid` and
+`/etc/subgid`, which Debian's and Fedora's `useradd` give every account it
+makes; one made before can be given one with `usermod --add-subuids
+100000-165535 --add-subgids 100000-165535 <user>`. That is what the
+[sandbox](build/sandbox.md) runs in. Where `no_new_privs` is set -- an
+agent's session, a container run with `no-new-privileges` -- `newuidmap`
+cannot map the range: a build there runs every step from the cache, and one
+that would run a package's programs is refused, saying why. A machine
+without any of them is told so by name.
 
 **Ubuntu.** Ubuntu, from 24.04 on, lets an
 unconfined program make a user namespace but takes every capability in it
@@ -801,7 +809,7 @@ profile is refused before anything starts, and the refusal says this.
 
 **Other machines.** Debian (12 on), Ubuntu (22.04 on), Fedora, RHEL and its
 rebuilds (9 on) and Arch let every user make a user namespace as they come,
-and have the kernel the sandbox needs (Linux 5.6 or newer): nothing to do.
+and have the kernel the sandbox needs (Linux 5.11 or newer): nothing to do.
 RHEL 8's kernel (4.18) is too old, and a build there is refused by name.
 atomos builds on x86-64 machines; ARM is out of scope, as a build machine and
 as a target.
@@ -813,15 +821,15 @@ before a build starts, with the setting that does it:
 | --- | --- | --- |
 | `kernel.unprivileged_userns_clone = 0`, `user.max_user_namespaces = 0` | hardened kernels, some distributions' defaults | the setting, which is a `sysctl` |
 | AppArmor's restriction | Ubuntu 24.04 on | the profile above |
-| `kernel.yama.ptrace_scope = 3` | hardened machines | no process may read another's memory, which the sandbox does to read what a program asks; 1 and 2 are fine |
-| SELinux's `deny_ptrace` | where a site turns it on | the same, and `setsebool -P deny_ptrace off` |
+| no `newuidmap`, or no range in `/etc/subuid` | minimal installs, accounts made before the distribution gave ranges | the package to install, or the `usermod` line above |
+| `no_new_privs` | agents' sessions, containers run with `no-new-privileges` | the setting, and that cached steps still build |
 
 What can only be seen when it happens is named where a namespace is refused:
 a container whose seccomp profile refuses user namespaces (Docker's default
 one does, Podman's does not), an SELinux policy that refuses one to the
 program's domain (the audit log says so), an AppArmor profile atomos runs
-under that does not allow `userns`, and a sandbox around the build that
-already answers its programs' system calls (the kernel takes one at a time).
+under that does not allow `userns`, and a `newuidmap` that refuses the
+range (`/etc/subuid` naming another user's).
 Tested on Debian 13 (Linux 6.12), Ubuntu 24.04 with the restriction on
 (6.8, with the profile; refused with the way out without it) and Fedora 43
 with SELinux enforcing (6.17): the sandbox's tests and the networked package

@@ -376,9 +376,16 @@ fn what_scripts_decide(
 /// The questions [`who_the_answers_say`] has Perl ask.
 const SCRIPT: &str = r#"
 use strict; use warnings; use Socket; use POSIX ();
+# Where an account writes what it found: the tree's root is root's, and the
+# kernel holds an account to that.
+mkdir "/said" or die "mkdir: $!";
+chmod 01777, "/said" or die "chmod: $!";
 my $path = "/run/peer.sock";
 socket(my $server, AF_UNIX, SOCK_STREAM, 0) or die "socket: $!";
 bind($server, pack_sockaddr_un($path)) or die "bind: $!";
+# Anybody may connect, as to D-Bus's socket: connecting takes the right to
+# write it, which the kernel holds an account to.
+chmod 0777, $path or die "chmod: $!";
 listen($server, 1) or die "listen: $!";
 my $client = fork() // die "fork: $!";
 if ($client == 0) {
@@ -399,59 +406,24 @@ if ($starter == 0) {
     # clone(CLONE_PARENT | SIGCHLD): a child of this one's parent.
     my $started = syscall(56, 0x8000 | 17, 0, 0, 0, 0);
     if ($started == 0) {
-        open(my $said, ">", "/beside.said") or POSIX::_exit(1);
+        open(my $said, ">", "/said/beside.said") or POSIX::_exit(1);
         print $said POSIX::getuid(), "\n";
         close $said;
     }
-    POSIX::_exit(0);
-}
-1 while waitpid(-1, 0) > 0;
-# The same, by a starter that then works in its own code for two seconds,
-# asking nothing -- to /proc it is not through its call -- before it ends.
-my $busy = fork() // die "fork: $!";
-if ($busy == 0) {
-    POSIX::setuid(51) or die "setuid: $!";
-    my $started = syscall(56, 0x8000 | 17, 0, 0, 0, 0);
-    if ($started == 0) {
-        sleep 3;
-        open(my $said, ">", "/busy.said") or POSIX::_exit(1);
-        print $said POSIX::getuid(), "\n";
-        close $said;
-        POSIX::_exit(0);
-    }
-    my $until = time + 2;
-    1 while time < $until;
-    POSIX::_exit(0);
-}
-1 while waitpid(-1, 0) > 0;
-# The same busy starter, whose child asks at once: before its starter is
-# through, and bearing the same name as the parent, so that nothing but the
-# start settling tells whose it is.
-my $eager = fork() // die "fork: $!";
-if ($eager == 0) {
-    POSIX::setuid(53) or die "setuid: $!";
-    my $started = syscall(56, 0x8000 | 17, 0, 0, 0, 0);
-    if ($started == 0) {
-        open(my $said, ">", "/eager.said") or POSIX::_exit(1);
-        print $said POSIX::getuid(), "\n";
-        close $said;
-        POSIX::_exit(0);
-    }
-    my $until = time + 2;
-    1 while time < $until;
     POSIX::_exit(0);
 }
 1 while waitpid(-1, 0) > 0;
 mkdir "/shared" or die "mkdir: $!";
 chown 0, 45, "/shared" or die "chown: $!";
-chmod 02775, "/shared" or die "chmod: $!";
+# Anybody may write here: what is asked is the group the directory gives.
+chmod 02777, "/shared" or die "chmod: $!";
 my $maker = fork() // die "fork: $!";
 if ($maker == 0) {
     my $failed = sub {
         # Taken before open, which sets it again (Perl asks the new file
         # whether it is a terminal).
         my $error = $! + 0;
-        open(my $why, ">", "/made.said") or POSIX::_exit(1);
+        open(my $why, ">", "/said/made.said") or POSIX::_exit(1);
         print $why "$_[0]: $error\n";
         close $why;
         POSIX::_exit(1);
@@ -468,8 +440,8 @@ if ($maker == 0) {
 }
 waitpid($maker, 0);
 # A child that ended without saying why: its status says something.
-if ($? != 0 && !-e "/made.said") {
-    open(my $status, ">", "/made.said") or die "open: $!";
+if ($? != 0 && !-e "/said/made.said") {
+    open(my $status, ">", "/said/made.said") or die "open: $!";
     print $status "ended with status $?\n";
     close $status;
 }
@@ -481,9 +453,9 @@ if ($keeper == 0) {
     POSIX::setuid(48) or die "setuid: $!";
     my $keeps = syscall(157, 7, 0, 0, 0, 0);
     my $bits = syscall(157, 27, 0, 0, 0, 0);
-    # A securebit newer than Linux 6.12 is refused as 6.12 refuses it.
+    # Securebits are set only with CAP_SETPCAP, which an account lacks.
     my $newer = syscall(157, 28, 0x100, 0, 0, 0) == -1 ? $! + 0 : 0;
-    open(my $kept, ">", "/kept.said") or POSIX::_exit(1);
+    open(my $kept, ">", "/said/kept.said") or POSIX::_exit(1);
     print $kept "$keeps $bits $newer\n";
     close $kept;
     POSIX::_exit(0);
@@ -491,6 +463,7 @@ if ($keeper == 0) {
 waitpid($keeper, 0);
 # An ACL that names group 4 (adm), as systemd's tmpfiles sets on the journal:
 # version 2, then user::rwx, group::r-x, group:4:r-x, mask::r-x, other::r-x.
+# Set and read back as the kernel keeps it; the image's filesystem keeps none.
 my ($target, $acl_name) = ("/acl.target", "system.posix_acl_access");
 open(my $touched, ">", $target) or die "open: $!";
 close $touched;
@@ -502,78 +475,13 @@ my $get = syscall(191, $target, $acl_name, $buffer, 64) == -1 ? $! + 0 : 0;
 open(my $acl_said, ">", "/acl.said") or die "open: $!";
 print $acl_said "$set $get\n";
 close $acl_said;
-# One larger than the sandbox reads -- 65 entries -- which may say anything:
-# said too, not taken for the mode.
-my $large_target = "/acl.large";
-open(my $large, ">", $large_target) or die "open: $!";
-close $large;
-my $long = pack("V", 2) . pack("vvV", 1, 7, 0xffffffff) x 65;
-syscall(188, $large_target, $acl_name, $long, length($long), 0);
-# The same, by a program a package's maintainer script runs: dpkg says which
-# in the environment, and the notice names the package.
-{
-    local $ENV{DPKG_MAINTSCRIPT_PACKAGE} = "acl-demo";
-    local $ENV{DPKG_MAINTSCRIPT_NAME} = "postinst";
-    my $script = fork() // die "fork: $!";
-    if ($script == 0) {
-        exec($^X, "-e", 'my ($p, $n, $v) = ("/acl.target", "system.posix_acl_default", "x");'
-            . ' syscall(188, $p, $n, $v, 1, 0); exit 0') or POSIX::_exit(1);
-    }
-    waitpid($script, 0);
-}
-# stat(2) of a file the sandbox answers for -- one owned by 50 -- into a
-# buffer in Perl's own code, which the program cannot write: EFAULT (14),
-# as the kernel answers, and Perl's code is left as it was.
-my $owned = "/owned.target";
-open(my $made_owned, ">", $owned) or die "open: $!";
-close $made_owned;
-chown 50, 50, $owned or die "chown: $!";
-open(my $maps, "<", "/proc/self/maps") or die "maps: $!";
-my ($code) = map { /^([0-9a-f]+)-\S+ r-xp/ ? do { no warnings "portable"; hex($1) } : () } <$maps>;
-close $maps;
-my $faulted = syscall(4, $owned, $code) == -1 ? $! + 0 : 0;
-open(my $fault_said, ">", "/fault.said") or die "open: $!";
-print $fault_said "$faulted\n";
-close $fault_said;
-# A path the program put at the very end of a page before one it cannot read
-# (PROT_NONE), and one in that page: the first is read and answered -- the
-# file is 50's -- the second is EFAULT (14), as the kernel's getname says.
-my $pages = syscall(9, 0, 8192, 3, 0x22, -1, 0);
-die "mmap: $!" if $pages == -1;
-my $edge_path = "$owned\0";
-my $at = $pages + 4096 - length($edge_path);
-open(my $put, ">", "/path.src") or die "open: $!";
-print $put $edge_path;
-close $put;
-open($put, "<", "/path.src") or die "open: $!";
-syscall(0, fileno($put), $at, length($edge_path)) == length($edge_path) or die "read: $!";
-close $put;
-syscall(10, $pages + 4096, 4096, 0) == 0 or die "mprotect: $!";
-my $stat = "\0" x 144;
-my $edge = syscall(4, $at, $stat) == -1 ? $! + 0 : 0;
-my $edge_uid = unpack("x28 L", $stat);
-my $locked = syscall(4, $pages + 4096, $stat) == -1 ? $! + 0 : 0;
-open(my $edge_said, ">", "/edge.said") or die "open: $!";
-print $edge_said "$edge $edge_uid $locked\n";
-close $edge_said;
-# Who is at the other end of a socket that has none: the kernel's answer,
-# pid 0 and ids -1, asked by somebody who switched (so the sandbox is asked).
-my $lonely = fork() // die "fork: $!";
-if ($lonely == 0) {
-    POSIX::setuid(42) or POSIX::_exit(1);
-    socket(my $unix, AF_UNIX, SOCK_STREAM, 0) or POSIX::_exit(1);
-    socket(my $tcp, AF_INET, SOCK_STREAM, 0) or POSIX::_exit(1);
-    my @said = map {
-        my $value = getsockopt($_, SOL_SOCKET, SO_PEERCRED);
-        defined $value ? join(":", unpack("iII", $value)) : "error " . ($! + 0)
-    } ($unix, $tcp);
-    open(my $lonely_said, ">", "/lonely.said") or POSIX::_exit(1);
-    print $lonely_said "@said\n";
-    close $lonely_said;
-    POSIX::_exit(0);
-}
-waitpid($lonely, 0);
-# clone with CLONE_NEWUSER | SIGCHLD: refused, EPERM (1), before it is asked.
+# The same as a directory's default, which what is made in it inherits.
+my ($directory, $default_name) = ("/acl.dir", "system.posix_acl_default");
+mkdir $directory or die "mkdir: $!";
+syscall(188, $directory, $default_name, $acl, length($acl), 0) == 0
+    or die "default ACL: $!";
+# clone with CLONE_NEWUSER | SIGCHLD: refused, ENOSPC (28), as the sandbox's
+# namespace may make no other.
 my $nested = syscall(56, 0x10000000 | 17, 0, 0, 0, 0);
 POSIX::_exit(0) if $nested == 0;
 my $nested_said = $nested == -1 ? $! + 0 : "started $nested";
@@ -587,19 +495,21 @@ unlink $path;
 "#;
 
 // A program that is somebody else starts a child and ends at once at a
-// signal from the kernel (SIGSEGV, a read of address 8), which the filter
-// does not see. Either the child is who its parent was, or the run is
-// refused as one whose provenance cannot be known (R3) -- never a child
-// that is silently root.
+// signal from the kernel (SIGSEGV, a read of address 8): the child is who
+// its parent was, never root.
 const CRASHING: &str = r#"
 use strict; use warnings; use POSIX ();
+# Where an account writes what it found: the tree's root is root's, and the
+# kernel holds an account to that.
+mkdir "/said" or die "mkdir: $!";
+chmod 01777, "/said" or die "chmod: $!";
 my $parent = fork() // die "fork: $!";
 if ($parent == 0) {
     POSIX::setuid(49) or die "setuid: $!";
     my $child = fork() // die "fork: $!";
     if ($child == 0) {
         sleep 1;
-        open(my $said, ">", "/orphan.said") or POSIX::_exit(1);
+        open(my $said, ">", "/said/orphan.said") or POSIX::_exit(1);
         print $said POSIX::getuid(), "\n";
         close $said;
         POSIX::_exit(0);
@@ -612,18 +522,21 @@ sleep 2;
 "#;
 
 // A parent starts a process that becomes 52 and starts a child beside
-// itself (CLONE_PARENT), and at once starts another of its own. Either the
-// first is 52 and the second root, or the run is refused because which is
-// whose cannot be known (R3) -- never one taken for the other.
+// itself (CLONE_PARENT), and at once starts another of its own: the first is
+// 52 and the second root, never one taken for the other.
 const SIBLINGS: &str = r#"
 use strict; use warnings; use POSIX ();
+# Where an account writes what it found: the tree's root is root's, and the
+# kernel holds an account to that.
+mkdir "/said" or die "mkdir: $!";
+chmod 01777, "/said" or die "chmod: $!";
 my $caller = fork() // die "fork: $!";
 if ($caller == 0) {
     POSIX::setuid(52) or die "setuid: $!";
     my $started = syscall(56, 0x8000 | 17, 0, 0, 0, 0);
     if ($started == 0) {
         sleep 2;
-        open(my $said, ">", "/caller.said") or POSIX::_exit(1);
+        open(my $said, ">", "/said/caller.said") or POSIX::_exit(1);
         print $said POSIX::getuid(), "\n";
         close $said;
         POSIX::_exit(0);
@@ -633,7 +546,7 @@ if ($caller == 0) {
 my $sibling = fork() // die "fork: $!";
 if ($sibling == 0) {
     sleep 2;
-    open(my $said, ">", "/sibling.said") or POSIX::_exit(1);
+    open(my $said, ">", "/said/sibling.said") or POSIX::_exit(1);
     print $said POSIX::getuid(), "\n";
     close $said;
     POSIX::_exit(0);
@@ -642,7 +555,7 @@ if ($sibling == 0) {
 "#;
 
 /// Whether a child started beside its starter, while the parent started
-/// another, is told apart from it or the run refused, and what was found.
+/// another, is told apart from it, and what was found.
 fn siblings_kept(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
@@ -659,8 +572,7 @@ fn siblings_kept(
         &std::collections::BTreeMap::new(),
     );
     if let Err(error) = ran {
-        let said = why(&error);
-        return (said.contains("provenance R3"), format!("refused: {said}"));
+        return (false, format!("refused: {}", why(&error)));
     }
     let said = |path: &str| match tree.entry(path).map(|entry| &entry.content) {
         Some(atomos_modulekit::rootfs::Content::File(bytes)) => {
@@ -668,7 +580,7 @@ fn siblings_kept(
         }
         _ => "nothing".to_owned(),
     };
-    let (caller, sibling) = (said("/caller.said"), said("/sibling.said"));
+    let (caller, sibling) = (said("/said/caller.said"), said("/said/sibling.said"));
     (
         caller == "52" && sibling == "0",
         format!("the caller's child is {caller}, the parent's {sibling}"),
@@ -676,7 +588,7 @@ fn siblings_kept(
 }
 
 /// Whether a child whose parent the kernel ended as it started it is its
-/// parent's, or the run is refused, and what was found.
+/// parent's, and what was found.
 fn provenance_kept(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
@@ -693,10 +605,12 @@ fn provenance_kept(
         &std::collections::BTreeMap::new(),
     );
     if let Err(error) = ran {
-        let said = why(&error);
-        return (said.contains("provenance R3"), format!("refused: {said}"));
+        return (false, format!("refused: {}", why(&error)));
     }
-    let uid = match crashed.entry("/orphan.said").map(|entry| &entry.content) {
+    let uid = match crashed
+        .entry("/said/orphan.said")
+        .map(|entry| &entry.content)
+    {
         Some(atomos_modulekit::rootfs::Content::File(bytes)) => {
             String::from_utf8_lossy(bytes).trim().to_owned()
         }
@@ -705,9 +619,9 @@ fn provenance_kept(
     (uid == "49", format!("it is {uid}"))
 }
 
-/// What a program learns of who another is, where the kernel would tell it
-/// and the sandbox answers instead (decision 0050), asked by Debian's own
-/// Perl, which every Debian image has:
+/// What a program learns of who another is, with real ids under the
+/// sandbox's subordinate range (decision 0055), asked by Debian's own Perl,
+/// which every Debian image has:
 ///
 /// - a server that is root asks a client that became `42:43` who it is
 ///   (`SO_PEERCRED`, as D-Bus and PostgreSQL's `peer` ask): `42:43`;
@@ -716,15 +630,11 @@ fn provenance_kept(
 ///   that started it, not its parent's root;
 /// - a process that became `47:46` makes a file without a name (`O_TMPFILE`)
 ///   in a set-group-ID directory of group `45`, and names it: `47:45`;
-/// - `stat` into a buffer the program cannot write is `EFAULT`, as the
-///   kernel's, and not written past the page's protection;
-/// - a path that ends just before a page the program cannot read is read,
-///   and one in that page is `EFAULT`;
-/// - `SO_PEERCRED` on a socket with nobody at the other end is the
-///   kernel's answer, pid 0;
-/// - `clone` with `CLONE_NEWUSER` is refused, `EPERM`;
-/// - root sets a POSIX ACL that names a group, and reads it back: both are
-///   answered `EOPNOTSUPP`, as squashfs, which has no place for one, would.
+/// - `clone` with `CLONE_NEWUSER` is refused, `ENOSPC`: the sandbox's
+///   namespace may make no other (R6);
+/// - root sets a POSIX ACL that names a group, and a default one on a
+///   directory, as the kernel takes them -- and neither is in the image,
+///   whose filesystem has no place for one, and each is said (Q-305).
 fn who_the_answers_say(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     sandbox: &dyn atomos_modulekit::sandbox::Sandbox,
@@ -744,8 +654,7 @@ fn who_the_answers_say(
     )]);
     let orphaned = (
         format!(
-            "a child whose parent the kernel ended as it started it is its parent's, or the \
-             run is refused: {}",
+            "a child whose parent the kernel ended as it started it is its parent's: {}",
             orphan.1
         ),
         orphan.0,
@@ -763,15 +672,14 @@ fn who_the_answers_say(
         _ => "nothing".to_owned(),
     };
     let made = image.entry("/shared/made").map_or_else(
-        || format!("nothing ({})", said("/made.said")),
+        || format!("nothing ({})", said("/said/made.said")),
         |entry| format!("{}:{}", entry.owner.uid, entry.owner.gid),
     );
     let mut claims = vec![
         orphaned,
         (
             format!(
-                "a child beside its starter is told from one its parent started at once, or the \
-                 run is refused: {}",
+                "a child beside its starter is told from one its parent started at once: {}",
                 siblings.1
             ),
             siblings.0,
@@ -781,7 +689,7 @@ fn who_the_answers_say(
                 "a file made without a name in a set-group-ID directory is its group's: {made}"
             ),
             // 95, EOPNOTSUPP: the kernel's own answer where its overlayfs makes
-            // no unnamed file (Ubuntu 24.04's Linux 6.8), not the sandbox's.
+            // no unnamed file (Ubuntu 24.04's Linux 6.8).
             made == "47:45" || made == "nothing (O_TMPFILE: 95)",
         ),
     ];
@@ -789,38 +697,36 @@ fn who_the_answers_say(
         let found = said(file);
         (format!("{claim}: {found}"), found == *expected)
     }));
-    claims.push(acls_said());
+    claims.push(acls_said(&image));
     claims
 }
 
-/// Each access control list refused that says more than a file's mode is
-/// said, with its path and who wanted it (Q-305): a program, or the package
-/// whose maintainer script ran it.
-fn acls_said() -> (String, bool) {
+/// Each access control list a program set is said, with its path and kind,
+/// and none is in the image (Q-305): squashfs, the image's filesystem, has no
+/// place for one.
+fn acls_said(image: &atomos_modulekit::rootfs::Rootfs) -> (String, bool) {
     let heard = HEARD.lock().expect("what was heard").clone();
-    let refused: Vec<&String> = heard
+    let said: Vec<&String> = heard
         .iter()
         .filter(|line| line.contains("access control list"))
         .collect();
-    // The journal's ACL names group 4: more than the mode, and said.
-    let by_a_program = refused
-        .iter()
-        .any(|line| line.starts_with("`perl` was refused an access control list on /acl.target"));
-    // One too large to read is said, as one that may say more.
-    let too_large = refused
-        .iter()
-        .any(|line| line.starts_with("`perl` was refused an access control list on /acl.large"));
-    // What coreutils' `install` sets is the mode alone, and is not.
-    let only_what_says_more = !refused.iter().any(|line| line.contains("(install)"));
-    let by_a_package = refused.iter().any(|line| {
+    let access = said.iter().any(|line| {
+        line.starts_with("an access control list was set on /acl.target, and is not in the image")
+    });
+    let default = said.iter().any(|line| {
         line.starts_with(
-            "package acl-demo, in its postinst (perl) was refused a default access control \
-             list on /acl.target",
+            "a default access control list was set on /acl.dir, and is not in the image",
         )
     });
+    let carried = image.entries().values().any(|entry| {
+        entry
+            .xattrs
+            .keys()
+            .any(|name| name.starts_with("system.posix_acl"))
+    });
     (
-        format!("each access control list refused is said, with who wanted it: {refused:?}"),
-        by_a_program && by_a_package && too_large && only_what_says_more,
+        format!("each access control list set is said, and none is in the image: {said:?}"),
+        access && default && !carried,
     )
 }
 
@@ -864,47 +770,20 @@ impl tracing::Subscriber for Heard {
 
 /// What [`SCRIPT`] writes, what it shows, and what it must say.
 const ANSWERS: &[(&str, &str, &str)] = &[
-    // 0 and 50: read up to the locked page and answered; 14: EFAULT.
-    (
-        "/edge.said",
-        "a path that ends just before a page the program cannot read is read, one in that \
-         page is EFAULT",
-        "0 50 14",
-    ),
-    (
-        "/lonely.said",
-        "a socket with nobody at the other end is the kernel's answer",
-        "0:4294967295:4294967295 0:4294967295:4294967295",
-    ),
-    (
-        "/busy.said",
-        "a child started beside a starter busy in its own code is who the starter was",
-        "51",
-    ),
-    (
-        "/eager.said",
-        "a child started beside a busy starter, asking at once, is who the starter was",
-        "53",
-    ),
     (
         "/nested.said",
-        "clone that makes a user namespace is refused, EPERM",
-        "1",
+        "clone that makes a user namespace is refused, ENOSPC",
+        "28",
     ),
-    (
-        "/fault.said",
-        "an answer for a buffer the program cannot write is EFAULT, as the kernel's",
-        "14",
-    ),
-    // 95: EOPNOTSUPP, set and read, as squashfs, which keeps no ACL.
+    // 0 and 0: set, and read back, as the kernel keeps it.
     (
         "/acl.said",
-        "a POSIX ACL is answered as the image's filesystem, which keeps none, answers it",
-        "95 95",
+        "a POSIX ACL is set and read back as the kernel keeps one",
+        "0 0",
     ),
-    // 1: kept; 16: SECBIT_KEEP_CAPS; 1: EPERM for Linux 6.14's bit.
+    // 1: kept; 16: SECBIT_KEEP_CAPS; 1: EPERM, without CAP_SETPCAP.
     (
-        "/kept.said",
+        "/said/kept.said",
         "what was set of capabilities is what is read back",
         "1 16 1",
     ),
@@ -914,7 +793,7 @@ const ANSWERS: &[(&str, &str, &str)] = &[
         "42:43",
     ),
     (
-        "/beside.said",
+        "/said/beside.said",
         "a child started beside its starter is who its starter was",
         "44",
     ),
@@ -973,11 +852,10 @@ fn as_their_packages_say(
 /// The owners Debian's own packages give what they install, held to what
 /// Debian says rather than to what an earlier build happened to make.
 ///
-/// The sandbox keeps owners as data and answers a program's questions about
-/// them (decision 0050): what is checked here is that the answers add up to
-/// the system the packages describe. Each is a different way a package sets
-/// an owner, and each was the same in images built when the kernel kept
-/// owners itself:
+/// The kernel keeps them, under the sandbox's range of subordinate ids
+/// (decision 0055): what is checked here is that every `chown` a maintainer
+/// script made reached the image as it made it. Each is a different way a
+/// package sets an owner:
 ///
 /// - `dbus`'s script gives its launch helper to the group it made and sets
 ///   it set-user-ID afterwards (`dpkg-statoverride`): `root:messagebus 4754`;

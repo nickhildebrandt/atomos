@@ -2,12 +2,12 @@
 
 //! What the packages installed, held to what they say they install (M15.6).
 //!
-//! The build sandbox keeps owners as data (decision 0050): a package's
-//! `chown` is answered and written down, not done. Whatever the answers got
-//! wrong -- a race a program won against its own memory, a call answered
-//! the way no kernel would -- shows as a file that is not what its package
-//! says. So each file a package installed is held to its `.deb`'s tar
-//! header: its owner and group, by name as dpkg resolves them, and its mode.
+//! The build sandbox runs dpkg under real ids, the kernel keeping every
+//! owner (decision 0055). Whatever went wrong on the way -- an owner the tree
+//! did not carry across, a maintainer script that changed a file it should
+//! not have -- shows as a file that is not what its package says. So each
+//! file a package installed is held to its `.deb`'s tar header: its owner
+//! and group, by name as dpkg resolves them, and its mode.
 //! `dpkg-statoverride` says otherwise for a path, and is believed; a path
 //! `dpkg-divert` moved is looked for where it was moved to.
 //!

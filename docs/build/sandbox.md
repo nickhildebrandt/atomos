@@ -23,19 +23,11 @@ of the image, is 0755 rather than whatever the builder's umask made it: under
 
 ## What is changing
 
-Three things on this page are transitional, decided on 2026-12-12 and not
+Two things on this page are transitional, decided on 2026-12-12 and not
 built yet ([decision 0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md),
-roadmap M15.20-M15.23 and M15.28). This page describes what runs today, and
+roadmap M15.21-M15.22 and M15.28). This page describes what runs today, and
 says where each part goes:
 
-- **The ids.** Today the sandbox maps one id and keeps every other owner as
-  data, answering the programs' calls about owners itself (the owners
-  emulation, [decision 0050](../decisions/0050-owners-as-data.md)). It is
-  being removed. The target is a range of subordinate ids from `/etc/subuid`
-  and `/etc/subgid`, mapped through `newuidmap` and `newgidmap` (§15's
-  exception 4, granted again), so that dpkg and the maintainer scripts meet
-  real ids and the kernel answers for them. Where `no_new_privs` is set, no
-  package step will run, and a build there succeeds from cache hits alone.
 - **apt.** Today apt resolves and installs, from indexes and packages the
   build fetched for it. atomos's own extractor replaces it: every package
   the lock list names, fetched in parallel, verified, cached by content and
@@ -47,9 +39,9 @@ says where each part goes:
   needs -- a clone where the filesystem can, a copy where it cannot, never a
   hard link ([the cache](cache.md)).
 
-What stays: the overlay, the namespaces, no network, the `/dev`, `/sys`
-and `/proc` rules, one directory per build, and a program that fails
-changing nothing.
+What stays: the overlay, the namespaces and their range of subordinate ids,
+no network, the `/dev`, `/sys` and `/proc` rules, one directory per build,
+and a program that fails changing nothing.
 
 ## What it does
 
@@ -111,17 +103,36 @@ on a filesystem that keeps extended attributes in the `user.` namespace — the
 one the build cache is on. A machine where it cannot be mounted says so at the
 first package step, naming both.
 
-## Two processes, and one id
+## Two processes, and a range of ids
 
-*Transitional: the one id gives way to a range of subordinate ids
-([above](#what-is-changing)); the two processes stay.*
+The programs run in a user namespace that maps **a range of ids**: 0 is the
+person building, and 1 to 65535 are the first 65,535 of the subordinate ids
+`/etc/subuid` and `/etc/subgid` give them -- by name or by number, the first
+range long enough (decision 0055, §15's exception 4). A package gives files
+to `man`, `postgres`, `_apt`, and a maintainer script that becomes one of
+them is that id: dpkg and the scripts meet real ids, and the kernel answers
+for them -- every `chown`, `stat`, `setuid`, `SO_PEERCRED` and file
+capability as on the machine the image boots on. Nothing is intercepted.
 
-Being `root` inside a user namespace is free, and that is all the sandbox is
-given: **one id**, the person building, as root. Mapping a range of ids would
-need `CAP_SETUID` in the parent namespace, which only the set-user-ID
-`newuidmap` and `newgidmap` have -- and `no_new_privs`, which an agent's
-session and many CI containers set, takes it from them. Every other owner is
-kept as data instead ([below](#owners-kept-as-data), decision 0050).
+Mapping a range needs `CAP_SETUID` in the parent namespace, which only the
+set-user-ID `newuidmap` and `newgidmap` have. They are called at the paths
+the distribution installs them, `/usr/bin/newuidmap` and
+`/usr/bin/newgidmap`, never through `PATH`, and with an empty environment.
+Since subordinate group ids are mapped, `newgidmap` leaves `setgroups`
+allowed, and the sandbox drops the supplementary groups it inherited from the
+person building before anything else runs: what a program can reach through
+a group is what an account of the image could, not the builder's `docker` or
+`sudo`.
+
+**Where they cannot run, no package step does.** `no_new_privs` -- set by an
+agent's session, and by many CI containers through `no-new-privileges` --
+takes `CAP_SETUID` from a set-user-ID program; a machine without the
+helpers or without a range has nothing to map. A build there runs on: every
+step whose result is in the cache needs no sandbox. A step that would run a
+program is refused before the tree is written out, naming the cause and the
+fix -- `no-new-privileges` to take off, Debian's `uidmap` or Fedora's
+`shadow-utils` to install, the `usermod --add-subuids` line to run. There is
+no fallback that runs the programs another way.
 
 The build maps the sandbox's process from outside, so there are two:
 
@@ -132,15 +143,18 @@ The build maps the sandbox's process from outside, so there are two:
   changed since the last run
   start the sandbox  ───────────▶    unshare(user, mount, uts, pid, ipc, net)
   wait                    ◀───────   "I am in a namespace of my own"
-  map one id: ours, as root
-  "you are root now" ────────────▶   start the first process of the
+  newuidmap, newgidmap:
+  0 is us, 1-65535 our range
+  "you are root now" ────────────▶   drop the supplementary groups,
+                                     start the first process of the
                                      PID namespace, which:
                                        takes ownership of what was written
                                        lays the overlay, mounts /sys, /dev
                                        starts the programs' own process,
                                        first of a PID namespace of its own,
                                        which mounts /proc, makes the
-                                       overlay the root and runs them
+                                       overlay the root, withholds what
+                                       the programs never need and runs them
                                        reads the upper layer back
   take in what changed    ◀───────   writes it into a named pipe, which the
   while it is written                build reads as it arrives
@@ -161,100 +175,59 @@ reach it on its command line, one argument each, with `;;` between one command
 and the next — so a command with an argument that *is* `;;` is refused, naming
 its program, before the tree is written out, rather than split in two inside.
 
-The person building is `root` inside, which is what lets the build read the
-result back afterwards: every file in the tree belongs to them on the host.
-
-## Owners kept as data
-
-*Transitional, and being removed with M15.23: once the namespace maps a
-range of subordinate ids, the kernel keeps owners itself, and this section,
-the seccomp filter and the reviewed-kernel line go
-([above](#what-is-changing)).*
-
-A package gives files to `man`, `postgres`, `_apt`; a namespace with one id
-has nobody to give them to. So the owner is written down instead: in the
-extended attribute `user.atomos.owner` (`uid:gid`, absent for root) on the
-file itself, which moves with a rename, is shared by hard links and dies with
-the inode -- and, for a link, a pipe, a socket or a device node, which cannot
-carry a user attribute, in a table by path kept beside the tree.
-
-The programs see owners, not the record. Their process loads a seccomp filter
-that hands every call touching an owner or an identity to a thread of its own,
-which answers as the kernel would have:
-
-- `chown` and its relatives, with the kernel's permission rules, clearing
-  set-user-ID and capabilities as `chown(2)` does;
-- the `stat` family, from the record;
-- the attribute calls, which never show the record;
-- `setuid` and its relatives, `setgroups`, `capset`, `capget`, the `prctl`
-  options that change capabilities and securebits, and the `get*id` calls,
-  followed per thread as capabilities(7) says the kernel follows them, all
-  five capability sets included -- and `execve` of a set-ID program or one
-  with file capabilities;
-- what a process that is somebody else makes (`open` with `O_CREAT`, through
-  a link that leads nowhere yet too, `mkdir`, `mknod`, `symlink`), which is
-  theirs; and `rename`, `link` and `unlink`, which the record follows;
-- `fork`, `clone` and the calls that send signals, so a child is who its
-  parent was when it started, even once the parent is killed.
-
-A path is looked up as the asking program would look it up -- from its root,
-its working directory and its descriptors, `/proc/self` being its own. What
-the filter cannot see is refused as a kernel without it would refuse:
-`io_uring`, `clone3`, whose flags sit in a structure (every C library falls
-back to `clone`, whose flags the filter reads), and programs of another
-architecture. Reading the tree back, the record is the owner, and the
-attribute goes nowhere near the image.
+Reading the tree back, each file's owner is its owner on disk as the
+namespace sees it: the id the image means, whichever subordinate id the
+build machine keeps it under. An id the namespace does not map cannot be
+given to a file inside it -- `chown` past 65535 is `EINVAL`, and the step
+with it -- so every owner read back is one the range holds.
 
 ### What a maintainer script never needs
 
-A namespace's root reaches kernel code an unprivileged program cannot. The
-filter refuses with `EPERM`, as Docker's default profile and an unprivileged
-container refuse them, the calls a maintainer script never makes:
-- mounting in every spelling, and `pivot_root`;
-- `setns`, and `clone` or `unshare` with a flag that makes a namespace;
-- `bpf`, `perf_event_open` and `userfaultfd`;
-- the kernel's keyrings;
-- loading modules or another kernel;
-- swap, accounting and quotas.
+A namespace's root reaches kernel code an unprivileged program cannot. Just
+before the programs start, their process withholds from them what a
+maintainer script never uses, each kept by the kernel and none of it
+undoable from inside:
+- **Another user namespace:** the namespace's own
+  `user.max_user_namespaces` is set to 0, so `unshare -U` and `clone` with
+  `CLONE_NEWUSER` are `ENOSPC`; a namespace's limit is checked at every
+  level above too, and the programs, owning none of them, cannot raise it.
+- **The capabilities that reach the kernel's own code** leave the bounding
+  set: `CAP_SYS_ADMIN` -- mounting, `pivot_root`, every other namespace,
+  swap, quotas -- `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_SYS_MODULE`,
+  `CAP_SYS_RAWIO`, `CAP_SYS_TIME`, `CAP_SYS_BOOT`, `CAP_BPF`,
+  `CAP_PERFMON`, `CAP_MAC_ADMIN`, `CAP_MAC_OVERRIDE` and
+  `CAP_SYS_RESOURCE`, the set the AppArmor profile below denies. What owners
+  and accounts need stays: `chown`, the set-ID calls, `CAP_DAC_OVERRIDE`,
+  `CAP_FOWNER`, `CAP_SETFCAP`.
+- **`no_new_privs`:** neither comes back through a set-user-ID file or a
+  file's capabilities.
 
-The sandbox makes its own mounts before the filter is in place. On Ubuntu,
-the programs run under an AppArmor profile of their own besides
-([the security analysis](sandbox-security.md), R5 and R6).
+The sandbox makes its own mounts before. On Ubuntu, the programs run under an
+AppArmor profile of their own besides ([the security analysis](sandbox-security.md),
+R5 and R6).
 
-### A newer kernel's calls
+### Access control lists
 
-The filter knows the calls of the kernel it was reviewed against (Linux 6.12:
-the newest is `mseal`, numbered 462 on x86-64). Every call numbered after it
-is refused as a kernel without it would refuse it (`ENOSYS`), which every
-program has to fall back from, since it may run on an older kernel -- the
-same rule as Docker's default profile. A newer kernel's call that reads or
-writes owners or attributes therefore cannot pass unseen: Linux 6.13's
-`getxattrat`, `setxattrat`, `listxattrat` and `removexattrat` are four, and
-a program that tries them falls back to the calls that are answered.
-
-Reviewing a newer kernel is a short list: its new calls, each either watched
-(added to the filter's lists and answered) or left refused, and
-`NEWEST_REVIEWED` in `owners.rs` moved past them. A name the machine's
-libseccomp cannot number refuses the build rather than leaving a call
-unwatched, and a unit test holds every watched call below the line.
-
-A newer kernel's flag on a call already watched is a new call as much as a
-new number is, so it is refused the same way: a flag the reviewed kernel
-does not have is answered `EINVAL`, as that kernel would answer it
-(Linux 6.14's `AT_EXECVE_CHECK` on `execveat` is the first). Reviewing a
-kernel includes its new flags on the watched calls.
+The kernel keeps a POSIX ACL a program sets, as on any filesystem. The
+image's filesystem, squashfs, keeps none, so none is carried: reading the
+tree back says, for each file one is on, which kind and where -- `systemd`'s
+tmpfiles sets one on the journal's directory, which the boot that applies
+it sets again -- and folding takes it off the kept tree, so the next run's
+programs see the image (Q-305).
 
 ### What holds it to the truth
 
-The emulation is checked against what Debian says, not against what an
+The owners are checked against what Debian says, not against what an
 earlier build happened to make. The networked apt test installs packages that
 each set an owner a different way and checks the result: `dbus`'s launch
 helper is `root:messagebus 4754` (a script's `dpkg-statoverride`, set-user-ID
 after the owner), `chrony`'s key file is `root:_chrony 0640` (an account a
 script made), every directory of `man-db`'s cache is `man:man` (written by
 a process that became `man`), and `fping` holds `cap_net_raw+ep` (a file
-capability, as a namespace's own root reads it). The sandbox's own tests hold each call's answer
-to the kernel's rules one by one.
+capability, as a namespace's own root reads it). The sandbox's own tests make
+an account the way a `postinst` does, give it a directory and write there as
+it, and find each owner in the image and, under the range, on the build
+machine.
 
 ### Ubuntu
 
@@ -267,8 +240,8 @@ namespace and nothing else, and refuses to start a build without it, saying so
 
 The tree, and nothing of the build machine's beyond what is listed here — the
 sandbox is a boundary, not a directory (§15.5). A maintainer script runs as the
-person building, from the kernel's point of view, so anything it could reach
-would be theirs to lose.
+person building or one of their subordinate ids, from the kernel's point of
+view, so anything it could reach would be theirs to lose.
 
 - **No network at all.** The programs run in a network namespace of their own
   with nothing in it but a loopback that is down: not the mirror, not the
@@ -373,8 +346,9 @@ it starts a sandbox with nothing to run and lets that do it.
 
 ## One directory per build
 
-Every build works in a directory of its own under `<cache>/sandbox` — its tree,
-its manifest, its result and its status — so that builds of **different
+Every build works in a directory of its own under `<cache>/sandbox`, which
+only the person building can enter — its tree, its manifest, its result and
+its status — so that builds of **different
 configurations can run on one machine at once** ([Q-077](../QUESTIONS.md)). When
 they shared one directory, the second to start cleared it and took the first's
 tree away.
@@ -484,4 +458,4 @@ about nine seconds of a fifty-second rebuild here, and a byte-identical image.
 - [What a module is](modules.md) — what runs outside the sandbox, which is everything else
 - [decision 0010](../decisions/0010-the-tree-is-data.md) — why the tree has to be materialised at all
 - [measurement 0030](../measurements/0030-the-tree-kept-from-run-to-run.md) — what keeping it from run to run saves
-- [decision 0011](../decisions/0011-rustix-for-the-sandbox.md) — how the four syscalls are made without `unsafe`
+- [decision 0011](../decisions/0011-rustix-for-the-sandbox.md) — how the syscalls are made without `unsafe`

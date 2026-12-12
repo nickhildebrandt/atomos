@@ -18,8 +18,8 @@ in three stages:
 | 2 | The lock list kept with the project, raised daily, and every build taken from it | Built, [section 2](#2-which-packages-resolved-once-into-a-lock-list) |
 | 3 | atomos's own resolver and unpacking; apt leaves the image; dpkg still runs the scripts | Not started |
 
-The root emulation of the [sandbox](sandbox.md#owners-kept-as-data) stays
-underneath until it is replaced; nothing here touches it.
+dpkg installs under the [sandbox](sandbox.md#two-processes-and-a-range-of-ids)'s
+range of subordinate ids; nothing here touches it.
 
 ## 1. What atomos checks, and in which order
 
@@ -63,10 +63,9 @@ the list is made** -- not by a resolver of atomos's own. Three reasons:
   ordering of versions are apt's to define. `index.rs` reads only the first
   of each choice, which is enough to weigh an image and not enough to
   install one.
-- **It needs nothing a namespace of one id cannot give.** Asking apt what an
-  install would fetch (`--print-uris`) runs no maintainer script and changes
-  no owner, so it runs in the sandbox without a network and without
-  `newuidmap`, now and after the root emulation goes.
+- **It needs nothing but the sandbox.** Asking apt what an install would
+  fetch (`--print-uris`) runs no maintainer script and changes no owner; it
+  runs in the sandbox, without a network, as everything apt does.
 
 A resolver of atomos's own comes with stage 3, when apt leaves the image and
 nothing is left to ask; apt, asked the same question on the same indexes,

@@ -60,3 +60,9 @@ same four, and still no `unsafe`.
 - [decision 0008](0008-link-libzstd.md) — the same argument, for a C library
 - [decision 0010](0010-the-tree-is-data.md) — why the sandbox is a boundary rather than where the build lives
 - §15.4 and §15.5 — what the sandbox may invoke, and why
+
+**2026-12-12.** The namespace maps a range of subordinate ids again, through
+`newuidmap` and `newgidmap` (decision 0055); rustix's `thread` feature also
+drops the programs' supplementary groups and the capabilities they never need
+from their bounding set, and sets `no_new_privs`. The owners emulation's
+`nix` and libseccomp, which decision 0050 added beside it, are gone.

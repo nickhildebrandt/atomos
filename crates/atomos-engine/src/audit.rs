@@ -61,10 +61,9 @@
 //! **An owner the image does not define** (M15.6). Every file belongs to root
 //! or to an account and a group `/etc/passwd` and `/etc/group` define: an id
 //! nobody has is given to whoever is made with it later, an account a package
-//! adds in an update among them. The build sandbox keeps owners as data
-//! (decision 0050), and this is the check that what it kept is whom the image
-//! knows -- and that its record of them, `user.atomos.owner`, stayed in its
-//! own tree.
+//! adds in an update among them. The build sandbox gives files the owners
+//! its programs give them (decision 0055), and this is the check that each is
+//! one the image knows.
 //!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
@@ -221,20 +220,6 @@ pub enum Carries {
         table: &'static str,
     },
 
-    /// The build sandbox's record of an owner, left on a file.
-    #[error(
-        "{path:?} in the finished image carries {attribute}, the build sandbox's record of the \
-         file's owner, which belongs to the sandbox's own tree and never to an image: the owner \
-         it records may not be the one the image gives the file. This is a fault in atomos, \
-         not in the configuration"
-    )]
-    OwnerRecord {
-        /// The path, as the image keys it.
-        path: String,
-        /// The attribute's name.
-        attribute: &'static str,
-    },
-
     /// An identity the build machine or its sandbox decided.
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
@@ -361,20 +346,12 @@ fn defined(image: &Rootfs, table: &str) -> std::collections::BTreeSet<u32> {
     })
 }
 
-/// The integrity rules after the build's runs (M15.6): every owner a file
-/// carries is root or an account or group the image defines, and no file
-/// carries the sandbox's record of an owner -- which the sandbox keeps in
-/// its own tree, and which on an image would be an owner never applied.
+/// The integrity rule after the build's runs (M15.6): every owner a file
+/// carries is root or an account or group the image defines.
 fn every_owner_is_defined(image: &Rootfs) -> Result<(), Carries> {
     let users = defined(image, "etc/passwd");
     let groups = defined(image, "etc/group");
     for (path, entry) in image.entries() {
-        if entry.xattrs.contains_key(crate::sandbox::owners::ATTRIBUTE) {
-            return Err(Carries::OwnerRecord {
-                path: format!("/{path}"),
-                attribute: crate::sandbox::owners::ATTRIBUTE,
-            });
-        }
         let Owner { uid, gid } = entry.owner;
         if uid != 0 && !users.contains(&uid) {
             return Err(Carries::Unowned {

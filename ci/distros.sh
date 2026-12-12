@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 #
-# The release stage on other distributions (M15.8, decision 0050): the
+# The release stage on other distributions (M15.8, decision 0055): the
 # sandbox's tests and the networked package test, run in a virtual machine
 # of each distribution a build machine may be, booted from that project's
 # own cloud image. Debian is the machine every other stage runs on.
@@ -170,6 +170,16 @@ EOF
     "${scp[@]}" "$BUSYBOX" "t@127.0.0.1:busybox"
     "${ssh[@]}" "sudo install -m 755 busybox /usr/bin/busybox" \
         || failed "$name: Debian's busybox could not be put in place"
+    # What the sandbox maps its ids with (decision 0055), as a build machine
+    # has it: newuidmap and newgidmap -- Ubuntu's uidmap, Fedora's
+    # shadow-utils -- and a range of subordinate ids for the account, which
+    # the distribution's useradd gives it where its login.defs says so.
+    "${ssh[@]}" "test -x /usr/bin/newuidmap || sudo apt-get install -y -q uidmap \
+            || sudo dnf install -y -q shadow-utils
+        grep -q '^t:' /etc/subuid || sudo usermod --add-subuids 100000-165535 t
+        grep -q '^t:' /etc/subgid || sudo usermod --add-subgids 100000-165535 t" \
+        >"$dir/subordinate.out" 2>&1 \
+        || failed "$name: no subordinate ids for the tests' account (see $dir/subordinate.out)"
     "${ssh[@]}" "uname -r; cat /etc/os-release | grep ^PRETTY_NAME" >"$dir/machine.out" 2>&1 || true
     say "  $(tr '\n' ' ' <"$dir/machine.out")"
 

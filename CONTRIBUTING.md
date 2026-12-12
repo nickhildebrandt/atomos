@@ -2844,41 +2844,33 @@ Namespaces are entered from inside the binary; `unshare(2)` is called
 directly, and the shell-out to the `unshare` *command* that the design
 originally specified is gone.
 
-**The target is a range of subordinate ids** ([decision
+**The namespace maps a range of subordinate ids** ([decision
 0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md), Q-375,
-roadmap M15.20-M15.23): the user namespace maps the range `/etc/subuid` and
-`/etc/subgid` give the person building, through `newuidmap` and `newgidmap`
-(§15's exception 4), so that dpkg and the maintainer scripts meet real ids
-and the kernel answers for them. A build checks at its start for what that
-needs and names what is missing; where `no_new_privs` is set, no package
-step runs, and a build there succeeds only from cache hits.
-
-**What exists today is transitional, and is being removed.** The sandbox
-maps exactly **one id** into its user namespace: the person building, as
-root. That needs no helper and no privilege, and works where `no_new_privs`
-is set. Every other owner a package gives a file is kept as data, on the
-file itself, and the programs' own process answers the system calls that
-change or read an owner, or switch ids, as the kernel would have
-([decision 0050](docs/decisions/0050-owners-as-data.md), Q-302, superseded).
-The owners emulation, its seccomp listener and every other root hack go
-with M15.23; until then, that is what runs.
+roadmap M15.20 and M15.23): 0 is the person building, and 1 to 65535 the
+range `/etc/subuid` and `/etc/subgid` give them, mapped through `newuidmap`
+and `newgidmap` (§15's exception 4), so that dpkg and the maintainer scripts
+meet real ids and the kernel answers for them. Nothing is intercepted and
+nothing is emulated: no seccomp filter, no owners kept as data
+([decision 0050](docs/decisions/0050-owners-as-data.md), superseded). Where
+the range cannot be mapped -- `no_new_privs` set, a helper missing, no
+range -- no program runs: a step that would run one is refused before the
+tree is written out, naming the cause and the fix, and a build there succeeds
+only from cache hits. There is no fallback.
 
 **A build composes; it runs nothing.** What runs in the sandbox is what
 installing a package runs -- its maintainer scripts -- and what a step that
 builds from source runs to compile. No service is started in a build, and no
 container. So nothing in a build needs a sandbox of its own inside this one --
-a container runtime, bwrap, `unshare`, a second seccomp listener -- and none
-is offered: the kernel takes one listener at a time, and while the owners
-emulation exists, what the sandbox answers for owners is its own
-namespace's. A step that would need one is designed another way.
+a container runtime, bwrap, `unshare` -- and none is offered: the programs'
+namespace may make no user namespace of its own, and their bounding set has
+no `CAP_SYS_ADMIN` for any other. A step that would need one is designed
+another way.
 
 The sandbox relies only on what Linux documents and keeps stable -- pidfds,
-`openat2`, `statx`, the procfs files proc(5) describes, and, while the
-emulation exists, seccomp's user notification -- and never on an error code
-or a behaviour no manual promises: the kernel changes those between
-releases, and a sandbox that depended on one would break with an update
-nobody here made. While the emulation exists, a call newer than the kernel
-its filter was reviewed against is refused (decision 0050).
+`openat2`, `statx`, the procfs files proc(5) describes, the bounding set and
+the namespaces' sysctls -- and never on an error code or a behaviour no
+manual promises: the kernel changes those between releases, and a sandbox
+that depended on one would break with an update nobody here made.
 
 **Enforcement:** the `contract` stage fails on `async fn`, `.await`, or an async
 runtime dependency outside `atomos-oci` — `zbus` and its executor among them —
@@ -2992,13 +2984,12 @@ not built yet, and the fifth narrows once apt leaves:
    UKI.
 4. **The build sandbox may invoke `newuidmap` and `newgidmap`**, and nothing
    else, to map the person building's range of subordinate ids into its
-   namespace. Withdrawn on 2026-12-06 (Q-302, [decision
+   namespace -- at `/usr/bin`, never through `PATH`, with an empty
+   environment. Withdrawn on 2026-12-06 (Q-302, [decision
    0050](docs/decisions/0050-owners-as-data.md)), **granted again on
    2026-12-12** (Q-375, [decision
-   0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md)),
-   improved by what the owners emulation taught; that emulation is being
-   removed (§14). Until M15.20 lands the sandbox still maps one id and starts
-   nothing set-user-ID.
+   0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md)), and
+   built: the owners emulation 0050 brought is gone (§14).
 
 5. **The package module may invoke `apt` and `dpkg`** — and what they run,
    which is the maintainer scripts the packages carry — under the four

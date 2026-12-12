@@ -48,15 +48,24 @@ const TESTS: &[(&str, Test)] = &[
         a_pipe_given_away,
     ),
     (
+        "what a maintainer script gives an account it made is the account's, in the image \
+         and on the build machine",
+        an_account_a_script_made,
+    ),
+    (
+        "an owner past the range of subordinate ids is refused, the programs' and a module's",
+        past_the_range,
+    ),
+    (
+        "where no_new_privs is set, a run is refused before anything is written, saying why",
+        under_no_new_privs,
+    ),
+    (
         "who a process is when its parent becomes somebody else, and what it may do",
         before_and_after,
     ),
     (
-        "/proc/self is the asking program's, not the sandbox's",
-        its_own_self,
-    ),
-    (
-        "a program in a root of its own is answered from there",
+        "a program in a root of its own gives owners there",
         a_root_of_its_own,
     ),
     (
@@ -64,7 +73,7 @@ const TESTS: &[(&str, Test)] = &[
         whatever_the_umask,
     ),
     (
-        "the kernel's code a namespace's root would reach is refused, threads are not",
+        "what a namespace's root could reach of the kernel is withheld, processes are not",
         no_further_reach,
     ),
     ("the machine it ran on does not", not_the_machine),
@@ -546,8 +555,8 @@ fn before_and_after(work: &Path) {
     }
 }
 
-/// A pipe cannot carry an owner on itself, as a file can: it is given away
-/// all the same, where an image never has one.
+/// A pipe is given away as a file is, where an image never has one: the
+/// sandbox's own `/dev/shm`.
 fn a_pipe_given_away(work: &Path) {
     run(
         work,
@@ -560,22 +569,173 @@ fn a_pipe_given_away(work: &Path) {
     .unwrap_or_else(|error| panic!("{error}"));
 }
 
-/// `/proc/self/fd/0` asked about by a program is the program's standard
-/// input -- the answering thread's own would be something else entirely.
-fn its_own_self(work: &Path) {
-    run(
-        work,
-        "set -e
-         test \"$(stat -L -c %F /proc/self/fd/0 < /etc/hostname)\" = 'regular file'
-         test \"$(echo | stat -L -c %F /proc/self/fd/0)\" = fifo
-         test \"$(stat -c %u /proc/self/)\" = 0",
-    )
-    .unwrap_or_else(|error| panic!("{error}"));
+/// What a package's maintainer script does when it makes a system account:
+/// adds it, gives it a directory, writes there as it, and gives files to ids
+/// at both ends of the range -- `daemon`'s 1 and `nobody`'s 65534. Each owner
+/// is in the image as the script gave it, and on the build machine the kept
+/// tree holds each under an id of the range of subordinate ids, the same
+/// distance apart: the kernel kept them, nothing else did (decision 0055) --
+/// and the account's directory is closed to the person building.
+fn an_account_a_script_made(work: &Path) {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let sandbox = sandbox_in(work);
+    let mut tree = with_a_shell();
+    sandbox
+        .run(
+            &mut tree,
+            &shell(
+                "set -e
+                 mkdir -p /var/lib/dpkg/info
+                 cat > /var/lib/dpkg/info/demo.postinst <<'POSTINST'
+#!/bin/sh
+set -e
+echo 'demo:x:105:108:Demo:/nonexistent:/usr/sbin/nologin' >> /etc/passwd
+echo 'demo:x:108:' >> /etc/group
+mkdir -p /var/lib/demo /var/log/demo
+chown demo:demo /var/lib/demo
+chmod 0750 /var/lib/demo
+chown -R 105:4 /var/log/demo
+chmod 2750 /var/log/demo
+su -s /bin/sh demo -c 'echo state > /var/lib/demo/state'
+touch /var/nobodys /var/daemons
+chown 65534:65534 /var/nobodys
+chown 1:1 /var/daemons
+POSTINST
+                 chmod 755 /var/lib/dpkg/info/demo.postinst
+                 /var/lib/dpkg/info/demo.postinst configure",
+            ),
+            &path_only(),
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+
+    for (path, owner, mode) in [
+        ("/var/lib/demo", Owner::user(105, 108), 0o750),
+        ("/var/lib/demo/state", Owner::user(105, 108), 0o644),
+        ("/var/log/demo", Owner::user(105, 4), 0o2750),
+        ("/var/nobodys", Owner::user(65534, 65534), 0o644),
+        ("/var/daemons", Owner::user(1, 1), 0o644),
+    ] {
+        let entry = tree.entry(path).unwrap_or_else(|| panic!("{path}"));
+        assert_eq!((entry.owner, entry.mode), (owner, mode), "{path}");
+    }
+
+    // On the build machine: root is the person building, every other id one
+    // of their range.
+    let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(work)) else {
+        panic!("one sandbox, one directory");
+    };
+    let host = |path: &str| {
+        let metadata = std::fs::symlink_metadata(kept.join("root/base").join(path))
+            .unwrap_or_else(|error| panic!("{path}: {error}"));
+        (metadata.uid(), metadata.gid())
+    };
+    let me = (
+        rustix::process::getuid().as_raw(),
+        rustix::process::getgid().as_raw(),
+    );
+    assert_eq!(host("etc/hostname"), me, "root is the person building");
+    let (daemon, daemons) = host("var/daemons");
+    assert_ne!(daemon, me.0, "an account is not the person building");
+    assert_eq!(host("var/lib/demo"), (daemon + 104, daemons + 107));
+    assert_eq!(host("var/nobodys"), (daemon + 65533, daemons + 65533));
+    // The sandbox's directory is the person building's alone: nobody else on
+    // the machine reaches a set-user-ID file of the tree to run it as an id
+    // of the range.
+    assert_eq!(
+        std::fs::metadata(&kept)
+            .map(|metadata| metadata.mode() & 0o7777)
+            .ok(),
+        Some(0o700)
+    );
+    // And what an account keeps to itself, the person building cannot open
+    // there: it is the account's, not theirs.
+    assert_eq!(
+        std::fs::read_dir(kept.join("root/base/var/lib/demo"))
+            .map(|_| ())
+            .map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::PermissionDenied)
+    );
 }
 
-/// A program that changed its root asks about paths in it -- an absolute
-/// link there leads to its root's file, not the tree's, and one that ends
-/// in a slash to a directory or nothing.
+/// The namespace maps ids up to 65535 and no further: a program's `chown`
+/// past them is refused by the kernel, `EINVAL`, and its step with it; an
+/// owner a module gave a file past them refuses the run before any program
+/// starts, naming the path.
+fn past_the_range(work: &Path) {
+    let Err(error) = run(work, "touch /far && chown 65536:0 /far") else {
+        panic!("an owner past the range was given");
+    };
+    let said = error.to_string();
+    assert!(said.contains("Invalid argument"), "{said}");
+
+    let mut tree = with_a_shell();
+    tree.put(
+        "/etc/far",
+        Entry::file("far\n", 0o644).owned_by(Owner::user(70_000, 70_000)),
+    )
+    .expect("written");
+    let Err(error) = sandbox_in(work).ran(tree, &shell("true"), &path_only()) else {
+        panic!("a module's owner past the range was given");
+    };
+    let said = atomos_journal::said(&error);
+    assert!(said.contains("stopped before it ran"), "{said}");
+    assert!(said.contains("/etc/far: Invalid argument"), "{said}");
+}
+
+/// Where `no_new_privs` is set -- an agent's session, a container run with
+/// `no-new-privileges` -- the set-user-ID `newuidmap` cannot map the
+/// sandbox's ids. A run there is refused before the tree is written out,
+/// naming the cause and what to do; the sandbox is still ready, since a
+/// build whose package steps are in the cache runs none, and says so.
+fn under_no_new_privs(work: &Path) {
+    use atomos_modulekit::sandbox::Sandbox as _;
+
+    let sandbox = sandbox_in(work);
+    let (ran, ready) = std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                rustix::thread::set_no_new_privs(true).expect("no_new_privs on this thread");
+                let mut tree = with_a_shell();
+                (
+                    sandbox.run(&mut tree, &shell("true"), &path_only()),
+                    sandbox.ready(),
+                )
+            })
+            .join()
+            .expect("a thread")
+    });
+    ready.unwrap_or_else(|refusal| panic!("{refusal}"));
+    let error = ran.expect_err("refused");
+    assert!(
+        matches!(
+            error,
+            sandbox::Error::Unready(sandbox::Unready::NoNewPrivileges)
+        ),
+        "{error}"
+    );
+    let said = error.to_string();
+    assert!(
+        said.contains("no_new_privs") && said.contains("no-new-privileges"),
+        "{said}"
+    );
+    let Ok([kept]) = <[PathBuf; 1]>::try_from(directories(work)) else {
+        panic!("one sandbox, one directory");
+    };
+    assert!(!kept.join("root").exists(), "nothing was written out");
+    let heard = HEARD.lock().expect("what was heard").clone();
+    assert!(
+        heard
+            .iter()
+            .any(|(level, line)| *level == tracing::Level::INFO
+                && line.starts_with("a package step runs here only from the cache: no_new_privs")),
+        "{heard:?}"
+    );
+}
+
+/// A program that changed its root gives owners to paths in it -- an
+/// absolute link there leads to its root's file, not the tree's, and one that
+/// ends in a slash to a directory or nothing -- and the image keeps them.
 fn a_root_of_its_own(work: &Path) {
     let produced = run(
         work,
@@ -635,11 +795,13 @@ fn what_only_root_can_set(work: &Path) {
 }
 
 /// A namespace's root reaches kernel code an unprivileged program cannot:
-/// mounting, another namespace in the namespace. A maintainer script needs
-/// neither, and is refused both, with `EPERM`, as in a container
-/// (docs/build/sandbox-security.md, R6). A program that starts its threads
-/// through `clone3` is answered `ENOSYS` and starts them through `clone`,
-/// which still works: the `sh` here is not the only process.
+/// mounting, other namespaces, another user namespace in which it is root
+/// again. A maintainer script needs none of them, and the kernel refuses each
+/// (docs/build/sandbox-security.md, R6): mounting and the namespaces with
+/// `EPERM`, `CAP_SYS_ADMIN` being out of the bounding set; a user namespace,
+/// which takes no capability, with `ENOSPC`, its namespace's limit being 0 --
+/// which the programs cannot raise; and none of what is withheld comes back
+/// by running a set-user-ID file. A second process starts all the same.
 fn no_further_reach(work: &Path) {
     let produced = run(
         work,
@@ -648,16 +810,21 @@ fn no_further_reach(work: &Path) {
          busybox unshare -U true 2>/said/user; echo \"status $?\" >>/said/user
          busybox unshare -n true 2>/said/network; echo \"status $?\" >>/said/network
          busybox unshare -m true 2>/said/mounts; echo \"status $?\" >>/said/mounts
+         (echo 1 > /proc/sys/user/max_user_namespaces) 2>/said/limit
+         echo \"status $?\" >>/said/limit
+         grep -E '^(CapBnd|NoNewPrivs)' /proc/self/status > /said/status
          busybox sh -c 'echo started' >/said/started & wait",
     )
     .unwrap_or_else(|error| panic!("{error}"));
 
-    // busybox's mount words EPERM (and EACCES) its own way; unshare says strerror.
+    // busybox's mount words EPERM (and EACCES) its own way; unshare says
+    // strerror, and so does the shell of a write refused.
     for (attempt, refusal) in [
         ("mount", "permission denied (are you root?)"),
-        ("user", "Operation not permitted"),
+        ("user", "No space left on device"),
         ("network", "Operation not permitted"),
         ("mounts", "Operation not permitted"),
+        ("limit", "Permission denied"),
     ] {
         let said = produced
             .read(&format!("/said/{attempt}"))
@@ -665,9 +832,21 @@ fn no_further_reach(work: &Path) {
         let said = String::from_utf8_lossy(said);
         assert!(
             !said.ends_with("status 0\n") && said.contains(refusal),
-            "{attempt} is refused with EPERM; it said: {said}"
+            "{attempt} is refused; it said: {said}"
         );
     }
+    // CAP_SYS_ADMIN is bit 21, CAP_SYS_RESOURCE 24: out of the bounding set,
+    // and CAP_CHOWN, bit 0, in it.
+    let status =
+        String::from_utf8_lossy(produced.read("/said/status").expect("written")).into_owned();
+    let bounding = status
+        .lines()
+        .find_map(|line| line.strip_prefix("CapBnd:"))
+        .and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+        .unwrap_or_else(|| panic!("a bounding set: {status}"));
+    assert_eq!(bounding & (1 << 21 | 1 << 24), 0, "{status}");
+    assert_eq!(bounding & 1, 1, "{status}");
+    assert!(status.contains("NoNewPrivs:\t1"), "{status}");
     assert_eq!(
         produced.read("/said/started").expect("written"),
         b"started\n",

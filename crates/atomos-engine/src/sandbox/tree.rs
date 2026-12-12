@@ -298,12 +298,10 @@ pub(super) fn belong(root: &Path, belongs: &Belongs) -> io::Result<()> {
     // filesystem records, and following one would give away the ownership
     // of whatever it points at.
     let at = at(&belongs.path);
-    // The owner is written down rather than given (owners.rs); a
-    // link's goes in the table of links, which the first process keeps.
-    if target.symlink_metadata().map_err(&at)?.is_symlink() {
-        return Ok(());
-    }
-    super::owners::write(&target, belongs.owner.uid, belongs.owner.gid).map_err(&at)?;
+    // An owner the namespace does not map -- one past the range of
+    // subordinate ids -- is refused by the kernel here, naming the path.
+    std::os::unix::fs::lchown(&target, Some(belongs.owner.uid), Some(belongs.owner.gid))
+        .map_err(&at)?;
 
     // And the mode *after* it. `chown(2)` clears set-user-ID and
     // set-group-ID on every file it touches -- the kernel asks for it
@@ -358,19 +356,6 @@ const OPAQUE: &str = "user.overlay.opaque";
 /// [`io::Error`] from the first path that could not be read, naming it -- or
 /// that is something an image cannot carry.
 pub fn read_upper(upper: &Path, lower: &Path) -> io::Result<Changes> {
-    read_upper_with(upper, lower, &super::owners::ByPath::new())
-}
-
-/// The same, with the owners of links as the programs left them.
-///
-/// # Errors
-///
-/// As [`read_upper`].
-pub fn read_upper_with(
-    upper: &Path,
-    lower: &Path,
-    links: &super::owners::ByPath,
-) -> io::Result<Changes> {
     // Every path first, and then read in path order -- the order the image
     // keeps them in -- so that of two names for one inode the file is the one
     // that sorts first, and the hard link never names something that comes
@@ -409,7 +394,7 @@ pub fn read_upper_with(
     // inode is the file -- decided in order afterwards.
     let found: Vec<(String, PathBuf)> = found.into_iter().collect();
     let read = on_every_core(&found, |(relative, path)| {
-        read_entry(path, relative, links).map_err(at(relative))
+        read_entry(path, relative).map_err(at(relative))
     });
     let mut inodes: BTreeMap<(u64, u64), String> = BTreeMap::new();
     let mut entries: BTreeMap<String, Entry> = BTreeMap::new();
@@ -567,23 +552,13 @@ fn text(raw: std::ffi::OsString, within: &str, what: &str) -> io::Result<String>
 /// One thing on disk, as the image would hold it -- except a file with more
 /// than one name, whose contents wait for [`collect`] to say whether this name
 /// is the file or a link to it, and which comes with its inode.
-fn read_entry(
-    path: &Path,
-    relative: &str,
-    links: &super::owners::ByPath,
-) -> io::Result<(Entry, Option<(u64, u64)>)> {
+fn read_entry(path: &Path, relative: &str) -> io::Result<(Entry, Option<(u64, u64)>)> {
     use std::os::unix::fs::MetadataExt as _;
 
     let metadata = path.symlink_metadata()?;
-    // The owner written down, or the one on disk -- which, with
-    // one id in the namespace, is root.
-    let written = if metadata.is_symlink() {
-        links.get(relative).copied()
-    } else {
-        super::owners::written(path)?
-    };
-    let (uid, gid) = written.unwrap_or((metadata.uid(), metadata.gid()));
-    let owner = Owner::user(uid, gid);
+    // The owner on disk, as the namespace maps it: the id the image means,
+    // whatever subordinate id the build machine keeps it under.
+    let owner = Owner::user(metadata.uid(), metadata.gid());
     let mode = metadata.mode() & 0o7777;
 
     if metadata.is_symlink() {
@@ -609,7 +584,7 @@ fn read_entry(
         )));
     }
 
-    let xattrs = attributes(path)?;
+    let xattrs = attributes(path, relative)?;
     if metadata.is_dir() {
         return Ok((
             Entry {
@@ -652,10 +627,15 @@ fn read_entry(
 /// the next run's lower layer.
 pub(super) fn carried(name: &str) -> bool {
     name == "security.capability"
-        || (name.starts_with("user.")
-            && !name.starts_with("user.overlay.")
-            && name != super::owners::ATTRIBUTE)
+        || (name.starts_with("user.") && !name.starts_with("user.overlay."))
 }
+
+/// POSIX ACLs, as the kernel keeps them. The image's filesystem, squashfs,
+/// has no place for them -- its attributes are `user.`, `trusted.` and
+/// `security.` alone -- so none is carried: a program in the sandbox sets
+/// one as on any filesystem, and what it set is not in the image (Q-305).
+/// The build is told, path by path ([`attributes`]).
+pub(super) const ACLS: [&str; 2] = ["system.posix_acl_access", "system.posix_acl_default"];
 
 /// Of these attributes, the ones an image carries.
 pub(crate) fn kept(xattrs: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u8>> {
@@ -666,14 +646,16 @@ pub(crate) fn kept(xattrs: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, Vec<u
         .collect()
 }
 
-/// The extended attributes on a path, by name, the ones an image carries.
+/// The extended attributes on a path, by name, the ones an image carries --
+/// and a notice for each access control list it does not carry, which the
+/// kernel keeps only where it says more than the file's mode (acl(5)).
 ///
 /// Asked how long each answer is before it is read, rather than read into a
 /// buffer that might be too small: nothing else is running against this tree,
 /// so the second call sees what the first one measured, and the alternative is
 /// a guess with a retry behind it. Asked with the `_query` calls: since rustix
 /// 1.1.6 a buffer of no length is a read of nothing, not the question.
-fn attributes(path: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
+fn attributes(path: &Path, relative: &str) -> io::Result<BTreeMap<String, Vec<u8>>> {
     let wanted = rustix::fs::listxattr_query(path)?;
     if wanted == 0 {
         return Ok(BTreeMap::new());
@@ -683,11 +665,18 @@ fn attributes(path: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
     let length = rustix::fs::listxattr(path, &mut names)?;
     let mut out = BTreeMap::new();
 
-    let kept = names[..length]
+    let listed: Vec<String> = names[..length]
         .split(|byte| *byte == 0)
         .filter(|name| !name.is_empty())
         .map(|name| String::from_utf8_lossy(name).into_owned())
-        .filter(|name| carried(name));
+        .collect();
+    for acl in ACLS
+        .iter()
+        .filter(|acl| listed.iter().any(|name| name == *acl))
+    {
+        super::notice(&acl_dropped(acl, relative));
+    }
+    let kept = listed.into_iter().filter(|name| carried(name));
     for name in kept {
         let wanted = rustix::fs::getxattr_query(path, name.as_str())?;
         let mut value = vec![0u8; wanted];
@@ -698,9 +687,23 @@ fn attributes(path: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
     Ok(out)
 }
 
+/// What is said of an access control list a program set, which the image
+/// does not carry: which kind, and where.
+fn acl_dropped(attribute: &str, relative: &str) -> String {
+    let kind = if attribute.ends_with("default") {
+        "a default access control list"
+    } else {
+        "an access control list"
+    };
+    format!(
+        "{kind} was set on /{relative}, and is not in the image, whose filesystem cannot carry \
+         one (Q-305)"
+    )
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{attributes, carried};
+    use super::{acl_dropped, attributes, carried};
 
     #[test]
     fn a_file_s_attributes_are_read_whole() {
@@ -719,12 +722,25 @@ mod tests {
             &[1u8, 2, 3],
             rustix::fs::XattrFlags::empty(),
         );
-        let read = attributes(&path);
+        let read = attributes(&path, "file");
         if set.is_err() {
             // A filesystem without user attributes has nothing to read back.
             return;
         }
         assert_eq!(read.expect("read")["user.atomos"], [1, 2, 3]);
+    }
+
+    #[test]
+    fn an_access_control_list_not_carried_is_said_with_its_kind_and_path() {
+        assert_eq!(
+            acl_dropped("system.posix_acl_access", "var/log/journal"),
+            "an access control list was set on /var/log/journal, and is not in the image, \
+             whose filesystem cannot carry one (Q-305)"
+        );
+        assert!(
+            acl_dropped("system.posix_acl_default", "srv")
+                .starts_with("a default access control list was set on /srv,")
+        );
     }
 
     #[test]
@@ -778,9 +794,15 @@ mod tests {
             fs::write(at.join("file"), b"x").expect("a file");
             fs::set_permissions(at.join("file"), fs::Permissions::from_mode(0o640))
                 .expect("a mode");
+            // Given to whoever runs the test, the one owner it may give a file
+            // outside a namespace.
+            let us = Owner::user(
+                rustix::process::getuid().as_raw(),
+                rustix::process::getgid().as_raw(),
+            );
             let given = |xattrs: BTreeMap<String, Vec<u8>>| Belongs {
                 path: "file".to_owned(),
-                owner: Owner::user(0, 0),
+                owner: us,
                 mode: None,
                 xattrs,
             };

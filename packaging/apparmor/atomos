@@ -51,8 +51,9 @@ profile atomos-sandboxed flags=(attach_disconnected,mediate_deleted) {
   signal,
   ptrace,
 
-  # The capabilities owners and accounts need: in the sandbox they are
-  # answered for or confined to the tree.
+  # The capabilities owners and accounts need: in the sandbox they reach
+  # only the namespace's own ids, the person building and their range of
+  # subordinate ids.
   capability chown,
   capability dac_override,
   capability dac_read_search,
@@ -69,7 +70,8 @@ profile atomos-sandboxed flags=(attach_disconnected,mediate_deleted) {
   capability audit_write,
 
   # Never: another namespace, mounting, or the capabilities that reach the
-  # kernel's own code.
+  # kernel's own code -- the set atomos takes out of the programs' bounding
+  # set on every machine too.
   deny userns,
   deny mount,
   deny umount,

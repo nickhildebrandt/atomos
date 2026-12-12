@@ -21,13 +21,25 @@ who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
 # The answers Debian's packages would ask for take their defaults: tshark's
 # dumpcap stays root's, iperf3 runs no daemon.
 env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev libseccomp-dev \
-    libjemalloc-dev pkg-config \
+    libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
+    libjemalloc-dev pkg-config uidmap \
     iperf3 netsniff-ng conntrack tcpdump tshark nghttp2-client hyperfine \
     linux-perf \
     ssh-audit bind9-utils wireguard-tools python3-virt-firmware \
     chromium \
     cargo-mutants
+
+# The build sandbox maps a range of subordinate ids through newuidmap and
+# newgidmap (decision 0055): 65536 of each for the user, past every range
+# given already, where the user has none -- Debian's adduser gives every
+# account it makes one, an older account may lack it.
+for kind in uid gid; do
+    if ! grep -q "^${who}:" "/etc/sub${kind}"; then
+        first=$(awk -F: 'BEGIN { end = 100000 } $2 + $3 > end { end = $2 + $3 } END { print end }' \
+            "/etc/sub${kind}")
+        usermod "--add-sub${kind}s" "${first}-$((first + 65535))" "$who"
+    fi
+done
 
 # The virtual 10 GbE links between test machines are fast only with the
 # kernel's vhost-net, which Debian gives the kvm group alone. Given to the

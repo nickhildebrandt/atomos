@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! How the build sandbox's answers hold up under a flood of calls (M15.10,
-//! Q-303, sandbox-security.md R8): a measurement, run by hand, whose numbers
-//! go into `docs/measurements/`.
+//! What a flood of calls costs in the build sandbox against the build
+//! machine (measurement 0083): a measurement, run by hand, whose
+//! numbers go into `docs/measurements/`.
 //!
 //! The same Perl program on the build machine, and in the sandbox on
-//! Debian's base image: `lstat` of a file root owns, which the kernel
-//! answers; of a file another owns, which the sandbox answers; links made
-//! and given away by the thousand, whose owners the sandbox keeps by path;
-//! and eight processes at once asking about a file another owns.
+//! Debian's base image: `lstat` of a file root owns; of a file another owns;
+//! links made and given away by the thousand; and eight processes at once
+//! asking about a file another owns. Since decision 0055 the kernel answers
+//! every one of them in the sandbox as on the machine, under the sandbox's
+//! range of subordinate ids.
 //!
 //! Both halves in one binary, as the apt test: with the sentinel it is the
 //! inside of a sandbox.
@@ -45,46 +46,6 @@ timed("lstat-theirs-x8", $calls, sub {
 open(my $out, ">", "$at/flood.said") or die; print $out "$_\n" for @said; close $out;
 "#;
 
-/// What the sandbox says at `debug` of its own answering: how many calls
-/// and how long its own code took over them.
-static ANSWERED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-
-/// A listener for the one line of the log this measurement wants.
-struct Answered;
-
-impl tracing::Subscriber for Answered {
-    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
-        true
-    }
-
-    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
-        tracing::span::Id::from_u64(1)
-    }
-
-    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
-
-    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
-
-    fn event(&self, event: &tracing::Event<'_>) {
-        use std::fmt::Write as _;
-        let mut message = String::new();
-        event.record(
-            &mut |field: &tracing::field::Field, value: &dyn std::fmt::Debug| {
-                if field.name() == "message" {
-                    let _ = write!(message, "{value:?}");
-                }
-            },
-        );
-        if message.starts_with("owners answered") {
-            ANSWERED.lock().expect("what was said").push(message);
-        }
-    }
-
-    fn enter(&self, _: &tracing::span::Id) {}
-
-    fn exit(&self, _: &tracing::span::Id) {}
-}
-
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
@@ -97,7 +58,6 @@ fn main() -> ExitCode {
             }
         };
     }
-    tracing::subscriber::set_global_default(Answered).expect("the only listener");
     measure()
 }
 
@@ -154,8 +114,7 @@ fn measure() -> ExitCode {
             let said = image
                 .read("/tmp/flood.said")
                 .map_or_default(|said| String::from_utf8_lossy(said).into_owned());
-            let answered = ANSWERED.lock().expect("what was said").join("\n");
-            println!("build machine:\n{floor}\nsandbox ({took:.1?} in all):\n{said}\n{answered}");
+            println!("build machine:\n{floor}\nsandbox ({took:.1?} in all):\n{said}");
             println!("test result: ok. 1 passed; 0 failed;");
             ExitCode::SUCCESS
         }

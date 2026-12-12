@@ -827,13 +827,6 @@ fn asking(doing: Doing<'_>) -> Vec<String> {
     apt_get(doing, &["--print-uris", "--quiet=2"])
 }
 
-/// apt stays root rather than dropping to its `_apt` account to fetch: the
-/// build fetches for it (§15.5), so the account would guard a download that
-/// never happens -- and the sandbox has no ids but root to become (owners.rs).
-/// An argument rather than a line of [`APT_SETTINGS`]: the machine's apt is
-/// none of the build's business.
-const AS_ROOT: &str = "--option=APT::Sandbox::User=root";
-
 /// `apt-get` for `doing`, with this project's arguments and `more` before
 /// the packages.
 ///
@@ -863,7 +856,6 @@ fn apt_get(doing: Doing<'_>, more: &[&str]) -> Vec<String> {
         // it. dpkg does this anyway when nobody can be asked; saying it is the
         // difference between a decision and a default nobody wrote down.
         "--option=Dpkg::Options::=--force-confold",
-        AS_ROOT,
     ]
     .iter()
     .chain(also)

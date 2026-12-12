@@ -50,17 +50,7 @@ crates/atomos-engine/src/outputs.rs	84
 crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
-crates/atomos-engine/src/sandbox/mod.rs	261
-crates/atomos-engine/src/sandbox/owners/answering.rs	149	varies: whether a child that asks before its starter's clone is through is held until the start settles depends on which of the two makes a system call first; leaves with switching.rs's probe that holds the child's first call until the start is known
-crates/atomos-engine/src/sandbox/owners/asked.rs	32
-crates/atomos-engine/src/sandbox/owners/changing.rs	13
-crates/atomos-engine/src/sandbox/owners/creating.rs	44
-crates/atomos-engine/src/sandbox/owners/filter.rs	19
-crates/atomos-engine/src/sandbox/owners/mod.rs	54
-crates/atomos-engine/src/sandbox/owners/moving.rs	16
-crates/atomos-engine/src/sandbox/owners/processes.rs	78
-crates/atomos-engine/src/sandbox/owners/switching.rs	170	varies: whether the ids a process inherited are looked up at the ancestor that switched depends on which of them makes a system call first; leaves with a probe in the sandbox that switches ids before its child's first call
-crates/atomos-engine/src/sandbox/owners/telling.rs	39
+crates/atomos-engine/src/sandbox/mod.rs	257
 crates/atomos-engine/src/secure_boot.rs	116
 crates/atomos-engine/src/watchdog.rs	26	varies: what a stage past its limit is ended by depends on when its programs are looked at
 crates/atomos-engine/src/world.rs	11

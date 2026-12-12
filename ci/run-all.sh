@@ -1232,11 +1232,13 @@ check_no_external_commands() {
     # the family.
     local handover_pattern='process::Command|process::Child|Command::new|\bexec(vp|ve|vpe|l|lp|le)\b|\bfexecve\b|posix_spawn'
 
-    # The sandbox is the other side of the same distinction (§3, §14, §15.5).
-    # What it starts is not a program the build hopes is installed: it is a copy
-    # of this binary, and whatever the package module was told to run *from the
-    # image being built*. The list
-    # is one path, so widening it is a visible diff here -- which is the point.
+    # The sandbox is the other side of the same distinction (§3, §14, §15.4,
+    # §15.5). What it starts is not a program the build hopes is installed: it
+    # is a copy of this binary, the two set-user-ID helpers the fourth
+    # exception names at the paths the distribution installs them, and
+    # whatever the package module was told to run *from the image being
+    # built*. The list is one path, so widening it is a visible diff here --
+    # which is the point.
     local sandbox_path="crates/atomos-engine/src/sandbox/mod.rs"
 
     # The QEMU driver, which is the harness rather than the tool. §3 is about
@@ -1271,16 +1273,6 @@ check_no_external_commands() {
     # visible diff here.
     local testing_path="crates/atomos-cli/src/testing/qemu.rs"
 
-    # The sandbox's owners (decision 0050) *name* execve: it is one
-    # of the system calls its seccomp filter hands over to be answered, and a
-    # name in a list is not a program started. It starts nothing, so it keeps
-    # every ban about starting one and loses only the syscall names. Two
-    # paths, the module and the file that answers what it hands over, so
-    # widening it is a visible diff here.
-    local owners_path="crates/atomos-engine/src/sandbox/owners/mod.rs"
-    local answering_path="crates/atomos-engine/src/sandbox/owners/answering.rs"
-    local starting_pattern='process::Command|process::Child|Command::new|posix_spawn'
-
     local build_paths=0
     while IFS= read -r file; do
         local relpath; relpath="$(rel "$file")"
@@ -1290,8 +1282,6 @@ check_no_external_commands() {
         build_paths=$((build_paths + 1))
         local applies="$pattern"
         is_unsafe_allowlisted "$relpath" && applies="$handover_pattern"
-        [ "$relpath" = "$owners_path" ] && applies="$starting_pattern"
-        [ "$relpath" = "$answering_path" ] && applies="$starting_pattern"
         [ "$relpath" = "$sandbox_path" ] && continue
         [ "$relpath" = "$harness_path" ] && continue
         [ "$relpath" = "$daemon_path" ] && continue
@@ -6019,7 +6009,7 @@ MUTATION_MEMORY="${ATOMOS_MUTATION_MEMORY:-24G}"
 stage_distros() {
     # The sandbox's tests and the networked package test on the
     # distributions a build machine may be besides Debian (M15.8, decision
-    # 0050), each in a virtual machine of its own: ci/distros.sh. A release
+    # 0055), each in a virtual machine of its own: ci/distros.sh. A release
     # stage: no tier runs it. Nothing in it is skipped: what could not run,
     # QEMU or KVM or an image missing, fails it as a failed test does, since
     # a release is not let through a distribution that was not tested.

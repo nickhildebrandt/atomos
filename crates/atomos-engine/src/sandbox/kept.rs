@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
 use super::tree::{
-    Changes, Leaf, Manifest, at, belong, belongs, carried, kept, on_every_core, write_leaves,
+    ACLS, Changes, Leaf, Manifest, at, belong, belongs, carried, kept, on_every_core, write_leaves,
 };
 
 /// What the tree on disk needs besides the files staged for it: the paths to
@@ -246,8 +246,10 @@ pub fn fold(base: &Path, upper: &Path, changes: &Changes) -> io::Result<()> {
     }
     // What overlayfs marked a file with on its way up stays behind with the
     // overlay: on the next run's lower layer it would be read as its marks.
-    // Once a file, by the name that is the file: its other names are the same
-    // file, and two threads taking one mark off it would race for it.
+    // So does an access control list a program set, which the image does
+    // not carry: the next run's programs see the image. Once a file, by the
+    // name that is the file: its other names are the same file, and two
+    // threads taking one mark off it would race for it.
     let moved: Vec<&String> = changes
         .kept
         .entries()
@@ -349,10 +351,13 @@ fn only(path: &Path, wanted: &BTreeMap<String, Vec<u8>>) -> io::Result<()> {
     Ok(())
 }
 
-/// Take overlayfs's marks off a file.
+/// Take overlayfs's marks off a file, and any access control list.
 fn unmarked(path: &Path) -> io::Result<()> {
     for name in names(path)? {
-        if name.starts_with("user.overlay.") || name.starts_with("trusted.overlay.") {
+        if name.starts_with("user.overlay.")
+            || name.starts_with("trusted.overlay.")
+            || ACLS.contains(&name.as_str())
+        {
             rustix::fs::lremovexattr(path, name.as_str())?;
         }
     }

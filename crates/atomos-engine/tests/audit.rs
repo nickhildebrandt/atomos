@@ -736,18 +736,3 @@ fn every_owner_is_root_or_an_account_and_a_group_the_image_defines() {
         assert!(carries.to_string().contains("/etc/"), "{carries}");
     }
 }
-
-#[test]
-fn no_file_carries_the_sandbox_s_record_of_its_owner() {
-    let image = accounted(
-        "usr/bin/labelled",
-        Entry::file("x", 0o755).with_xattr("user.atomos.owner", b"42:42".to_vec()),
-    );
-    let Err(carries) = audit::fit_to_ship(&image) else {
-        panic!("the record was shipped");
-    };
-    assert!(
-        matches!(&carries, audit::Carries::OwnerRecord { path, .. } if path == "/usr/bin/labelled"),
-        "{carries:?}"
-    );
-}
