@@ -51,6 +51,16 @@ may be named for it, never must be.
   itself, keeps what they delete in quarantine for a grace period of its
   own, holds a floor, and brakes when too much would go at once.
   CloudNativePG's archives are encrypted before they reach a hub.
+- **Keys by envelope, with no service to hand them out** (Q-397). The
+  image carries the project's backup public key. Each device makes a data
+  key of its own at its first backup, encrypts its backups with it and
+  keeps the key wrapped to that public key beside them, on the hub. The
+  private half lies in the vault, which every administrator reads
+  (Q-393), and on a Management Server where the project has one. So fifty
+  devices need nothing carried into the vault: a restore unwraps the
+  device's key with the private half, and a device lost loses no backup.
+  What maintenance needs -- sizes, times, what may be forgotten -- is
+  plaintext metadata, so pruning never needs to read.
 - **One strategy for every kind of data** (Q-387). Databases are backed up
   at the application's level -- a WAL archive and base backups --
   whatever storage they are on. Block and file data are backed up the way
