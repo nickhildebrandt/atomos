@@ -26,6 +26,10 @@ parser boundary):
 | `read_mountinfo` | The kernel's mount table, `/proc/self/mountinfo`: each mount's device, place -- unescaped -- options and type | The kernel, writing paths anybody may name; `atomos write-image`, the build sandbox and the test daemon read it |
 | `read_vault` | A vault's file up to where a key is needed: the header, the Argon2id parameters and salt, the sealed master key, each entry, the seal | Whoever commits the project, or hands one over |
 | `read_lock` | The project's lock list: the base image's digest, the archive's state, each release file and its indexes, each package pinned and the images that install it -- read only as atomos writes it | Whoever commits the project, or hands one over |
+| `read_administrator_key` | An administrator's public key as the project's file lists it: `ssh-ed25519`, its base64, the wire blob, the Ed25519 key -- and the point the vault is encrypted to it by | Whoever commits to the project |
+| `read_ssh_signature` | A signature armoured as `ssh-keygen -Y sign` writes it: the armour, the base64, the blob and its strings, checked over nothing | Whoever commits an admission, or pushes a signed commit |
+| `read_commit` | A Git commit object: its headers, the committer's time, the `gpgsig` header taken out of what was signed | Whoever pushes |
+| `read_project_vault` | A project's vault up to where a key is needed: its first line, each recipient's fingerprint and wrapped key, each entry's name, sealed value and mark | Whoever commits the project, or hands one over |
 
 The vault's file is read as far as no key is needed (`read_vault`, through `Vault::names`): a vault whose header parses goes on to derive a key with a gibibyte of memory, which no fuzzer can do millions of times an hour, and its sealed parts are held by property tests inside its own crate. So are the test daemon's readers
 — the claims file and the JSON it is asked in and reads `nft` with — which run

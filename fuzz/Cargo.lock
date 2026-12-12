@@ -58,6 +58,7 @@ dependencies = [
 name = "atomos-config"
 version = "0.1.0"
 dependencies = [
+ "atomos-vault",
  "openssl",
  "serde",
  "serde-saphyr",

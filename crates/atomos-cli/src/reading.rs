@@ -207,6 +207,13 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
     let source = hand_written(&project)?;
     let (_, rendered) = resolved(&project, &display, &source)?;
     let read = atomos_config::project::read(&display, &rendered)?;
+    // An administrator's key past its day signs nothing new (Q-389): said by
+    // every command that reads the project's machines, before any is built.
+    atomos_config::schema::administrators::current(
+        &display,
+        &read.administrators,
+        atomos_vault::administrator::Day::of(std::time::SystemTime::now()),
+    )?;
     let directory = crate::directory_of(&project);
     let machines: Vec<Place> = read
         .machines

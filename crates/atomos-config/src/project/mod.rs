@@ -78,6 +78,10 @@ pub struct Project {
     /// Q-297).
     #[serde(default)]
     pub backups: Vec<crate::schema::backup::Destination>,
+    /// The project's administrators, each with their key: the one list of
+    /// who is one (decision 0057).
+    #[serde(default)]
+    pub administrators: Vec<crate::schema::administrators::Administrator>,
 }
 
 /// A place machines are at.
@@ -346,6 +350,7 @@ impl Project {
         self.names_apart(path)?;
         self.check_links(path)?;
         crate::schema::backup::validate_targets(path, &self.backups)?;
+        crate::schema::administrators::validate(path, &self.administrators)?;
         self.check_tests(path)
     }
 

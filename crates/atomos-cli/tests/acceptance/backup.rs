@@ -105,7 +105,7 @@ impl Drop for SftpTarget {
 pub(crate) fn the_keeper_s_vault(at: &Path, target: &SftpTarget) {
     let folder = at.as_os_str();
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), folder],
+        &["admin".as_ref(), "init".as_ref(), folder, "tester".as_ref()],
         &[PASSPHRASE, PASSPHRASE],
     );
     atomos_typed(

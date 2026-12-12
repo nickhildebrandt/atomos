@@ -185,7 +185,7 @@ fn own_vault(
         theirs.display(),
         place.home().display()
     );
-    let passphrase = crate::vault::project_s_passphrase(asking)?;
+    crate::vault::asked_for_opening(place.home(), asking)?;
     let own = route.step(
         format!(
             "Bring the machine's vault in {} up to date",
@@ -214,7 +214,7 @@ fn own_vault(
                         None => format!("{}, line {}", reference.field, reference.at.line),
                     });
             }
-            crate::vault::of_the_machine(&theirs, &passphrase, name, &wanted, kept_in)
+            crate::vault::of_the_machine(place.home(), asking, name, &wanted, kept_in)
         },
     )?;
     Ok((opens, Some(own)))

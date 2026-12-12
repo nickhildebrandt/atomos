@@ -1665,6 +1665,49 @@ space, that a scrub completes without correcting anything, that a particular
 directory has the ownership an application expects. Those are yours to write;
 the fields above are ours to check.
 
+## The project's administrators
+
+The project's file lists its administrators (decision 0057), and nothing
+else says who is one: Identity never does. Each is a person with a key of
+their own, which `atomos admin init` makes under a passphrase and which
+OpenSSH, and so Git, signs with too. The project's vault is encrypted to every
+administrator's key ([the project's vault](../planning/administrators.md#the-projects-vault)).
+
+```
+administrators:
+  - name: ada
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk
+    created: 2026-12-12
+    expires: 2027-12-12
+    admitted:
+      by: ada
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgPoNg9260UXPJM3sN3bU0i2Ze6y
+        ...
+        -----END SSH SIGNATURE-----
+  - name: bert
+    key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFTitnLveJ/fG2MDu/u1p2Kku7hOELB6oRIPr5z4eHM/
+    created: 2026-12-14
+    expires: 2027-12-14
+```
+
+| Field | What it says |
+| --- | --- |
+| `name` | The administrator's name in the project: a name by the rules, each once |
+| `key` | Their public key as OpenSSH writes it, `ssh-ed25519 <base64>`: an Ed25519 key, each once -- a key is one person's |
+| `created` | The day the key was made, `YYYY-MM-DD` |
+| `expires` | The day it stops signing: it signs from `created` to the day before. A year after `created` unless said otherwise (Q-389); an administrator's key past its day is refused by every command that builds or validates, at this field |
+| `admitted` | Who admitted them: `by`, an administrator of the list, and `signature`, their key's signature over the entry -- its name, key and days -- as `ssh-keygen -Y sign -n atomos-administrator` writes it. The project's first administrator admits themselves; every other admission leads back to them |
+
+An entry without `admitted`, as `bert`'s above, is a person who asked with
+`atomos admin init` and is not an administrator yet: their key signs nothing
+and the vault is not encrypted to it until an administrator runs `atomos admin
+add bert`. Each of these is refused at its field: a key written twice, a key
+that is not an Ed25519 key, a day the calendar does not have, an `expires`
+not after `created`, an admission whose signature is not the admitter's over
+this entry, and a second administrator who admits themselves.
+
 ## Every field is a claim
 
 A declaration is not only an instruction to the builder. It is a claim about the

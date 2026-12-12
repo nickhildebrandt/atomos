@@ -9,6 +9,7 @@
 //! reader wants to hear about immediately, not a setting silently ignored.
 
 pub mod acknowledge;
+pub mod administrators;
 pub mod backup;
 pub mod bonds;
 mod delivery;

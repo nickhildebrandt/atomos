@@ -8,7 +8,15 @@
 use std::process::Command;
 
 fn atomos() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_atomos"))
+    let mut atomos = Command::new(env!("CARGO_BIN_EXE_atomos"));
+    atomos.env(
+        "ATOMOS_ADMIN_KEY",
+        concat!(
+            env!("CARGO_TARGET_TMPDIR"),
+            "/validate-administrator/id_atomos"
+        ),
+    );
+    atomos
 }
 
 /// A project of one machine, `name`, in `at`: its file says `text`, and the

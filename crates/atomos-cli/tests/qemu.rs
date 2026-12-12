@@ -534,7 +534,7 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     );
     let named = configuration.as_os_str();
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), named],
+        &["admin".as_ref(), "init".as_ref(), named, "tester".as_ref()],
         &[PASSPHRASE, PASSPHRASE],
     );
     atomos_typed(
@@ -1561,7 +1561,7 @@ fn atomos_test_plays_a_backup_and_its_restore_through_the_world_s_target() {
     assert!(made.success(), "ssh-keygen made no key");
     let folder = at.as_os_str();
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), folder],
+        &["admin".as_ref(), "init".as_ref(), folder, "tester".as_ref()],
         &[PASSPHRASE, PASSPHRASE],
     );
     atomos_typed(
@@ -1732,7 +1732,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     );
     let named = configuration.as_os_str();
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), named],
+        &["admin".as_ref(), "init".as_ref(), named, "tester".as_ref()],
         &[PASSPHRASE, PASSPHRASE],
     );
     atomos_typed(
@@ -1812,7 +1812,12 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
         .expect("the fixture"),
     );
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), configuration.as_os_str()],
+        &[
+            "admin".as_ref(),
+            "init".as_ref(),
+            configuration.as_os_str(),
+            "tester".as_ref(),
+        ],
         &[PASSPHRASE, PASSPHRASE],
     );
     atomos_typed(
@@ -1879,7 +1884,7 @@ fn a_machine_serves_its_database_to_the_office_by_a_certificate_alone() {
     );
     let named = configuration.as_os_str();
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), named],
+        &["admin".as_ref(), "init".as_ref(), named, "tester".as_ref()],
         &[PASSPHRASE, PASSPHRASE],
     );
     // The internal CA's root, which the database's certificate is of, is
@@ -2075,7 +2080,7 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
     // whose root the build makes into the vault.
     let vault = project.as_os_str();
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), vault],
+        &["admin".as_ref(), "init".as_ref(), vault, "tester".as_ref()],
         &[PASSPHRASE, PASSPHRASE],
     );
     let (said, passed) = atomos_test_told(
@@ -2215,7 +2220,7 @@ fn a_router_lives_a_day_and_a_half_on_the_virtual_clock_and_every_claim_holds() 
     }
     let vault = project.as_os_str();
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), vault],
+        &["admin".as_ref(), "init".as_ref(), vault, "tester".as_ref()],
         &[PASSPHRASE, PASSPHRASE],
     );
     // Time alone: every other disturbance and the breaking run are the
@@ -2262,7 +2267,7 @@ fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
     }
     let vault = project.as_os_str();
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), vault],
+        &["admin".as_ref(), "init".as_ref(), vault, "tester".as_ref()],
         &[PASSPHRASE, PASSPHRASE],
     );
     let (said, passed) = atomos_test_told(

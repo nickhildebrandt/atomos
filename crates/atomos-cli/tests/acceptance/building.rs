@@ -221,6 +221,7 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
 
     let image = at.join("image");
     let mut build = Command::new(env!("CARGO_BIN_EXE_atomos"));
+    build.env("ATOMOS_ADMIN_KEY", super::vaulted::ADMINISTRATOR_KEY);
     build.arg("build").arg(&source);
     if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\nvault:")) {
         build.arg("--keyring").arg(shipped("atomos-keyring"));

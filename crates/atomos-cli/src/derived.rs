@@ -198,7 +198,7 @@ fn instance(project: &Path) -> Result<(String, String)> {
 }
 
 /// Each of `keys` made anew for the project whose file is `project`: into
-/// its vault, opened with `passphrase` and written once, and its public part
+/// its vault, opened with the administrator's key and written once, and its public part
 /// into the project's keys, in place of whatever is there. Answers each
 /// public file, in the order of `keys`.
 ///
@@ -210,7 +210,7 @@ fn instance(project: &Path) -> Result<(String, String)> {
 pub(crate) fn renewed(
     project: &Path,
     keys: &[Key],
-    passphrase: &SecretBox<str>,
+    asking: &crate::vault::Asking,
 ) -> Result<Vec<PathBuf>> {
     let path = crate::vault::beside(project);
     let directory = crate::material::beside(project);
@@ -219,14 +219,16 @@ pub(crate) fn renewed(
         .map(|key| key.entry.as_str())
         .collect::<Vec<_>>()
         .join(", ");
-    let mut vault = crate::vault::open(&path, passphrase)?;
+    let (mut vault, _) = crate::vault::opened(project, asking)?;
     let mut public = Vec::with_capacity(keys.len());
     for key in keys {
         let (secret, shown) = key.made(project)?;
-        vault.put(&key.entry, &secret).context("putting it in")?;
+        vault
+            .put_generated(&key.entry, &secret)
+            .context("putting it in")?;
         public.push(shown);
     }
-    crate::vault::write(&path, &vault)
+    crate::vault::write_project(&path, &vault)
         .with_context(|| format!("keeping {entries} in {}", path.display()))?;
     keys.iter()
         .zip(public)
@@ -262,7 +264,7 @@ fn made_under_lock(
     project: &Path,
     keys: &Path,
     wanted: Vec<Key>,
-    passphrase: &SecretBox<str>,
+    asking: &crate::vault::Asking,
 ) -> Result<Vec<(Key, PathBuf)>> {
     let vault = crate::vault::beside(project);
     let _lock = crate::vault::locked(&vault, crate::vault::LOCK_WAIT)?;
@@ -270,7 +272,7 @@ fn made_under_lock(
     if still.is_empty() {
         return Ok(Vec::new());
     }
-    let files = renewed(project, &still, passphrase)?;
+    let files = renewed(project, &still, asking)?;
     Ok(still.into_iter().zip(files).collect())
 }
 
@@ -293,14 +295,14 @@ fn made(
     if lacking.is_empty() {
         return Ok(Vec::new());
     }
-    let passphrase = crate::vault::project_s_passphrase(asking)?;
+    crate::vault::asked_for_opening(project, asking)?;
     let entries = lacking
         .iter()
         .map(|key| key.entry.as_str())
         .collect::<Vec<_>>()
         .join(", ");
     let made = route.step(format!("Make {entries} in {}", vault.display()), || {
-        made_under_lock(project, keys, lacking, &passphrase)
+        made_under_lock(project, keys, lacking, asking)
             .with_context(|| format!("making {entries} in {}", vault.display()))
     })?;
     Ok(made
@@ -410,14 +412,16 @@ mod tests {
     use std::path::Path;
 
     use atomos_output::Summary;
-    use atomos_vault::{Cost, Vault};
-    use secrecy::{ExposeSecret as _, SecretBox};
+    use atomos_vault::administrator::PrivateKey;
+    use atomos_vault::project;
+    use secrecy::ExposeSecret as _;
 
     use super::{CA_ROOT_FILE, Key, Made, made_under_lock, missing, renewed, told};
+    use crate::vault::Asking;
 
     /// A project of one router with a domain, in a directory of its own, and
-    /// its vault, empty, with its passphrase.
-    fn a_project() -> (tempfile::TempDir, std::path::PathBuf, SecretBox<str>) {
+    /// its vault, empty, with an asker holding the key it is encrypted to.
+    fn a_project() -> (tempfile::TempDir, std::path::PathBuf, Asking, PrivateKey) {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-derived-")
             .tempdir()
@@ -429,15 +433,21 @@ mod tests {
              Europe/Berlin\nmachines:\n  - name: gw\n    instances: one\n",
         )
         .expect("a project");
-        let passphrase = SecretBox::new(Box::from("the project's passphrase"));
-        let vault = Vault::create(&passphrase, Cost::DEFAULT).expect("a vault");
-        crate::vault::write(&crate::vault::beside(&project), &vault).expect("written");
-        (temporary, project, passphrase)
+        let key = PrivateKey::generate().expect("a key");
+        let vault = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+        crate::vault::write_project(&crate::vault::beside(&project), &vault).expect("written");
+        (temporary, project, Asking::holding(key.clone(), None), key)
+    }
+
+    /// The vault at `path`, opened with `key`.
+    fn opened(path: &Path, key: &PrivateKey) -> project::Vault {
+        let written = std::fs::read_to_string(path).expect("the vault");
+        project::Vault::open(&written, key).expect("opens")
     }
 
     #[test]
     fn what_the_vault_lacks_is_made_into_it_and_beside_the_keys_once() {
-        let (_at, project, passphrase) = a_project();
+        let (_at, project, passphrase, key) = a_project();
         let vault = crate::vault::beside(&project);
         let keys = crate::material::beside(&project);
         let wanted = vec![Key::root(), Key::access("vpn"), Key::root()];
@@ -454,7 +464,7 @@ mod tests {
         assert!(root.starts_with("-----BEGIN CERTIFICATE-----\n"), "{root}");
         let public = std::fs::read_to_string(&files[1]).expect("the public half");
         assert_eq!(public.trim_end().len(), 44, "{public}");
-        let opened = crate::vault::open(&vault, &passphrase).expect("opens");
+        let opened = opened(&vault, &key);
         assert!(opened.holds("ca_root") && opened.holds("wireguard_vpn"));
         let private = opened.get("wireguard_vpn").expect("held");
         assert_eq!(private.expose_secret().len(), 44, "a key as wg writes one");
@@ -476,7 +486,7 @@ mod tests {
 
     #[test]
     fn two_derivations_at_once_make_one_root_that_both_find() {
-        let (_at, project, passphrase) = a_project();
+        let (_at, project, passphrase, key) = a_project();
         let keys = crate::material::beside(&project);
         let made: Vec<Vec<(Key, std::path::PathBuf)>> = std::thread::scope(|both| {
             let racing: Vec<_> = (0..2)
@@ -495,8 +505,7 @@ mod tests {
         // One of the two made it; the other, waiting on the lock, found it.
         assert_eq!(made.iter().map(Vec::len).sum::<usize>(), 1, "{made:?}");
         // The certificate beside the keys is the root's the vault holds.
-        let opened =
-            crate::vault::open(&crate::vault::beside(&project), &passphrase).expect("opens");
+        let opened = opened(&crate::vault::beside(&project), &key);
         let root = atomos_vault::authority::Root::read(
             opened.get("ca_root").expect("held").expose_secret(),
         )
@@ -509,7 +518,7 @@ mod tests {
 
     #[test]
     fn a_public_file_whose_entry_is_gone_is_said_rather_than_made_over() {
-        let (_at, project, _) = a_project();
+        let (_at, project, ..) = a_project();
         let keys = crate::material::beside(&project);
         std::fs::create_dir_all(&keys).expect("the keys");
         std::fs::write(keys.join("wireguard-ber-ham-gw.pub"), "an old key\n").expect("written");
@@ -541,7 +550,7 @@ mod tests {
     fn a_vault_that_cannot_be_written_is_said_with_the_entries_it_was_to_keep() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let (at, project, passphrase) = a_project();
+        let (at, project, passphrase, _) = a_project();
         std::fs::set_permissions(at.path(), std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
         let refused = renewed(&project, &[Key::root()], &passphrase);
@@ -553,7 +562,7 @@ mod tests {
 
     #[test]
     fn a_root_needs_the_domain_it_vouches_for() {
-        let (_at, project, passphrase) = a_project();
+        let (_at, project, passphrase, _) = a_project();
         std::fs::write(
             &project,
             "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \

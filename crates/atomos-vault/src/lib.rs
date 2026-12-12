@@ -33,8 +33,10 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod administrator;
 pub mod authority;
 mod format;
+pub mod project;
 mod seal;
 
 use std::collections::BTreeMap;
