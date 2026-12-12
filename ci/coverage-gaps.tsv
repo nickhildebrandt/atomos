@@ -38,19 +38,18 @@ crates/atomos-dyndns/src/settings.rs	1
 crates/atomos-dyndns/src/tsig.rs	2
 crates/atomos-dyndns/src/update.rs	6
 crates/atomos-engine/src/audit.rs	2
-crates/atomos-engine/src/bootstrap.rs	18
-crates/atomos-engine/src/build.rs	423
+crates/atomos-engine/src/build.rs	13
 crates/atomos-engine/src/deliver.rs	18
 crates/atomos-engine/src/images.rs	31
 crates/atomos-engine/src/manifest.rs	5
 crates/atomos-engine/src/material.rs	20
 crates/atomos-engine/src/openpgp/packet.rs	1
 crates/atomos-engine/src/openpgp/signature.rs	1
-crates/atomos-engine/src/outputs.rs	84
+crates/atomos-engine/src/outputs.rs	22
 crates/atomos-engine/src/peers.rs	1
 crates/atomos-engine/src/rescue.rs	3
 crates/atomos-engine/src/sandbox/kept.rs	1
-crates/atomos-engine/src/sandbox/mod.rs	257
+crates/atomos-engine/src/sandbox/mod.rs	253
 crates/atomos-engine/src/secure_boot.rs	87
 crates/atomos-engine/src/watchdog.rs	26	varies: what a stage past its limit is ended by depends on when its programs are looked at
 crates/atomos-engine/src/world.rs	11
@@ -99,7 +98,6 @@ crates/atomos-modules/src/postgres.rs	11
 crates/atomos-modules/src/ssh.rs	2
 crates/atomos-modules/src/storage.rs	7
 crates/atomos-modules/src/trust.rs	1
-crates/atomos-oci/src/archive.rs	3
 crates/atomos-output/src/board.rs	7
 crates/atomos-output/src/lib.rs	11
 crates/atomos-output/src/log.rs	4	varies: tracing asks a callsite its interest once per process, from whichever test thread logs there first

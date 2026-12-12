@@ -12,6 +12,12 @@ description = "Planner, cache keys, execution, build sandbox and delivery"
 metadata.cargo-machete.ignored = ["atomos-epoch"]
 
 [[test]]
+# Both halves in one binary, as the sandbox's own tests are: a whole build
+# runs its package step in the build sandbox, whose inside this binary is.
+harness = false
+name = "offline"
+
+[[test]]
 # Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
 # which the usual test harness has no way to express.
 harness = false

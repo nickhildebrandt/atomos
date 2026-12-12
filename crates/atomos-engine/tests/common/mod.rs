@@ -6,7 +6,8 @@
 //! index names one.
 //!
 //! The stand-in modules a plan is made of are in [`modules`]; Debian's
-//! archive, as the fixtures hold it, in [`archive`].
+//! archive, as the fixtures hold it, in [`archive`]; a whole build that
+//! reaches no network, in [`offline`]; the log, listened to, in [`heard`].
 
 #![expect(
     dead_code,
@@ -14,7 +15,9 @@
 )]
 
 pub(crate) mod archive;
+pub(crate) mod heard;
 pub(crate) mod modules;
+pub(crate) mod offline;
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -102,4 +105,57 @@ pub(crate) fn fixture(topic: &str, name: &str) -> Vec<u8> {
 /// The SHA-256 of `bytes`, in hex, as an index or a release file names one.
 pub(crate) fn sha256(bytes: &[u8]) -> String {
     hex::encode(openssl::sha::sha256(bytes))
+}
+
+/// An init that needs nothing: a 64-bit ELF program for x86-64 with no
+/// program headers -- static, as far as anything asks.
+pub(crate) fn init() -> Vec<u8> {
+    let mut out = vec![0u8; 0x40];
+    out[..4].copy_from_slice(b"\x7fELF");
+    out[4] = 2;
+    out[5] = 1;
+    out[0x10..0x12].copy_from_slice(&3u16.to_le_bytes());
+    out[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
+    out[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
+    out[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
+    out
+}
+
+/// A PE32+ file with room for section headers: enough of one for the
+/// assembler, which is tested on its own in `atomos-image`.
+pub(crate) fn stub() -> Vec<u8> {
+    // The assembler is exercised in full by atomos-image's own tests; what
+    // this needs is a file it accepts, so the smallest real one is built by
+    // borrowing the shape from there.
+    let mut pe = vec![0u8; 0x400];
+    pe[..2].copy_from_slice(b"MZ");
+    pe[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+    pe[0x80..0x84].copy_from_slice(b"PE\0\0");
+    // Machine x86-64, no sections yet, optional header size, characteristics.
+    pe[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+    pe[0x86..0x88].copy_from_slice(&0u16.to_le_bytes());
+    pe[0x94..0x96].copy_from_slice(&240u16.to_le_bytes());
+    pe[0x96..0x98].copy_from_slice(&0x0002u16.to_le_bytes());
+    // Optional header: PE32+ magic, then the alignments and sizes the
+    // assembler reads.
+    pe[0x98..0x9a].copy_from_slice(&0x20bu16.to_le_bytes());
+    pe[0x98 + 32..0x98 + 36].copy_from_slice(&0x1000u32.to_le_bytes()); // section alignment
+    pe[0x98 + 36..0x98 + 40].copy_from_slice(&0x200u32.to_le_bytes()); // file alignment
+    pe[0x98 + 56..0x98 + 60].copy_from_slice(&0x1000u32.to_le_bytes()); // size of image
+    pe[0x98 + 60..0x98 + 64].copy_from_slice(&0x400u32.to_le_bytes()); // size of headers
+    pe
+}
+
+/// The inside half of a test binary that is both halves of a sandbox: what
+/// the shipped binary does under its hidden argument. `arguments` are the
+/// binary's own, the sentinel first after its name.
+pub(crate) fn sandbox_inside(arguments: &[String]) -> std::process::ExitCode {
+    let work = std::path::PathBuf::from(&arguments[2]);
+    match atomos_engine::sandbox::inside(&work, &arguments[3..]) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{}", atomos_journal::said(&error));
+            std::process::ExitCode::FAILURE
+        }
+    }
 }

@@ -1,0 +1,11 @@
+Package: greeting
+Version: 2.0-1
+Architecture: amd64
+Maintainer: atomos test archive <archive@atomos.invalid>
+Installed-Size: 1
+Description: greeting, for a build that reaches no network
+ Made by make-fixtures.sh beside it.
+Filename: pool/main/g/greeting/greeting_2.0-1_amd64.deb
+Size: 892
+SHA256: fb938dc451bea9a6c78b19b62e4e07246e45082eeb49b765e1152cd4e743b0fd
+

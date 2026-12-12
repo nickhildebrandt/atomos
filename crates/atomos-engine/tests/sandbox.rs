@@ -183,7 +183,7 @@ const TESTS: &[(&str, Test)] = &[
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     if arguments.get(1).map(String::as_str) == Some(SENTINEL) {
-        return inside(&arguments);
+        return common::sandbox_inside(&arguments);
     }
 
     // `skipped: ` is the shape the pipeline reports as a named skip: a test
@@ -194,7 +194,7 @@ fn main() -> ExitCode {
     }
     // What a sandbox says of its own is logged, from a thread of its own, so
     // whatever listens has to listen everywhere.
-    tracing::subscriber::set_global_default(Heard).expect("the only listener");
+    common::heard::listen();
 
     let mut failed = 0;
     let mut passed = 0;
@@ -220,18 +220,6 @@ fn main() -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
-    }
-}
-
-/// The inside half: what the shipped binary does under its hidden argument.
-fn inside(arguments: &[String]) -> ExitCode {
-    let work = PathBuf::from(&arguments[2]);
-    match sandbox::inside(&work, &arguments[3..]) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("{}", atomos_journal::said(&error));
-            ExitCode::FAILURE
-        }
     }
 }
 
@@ -723,7 +711,7 @@ fn under_no_new_privs(work: &Path) {
         panic!("one sandbox, one directory");
     };
     assert!(!kept.join("root").exists(), "nothing was written out");
-    let heard = HEARD.lock().expect("what was heard").clone();
+    let heard = common::heard::heard();
     assert!(
         heard
             .iter()
@@ -1526,7 +1514,7 @@ fn waits_and_says_so(work: &Path) {
         run("true");
         first.join().expect("a thread");
     });
-    let heard = HEARD.lock().expect("what was heard").clone();
+    let heard = common::heard::heard();
     assert!(
         heard
             .iter()
@@ -1534,47 +1522,6 @@ fn waits_and_says_so(work: &Path) {
                 && line.contains("another build is using the shared package cache")),
         "{heard:?}"
     );
-}
-
-/// Every line logged at `info` or louder, with its level, in the order it
-/// was.
-static HEARD: Mutex<Vec<(tracing::Level, String)>> = Mutex::new(Vec::new());
-
-/// A listener for the log that keeps what it says at `info` and louder.
-struct Heard;
-
-impl tracing::Subscriber for Heard {
-    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
-        *metadata.level() <= tracing::Level::INFO
-    }
-
-    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
-        tracing::span::Id::from_u64(1)
-    }
-
-    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
-
-    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
-
-    fn event(&self, event: &tracing::Event<'_>) {
-        use std::fmt::Write as _;
-        let mut message = String::new();
-        event.record(
-            &mut |field: &tracing::field::Field, value: &dyn std::fmt::Debug| {
-                if field.name() == "message" {
-                    let _ = write!(message, "{value:?}");
-                }
-            },
-        );
-        HEARD
-            .lock()
-            .expect("what was heard")
-            .push((*event.metadata().level(), message));
-    }
-
-    fn enter(&self, _: &tracing::span::Id) {}
-
-    fn exit(&self, _: &tracing::span::Id) {}
 }
 
 /// Q-103: what apt downloads goes where the cache would be, cached or not, and
