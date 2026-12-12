@@ -129,6 +129,15 @@ pub(crate) fn image() -> Rootfs {
     Rootfs::seeded(entries).expect("a tree the image can hold")
 }
 
+/// A directory of the test's own, gone when the test is: `atomos-<name>-`
+/// and a few letters of its own, where the build keeps its tests' files.
+pub(crate) fn directory(name: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("atomos-{name}-"))
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
+}
+
 /// The directory a configuration would have come with.
 ///
 /// Most modules read nothing from it, and the ones that do are given a real

@@ -19,3 +19,10 @@ pub const WRITES: Limit = Limit::seconds(30);
 /// maintainer scripts and its configuration. The slowest measured, the
 /// kernel's with its microcode, took 17 seconds.
 pub const INSTALLS: Limit = Limit::minutes(2);
+
+/// The upgrade of the base image's packages (Q-284), besides what the
+/// packages it upgrades add: the build counts, as an allowance on the first
+/// step that installs, every package of the base image the archive's indexes
+/// have a newer version of. Their maintainer scripts are the base system's
+/// own -- the C library's, `dpkg`'s -- and the floor is a step that installs.
+pub const UPGRADES: Limit = INSTALLS;

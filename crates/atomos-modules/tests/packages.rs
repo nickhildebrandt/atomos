@@ -105,13 +105,16 @@ fn the_packages_are_installed_and_nothing_refreshes_the_index() {
     build(TWO, &sandbox);
 
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
-    // Two per call, and the firewall makes one of its own -- what matters is
-    // that each call is an install followed by tidying rather than a shell
-    // line doing both, and that no call refreshes the indexes: the ones apt
-    // reads are the ones the build verified (§15.5).
+    // Two per call, the first the upgrade of the base image's packages
+    // (Q-284), and the firewall makes one of its own -- what matters is that
+    // each call is the work followed by tidying rather than a shell line doing
+    // both, and that no call refreshes the indexes: the ones apt reads are the
+    // ones the build verified (§15.5).
     assert_eq!(asked[0][0], "/usr/bin/apt-get", "from the image, by path");
-    assert_eq!(asked[0][1], "install");
+    assert_eq!(asked[0][1], "upgrade");
     assert_eq!(asked[1][1], "autoclean");
+    assert_eq!(asked[2][1], "install");
+    assert_eq!(asked[3][1], "autoclean");
     assert!(
         asked.iter().all(|command| command[1] != "update"),
         "{asked:?}"
@@ -431,7 +434,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 }
 
 #[test]
-fn the_base_module_says_so_if_a_step_ever_reaches_it() {
+fn the_base_module_refuses_a_step_that_is_not_its_upgrade() {
     // Nothing produces one: the packages block asks for software, and that
     // module calls this one (§5a).
     use atomos_modulekit::build::Build;
@@ -455,9 +458,9 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         ),
         &mut build,
     ) else {
-        panic!("a step for a module with no steps should be refused");
+        panic!("a step other than the upgrade, its one, should be refused");
     };
-    assert!(error.to_string().contains("contributes none"), "{error}");
+    assert!(error.to_string().contains("not the upgrade"), "{error}");
     assert!(error.to_string().contains("apt::install"), "{error}");
 }
 

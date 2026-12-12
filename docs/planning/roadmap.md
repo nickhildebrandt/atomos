@@ -98,7 +98,7 @@ Blocked items are interleaved while a block waits.
 | M3.10 | Display names per device | 1 | 0 | Q-273 |
 | M3.11 | Domain required wherever networks are served | 0.5 | 100 | Q-278 |
 | M3.12 | `SOURCE_DATE_EPOCH` image date: from the release's own suite (trixie's `InRelease`), in the archive's state and the record; every account a package makes is dated so, held at L3 (2026-12-09) | 1 | 100 | Q-277 |
-| M3.13 | Base image upgraded from verified indexes, cached per archive state | 1 | 0 | Q-284 |
+| M3.13 | Base image upgraded from verified indexes, cached per archive state. Built: the apt module's upgrade step, first of every package step, kept under the archive's state; the record's `upgraded` and the summary's count | 1 | 100 | Q-284 |
 | M3.14 | Minimum requirements (boot and run) in every build's summary. Built: the build summary's Memory row, the amount every acceptance test boots in; a run need per module waits for the modules that need more (k3s, Ceph, monitoring), and the installer's refusal for the installer | 1.5 | 50 | Q-289 |
 | M3.15 | Bounded service areas | 2 | 0 | Q-229 |
 | M3.16 | Test kinds: trunks, scanner, own assertions, permutations | 4 | 60 | W12, old page |

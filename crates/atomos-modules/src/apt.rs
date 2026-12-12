@@ -31,6 +31,13 @@
 //!   something a system with no package manager will never read, and it is
 //!   emptied afterwards along with the downloaded archives and the logs; the
 //!   directories, which are apt's own, stay.
+//! - **The base image is brought up to the archive first.** Every image's
+//!   first package step is this module's own: the base image's packages
+//!   upgraded to the versions the archive's verified indexes name, before
+//!   any other step installs anything ([Q-284], [`UPGRADE`]). A base image is
+//!   rebuilt on Docker's schedule and the archive on Debian's, and a security
+//!   update published between the two would otherwise reach every package
+//!   but the ones the image started with.
 //!
 //! ## There is no lockfile
 //!
@@ -43,6 +50,7 @@
 //! [§5a]: ../../../CONTRIBUTING.md
 //! [§15.5]: ../../../CONTRIBUTING.md
 //! [§13]: ../../../CONTRIBUTING.md
+//! [Q-284]: ../../../docs/QUESTIONS.md
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -403,29 +411,53 @@ pub fn installing<Name: Into<String>>(
 /// [`Error::Sandboxed`] if `apt-get` refused or there was nowhere to run it,
 /// [`Error::Tree`] if the image would not take the sources file.
 pub fn install(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
-    // What this does -- the package manager's configuration, the sandbox, the
-    // residue it tidies afterwards -- is the packages' side of the step, which
-    // every module that installs anything shares. What the calling module
-    // writes itself is what it answers for (§11c), and that stays recorded.
-    let before = build.image.by_modules().clone();
-    let installed = install_packages(build, request);
-    build.image.by_modules_as_before(before);
-    installed
-}
-
-/// [`install`], with every write recorded as a module's.
-fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Error> {
     let mut packages = request.packages.clone();
     packages.sort_unstable();
     packages.dedup();
     if packages.is_empty() {
         return Ok(());
     }
+    as_the_packages(build, Doing::Installing(&packages))
+}
 
+/// What apt is asked to do.
+#[derive(Debug, Clone, Copy)]
+enum Doing<'a> {
+    /// Install these, sorted and each once.
+    Installing(&'a [String]),
+    /// Bring the image's packages up to the archive: [`UPGRADE`].
+    Upgrading,
+}
+
+impl Doing<'_> {
+    /// What it is, as a message says it.
+    fn said(self) -> String {
+        match self {
+            Self::Installing(packages) => format!("installing {}", packages.join(", ")),
+            Self::Upgrading => "upgrading the base image's packages".to_owned(),
+        }
+    }
+}
+
+/// [`with_apt`], with what it writes recorded as the packages' side of the
+/// step rather than as the calling module's.
+fn as_the_packages(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
+    // What this does -- the package manager's configuration, the sandbox, the
+    // residue it tidies afterwards -- is the packages' side of the step, which
+    // every module that installs anything shares. What the calling module
+    // writes itself is what it answers for (§11c), and that stays recorded.
+    let before = build.image.by_modules().clone();
+    let done = with_apt(build, doing);
+    build.image.by_modules_as_before(before);
+    done
+}
+
+/// Run apt for `doing`, with every write recorded as a module's.
+fn with_apt(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     // Written before anything runs, because it is what "no network beyond the
     // configured mirror" means: the image says where its packages come from.
     let suite = suite_of(build.image)?;
-    tracing::debug!("apt installs {} from {suite}", packages.join(" "));
+    tracing::debug!("apt, {} from {suite}", doing.said());
     systemfile::install(
         build.image,
         &SystemFile {
@@ -447,23 +479,22 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
 
     // apt reaches no network (§15.5). It reads the indexes the build
     // verified and put where it reads them; what it would download for this
-    // install, it says, and the build fetches each file for it, held to the
+    // work, it says, and the build fetches each file for it, held to the
     // hash those indexes name; then it installs from what is there.
-    let installing =
-        |refusal| Error::sandboxed(ID, format!("installing {}", packages.join(", ")), refusal);
+    let refused = |refusal| Error::sandboxed(ID, doing.said(), refusal);
     let said = build
         .sandbox
-        .ask(build.image, &asking(&packages), &environment())
-        .map_err(installing)?;
+        .ask(build.image, &asking(doing), &environment())
+        .map_err(refused)?;
     let files = wanted(&said)?;
-    build.sandbox.fetch(&files).map_err(installing)?;
+    build.sandbox.fetch(&files).map_err(refused)?;
     // The image is what apt left, and what changed is what the filesystem it
     // ran on recorded -- so that the step's cached layer holds what this
     // step did and not a copy of a root filesystem.
     build
         .sandbox
-        .run(build.image, &commands(&packages), &environment())
-        .map_err(installing)?;
+        .run(build.image, &commands(doing), &environment())
+        .map_err(refused)?;
 
     // A maintainer script that ran `systemd-machine-id-setup` made an
     // identity for the sandbox, which is not a machine. See
@@ -488,7 +519,7 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
     }
     to_nowhere(build.image)?;
 
-    // After every install rather than once, because installing anything may
+    // After every run rather than once, because installing anything may
     // upgrade `apt` itself, and its maintainer script enables its timers again.
     for (unit, target) in NOT_ON_THIS_MACHINE {
         crate::systemd::disable(build.image, unit, target)?;
@@ -497,7 +528,7 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
     // Last, so that what this module takes back out is not reported as
     // something a package put there: the question nobody was asking until a
     // keymap disappeared.
-    taken(build, &ours, &packages)
+    taken(build, &ours, doing)
 }
 
 /// Where every package keeps the list of the files it ships.
@@ -650,11 +681,7 @@ fn guarded(build: &Build<'_>) -> BTreeMap<String, Entry> {
 /// image that does something other than what its file says, and the whole
 /// point of a build that stops is that somebody finds out while they are still
 /// looking at it (§12).
-fn taken(
-    build: &Build<'_>,
-    ours: &BTreeMap<String, Entry>,
-    packages: &[String],
-) -> Result<(), Error> {
+fn taken(build: &Build<'_>, ours: &BTreeMap<String, Entry>, doing: Doing<'_>) -> Result<(), Error> {
     for (path, before) in ours {
         // What this module corrects after every run is this module's own doing
         // and not a package's: the machine identity a maintainer script made,
@@ -675,12 +702,12 @@ fn taken(
         return Err(Error::Unsupported {
             module: ID,
             problem: format!(
-                "installing {} replaced /{path}, which {whose} wrote. A package that takes one \
-                 of this project's files leaves an image that does something other than what \
-                 its configuration says, and nothing else would have noticed. Either write what \
-                 the package expects to find there, or -- if losing it is genuinely expected -- \
-                 say so in that module's `replaceable`, where the next reader will ask why",
-                packages.join(", ")
+                "{} replaced /{path}, which {whose} wrote. A package that takes one of this \
+                 project's files leaves an image that does something other than what its \
+                 configuration says, and nothing else would have noticed. Either write what the \
+                 package expects to find there, or -- if losing it is genuinely expected -- say \
+                 so in that module's `replaceable`, where the next reader will ask why",
+                doing.said()
             ),
         });
     }
@@ -779,11 +806,11 @@ pub(crate) fn suite_of(image: &Rootfs) -> Result<String, Error> {
 
 /// What runs, in order.
 ///
-/// Two commands rather than a shell line -- the install, and tidying the
+/// Two commands rather than a shell line -- the work, and tidying the
 /// downloads: the sandbox runs a sequence, so there is nothing here for a
 /// shell to do, and a failure names which of the two it was. No refresh of
 /// the indexes: the ones apt reads are the ones the build verified (§15.5).
-fn commands(packages: &[String]) -> Vec<Vec<String>> {
+fn commands(doing: Doing<'_>) -> Vec<Vec<String>> {
     // And the downloads that no mirror serves any more. Where the build keeps a
     // package cache this is what bounds it -- a superseded version is a file
     // nothing will ask for again -- and where it does not, it is a directory
@@ -794,17 +821,17 @@ fn commands(packages: &[String]) -> Vec<Vec<String>> {
         "--quiet".to_owned(),
         AS_ROOT.to_owned(),
     ];
-    vec![installing_with(packages, &[]), tidy]
+    vec![apt_get(doing, &[]), tidy]
 }
 
-/// What apt is asked before it installs: the files the install would
-/// download, each a line -- `'<url>' <file> <size> <hash>` -- and nothing
-/// for a file it has already. The same arguments as the install's, so that
-/// what it answers is what the install then wants.
-fn asking(packages: &[String]) -> Vec<String> {
-    // Quieter than the install: apt says what it is reading on its standard
+/// What apt is asked first: the files the work would download, each a line
+/// -- `'<url>' <file> <size> <hash>` -- and nothing for a file it has
+/// already. The same arguments as the work's own, so that what it answers is
+/// what the work then wants.
+fn asking(doing: Doing<'_>) -> Vec<String> {
+    // Quieter than the work: apt says what it is reading on its standard
     // output otherwise, which here is the answer.
-    installing_with(packages, &["--print-uris", "--quiet=2"])
+    apt_get(doing, &["--print-uris", "--quiet=2"])
 }
 
 /// apt stays root rather than dropping to its `_apt` account to fetch: the
@@ -814,12 +841,22 @@ fn asking(packages: &[String]) -> Vec<String> {
 /// none of the build's business.
 const AS_ROOT: &str = "--option=APT::Sandbox::User=root";
 
-/// `apt-get install` with this project's arguments, and `more` before the
-/// packages.
-fn installing_with(packages: &[String], more: &[&str]) -> Vec<String> {
-    let mut install: Vec<String> = [
+/// `apt-get` for `doing`, with this project's arguments and `more` before
+/// the packages.
+///
+/// An upgrade is `upgrade --with-new-pkgs`: a fix that needs a library the
+/// image does not have yet brings it, where plain `upgrade` would hold the
+/// fix back without a word; and nothing is removed, which `full-upgrade` may
+/// do -- a package of the base image's taken away is a decision nobody wrote
+/// down.
+fn apt_get(doing: Doing<'_>, more: &[&str]) -> Vec<String> {
+    let (verb, packages, also): (&str, &[String], &[&str]) = match doing {
+        Doing::Installing(packages) => ("install", packages, &[]),
+        Doing::Upgrading => ("upgrade", &[], &["--with-new-pkgs"]),
+    };
+    let mut command: Vec<String> = [
         APT_GET,
-        "install",
+        verb,
         // The three that are standards rather than arguments (§5a): no
         // recommends, no suggests, and no question anybody has to answer.
         "--no-install-recommends",
@@ -836,11 +873,12 @@ fn installing_with(packages: &[String], more: &[&str]) -> Vec<String> {
         AS_ROOT,
     ]
     .iter()
+    .chain(also)
     .chain(more)
     .map(|argument| (*argument).to_owned())
     .collect();
-    install.extend(packages.iter().cloned());
-    install
+    command.extend(packages.iter().cloned());
+    command
 }
 
 /// The files apt said an install would download, read from what it printed
@@ -912,11 +950,18 @@ fn environment() -> BTreeMap<String, String> {
     .collect()
 }
 
+/// What the one step this module contributes does, as the plan and the
+/// build's log say it (Q-284).
+pub const UPGRADE: &str = "Upgrade the base image's packages";
+
+/// The input that tells that step from anything else: there is no other.
+const UPGRADING: &str = "upgrade";
+
 /// The module itself, for the registry.
 ///
-/// It contributes no steps: nothing in the configuration says "run apt" — the
-/// `packages` block says what a system needs, and that module calls this one
-/// (§5a).
+/// One step of its own, in every image: [`UPGRADE`]. Nothing else in the
+/// configuration says "run apt" -- the `packages` block says what a system
+/// needs, and that module calls this one (§5a).
 #[derive(Debug)]
 pub struct Apt;
 
@@ -975,16 +1020,38 @@ impl Module for Apt {
         Some(Upstream { source, asking })
     }
 
+    /// The base image's packages upgraded to the versions the archive's
+    /// verified indexes name, before anything is installed (Q-284): for
+    /// every configuration, because every image starts from the base image.
+    ///
+    /// Before every step of every other module that installs, because each
+    /// names this one in its `after` -- calling [`install`] is what makes it
+    /// one that has to. And kept, like their results, under the state of the
+    /// archive: this module installs, so from this step on a result is kept
+    /// under that state as well as its key, and a build at the same state
+    /// takes the upgrade from the cache while a new state runs it again.
+    /// It installs nothing by name, so no name is looked up for it (Q-090):
+    /// what it fetches is held to the verified indexes as every download is.
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
-        Ok(Vec::new())
+        Ok(vec![
+            installing(
+                Step::new(ID, UPGRADE, crate::limits::UPGRADES),
+                std::iter::empty::<String>(),
+            )
+            .with(UPGRADING, "the base image's packages"),
+        ])
     }
 
-    fn run(&self, step: &Step, _: &mut Build<'_>) -> Result<(), Error> {
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if step.inputs.contains_key(UPGRADING) {
+            return as_the_packages(build, Doing::Upgrading);
+        }
         Err(Error::Unsupported {
             module: ID,
             problem: format!(
-                "a step arrived -- {:?} -- and this module contributes none. Packages are asked \
-                 for through `apt::install`, by the module that knows why there are any",
+                "a step arrived -- {:?} -- that is not the upgrade, the one step this module \
+                 contributes. Packages are asked for through `apt::install`, by the module that \
+                 knows why there are any",
                 step.summary
             ),
         })

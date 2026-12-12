@@ -27,6 +27,17 @@ manifest records the first. Nothing pins the base image between builds: what
 `trixie-slim` means is asked every time, because Debian rebuilding it is how
 security updates in the base arrive (§13).
 
+Nor does a build wait for that. The image is rebuilt on its maintainers'
+schedule, the archive on Debian's, and a security update published between the
+two would reach every package but the base image's own. So the first package
+step of every build upgrades the base image's packages to the versions the
+archive's verified indexes name, before anything else is installed
+([Q-284](../QUESTIONS.md), [the apt module](../modules/apt.md)), and is kept
+under the archive's state like every package step
+([the cache](cache.md#what-it-is-stored-under)); the record names each package
+it upgraded, from the base image's version to the image's
+([the manifest](manifest.md)).
+
 ## The conversation with a registry
 
 1. Ask for the manifest without credentials.

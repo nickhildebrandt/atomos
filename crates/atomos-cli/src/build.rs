@@ -824,7 +824,7 @@ fn summary(
             built.report.reused.len()
         ),
     ]);
-    summary.row(["From base", &format!("{} paths", built.from_base)]);
+    summary.row(["From base", &from_base_said(built)]);
     summary.row([
         "Root filesystem",
         &format!("{} paths, {}", built.entries, sized(built.root)),
@@ -875,6 +875,17 @@ fn summary(
         named.sbom().display().to_string(),
     ]);
     summary
+}
+
+/// What the summary says the base image brought: its paths, and how many of
+/// its packages were upgraded to the archive's before anything was installed
+/// (Q-284) -- the record names each.
+fn from_base_said(built: &atomos_engine::build::Built) -> String {
+    format!(
+        "{} paths; {} of its packages upgraded to the archive's",
+        built.from_base,
+        built.manifest.upgraded.len()
+    )
 }
 
 /// What the summary says of the archive a build installed from: none for a
@@ -933,7 +944,7 @@ mod tests {
     use atomos_engine::upstream::Asked;
     use atomos_output::Summary;
 
-    use super::{Made, archive_said, placing, ran_because, sized, why_ran};
+    use super::{Made, archive_said, from_base_said, placing, ran_because, sized, why_ran};
 
     #[test]
     fn the_steps_that_ran_are_said_with_why_each_run_of_one_reason_a_row() {
@@ -1019,6 +1030,7 @@ mod tests {
                     step("Write files", "2", false),
                 ],
                 packages: Vec::new(),
+                upgraded: Vec::new(),
                 initramfs: Vec::new(),
                 warnings: Vec::new(),
             },
@@ -1075,6 +1087,25 @@ mod tests {
         assert_eq!(
             said,
             ["not-kept: \"Write files\" was built but not kept: the disk is full"]
+        );
+    }
+
+    #[test]
+    fn the_summary_says_what_the_base_brought_and_how_much_of_it_was_upgraded() {
+        let mut built = built();
+        assert_eq!(
+            from_base_said(&built),
+            "3 paths; 0 of its packages upgraded to the archive's"
+        );
+        built.manifest.upgraded.push(manifest::Upgraded {
+            name: "libc6".to_owned(),
+            architecture: "amd64".to_owned(),
+            from: "2.41-12+deb13u5".to_owned(),
+            to: "2.41-12+deb13u6".to_owned(),
+        });
+        assert_eq!(
+            from_base_said(&built),
+            "3 paths; 1 of its packages upgraded to the archive's"
         );
     }
 

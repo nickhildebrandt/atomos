@@ -17,8 +17,32 @@ kept:
 | **Network** | One mirror, written by this module into the sources file |
 | **Environment** | Fixed here: non-interactive, no recommends, no prompts, one locale |
 
-It is a base module and contributes no build step of its own. Every module that
-needs software in the image calls it.
+It is a base module, and every module that needs software in the image calls
+it. It contributes **one build step of its own, in every image: the base
+image's packages upgraded** to the versions the archive's verified indexes name,
+before anything else is installed ([Q-284](../QUESTIONS.md)) -- `Upgrade the
+base image's packages`, the first step of every plan that installs. A base
+image is rebuilt on Docker's schedule and the archive on Debian's; a security
+update published between the two would otherwise reach every package but the
+ones the image started with, and those the record would list without a
+checksum ([`packages-without-checksum`](../warnings/packages-without-checksum.md)).
+
+The upgrade is an install in every respect but the verb: the same sources, the
+same configuration, the same sandbox and no network, each file it downloads
+fetched by the build and held to the index's hash, the same tidying and the
+same check that no package took a module's file. `apt-get upgrade
+--with-new-pkgs`: a fix that needs a library the image does not have yet brings
+it, where plain `upgrade` would hold the fix back without a word, and nothing is
+removed, which `full-upgrade` may do -- a package of the base image's taken
+away is a decision nobody wrote down. It runs before every step of every module
+that installs because each of them names this one in its `after`; and since
+this module installs, its result is kept under the state of the archive like
+theirs ([the cache](../build/cache.md#what-it-is-stored-under)): a build at the
+same state takes it from the cache, and a new state -- a security update --
+runs it again, and every package step after it. What it upgraded, the record
+names: each package with the version the base image brought and the one the
+image holds ([the manifest](../build/manifest.md)), and the build's summary
+counts them, beside what the base image brought.
 
 What one install does, in order:
 
@@ -35,7 +59,8 @@ What one install does, in order:
    ([Q-055](../QUESTIONS.md)).
 5. Notes what the image holds at every path a module wrote.
 6. Asks apt, in the sandbox, which files the install would download
-   (`apt-get install --print-uris`, with the install's own arguments), has the
+   (`apt-get install --print-uris`, with the install's own arguments; for the
+   upgrade, `apt-get upgrade --with-new-pkgs --print-uris`), has the
    build fetch them — each held to the hash the indexes the build verified
    name — and then runs `apt-get install` and `apt-get autoclean`, from the
    indexes and the packages the build put where apt reads them, with no
@@ -167,7 +192,7 @@ and what it checks is what the module decides:
 
 | Test | What it proves |
 | --- | --- |
-| `the_packages_are_installed_and_nothing_refreshes_the_index` | `/usr/bin/apt-get install`, then `autoclean` — commands, not a shell line — and never `update` (§15.5) |
+| `the_packages_are_installed_and_nothing_refreshes_the_index` | The upgrade first, then `/usr/bin/apt-get install`, each followed by `autoclean` — commands, not a shell line — and never `update` (§15.5) |
 | `apt_says_what_it_would_fetch_and_the_build_fetches_it_before_the_install` | apt is asked with the install's own arguments and `--print-uris`; each file it names — its address, file and size — is handed to the sandbox to fetch, before the install |
 | `what_apt_says_it_would_fetch_and_is_not_a_file_is_refused` | A line without its quoted address, its size or a `.deb` file, or with a path in the file's name, stops the step, and nothing is fetched |
 | `what_no_caller_can_ask_for_is_on_every_command_line` | No recommends, no suggests, `--assume-yes` |
@@ -176,7 +201,7 @@ and what it checks is what the module decides:
 | `how_a_package_is_installed_is_this_projects_decision` | The base image's files are gone; ours are there; the manual pages are not excluded |
 | `what_a_system_with_no_package_manager_will_never_read_does_not_ship` | The index, the archives and the logs are gone; the directories apt ships stay |
 | `asking_for_nothing_installs_nothing_and_writes_nothing`, `an_image_that_does_not_say_what_it_is_gets_no_packages`, `a_build_with_no_sandbox_says_so_rather_than_installing_nothing` | The edges, each refused or skipped by name |
-| `the_base_module_says_so_if_a_step_ever_reaches_it` | A step that reached it is refused, naming `apt::install` |
+| `the_base_module_refuses_a_step_that_is_not_its_upgrade` | A step other than its own that reached it is refused, naming `apt::install` |
 
 `tests/clobbering.rs` covers the anti-clobber check: a replaced file and a file
 turned into a link stop the build with the path, the module and `replaceable`
@@ -187,7 +212,18 @@ same step wrote are each handled as they should be.
 example, a virtual machine, a desk with every driver category and a joined
 network, each built against a sandbox that writes down every
 `apt-get install` — and what each step declared is, step by step, what it asked
-for. With a network, `tests/names.rs` builds against the real archive with two
+for; and every example's plan upgrades the base image once, before any step
+that installs.
+
+`tests/upgrade.rs` upgrades against a test archive: an index in the archive's
+own form naming a newer `zlib1g` than the stand-in base image holds, and in the
+sandbox a stand-in for apt that reads it. The package older than the index's is
+upgraded, fetched by the build and held to the index's hash, by the first step
+that installs, and the record's `upgraded` names it with both versions; a
+second build at the same state takes the upgrade from the cache without asking
+apt, and the archive after a security update runs it again, to the newer
+version; a file apt wants that the verified index does not name is refused
+before it is fetched, and the upgrade with it. With a network, `tests/names.rs` builds against the real archive with two
 names it has not got among one it has, and the build refuses both before a
 single step runs, each with the package that was meant among its nearest.
 
@@ -220,6 +256,10 @@ is disabled (L3).
   configuration and for `wpasupplicant`.
 - **Program messages are in English.** `/usr/share/locale/*` is excluded from
   every package, whatever `system.locale` says.
+- **Every image's packages are the archive's.** The base image's are upgraded
+  before anything is installed, so a package's version in the image is the
+  archive's, whatever the base image was made with; a package the archive no
+  longer has at all stays as it came, recorded without a checksum and said.
 - **A cached package step is served only while the archive is as it was.** The
   module says which signed release files to ask and the keyring to check them
   against; when they name other package indexes than when the step was kept, it

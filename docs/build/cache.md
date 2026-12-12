@@ -69,7 +69,12 @@ one past its `Valid-Until` or dated in the future, and makes a digest of the
 hashes it names for every component's package index. The results of the first
 package step and of every step after it are kept under that state as well. When the archive
 changes, those steps run again; the ones before the first package step do not,
-and apt, once it runs, decides everything else.
+and apt, once it runs, decides everything else. In every image the first
+package step is the [apt module's own](../modules/apt.md): the base image's
+packages upgraded to the versions the verified indexes name, before anything
+else is installed ([Q-284](../QUESTIONS.md)) -- so a build at the same state
+takes the upgrade from the cache with the rest, and a new state upgrades again
+before it installs again.
 
 Asked only when a step installs packages. When it cannot be answered, the last
 checked answer stands in and the build **says so as its last line**, with the

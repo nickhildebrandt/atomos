@@ -103,6 +103,47 @@ fn every_example_installs_exactly_what_its_steps_declare() {
 }
 
 #[test]
+fn every_example_upgrades_its_base_image_before_anything_is_installed() {
+    // Q-284: the base image's packages brought up to the archive first, once,
+    // and every step of every module that installs after it -- each of which
+    // names the apt module in its `after`, which is what puts it there.
+    for example in [
+        "office/gateway.atomos.yaml",
+        "office/files.atomos.yaml",
+        "ci/runner.atomos.yaml",
+        "lobby/kiosk.atomos.yaml",
+    ] {
+        let (config, sources) = common::assembled(example);
+        let registry = atomos_modules::registry().expect("it registers");
+        let auxiliary =
+            atomos_engine::plan::gather(&config, &registry, &sources, &Generated::default())
+                .expect("what the steps read");
+        let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
+        let upgrades: Vec<usize> = plan
+            .steps
+            .iter()
+            .enumerate()
+            .filter(|(_, planned)| planned.step.summary == atomos_modules::apt::UPGRADE)
+            .map(|(position, _)| position)
+            .collect();
+        assert_eq!(upgrades.len(), 1, "{example}: the upgrade, once");
+        let first = plan
+            .steps
+            .iter()
+            .position(|planned| planned.installs)
+            .expect("a step that installs");
+        assert_eq!(
+            upgrades[0], first,
+            "{example}: before anything is installed"
+        );
+        assert!(
+            plan.steps[first].step.installs.is_empty(),
+            "{example}: it names nothing to install"
+        );
+    }
+}
+
+#[test]
 fn so_does_every_branch_the_examples_do_not_reach() {
     for source in [
         // A virtual machine's kernel, without the firmware of real hardware,

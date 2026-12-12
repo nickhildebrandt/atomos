@@ -188,7 +188,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
 │ Expectations  229                                                                                │
-│ Build steps   27                                                                                 │
+│ Build steps   28                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
@@ -272,9 +272,10 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 $ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.   bus        a1366a2a6c60  2 min  Install the system bus (dbus)
-│ 2.   firewall   729b0157898f  2 min  Configure firewall (nftables): deny everything
-│ 3.   health     a9352ade1d80  2 min  Watch the hardware's health (smartmontools)
+│ 1.   apt        4a6ca60de7d8  2 min  Upgrade the base image's packages
+│ 2.   bus        4eb8822f8aee  2 min  Install the system bus (dbus)
+│ 3.   firewall   1da53335f21b  2 min  Configure firewall (nftables): deny everything
+│ 4.   health     1cb041ced862  2 min  Watch the hardware's health (smartmontools)
 ...
 ```
 
@@ -428,63 +429,64 @@ machine can be started from: a Unified Kernel Image.
 
 ```
 $ atomos build examples/office/gateway.atomos.yaml --output gw.efi
-Build examples/office/gateway.atomos.yaml · 48 steps
- ✓ [ 1/48] Read configuration and resolve variables                                            0.0 s
- ✓ [ 2/48] Check schema and coherence                                                          0.0 s
- ✓ [ 3/48] Check build inputs on this machine                                                  0.0 s
- ✓ [ 4/48] Check secret references against the vault                                           0.0 s
- ✓ [ 5/48] Bind networks to their sockets                                                      0.0 s
- ✓ [ 6/48] Check output paths and boot programs                                                0.0 s
- ✓ [ 7/48] Open build cache in /home/nick/.cache/atomos                                        0.0 s
- ✓ [ 8/48] Derive build plan                                                                   0.0 s
- ✓ [ 9/48] Check build sandbox                                                                 0.0 s
- ✓ [10/48] Fetch base image debian:trixie-slim                                                 0.6 s
- ✓ [11/48] Verify signed Debian archive release                                                0.2 s
- ✓ [12/48] Read package indexes                                                                0.2 s
- ✓ [13/48] Fetch rescue shell (busybox-static)                                                 0.0 s
- ✓ [14/48] Install the system bus (dbus)                                                      cached
- ✓ [15/48] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
- ✓ [16/48] Watch the hardware's health (smartmontools)                                        cached
- ✓ [17/48] Install Linux kernel and microcode                                                 cached
- ✓ [18/48] Install manual page viewer (man-db)                                                cached
- ✓ [19/48] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
- ✓ [20/48] Find the accounts systemd makes up by name (libnss-systemd)                        cached
- ✓ [21/48] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
- ✓ [22/48] Set keyboard layout: de                                                            cached
- ✓ [23/48] Install the libraries atomos-keyring links                                         cached
- ✓ [24/48] Set system locale: de_DE.UTF-8                                                     cached
- ✓ [25/48] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
- ✓ [26/48] Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112                       cached
- ✓ [27/48] Install packages: tcpdump, vim                                                     cached
- ✓ [28/48] Install OpenSSH server                                                             cached
- ✓ [29/48] Configure mounts: /var/lib/postgresql, /srv, /var/log/journal                      cached
- ✓ [30/48] Harden kernel settings, and enable IP forwarding                                   cached
- ✓ [31/48] Set hostname: gw01                                                                 cached
- ✓ [32/48] Configure the journal: on the pool system, 90 days                                 cached
- ✓ [33/48] Write OS identification: gw01                                                      cached
- ✓ [34/48] Configure DHCP and DNS for network private                                         cached
- ✓ [35/48] Allow SSH login: nick                                                              cached
- ✓ [36/48] Set timezone: Europe/Berlin                                                        cached
- ✓ [37/48] Create user account: nick                                                          cached
- ✓ [38/48] Copy file: ./motd to /etc/motd                                                     cached
- ✓ [39/48] Authorize SSH keys for nick: 2 keys                                                cached
- ✓ [40/48] Never sleep: lid, keys and idling ignored                                          cached
- ✓ [41/48] Extract kernel for boot image                                                       0.0 s
- ✓ [42/48] Audit root filesystem for shipping                                                  0.0 s
- ✓ [43/48] Record installed packages                                                           0.0 s
- ✓ [44/48] Compress root filesystem (squashfs, zstd)                                           0.4 s
- ✓ [45/48] Assemble initramfs and unified kernel image                                         1.2 s
- ✓ [46/48] Write unified kernel image                                                          0.1 s
- ✓ [47/48] Write build record and SBOM                                                         0.0 s
- ✓ [48/48] Move outputs into place                                                             0.2 s
+Build examples/office/gateway.atomos.yaml · 49 steps
+ ✓ [ 1/49] Read configuration and resolve variables                                            0.0 s
+ ✓ [ 2/49] Check schema and coherence                                                          0.0 s
+ ✓ [ 3/49] Check build inputs on this machine                                                  0.0 s
+ ✓ [ 4/49] Check secret references against the vault                                           0.0 s
+ ✓ [ 5/49] Bind networks to their sockets                                                      0.0 s
+ ✓ [ 6/49] Check output paths and boot programs                                                0.0 s
+ ✓ [ 7/49] Open build cache in /home/nick/.cache/atomos                                        0.0 s
+ ✓ [ 8/49] Derive build plan                                                                   0.0 s
+ ✓ [ 9/49] Check build sandbox                                                                 0.0 s
+ ✓ [10/49] Fetch base image debian:trixie-slim                                                 0.6 s
+ ✓ [11/49] Verify signed Debian archive release                                                0.2 s
+ ✓ [12/49] Read package indexes                                                                0.2 s
+ ✓ [13/49] Fetch rescue shell (busybox-static)                                                 0.0 s
+ ✓ [14/49] Upgrade the base image's packages                                                  cached
+ ✓ [15/49] Install the system bus (dbus)                                                      cached
+ ✓ [16/49] Configure firewall (nftables): deny by default, 5 openings, 1 forwarding route     cached
+ ✓ [17/49] Watch the hardware's health (smartmontools)                                        cached
+ ✓ [18/49] Install Linux kernel and microcode                                                 cached
+ ✓ [19/49] Install manual page viewer (man-db)                                                cached
+ ✓ [20/49] Swap to compressed memory (zRAM, zstd), and bound every login                      cached
+ ✓ [21/49] Find the accounts systemd makes up by name (libnss-systemd)                        cached
+ ✓ [22/49] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24          cached
+ ✓ [23/49] Set keyboard layout: de                                                            cached
+ ✓ [24/49] Install the libraries atomos-keyring links                                         cached
+ ✓ [25/49] Set system locale: de_DE.UTF-8                                                     cached
+ ✓ [26/49] Install NetworkManager to manage the interfaces, and pppd to dial                  cached
+ ✓ [27/49] Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112                       cached
+ ✓ [28/49] Install packages: tcpdump, vim                                                     cached
+ ✓ [29/49] Install OpenSSH server                                                             cached
+ ✓ [30/49] Configure mounts: /var/lib/postgresql, /srv, /var/log/journal                      cached
+ ✓ [31/49] Harden kernel settings, and enable IP forwarding                                   cached
+ ✓ [32/49] Set hostname: gw01                                                                 cached
+ ✓ [33/49] Configure the journal: on the pool system, 90 days                                 cached
+ ✓ [34/49] Write OS identification: gw01                                                      cached
+ ✓ [35/49] Configure DHCP and DNS for network private                                         cached
+ ✓ [36/49] Allow SSH login: nick                                                              cached
+ ✓ [37/49] Set timezone: Europe/Berlin                                                        cached
+ ✓ [38/49] Create user account: nick                                                          cached
+ ✓ [39/49] Copy file: ./motd to /etc/motd                                                     cached
+ ✓ [40/49] Authorize SSH keys for nick: 2 keys                                                cached
+ ✓ [41/49] Never sleep: lid, keys and idling ignored                                          cached
+ ✓ [42/49] Extract kernel for boot image                                                       0.0 s
+ ✓ [43/49] Audit root filesystem for shipping                                                  0.0 s
+ ✓ [44/49] Record installed packages                                                           0.0 s
+ ✓ [45/49] Compress root filesystem (squashfs, zstd)                                           0.4 s
+ ✓ [46/49] Assemble initramfs and unified kernel image                                         1.2 s
+ ✓ [47/49] Write unified kernel image                                                          0.1 s
+ ✓ [48/49] Write build record and SBOM                                                         0.0 s
+ ✓ [49/49] Move outputs into place                                                             0.2 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
 │ Configuration    examples/office/gateway.atomos.yaml                                             │
 │ Base image       sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d         │
 │ Debian           trixie, the one this atomos builds on                                           │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
-│ Steps            0 run, 27 from the cache                                                        │
-│ From base        3268 paths                                                                      │
+│ Steps            0 run, 28 from the cache                                                        │
+│ From base        3268 paths; 7 of its packages upgraded to the archive's                         │
 │ Root filesystem  19954 paths, 235.4 MiB (246788096 bytes)                                        │
 │ Boot image       273.6 MiB (286882304 bytes)                                                     │
 │ Memory           2048 MiB to boot and run: the boot image three times -- the                     │
@@ -1361,8 +1363,8 @@ it is, which part of atomos said it, and what:
 
 ```
  ✓ [5/6] Gather the files and values the build reads                                           0.0 s
-       0.005 debug engine::plan     planned 1: firewall -- "Configure firewall (nftables): deny by default, 6 openings, 1 forwarding route", 8c94addc…
-       0.005 info  engine::plan     the plan: 21 step(s), 11 of them running a program
+       0.006 debug engine::plan     planned 1: apt -- "Upgrade the base image's packages", 4a6ca60d…
+       0.006 info  engine::plan     the plan: 28 step(s), 17 of them running a program
  ✓ [6/6] Derive build plan                                                                     0.0 s
 ```
 

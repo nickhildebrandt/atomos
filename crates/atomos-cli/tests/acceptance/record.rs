@@ -181,6 +181,45 @@ pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
     );
 }
 
+/// The base image's packages brought up to the archive before anything was
+/// installed (Q-284): the first step of the plan, and each package it upgraded
+/// recorded at the version the image holds, which the index names -- as many
+/// as the report says.
+fn the_base_image_was_upgraded_first(manifest: &serde_json::Value, said: &str) {
+    let packages = manifest["packages"].as_array().expect("a list of packages");
+    let steps = manifest["steps"].as_array().expect("a list of steps");
+    assert_eq!(
+        steps
+            .first()
+            .map(|step| (&step["module"], &step["summary"])),
+        Some((
+            &serde_json::json!("apt"),
+            &serde_json::json!("Upgrade the base image's packages")
+        )),
+        "the upgrade comes first: {steps:?}"
+    );
+    let upgraded = manifest["upgraded"].as_array().expect("a list of upgrades");
+    for one in upgraded {
+        assert!(
+            one["from"] != one["to"]
+                && packages.iter().any(|package| {
+                    package["name"] == one["name"]
+                        && package["version"] == one["to"]
+                        && package["sha256"].is_string()
+                }),
+            "{one} is in the image at the version the index names"
+        );
+    }
+    assert!(
+        report_line(said, "From base").ends_with(&format!(
+            "; {} of its packages upgraded to the archive's",
+            upgraded.len()
+        )),
+        "{}",
+        report_line(said, "From base")
+    );
+}
+
 /// The record a build writes beside the image (§13) is about that image and
 /// what is in it, rather than about some build.
 pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
@@ -215,9 +254,10 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
             "{package} is installed, so it is recorded"
         );
     }
+    the_base_image_was_upgraded_first(&manifest, said);
     // Each with the checksum of its `.deb`, as the archive's signed index
-    // names it (Q-084) -- every one, or the build said which not: the base
-    // image's, where the archive has moved on since it was made (Q-284).
+    // names it (Q-084) -- every one, or the build said which not: a package
+    // the archive no longer has at all, which no upgrade brings up to it.
     let mut unnamed = Vec::new();
     for package in packages {
         let sha256 = package["sha256"].as_str().unwrap_or_default();
@@ -278,8 +318,8 @@ pub(crate) fn the_record_is_of_this_build(record: &str, said: &str) {
             let acknowledged = warning["acknowledged"]
                 .as_str()
                 .is_some_and(|because| !because.is_empty());
-            // About the build and not the configuration: the base image's
-            // packages the archive has moved on from, said above (Q-284).
+            // About the build and not the configuration: packages the
+            // archive no longer has, said above (Q-084, Q-284).
             let behind = warning["id"] == "packages-without-checksum";
             unbuilt || acknowledged || behind
         }),

@@ -52,6 +52,10 @@ pub struct Manifest {
     pub steps: Vec<Step>,
     /// Every package installed in it.
     pub packages: Vec<Package>,
+    /// Every package the base image brought that the image holds at another
+    /// version: what was upgraded to the versions the archive's verified
+    /// indexes name, by the first package step or by one after it (Q-284).
+    pub upgraded: Vec<Upgraded>,
     /// Every package the initramfs carries something of, which no root
     /// filesystem has installed: the rescue shell's (Q-094).
     pub initramfs: Vec<Package>,
@@ -168,6 +172,24 @@ pub struct Package {
     pub url: Option<String>,
 }
 
+/// One package of the base image's, at the version it came with and the one
+/// the image holds.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Upgraded {
+    /// Its name.
+    pub name: String,
+    /// The architecture it was built for.
+    pub architecture: String,
+    /// The version the base image brought.
+    pub from: String,
+    /// The version the image holds.
+    pub to: String,
+}
+
+/// What `dpkg` says is installed: each package's version, by its name and the
+/// architecture it was built for.
+pub type Versions = std::collections::BTreeMap<(String, String), String>;
+
 impl Manifest {
     /// The record as JSON, the way it is written down.
     #[must_use]
@@ -244,11 +266,32 @@ pub(crate) fn now() -> String {
 /// `dpkg` database has no packages to record.
 #[must_use]
 pub fn installed(image: &Rootfs, catalogue: &crate::index::Catalogue) -> Vec<Package> {
+    let mut packages: Vec<Package> = versions(image)
+        .into_iter()
+        .map(|((name, architecture), version)| {
+            let entry = catalogue.entry(&name, &version, &architecture);
+            Package {
+                sha256: entry.map(|entry| entry.sha256.clone()),
+                url: entry.map(|entry| entry.url.clone()),
+                name,
+                version,
+                architecture,
+            }
+        })
+        .collect();
+    packages.sort();
+    packages
+}
+
+/// Every package `dpkg` says is installed in `image`, and its version: what
+/// it finished installing, not what was removed and left its configuration
+/// behind. Nothing for an image with no `dpkg` database.
+#[must_use]
+pub fn versions(image: &Rootfs) -> Versions {
     let Some(status) = image.read(DPKG_STATUS) else {
-        return Vec::new();
+        return Versions::new();
     };
-    let text = String::from_utf8_lossy(status);
-    let mut packages: Vec<Package> = text
+    String::from_utf8_lossy(status)
         .split("\n\n")
         .filter_map(|paragraph| {
             let field = |name: &str| {
@@ -257,25 +300,36 @@ pub fn installed(image: &Rootfs, catalogue: &crate::index::Catalogue) -> Vec<Pac
                     .find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))
                     .map(|value| value.trim().to_owned())
             };
-            // `install ok installed`: what dpkg finished installing, not what
-            // was removed and left its configuration behind.
+            // `install ok installed`.
             if !field("Status")?.ends_with(" installed") {
                 return None;
             }
-            let (name, version, architecture) =
-                (field("Package")?, field("Version")?, field("Architecture")?);
-            let entry = catalogue.entry(&name, &version, &architecture);
-            Some(Package {
-                sha256: entry.map(|entry| entry.sha256.clone()),
-                url: entry.map(|entry| entry.url.clone()),
-                name,
-                version,
-                architecture,
+            Some((
+                (field("Package")?, field("Architecture")?),
+                field("Version")?,
+            ))
+        })
+        .collect()
+}
+
+/// Every package of `base` -- what the base image held, as [`versions`] read
+/// it before any step ran -- that `image` holds at another version, with
+/// both (Q-284). A package taken out since is not one upgraded, and is not
+/// here.
+#[must_use]
+pub fn upgraded(base: &Versions, image: &Rootfs) -> Vec<Upgraded> {
+    let now = versions(image);
+    base.iter()
+        .filter_map(|((name, architecture), from)| {
+            let to = now.get(&(name.clone(), architecture.clone()))?;
+            (to != from).then(|| Upgraded {
+                name: name.clone(),
+                architecture: architecture.clone(),
+                from: from.clone(),
+                to: to.clone(),
             })
         })
-        .collect();
-    packages.sort();
-    packages
+        .collect()
 }
 
 /// A writer that hashes what goes through it, so that the image's digest is

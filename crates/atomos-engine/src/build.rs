@@ -55,6 +55,9 @@ pub struct Assembled {
     pub catalogue: crate::index::Catalogue,
     /// What a person has to be told about how this build came about (§6a).
     pub warnings: Vec<Warning>,
+    /// Every package of the base image's the steps left at another version:
+    /// upgraded to the archive's (Q-284), for the record.
+    pub upgraded: Vec<manifest::Upgraded>,
     /// What the steps were, for the record (§13).
     pub plan: plan::Plan,
     /// The system itself.
@@ -618,6 +621,7 @@ fn the_record(
             })
             .collect(),
         packages,
+        upgraded: assembled.upgraded.clone(),
         initramfs: assembled
             .rescue
             .iter()
@@ -1054,15 +1058,31 @@ pub fn assemble(
 /// Say to whoever watches what each step that installs packages may take
 /// besides its own limit: what they weigh, what an earlier step installs
 /// counted there (decision 0051). `first` is the first step's stage.
+///
+/// The first step that installs is allowed besides what the base image holds
+/// that the indexes have a newer version of: the base image's packages are
+/// upgraded before anything else is installed (Q-284), by whichever step
+/// that is -- the apt module's own, in every image this project builds.
 fn allowed(
     plan: &plan::Plan,
-    catalogue: &crate::index::Catalogue,
+    (catalogue, base): (&crate::index::Catalogue, &manifest::Versions),
     progress: &dyn Progress,
     first: usize,
 ) {
     let mut counted = std::collections::BTreeSet::new();
+    let mut superseded = Some(superseded(catalogue, base));
     for (index, planned) in plan.steps.iter().enumerate() {
-        let installs = planned.step.installs.iter().map(String::as_str);
+        let upgrades = planned
+            .installs
+            .then(|| superseded.take())
+            .flatten()
+            .unwrap_or_default();
+        let installs = planned
+            .step
+            .installs
+            .iter()
+            .chain(&upgrades)
+            .map(String::as_str);
         let weight = catalogue.weight(installs, crate::rescue::ARCHITECTURE, &mut counted);
         if weight.packages > 0 {
             let more = crate::watchdog::allowance(weight);
@@ -1078,6 +1098,21 @@ fn allowed(
             progress.allows(first + index, more);
         }
     }
+}
+
+/// The packages of the base image's the indexes have a newer version of, by
+/// name: what an upgrade will fetch and install.
+fn superseded(catalogue: &crate::index::Catalogue, base: &manifest::Versions) -> Vec<String> {
+    base.iter()
+        .filter(|((name, architecture), version)| {
+            catalogue
+                .newest(name, architecture)
+                .is_some_and(|(newest, _)| {
+                    crate::version::compare(newest, version) == std::cmp::Ordering::Greater
+                })
+        })
+        .map(|((name, _), _)| name.clone())
+        .collect()
 }
 
 /// [`assemble`], with the plan already derived and every stage's place known.
@@ -1104,6 +1139,9 @@ fn assembled(
     let mut unkept = base.unkept;
     let mut rootfs = base.rootfs;
     let from_base = rootfs.len();
+    // What the base image holds, so that what the steps upgraded of it is
+    // known whether they ran or came from the cache (Q-284).
+    let base_versions = manifest::versions(&rootfs);
 
     // Every step's result is kept and found on the base it was built on, and
     // from the first step that installs packages on, on the state of the archive
@@ -1136,7 +1174,7 @@ fn assembled(
         }
         Ok::<_, Error>(read)
     })?;
-    allowed(&plan, &catalogue, progress, at.steps);
+    allowed(&plan, (&catalogue, &base_versions), progress, at.steps);
     let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
         Ok::<_, Error>(rescue_shell(&catalogue, &cache, &fetch))
     })?;
@@ -1173,6 +1211,7 @@ fn assembled(
         report.reused.len(),
         started.elapsed()
     );
+    let upgraded = upgraded(&base_versions, &rootfs);
     // What this build could not keep before its steps ran goes with what its
     // steps could not keep: one list, said in one place.
     report.unstored.splice(0..0, unkept);
@@ -1193,10 +1232,23 @@ fn assembled(
         catalogue,
         rescue,
         warnings,
+        upgraded,
         plan,
         rootfs,
         material,
     })
+}
+
+/// The base image's packages the steps left at another version (Q-284), and
+/// how many, said in the log: the record names each.
+fn upgraded(base: &manifest::Versions, rootfs: &Rootfs) -> Vec<manifest::Upgraded> {
+    let upgraded = manifest::upgraded(base, rootfs);
+    tracing::info!(
+        "{} of the base image's {} packages upgraded",
+        upgraded.len(),
+        base.len()
+    );
+    upgraded
 }
 
 /// What the steps' programs get in place of a network (§15.5): each package
@@ -1375,6 +1427,92 @@ fn unread(
 
 #[cfg(test)]
 mod tests {
+    mod allowances {
+        //! What each step that installs may take besides its limit, the
+        //! base image's upgrade counted on the first (Q-284).
+
+        use std::sync::Mutex;
+        use std::time::Duration;
+
+        use atomos_modulekit::limit::Limit;
+        use atomos_modulekit::step::Step;
+
+        use crate::index::Catalogue;
+        use crate::keys::Key;
+        use crate::manifest::Versions;
+        use crate::plan::{Plan, Planned};
+        use crate::progress::Progress;
+
+        /// Whoever watches, keeping what each stage was allowed.
+        #[derive(Default)]
+        struct Allowing(Mutex<Vec<(usize, Duration)>>);
+
+        impl Progress for Allowing {
+            fn allows(&self, stage: usize, more: Duration) {
+                self.0
+                    .lock()
+                    .expect("held by nobody else")
+                    .push((stage, more));
+            }
+        }
+
+        /// A step of `module`, which installs `names`, and whose module can.
+        fn planned(module: &'static str, installs: bool, names: &[&str]) -> Planned {
+            Planned {
+                step: Step::new(module, module, Limit::minutes(2)).installs(names.to_vec()),
+                module,
+                key: Key::root(),
+                installs,
+            }
+        }
+
+        #[test]
+        fn the_base_image_s_superseded_packages_are_allowed_on_the_first_step_that_installs() {
+            // An index naming a newer zlib1g than the base image's, base-files
+            // as the base has it, and vim: 3 MiB, 2 MiB and 1 MiB to fetch.
+            let catalogue = Catalogue::of(
+                "zlib1g\t1:1.3-2\tamd64\taa\tpool/z.deb\t3145728\t0\t\n\
+                 base-files\t13.8\tamd64\tbb\tpool/b.deb\t2097152\t0\t\n\
+                 vim\t2:9.1\tamd64\tcc\tpool/v.deb\t1048576\t0\t\n",
+                "http://archive/debian",
+            )
+            .expect("a kept table");
+            let base: Versions = [
+                ("zlib1g", "1:1.3-1"),
+                ("base-files", "13.8"),
+                // One the archive no longer has: nothing to upgrade it to.
+                ("libgone1", "1.0"),
+            ]
+            .into_iter()
+            .map(|(name, version)| ((name.to_owned(), "amd64".to_owned()), version.to_owned()))
+            .collect();
+            assert_eq!(super::super::superseded(&catalogue, &base), ["zlib1g"]);
+
+            let plan = Plan {
+                steps: vec![
+                    planned("hostname", false, &[]),
+                    planned("apt", true, &[]),
+                    planned("packages", true, &["vim"]),
+                ],
+            };
+            let progress = Allowing::default();
+            super::super::allowed(&plan, (&catalogue, &base), &progress, 10);
+            let fetching = |bytes| {
+                crate::watchdog::allowance(crate::index::Weight {
+                    packages: 1,
+                    fetched: bytes,
+                    installed: 0,
+                })
+            };
+            assert_eq!(
+                progress.0.into_inner().expect("held by nobody else"),
+                [(11, fetching(3 << 20)), (12, fetching(1 << 20))],
+                "the upgrade what it fetches, and the install its own; nothing for a step \
+                 that installs nothing"
+            );
+        }
+    }
+
     mod unread_indexes {
         #[test]
         fn indexes_not_read_end_a_build_that_installs_and_are_said_of_one_that_does_not() {

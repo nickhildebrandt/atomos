@@ -38,6 +38,7 @@ from 1.0 on atomos keeps every field it once wrote meaning what it meant
 | `steps` | Every step of the plan in order: the module, what it did, its whole key, and whether its result came from the cache |
 | `initramfs` | Every package the initramfs carries something of, which no root filesystem installs: `busybox-static`, the rescue shell's (Q-094), with the same fields as a package. Empty when the build could not have it, which it says |
 | `packages` | Every package `dpkg` lists as installed, by name, with its version and architecture, the SHA-256 of its `.deb` and where that is in the archive — as the archive's signed index names them ([decision 0025](../decisions/0025-each-package-checksummed-and-an-sbom.md)). A package the index does not name has neither, and the build says which |
+| `upgraded` | Every package the base image brought that the image holds at another version -- `name`, `architecture`, `from`, the base image's version, and `to`, the image's: what was brought up to the archive's verified indexes before anything was installed ([Q-284](../QUESTIONS.md), [the apt module](../modules/apt.md)), or by a package step after it. Read from the base image before any step ran and from the finished tree, so a build whose steps came from the cache names the same. The build's summary says how many |
 | `warnings` | What the build had to tell a person about the image — the same warnings it said about what is not built yet, the archive's answer and what was not checked (§6a): each its `id` in [the catalogue](../warnings/README.md), its `text`, and `acknowledged`, the configuration's reason, where it acknowledged it. Not that the cache could not keep a step's result: that is about the machine the build ran on, and the image is the same either way |
 
 The packages are read from the image, not from the configuration: what was
@@ -50,6 +51,12 @@ index names it — the one anybody outside can check, against the archive or
 `InRelease` gives it, holds it to that hash compressed and unpacked, and keeps
 what it read of it, so that the index is fetched once per change of the
 archive.
+
+Since the base image's packages are upgraded before anything is installed
+(Q-284), every package whose version the archive still has is one its index
+names. What is left without a checksum is a package the archive no longer has
+at all -- taken out of the release, or renamed -- and the build says which
+([`packages-without-checksum`](../warnings/packages-without-checksum.md)).
 
 ## The bill of materials
 

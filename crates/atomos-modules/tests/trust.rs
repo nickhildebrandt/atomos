@@ -8,14 +8,6 @@ use atomos_config::expectations::{Breaker, Check, derive};
 use atomos_config::project::Trust;
 use atomos_testkit::timeout::Timeout;
 
-/// A directory of the test's own, gone when the test is.
-fn directory(name: &str) -> tempfile::TempDir {
-    tempfile::Builder::new()
-        .prefix(&format!("atomos-{name}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own")
-}
-
 /// What a script says and whether it worked, run as root of a user and mount
 /// namespace in which the authorities' directories are those under `at`:
 /// the bundle the program makes, the local authorities, its hooks -- none,
@@ -56,7 +48,7 @@ fn inside(at: &std::path::Path, script: &str) -> (bool, String) {
 #[test]
 #[ignore = "an oracle: needs update-ca-certificates, openssl and unshare, and the mechanism stage runs it"]
 fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_claim_asks() {
-    let temporary = directory("trust");
+    let temporary = common::directory("trust");
     let at = temporary.path();
     for directory in ["certs", "local", "hooks"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
@@ -137,7 +129,7 @@ fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_clai
 fn a_machine_asks_another_of_its_project_as_its_tests_say() {
     use std::fmt::Write as _;
 
-    let temporary = directory("asks");
+    let temporary = common::directory("asks");
     let at = temporary.path();
     std::fs::create_dir_all(at.join("certs")).expect("a directory");
     let site = "wiki.office.example.com";
@@ -268,7 +260,7 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
         ("stranger", 1, false),
         ("stranger-not", 1, true),
     ];
-    let temporary = directory("handshake");
+    let temporary = common::directory("handshake");
     let at = temporary.path();
     for directory in ["certs", "stranger"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
@@ -446,7 +438,7 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
     // bundle, which holds the instance's root alone, and trusted once
     // `SSL_CERT_DIR` names the directory a test image keeps that authority
     // in beside the machine's own, as the daemon's drop-in does.
-    let temporary = directory("paged");
+    let temporary = common::directory("paged");
     let at = temporary.path();
     for directory in ["certs", "world", "served"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");

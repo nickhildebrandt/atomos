@@ -189,6 +189,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             variables: Vec::new(),
             steps: Vec::new(),
             packages,
+            upgraded: Vec::new(),
             initramfs: vec![atomos_engine::manifest::Package {
                 name: "busybox-static".to_owned(),
                 version: "1:1.37.0-6+b9".to_owned(),

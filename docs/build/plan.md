@@ -77,7 +77,9 @@ what is expensive first and what is cheap last:
 Static properties only, so that one configuration is one order on every machine
 and in every run (§13), and nothing about it is a field: the order is what the
 steps do, not something an operator writes. For the example gateway that is
-every program — the firewall, the kernel, the manual pages, the clock, then the
+every program — the base image's packages upgraded first, which every module
+that installs waits for by its `after` ([Q-284](../QUESTIONS.md), [the apt
+module](../modules/apt.md)), then the firewall, the kernel, the manual pages, the clock, then the
 keyboard, the locale, the network, the packages and the SSH server — and after
 them every step that only writes files, with who may log in, the copies and an
 account's keys at the end. What that buys an edit is
